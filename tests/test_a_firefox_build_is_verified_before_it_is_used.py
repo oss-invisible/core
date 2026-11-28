@@ -10,12 +10,19 @@ Held here, with a throwaway key made by gpg so the tests need no network:
     and a key file that is not the pinned one are each refused;
   * an installer with another sha256 than its line is refused, and nothing is unpacked;
   * a bad signature stops the run before the installer is downloaded;
-  * the committed release key is the key of the committed fingerprint.
+  * the committed release key is the key of the committed fingerprint;
+  * the Linux build (`linux-x86_64/en-US/firefox-<version>.tar.xz`) goes through the same checks: its line is
+    the signed line of exactly that path, a tampered archive is refused, a tar member that is absolute or has
+    `..` is refused, a download that fails exits non-zero with "reference unavailable", and Windows is as before.
 """
 from __future__ import annotations
 
 import hashlib
+import io
+import json
 import subprocess
+import tarfile
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -29,6 +36,7 @@ VERSION = "159.0"
 INSTALLER_PATH = f"win64/en-US/Firefox Setup {VERSION}.exe"
 INSTALLER = b"MZ not a real installer, only bytes with a known digest"
 INSTALLER_SHA = hashlib.sha256(INSTALLER).hexdigest()
+LINUX_PATH = f"linux-x86_64/en-US/firefox-{VERSION}.tar.xz"
 
 
 def _gpg(cwd: Path, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
@@ -73,8 +81,9 @@ def keys(tmp_path_factory):
         subprocess.run([str(gpgconf), "--homedir", "gnupg", "--kill", "gpg-agent"], cwd=key["home"], capture_output=True)
 
 
-def _sums_text(sha: str = INSTALLER_SHA) -> str:
-    return (f"{'a' * 64}  jsshell/jsshell-linux-x86_64.zip\n{sha}  {INSTALLER_PATH}\n{'b' * 64}  win64/en-US/Firefox Setup {VERSION}.msi\n")
+def _sums_text(sha: str = INSTALLER_SHA, linux_sha: str | None = None) -> str:
+    text = (f"{'a' * 64}  jsshell/jsshell-linux-x86_64.zip\n{sha}  {INSTALLER_PATH}\n{'b' * 64}  win64/en-US/Firefox Setup {VERSION}.msi\n")
+    return text + (f"{linux_sha}  {LINUX_PATH}\n" if linux_sha else "")
 
 
 def _verify(keys, tmp_path, sums_text=None, signer="release", pinned="release", tamper=None):
@@ -246,3 +255,151 @@ def test_the_script_pins_what_the_workflow_relies_on():
     assert 'BASE = "https://archive.mozilla.org/pub/firefox/releases/"' in text
     assert (ROOT / "captures" / "runner" / "mozilla-release-key.asc").is_file()
     assert fb.read_fingerprint(fb.FINGERPRINT_FILE) == "14F26682D0916CDD81E37B6D61B7B526D98F0353"
+
+
+# --------------------------------------------------------------------------- the Linux build
+
+
+def _tar_xz(members: dict[str, bytes], extra=()) -> bytes:
+    """A tar.xz holding `members` (name -> bytes) and the TarInfos of `extra`, as Mozilla's firefox-<version>.tar.xz does."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:xz") as tar:
+        for name, data in members.items():
+            info = tarfile.TarInfo(name)
+            info.size, info.mode = len(data), 0o755 if name.endswith("/firefox") else 0o644
+            tar.addfile(info, io.BytesIO(data))
+        for info in extra:
+            tar.addfile(info)
+    return buffer.getvalue()
+
+
+LINUX_MEMBERS = {"firefox/firefox": b"\x7fELF",
+                 "firefox/application.ini": b"[App]\nName=Firefox\nVersion=159.0\nBuildID=20260101000000\n"}
+LINUX_ARCHIVE = _tar_xz(LINUX_MEMBERS)
+LINUX_SHA = hashlib.sha256(LINUX_ARCHIVE).hexdigest()
+
+
+def _serve_linux(sums: Path, asc: Path, archive: bytes, asked: list):
+    def get(url: str, dest: Path) -> None:
+        asked.append(url)
+        name = url.rsplit("/", 1)[1]
+        if name == "SHA256SUMS":
+            dest.write_bytes(sums.read_bytes())
+        elif name == "SHA256SUMS.asc":
+            dest.write_bytes(asc.read_bytes())
+        else:
+            assert url == f"{fb.BASE}{VERSION}/{LINUX_PATH}", url
+            dest.write_bytes(archive)
+    return get
+
+
+def _fetch_linux(keys, tmp_path, archive=LINUX_ARCHIVE, signed_sha=LINUX_SHA, asked=None):
+    """A Linux fetch with the real tarfile extraction; only the download and the keys are the test's."""
+    served = tmp_path / "served"
+    served.mkdir()
+    sums, asc = _sign(keys["release"], _sums_text(linux_sha=signed_sha), served)
+    asked = [] if asked is None else asked
+    info = fb.fetch(VERSION, tmp_path / "work", get=_serve_linux(sums, asc, archive, asked), platform="linux-x86_64",
+                    key=keys["release"]["key"], fingerprint=keys["release"]["fingerprint"])
+    return info, asked
+
+
+def test_the_linux_build_is_chosen_and_its_signed_line_is_checked(keys, tmp_path):
+    info, asked = _fetch_linux(keys, tmp_path)
+    assert [u.rsplit("/", 1)[1] for u in asked] == ["SHA256SUMS", "SHA256SUMS.asc", f"firefox-{VERSION}.tar.xz"]
+    assert info["platform"] == "linux-x86_64" and info["file"] == LINUX_PATH
+    assert info["file_sha256"] == LINUX_SHA and info["sums_line"] == f"{LINUX_SHA}  {LINUX_PATH}"
+    assert info["url"] == f"{fb.BASE}{VERSION}/{LINUX_PATH}" and info["signature"]["verified"] is True
+    assert info["build_id"] == "20260101000000" and info["binary"] == "extracted/firefox/firefox"
+    work = tmp_path / "work"
+    assert (work / "extracted" / "firefox" / "firefox").read_bytes() == b"\x7fELF"
+    assert json.loads((work / "build.json").read_text(encoding="utf-8")) == info
+
+
+def test_the_linux_line_is_the_one_of_its_own_path():
+    text = _sums_text(linux_sha=LINUX_SHA)
+    assert fb.sums_line(text, VERSION, "linux-x86_64") == (LINUX_SHA, f"{LINUX_SHA}  {LINUX_PATH}")
+    assert fb.sums_line(text, VERSION)[0] == INSTALLER_SHA  # win64 stays the default
+    with pytest.raises(fb.VerifyError, match="no line"):
+        fb.sums_line(_sums_text(), VERSION, "linux-x86_64")  # the Windows line is not the Linux one
+    with pytest.raises(fb.VerifyError, match="unknown platform"):
+        fb.sums_line(text, VERSION, "macos")
+
+
+def test_a_tampered_linux_archive_is_refused_and_unpacks_nothing(keys, tmp_path):
+    with pytest.raises(fb.VerifyError, match="is not the"):
+        _fetch_linux(keys, tmp_path, archive=LINUX_ARCHIVE + b"tampered")
+    assert not (tmp_path / "work" / "extracted").exists() and not (tmp_path / "work" / "build.json").exists()
+
+
+def test_a_linux_archive_signed_under_another_digest_is_refused(keys, tmp_path):
+    other = hashlib.sha256(b"another archive").hexdigest()
+    with pytest.raises(fb.VerifyError, match="is not the"):
+        _fetch_linux(keys, tmp_path, signed_sha=other)
+
+
+def _bad_members():
+    link = tarfile.TarInfo("firefox/lib")
+    link.type, link.linkname = tarfile.SYMTYPE, "../../etc"
+    abs_link = tarfile.TarInfo("firefox/abs")
+    abs_link.type, abs_link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+    hard = tarfile.TarInfo("firefox/hard")
+    hard.type, hard.linkname = tarfile.LNKTYPE, "../outside"
+    dev = tarfile.TarInfo("firefox/null")
+    dev.type = tarfile.CHRTYPE
+    return {"dotdot": ({"firefox/firefox": b"x", "../evil": b"x"}, ()),
+            "inner dotdot": ({"firefox/../../evil": b"x"}, ()),
+            "absolute": ({"/tmp/evil": b"x"}, ()),
+            "drive": ({"C:/evil": b"x"}, ()),
+            "symlink up": ({}, (link,)), "symlink absolute": ({}, (abs_link,)),
+            "hard link up": ({}, (hard,)), "device": ({}, (dev,))}
+
+
+@pytest.mark.parametrize("case", sorted(_bad_members()))
+def test_an_unsafe_tar_member_is_refused(keys, tmp_path, case):
+    members, extra = _bad_members()[case]
+    archive = _tar_xz(members, extra)
+    with pytest.raises(fb.VerifyError, match="unsafe member"):
+        _fetch_linux(keys, tmp_path, archive=archive, signed_sha=hashlib.sha256(archive).hexdigest())  # signed, yet unsafe
+    assert not (tmp_path / "work" / "extracted").exists() and not (tmp_path / "evil").exists()
+
+
+def test_a_link_inside_the_folder_is_not_refused(tmp_path):
+    link = tarfile.TarInfo("firefox/libxul-link.so")
+    link.type, link.linkname = tarfile.SYMTYPE, "libxul.so"
+    deep = tarfile.TarInfo("firefox/a/b")
+    deep.type, deep.linkname = tarfile.SYMTYPE, "../libxul.so"
+    archive = tmp_path / "ok.tar.xz"
+    archive.write_bytes(_tar_xz({**LINUX_MEMBERS, "firefox/libxul.so": b"so"}, (link, deep)))
+    fb.extract_tar(archive, tmp_path / "out")
+    assert (tmp_path / "out" / "firefox" / "libxul.so").read_bytes() == b"so"
+
+
+def test_a_failed_download_exits_non_zero_naming_the_url(monkeypatch, tmp_path, capsys):
+    def refuse(url, timeout=None):
+        raise OSError("404 Not Found")
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(fb.time, "sleep", lambda _s: None)
+    code = fb.main(["fetch", "--version", VERSION, "--work", str(tmp_path / "work"), "--platform", "linux-x86_64"])
+    out = capsys.readouterr()
+    assert code != 0 and out.out == ""
+    assert f"reference unavailable: {fb.BASE}{VERSION}/SHA256SUMS" in out.err
+
+
+def test_the_platform_is_the_host_s_unless_it_is_given(monkeypatch):
+    seen: list = []
+    monkeypatch.setattr(fb, "fetch", lambda version, work, **kw: seen.append(kw["platform"]) or {})
+    fb.main(["fetch", "--version", VERSION, "--work", "w", "--platform", "linux-x86_64"])
+    fb.main(["fetch", "--version", VERSION, "--work", "w", "--platform", "win64"])
+    fb.main(["fetch", "--version", VERSION, "--work", "w"])
+    assert seen[:2] == ["linux-x86_64", "win64"] and seen[2] == fb.host_platform()
+    with pytest.raises(SystemExit):
+        fb.main(["fetch", "--version", VERSION, "--work", "w", "--platform", "macos"])
+
+
+def test_windows_is_unchanged(keys, tmp_path):
+    info, asked, _unpacked = _fetch(keys, tmp_path)
+    assert [u.rsplit("/", 1)[1] for u in asked] == ["SHA256SUMS", "SHA256SUMS.asc", "Firefox%20Setup%20159.0.exe"]
+    assert info["platform"] == "win64" and info["file"] == INSTALLER_PATH and info["file_sha256"] == INSTALLER_SHA
+    assert info["installer_sha256"] == INSTALLER_SHA and info["install_dir"] == "extracted/core"
+    assert info["binary"] == "extracted/core/firefox.exe"
