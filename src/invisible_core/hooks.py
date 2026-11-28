@@ -609,39 +609,43 @@ def main(
     if cfg["pin"]:
         setting = env.get("INVISIBLE_PIN_CHECK")
         if setting == "skip":
-            _say("WARNING: INVISIBLE_PIN_CHECK=skip. The invisible-core pin was "
-                 "NOT compared against the core. If it is stale, every install "
-                 "of this package resolves a core it was never tested against, "
-                 "and nothing downstream can see it.")
-            skipped.append("pin gate")
-        else:
-            checker = Path(setting) if setting else workbench / _PIN_CHECKER
-            # A gate that cannot run is a refusal. It used to be wrapped in a
-            # bare `if [ -f ... ]` that skipped with NO output and fell through
-            # to a line reading "all tests green - push proceeding": moving the
-            # workbench, or pushing from a worktree at another depth, disarmed
-            # the gate and printed something indistinguishable from success.
-            if not checker.is_file():
-                _say("", err=True)
-                _say("REFUSED - the invisible-core pin gate is not reachable.", err=True)
-                _say(f"  looked for: {checker}", err=True)
-                _say(f"  from:       {root}", err=True)
-                _say("The workbench moved, or this repository's main checkout is "
-                     "not one of its siblings (a clone elsewhere, or a worktree "
-                     "of one). "
-                     "Point INVISIBLE_PIN_CHECK at sync_core_pin.py, or push with "
-                     "INVISIBLE_PIN_CHECK=skip to state on the record that the "
-                     "pin is going out unchecked.", err=True)
-                return 1
-            rc = _run_gate_with_its_own_tests(
-                checker, "pin", py, root, run,
-                args=["--check"],
-                require_tests=True,
-                fail_msg="the invisible-core pin does not match the core. Fix it "
-                         f"with: python {checker}")
-            if rc:
-                return rc
-            ran.append("pin")
+            # There is no value that switches this gate off. It used to be
+            # `skip`, "to state on the record" that a pin went out unchecked;
+            # a stale pin is invisible to every test downstream and shows up
+            # only on someone else's machine, so the push is refused unless the
+            # pin script runs. The setting names a script, nothing else.
+            _say("", err=True)
+            _say("REFUSED - INVISIBLE_PIN_CHECK=skip is not accepted. The pin "
+                 "gate cannot be switched off: set INVISIBLE_PIN_CHECK to the "
+                 "path of sync_core_pin.py, or unset it so the workbench copy "
+                 "is used.", err=True)
+            return 1
+        checker = Path(setting) if setting else workbench / _PIN_CHECKER
+        # A gate that cannot run is a refusal. It used to be wrapped in a
+        # bare `if [ -f ... ]` that skipped with NO output and fell through
+        # to a line reading "all tests green - push proceeding": moving the
+        # workbench, or pushing from a worktree at another depth, disarmed
+        # the gate and printed something indistinguishable from success.
+        if not checker.is_file():
+            _say("", err=True)
+            _say("REFUSED - the invisible-core pin gate is not reachable.", err=True)
+            _say(f"  looked for: {checker}", err=True)
+            _say(f"  from:       {root}", err=True)
+            _say("The workbench moved, or this repository's main checkout is "
+                 "not one of its siblings (a clone elsewhere, or a worktree "
+                 "of one). "
+                 "Point INVISIBLE_PIN_CHECK at sync_core_pin.py. There is no "
+                 "value that skips this gate.", err=True)
+            return 1
+        rc = _run_gate_with_its_own_tests(
+            checker, "pin", py, root, run,
+            args=["--check"],
+            require_tests=True,
+            fail_msg="the invisible-core pin does not match the core. Fix it "
+                     f"with: python {checker}")
+        if rc:
+            return rc
+        ran.append("pin")
 
     # --- names we do not publish ---------------------------------------
     # Naming a protection vendor or a target site in a public repo is a legal
