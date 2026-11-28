@@ -465,11 +465,11 @@ def test_the_required_tests_job_runs_the_registry_check_from_main_on_linux_only(
     step = job[job.index("name: regression registry (ci-14)"):]
     step = step[:step.index("\n      # ")]  # up to the comment of the next step
     assert "matrix.os == 'ubuntu-latest' && matrix.python == '3.12'" in step, "the check must run once, on Linux"
-    assert "git show origin/main:scripts/ci_regressions.py" in step and "git show origin/main:ci/regressions.json" in step
-    assert "git show origin/main:scripts/ci_skips.py" in step, "the checker imports ci_skips from its own folder"
+    assert 'git show "origin/main:scripts/$f"' in step and "git show origin/main:ci/regressions.json" in step
+    assert "for f in ci_regressions.py ci_skips.py" in step, "the checker imports ci_skips from its own folder: both are read from main"
     assert "ci_regressions.py\" check" in step and "--registry ci/regressions.json" in step and "--main-registry" in step
     assert "--suites" not in step, "the core has no suite registry file"
-    assert "falling back to the copy of this branch" in step, "the fallback must be said"
+    assert "falling back" not in step and "cp scripts/" not in step, "the judge is main's: no copy of the branch's checker"
     assert not (ROOT / "ci" / "required-suites.json").exists()
     assert "needs.tests.result" in WORKFLOW.read_text(encoding="utf-8").split("\n  gate:\n", 1)[1], "tests is part of the verdict"
 

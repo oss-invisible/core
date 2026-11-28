@@ -435,3 +435,66 @@ def test_main_with_prove_decides_and_the_branch_checker_is_never_run(judged):
     green = judged(main_checker=real, main_rows=[_new()], branch_rows=[_new()])
     assert green.returncode == 0 and "no new row" in green.stdout, green.stdout + green.stderr
     assert "THE BRANCH CHECKER RAN" not in green.stdout
+
+
+# -------------------------------------------------------------------- the registry check of the `tests` job reads its judge from main too
+
+
+def _check_step():
+    job = _spec()["jobs"]["tests"]
+    return next(s for s in job["steps"] if s.get("name") == "regression registry (ci-14)")
+
+
+def test_the_registry_check_step_holds_no_copy_of_the_branchs_judge():
+    step = _check_step()["run"]
+    assert "cp scripts/" not in step and "falling back" not in step and "copy of this branch" not in step
+    assert "scripts/ci_regressions.py" not in step.replace("origin/main:scripts/ci_regressions.py", ""), "no other reading of the checker"
+    comment = WORKFLOW.read_text(encoding="utf-8").split("# RULE ci-14: THE REGISTRY OF REGRESSION TESTS", 1)[1].split("- name: regression registry", 1)[0]
+    assert "never from the branch" in comment and "RED" in comment and "no --suites" in comment and "gate" in comment
+
+
+@pytest.fixture
+def check_step_on(tmp_path):
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.fail("the job runs its step with bash: this test needs it")
+    work = tmp_path / "work"
+    work.mkdir()
+    git(work, "init", "-q", "-b", "main")
+
+    def run(*, on_main):
+        """`on_main`: the names of the scripts origin/main holds. The branch always holds a decoy of both."""
+        for name in on_main:
+            real = ROOT / "scripts" / name
+            put(work, "scripts/" + name, real.read_text(encoding="utf-8"))
+        put(work, "ci/regressions.json", "[]")
+        put(work, "README.md", "x")
+        git(work, "checkout", "-q", "-B", "main")
+        main_sha = commit(work, "main")
+        git(work, "update-ref", "refs/remotes/origin/main", main_sha)
+        git(work, "checkout", "-q", "-B", "branch")
+        for name in ("ci_regressions.py", "ci_skips.py"):
+            put(work, "scripts/" + name, _DECOY)
+        commit(work, "branch")
+        script = tmp_path / "check.sh"
+        script.write_text(_check_step()["run"], encoding="utf-8", newline="\n")
+        (tmp_path / "runner").mkdir(exist_ok=True)
+        env = {**os.environ, "RUNNER_TEMP": str(tmp_path / "runner"), "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"]}
+        return subprocess.run([bash, "-e", str(script)], cwd=work, env=env, capture_output=True, text=True, timeout=300)
+
+    return run
+
+
+@pytest.mark.parametrize("missing", ["ci_regressions.py", "ci_skips.py"])
+def test_the_registry_check_is_red_when_main_lacks_a_script_and_the_branchs_decoy_never_runs(check_step_on, missing):
+    out = check_step_on(on_main=[n for n in ("ci_regressions.py", "ci_skips.py") if n != missing])
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "scripts/%s is not on origin/main" % missing in out.stdout and "the judge is read from main" in out.stdout
+    assert "THE BRANCH CHECKER RAN" not in out.stdout + out.stderr
+
+
+def test_the_registry_check_runs_main_s_checker_when_main_has_both(check_step_on):
+    """The control of the two above: the step is not red for any other reason."""
+    out = check_step_on(on_main=["ci_regressions.py", "ci_skips.py"])
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "OK ci_regressions check" in out.stdout and "THE BRANCH CHECKER RAN" not in out.stdout
