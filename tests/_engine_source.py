@@ -14,18 +14,21 @@ The question these tests ask is about the engine the seal pins, and the seal
 says which commit that engine was built from (`source_commit`). So the source
 is read AT THAT COMMIT, with `git grep <commit>` and `git show <commit>:<path>`:
 whatever the repository has checked out, or has modified, no longer matters.
-`FIREFOX_SOURCE` names the repository, any clone that has the commit, and is the
-variable the series tools use. There is no default location: with the variable
-unset the tests SKIP and the reason names `FIREFOX_SOURCE`. (The older name
-`STEALTH_FIREFOX_SRC` is still read when `FIREFOX_SOURCE` is unset.)
+`STEALTH_FIREFOX_SRC` names the repository, any clone that has the commit. There
+is no default location: with the variable unset the tests SKIP and the reason
+names `STEALTH_FIREFOX_SRC`.
 
 `STEALTH_FIREFOX_COMMIT` overrides the commit: any git rev of that repository
 (`HEAD` included), resolved to a full sha. The engine's own repository sets it to
 run these tests against the tree it just built from its patch series, which is in
 no seal yet - also when it moves to a new Firefox version.
 
-When the repository is not named, is absent, or does not have the commit, the
-tests SKIP and say what to set or which commit to fetch. A declared skip is not a green; a red from a tree that is
+Setting `STEALTH_FIREFOX_COMMIT` is the caller asking for ITS tree, so there a
+repository that is not named, is absent, or does not have the commit is a FAILURE
+(`EngineSourceMissing`, raised where the tests collect, naming the variables):
+the job that was meant to run these tests must not be green by skipping them.
+Without it, such a repository makes the tests SKIP and say what to set or which
+commit to fetch. A declared skip is not a green; a red from a tree that is
 not the pinned engine's was worse, because it is the one people learn to push
 past.
 """
@@ -36,8 +39,13 @@ import pathlib
 import subprocess
 from typing import Dict, List, Optional, Sequence, Tuple
 
-SOURCE_ENV = "FIREFOX_SOURCE"
-LEGACY_SOURCE_ENV = "STEALTH_FIREFOX_SRC"
+SOURCE_ENV = "STEALTH_FIREFOX_SRC"
+COMMIT_ENV = "STEALTH_FIREFOX_COMMIT"
+
+
+class EngineSourceMissing(RuntimeError):
+    """The caller named a commit to read (STEALTH_FIREFOX_COMMIT) and the tree
+    that has it is not there. A failure, not a skip."""
 PORT_FILE = pathlib.Path(__file__).resolve().parents[1] / "engine_port.json"
 
 
@@ -56,7 +64,7 @@ class EngineSource:
     same question."""
 
     def __init__(self, repo: Optional[pathlib.Path], commit: str, series: str = ""):
-        # None: no repository was named (FIREFOX_SOURCE unset).
+        # None: no repository was named (STEALTH_FIREFOX_SRC unset).
         self.repo = pathlib.Path(repo) if repo else None
         self.commit = commit
         self.series = series
@@ -66,7 +74,7 @@ class EngineSource:
 
     @classmethod
     def pinned(cls) -> "EngineSource":
-        """The repository named by `FIREFOX_SOURCE`, at the commit of the
+        """The repository named by `STEALTH_FIREFOX_SRC`, at the commit of the
         engine this branch is for: the seal's, unless `engine_port.json` names
         the engine a port branch serves before its seal exists.
 
@@ -78,11 +86,16 @@ class EngineSource:
         the seal pins the same engine."""
         from invisible_core import seal
 
-        named = os.environ.get(SOURCE_ENV) or os.environ.get(LEGACY_SOURCE_ENV)
+        named = os.environ.get(SOURCE_ENV)
         repo = pathlib.Path(named) if named else None
-        rev = os.environ.get("STEALTH_FIREFOX_COMMIT")
+        rev = os.environ.get(COMMIT_ENV)
         if rev:
-            return cls(repo, cls._resolve(repo, rev))
+            source = cls(repo, cls._resolve(repo, rev))
+            why = source.unavailable()
+            if why:
+                raise EngineSourceMissing(f"{COMMIT_ENV} is set, so the tree named by "
+                                          f"{SOURCE_ENV} must have it: {why}")
+            return source
         port = port_declaration()
         if port:
             return cls(repo, port["source_commit"])
