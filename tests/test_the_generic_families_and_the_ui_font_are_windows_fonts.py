@@ -7,7 +7,8 @@ Two answers a page reads through its fonts, both declared by the core:
     Without it the western serif answer wins and every MathML glyph renders in
     Times New Roman, on every host;
   * the system UI font: the family of every `ui.font.*` element that is not a
-    form control is `profile.FONT_UI_FAMILY`, Segoe UI. (The CSS keyword
+    form control is `profile.FONT_UI_FAMILY`, the `ui_family` of the retail
+    table `system_fonts` (Segoe UI, captured from retail; never typed here). (The CSS keyword
     `system-ui` itself is resolved inside the engine, and has its own gtest in
     the series; what the core declares is this family.)
 
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import pytest
 
+from invisible_core import _retail
 from invisible_core._fpforge import generate_profile
 from invisible_core._fpforge import profile as profile_module
 from invisible_core.prefs import compose_session_prefs
@@ -26,6 +28,8 @@ pytestmark = pytest.mark.unit
 
 TABLE = "zoom.stealth.fonts.generics"
 SEEDS = (1, 2, 3, 42, 777, 123456)
+#: The UI family retail answers: read from its data file, the one place it is written.
+UI = _retail.table("system_fonts")["ui_family"]
 
 
 def emitted(seed: int) -> dict:
@@ -51,10 +55,10 @@ def violations(prefs: dict) -> list[str]:
     ui_names = [k for k in prefs if k.startswith("ui.font.") and not k.endswith(".size")]
     # The three form controls use the dialog family, the others the UI family.
     ui_families = {prefs[k] for k in ui_names}
-    if "Segoe UI" not in ui_families:
-        out.append(f"no ui.font.* element answers 'Segoe UI' (they answer "
+    if UI not in ui_families:
+        out.append(f"no ui.font.* element answers the retail UI family {UI!r} (they answer "
                    f"{sorted(ui_families)}). FONT_UI_FAMILY of _fpforge/profile.py must be "
-                   f"Segoe UI.")
+                   f"the ui_family of the retail table system_fonts.")
     if len(ui_names) < 10:
         out.append(f"only {len(ui_names)} ui.font.* prefs are emitted; the system font "
                    f"surface is missing.")
@@ -67,16 +71,16 @@ def test_x_math_is_cambria_math_and_the_ui_font_is_segoe_ui(seed):
 
 
 def test_the_profile_declares_segoe_ui_as_the_ui_family():
-    assert profile_module.FONT_UI_FAMILY == "Segoe UI"
-    assert generate_profile(1).font.ui_family == "Segoe UI"
+    assert profile_module.FONT_UI_FAMILY == UI
+    assert generate_profile(1).font.ui_family == UI
 
 
 def test_only_the_form_controls_answer_another_family():
     prefs = emitted(1)
     others = {k: v for k, v in prefs.items()
-              if k.startswith("ui.font.") and not k.endswith(".size") and v != "Segoe UI"}
+              if k.startswith("ui.font.") and not k.endswith(".size") and v != UI}
     assert 0 < len(others) <= 3, (
-        f"ui.font.* elements not answering Segoe UI: {others}. Only the three form "
+        f"ui.font.* elements not answering {UI}: {others}. Only the three form "
         f"controls answer the dialog family.")
     assert set(others.values()) == {generate_profile(1).font.dialog_family}
 
@@ -97,9 +101,9 @@ def test_a_table_with_another_family_for_x_math_is_red():
 
 def test_a_session_whose_ui_elements_are_not_segoe_ui_is_red():
     prefs = emitted(1)
-    for key in [k for k in prefs if k.startswith("ui.font.") and prefs[k] == "Segoe UI"]:
+    for key in [k for k in prefs if k.startswith("ui.font.") and prefs[k] == UI]:
         prefs[key] = "Sans"
-    assert any("no ui.font.* element answers 'Segoe UI'" in v for v in violations(prefs))
+    assert any("no ui.font.* element answers the retail UI family" in v for v in violations(prefs))
 
 
 def test_the_profile_goes_red_when_the_table_loses_the_x_math_row(monkeypatch):
@@ -110,4 +114,4 @@ def test_the_profile_goes_red_when_the_table_loses_the_x_math_row(monkeypatch):
 
 def test_the_profile_goes_red_when_the_ui_family_changes(monkeypatch):
     monkeypatch.setattr(profile_module, "FONT_UI_FAMILY", "Sans")
-    assert any("'Segoe UI'" in v for v in violations(emitted(1)))
+    assert any(repr(UI) in v for v in violations(emitted(1)))
