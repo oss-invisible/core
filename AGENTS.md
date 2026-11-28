@@ -3,8 +3,8 @@
 This repository is the configuration and launch layer of the engine: the seal, the profile a seed describes, the prefs
 written to `user.js`, the engine download and its checks, geo, timezone and language, the proxy, and the client that
 drives the engine over Juggler (`src/invisible_core/juggler/`). The engine itself is the patch series in
-[firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch); the wrappers (Playwright,
-Selenium, Puppeteer) import this package.
+[firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch); the wrappers, such as
+[invisible_playwright](https://github.com/oss-invisible/playwright), import this package.
 
 Start from `docs/README.md`. Every rule lives in `docs/decisions/`, one file per rule, each naming the test that fails
 when the code breaks it.
