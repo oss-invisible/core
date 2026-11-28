@@ -485,7 +485,7 @@ _BASELINE: Dict[str, Any] = {
     # (`windowsLaunchOnLogin.enabled`) keeps its default.
     "browser.startup.windowsLaunchOnLogin.alreadyApplied": True,
     # ⛔ THE FIRST RUN'S TERMS OF USE ARE THE CORE'S DECISION: ALREADY ACCEPTED.
-    # Federico, 2026-11-02: the core decides it, and by default nothing appears.
+    # The core decides it, and by default nothing appears.
     # Every launch is a new profile, and on a new profile official Firefox opens
     # the pre-onboarding modal (the terms of use) over the page: the page has no
     # focus and gets no mouse event until someone accepts. A person's browser
