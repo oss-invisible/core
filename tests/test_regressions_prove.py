@@ -342,11 +342,96 @@ def test_the_gate_needs_the_prove_job_and_wants_success():
     assert gate["if"] == "always()"
 
 
-def test_the_prove_job_reads_the_checker_and_the_registry_from_main():
+def _prove_step():
     job = _spec()["jobs"]["regressions-prove"]
-    step = next(s for s in job["steps"] if "prove" in s.get("run", "") and "git show" in s["run"])["run"]
+    return next(s for s in job["steps"] if "prove" in s.get("run", "") and "git show" in s["run"])
+
+
+def test_the_prove_job_reads_the_checker_and_the_registry_from_main():
+    step = _prove_step()["run"]
     assert "git show origin/main:scripts/ci_regressions.py" in step and "git show origin/main:ci/regressions.json" in step
     assert "git show origin/main:scripts/ci_skips.py" in step, "the checker imports ci_skips from its own folder"
     assert " prove --registry ci/regressions.json --main-registry " in step and '--repo "$GITHUB_REPOSITORY"' in step
-    assert "using the copy of this branch" in step, "the fallback while main has no prove must be said"
     assert "red_on_old" not in step
+
+
+def test_the_prove_job_never_reads_the_judge_from_the_branch():
+    """Negative control: take away every read from main, and nothing of the branch's checker is left in the job."""
+    job = json.dumps(_spec()["jobs"]["regressions-prove"])
+    assert "origin/main:scripts/ci_regressions.py" in job
+    rest = job.replace("origin/main:scripts/ci_regressions.py", "").replace("origin/main:scripts/ci_skips.py", "")
+    assert "scripts/ci_regressions" not in rest and "scripts/ci_skips" not in rest, "the judge is main's; a copy of the branch's is never used"
+    assert "cp scripts" not in rest and "falling back" not in rest and "copy of this branch" not in rest
+    assert "ci_regressions.py" in rest, "the control sees the checker the step runs from its own folder"
+
+
+# The step itself, run by bash on a toy repository whose `origin/main` is a ref of its own: the three cases of the job.
+
+import shutil
+
+_MAIN_WITHOUT_PROVE = "import sys\nprint('a checker of main with no prove')\nsys.exit(0)\n"
+_DECOY = "import sys\nprint('THE BRANCH CHECKER RAN')\nsys.exit(0)\n"
+
+
+def _step_script():
+    return _prove_step()["run"]
+
+
+@pytest.fixture
+def judged(tmp_path):
+    """A repository with main at c1 and a branch at c2; returns a function that sets what main and the branch hold and runs the step."""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.fail("the job runs its step with bash: this test needs it")
+    work = tmp_path / "work"
+    work.mkdir()
+    git(work, "init", "-q", "-b", "main")
+
+    def run(*, main_checker, main_rows, branch_rows, branch_checker=_DECOY):
+        put(work, "scripts/ci_regressions.py", main_checker)
+        put(work, "scripts/ci_skips.py", (ROOT / "scripts" / "ci_skips.py").read_text(encoding="utf-8"))
+        put(work, "ci/regressions.json", json.dumps(main_rows))
+        git(work, "checkout", "-q", "-B", "main")
+        main_sha = commit(work, "main")
+        git(work, "update-ref", "refs/remotes/origin/main", main_sha)
+        git(work, "checkout", "-q", "-B", "branch")
+        put(work, "scripts/ci_regressions.py", branch_checker)  # what the branch holds must never be the judge
+        put(work, "ci/regressions.json", json.dumps(branch_rows))
+        commit(work, "branch")
+        script = tmp_path / "step.sh"
+        script.write_text(_step_script(), encoding="utf-8", newline="\n")
+        env = {**os.environ, "RUNNER_TEMP": str(tmp_path / "runner"), "GITHUB_REPOSITORY": REPO, "PROVE_OS": "linux",
+               "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"]}
+        (tmp_path / "runner").mkdir(exist_ok=True)
+        return subprocess.run([bash, str(script)], cwd=work, env=env, capture_output=True, text=True, timeout=300)
+
+    return run
+
+
+def _new(test="tests/test_toy.py::test_x"):
+    return row(test, "a" * 40)
+
+
+def test_main_without_prove_and_no_row_added_is_green_and_says_nothing_to_prove(judged):
+    out = judged(main_checker=_MAIN_WITHOUT_PROVE, main_rows=[_new()], branch_rows=[_new()])
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "main's checker has no prove; this change adds no row, nothing to prove" in out.stdout
+    assert "THE BRANCH CHECKER RAN" not in out.stdout
+
+
+def test_main_without_prove_and_a_row_added_is_red(judged):
+    out = judged(main_checker=_MAIN_WITHOUT_PROVE, main_rows=[], branch_rows=[_new()])
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "a row cannot be proved before main's checker can prove it" in out.stdout
+    assert "THE BRANCH CHECKER RAN" not in out.stdout
+
+
+def test_main_with_prove_decides_and_the_branch_checker_is_never_run(judged):
+    """The branch holds a checker that always says fine; the row has a fix that does not exist, so main's prove is red."""
+    real = SCRIPT.read_text(encoding="utf-8")
+    red = judged(main_checker=real, main_rows=[], branch_rows=[_new()])
+    assert red.returncode == 1, red.stdout + red.stderr
+    assert "cannot be found" in red.stdout and "THE BRANCH CHECKER RAN" not in red.stdout
+    green = judged(main_checker=real, main_rows=[_new()], branch_rows=[_new()])
+    assert green.returncode == 0 and "no new row" in green.stdout, green.stdout + green.stderr
+    assert "THE BRANCH CHECKER RAN" not in green.stdout

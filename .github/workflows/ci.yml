@@ -701,7 +701,7 @@ jobs:
   # registry does not have), the job checks out the parent of the row's `fix` commit, runs only that row's test there (the test file from the head, over the old
   # code) and requires it to FAIL; a test that passes there is red ("this test does not prove the defect"). So a row carries no URL of a red run: if a row is on
   # main, this job saw it red, in the pull request and again in the merge queue. The checker and the registry of main are read from origin/main, never from the
-  # branch being judged (as the registry check of `tests` does); only while main has no `prove` yet is the copy of this branch used, and the log says so. History
+  # branch being judged: the judge is main's and nothing else. While main's checker has no `prove` yet, a change that adds no row is green ("nothing to prove") and one that adds a row is red. History
   # is fetched whole, so the fixes are reachable (a fix that is not on this branch is fetched by its sha). The job runs on both systems and ALWAYS: a leg whose
   # system no new row names prints "no new row" and is green, so `gate` can require `success` and a skip is never a pass.
   regressions-prove:
@@ -726,25 +726,41 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - name: prove the rows this branch adds, on the parent of their fix
         shell: bash
+        env:
+          PROVE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
         run: |
           d="$RUNNER_TEMP/ci14-prove"
           mkdir -p "$d"
-          git show origin/main:scripts/ci_skips.py > "$d/ci_skips.py" 2>/dev/null || cp scripts/ci_skips.py "$d/ci_skips.py"
+          has_prove=no
           if git show origin/main:scripts/ci_regressions.py > "$d/ci_regressions.py" 2>/dev/null && grep -q "def prove(" "$d/ci_regressions.py"; then
-            echo "ci_regressions.py: read from origin/main"
-          else
-            echo "origin/main has no ci_regressions.py prove yet: using the copy of this branch"
-            cp scripts/ci_regressions.py "$d/ci_regressions.py"
+            has_prove=yes
           fi
           if git show origin/main:ci/regressions.json > "$d/main-regressions.json" 2>/dev/null; then
             echo "regression registry of main: read from origin/main"
           else
             echo "ci/regressions.json is not on origin/main yet: every row is new"
-            rm -f "$d/main-regressions.json"
+            echo '[]' > "$d/main-regressions.json"
           fi
-          python "$d/ci_regressions.py" prove --registry ci/regressions.json --main-registry "$d/main-regressions.json" \
-            --repo "$GITHUB_REPOSITORY" --root . --os "${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}" \
-            --junit "$d/prove-${{ matrix.os }}.xml"
+          if [ "$has_prove" = no ]; then
+            # The judge is main's and nothing else: while main's checker cannot prove, a change that adds no row has nothing to prove, and one that adds a row
+            # is refused. The rows are counted here from the two registries (data, by test id), never with a checker of the branch.
+            added="$(python - "$d/main-regressions.json" <<'PY'
+          import json, sys
+          have = {r.get("test") for r in json.load(open(sys.argv[1], encoding="utf-8"))}
+          rows = json.load(open("ci/regressions.json", encoding="utf-8"))
+          print(len([r for r in rows if r.get("test") not in have]))
+          PY
+          )"
+            if [ "$added" = "0" ]; then
+              echo "main's checker has no prove; this change adds no row, nothing to prove"
+              exit 0
+            fi
+            echo "a row cannot be proved before main's checker can prove it ($added new row(s))"
+            exit 1
+          fi
+          echo "ci_regressions.py: read from origin/main"
+          git show origin/main:scripts/ci_skips.py > "$d/ci_skips.py"
+          python "$d/ci_regressions.py" prove --registry ci/regressions.json --main-registry "$d/main-regressions.json"             --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
         with:
