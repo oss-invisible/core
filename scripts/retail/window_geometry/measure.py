@@ -21,7 +21,9 @@ two origins as four iframes under CSS transforms (a container with scale(1.5), o
 one at a time; every mouse event a frame saw at three points of its transformed area is kept: `iframes_transformed`), and two popups
 opened by a real click on #open, the second with left and top (`popup`, `popup_pos`), and between them two popups at once, the
 first kept open while the second opens (`popup_second`: the second popup's record, and the first's screenX/Y and rect; the popup page records its content
-record, its first moments (`content.early`) and Windows' rects of its window are kept; it is closed). A step this browser did not allow is
+record, its first moments (`content.early`) and Windows' rects of its window are kept; it is closed), and last, the page zoom of the
+maximized window by REAL keys sent through SendInput (`zoom`, round 9: Ctrl+=, then Ctrl+0 and Ctrl+-, then Ctrl+0; each moment is read
+back as devicePixelRatio = scale x zoom, else that moment is `not_possible`). A step this browser did not allow is
 `{"not_possible": reason}`.
 Writes OUT/raw.json. The result is valid only when no process of the install folder is left.
 """
@@ -67,6 +69,7 @@ CLASS_NAME = "MozillaWindowClass"
 DWMWA_EXTENDED_FRAME_BOUNDS, GWL_STYLE, GWL_EXSTYLE, MONITOR_DEFAULTTONEAREST = 9, -16, -20, 2
 MOUSEEVENTF_MOVE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_VIRTUALDESK = 0x1, 0x8000, 0x4000
 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x2, 0x4
+KEYEVENTF_KEYUP = 0x2
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
 
 CHROME_STATE = """
@@ -292,6 +295,20 @@ def click(point: Tuple[int, int], pause: float = 0.2) -> Dict[str, Any]:
         sent.append(a.user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT)))
         time.sleep(0.05)
     return dict(moved, buttons_sent=sent)
+
+
+def press(chord: Sequence[int], pause: float = 0.1) -> List[int]:
+    """A real key chord with SendInput (virtual-key codes): each key goes down in order, then all come up in reverse order.
+    Reports what SendInput took for each event."""
+    a, sent = api(), []
+    for flag in (0, KEYEVENTF_KEYUP):
+        for vk in (chord if flag == 0 else reversed(chord)):
+            item = INPUT(type=1)
+            item.ki.wVk = vk
+            item.ki.dwFlags = flag
+            sent.append(a.user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT)))
+            time.sleep(pause)
+    return sent
 
 
 # --------------------------------------------------------------------------- the steps
@@ -536,6 +553,30 @@ class Session:
         step["closed"] = closed
         return step
 
+    def zoom(self) -> Dict[str, Any]:
+        """The page zoom of the maximized main window by REAL keys (round 9). The scale is the devicePixelRatio before any key;
+        each moment of surfaces.ZOOM_MOMENTS sends its chords (Ctrl+= ; Ctrl+0 then Ctrl+- ; Ctrl+0) and waits until the page's
+        devicePixelRatio is scale x zoom. Reached: the page's record, the window's rects and client origin, and the keys. Not
+        reached (the devicePixelRatio stayed where it was): `{"not_possible": reason}` for that moment only."""
+        hwnd = self.hwnd()
+        self.foreground(hwnd)
+        scale = self.content(surfaces.ZOOM_STATE)["devicePixelRatio"]
+        moments = {}
+        for label, zoom, chords in surfaces.ZOOM_MOMENTS:
+            self.foreground(hwnd)
+            sent = {name: press(keys) for name, keys in chords}
+            expected = scale * zoom
+            reached = lambda v: abs(v["devicePixelRatio"] - expected) < surfaces.ZOOM_TOLERANCE  # noqa: E731
+            last, settled = wait_stable(lambda: self.content(surfaces.ZOOM_STATE), ready=reached, timeout=surfaces.ZOOM_TIMEOUT)
+            keys = [name for name, _ in chords]
+            if not (last and reached(last)):
+                got = last["devicePixelRatio"] if last else None
+                moments[label] = {"not_possible": f"devicePixelRatio is {got} after {' then '.join(keys)} (sent {sent}), not scale {scale:g} "
+                                                  f"x zoom {zoom:g} = {expected:g}: the page zoom did not change"}
+                continue
+            moments[label] = dict(last, zoom=zoom, keys=keys, sent=sent, settled=settled, native=self.native(hwnd))
+        return {"scale": scale, "moments": moments}
+
     def iframes(self) -> Dict[str, Any]:
         """The main page with a same-origin and a cross-site iframe (both local): each frame records its full content record
         (inner, outer, screenX/Y, mozInnerScreen, devicePixelRatio, probe, the mouse events) after real mouse moves over it, and what the
@@ -676,6 +717,8 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
                     steps.update(session.surface((name,), lambda features=features: (session.popup(features),)))
                 if name == "popup" and "popup_second" in steps_wanted:
                     steps.update(session.surface(("popup_second",), lambda: (session.popup_second(),)))
+            if "zoom" in steps_wanted:  # round 9: last, so the page zoom it leaves at 100% is what every step before it saw
+                steps.update(session.surface(("zoom",), lambda: (session.zoom(),)))
             client.delete_session()
         except Exception as exc:  # noqa: BLE001 - the record says what failed
             raw["error"] = f"{type(exc).__name__}: {exc}"

@@ -23,10 +23,10 @@ GOOD = {"firefox_version": "159.0", "dpr": [1, 1.25, 1.5, 2], "launches": ["a", 
         "resolutions": [[1920, 1080], [1600, 1200], [2560, 1440]], "round": 8}
 
 
-def test_the_committed_request_is_valid_and_is_the_four_scales_of_159_in_round_8():
+def test_the_committed_request_is_valid_and_is_the_four_scales_of_159_in_round_9():
     committed = json.loads((ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json").read_text(encoding="utf-8"))
-    assert committed == GOOD
-    assert req.load(ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json") == GOOD
+    assert committed == dict(GOOD, round=9)
+    assert req.load(ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json") == dict(GOOD, round=9)
     assert req.labels(GOOD) == ["1", "1.25", "1.5", "2"]
 
 

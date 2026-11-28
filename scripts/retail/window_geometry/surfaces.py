@@ -4,7 +4,8 @@ Round 5 adds, to the main window of launches a and b, surfaces besides the page 
 
   * element fullscreen and window (F11-style) fullscreen, from the maximized window;
   * a popup (`window.open` with width and height, and with left and top too) opened by a real click;
-  * a same-origin and a cross-site iframe of the main page.
+  * a same-origin and a cross-site iframe of the main page;
+  * the page zoom of the main window (`zoom`, round 9): Ctrl+= , Ctrl+- and Ctrl+0 sent as real keys, read back as devicePixelRatio.
 
 The scripts here run in the page (content context, through `window.wrappedJSObject`: page.js is the page's own script) or in the
 chrome. Nothing here starts a browser or calls Windows; measure.py drives them and plan.py names the steps.
@@ -72,6 +73,23 @@ SET_POPUP = (_PAGE + "w.__popupUrl = arguments[0]; w.__popupFeatures = arguments
 KEEP_POPUP = _PAGE + "w.__kept = w.__popup; return true;"
 KEPT_POSITION = _PAGE + "const k = w.__kept; return k && !k.closed ? [k.screenX, k.screenY] : null;"
 KEPT_CLOSE = _PAGE + "const k = w.__kept; try { if (k && !k.closed) k.close(); } catch (e) {} return true;"
+#: Page zoom (round 9, `zoom`): what the page reads, by its own window (content context, not through the wrapper).
+ZOOM_STATE = ("return {outerWidth: window.outerWidth, outerHeight: window.outerHeight, innerWidth: window.innerWidth, "
+              "innerHeight: window.innerHeight, screenX: window.screenX, screenY: window.screenY, "
+              "mozInnerScreenX: window.mozInnerScreenX, mozInnerScreenY: window.mozInnerScreenY, "
+              "devicePixelRatio: window.devicePixelRatio};")
+#: Windows virtual-key codes of the keys the zoom sends (SendInput, KEYBDINPUT.wVk).
+VK_CONTROL, VK_0, VK_OEM_PLUS, VK_OEM_MINUS = 0x11, 0x30, 0xBB, 0xBD
+#: The zoom moments, in the order they run: (name, zoom Firefox must reach from 100%, the chords pressed in order; each chord is its
+#: label and its keys). Firefox's zoom steps from 100% are 110% (Ctrl+=) and 90% (Ctrl+-); Ctrl+0 is 100%.
+ZOOM_MOMENTS = (
+    ("in", 1.1, (("ctrl+=", (VK_CONTROL, VK_OEM_PLUS)),)),
+    ("out", 0.9, (("ctrl+0", (VK_CONTROL, VK_0)), ("ctrl+-", (VK_CONTROL, VK_OEM_MINUS)))),
+    ("reset", 1.0, (("ctrl+0", (VK_CONTROL, VK_0)),)),
+)
+#: devicePixelRatio is scale x zoom when the zoom was reached; anything farther is the moment `not_possible`.
+ZOOM_TOLERANCE = 1e-3
+ZOOM_TIMEOUT = 8.0
 #: The popup is open, its page is loaded and has page.js's recorder.
 POPUP_READY = (_POPUP + "try { return !!(p && !p.closed && p.document && p.document.readyState === 'complete' && p.__m); } "
                "catch (e) { return false; }")

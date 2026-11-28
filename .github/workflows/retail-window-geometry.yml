@@ -16,7 +16,7 @@ name: retail-window-geometry
 #
 # What a job measures (plan.py), per scale: the maximized step at every resolution Windows offers (launch m) and, at scale 1, at
 # devPixelsPerPx 0.75 and 0.5; at a scale Windows does not reach (2) only the devPixelsPerPx launches p and q. Round 5 adds to
-# launches a and b (p and q at a scale Windows does not reach) nine steps (plan.ROUND5_STEPS): on the maximized window element
+# launches a and b (p and q at a scale Windows does not reach) ten steps (plan.ROUND5_STEPS): on the maximized window element
 # fullscreen entered by a real click (SendInput on a button whose handler calls requestFullscreen: Marionette cannot give the user
 # activation) and left by exitFullscreen, F11-style fullscreen (window.fullScreen), a same-origin and a cross-site iframe (both
 # local), the same two origins under scale(1.5) and rotate(10deg) (iframes_transformed: four frames one at a time, every mouse
@@ -48,6 +48,12 @@ name: retail-window-geometry
 # first moments); p1's screenX/Y and window rect are recorded beside it. Firefox staggers a new window by round(22 * scale) device px
 # when another window is within round(4 * scale) of its position, so p2 is expected at (26, 26) device px at scale 1; that is not
 # assumed, the offset is recorded. The judge prints it and compares launch a and b, never red on the values; a missing record is red.
+# Round 9 adds `zoom` (plan.PRINTED_STEPS, last in launches a and b): the page zoom of the maximized window by REAL keys through SendInput,
+# the same way the clicks are sent. Ctrl+= once (Firefox's zoom steps go 100 to 110%), then Ctrl+0 and Ctrl+- once (100 to 90%), then
+# Ctrl+0 back to 100%; each moment records the page's outerWidth, outerHeight, innerWidth, innerHeight, screenX, screenY,
+# mozInnerScreenX/Y and devicePixelRatio, and the window's native rect and client origin. A moment is reached when devicePixelRatio is
+# the scale of the window times its zoom; one that is not is `{"not_possible": reason}`. The judge prints the moments and the differences
+# of launch a and b, never red on the values; a missing record is red.
 # The job has 30 minutes (it had 60) and run_scale.TIME_BUDGET_SECONDS is 20 minutes (it was 49): the jobs of round 7, with the
 # restored-window steps and the grid still in them, took 4 to 11 minutes, and the steps that remain are the shorter part of them.
 #

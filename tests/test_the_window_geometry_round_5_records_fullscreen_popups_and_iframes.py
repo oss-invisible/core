@@ -799,3 +799,86 @@ def test_a_page_that_stored_no_early_is_recorded_as_null_and_not_an_error():
             return json.dumps(None) if script == surfaces.EARLY else super().content(script, args)
 
     assert Bare().maximized()["content"]["early"] is None
+
+
+# ---------------------------------------------------------------------------- round 9: page zoom by real keys
+
+
+CTRL, PLUS, MINUS, ZERO = surfaces.VK_CONTROL, surfaces.VK_OEM_PLUS, surfaces.VK_OEM_MINUS, surfaces.VK_0
+ZOOM_OF_CHORD = {(CTRL, PLUS): 1.1, (CTRL, ZERO): 1.0, (CTRL, MINUS): 0.9}
+
+
+class ZoomBrowser(Browser):
+    """zoom's model: each chord sent by press() sets the page zoom Firefox would reach (Ctrl+= 110%, Ctrl+- 90%, Ctrl+0 100%); a chord in
+    `ignore` changes nothing. The page's devicePixelRatio is the scale x the zoom, as Firefox reports it."""
+
+    def __init__(self, scale=1.0, ignore=(), **kw):
+        super().__init__(**kw)
+        self.scale, self.page_zoom, self.ignore, self.pressed = scale, 1.0, set(ignore), []
+
+    def press(self, chord, pause=0.1):
+        self.pressed.append(tuple(chord))
+        if tuple(chord) not in self.ignore:
+            self.page_zoom = ZOOM_OF_CHORD[tuple(chord)]
+        return [1, 1, 1, 1]
+
+    def content(self, script, args=None):
+        if script == surfaces.ZOOM_STATE:
+            return {"outerWidth": 1936, "outerHeight": 1049, "innerWidth": 1900, "innerHeight": 900, "screenX": -8, "screenY": -8,
+                    "mozInnerScreenX": 8.0, "mozInnerScreenY": 1.0, "devicePixelRatio": self.scale * self.page_zoom}
+        return super().content(script, args)
+
+
+def zoom_browser(monkeypatch, **kw):
+    browser = ZoomBrowser(**kw)
+    monkeypatch.setattr(measure, "press", browser.press)
+    return browser
+
+
+def test_a_key_chord_is_sent_with_sendinput_each_key_down_in_order_then_up_in_reverse(monkeypatch):
+    sent = []
+
+    class User32:
+        def SendInput(self, count, pointer, size):  # noqa: N802
+            sent.append((pointer._obj.ki.wVk, pointer._obj.ki.dwFlags))
+            return count
+
+    class Api:
+        user32 = User32()
+
+    monkeypatch.setattr(measure, "api", lambda: Api())
+    monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
+    assert measure.press((CTRL, PLUS)) == [1, 1, 1, 1]
+    assert sent == [(CTRL, 0), (PLUS, 0), (PLUS, measure.KEYEVENTF_KEYUP), (CTRL, measure.KEYEVENTF_KEYUP)]
+
+
+def test_zoom_is_three_moments_in_the_order_asked_each_reached_when_devicepixelratio_is_scale_times_zoom(monkeypatch):
+    browser = zoom_browser(monkeypatch, scale=1.25)
+    step = browser.zoom()
+    assert browser.pressed == [(CTRL, PLUS), (CTRL, ZERO), (CTRL, MINUS), (CTRL, ZERO)], "Ctrl+=; Ctrl+0 then Ctrl+-; Ctrl+0"
+    assert step["scale"] == 1.25 and list(step["moments"]) == ["in", "out", "reset"]
+    moments = step["moments"]
+    assert [moments[k]["zoom"] for k in moments] == [1.1, 0.9, 1.0]
+    assert [moments[k]["keys"] for k in moments] == [["ctrl+="], ["ctrl+0", "ctrl+-"], ["ctrl+0"]]
+    assert [round(moments[k]["devicePixelRatio"], 6) for k in moments] == [1.375, 1.125, 1.25]
+    for moment in moments.values():
+        assert moment["native"]["window_rect"] == NATIVE["window_rect"] and moment["native"]["client_origin"] == NATIVE["client_origin"]
+        assert (moment["outerWidth"], moment["innerWidth"], moment["mozInnerScreenX"]) == (1936, 1900, 8.0)
+
+
+def test_a_moment_the_zoom_did_not_reach_is_not_possible_with_its_reason_and_the_other_moments_are_still_taken(monkeypatch):
+    browser = zoom_browser(monkeypatch, scale=1.25, ignore=[(CTRL, PLUS)])
+    moments = browser.zoom()["moments"]
+    assert set(moments["in"]) == {"not_possible"} and "devicePixelRatio is 1.25" in moments["in"]["not_possible"]
+    assert "scale 1.25 x zoom 1.1 = 1.375" in moments["in"]["not_possible"]
+    assert "zoom" in moments["out"] and round(moments["out"]["devicePixelRatio"], 6) == 1.125
+    assert "zoom" in moments["reset"] and round(moments["reset"]["devicePixelRatio"], 6) == 1.25
+
+
+def test_zoom_is_the_last_step_of_the_launch_and_is_taken_only_when_asked():
+    source = Path(measure.__file__).read_text(encoding="utf-8")
+    last_popup = source.index('steps.update(session.surface(("popup_second",)')
+    zoom_at = source.index('if "zoom" in steps_wanted:')
+    assert last_popup < zoom_at < source.index("client.delete_session()")
+    assert 'steps.update(session.surface(("zoom",), lambda: (session.zoom(),)))' in source
+

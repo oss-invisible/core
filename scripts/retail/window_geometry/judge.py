@@ -5,10 +5,10 @@
 Red when:
   * a scale of the request has no run, a run has an error or leaves a process of the install folder alive, a run lacks
     a step of its launch (a, b, p, q: maximized; m: maximized; and, in the two launches that are compared, the steps of
-    plan.ROUND5_STEPS: fullscreen, F11-style fullscreen, iframes, popups; popup_second is printed, not judged). A step of round 5 that is
+    plan.ROUND5_STEPS: fullscreen, F11-style fullscreen, iframes, popups; popup_second and zoom are printed, not judged). A step of round 5 that is
     `{"not_possible": <reason>}` is complete when it has a non-empty reason, which is printed;
   * launch a differs from launch b (launch p from q) at a resolution that has both, on any number of those steps (the diff is
-    printed; the steps of plan.PRINTED_STEPS, `popup_second`, are compared and printed but not judged on their values). What a page or a frame read in its first moments (`early`: the frames of round 7, the maximized window's page and
+    printed; the steps of plan.PRINTED_STEPS, `popup_second` and `zoom`, are compared and printed but not judged on their values). What a page or a frame read in its first moments (`early`: the frames of round 7, the maximized window's page and
     the popups' pages of round 8) is not part of it: it is printed per moment next to the settled reading and the window's client
     origin, and the differences between launch a and launch b (the timing `now` left out) are printed, never red;
   * at every scale reached live (display mode), at every resolution, the MAXIMIZED step is not exactly what the core declares
@@ -124,9 +124,13 @@ def compared_runs(runs: Iterable[Dict[str, Any]]) -> set:
 
 
 def step_is_complete(step: Any) -> bool:
-    """A step with its window record, or one the capture says was not possible with a reason."""
+    """A step with its window record, or one the capture says was not possible with a reason. A step of moments (`zoom`) is complete
+    when each of its moments is."""
     if not isinstance(step, dict):
         return False
+    if "moments" in step:
+        moments = step["moments"]
+        return isinstance(moments, dict) and len(moments) == 3 and all(step_is_complete(m) for m in moments.values())
     if "not_possible" in step:
         return isinstance(step["not_possible"], str) and bool(step["not_possible"].strip())
     return "window_rect" in (step.get("native") or {})
@@ -262,6 +266,23 @@ def printed_differences(first: Dict[str, Any], other: Dict[str, Any]) -> List[Tu
                 step["content"].pop("early", None)
         return steps
     return differences(only_printed(first), only_printed(other))
+
+
+def zoom_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
+    """`zoom` (round 9): each moment's page record (inner, outer, screenX/Y, mozInnerScreen, devicePixelRatio), the keys sent and the
+    window's rect and client origin; a moment the zoom did not reach is printed with its reason. Printed only."""
+    lines = [f"    {step_name}: devicePixelRatio at 100% (scale) {step.get('scale')}"]
+    for label, moment in (step.get("moments") or {}).items():
+        if "not_possible" in moment:
+            lines.append(f"    {step_name} {label}: NOT POSSIBLE ({moment['not_possible']})")
+            continue
+        native = moment.get("native") or {}
+        lines.append(f"    {step_name} {label} (zoom {moment.get('zoom')}, keys {moment.get('keys')}, settled {moment.get('settled')}): "
+                     f"outer {moment.get('outerWidth')}x{moment.get('outerHeight')} inner {moment.get('innerWidth')}x{moment.get('innerHeight')} "
+                     f"screenX/Y {[moment.get('screenX'), moment.get('screenY')]} mozInnerScreenX/Y "
+                     f"{[moment.get('mozInnerScreenX'), moment.get('mozInnerScreenY')]} devicePixelRatio {moment.get('devicePixelRatio')} "
+                     f"native window rect {native.get('window_rect')} client origin {native.get('client_origin')}")
+    return lines
 
 
 def frames_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
@@ -401,6 +422,9 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
             step = run["steps"][step_name]
             if "not_possible" in step:
                 lines.append(f"    {step_name}: NOT POSSIBLE ({step['not_possible']})")
+                continue
+            if "moments" in step:  # zoom: its records, printed
+                lines.extend(zoom_lines(step_name, step))
                 continue
             if "chrome" not in step:  # a popup: its own page and its own window, no chrome record of the main window
                 lines.extend(popup_lines(step_name, step, dpr, table.get(dpr)))

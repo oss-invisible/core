@@ -68,11 +68,24 @@ def frame_state(dpr):
             "events": {"count": 3, "dx": 7, "dy": 91}, "probe": probe(dpr)}
 
 
+def zoom_step(dpr):
+    """What `zoom` holds (round 9): the scale and three moments, each the page's record and the window's rects, or not possible."""
+    record = {"outerWidth": 1936, "outerHeight": 1049, "innerWidth": 1900, "innerHeight": 900, "screenX": -8, "screenY": -8,
+              "mozInnerScreenX": 0.0, "mozInnerScreenY": 0.0, "devicePixelRatio": dpr, "settled": True,
+              "native": {"window_rect": [-8, -8, 1928, 1040], "client_origin": [0, 0]}}
+    moments = {}
+    for label, zoom, keys in (("in", 1.1, ["ctrl+="]), ("out", 0.9, ["ctrl+0", "ctrl+-"]), ("reset", 1.0, ["ctrl+0"])):
+        moments[label] = dict(record, zoom=zoom, keys=keys, devicePixelRatio=round(dpr * zoom, 6))
+    return {"scale": dpr, "moments": moments}
+
+
 def round5_steps(step, rect, ui, dpr):
-    """The nine steps of round 5 of a launch whose window is `rect` with `ui` device pixels of chrome."""
+    """The ten steps of round 5 (round 9 adds zoom) of a launch whose window is `rect` with `ui` device pixels of chrome."""
     steps = {}
     for name in plan.ROUND5_STEPS:
-        if name.startswith("popup"):
+        if name == "zoom":
+            steps[name] = zoom_step(dpr)
+        elif name.startswith("popup"):
             steps[name] = popup_step("left=100,top=80,width=500,height=400" if name == "popup_pos" else "width=500,height=400", dpr)
         elif name.startswith("iframes"):
             steps[name] = dict(step(rect, ui), frames={n: {"kind": n, "rect": {"x": 10, "y": 60, "width": 300, "height": 120},
@@ -403,10 +416,10 @@ def test_a_probe_missing_from_a_step_is_not_an_error_of_the_judge():
 # ---------------------------------------------------------------------------- round 5: fullscreen, popups, iframes
 
 
-def test_the_nine_steps_of_round_5_are_named_in_the_order_they_run_and_compared_with_the_maximized_step():
+def test_the_ten_steps_of_round_5_are_named_in_the_order_they_run_and_compared_with_the_maximized_step():
     assert plan.ROUND5_STEPS == ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max",
-                                 "iframes_transformed", "popup", "popup_second", "popup_pos")
-    assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s != "popup_second")
+                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "zoom")
+    assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in ("popup_second", "zoom"))
     assert len(set(plan.COMPARED_STEPS)) == 9
     a, b = two_launches(1.0)
     assert set(a["steps"]) >= set(plan.COMPARED_STEPS)
@@ -759,7 +772,7 @@ def test_popup_second_is_compared_a_with_b_and_printed_but_a_difference_in_its_v
     b["steps"]["popup_second"]["native"]["window_rect"][0] += 26
     result = evaluate([a, b])
     assert not result["red"], result["problems"]
-    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second'] (printed, not judged)" in line for line in result["lines"])
+    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second', 'zoom'] (printed, not judged)" in line for line in result["lines"])
     assert any(line.startswith("    popup_second.native.window_rect[0]: 100 vs 126") for line in result["lines"])
     assert any("dpr 1 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"
 
@@ -775,6 +788,36 @@ def test_the_first_popup_and_the_offset_of_the_second_from_it_are_printed_in_dev
     line = next(line for line in result["lines"] if line.startswith("    popup_second first popup p1"))
     assert "screenX/Y [100, 80]" in line and "offset of the second from the first, device px [26, 26]" in line
     assert "(scale 1: stagger 22 within 4)" in line
+
+
+def test_zoom_is_printed_per_moment_and_a_moment_the_zoom_did_not_reach_is_complete_with_its_reason():
+    a, b = two_launches(1.25)
+    b["steps"]["zoom"]["moments"]["in"] = {"not_possible": "devicePixelRatio is 1.25 after ctrl+= (sent [1, 1, 1, 1]), not scale 1.25 x zoom 1.1 = 1.375"}
+    result = evaluate([a, b])
+    assert not result["red"], result["problems"]
+    assert any(line.startswith("    zoom in: NOT POSSIBLE (devicePixelRatio is 1.25 after ctrl+=") for line in result["lines"])
+    assert any(line.startswith("    zoom out (zoom 0.9, keys ['ctrl+0', 'ctrl+-']") for line in result["lines"])
+
+
+def test_a_zoom_moment_with_no_reason_or_a_missing_moment_is_red():
+    a, b = two_launches(1.25)
+    b["steps"]["zoom"]["moments"]["out"] = {"not_possible": "  "}
+    assert evaluate([a, b])["red"]
+    a, b = two_launches(1.25)
+    del b["steps"]["zoom"]["moments"]["reset"]
+    result = evaluate([a, b])
+    assert result["red"] and any("zoom" in p and "launch b" in p for p in result["problems"]), result["problems"]
+
+
+def test_zoom_values_that_differ_between_a_and_b_are_printed_and_not_red():
+    a, b = two_launches(1.25)
+    b["steps"]["zoom"]["moments"]["in"]["outerWidth"] = 1900
+    result = evaluate([a, b])
+    assert not result["red"], result["problems"]
+    assert any("dpr 1.25 launch a vs b: 1 difference(s) in the steps ['popup_second', 'zoom'] (printed, not judged)" in line
+               for line in result["lines"])
+    assert "    zoom.moments.in.outerWidth: 1936 vs 1900" in result["lines"]
+    assert any("dpr 1.25 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"
 
 
 def test_the_first_moments_of_the_second_popup_are_printed_like_the_popup_s_and_are_not_judged():

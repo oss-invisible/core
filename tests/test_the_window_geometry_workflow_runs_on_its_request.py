@@ -115,7 +115,8 @@ def test_the_every_resolution_launches_stop_with_the_minutes_the_setup_the_last_
 
 def test_the_header_says_what_round_5_added():
     header = TEXT.split("\non:")[0]
-    for needle in ("Round 5", "nine steps", "iframes_transformed", "real click", "F11-style fullscreen", "cross-site iframe", "popup_second"):
+    for needle in ("Round 5", "ten steps", "iframes_transformed", "real click", "F11-style fullscreen", "cross-site iframe", "popup_second",
+                   "zoom"):
         assert needle in header, needle
 
 
@@ -137,6 +138,15 @@ def test_the_header_says_round_8_drops_the_restored_window_steps_and_launch_n_an
                    "The job has 30 minutes (it had 60)", "TIME_BUDGET_SECONDS is 20 minutes (it was 49)", "took 4 to 11 minutes"):
         assert needle in header, needle
     assert header.index("Round 8") > header.index("Round 7") > header.index("Round 5")
+
+
+def test_the_header_says_round_9_adds_the_zoom_by_real_keys_what_it_records_and_that_none_of_it_is_judged():
+    header = " ".join(line.lstrip("# ").strip() for line in TEXT.split("\non:")[0].splitlines())
+    for needle in ("Round 9 adds `zoom`", "plan.PRINTED_STEPS", "REAL keys through SendInput", "Ctrl+= once", "100 to 110%",
+                   "Ctrl+0 back to 100%", "outerWidth", "mozInnerScreenX/Y", "devicePixelRatio", '`{"not_possible": reason}`',
+                   "never red on the values", "a missing record is red"):
+        assert needle in header, needle
+    assert header.index("Round 9") > header.index("Round 8")
 
 
 def test_the_header_no_longer_asks_for_any_restored_window_step_of_a_launch():
