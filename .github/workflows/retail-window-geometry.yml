@@ -16,7 +16,7 @@ name: retail-window-geometry
 #
 # What a job measures (plan.py), per scale: the maximized step at every resolution Windows offers (launch m) and, at scale 1, at
 # devPixelsPerPx 0.75 and 0.5; at a scale Windows does not reach (2) only the devPixelsPerPx launches p and q. Round 5 adds to
-# launches a and b (p and q at a scale Windows does not reach) ten steps (plan.ROUND5_STEPS): on the maximized window element
+# launches a and b (p and q at a scale Windows does not reach) eleven steps (plan.ROUND5_STEPS): on the maximized window element
 # fullscreen entered by a real click (SendInput on a button whose handler calls requestFullscreen: Marionette cannot give the user
 # activation) and left by exitFullscreen, F11-style fullscreen (window.fullScreen), a same-origin and a cross-site iframe (both
 # local), the same two origins under scale(1.5) and rotate(10deg) (iframes_transformed: four frames one at a time, every mouse
@@ -54,6 +54,12 @@ name: retail-window-geometry
 # mozInnerScreenX/Y and devicePixelRatio, and the window's native rect and client origin. A moment is reached when devicePixelRatio is
 # the scale of the window times its zoom; one that is not is `{"not_possible": reason}`. The judge prints the moments and the differences
 # of launch a and b, never red on the values; a missing record is red.
+# Round 9 also adds `popup_move_resize` (plan.PRINTED_STEPS, after popup_pos in launches a and b): a popup opened by a real click
+# (window.open with the target name pm and width and height, no left or top) is resized and moved by calls on its own window, in
+# order: resizeBy(0, 0), moveBy(10, 10), moveTo(99999, 0). Each moment records the popup's innerWidth/innerHeight, outerWidth/outerHeight,
+# screenX/Y, screen.availLeft and screen.availWidth, and its window's native rect, once the page has settled: before the first call
+# (`initial`) and after each (`resized`, `moved`, `moved_to`); then the popup is closed. It runs at every scale of the request, as the
+# other steps do. Printed and compared a with b, never red on the values; a missing record is red.
 # The job has 30 minutes (it had 60) and run_scale.TIME_BUDGET_SECONDS is 20 minutes (it was 49): the jobs of round 7, with the
 # restored-window steps and the grid still in them, took 4 to 11 minutes, and the steps that remain are the shorter part of them.
 #

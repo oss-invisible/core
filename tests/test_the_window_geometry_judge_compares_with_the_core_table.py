@@ -68,6 +68,16 @@ def frame_state(dpr):
             "events": {"count": 3, "dx": 7, "dy": 91}, "probe": probe(dpr)}
 
 
+def move_step(dpr):
+    """What popup_move_resize holds (round 9): the popup's record after each of its four calls, and its native rect."""
+    moments = {}
+    for label, (x, y) in (("initial", (100, 80)), ("resized", (100, 80)), ("moved", (110, 90)), ("moved_to", (99999, 0))):
+        moments[label] = {"innerWidth": 500, "innerHeight": 400, "outerWidth": 516, "outerHeight": 540, "screenX": x, "screenY": y,
+                          "availLeft": 0, "availWidth": 1536, "settled": True,
+                          "native": {"window_rect": [x, y, x + round(516 * dpr), y + round(540 * dpr)], "client_origin": [x + 8, y + 72]}}
+    return {"features": "width=500,height=400", "name": "pm", "windows_opened": 1, "closed": True, "settled": True, "moments": moments}
+
+
 def zoom_step(dpr):
     """What `zoom` holds (round 9): the scale and three moments, each the page's record and the window's rects, or not possible."""
     record = {"outerWidth": 1936, "outerHeight": 1049, "innerWidth": 1900, "innerHeight": 900, "screenX": -8, "screenY": -8,
@@ -85,6 +95,8 @@ def round5_steps(step, rect, ui, dpr):
     for name in plan.ROUND5_STEPS:
         if name == "zoom":
             steps[name] = zoom_step(dpr)
+        elif name == "popup_move_resize":
+            steps[name] = move_step(dpr)
         elif name.startswith("popup"):
             steps[name] = popup_step("left=100,top=80,width=500,height=400" if name == "popup_pos" else "width=500,height=400", dpr)
         elif name.startswith("iframes"):
@@ -418,8 +430,8 @@ def test_a_probe_missing_from_a_step_is_not_an_error_of_the_judge():
 
 def test_the_ten_steps_of_round_5_are_named_in_the_order_they_run_and_compared_with_the_maximized_step():
     assert plan.ROUND5_STEPS == ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max",
-                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "zoom")
-    assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in ("popup_second", "zoom"))
+                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom")
+    assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
     assert len(set(plan.COMPARED_STEPS)) == 9
     a, b = two_launches(1.0)
     assert set(a["steps"]) >= set(plan.COMPARED_STEPS)
@@ -772,7 +784,8 @@ def test_popup_second_is_compared_a_with_b_and_printed_but_a_difference_in_its_v
     b["steps"]["popup_second"]["native"]["window_rect"][0] += 26
     result = evaluate([a, b])
     assert not result["red"], result["problems"]
-    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second', 'zoom'] (printed, not judged)" in line for line in result["lines"])
+    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom'] (printed, not judged)" in line
+               for line in result["lines"])
     assert any(line.startswith("    popup_second.native.window_rect[0]: 100 vs 126") for line in result["lines"])
     assert any("dpr 1 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"
 
@@ -809,12 +822,25 @@ def test_a_zoom_moment_with_no_reason_or_a_missing_moment_is_red():
     assert result["red"] and any("zoom" in p and "launch b" in p for p in result["problems"]), result["problems"]
 
 
+def test_popup_move_resize_is_printed_per_moment_and_never_judged_and_a_missing_moment_is_red():
+    a, b = two_launches(1.25)
+    b["steps"]["popup_move_resize"]["moments"]["moved"]["screenX"] = 120
+    result = evaluate([a, b])
+    assert not result["red"], result["problems"]
+    assert "    popup_move_resize.moments.moved.screenX: 110 vs 120" in result["lines"]
+    assert any(line.startswith("    popup_move_resize moved (settled True): inner 500x400") for line in result["lines"])
+    a, b = two_launches(1.25)
+    del b["steps"]["popup_move_resize"]["moments"]["moved_to"]
+    result = evaluate([a, b])
+    assert result["red"] and any("popup_move_resize" in p and "launch b" in p for p in result["problems"]), result["problems"]
+
+
 def test_zoom_values_that_differ_between_a_and_b_are_printed_and_not_red():
     a, b = two_launches(1.25)
     b["steps"]["zoom"]["moments"]["in"]["outerWidth"] = 1900
     result = evaluate([a, b])
     assert not result["red"], result["problems"]
-    assert any("dpr 1.25 launch a vs b: 1 difference(s) in the steps ['popup_second', 'zoom'] (printed, not judged)" in line
+    assert any("dpr 1.25 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom'] (printed, not judged)" in line
                for line in result["lines"])
     assert "    zoom.moments.in.outerWidth: 1936 vs 1900" in result["lines"]
     assert any("dpr 1.25 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"

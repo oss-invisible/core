@@ -115,7 +115,7 @@ def test_the_every_resolution_launches_stop_with_the_minutes_the_setup_the_last_
 
 def test_the_header_says_what_round_5_added():
     header = TEXT.split("\non:")[0]
-    for needle in ("Round 5", "ten steps", "iframes_transformed", "real click", "F11-style fullscreen", "cross-site iframe", "popup_second",
+    for needle in ("Round 5", "eleven steps", "iframes_transformed", "real click", "F11-style fullscreen", "cross-site iframe", "popup_second",
                    "zoom"):
         assert needle in header, needle
 
@@ -147,6 +147,14 @@ def test_the_header_says_round_9_adds_the_zoom_by_real_keys_what_it_records_and_
                    "never red on the values", "a missing record is red"):
         assert needle in header, needle
     assert header.index("Round 9") > header.index("Round 8")
+
+
+def test_the_header_says_round_9_also_adds_popup_move_resize_and_what_it_records():
+    header = " ".join(line.lstrip("# ").strip() for line in TEXT.split("\non:")[0].splitlines())
+    for needle in ("Round 9 also adds `popup_move_resize`", "plan.PRINTED_STEPS", "target name pm", "resizeBy(0, 0)", "moveBy(10, 10)",
+                   "moveTo(99999, 0)", "screen.availLeft", "screen.availWidth", "`initial`", "`moved_to`", "never red on the values"):
+        assert needle in header, needle
+    assert header.index("Round 9 also adds") > header.index("Round 9 adds `zoom`")
 
 
 def test_the_header_no_longer_asks_for_any_restored_window_step_of_a_launch():

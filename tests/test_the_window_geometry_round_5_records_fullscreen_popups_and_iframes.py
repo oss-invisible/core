@@ -669,7 +669,7 @@ def test_a_launch_takes_the_round_5_steps_in_the_order_of_the_plan_on_the_maximi
     for name in ("fullscreen_max_in", "iframes_max", "iframes_transformed"):
         assert f'if "{name}" in steps_wanted:' in source, name
     assert 'if name in steps_wanted:' in source, "the two popups"
-    for gone in ("juggler", "restored", "inRDMPane", "resizeBy", "hostgate", "grid"):
+    for gone in ("juggler", "restored", "inRDMPane", "hostgate", "grid"):  # resizeBy is popup_move_resize's own call now (round 9)
         assert gone not in source, gone
 
 
@@ -881,4 +881,79 @@ def test_zoom_is_the_last_step_of_the_launch_and_is_taken_only_when_asked():
     zoom_at = source.index('if "zoom" in steps_wanted:')
     assert last_popup < zoom_at < source.index("client.delete_session()")
     assert 'steps.update(session.surface(("zoom",), lambda: (session.zoom(),)))' in source
+
+
+# ---------------------------------------------------------------------------- round 9: a popup resized and moved by calls on it
+
+
+class MoveBrowser(Browser):
+    """popup_move_resize's model: the popup's window starts at (100, 80) and is 516x540; resizeBy(0, 0) changes nothing, moveBy(10, 10)
+    moves it by 10 each way, moveTo(99999, 0) puts it there (the model keeps it where it is put). Each call is logged."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.pos = [100, 80]
+
+    def native(self, hwnd):
+        if hwnd == 2:
+            x, y = self.pos
+            return dict(POPUP_NATIVE, window_rect=[x, y, x + 516, y + 540])
+        return dict(NATIVE)
+
+    def content(self, script, args=None):
+        if script == surfaces.POPUP_MOVE_STATE:
+            return {"innerWidth": 500, "innerHeight": 400, "outerWidth": 516, "outerHeight": 540, "screenX": self.pos[0],
+                    "screenY": self.pos[1], "availLeft": 0, "availWidth": 1536}
+        if script == surfaces.POPUP_RESIZE_BY:
+            self.log.append("popup_resize_by")
+            return True
+        if script == surfaces.POPUP_MOVE_BY:
+            self.log.append("popup_move_by")
+            self.pos = [self.pos[0] + 10, self.pos[1] + 10]
+            return True
+        if script == surfaces.POPUP_MOVE_TO:
+            self.log.append("popup_move_to")
+            self.pos = [99999, 0]
+            return True
+        return super().content(script, args)
+
+
+def test_popup_move_resize_opens_pm_by_a_real_click_with_width_and_height_only_and_closes_it():
+    browser = MoveBrowser()
+    step = browser.popup_move_resize()
+    assert browser.popup_args == [URLS["popup"], "width=500,height=400", "pm"]
+    assert browser.clicks == [button_centre("open")]
+    assert "left" not in browser.popup_args[1] and "top" not in browser.popup_args[1]
+    assert browser.popup_open is False and ("close", 2) not in browser.log and "popup_close" in browser.log
+    assert step["name"] == "pm" and step["windows_opened"] == 1 and step["closed"] is True
+
+
+def test_the_four_moments_are_read_after_each_call_in_order_and_the_window_is_where_the_calls_put_it():
+    browser = MoveBrowser()
+    step = browser.popup_move_resize()
+    assert [e for e in browser.log if isinstance(e, str) and e.startswith("popup_")] == [
+        "popup_resize_by", "popup_move_by", "popup_move_to", "popup_close"]
+    moments = step["moments"]
+    assert list(moments) == ["initial", "resized", "moved", "moved_to"]
+    assert [(m["screenX"], m["screenY"]) for m in moments.values()] == [(100, 80), (100, 80), (110, 90), (99999, 0)]
+    assert [m["native"]["window_rect"] for m in moments.values()] == [
+        [100, 80, 616, 620], [100, 80, 616, 620], [110, 90, 626, 630], [99999, 0, 100515, 540]]
+    for m in moments.values():
+        assert (m["innerWidth"], m["outerWidth"], m["availLeft"], m["availWidth"], m["settled"]) == (500, 516, 0, 1536, True)
+
+
+def test_a_popup_that_does_not_open_is_not_possible_with_that_reason_and_no_call_is_made():
+    browser = MoveBrowser(opens=False)
+    steps = browser.surface(("popup_move_resize",), lambda: (browser.popup_move_resize(),))
+    assert steps == {"popup_move_resize": {"not_possible": "no popup window opened after a real click on the button"}}
+    assert not [e for e in browser.log if isinstance(e, str) and e.startswith("popup_move")]
+
+
+def test_popup_move_resize_runs_after_popup_pos_and_before_zoom_and_only_when_asked():
+    source = Path(measure.__file__).read_text(encoding="utf-8")
+    pos_loop = source.index("for name, features in surfaces.POPUP_FEATURES:")
+    move_at = source.index('if "popup_move_resize" in steps_wanted:')
+    zoom_at = source.index('if "zoom" in steps_wanted:')
+    assert pos_loop < move_at < zoom_at
+    assert 'steps.update(session.surface(("popup_move_resize",), lambda: (session.popup_move_resize(),)))' in source
 

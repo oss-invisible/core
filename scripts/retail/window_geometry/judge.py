@@ -8,7 +8,7 @@ Red when:
     plan.ROUND5_STEPS: fullscreen, F11-style fullscreen, iframes, popups; popup_second and zoom are printed, not judged). A step of round 5 that is
     `{"not_possible": <reason>}` is complete when it has a non-empty reason, which is printed;
   * launch a differs from launch b (launch p from q) at a resolution that has both, on any number of those steps (the diff is
-    printed; the steps of plan.PRINTED_STEPS, `popup_second` and `zoom`, are compared and printed but not judged on their values). What a page or a frame read in its first moments (`early`: the frames of round 7, the maximized window's page and
+    printed; the steps of plan.PRINTED_STEPS, `popup_second`, `popup_move_resize` and `zoom`, are compared and printed but not judged on their values). What a page or a frame read in its first moments (`early`: the frames of round 7, the maximized window's page and
     the popups' pages of round 8) is not part of it: it is printed per moment next to the settled reading and the window's client
     origin, and the differences between launch a and launch b (the timing `now` left out) are printed, never red;
   * at every scale reached live (display mode), at every resolution, the MAXIMIZED step is not exactly what the core declares
@@ -123,14 +123,20 @@ def compared_runs(runs: Iterable[Dict[str, Any]]) -> set:
     return {id(r) for group in groups.values() if len(group) >= 2 for r in sorted(group, key=lambda r: r["launch"])[:2]}
 
 
-def step_is_complete(step: Any) -> bool:
+#: The number of moments of a step made of moments (a step whose records are a list of moments, not one window record).
+MOMENT_COUNT = {"zoom": 3, "popup_move_resize": 4}
+
+
+def step_is_complete(step: Any, name: Any = None) -> bool:
     """A step with its window record, or one the capture says was not possible with a reason. A step of moments (`zoom`) is complete
     when each of its moments is."""
     if not isinstance(step, dict):
         return False
     if "moments" in step:
         moments = step["moments"]
-        return isinstance(moments, dict) and len(moments) == 3 and all(step_is_complete(m) for m in moments.values())
+        count = MOMENT_COUNT.get(name)
+        return (isinstance(moments, dict) and bool(moments) and (count is None or len(moments) == count)
+                and all(step_is_complete(m) for m in moments.values()))
     if "not_possible" in step:
         return isinstance(step["not_possible"], str) and bool(step["not_possible"].strip())
     return "window_rect" in (step.get("native") or {})
@@ -285,6 +291,20 @@ def zoom_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
     return lines
 
 
+def move_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
+    """`popup_move_resize` (round 9): the popup's record after each of its calls (sizes, screenX/Y, screen.availLeft and availWidth,
+    the window's native rect). Printed only."""
+    lines = [f"    {step_name}: popup {step.get('name')} (window.open features {step.get('features')!r}, opened {step.get('windows_opened')}, "
+             f"closed {step.get('closed')})"]
+    for label, moment in (step.get("moments") or {}).items():
+        native = moment.get("native") or {}
+        lines.append(f"    {step_name} {label} (settled {moment.get('settled')}): inner {moment.get('innerWidth')}x{moment.get('innerHeight')} "
+                     f"outer {moment.get('outerWidth')}x{moment.get('outerHeight')} screenX/Y "
+                     f"{[moment.get('screenX'), moment.get('screenY')]} screen.availLeft {moment.get('availLeft')} "
+                     f"screen.availWidth {moment.get('availWidth')} native window rect {native.get('window_rect')}")
+    return lines
+
+
 def frames_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
     """The records of the iframes of an `iframes_*` step: each frame's own view, and the probe it read."""
     lines = []
@@ -400,7 +420,7 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
     pairs = compared_runs(runs)
     for run in sorted(runs, key=lambda r: (float(r["dpr_asked"]), r["mode"], r["resolution"], r["launch"], str(r.get("dev_px_per_px")))):
         steps = run.get("steps", {})
-        incomplete = [s for s in required_steps(run, id(run) in pairs) if not (s in steps and step_is_complete(steps[s]))]
+        incomplete = [s for s in required_steps(run, id(run) in pairs) if not (s in steps and step_is_complete(steps[s], s))]
         if run.get("error") or run.get("processes_left") != 0 or incomplete:
             problems.append(f"{name_of(run)}: error={run.get('error')!r} processes_left={run.get('processes_left')!r} "
                             f"missing or incomplete steps={incomplete} steps={sorted(run.get('steps', {}))}")
@@ -424,7 +444,7 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
                 lines.append(f"    {step_name}: NOT POSSIBLE ({step['not_possible']})")
                 continue
             if "moments" in step:  # zoom: its records, printed
-                lines.extend(zoom_lines(step_name, step))
+                lines.extend((move_lines if step_name == "popup_move_resize" else zoom_lines)(step_name, step))
                 continue
             if "chrome" not in step:  # a popup: its own page and its own window, no chrome record of the main window
                 lines.extend(popup_lines(step_name, step, dpr, table.get(dpr)))

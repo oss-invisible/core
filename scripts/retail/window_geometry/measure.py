@@ -553,6 +553,44 @@ class Session:
         step["closed"] = closed
         return step
 
+    def popup_move_resize(self) -> Dict[str, Any]:
+        """A popup opened by a REAL click on #open (window.open with the target name pm and width and height, no left or top). Its
+        window is resized and moved by calls on it, in order: resizeBy(0, 0), moveBy(10, 10), moveTo(99999, 0). The popup's sizes,
+        screenX/Y, screen.availLeft and availWidth and its window's native rect are read once the page has settled, before the first
+        call (`initial`) and after each (`resized`, `moved`, `moved_to`). The popup is closed. Printed, not judged (round 9)."""
+        if "popup" not in self.urls:
+            raise surfaces.StepNotPossible("no popup page was served")
+        before = set(self.windows())
+        self.content(surfaces.SET_POPUP, [self.urls["popup"], surfaces.MOVE_POPUP_FEATURES, surfaces.MOVE_POPUP_NAME])
+        rect = self.content(surfaces.ELEMENT_RECT, ["open"])
+        chrome = self.chrome(CHROME_STATE)
+        hwnd = self.hwnd()
+        main_native = self.native(hwnd)
+        self.foreground(hwnd)
+        clicked = self.click(surfaces.region_points(chrome, main_native, rect, surfaces.CLICK_FRACTION)[0])
+        moments: Dict[str, Any] = {}
+        opened: List[int] = []
+        try:
+            opened, _ = wait_stable(lambda: self.new_windows(before), ready=bool, hold=0.5, timeout=surfaces.POPUP_TIMEOUT)
+            if not opened:
+                raise surfaces.StepNotPossible("no popup window opened after a real click on the button")
+            loaded, _ = wait_stable(lambda: self.content(surfaces.POPUP_READY), ready=bool, hold=0, timeout=surfaces.POPUP_TIMEOUT)
+            if not loaded:
+                raise surfaces.StepNotPossible("the popup window opened but its page did not load")
+            for label, call in surfaces.MOVE_MOMENTS:
+                if call is not None:
+                    self.content(call)
+                last, settled = wait_stable(lambda: self.content(surfaces.POPUP_MOVE_STATE), timeout=surfaces.POPUP_TIMEOUT)
+                moments[label] = dict(last, settled=settled, native=self.native(opened[0]))
+        finally:
+            try:
+                self.content(surfaces.POPUP_CLOSE)
+            except Exception:  # noqa: BLE001 - cleanup only; the closed reading below says what is left
+                pass
+        _, closed = wait_stable(lambda: self.new_windows(before), ready=lambda v: not v, hold=0.3, timeout=surfaces.POPUP_TIMEOUT)
+        return {"features": surfaces.MOVE_POPUP_FEATURES, "name": surfaces.MOVE_POPUP_NAME, "windows_opened": len(opened),
+                "click": clicked, "moments": moments, "closed": closed}
+
     def zoom(self) -> Dict[str, Any]:
         """The page zoom of the maximized main window by REAL keys (round 9). The scale is the devicePixelRatio before any key;
         each moment of surfaces.ZOOM_MOMENTS sends its chords (Ctrl+= ; Ctrl+0 then Ctrl+- ; Ctrl+0) and waits until the page's
@@ -717,6 +755,8 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
                     steps.update(session.surface((name,), lambda features=features: (session.popup(features),)))
                 if name == "popup" and "popup_second" in steps_wanted:
                     steps.update(session.surface(("popup_second",), lambda: (session.popup_second(),)))
+            if "popup_move_resize" in steps_wanted:  # round 9: after popup_pos, the popup resized and moved by calls on it
+                steps.update(session.surface(("popup_move_resize",), lambda: (session.popup_move_resize(),)))
             if "zoom" in steps_wanted:  # round 9: last, so the page zoom it leaves at 100% is what every step before it saw
                 steps.update(session.surface(("zoom",), lambda: (session.zoom(),)))
             client.delete_session()

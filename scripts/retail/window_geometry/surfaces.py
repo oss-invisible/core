@@ -98,6 +98,17 @@ POPUP_RESET = _POPUP + "p.__reset(); return true;"
 POPUP_STATE = _POPUP + "return p.__state();"
 POPUP_EARLY = _POPUP + "return JSON.stringify(p.__early || null);"
 POPUP_CLOSE = _POPUP + "p.close(); return true;"
+#: popup_move_resize (round 9): the popup is resized and moved by calls on its window (resizeBy(0, 0), moveBy(10, 10), moveTo(99999, 0)),
+#: and what it reports after each: its sizes, its screen position and the screen's available rect.
+POPUP_MOVE_STATE = (_POPUP + "const s = p.screen; return {innerWidth: p.innerWidth, innerHeight: p.innerHeight, outerWidth: p.outerWidth, "
+                    "outerHeight: p.outerHeight, screenX: p.screenX, screenY: p.screenY, availLeft: s.availLeft, availWidth: s.availWidth};")
+POPUP_RESIZE_BY = _POPUP + "p.resizeBy(0, 0); return true;"
+POPUP_MOVE_BY = _POPUP + "p.moveBy(10, 10); return true;"
+POPUP_MOVE_TO = _POPUP + "p.moveTo(99999, 0); return true;"
+#: The popup of popup_move_resize: its target name and features (no left or top), and its moments in order: (name, the call before
+#: the read; None for the first, which is the record as it opens).
+MOVE_POPUP_NAME, MOVE_POPUP_FEATURES = "pm", "width=500,height=400"
+MOVE_MOMENTS = (("initial", None), ("resized", POPUP_RESIZE_BY), ("moved", POPUP_MOVE_BY), ("moved_to", POPUP_MOVE_TO))
 POPUP_CLOSED = _POPUP + "return !p || p.closed;"
 
 #: Add the two iframes (arguments: same-origin url, cross-site url) and read what loaded.
