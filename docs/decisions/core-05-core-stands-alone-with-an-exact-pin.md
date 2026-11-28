@@ -5,7 +5,7 @@
 - `pin_report` returns `holds`, `violated` or `not-checkable`. Only `violated` raises or repairs. `installed_consumers` reads the metadata of every installed package that declares a requirement on the core; the pin is parametric by distribution name. The comparison is between versions, never between bytes.
 - `enforce_core_pin` installs the declared core and loads it in the same process, only if `core_preimported` is false. The caller computes `core_preimported` before the import, not `pin.py`.
 - Repair is one attempt per environment: `_REPAIR_ATTEMPTED` and `INVISIBLE_CORE_AUTOFIX_ATTEMPTED` are set before the attempt. A failed attempt returns to the original message, which stays visible. `INVISIBLE_CORE_AUTOFIX` set to `off`, `0`, `no` or `false` turns repair off.
-- `installer.py` computes the command from the `INSTALLER` record: `uv pip install --python` in a uv environment, else `<interpreter> -m pip install`. Without uv the repair is refused and the command is handed over.
+- `installer.py` computes the command from the `INSTALLER` record: uv's own pip interface, aimed at this interpreter, in a uv environment, else the pip module of this interpreter. Without uv the repair is refused and the command is handed over.
 - The package version is computed by `_version.py` as `<tag number>.<CORE_REVISION>.0`. `CORE_REVISION` is the only hand-written number and grows by one with every published version.
 - There is one parser of requirements, in `pin.py`. Version ranges are compared as text and do not import the core. `packaging` is optional; if it is missing the result is `None`.
 - The core is published before the wrapper. The names consumers import are frozen by the contract test.
