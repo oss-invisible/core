@@ -33,7 +33,7 @@ def _repo(path):
 
 def test_the_commit_env_var_is_the_commit_the_engine_is_read_at(tmp_path, monkeypatch):
     first = _repo(tmp_path / "engine")
-    monkeypatch.setenv("STEALTH_FIREFOX_SRC", str(tmp_path / "engine"))
+    monkeypatch.setenv("FIREFOX_SOURCE", str(tmp_path / "engine"))
     monkeypatch.setenv("STEALTH_FIREFOX_COMMIT", "HEAD~1")
     source = EngineSource.pinned()
     assert source.commit == first, "a rev is resolved to the full sha"
@@ -43,13 +43,22 @@ def test_the_commit_env_var_is_the_commit_the_engine_is_read_at(tmp_path, monkey
 
 def test_head_is_read_as_the_commit_checked_out(tmp_path, monkeypatch):
     _repo(tmp_path / "engine")
-    monkeypatch.setenv("STEALTH_FIREFOX_SRC", str(tmp_path / "engine"))
+    monkeypatch.setenv("FIREFOX_SOURCE", str(tmp_path / "engine"))
     monkeypatch.setenv("STEALTH_FIREFOX_COMMIT", "HEAD")
     assert EngineSource.pinned().show("pref.txt") == "second\n"
 
 
 def test_a_rev_the_repository_lacks_skips_and_names_it(tmp_path, monkeypatch):
     _repo(tmp_path / "engine")
-    monkeypatch.setenv("STEALTH_FIREFOX_SRC", str(tmp_path / "engine"))
+    monkeypatch.setenv("FIREFOX_SOURCE", str(tmp_path / "engine"))
     monkeypatch.setenv("STEALTH_FIREFOX_COMMIT", "no-such-rev")
     assert "no-such-rev" in EngineSource.pinned().unavailable()
+
+
+def test_without_a_named_repository_the_reason_names_the_variable(monkeypatch):
+    """No default location exists: unset, the tests skip and say what to set."""
+    monkeypatch.delenv("FIREFOX_SOURCE", raising=False)
+    monkeypatch.delenv("STEALTH_FIREFOX_SRC", raising=False)
+    monkeypatch.delenv("STEALTH_FIREFOX_COMMIT", raising=False)
+    why = EngineSource.pinned().unavailable()
+    assert why and "FIREFOX_SOURCE" in why, why

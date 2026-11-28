@@ -3,8 +3,8 @@
 Four tests compare this package against the engine's source: the prefs the
 core emits against the names the engine reads, and against the TYPE it reads
 them with (`test_pref_types.py`), the font manifest against the file the build
-bundles, and the juggler provenance contract against the release producer. They used to read a WORKING TREE (`STEALTH_FIREFOX_SRC`,
-default `C:/ff/source`), which answers "what is checked out there right now" -
+bundles, and the juggler provenance contract against the release producer. They used to read a WORKING TREE (a checkout named by an
+environment variable, with a default location on the workbench), which answers "what is checked out there right now" -
 and on the workbench that tree is shared with other sessions and sat at a commit
 from before firefox-38. On 2026-10-09 the core's pre-push hook refused the
 38.34.0 push over six prefs that the engine it pins reads perfectly well, because
@@ -14,15 +14,18 @@ The question these tests ask is about the engine the seal pins, and the seal
 says which commit that engine was built from (`source_commit`). So the source
 is read AT THAT COMMIT, with `git grep <commit>` and `git show <commit>:<path>`:
 whatever the repository has checked out, or has modified, no longer matters.
-`STEALTH_FIREFOX_SRC` still names the repository, any clone that has the commit.
+`FIREFOX_SOURCE` names the repository, any clone that has the commit, and is the
+variable the series tools use. There is no default location: with the variable
+unset the tests SKIP and the reason names `FIREFOX_SOURCE`. (The older name
+`STEALTH_FIREFOX_SRC` is still read when `FIREFOX_SOURCE` is unset.)
 
 `STEALTH_FIREFOX_COMMIT` overrides the commit: any git rev of that repository
 (`HEAD` included), resolved to a full sha. The engine's own repository sets it to
 run these tests against the tree it just built from its patch series, which is in
 no seal yet - also when it moves to a new Firefox version.
 
-When the repository is absent or does not have the commit, the tests SKIP and say
-which commit to fetch. A declared skip is not a green; a red from a tree that is
+When the repository is not named, is absent, or does not have the commit, the
+tests SKIP and say what to set or which commit to fetch. A declared skip is not a green; a red from a tree that is
 not the pinned engine's was worse, because it is the one people learn to push
 past.
 """
@@ -33,7 +36,8 @@ import pathlib
 import subprocess
 from typing import Dict, List, Optional, Sequence, Tuple
 
-DEFAULT_REPO = "C:/ff/source"
+SOURCE_ENV = "FIREFOX_SOURCE"
+LEGACY_SOURCE_ENV = "STEALTH_FIREFOX_SRC"
 PORT_FILE = pathlib.Path(__file__).resolve().parents[1] / "engine_port.json"
 
 
@@ -51,8 +55,9 @@ class EngineSource:
     instance: a `git grep` over the engine costs seconds, and two tests ask the
     same question."""
 
-    def __init__(self, repo: pathlib.Path, commit: str, series: str = ""):
-        self.repo = pathlib.Path(repo)
+    def __init__(self, repo: Optional[pathlib.Path], commit: str, series: str = ""):
+        # None: no repository was named (FIREFOX_SOURCE unset).
+        self.repo = pathlib.Path(repo) if repo else None
         self.commit = commit
         self.series = series
         self._grep: Dict[Tuple[str, Tuple[str, ...]], Optional[str]] = {}
@@ -61,7 +66,7 @@ class EngineSource:
 
     @classmethod
     def pinned(cls) -> "EngineSource":
-        """The repository named by `STEALTH_FIREFOX_SRC`, at the commit of the
+        """The repository named by `FIREFOX_SOURCE`, at the commit of the
         engine this branch is for: the seal's, unless `engine_port.json` names
         the engine a port branch serves before its seal exists.
 
@@ -73,7 +78,8 @@ class EngineSource:
         the seal pins the same engine."""
         from invisible_core import seal
 
-        repo = pathlib.Path(os.environ.get("STEALTH_FIREFOX_SRC", DEFAULT_REPO))
+        named = os.environ.get(SOURCE_ENV) or os.environ.get(LEGACY_SOURCE_ENV)
+        repo = pathlib.Path(named) if named else None
         rev = os.environ.get("STEALTH_FIREFOX_COMMIT")
         if rev:
             return cls(repo, cls._resolve(repo, rev))
@@ -84,10 +90,12 @@ class EngineSource:
         return cls(repo, active.source_commit, series=active.series_commit)
 
     @staticmethod
-    def _resolve(repo: pathlib.Path, rev: str) -> str:
+    def _resolve(repo: Optional[pathlib.Path], rev: str) -> str:
         """`rev` as a full sha, so a message names a real commit. A rev the
         repository cannot resolve stays as written: `unavailable` then skips
         and names it."""
+        if repo is None:
+            return rev
         try:
             out = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet",
                                   rev + "^{commit}"], capture_output=True, timeout=60)
@@ -97,6 +105,8 @@ class EngineSource:
         return sha if out.returncode == 0 and sha else rev
 
     def _git(self, *args: str, timeout: int = 600) -> Optional[subprocess.CompletedProcess]:
+        if self.repo is None:
+            return None
         try:
             return subprocess.run(["git", "-C", str(self.repo), *args],
                                   capture_output=True, timeout=timeout)
@@ -110,9 +120,12 @@ class EngineSource:
         self._checked = True
         if not self.commit:
             self._why = "the active seal records no source_commit"
+        elif self.repo is None:
+            self._why = (f"{SOURCE_ENV} is not set; set it to a Firefox clone that has "
+                         f"{self.commit}")
         elif not self.repo.is_dir():
             self._why = (f"no Firefox repository at {self.repo}; set "
-                         f"STEALTH_FIREFOX_SRC to a clone that has {self.commit}")
+                         f"{SOURCE_ENV} to a clone that has {self.commit}")
         else:
             probe = self._git("cat-file", "-e", self.commit + "^{commit}", timeout=60)
             if (probe is None or probe.returncode != 0) and self.series:

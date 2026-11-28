@@ -528,7 +528,7 @@ jobs:
           print(f"{passed} tests ran with nothing outside the process")
           PY
 
-  # THE SAME ON WINDOWS (Federico, 12/11: every test on Linux AND Windows). Linux cuts the network with a namespace; Windows has
+  # THE SAME ON WINDOWS (every test on Linux AND Windows). Linux cuts the network with a namespace; Windows has
   # none, so the runner's firewall blocks every outbound connection of THIS python.exe for the step (the runner is an
   # administrator) and the rule goes when the step ends. Nothing touches the runner's network adapter: an address added to it took
   # two runners off the network on 12/11. Loopback is not filtered by the Windows firewall, as it is up inside the Linux namespace.
