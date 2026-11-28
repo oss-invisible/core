@@ -7,6 +7,12 @@ profile's (sample rate, output latency, channel count): they are written outside
 `_BASELINE`, by `_apply_audio`. Both lists are pinned exactly, so a new audio
 pref has to be declared here on purpose.
 
+The two lists are the ones page-11 names, in
+`docs/decisions/page-11-voices-codecs-branding-and-audio-come-from-the-profile.md`
+of the branch `docs/rules-in-repo`: line 7, "Sample rate, output latency and
+channel count come from the declared prefs (`zoom.stealth.audio.*`)", and line 8,
+"`zoom.stealth.audio.fp_noise` is `False` by default".
+
 The prefs are the ones the core emits, built by `compose_session_prefs`. The
 negative controls change the state the composition reads.
 """
