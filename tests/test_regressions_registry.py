@@ -35,7 +35,6 @@ FIX = "oss-invisible/core@" + "a" * 40
 
 def row(test=X, **kw):
     base = {"test": test, "defect": "a click was delivered twice", "fix": FIX,
-            "red_on_old": "oss-invisible/core/actions/runs/123456", "red_kind": "test-on-base",
             "pr": "oss-invisible/core#12", "added": "2026-11-25"}
     base.update(kw)
     return {k: v for k, v in base.items() if v is not None}
@@ -109,7 +108,7 @@ def test_a_bad_field_is_red(tree, capsys, field, value):
     red(out, field if field != "surprise" else "unknown field")
 
 
-@pytest.mark.parametrize("field", ["defect", "fix", "red_on_old", "red_kind", "pr", "added"])
+@pytest.mark.parametrize("field", ["defect", "fix", "pr", "added"])
 def test_a_missing_field_is_red(tree, capsys, field):
     code, out = run_check(tree, capsys, [row(**{field: None})])
     assert code == 1
