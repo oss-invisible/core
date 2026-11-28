@@ -126,8 +126,6 @@ class WindowFrame(NamedTuple):
     #: A popup: from the window top, border included, to the top of its client
     #: area, in device px.
     popup_client_top: int
-    #: Where a popup opened without left/top is put, on both axes.
-    popup_position: int
     #: Chrome height above the content with the normal density, maximized or
     #: restored (chrome_height_device). A maximized window's chrome height,
     #: from the screen top to the content top, is ui_normal or ui_compact
@@ -137,18 +135,10 @@ class WindowFrame(NamedTuple):
     ui_compact: int
 
 
-#: Where a popup opened without left/top is put, device px on both axes: the
-#: screenX="4" screenY="4" of browser.xhtml L17, applied by LoadPositionFromXUL
-#: (popup-frame README, Q2). The engine reads it as a pref; it is not a function
-#: of the scale.
-POPUP_POSITION: int = 4
-
-
 def _frame(scale: float) -> WindowFrame:
     dpi = dpi_of_scale(scale)
     return WindowFrame(
         border=border(dpi), popup_ui=popup_ui(scale), popup_client_top=popup_client_top(dpi),
-        popup_position=POPUP_POSITION,
         ui_normal=chrome_height_device(scale, "normal"),
         ui_compact=chrome_height_device(scale, "compact"))
 

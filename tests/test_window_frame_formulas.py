@@ -154,7 +154,6 @@ def test_the_frame_table_is_built_from_the_functions_and_matches_the_measurement
         assert frame.popup_ui == wf.popup_ui(scale)
         assert frame.ui_normal == chrome_height_device(scale, "normal")
         assert frame.ui_compact == chrome_height_device(scale, "compact")
-        assert frame.popup_position == 4
     for scale in SCALES:  # the measured ones
         frame = WINDOW_FRAME_BY_DPR[scale]
         assert (frame.border, frame.popup_client_top, frame.popup_ui) == (
