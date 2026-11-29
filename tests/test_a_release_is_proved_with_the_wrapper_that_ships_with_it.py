@@ -40,10 +40,15 @@ SHA_NEW = "b39b7f65e128500175fbef36b718120956c5146b"   # wrapper release 0.60.0 
 # 063dde5e829e465bd3fccb2857b399d130c6b7d4, concluded success), made before the rule, so it has no `release-plan` artifact (total_count 0).
 SERIES_RUN = 45854283146
 SERIES_COMMIT = "063dde5e829e465bd3fccb2857b399d130c6b7d4"
-# The series run of firefox-71: the final candidate (release.yml, workflow_dispatch on latitude/release-71 at 7a5e47c8...), made before the rule too.
-SERIES_RUN_71 = 46209485701
-SERIES_COMMIT_71 = "7a5e47c8c11c4e4b586f3f5d7a297f42a5e24bbe"
+# The series run of firefox-71: the final candidate (release.yml, workflow_dispatch on latitude/release-71 at 9b005d89...), made before the rule too.
+SERIES_RUN_71 = 0   # placeholder, = scripts/wrapper_on_this_core.py
+SERIES_COMMIT_71 = "9b005d89672c9470d03ec9973aad75b61520c94c"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
+# What THIS tree's ci/wrapper-proof.json and _version.py hold: on the release branch, the wrapper release that pins this core and the final
+# candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
+THIS_TREE_WRAPPER = "0000000000000000000000000000000000000000"
+THIS_TREE_RUN = 0
+THIS_TREE_VERSION = "71.84.0"
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
 CORE_RELEASED_AT_70_83_0 = """
@@ -169,10 +174,10 @@ def _write_proof(path: Path, value) -> Path:
 
 def test_the_proof_file_of_this_tree_is_well_formed_and_names_the_wrapper_that_pins_this_core():
     mod = _load_script()
-    assert mod.read_wrapper_proof(ROOT / "ci" / "wrapper-proof.json") == SHA_NEW
-    assert mod.read_proof(ROOT / "ci" / "wrapper-proof.json") == PROOF
-    # core main's _version.py is the number the wrapper release pins (70.83.0): the first content of the file.
-    assert mod.tree_version(ROOT) == "70.83.0"
+    assert mod.read_wrapper_proof(ROOT / "ci" / "wrapper-proof.json") == THIS_TREE_WRAPPER
+    assert mod.read_proof(ROOT / "ci" / "wrapper-proof.json") == {"wrapper_commit": THIS_TREE_WRAPPER, "series_run": THIS_TREE_RUN}
+    # this tree's _version.py is the number the wrapper release pins.
+    assert mod.tree_version(ROOT) == THIS_TREE_VERSION
 
 
 @pytest.mark.parametrize("content", [
@@ -727,7 +732,9 @@ def test_the_writer_writes_the_two_keys_from_a_candidate_plan(tmp_path, capsys):
     plan = tmp_path / "release-plan.json"
     plan.write_text(json.dumps(_plan()), encoding="utf-8")
     out = tmp_path / "wrapper-proof.json"
-    assert _run(["write-wrapper-proof", "--plan", str(plan), "--seal", str(ROOT / "src" / "invisible_core" / "seal.json"), "--out", str(out)]) == 0
+    seal = tmp_path / "seal.json"   # the seal of the plan's series commit, not this tree's (which moves with each release)
+    seal.write_text(json.dumps(SEAL), encoding="utf-8")
+    assert _run(["write-wrapper-proof", "--plan", str(plan), "--seal", str(seal), "--out", str(out)]) == 0
     assert json.loads(out.read_text(encoding="utf-8")) == {"wrapper_commit": SHA_NEW, "series_run": 45900000001}
     assert _load_script().read_proof(out) == {"wrapper_commit": SHA_NEW, "series_run": 45900000001}
 
