@@ -1,0 +1,51 @@
+<!doctype html><meta charset=utf-8><title>drag</title>
+<!-- The `drag` round: the top page of a real drag. Its markup and handlers are those of the wrapper's twin page (a draggable box that sets
+     text/plain and effectAllowed copy, a drop box in this document, a frame of another site whose address is the `frame` parameter of this
+     page's own); the recorder is the same script as the frame's (drag_frame.html). -->
+<style>html,body{margin:0;padding:0;height:100%}
+#src{position:absolute;left:20px;top:20px;width:80px;height:50px;background:#9bd}
+#top_target{position:absolute;left:20px;top:200px;width:120px;height:120px;background:#bd9}
+#f{position:absolute;left:200px;top:100px;width:400px;height:300px;border:0}</style>
+<body><script>
+// What the capture asks of the frame (it is another site, so the events its document heard come by postMessage): window.__frameHello is
+// true once the frame has loaded; window.__askFrameEvents() asks for its events, which land in window.__frameEvents (null until they do).
+window.__frameHello = false;
+window.__frameEvents = null;
+window.__askFrameEvents = () => {
+  window.__frameEvents = null;
+  const frame = document.getElementById('f');
+  if (frame && frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({source: 'drag-parent', cmd: 'events'}), '*');
+};
+addEventListener('message', e => {
+  let data = null;
+  try { data = JSON.parse(e.data); } catch (_) { return; }
+  if (!data || data.source !== 'drag-frame') return;
+  if (data.kind === 'hello') window.__frameHello = true;
+  if (data.kind === 'events') window.__frameEvents = data.events;
+});
+</script>
+<div id=src draggable=true>drag</div><div id=top_target>drop</div><iframe id=f></iframe><script>
+document.getElementById('f').src = new URLSearchParams(location.search).get('frame');
+document.getElementById('src').addEventListener('dragstart', e => {
+  e.dataTransfer.setData('text/plain', 'x');
+  e.dataTransfer.effectAllowed = 'copy';
+});
+document.getElementById('top_target').addEventListener('dragover', e => e.preventDefault());
+document.getElementById('top_target').addEventListener('drop', e => e.preventDefault());
+</script><script>
+window.__events = [];
+(function () {
+  const name = n => n ? (n.id || n.nodeName.toLowerCase()) : null;
+  for (const type of ["dragstart", "drag", "dragenter", "dragover", "dragleave", "drop", "dragend"]) {
+    document.addEventListener(type, e => {
+      const dt = e.dataTransfer;
+      window.__events.push({
+        type: e.type, at: name(e.target), under: name(document.elementFromPoint(e.clientX, e.clientY)),
+        cx: e.clientX, cy: e.clientY, sx: e.screenX, sy: e.screenY, buttons: e.buttons, input: e.mozInputSource,
+        types: dt ? Array.from(dt.types) : null, allowed: dt ? dt.effectAllowed : null, effect: dt ? dt.dropEffect : null,
+        cancelled: dt ? dt.mozUserCancelled : null, source_null: dt ? dt.mozSourceNode === null : null, trusted: e.isTrusted,
+      });
+    });
+  }
+})();
+</script>

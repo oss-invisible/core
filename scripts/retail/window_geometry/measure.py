@@ -23,7 +23,9 @@ opened by a real click on #open, the second with left and top (`popup`, `popup_p
 first kept open while the second opens (`popup_second`: the second popup's record, and the first's screenX/Y and rect; the popup page records its content
 record, its first moments (`content.early`) and Windows' rects of its window are kept; it is closed), and last, the page zoom of the
 maximized window by REAL keys sent through SendInput (`zoom`, round 9: Ctrl+=, then Ctrl+0 and Ctrl+-, then Ctrl+0; each moment is read
-back as devicePixelRatio = scale x zoom, else that moment is `not_possible`). A step this browser did not allow is
+back as devicePixelRatio = scale x zoom, else that moment is `not_possible`), and, after it, `drag` (the drag round: two REAL drags with the OS
+mouse, SendInput, from a box of the top document into a frame of another site and into the top document; both documents record every drag
+event, and the chrome's reading of fission and of the process of each document is kept). A step this browser did not allow is
 `{"not_possible": reason}`.
 Writes OUT/raw.json. The result is valid only when no process of the install folder is left.
 """
@@ -48,6 +50,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import display  # noqa: E402
+import drag_record  # noqa: E402
 import environment  # noqa: E402
 import marionette  # noqa: E402
 import plan  # noqa: E402
@@ -57,9 +60,11 @@ from native import INPUT, MONITORINFO, POINT, RECT, WINDOWPLACEMENT, api, guarde
 
 FORMAT = "retail-window-geometry/1"
 PAGE = HERE / "page.html"
-#: What PageServer serves, by path: the main page, the script every page runs, and the page of an iframe and of a popup.
+#: What PageServer serves, by path: the main page, the script every page runs, the page of an iframe and of a popup, and the two pages of
+#: the drag (the top page and its frame).
 SERVED = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js", "text/javascript; charset=utf-8"),
-          "/surface.html": ("surface.html", "text/html; charset=utf-8")}
+          "/surface.html": ("surface.html", "text/html; charset=utf-8"), "/drag.html": ("drag.html", "text/html; charset=utf-8"),
+          "/drag_frame.html": ("drag_frame.html", "text/html; charset=utf-8")}
 HOLD_SECONDS, SETTLE_TIMEOUT, POLL_SECONDS = 1.0, 20.0, 0.25
 #: Where the mouse goes, as fractions of the content area.
 MOUSE_FRACTIONS = ((0.25, 0.3), (0.5, 0.5), (0.75, 0.7))
@@ -284,17 +289,40 @@ def move_mouse(points: Sequence[Tuple[int, int]], pause: float = 0.2) -> List[Di
     return out
 
 
+def mouse_button(flag: int) -> int:
+    """One real mouse button event with SendInput (MOUSEEVENTF_LEFTDOWN or LEFTUP at the cursor); what SendInput took."""
+    item = INPUT(type=0)
+    item.mi.dwFlags = flag
+    return api().user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
+
+
 def click(point: Tuple[int, int], pause: float = 0.2) -> Dict[str, Any]:
     """A real click with SendInput: the mouse moves there, then the left button goes down and up (a page gets the user
     activation fullscreen and a popup need). Reports where the cursor was and what SendInput took."""
     moved = move_mouse([point], pause)[0]
-    a, sent = api(), []
+    sent = []
     for flag in (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP):
-        item = INPUT(type=0)
-        item.mi.dwFlags = flag
-        sent.append(a.user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT)))
+        sent.append(mouse_button(flag))
         time.sleep(0.05)
     return dict(moved, buttons_sent=sent)
+
+
+def drag_mouse(start: Tuple[int, int], end: Tuple[int, int], steps: int = surfaces.DRAG_STEPS, down_pause: float = surfaces.DRAG_DOWN_PAUSE,
+               step_pause: float = surfaces.DRAG_STEP_PAUSE, hold: float = surfaces.DRAG_HOLD) -> Dict[str, Any]:
+    """A real drag with SendInput, the real cursor and the real left button: the mouse moves to `start`, the left button goes down, a
+    pause, `steps` absolute moves in a straight line to `end` with `step_pause` after each (the cursor is read back after each), a
+    hold on `end`, and the left button goes up. The button goes up even when a move raised. Reports where the cursor was and what
+    SendInput took for each event."""
+    start_move = move_mouse([start])[0]
+    down = mouse_button(MOUSEEVENTF_LEFTDOWN)
+    up = None
+    try:
+        time.sleep(down_pause)
+        moves = move_mouse(surfaces.drag_path(start, end, steps), step_pause)
+        time.sleep(hold)
+    finally:
+        up = mouse_button(MOUSEEVENTF_LEFTUP)
+    return {"start": start_move, "down_sent": down, "moves": moves, "hold": hold, "up_sent": up, "cursor_at_up": moves[-1]["cursor"]}
 
 
 def press(chord: Sequence[int], pause: float = 0.1) -> List[int]:
@@ -349,6 +377,9 @@ class Session:
 
     def move(self, points: Sequence[Tuple[int, int]]) -> List[Dict[str, Any]]:
         return move_mouse(points)
+
+    def drag_mouse(self, start: Tuple[int, int], end: Tuple[int, int]) -> Dict[str, Any]:
+        return drag_mouse(start, end)
 
     def record(self) -> Dict[str, Any]:
         """The full record of the window as it is now, then a real mouse move over the content and what the page saw."""
@@ -615,6 +646,68 @@ class Session:
             moments[label] = dict(last, zoom=zoom, keys=keys, sent=sent, settled=settled, native=self.native(hwnd))
         return {"scale": scale, "moments": moments}
 
+    def drag_events(self, document: str) -> List[Dict[str, Any]]:
+        """The events the top document heard, or (`frame`) the events the frame of another site answers with by postMessage; [] when
+        the frame did not answer."""
+        if document == "top":
+            return json.loads(self.content(surfaces.DRAG_TOP_EVENTS))
+        self.content(surfaces.DRAG_ASK_FRAME)
+        got, _ = wait_stable(lambda: self.content(surfaces.DRAG_FRAME_EVENTS), ready=lambda v: v != "null", hold=0,
+                             timeout=surfaces.DRAG_DROP_TIMEOUT)
+        return [] if got in (None, "null") else json.loads(got)
+
+    def drag_once(self, kind: str, hwnd: int) -> Dict[str, Any]:
+        """One REAL drag (SendInput: the real cursor and the real left button) on a fresh load of drag.html: the mouse goes down on the
+        dragged box and moves in surfaces.DRAG_STEPS moves, with a real pause after each, to the middle of the drop target (`frame`: in
+        the frame of another site; `top`: the drop box of the top document), holds there and goes up. The chrome reads fission and the
+        process of the top document and of the frame before the drag and after it. Both documents' events are kept whole (`raw`) and as
+        drag_record.summary; Esc is sent if dragend is not heard after the button is up (and the record says so)."""
+        self.client.navigate(self.urls["drag"])
+        ready, _ = wait_stable(lambda: self.content(surfaces.DRAG_READY), ready=bool, hold=0, timeout=surfaces.DRAG_LOAD_TIMEOUT)
+        if not ready:
+            raise surfaces.StepNotPossible("the drag page or its frame of another site did not load")
+        self.client.execute_async_script(TWO_FRAMES, context="content")
+        rects = self.content(surfaces.DRAG_RECTS)
+        if (rects["frame"]["x"], rects["frame"]["y"]) != surfaces.DRAG_FRAME_AT:
+            raise surfaces.StepNotPossible(f"the frame is at {[rects['frame']['x'], rects['frame']['y']]} in the top document, "
+                                           f"not at {list(surfaces.DRAG_FRAME_AT)}")
+        chrome = self.chrome(CHROME_STATE)
+        points = surfaces.drag_points(chrome, self.native(hwnd), rects)
+        before = self.chrome(surfaces.DRAG_PROCESSES)
+        self.foreground(hwnd)
+        moved = self.drag_mouse(points["source"], points[kind])
+        heard, _ = wait_stable(lambda: drag_record.heard(self.drag_events("top")), hold=0.5, timeout=surfaces.DRAG_END_TIMEOUT,
+                               ready=lambda t: "dragend" in t or "dragstart" not in t)
+        escape = None
+        if "dragstart" in heard and "dragend" not in heard:  # the OS drag loop is still running: cancel it
+            escape = press((surfaces.VK_ESCAPE,))
+            heard, _ = wait_stable(lambda: drag_record.heard(self.drag_events("top")), hold=0.5, timeout=surfaces.DRAG_END_TIMEOUT,
+                                   ready=lambda t: "dragend" in t)
+        if "dragstart" in heard:  # a drop is heard where the drag ended (stock may drop nothing: the record then says so)
+            wait_stable(lambda: drag_record.heard(self.drag_events("frame" if kind == "frame" else "top")), hold=0,
+                        timeout=surfaces.DRAG_DROP_TIMEOUT, ready=lambda t: "drop" in t)
+        raw = {"top": self.drag_events("top"), "frame": self.drag_events("frame")}
+        summary = drag_record.summary(raw["top"], raw["frame"])
+        ends = [e for e in raw["top"] if e["type"] == "dragend"]
+        return {"kind": kind, "points": {name: list(p) for name, p in points.items()}, "rects": rects, "mouse": moved, "escape_sent": escape,
+                "processes": before, "processes_after": self.chrome(surfaces.DRAG_PROCESSES),
+                "out_of_process": drag_record.out_of_process(before),
+                "heard": {name: drag_record.heard(events) for name, events in raw.items()},
+                "dragend": {"client": [ends[-1]["cx"], ends[-1]["cy"]], "screen": [ends[-1]["sx"], ends[-1]["sy"]]} if ends else None,
+                "summary": summary, "raw": raw}
+
+    def drag(self) -> Dict[str, Any]:
+        """A real drag with the OS mouse (the `drag` step) from a draggable box of the top document, twice, each on a fresh load of the
+        page: into a target in a frame of another site (retail puts it out of process: `processes` has both remote types), and into a
+        drop box of the top document. Printed and compared a with b, never judged."""
+        if "drag" not in self.urls:
+            raise surfaces.StepNotPossible("no drag page was served")
+        hwnd = self.hwnd()
+        self.foreground(hwnd)
+        scale = self.chrome(CHROME_STATE)["devicePixelRatio"]
+        drops = {kind: self.drag_once(kind, hwnd) for kind in surfaces.DRAG_DROPS}
+        return {"scale": scale, "native": self.native(hwnd), "drops": drops}
+
     def iframes(self) -> Dict[str, Any]:
         """The main page with a same-origin and a cross-site iframe (both local): each frame records its full content record
         (inner, outer, screenX/Y, mozInnerScreen, devicePixelRatio, probe, the mouse events) after real mouse moves over it, and what the
@@ -721,6 +814,7 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
                            "steps_planned": list(steps_wanted), "steps": {}, "error": None}
     server, cross, process, client = PageServer(), PageServer(also_ipv6=True), None, marionette.Client(marionette_port)
     urls = dict(surfaces.frame_urls(server.port, cross.port), popup=surfaces.popup_url(server.port),
+                drag=surfaces.drag_url(server.port, cross.port),
                 **surfaces.transformed_urls(server.port, cross.port))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         profile = Path(tmp) / "profile"
@@ -759,6 +853,8 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
                 steps.update(session.surface(("popup_move_resize",), lambda: (session.popup_move_resize(),)))
             if "zoom" in steps_wanted:  # round 9: last, so the page zoom it leaves at 100% is what every step before it saw
                 steps.update(session.surface(("zoom",), lambda: (session.zoom(),)))
+            if "drag" in steps_wanted:  # the `drag` round: last of all, it leaves the page of the launch for the page of the drag
+                steps.update(session.surface(("drag",), lambda: (session.drag(),)))
             client.delete_session()
         except Exception as exc:  # noqa: BLE001 - the record says what failed
             raw["error"] = f"{type(exc).__name__}: {exc}"

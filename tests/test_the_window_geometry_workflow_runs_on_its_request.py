@@ -157,6 +157,17 @@ def test_the_header_says_round_9_also_adds_popup_move_resize_and_what_it_records
     assert header.index("Round 9 also adds") > header.index("Round 9 adds `zoom`")
 
 
+def test_the_header_says_the_drag_round_adds_a_real_drag_by_the_os_mouse_into_a_frame_of_another_site_and_the_top_document():
+    header = " ".join(line.lstrip("# ").strip() for line in TEXT.split("\non:")[0].splitlines())
+    for needle in ("The `drag` round adds `drag`", "plan.PRINTED_STEPS", "REAL drag with the OS mouse", "SendInput with the real cursor and the real left button",
+                   "never a synthesized event, a Marionette action or a Juggler call", "wrapper's twin page", "text/plain and effectAllowed copy",
+                   "localhost at another port", "out of process", "fission is retail's default", "no policies.json", "12 steps", "dragstart, drag, dragenter, dragover, dragleave, drop and dragend",
+                   "mozInputSource", "mozUserCancelled", "isTrusted", "the count of `drag` and of `dragover`", "the dragend point", "remote type",
+                   "four scales of the request", "never red on the values", "a missing record is red"):
+        assert needle in header, needle
+    assert header.index("The `drag` round") > header.index("Round 9")
+
+
 def test_the_header_no_longer_asks_for_any_restored_window_step_of_a_launch():
     run_scale, plan = load_window_geometry("run_scale"), load_window_geometry("plan")
     for needle in ("Juggler's whole sequence", "steps juggler", "a grid of restored windows and the minimum", "launch n"):

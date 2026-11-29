@@ -30,6 +30,7 @@ from _retail_scripts import load_window_geometry
 pytestmark = pytest.mark.unit
 
 judge = load_window_geometry("judge")
+drag_record = load_window_geometry("drag_record")
 plan = load_window_geometry("plan")
 frame_table = load_window_geometry("frame_table")
 TABLE = frame_table.load()
@@ -89,11 +90,48 @@ def zoom_step(dpr):
     return {"scale": dpr, "moments": moments}
 
 
+def drag_event(kind, at, point, **kw):
+    """One event as the drag pages record it (drag_record.FIELDS), at client `point` of a window whose client origin is (8, 72)."""
+    event = {"type": kind, "at": at, "under": at, "cx": point[0], "cy": point[1], "sx": point[0] + 8, "sy": point[1] + 72, "buttons": 1,
+             "input": 1, "types": ["text/plain"], "allowed": "copy", "effect": "copy", "cancelled": False, "source_null": False, "trusted": True}
+    return dict(event, **kw)
+
+
+def drag_drop(kind, dpr, dragovers=3):
+    """One drop of `drag` (the real drag into the frame, or into the top document): the events both documents heard, whole and summarized."""
+    end = (300, 220) if kind == "frame" else (80, 260)
+    start = (60, 45)
+    top = [drag_event("dragstart", "src", start), drag_event("drag", "src", start), drag_event("drag", "src", end),
+           drag_event("dragend", "src", end)]
+    inside = [drag_event(t, "target", (100, 120)) for t in ("dragenter",) + ("dragover",) * dragovers + ("drop",)]
+    if kind == "top":
+        top[3:3] = [drag_event(t, "top_target", end) for t in ("dragenter",) + ("dragover",) * dragovers + ("drop",)]
+        inside = []
+    process = {"remoteType": "webIsolated=http://localhost", "pid": 4242, "uri": "http://localhost:5002/drag_frame.html"}
+    processes = {"fissionAutostart": True, "fissionDecisionStatus": "enabledByDefault", "fissionUserPref": False, "children": 1,
+                 "top": {"remoteType": "webIsolated=http://127.0.0.1", "pid": 4141, "uri": "http://127.0.0.1:5001/drag.html"},
+                 "frame": process}
+    raw = {"top": top, "frame": inside}
+    return {"kind": kind, "points": {"source": [60, 45], "frame": [300, 220], "top": [80, 260]}, "rects": {}, "escape_sent": None,
+            "mouse": {"down_sent": 1, "up_sent": 1, "moves": [{"asked": list(end), "cursor": list(end)}] * 12, "cursor_at_up": list(end)},
+            "processes": processes, "processes_after": processes, "out_of_process": True,
+            "heard": {name: drag_record.heard(events) for name, events in raw.items()},
+            "dragend": {"client": list(end), "screen": [end[0] + 8, end[1] + 72]}, "summary": drag_record.summary(top, inside), "raw": raw}
+
+
+def drag_step(dpr):
+    """What `drag` holds (the drag round): the scale, the window's rect, and the two drops."""
+    return {"scale": dpr, "native": {"window_rect": [-8, -8, 1928, 1040], "client_origin": [0, 0]},
+            "drops": {kind: drag_drop(kind, dpr) for kind in ("frame", "top")}}
+
+
 def round5_steps(step, rect, ui, dpr):
-    """The ten steps of round 5 (round 9 adds zoom) of a launch whose window is `rect` with `ui` device pixels of chrome."""
+    """The steps of round 5 (round 9 adds zoom, the drag round `drag`) of a launch whose window is `rect` with `ui` device pixels of chrome."""
     steps = {}
     for name in plan.ROUND5_STEPS:
-        if name == "zoom":
+        if name == "drag":
+            steps[name] = drag_step(dpr)
+        elif name == "zoom":
             steps[name] = zoom_step(dpr)
         elif name == "popup_move_resize":
             steps[name] = move_step(dpr)
@@ -428,9 +466,9 @@ def test_a_probe_missing_from_a_step_is_not_an_error_of_the_judge():
 # ---------------------------------------------------------------------------- round 5: fullscreen, popups, iframes
 
 
-def test_the_ten_steps_of_round_5_are_named_in_the_order_they_run_and_compared_with_the_maximized_step():
+def test_the_twelve_steps_of_round_5_are_named_in_the_order_they_run_and_compared_with_the_maximized_step():
     assert plan.ROUND5_STEPS == ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max",
-                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom")
+                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag")
     assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
     assert len(set(plan.COMPARED_STEPS)) == 9
     a, b = two_launches(1.0)
@@ -784,7 +822,7 @@ def test_popup_second_is_compared_a_with_b_and_printed_but_a_difference_in_its_v
     b["steps"]["popup_second"]["native"]["window_rect"][0] += 26
     result = evaluate([a, b])
     assert not result["red"], result["problems"]
-    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom'] (printed, not judged)" in line
+    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag'] (printed, not judged)" in line
                for line in result["lines"])
     assert any(line.startswith("    popup_second.native.window_rect[0]: 100 vs 126") for line in result["lines"])
     assert any("dpr 1 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"
@@ -840,7 +878,7 @@ def test_zoom_values_that_differ_between_a_and_b_are_printed_and_not_red():
     b["steps"]["zoom"]["moments"]["in"]["outerWidth"] = 1900
     result = evaluate([a, b])
     assert not result["red"], result["problems"]
-    assert any("dpr 1.25 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom'] (printed, not judged)" in line
+    assert any("dpr 1.25 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag'] (printed, not judged)" in line
                for line in result["lines"])
     assert "    zoom.moments.in.outerWidth: 1936 vs 1900" in result["lines"]
     assert any("dpr 1.25 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"

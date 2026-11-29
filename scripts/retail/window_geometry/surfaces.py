@@ -6,6 +6,8 @@ Round 5 adds, to the main window of launches a and b, surfaces besides the page 
   * a popup (`window.open` with width and height, and with left and top too) opened by a real click;
   * a same-origin and a cross-site iframe of the main page;
   * the page zoom of the main window (`zoom`, round 9): Ctrl+= , Ctrl+- and Ctrl+0 sent as real keys, read back as devicePixelRatio.
+  * a real drag with the OS mouse (`drag`, the drag round): from a box of the top document into a frame of another site and into the top
+    document, recorded by the pages (drag.html, drag_frame.html; the scripts, the points and the timings are at the end of this module).
 
 The scripts here run in the page (content context, through `window.wrappedJSObject`: page.js is the page's own script) or in the
 chrome. Nothing here starts a browser or calls Windows; measure.py drives them and plan.py names the steps.
@@ -13,6 +15,7 @@ chrome. Nothing here starts a browser or calls Windows; measure.py drives them a
 from __future__ import annotations
 
 from typing import Any, Dict, List, Sequence, Tuple
+from urllib.parse import quote
 
 #: Where the real click lands inside a button, as fractions of its rectangle.
 CLICK_FRACTION = ((0.5, 0.5),)
@@ -186,3 +189,68 @@ def transformed_urls(same_port: int, cross_port: int) -> Dict[str, str]:
 
 def popup_url(port: int) -> str:
     return f"http://127.0.0.1:{port}/surface.html?name=popup"
+
+
+# ---------------------------------------------------------------------------- the `drag` step: a real drag with the OS mouse
+
+#: The geometry of drag.html, which mirrors the wrapper's twin page (CSS px of the top document): the box that is dragged is 80x50 at
+#: (20, 20), the drop box of the top document 120x120 at (20, 200), the frame of another site 400x300 at (200, 100); in the frame the drop
+#: `target` is 120x120 at (40, 60). The mouse goes down at the middle of the dragged box and up at the middle of the box of each drop.
+DRAG_FRAME_AT = (200, 100)
+DRAG_TARGET_IN_FRAME = {"x": 40, "y": 60, "width": 120, "height": 120}
+#: The two drops, in this order: into the frame of another site (the drop target is out of process in retail), and into the top document.
+DRAG_DROPS = ("frame", "top")
+#: The real mouse: the pause after the button is down and before the first move, the moves between the box and the target, the pause
+#: after each (a real pause: the OS drag loop and its timer see the cursor stay), the hold on the target before the button goes up.
+DRAG_STEPS, DRAG_DOWN_PAUSE, DRAG_STEP_PAUSE, DRAG_HOLD = 12, 0.3, 0.1, 0.5
+#: How long to wait, in seconds, for the frame to load, for dragend after the button is up, and for a drop to be heard.
+DRAG_LOAD_TIMEOUT, DRAG_END_TIMEOUT, DRAG_DROP_TIMEOUT = 20.0, 10.0, 5.0
+#: Esc, sent when the drag loop did not end after the button went up (the record says so).
+VK_ESCAPE = 0x1B
+
+#: The rectangles, in the top document, of the box that is dragged, of the drop box and of the frame.
+DRAG_RECTS = ("const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); "
+              "return {x: b.x, y: b.y, width: b.width, height: b.height}; }; "
+              "return {src: r('src'), top_target: r('top_target'), frame: r('f')};")
+#: The frame has loaded (drag.html's hello from drag_frame.html) and so has the top document.
+DRAG_READY = _PAGE + "return !!(w.__frameHello && document.readyState === 'complete');"
+#: The events the top document heard (a JSON string); the event types it heard, in order (a JSON string).
+DRAG_TOP_EVENTS = _PAGE + "return JSON.stringify(w.__events);"
+#: Ask the frame for the events its document heard, and read the answer (a JSON string, "null" until it has come).
+DRAG_ASK_FRAME = _PAGE + "w.__askFrameEvents(); return true;"
+DRAG_FRAME_EVENTS = _PAGE + "return JSON.stringify(w.__frameEvents);"
+#: What the chrome says about the processes: fission, the process of the top document and the process of the frame of another site.
+DRAG_PROCESSES = """
+const read = (fn) => { try { return fn(); } catch (e) { return "error: " + e; } };
+const info = (bc) => { const g = bc && bc.currentWindowGlobal; return {
+  remoteType: read(() => g.domProcess.remoteType), pid: read(() => g.osPid), uri: read(() => g.documentURI.spec),
+  isProcessRoot: read(() => g.isProcessRoot), isInitialDocument: read(() => g.isInitialDocument)}; };
+const browser = gBrowser.selectedBrowser, bc = browser.browsingContext;
+return {fissionAutostart: read(() => Services.appinfo.fissionAutostart),
+  fissionDecisionStatus: read(() => Services.appinfo.fissionDecisionStatusString),
+  fissionUserPref: read(() => Services.prefs.prefHasUserValue("fission.autostart")),
+  browserRemoteType: browser.remoteType, children: bc.children.length,
+  top: info(bc), frame: bc.children.length ? info(bc.children[0]) : null};"""
+
+
+def drag_url(top_port: int, cross_port: int) -> str:
+    """The page of the drag, on the page's own origin; its frame is the other server's `localhost` (another site: a host name against an
+    IP, and another port), the address carried in the `frame` parameter."""
+    frame = quote(f"http://localhost:{cross_port}/drag_frame.html", safe="")
+    return f"http://127.0.0.1:{top_port}/drag.html?frame={frame}"
+
+
+def drag_points(chrome: Dict[str, Any], native: Dict[str, Any], rects: Dict[str, Any]) -> Dict[str, Tuple[int, int]]:
+    """The screen points (device pixels) of the drag: `source` the middle of the dragged box, `frame` the middle of the drop target in the
+    frame of another site, `top` the middle of the drop box of the top document."""
+    at = rects["frame"]
+    target = dict(DRAG_TARGET_IN_FRAME, x=at["x"] + DRAG_TARGET_IN_FRAME["x"], y=at["y"] + DRAG_TARGET_IN_FRAME["y"])
+    middle = ((0.5, 0.5),)
+    return {"source": region_points(chrome, native, rects["src"], middle)[0],
+            "frame": region_points(chrome, native, target, middle)[0],
+            "top": region_points(chrome, native, rects["top_target"], middle)[0]}
+
+
+def drag_path(start: Tuple[int, int], end: Tuple[int, int], steps: int = DRAG_STEPS) -> List[Tuple[int, int]]:
+    """The points of the moves from `start` to `end`: `steps` of them, evenly spaced, the last one at `end`."""
+    return [(round(start[0] + (end[0] - start[0]) * i / steps), round(start[1] + (end[1] - start[1]) * i / steps)) for i in range(1, steps + 1)]

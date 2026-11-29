@@ -5,7 +5,7 @@
 Red when:
   * a scale of the request has no run, a run has an error or leaves a process of the install folder alive, a run lacks
     a step of its launch (a, b, p, q: maximized; m: maximized; and, in the two launches that are compared, the steps of
-    plan.ROUND5_STEPS: fullscreen, F11-style fullscreen, iframes, popups; popup_second and zoom are printed, not judged). A step of round 5 that is
+    plan.ROUND5_STEPS: fullscreen, F11-style fullscreen, iframes, popups; popup_second, zoom and drag are printed, not judged). A step of round 5 that is
     `{"not_possible": <reason>}` is complete when it has a non-empty reason, which is printed;
   * launch a differs from launch b (launch p from q) at a resolution that has both, on any number of those steps (the diff is
     printed; the steps of plan.PRINTED_STEPS, `popup_second`, `popup_move_resize` and `zoom`, are compared and printed but not judged on their values). What a page or a frame read in its first moments (`early`: the frames of round 7, the maximized window's page and
@@ -125,6 +125,8 @@ def compared_runs(runs: Iterable[Dict[str, Any]]) -> set:
 
 #: The number of moments of a step made of moments (a step whose records are a list of moments, not one window record).
 MOMENT_COUNT = {"zoom": 3, "popup_move_resize": 4}
+#: The drops of the `drag` step, each a record of one real drag.
+DRAG_DROPS = ("frame", "top")
 
 
 def step_is_complete(step: Any, name: Any = None) -> bool:
@@ -132,6 +134,10 @@ def step_is_complete(step: Any, name: Any = None) -> bool:
     when each of its moments is."""
     if not isinstance(step, dict):
         return False
+    if "drops" in step:  # drag: both drops, each with the events both documents heard
+        drops = step["drops"]
+        return (isinstance(drops, dict) and sorted(drops) == sorted(DRAG_DROPS)
+                and all(isinstance(d, dict) and isinstance(d.get("summary"), dict) and isinstance(d.get("raw"), dict) for d in drops.values()))
     if "moments" in step:
         moments = step["moments"]
         count = MOMENT_COUNT.get(name)
@@ -270,6 +276,8 @@ def printed_differences(first: Dict[str, Any], other: Dict[str, Any]) -> List[Tu
         for step in steps.values():
             if isinstance(step, dict) and isinstance(step.get("content"), dict):
                 step["content"].pop("early", None)
+            for drop in ((step.get("drops") or {}).values() if isinstance(step, dict) else ()):
+                drop.pop("raw", None)  # every event whole is in the artifact; the summary is what is compared
         return steps
     return differences(only_printed(first), only_printed(other))
 
@@ -302,6 +310,49 @@ def move_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
                      f"outer {moment.get('outerWidth')}x{moment.get('outerHeight')} screenX/Y "
                      f"{[moment.get('screenX'), moment.get('screenY')]} screen.availLeft {moment.get('availLeft')} "
                      f"screen.availWidth {moment.get('availWidth')} native window rect {native.get('window_rect')}")
+    return lines
+
+
+def event_line(label: str, event: Dict[str, Any]) -> str:
+    return (f"    {label} {event.get('type')}: at {event.get('at')} under {event.get('under')} client {[event.get('cx'), event.get('cy')]} "
+            f"screen {[event.get('sx'), event.get('sy')]} rel {event.get('rel')} buttons {event.get('buttons')} mozInputSource "
+            f"{event.get('input')} types {event.get('types')} effectAllowed {event.get('allowed')} dropEffect {event.get('effect')} "
+            f"mozUserCancelled {event.get('cancelled')} mozSourceNode null {event.get('source_null')} isTrusted {event.get('trusted')}")
+
+
+def drag_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
+    """`drag`: for each drop, fission and the process of the top document and of the frame (from the chrome), the real mouse's
+    points and what SendInput took, the event types each document heard, the count of `drag` and of `dragover`, the dragend point, and
+    every event that is not repeated (the first and the last of `drag` and `dragover`). Printed only."""
+    native = step.get("native") or {}
+    lines = [f"    {step_name}: scale {step.get('scale')} native window rect {native.get('window_rect')}"]
+    for kind, drop in (step.get("drops") or {}).items():
+        label = f"{step_name} {kind} drop"
+        processes = drop.get("processes") or {}
+        top, frame = processes.get("top") or {}, processes.get("frame") or {}
+        mouse = drop.get("mouse") or {}
+        summary = drop.get("summary") or {}
+        counts = {doc: {t: (summary.get(doc) or {}).get("repeated", {}).get(t, {}).get("count") for t in ("drag", "dragover")}
+                  for doc in ("top", "frame")}
+        lines += [
+            f"    {label}: fission autostart {processes.get('fissionAutostart')} (decision {processes.get('fissionDecisionStatus')}, "
+            f"user pref {processes.get('fissionUserPref')}) ; top {top.get('remoteType')} pid {top.get('pid')} ; frame "
+            f"{frame.get('remoteType')} pid {frame.get('pid')} {frame.get('uri')} ; frame out of process {drop.get('out_of_process')} ; "
+            f"after the drag top {((drop.get('processes_after') or {}).get('top') or {}).get('remoteType')} frame "
+            f"{((drop.get('processes_after') or {}).get('frame') or {}).get('remoteType')}",
+            f"    {label} real mouse: points {drop.get('points')} down sent {mouse.get('down_sent')} up sent {mouse.get('up_sent')} "
+            f"{len(mouse.get('moves') or [])} moves, cursor at up {mouse.get('cursor_at_up')} escape sent {drop.get('escape_sent')}",
+            f"    {label} heard: top {(drop.get('heard') or {}).get('top')} frame {(drop.get('heard') or {}).get('frame')} ; "
+            f"drag count {counts['top']['drag']} ; dragover count top {counts['top']['dragover']} frame {counts['frame']['dragover']} ; "
+            f"dragend {drop.get('dragend')} ; dragend less the last drag {summary.get('end_minus_last')} ; "
+            f"screen origin {summary.get('screen_origin')}"]
+        for doc in ("top", "frame"):
+            for event in (summary.get(doc) or {}).get("once") or []:
+                lines.append(event_line(f"{label} {doc}", event))
+            for kind_repeated, repeated in ((summary.get(doc) or {}).get("repeated") or {}).items():
+                for which in ("first", "last"):
+                    if which in repeated:
+                        lines.append(event_line(f"{label} {doc} {which}", repeated[which]))
     return lines
 
 
@@ -442,6 +493,9 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
             step = run["steps"][step_name]
             if "not_possible" in step:
                 lines.append(f"    {step_name}: NOT POSSIBLE ({step['not_possible']})")
+                continue
+            if "drops" in step:  # drag: both drops, printed
+                lines.extend(drag_lines(step_name, step))
                 continue
             if "moments" in step:  # zoom: its records, printed
                 lines.extend((move_lines if step_name == "popup_move_resize" else zoom_lines)(step_name, step))

@@ -40,7 +40,7 @@ def test_each_launch_takes_the_steps_of_the_plan(launch, first, expected):
 def test_the_steps_of_the_plan_are_the_maximized_one_and_the_ten_of_round_5_and_no_restored_window_step():
     assert plan.CORE_STEPS == ("maximized",) and plan.MAXIMIZED_ONLY == ("maximized",)
     assert plan.ROUND5_STEPS == ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max",
-                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom")
+                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag")
     assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
     assert len(set(plan.COMPARED_STEPS)) == 9
     assert plan.RESERVED_LAUNCHES == ("p", "q", "m") and plan.DEVPX_VALUES == (0.75, 0.5)
@@ -200,13 +200,20 @@ def test_no_launch_of_any_scale_takes_a_restored_window_step(monkeypatch, tmp_pa
 
 def test_popup_second_runs_right_after_popup_in_launches_a_and_b_and_is_printed_and_not_judged():
     assert plan.ROUND5_STEPS[plan.ROUND5_STEPS.index("popup") + 1] == "popup_second"
-    assert plan.PRINTED_STEPS == ("popup_second", "popup_move_resize", "zoom") and not set(plan.PRINTED_STEPS) & set(plan.COMPARED_STEPS)
+    assert plan.PRINTED_STEPS == ("popup_second", "popup_move_resize", "zoom", "drag") and not set(plan.PRINTED_STEPS) & set(plan.COMPARED_STEPS)
     assert plan.round5_of("display") == plan.ROUND5_STEPS
     assert plan.round5_of("devPixelsPerPx") == tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
-    assert plan.steps_for("a", ["a", "b"], True)[-3:] == ["popup_pos", "popup_move_resize", "zoom"]
+    assert plan.steps_for("a", ["a", "b"], True)[-4:] == ["popup_pos", "popup_move_resize", "zoom", "drag"]
 
 
-def test_zoom_is_the_last_round_5_step_and_printed_and_p_and_q_do_not_take_it():
-    assert plan.ROUND5_STEPS[-1] == "zoom", "last, so the zoom left at 100% is what no other step saw"
+def test_zoom_is_the_last_step_of_the_main_page_and_printed_and_p_and_q_do_not_take_it():
+    assert plan.ROUND5_STEPS[-2] == "zoom", "after it only `drag`, which leaves the page of the launch: the zoom left at 100% is what no other step saw"
     assert "zoom" not in plan.round5_of("devPixelsPerPx") and "zoom" in plan.round5_of("display")
+
+
+def test_drag_is_the_last_step_of_launches_a_and_b_printed_and_p_and_q_do_not_take_it():
+    assert plan.ROUND5_STEPS[-1] == "drag", "last: it leaves the page of the launch for the page of the drag"
+    assert "drag" in plan.PRINTED_STEPS and "drag" not in plan.COMPARED_STEPS
+    assert "drag" not in plan.round5_of("devPixelsPerPx") and "drag" in plan.round5_of("display")
+    assert "drag" not in plan.derived_steps(False) and "drag" not in plan.derived_steps(True)
 

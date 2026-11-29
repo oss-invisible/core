@@ -60,6 +60,18 @@ name: retail-window-geometry
 # screenX/Y, screen.availLeft and screen.availWidth, and its window's native rect, once the page has settled: before the first call
 # (`initial`) and after each (`resized`, `moved`, `moved_to`); then the popup is closed. It runs at every scale of the request, as the
 # other steps do. Printed and compared a with b, never red on the values; a missing record is red.
+# The `drag` round adds `drag` (plan.PRINTED_STEPS, the last step of launches a and b: it leaves the page of the launch for the page of the
+# drag): a REAL drag with the OS mouse, SendInput with the real cursor and the real left button (never a synthesized event, a Marionette
+# action or a Juggler call), twice, each on a fresh load of drag.html, whose markup and handlers are those of the wrapper's twin page (a
+# draggable box that sets text/plain and effectAllowed copy, a drop box in the top document, a frame at 200,100). The page of the top site
+# is served on 127.0.0.1 and its frame (drag_frame.html) on localhost at another port, so the frame is another site and retail puts it
+# out of process (fission is retail's default: nothing in the launch names it, and there is no policies.json). The mouse goes down on the
+# middle of the box, pauses, moves in 12 steps with a pause after each, holds on the target and goes up: first into a target of the frame,
+# then into the drop box of the top document. Both documents record every dragstart, drag, dragenter, dragover, dragleave, drop and dragend
+# (type, target, element under the point, clientX/Y, screenX/Y, buttons, mozInputSource, dataTransfer.types, effectAllowed, dropEffect,
+# mozUserCancelled, isTrusted), and the step keeps every event whole in raw.json, the count of `drag` and of `dragover`, the dragend
+# point and the chrome's reading of fission and of the remote type and process of the top document and of the frame. It runs at the four
+# scales of the request. Printed and compared a with b, never red on the values; a missing record is red.
 # The job has 30 minutes (it had 60) and run_scale.TIME_BUDGET_SECONDS is 20 minutes (it was 49): the jobs of round 7, with the
 # restored-window steps and the grid still in them, took 4 to 11 minutes, and the steps that remain are the shorter part of them.
 #
