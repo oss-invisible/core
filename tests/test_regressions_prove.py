@@ -219,7 +219,7 @@ def test_an_id_the_file_does_not_hold_is_red(toy, capsys):
 def test_the_parents_code_is_what_the_test_imports_and_the_head_files_it_needs_come_along(toy, capsys):
     """A conftest.py and a helper of tests/ that only the head has are copied; `toy` is imported from the parent's src."""
     repo, c = toy
-    put(repo, "tests/conftest.py", "import pytest\n\n\n@pytest.fixture\ndef two():\n    return 2\n")
+    put(repo, "tests/conftest.py", "\n".join(["import pytest", "", "", "@pytest.fixture", "def two():", "    return 2", ""]))
     put(repo, "tests/_helper.py", "WHERE = 'src/toy/__init__.py'\n")
     put(repo, "tests/test_uses_both.py",
         "import toy\nfrom _helper import WHERE\n\n\ndef test_both(two):\n    assert toy.__file__.replace(chr(92), '/').endswith(WHERE)\n    assert toy.VALUE == two\n")
