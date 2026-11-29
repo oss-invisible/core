@@ -553,9 +553,21 @@ def read_wrapper_proof(path) -> str:
 SERIES_REPO = "oss-invisible/firefox_antidetect_patch"
 PLAN_ARTIFACT = "release-plan"
 PLAN_FILE = "release-plan.json"
-#: The one release made before the rule: its series run is a build run that ran the wrapper's tests but has no `release-plan` artifact. Keyed by the
-#: series commit of the seal it ships (firefox-70): any other seal, or any other run, needs the artifact.
-MADE_BEFORE_THE_RULE = {"063dde5e829e465bd3fccb2857b399d130c6b7d4": 45854283146}
+#: The releases made before the rule: firefox-70 and firefox-71. Their series run ran the wrapper's tests but has no `release-plan` artifact.
+#: Keyed by the series commit of the seal the release ships; each entry carries its run and the number of its release. Any other seal, or any
+#: other run, needs the artifact. An entry is stale only when the seal's release is newer than the newest release of the entries (see
+#: ``stale_allowances``): both entries stay valid while the seal is firefox-70 (core main) or firefox-71 (the release branch), and the first
+#: seal after them, which has a plan, refuses them.
+#: The series run and commit of firefox-71 are here, one line each: swap them if the final candidate of the 71 is replaced.
+#: What a run with no plan must be: a run of the series' release.yml on a `latitude/*` branch (a candidate; see ``check_release_plan``).
+RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml"
+CANDIDATE_BRANCH_PREFIX = "latitude/"
+SERIES_RUN_71 = 46209485701
+SERIES_COMMIT_71 = "7a5e47c8c11c4e4b586f3f5d7a297f42a5e24bbe"
+MADE_BEFORE_THE_RULE = {
+    "063dde5e829e465bd3fccb2857b399d130c6b7d4": {"run": 45854283146, "release": 70},
+    SERIES_COMMIT_71: {"run": SERIES_RUN_71, "release": 71},
+}
 
 
 def validate_plan(plan, where: str) -> dict:
@@ -584,6 +596,15 @@ def _seal_series_commit(seal) -> str:
     return commit
 
 
+def _seal_release(seal) -> int:
+    """N of the `firefox-N` tag the seal names; a seal whose tag is not firefox-N has no usable release number and is red."""
+    tag = seal.get("tag") if isinstance(seal, dict) else None
+    match = re.fullmatch(r"firefox-([0-9]+)", tag) if isinstance(tag, str) else None
+    if not match or int(match.group(1)) <= 0:
+        raise ProofError(f"the seal has no usable release number: its tag is {tag!r}, not firefox-N")
+    return int(match.group(1))
+
+
 def write_wrapper_proof(plan, seal, out) -> dict:
     """Write the proof file ``out`` from a release plan; refuses a plan that is not a candidate's or that was made for another series commit."""
     plan = validate_plan(plan, "the release plan")
@@ -607,18 +628,28 @@ def artifact_id(artifacts) -> str:
 
 
 def stale_allowances(seal, allowed=None) -> list[str]:
-    """The entries of ``allowed`` (MADE_BEFORE_THE_RULE) that are not for the seal's series commit: the allowance dies at the first release that
-    has a plan, so an entry for any other series commit is a leftover, and a red."""
-    commit = _seal_series_commit(seal)
+    """The entries of ``allowed`` (MADE_BEFORE_THE_RULE) once the seal's release is newer than the newest release among them: the allowance
+    dies at the first release that has a plan, and from then on every entry is a leftover and a red. While the seal's release is that of an
+    entry or older, all the entries stay valid. A seal with no usable release number is red (``ProofError``)."""
+    release = _seal_release(seal)
     allowed = MADE_BEFORE_THE_RULE if allowed is None else allowed
-    return [f"MADE_BEFORE_THE_RULE still names series commit {key} (run {run}) while the seal names {commit}: the allowance ends with its release, remove the entry"
-            for key, run in sorted(allowed.items()) if key != commit]
+    newest = max((entry["release"] for entry in allowed.values()), default=0)
+    if release <= newest:
+        return []
+    return [f"MADE_BEFORE_THE_RULE still names series commit {key} (run {entry['run']}, release {entry['release']}) while the seal is firefox-{release}: "
+            f"the allowance ends with firefox-{newest}, remove the entries" for key, entry in sorted(allowed.items())]
 
 
 def check_release_plan(proof: dict, seal, run, plan_zip: bytes | None, allowed=None) -> list[str]:
     """What is wrong with the series run the proof file names (``run`` is the API's JSON of that run, ``plan_zip`` the bytes of its
     `release-plan` artifact or None): the run concluded success; its plan names the wrapper commit of the file and the seal's series commit.
-    No plan is accepted only for the one release made before the rule (MADE_BEFORE_THE_RULE), and then the run must be on the seal's commit."""
+    No plan is accepted only for a release made before the rule (MADE_BEFORE_THE_RULE): the entry of the seal's series commit names this run and
+    this seal's release, and the run must have concluded success on the seal's commit.
+    That the run was a candidate is INFERRED, because the run's JSON does not expose the dispatch input `kind` (its name and title are "release"
+    for every kind): a run of `.github/workflows/release.yml` on a `latitude/*` branch is a candidate, since a release is dispatched from main
+    only (scripts/release_plan.py of the series, platform/ci/src/scripts/release_plan.py: `if kind == "release" and ref_type and ref_name !=
+    RELEASE_BRANCH` is a PlanError, line 288 at both series commits of the entries). So on this path the run's `path` must be
+    `.github/workflows/release.yml` and its `head_branch` must start with `latitude/`."""
     import io
     import zipfile
     allowed = MADE_BEFORE_THE_RULE if allowed is None else allowed
@@ -631,10 +662,18 @@ def check_release_plan(proof: dict, seal, run, plan_zip: bytes | None, allowed=N
     if run.get("status") != "completed" or run.get("conclusion") != "success":
         problems.append(f"the series run {number} did not conclude success: {run.get('status')}/{run.get('conclusion')}")
     if plan_zip is None:
-        if allowed.get(commit) != number:
+        entry = allowed.get(commit)
+        if not entry or entry["run"] != number or entry["release"] != _seal_release(seal):
             problems.append(f"the series run {number} has no `{PLAN_ARTIFACT}` artifact, and this release is not the one made before the rule")
-        elif run.get("head_sha") != commit:
-            problems.append(f"the series run {number} ran {run.get('head_sha')}, not the series commit {commit} of the seal")
+        else:
+            if run.get("head_sha") != commit:
+                problems.append(f"the series run {number} ran {run.get('head_sha')}, not the series commit {commit} of the seal")
+            if run.get("path") != RELEASE_WORKFLOW_PATH:
+                problems.append(f"the series run {number} is of {run.get('path')!r}, not of {RELEASE_WORKFLOW_PATH}")
+            branch = run.get("head_branch")
+            if not isinstance(branch, str) or not branch.startswith(CANDIDATE_BRANCH_PREFIX):
+                problems.append(f"the series run {number} ran on {branch!r}, not on a {CANDIDATE_BRANCH_PREFIX}* branch: it is not inferred to be a candidate "
+                                f"(a release is dispatched from main)")
         return problems
     try:
         with zipfile.ZipFile(io.BytesIO(plan_zip)) as archive:
