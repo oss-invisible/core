@@ -624,8 +624,8 @@ def test_no_tracked_text_file_carries_an_invisible_control_character():
       * `\b` became 0x08 inside a regex in the wrapper's `test_readme_claims.py`,
         so the pattern matched nothing and the test collected zero parameters;
       * `\f` and `\t` became 0x0C and 0x09 inside three Windows paths in
-        `18-gate-inventory.md` and `80-decision-log.md`, where `C:\ff\source\...`
-        rendered as `C:` + a formfeed + `f\source` + a tab. They sat there for
+        `18-gate-inventory.md` and `80-decision-log.md`, where `C:\fx\tmp\...`
+        rendered as `C:` + a formfeed + `x\` + a tab + `mp\...`. They sat there for
         DAYS reading as perfectly ordinary paths, in the row that told a reader
         where the make_seal gate's known-bad input lived;
       * and earlier the same week `\n` and `\0` broke four test files outright.
@@ -706,14 +706,14 @@ def test_no_string_LITERAL_evaluates_to_a_control_character():
     r"""The subtler half, and the one that caught this test's own docstring.
 
     The check above reads file BYTES. A file can be byte-clean and still carry a
-    corrupted string: `"C:\ff\source"` in a non-raw literal is four characters of
-    path plus a FORMFEED, because Python resolves `\f` when it compiles. Nothing
+    corrupted string: `"C:\fx\sub"` in a non-raw literal has a FORMFEED
+    where the path has `\f`, because Python resolves `\f` when it compiles. Nothing
     is wrong with the bytes on disk; the value the program uses is wrong.
 
     MEASURED while writing the byte check: its own docstring explained the bug
-    using `C:\ff\source\...` in a non-raw string, so the docstring a reader sees
-    contained 0x00, 0x08 and 0x0C. Python emitted one SyntaxWarning about `\s`
-    and said nothing about the three valid escapes, because `\f` and `\b` ARE
+    using `C:\fx\sub\...` in a non-raw string, so the docstring a reader sees
+    contained 0x0C. Python emitted one SyntaxWarning about `\s`
+    and said nothing about the valid escape `\f`, because `\f` and `\b` ARE
     valid - they just never mean what a Windows path means.
 
     So: no string literal in these suites may evaluate to a C0 control character

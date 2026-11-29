@@ -312,16 +312,55 @@ def test_with_no_repository_the_anchor_is_the_tree_itself(tmp_path, monkeypatch)
     assert hooks.workbench_scripts(folder) == folder.parent.parent / "scripts"
 
 
-def test_skipping_the_pin_is_possible_and_the_summary_says_so(tmp_path, capsys):
-    """There must be an escape hatch, or people reach for --no-verify - which
-    turns off every gate in the hook, not this one."""
-    root = make_repo(tmp_path, block="pytest = false\npin = true", workbench=False)
+def test_the_pin_gate_has_no_skip_value(tmp_path, capsys):
+    """The pin gate cannot be switched off. `INVISIBLE_PIN_CHECK=skip` used to
+    let a push go out with an unchecked pin and a warning; a stale pin is
+    invisible to every test downstream and breaks on someone else's machine, so
+    the push is refused unless the pin script runs. The workbench is present
+    here on purpose: the refusal is about the value, not about a missing script.
+    """
+    root = make_repo(tmp_path, block="pytest = false\npin = true")
     code, run = run_policy(root, INVISIBLE_PIN_CHECK="skip")
-    assert code == 0
+    err = capsys.readouterr().err
+    assert code == 1, "INVISIBLE_PIN_CHECK=skip let the push through unchecked"
     assert not run.ran(_PIN)
-    out = capsys.readouterr().out
-    assert "INVISIBLE_PIN_CHECK=skip" in out
-    assert "SKIPPED: pin gate" in out, "the summary hid a gate that did not run"
+    assert "INVISIBLE_PIN_CHECK=skip is not accepted" in err
+
+
+def test_the_pin_gate_runs_from_the_path_the_setting_names(tmp_path):
+    """What replaces `skip`: the setting names the script, and that script runs."""
+    root = make_repo(tmp_path, block="pytest = false\npin = true", workbench=False)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / _PIN).write_text("", encoding="utf-8")
+    (elsewhere / f"test_{_PIN}").write_text("", encoding="utf-8")
+    code, run = run_policy(root, INVISIBLE_PIN_CHECK=str(elsewhere / _PIN))
+    assert code == 0
+    assert run.ran(_PIN)
+
+
+def test_an_unreachable_pin_script_refusal_does_not_offer_a_skip(tmp_path, capsys):
+    root = make_repo(tmp_path, block="pytest = false\npin = true", workbench=False)
+    code, run = run_policy(root)
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "not reachable" in err
+    assert "=skip" not in err, "the refusal still suggests a value that is gone"
+
+
+def test_the_wiring_helper_needs_no_workbench_and_no_skip(tmp_path):
+    """The helper used to reach the publish gate by switching the pin gate off
+    with `skip`. It now points the gate at a stand-in script, so it still works
+    in a repository that declares `pin = true` and has no workbench."""
+    from invisible_core.testing import assert_pre_push_policy_is_wired
+
+    repo = _git_repo(tmp_path, "#!/bin/sh\nexec python -c \"from invisible_core.hooks "
+                               "import main; main()\"\n")
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "pkg"\nversion = "1.0"\n\n[tool.invisible.hooks]\n'
+        'pytest = false\npin = true\nrelease_tags = ["v"]\n', encoding="utf-8")
+    (repo / ".gitattributes").write_text(".githooks/** text eol=lf\n", encoding="utf-8")
+    assert_pre_push_policy_is_wired(repo)
 
 
 def test_a_pin_that_does_not_match_stops_the_push(tmp_path, capsys):
