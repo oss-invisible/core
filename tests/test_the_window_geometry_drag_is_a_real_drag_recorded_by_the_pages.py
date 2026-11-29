@@ -208,15 +208,27 @@ PROCESSES = {"fissionAutostart": True, "fissionDecisionStatus": "enabledByDefaul
              "frame": {"remoteType": "webIsolated=http://localhost", "pid": 4242, "uri": "http://localhost:5002/drag_frame.html"}}
 
 
+marionette = load_window_geometry("marionette")
+
+
 class DragClient:
+    """Marionette's context is sticky, as the real client's: WebDriver:Navigate is only supported in the content one."""
+
     def __init__(self, browser):
-        self.browser = browser
+        self.browser, self.context = browser, "content"
+
+    def set_context(self, context):
+        self.context = context
 
     def navigate(self, url):
+        if self.context != "content":
+            raise marionette.MarionetteError("WebDriver:Navigate: unsupported operation, Only supported in content context")
         self.browser.log.append(("navigate", url))
         self.browser.top, self.browser.frame = [], []
 
     def execute_script(self, script, args=None, context=None):
+        if context:
+            self.set_context(context)
         return (self.browser.chrome if context == "chrome" else self.browser.content)(script, args)
 
     def execute_async_script(self, script, args=None, context=None):
@@ -258,6 +270,7 @@ class DragBrowser(measure.Session):
                 "hold": 0.5, "up_sent": 1, "cursor_at_up": list(end)}
 
     def chrome(self, script, args=None):
+        self.client.context = "chrome"  # a script in the chrome scope leaves the sticky context there, as Marionette does
         if script == measure.CHROME_STATE:
             return dict(CHROME)
         if script == surfaces.DRAG_PROCESSES:
@@ -265,6 +278,7 @@ class DragBrowser(measure.Session):
         raise AssertionError(f"unexpected chrome script {script[:50]!r}")
 
     def content(self, script, args=None):
+        self.client.context = "content"
         if script == surfaces.DRAG_READY:
             return self.loads
         if script == surfaces.DRAG_RECTS:
@@ -286,6 +300,33 @@ def test_the_step_is_two_drags_each_on_a_fresh_load_of_the_page_the_first_into_t
     assert [e for e in browser.log if e[0] == "navigate"] == [("navigate", DRAG_URL)] * 2
     assert step["scale"] == 1.0 and step["native"]["window_rect"] == NATIVE["window_rect"]
     assert judge.step_is_complete(step, "drag")
+
+
+def test_every_navigation_of_the_step_is_in_the_content_context_after_each_chrome_read_and_the_first_one_follows_the_scale_read():
+    browser = DragBrowser()
+    contexts = []
+    navigate = browser.client.navigate
+    browser.client.navigate = lambda url: (contexts.append(browser.client.context), navigate(url))[1]
+    step = browser.drag()
+    assert contexts == ["content", "content"] and sorted(step["drops"]) == ["frame", "top"]
+    assert browser.client.context == "content", "the step leaves Marionette in the content context for what follows"
+
+
+def test_a_navigation_in_the_chrome_context_is_refused_by_the_model_as_marionette_refuses_it():
+    browser = DragBrowser()
+    browser.chrome(measure.CHROME_STATE)
+    assert browser.client.context == "chrome"
+    with pytest.raises(marionette.MarionetteError, match="Only supported in content context"):
+        browser.client.navigate(DRAG_URL)
+    browser.navigate(DRAG_URL)  # the session's own navigation goes to the content context first
+    assert browser.client.context == "content" and ("navigate", DRAG_URL) in browser.log
+
+
+def test_a_chrome_read_that_raised_still_leaves_the_content_context():
+    browser = DragBrowser()
+    with pytest.raises(AssertionError):
+        browser.chrome_read("not a script the model knows")
+    assert browser.client.context == "content"
 
 
 def test_each_drop_keeps_the_events_whole_the_summary_the_counts_the_dragend_point_and_the_process_of_the_top_and_of_the_frame():

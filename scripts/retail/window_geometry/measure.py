@@ -357,6 +357,19 @@ class Session:
     def content(self, script: str, args: Optional[list] = None) -> Any:
         return self.client.execute_script(script, args, context="content")
 
+    def chrome_read(self, script: str) -> Any:
+        """A read in the chrome scope that leaves Marionette in the content context, even when the script raised: the commands that
+        are only supported there (WebDriver:Navigate) follow it."""
+        try:
+            return self.chrome(script)
+        finally:
+            self.client.set_context("content")
+
+    def navigate(self, url: str) -> Any:
+        """Load `url` in the selected tab, in the content context (WebDriver:Navigate is not supported in the chrome one)."""
+        self.client.set_context("content")
+        return self.client.navigate(url)
+
     def hwnd(self) -> int:
         hwnd = find_window(self.table.under(self.install_dir))
         if hwnd is None:
@@ -662,7 +675,7 @@ class Session:
         the frame of another site; `top`: the drop box of the top document), holds there and goes up. The chrome reads fission and the
         process of the top document and of the frame before the drag and after it. Both documents' events are kept whole (`raw`) and as
         drag_record.summary; Esc is sent if dragend is not heard after the button is up (and the record says so)."""
-        self.client.navigate(self.urls["drag"])
+        self.navigate(self.urls["drag"])
         ready, _ = wait_stable(lambda: self.content(surfaces.DRAG_READY), ready=bool, hold=0, timeout=surfaces.DRAG_LOAD_TIMEOUT)
         if not ready:
             raise surfaces.StepNotPossible("the drag page or its frame of another site did not load")
@@ -671,9 +684,9 @@ class Session:
         if (rects["frame"]["x"], rects["frame"]["y"]) != surfaces.DRAG_FRAME_AT:
             raise surfaces.StepNotPossible(f"the frame is at {[rects['frame']['x'], rects['frame']['y']]} in the top document, "
                                            f"not at {list(surfaces.DRAG_FRAME_AT)}")
-        chrome = self.chrome(CHROME_STATE)
+        chrome = self.chrome_read(CHROME_STATE)
         points = surfaces.drag_points(chrome, self.native(hwnd), rects)
-        before = self.chrome(surfaces.DRAG_PROCESSES)
+        before = self.chrome_read(surfaces.DRAG_PROCESSES)
         self.foreground(hwnd)
         moved = self.drag_mouse(points["source"], points[kind])
         heard, _ = wait_stable(lambda: drag_record.heard(self.drag_events("top")), hold=0.5, timeout=surfaces.DRAG_END_TIMEOUT,
@@ -690,7 +703,7 @@ class Session:
         summary = drag_record.summary(raw["top"], raw["frame"])
         ends = [e for e in raw["top"] if e["type"] == "dragend"]
         return {"kind": kind, "points": {name: list(p) for name, p in points.items()}, "rects": rects, "mouse": moved, "escape_sent": escape,
-                "processes": before, "processes_after": self.chrome(surfaces.DRAG_PROCESSES),
+                "processes": before, "processes_after": self.chrome_read(surfaces.DRAG_PROCESSES),
                 "out_of_process": drag_record.out_of_process(before),
                 "heard": {name: drag_record.heard(events) for name, events in raw.items()},
                 "dragend": {"client": [ends[-1]["cx"], ends[-1]["cy"]], "screen": [ends[-1]["sx"], ends[-1]["sy"]]} if ends else None,
@@ -704,7 +717,7 @@ class Session:
             raise surfaces.StepNotPossible("no drag page was served")
         hwnd = self.hwnd()
         self.foreground(hwnd)
-        scale = self.chrome(CHROME_STATE)["devicePixelRatio"]
+        scale = self.chrome_read(CHROME_STATE)["devicePixelRatio"]
         drops = {kind: self.drag_once(kind, hwnd) for kind in surfaces.DRAG_DROPS}
         return {"scale": scale, "native": self.native(hwnd), "drops": drops}
 
