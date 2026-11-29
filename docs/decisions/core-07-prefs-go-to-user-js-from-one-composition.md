@@ -3,7 +3,7 @@
 **Rule.** The prefs of a session are written once, as a file, before the engine starts, by one writer and one composer.
 - `write_user_js` in `launch.py` is the only writer. It writes `user.js` in bytes, with pure LF, no header, in dict order, rewritten from scratch at every launch.
 - The allowed types are bool, int and str. A float is written as a quoted string by `_pref_literal`. Any other type is refused.
-- `compose_session_prefs` in `prefs.py` is the only composition. `get_default_stealth_prefs` and the wrapper with `headless=False` both use it. The order is: proxy; then occlusion, focus and usage ping with `setdefault`; then humanize with `update`, which wins over `extra_prefs`; then `show_cursor`, always written.
+- `compose_session_prefs` in `prefs.py` is the only composition. `get_default_stealth_prefs` and the wrapper with `headless=False` both use it. The order is: proxy; then occlusion and focus with `setdefault`; then humanize with `update`, which wins over `extra_prefs`; then `show_cursor`, always written.
 - `translate_profile_to_prefs` writes only the fingerprint, not the whole session.
 - The base prefs are in `_BASELINE` and are applied first.
 - On headless Windows the dicts of the helper and of the wrapper differ by `_WIN_VIRT_DESKTOP_WORKAROUNDS`; this is intended. Hiding the surface belongs to the caller.

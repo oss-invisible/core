@@ -4,7 +4,7 @@
 
     v4=<private IPv4>;v6=<0|1>;p6=<prefix>::/64 of the exit, empty without IPv6
 
-The engine answers from this declaration at the three points where it used to read the host (the interface list, the default route, the address and port of a bound socket) and never reads the adapters. Without a declaration there are no interfaces, so there is no host candidate and an error in the log.
+The engine answers from this declaration at the three points where the host would be read (the interface list, the default route, the address and port of a bound socket) and never reads the adapters. Without a declaration there are no interfaces, so there is no host candidate and an error in the log.
 - `v4` is one RFC 1918 address drawn from the seed with the frequencies of a measured population of home LANs. The engine refuses public, CGNAT, multicast, loopback and link-local addresses, `0.x`, and a network or broadcast address. The address is never the network, the gateway or the broadcast address of its subnet.
 - IPv6 is one fact for the whole browser. `v6=0` means no IPv6 for ICE, DNS and HTTP alike. The engine derives `network.dns.disableIPv6` from this same declaration, once, so the core writes no pref for it. `v6=1` needs a global unicast prefix written as `<prefix>::/64`, which the core validates (no four-group form, no documentation, Teredo or 6to4 prefix). The core writes `v6=1` only when the exit has IPv6 and the road for it is proven. Nothing proves that road today, so the core writes `0`.
 - The default route of a family is the declared address of that family. There is no probe.
