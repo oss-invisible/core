@@ -40,6 +40,9 @@ SHA_NEW = "b39b7f65e128500175fbef36b718120956c5146b"   # wrapper release 0.60.0 
 # 063dde5e829e465bd3fccb2857b399d130c6b7d4, concluded success), made before the rule, so it has no `release-plan` artifact (total_count 0).
 SERIES_RUN = 45854283146
 SERIES_COMMIT = "063dde5e829e465bd3fccb2857b399d130c6b7d4"
+# The series run of firefox-71: the final candidate (release.yml, workflow_dispatch on latitude/release-71 at 7a5e47c8...), made before the rule too.
+SERIES_RUN_71 = 46209485701
+SERIES_COMMIT_71 = "7a5e47c8c11c4e4b586f3f5d7a297f42a5e24bbe"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
@@ -685,7 +688,11 @@ def test_the_wrapper_commit_is_fetched_with_the_jobs_token_by_a_checkout_at_the_
 import io  # noqa: E402
 import zipfile  # noqa: E402
 
-SEAL = json.loads((ROOT / "src" / "invisible_core" / "seal.json").read_text(encoding="utf-8"))
+REAL_SEAL = json.loads((ROOT / "src" / "invisible_core" / "seal.json").read_text(encoding="utf-8"))
+# The seal of firefox-70, fixed here: the real seal of the tree is firefox-70 on core main and firefox-71 on the release branch, and these
+# tests are about the 70 whichever tree runs them.
+SEAL = {**REAL_SEAL, "tag": "firefox-70", "series_commit": SERIES_COMMIT}
+SEAL_71 = {**REAL_SEAL, "tag": "firefox-71", "series_commit": SERIES_COMMIT_71}
 OTHER_COMMIT = "a" * 40
 
 
@@ -703,13 +710,17 @@ def _zip_of(plan) -> bytes:
     return buffer.getvalue()
 
 
-def _run_record(number=45900000001, conclusion="success", status="completed", head=SERIES_COMMIT) -> dict:
-    # the shape of GET /repos/oss-invisible/firefox_antidetect_patch/actions/runs/45854283146 (read 28/11): id, status, conclusion, head_sha
-    return {"id": number, "status": status, "conclusion": conclusion, "head_sha": head, "name": "release", "event": "workflow_dispatch"}
+def _run_record(number=45900000001, conclusion="success", status="completed", head=SERIES_COMMIT,
+                path=".github/workflows/release.yml", branch="latitude/final-nowf") -> dict:
+    # the shape of GET /repos/oss-invisible/firefox_antidetect_patch/actions/runs/45854283146 (read 28/11) and of 46209485701 (head_branch
+    # latitude/release-71): id, status, conclusion, head_sha, path, head_branch, event; name and display_title are "release" for every kind
+    return {"id": number, "status": status, "conclusion": conclusion, "head_sha": head, "name": "release", "display_title": "release",
+            "event": "workflow_dispatch", "path": path, "head_branch": branch}
 
 
-def test_the_seal_of_this_tree_names_the_series_commit_the_first_content_was_made_before_the_rule_for():
-    assert SEAL["series_commit"] == SERIES_COMMIT
+def test_the_seal_of_this_tree_is_one_of_the_two_releases_made_before_the_rule():
+    mod = _load_script()
+    assert REAL_SEAL["series_commit"] in mod.MADE_BEFORE_THE_RULE, "the seal moved past firefox-71: the release has a plan, remove the entries"
 
 
 def test_the_writer_writes_the_two_keys_from_a_candidate_plan(tmp_path, capsys):
@@ -787,7 +798,8 @@ def test_the_check_is_red_on_a_plan_that_is_not_a_candidates_or_cannot_be_read()
 def test_no_plan_is_accepted_only_for_the_release_made_before_the_rule_and_only_on_its_own_seal():
     mod = _load_script()
     before = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
-    assert mod.MADE_BEFORE_THE_RULE == {SERIES_COMMIT: SERIES_RUN}, "one entry, keyed to the series commit of firefox-70"
+    assert mod.MADE_BEFORE_THE_RULE == {SERIES_COMMIT: {"run": SERIES_RUN, "release": 70},
+                                        SERIES_COMMIT_71: {"run": SERIES_RUN_71, "release": 71}}, "two entries, keyed to the series commits of firefox-70 and firefox-71"
     assert mod.check_release_plan(before, SEAL, _run_record(SERIES_RUN), None) == []
     # another run, with no plan
     assert any("no `release-plan` artifact" in p for p in mod.check_release_plan({**before, "series_run": SERIES_RUN + 1}, SEAL, _run_record(SERIES_RUN + 1), None))
@@ -908,40 +920,86 @@ def test_the_tag_path_reads_the_two_keys_but_does_not_call_the_series():
 
 # ----------------------------------------------------------------------------- the allowance dies with its seal
 
-NEWER_SEAL = {**SEAL, "series_commit": "b" * 40}   # the seal of the first release that has a plan (a fixture)
+NEWER_SEAL = {**SEAL, "tag": "firefox-72", "series_commit": "b" * 40}   # the seal of the first release that has a plan (a fixture)
 
 
-def test_the_made_before_the_rule_entry_is_still_the_seals_own():
-    """RED the day the seal names another series commit while the entry is still in the script: the entry has to be removed in the release
-    that has a plan (its seal is newer), the same pull request that moves the seal."""
+def test_the_entries_of_the_real_seal_are_valid():
+    """RED the day the seal is newer than every entry: the entries have to be removed in the release that has a plan, the same pull request
+    that moves the seal."""
     mod = _load_script()
-    seal = json.loads((ROOT / "src" / "invisible_core" / "seal.json").read_text(encoding="utf-8"))
-    assert mod.stale_allowances(seal) == [], mod.stale_allowances(seal)
-    assert set(mod.MADE_BEFORE_THE_RULE) <= {seal["series_commit"]}, (
-        "the seal moved on: remove MADE_BEFORE_THE_RULE's entry of firefox-70, this release has a plan")
+    assert mod.stale_allowances(REAL_SEAL) == [], mod.stale_allowances(REAL_SEAL)
 
 
-def test_a_newer_seal_with_the_entry_still_there_is_red_and_green_once_it_is_removed():
+def test_both_entries_are_valid_while_the_seal_is_70_or_71_and_stale_at_72():
     mod = _load_script()
-    assert mod.stale_allowances(NEWER_SEAL)            # the detector of the test above says red on this fixture
-    assert mod.stale_allowances(NEWER_SEAL, allowed={}) == []   # and green once the entry is gone
+    assert mod.stale_allowances(SEAL) == [] and mod.stale_allowances(SEAL_71) == []
+    stale = mod.stale_allowances(NEWER_SEAL)
+    assert len(stale) == 2 and all("remove the entries" in p for p in stale), stale
+    assert mod.stale_allowances(NEWER_SEAL, allowed={}) == []   # green once the entries are gone
     assert mod.stale_allowances(SEAL, allowed={}) == []
 
 
-def test_the_check_refuses_the_entry_when_the_seal_is_newer_with_or_without_a_plan():
+@pytest.mark.parametrize("tag", ["local", "firefox-", "firefox-0", "firefox-71-rc", "", None, 71])
+def test_a_seal_with_no_usable_release_number_is_red(tag):
+    mod = _load_script()
+    with pytest.raises(mod.ProofError):
+        mod.stale_allowances({**SEAL, "tag": tag})
+
+
+def test_the_71_entry_admits_the_final_candidate_on_the_71_commit_with_no_plan():
+    mod = _load_script()
+    proof = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN_71}
+    run = _run_record(SERIES_RUN_71, head=SERIES_COMMIT_71)
+    assert mod.check_release_plan(proof, SEAL_71, run, None) == []
+    # the 70 entry is still good on the 70 seal, and each entry holds only for its own run and its own commit
+    assert mod.check_release_plan({**proof, "series_run": SERIES_RUN}, SEAL, _run_record(SERIES_RUN), None) == []
+    assert any("no `release-plan` artifact" in p for p in mod.check_release_plan({**proof, "series_run": SERIES_RUN}, SEAL_71, _run_record(SERIES_RUN, head=SERIES_COMMIT_71), None))
+    assert any("no `release-plan` artifact" in p for p in mod.check_release_plan(proof, SEAL, _run_record(SERIES_RUN_71), None))
+
+
+def test_the_two_real_run_shapes_are_green_and_a_run_that_is_not_inferred_a_candidate_is_red():
+    mod = _load_script()
+    on_70 = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
+    on_71 = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN_71}
+    assert mod.check_release_plan(on_70, SEAL, _run_record(SERIES_RUN, branch="latitude/final-nowf"), None) == []
+    assert mod.check_release_plan(on_71, SEAL_71, _run_record(SERIES_RUN_71, head=SERIES_COMMIT_71, branch="latitude/release-71"), None) == []
+    for proof, seal, number, head in ((on_70, SEAL, SERIES_RUN, SERIES_COMMIT), (on_71, SEAL_71, SERIES_RUN_71, SERIES_COMMIT_71)):
+        other_workflow = _run_record(number, head=head, path=".github/workflows/republish.yml")
+        assert any("not of .github/workflows/release.yml" in p for p in mod.check_release_plan(proof, seal, other_workflow, None))
+        for branch in ("main", "release/71", "xlatitude/a", "", None):
+            problems = mod.check_release_plan(proof, seal, _run_record(number, head=head, branch=branch), None)
+            assert any("not on a latitude/* branch" in p for p in problems), (branch, problems)
+        assert any("not of" in p for p in mod.check_release_plan(proof, seal, {k: v for k, v in _run_record(number, head=head).items() if k != "path"}, None))
+
+
+def test_an_entry_for_71_with_another_run_is_red():
+    mod = _load_script()
+    proof = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN_71 + 1}
+    problems = mod.check_release_plan(proof, SEAL_71, _run_record(SERIES_RUN_71 + 1, head=SERIES_COMMIT_71), None)
+    assert any("no `release-plan` artifact" in p for p in problems), problems
+
+
+def test_a_run_whose_head_is_not_the_seals_commit_is_red_for_both_releases():
+    mod = _load_script()
+    on_71 = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN_71}
+    assert any("not the series commit" in p for p in mod.check_release_plan(on_71, SEAL_71, _run_record(SERIES_RUN_71, head=OTHER_COMMIT), None))
+    assert any("did not conclude success" in p for p in mod.check_release_plan(on_71, SEAL_71, _run_record(SERIES_RUN_71, head=SERIES_COMMIT_71, conclusion=None, status="queued"), None))
+
+
+def test_the_check_refuses_the_entries_when_the_seal_is_newer_with_or_without_a_plan():
     mod = _load_script()
     proof = {"wrapper_commit": SHA_NEW, "series_run": 45900000001}
     plan = _plan(series_commit=NEWER_SEAL["series_commit"])
     with_plan = mod.check_release_plan(proof, NEWER_SEAL, _run_record(head="b" * 40), _zip_of(plan))
-    assert any("remove the entry" in p for p in with_plan), with_plan
+    assert any("remove the entries" in p for p in with_plan), with_plan
     assert mod.check_release_plan(proof, NEWER_SEAL, _run_record(head="b" * 40), _zip_of(plan), allowed={}) == []
-    # the old run under the newer seal cannot ride on the entry either
-    before = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
-    problems = mod.check_release_plan(before, NEWER_SEAL, _run_record(SERIES_RUN), None)
-    assert any("remove the entry" in p for p in problems) and any("no `release-plan` artifact" in p for p in problems), problems
+    # the old runs under the newer seal cannot ride on the entries either
+    for run, commit in ((SERIES_RUN, SERIES_COMMIT), (SERIES_RUN_71, SERIES_COMMIT_71)):
+        problems = mod.check_release_plan({"wrapper_commit": SHA_NEW, "series_run": run}, NEWER_SEAL, _run_record(run, head=commit), None)
+        assert any("remove the entries" in p for p in problems) and any("no `release-plan` artifact" in p for p in problems), problems
 
 
-def test_the_check_command_is_red_on_a_newer_seal_while_the_entry_is_present(tmp_path):
+def test_the_check_command_is_red_on_a_newer_seal_while_the_entries_are_present(tmp_path):
     fake = tmp_path / "f"
     fake.mkdir()
     (fake / "seal.json").write_text(json.dumps(NEWER_SEAL), encoding="utf-8")
