@@ -562,8 +562,8 @@ PLAN_FILE = "release-plan.json"
 #: What a run with no plan must be: a run of the series' release.yml on a `latitude/*` branch (a candidate; see ``check_release_plan``).
 RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml"
 CANDIDATE_BRANCH_PREFIX = "latitude/"
-SERIES_RUN_71 = 46209485701
-SERIES_COMMIT_71 = "7a5e47c8c11c4e4b586f3f5d7a297f42a5e24bbe"
+SERIES_RUN_71 = 46313359597
+SERIES_COMMIT_71 = "6f09ecfbd218413d0bae815aab37cdc3a57fce8e"
 MADE_BEFORE_THE_RULE = {
     "063dde5e829e465bd3fccb2857b399d130c6b7d4": {"run": 45854283146, "release": 70},
     SERIES_COMMIT_71: {"run": SERIES_RUN_71, "release": 71},

@@ -47,7 +47,7 @@ def core_constants(path: Path = CONSTANTS) -> types.ModuleType:
 
 
 def load(path: Path = CONSTANTS) -> Dict[float, Any]:
-    """{dpr: WindowFrame} exactly as the core has it (border, popup_ui, popup_position, ui_normal, ui_compact, ...)."""
+    """{dpr: WindowFrame} exactly as the core has it (border, popup_ui, popup_client_top, ui_normal, ui_compact, ...)."""
     table = getattr(core_constants(path), NAME, None)
     if not table:
         raise LookupError(f"{NAME} is not in {path}")
