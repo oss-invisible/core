@@ -342,3 +342,111 @@ def popup_item_point(info: Dict[str, Any], scale: float, anchor: Dict[str, float
 
 def rollup_url(port: int) -> str:
     return f"http://127.0.0.1:{port}/rollup.html"
+
+
+# ---------------------------------------------------------------------------- the `rollup` step, the select in a frame of another site
+
+#: rollup_cross.html (the top page, on the page's own origin) holds rollup_frame.html (the other server's `localhost`) in a frame 400 x 300 at
+#: (200, 20) of the top document; the select in the frame is 200 x 30 at (20, 20) of the frame; the plain box of the top document, clear of
+#: the frame and of the dropdown under the select, is 200 x 100 at (700, 20).
+ROLLUP_CROSS_FRAME_AT = (200, 20)
+ROLLUP_CROSS_SELECT = {"x": 20, "y": 20, "width": 200, "height": 30}
+#: The frame's answer to `reset` and `record` comes by postMessage; the longest wait for it, in seconds, and the poll.
+ROLLUP_FRAME_TIMEOUT, ROLLUP_FRAME_POLL = 5.0, 0.05
+
+#: The top page and its frame have loaded (the frame's hello) and the top page has its recorder.
+ROLLUP_CROSS_READY = _PAGE + "return !!(w.__events && w.__rollupState && w.__frameHello && document.readyState === 'complete');"
+#: The rectangles, in the top document, of the frame and of the plain box.
+ROLLUP_CROSS_RECTS = ("const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); "
+                      "return {x: b.x, y: b.y, width: b.width, height: b.height}; }; return {frame: r('f'), top_box: r('top_box')};")
+#: Ask the frame (argument: `reset` or `record`) and read its answer (a JSON string, "null" until it has come).
+ROLLUP_ASK_FRAME = _PAGE + "w.__askFrame(arguments[0]); return true;"
+ROLLUP_FRAME_REPLY = _PAGE + "return JSON.stringify(w.__frameReply);"
+
+
+def rollup_cross_points(chrome: Dict[str, Any], native: Dict[str, Any], rects: Dict[str, Dict[str, float]]) -> Dict[str, Any]:
+    """The screen points of a case with the select in a frame: the anchor's (`anchor`: centre, edge_in, edge_out, and its device
+    rectangle; the select's place in the frame less the frame's place in the top document) and `outside`, the plain box of the top document,
+    which is outside the frame."""
+    frame = rects["frame"]
+    select = dict(ROLLUP_CROSS_SELECT, x=frame["x"] + ROLLUP_CROSS_SELECT["x"], y=frame["y"] + ROLLUP_CROSS_SELECT["y"])
+    anchor = device_rect(chrome, native, select)
+    return {"anchor": dict(edge_points(anchor), rect=anchor), "outside": edge_points(device_rect(chrome, native, rects["top_box"]))["center"]}
+
+
+def rollup_cross_url(top_port: int, cross_port: int) -> str:
+    """The top page of the cross-site rollup, on the page's own origin; its frame is the other server's `localhost` (another site: a host
+    name against an IP, and another port), the address carried in the `frame` parameter."""
+    frame = quote(f"http://localhost:{cross_port}/rollup_frame.html", safe="")
+    return f"http://127.0.0.1:{top_port}/rollup_cross.html?frame={frame}"
+
+
+# ---------------------------------------------------------------------------- the `popup_sizes` step: window.open with each of seven features
+
+#: The popups of the step, in the order they are opened, by the name the step gives each: the features window.open gets. With features ""
+#: Firefox opens a tab, not a window: that is the expected record.
+POPUP_SIZES_VARIANTS = (("width_500_height_400", "width=500,height=400"), ("empty", ""), ("popup", "popup"), ("width_500", "width=500"),
+                        ("height_400", "height=400"), ("width_300_height_200", "width=300,height=200"),
+                        ("width_800_height_600", "width=800,height=600"))
+#: The read after the page reported load: seconds after the first poll that found the popup's page loaded; the poll that finds it; how long
+#: to look for a new window once the page has loaded and the read is taken (a tab has none: this is the wait that says so).
+POPUP_SIZES_DELAY, POPUP_SIZES_POLL, POPUP_SIZES_WINDOW_WAIT = 1.0, 0.02, 1.5
+#: The popup's sizes and position, with its own clock (the reading is dated against `early.load.now`, the same clock).
+POPUP_SIZES_NOW = (_POPUP + "return {innerWidth: p.innerWidth, innerHeight: p.innerHeight, outerWidth: p.outerWidth, "
+                   "outerHeight: p.outerHeight, screenX: p.screenX, screenY: p.screenY, now: p.performance.now()};")
+POPUP_SIZE_NAMES = ("innerWidth", "innerHeight", "outerWidth", "outerHeight", "screenX", "screenY")
+#: The number of tabs of the main window (the chrome).
+TAB_COUNT = "return gBrowser.tabs.length;"
+
+
+# ---------------------------------------------------------------------------- the `stencil` step
+
+#: The page (stencil.html) has run (on load) and its record, a JSON string.
+STENCIL_READY = _PAGE + "return !!w.__stencilReady;"
+STENCIL_RESULT = _PAGE + "return w.__stencil;"
+STENCIL_TIMEOUT = 30.0
+
+
+def stencil_url(port: int) -> str:
+    return f"http://127.0.0.1:{port}/stencil.html"
+
+
+# ---------------------------------------------------------------------------- the `popup_fresh` step: the window as it came up, and after two resizes
+
+#: The popup of each phase: the features window.open gets (a popup window, 500 x 400).
+POPUP_FRESH_FEATURES = "width=500,height=400"
+#: What the popup reads 1.0 s after load and settled in this step: the sizes of the other popup steps and the visual viewport's.
+POPUP_FRESH_NAMES = POPUP_SIZE_NAMES + ("visualViewportWidth", "visualViewportHeight")
+POPUP_FRESH_NOW = (_POPUP + "const v = p.visualViewport; return {innerWidth: p.innerWidth, innerHeight: p.innerHeight, outerWidth: p.outerWidth, "
+                   "outerHeight: p.outerHeight, screenX: p.screenX, screenY: p.screenY, visualViewportWidth: v ? v.width : null, "
+                   "visualViewportHeight: v ? v.height : null, now: p.performance.now()};")
+POPUP_FRESH_SIZE = (_POPUP + "const v = p.visualViewport; return [p.innerWidth, p.innerHeight, p.outerWidth, p.outerHeight, p.screenX, p.screenY, "
+                    "v ? v.width : null, v ? v.height : null];")
+#: The main window, read in the chrome: its state and size mode, its sizes and place (CSS px), and the values the profile's xulstore keeps for
+#: it (null where absent: getValue answers "" for a value that is not stored).
+FRESH_CHROME = """
+const url = document.documentURI, id = document.documentElement.id;
+const get = (name) => { try { const v = Services.xulStore.getValue(url, id, name); return v === "" ? null : v; } catch (e) { return "error: " + e; } };
+return {windowState: window.windowState, maximized: window.windowState === window.STATE_MAXIMIZED,
+  sizemode: document.documentElement.getAttribute("sizemode"), outerWidth: window.outerWidth, outerHeight: window.outerHeight,
+  innerWidth: window.innerWidth, innerHeight: window.innerHeight, screenX: window.screenX, screenY: window.screenY,
+  devicePixelRatio: window.devicePixelRatio, document: url, id: id,
+  xulStore: {width: get("width"), height: get("height"), screenX: get("screenX"), screenY: get("screenY"), sizemode: get("sizemode")}};"""
+#: The main page: its sizes, what it reads of the screen, its pixel ratio and visual viewport.
+FRESH_PAGE = ("const v = window.visualViewport; return {outerWidth: window.outerWidth, outerHeight: window.outerHeight, "
+              "innerWidth: window.innerWidth, innerHeight: window.innerHeight, availWidth: screen.availWidth, availHeight: screen.availHeight, "
+              "devicePixelRatio: window.devicePixelRatio, visualViewportWidth: v ? v.width : null, visualViewportHeight: v ? v.height : null};")
+#: Restore the main window when it is maximized; it is restored when its state is the normal one.
+FRESH_RESTORE = "if (window.windowState === window.STATE_MAXIMIZED) window.restore(); return true;"
+FRESH_RESTORED = "return window.windowState === window.STATE_NORMAL;"
+#: The two resizes after the fresh read: window.resizeTo(1000, H) from the chrome, H chosen so that the height the profile stores, in CSS px,
+#: is 2 and then 0 modulo 4. The first H asked is START_HEIGHT; when the stored height is not what is wanted, H goes up by one (up to
+#: FRESH_ATTEMPTS asks) and every ask is recorded.
+FRESH_WIDTH, FRESH_CONTROLS, FRESH_ATTEMPTS = 1000, (("control_h2", 2, 702), ("control_h0", 0, 700)), 4
+#: How long the step waits after a resize for the persistence (it is debounced by 500 ms) to have fired, and how long for the window to be restored.
+FRESH_PERSIST_WAIT, FRESH_RESTORE_TIMEOUT = 1.5, 10.0
+FRESH_PHASES = ("fresh",) + tuple(name for name, _, _ in FRESH_CONTROLS)
+
+
+def fresh_resize_script(width: int, height: int) -> str:
+    return f"window.resizeTo({int(width)}, {int(height)}); return true;"

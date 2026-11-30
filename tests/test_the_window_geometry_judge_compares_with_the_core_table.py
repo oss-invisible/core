@@ -34,6 +34,7 @@ drag_record = load_window_geometry("drag_record")
 rollup_record = load_window_geometry("rollup_record")
 plan = load_window_geometry("plan")
 frame_table = load_window_geometry("frame_table")
+from _window_geometry_steps import popup_sizes_step, stencil_step  # noqa: E402
 TABLE = frame_table.load()
 WORK = [0, 0, 1920, 1032]
 
@@ -153,6 +154,10 @@ def round5_steps(step, rect, ui, dpr):
     for name in plan.ROUND5_STEPS:
         if name == "rollup":
             steps[name] = rollup_step(dpr)
+        elif name == "popup_sizes":
+            steps[name] = popup_sizes_step(dpr)
+        elif name == "stencil":
+            steps[name] = stencil_step(dpr)
         elif name == "drag":
             steps[name] = drag_step(dpr)
         elif name == "zoom":
@@ -490,9 +495,9 @@ def test_a_probe_missing_from_a_step_is_not_an_error_of_the_judge():
 # ---------------------------------------------------------------------------- round 5: fullscreen, popups, iframes
 
 
-def test_the_thirteen_steps_of_round_5_are_named_in_the_order_they_run_and_compared_with_the_maximized_step():
+def test_the_fifteen_steps_of_round_5_are_named_in_the_order_they_run_and_compared_with_the_maximized_step():
     assert plan.ROUND5_STEPS == ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max",
-                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup")
+                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil")
     assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
     assert len(set(plan.COMPARED_STEPS)) == 9
     a, b = two_launches(1.0)
@@ -743,7 +748,7 @@ def test_the_top_page_s_early_reads_are_printed_per_moment_next_to_the_settled_r
     lines = [line for line in result["lines"] if line.startswith("    maximized early ")]
     assert len(lines) == 10, "five moments, in the two compared launches"
     first = [line for line in lines if " early parse: " in line][0]
-    assert "mozInnerScreenX/Y [0.0, 85.0] screenX/Y [-8, -8] outer [1936, 1049] inner [300, 120] dpr 1 now 1.0 " in first
+    assert "mozInnerScreenX/Y [0.0, 85.0] screenX/Y [-8, -8] outer [1936, 1049] inner [300, 120] dpr 1 visualViewport [None, None] now 1.0 " in first
     assert "settled mozInnerScreenX/Y [0.0, " in first and "screenX/Y [-8, -8] ; window client origin css [" in first
     assert "parent mozInnerScreenX/Y" not in first, "the top page has no parent"
     for moment in ("dcl", "raf1", "raf2", "load"):
@@ -846,7 +851,7 @@ def test_popup_second_is_compared_a_with_b_and_printed_but_a_difference_in_its_v
     b["steps"]["popup_second"]["native"]["window_rect"][0] += 26
     result = evaluate([a, b])
     assert not result["red"], result["problems"]
-    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag', 'rollup'] (printed, not judged)" in line
+    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag', 'rollup', 'popup_sizes', 'stencil'] (printed, not judged)" in line
                for line in result["lines"])
     assert any(line.startswith("    popup_second.native.window_rect[0]: 100 vs 126") for line in result["lines"])
     assert any("dpr 1 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"
@@ -902,7 +907,7 @@ def test_zoom_values_that_differ_between_a_and_b_are_printed_and_not_red():
     b["steps"]["zoom"]["moments"]["in"]["outerWidth"] = 1900
     result = evaluate([a, b])
     assert not result["red"], result["problems"]
-    assert any("dpr 1.25 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag', 'rollup'] (printed, not judged)" in line
+    assert any("dpr 1.25 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag', 'rollup', 'popup_sizes', 'stencil'] (printed, not judged)" in line
                for line in result["lines"])
     assert "    zoom.moments.in.outerWidth: 1936 vs 1900" in result["lines"]
     assert any("dpr 1.25 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"

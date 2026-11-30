@@ -37,13 +37,13 @@ def test_each_launch_takes_the_steps_of_the_plan(launch, first, expected):
     assert plan.steps_for(launch, ["a", "b", "c"], first) == expected
 
 
-def test_the_steps_of_the_plan_are_the_maximized_one_and_the_thirteen_of_round_5_and_no_restored_window_step():
+def test_the_steps_of_the_plan_are_the_maximized_one_and_the_fifteen_of_round_5_and_no_restored_window_step():
     assert plan.CORE_STEPS == ("maximized",) and plan.MAXIMIZED_ONLY == ("maximized",)
     assert plan.ROUND5_STEPS == ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max",
-                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup")
+                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil")
     assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
     assert len(set(plan.COMPARED_STEPS)) == 9
-    assert plan.RESERVED_LAUNCHES == ("p", "q", "m") and plan.DEVPX_VALUES == (0.75, 0.5)
+    assert plan.RESERVED_LAUNCHES == ("p", "q", "m", "f") and plan.DEVPX_VALUES == (0.75, 0.5)
     assert plan.derived_steps(True) == list(plan.CORE_STEPS), "p beside a display pair is not compared"
     assert plan.derived_steps(False) == list(plan.COMPARED_STEPS), "p and q are the pair when no display launch could be made"
     for gone in ("restored", "juggler", "juggler_rdm", "juggler2", "juggler_back", "juggler_repeat", "juggler2_repeat", "fullscreen_res_in",
@@ -117,11 +117,12 @@ def test_a_scale_reached_live_runs_a_and_b_then_the_derived_launch_then_m_at_eve
     fakes = Fakes(monkeypatch, tmp_path)
     assert run_scale.run(tmp_path, {}, REQUEST, 1.25, tmp_path) == 0
     assert fakes.summary() == [
-        ("a", (1920, 1080), "display", None), ("b", (1920, 1080), "display", None),
+        ("a", (1920, 1080), "display", None), ("b", (1920, 1080), "display", None), ("f", (1920, 1080), "display", None),
         ("p", (1920, 1080), "devPixelsPerPx", "1.25"),
         ("m", (1024, 768), "display", None), ("m", (1920, 1080), "display", None)]
     by_launch = {(c["launch"], c["mode"]): c["steps"] for c in fakes.calls}
     assert by_launch[("a", "display")] == by_launch[("b", "display")] == [*plan.CORE_STEPS, *plan.ROUND5_STEPS]
+    assert by_launch[("f", "display")] == ["popup_fresh", "maximized"], "launch f: popup_fresh first, before anything moves or maximizes the window"
     assert by_launch[("p", "devPixelsPerPx")] == list(plan.CORE_STEPS), "p beside a display pair takes no round 5 step"
     assert all(c["steps"] == ["maximized"] for c in fakes.calls if c["launch"] == "m")
     meta = meta_of(tmp_path, "1.25")
@@ -160,7 +161,7 @@ def test_the_every_resolution_launches_stop_when_the_time_budget_is_spent_and_sa
     fakes = Fakes(monkeypatch, tmp_path)
     monkeypatch.setattr(run_scale, "TIME_BUDGET_SECONDS", -1)
     run_scale.run(tmp_path, {}, REQUEST, 1.25, tmp_path)
-    assert [c["launch"] for c in fakes.calls] == ["a", "b", "p"]
+    assert [c["launch"] for c in fakes.calls] == ["a", "b", "f", "p"]
     assert meta_of(tmp_path, "1.25")["skipped_resolutions"]["1024x768"] == "time budget"
 
 
@@ -193,38 +194,38 @@ def test_no_launch_of_any_scale_takes_a_restored_window_step(monkeypatch, tmp_pa
     for dpr in (1.0, 1.25, 1.5, 2.0):
         run_scale.run(tmp_path, {}, REQUEST, dpr, tmp_path)
     taken = {name for call in fakes.calls for name in call["steps"]}
-    assert taken == set(plan.CORE_STEPS + plan.ROUND5_STEPS), sorted(taken ^ set(plan.CORE_STEPS + plan.ROUND5_STEPS))
+    assert taken == set(plan.CORE_STEPS + plan.ROUND5_STEPS + plan.FRESH_STEPS), sorted(taken ^ set(plan.CORE_STEPS + plan.ROUND5_STEPS + plan.FRESH_STEPS))
     assert "n" not in {call["launch"] for call in fakes.calls}
     assert not list(tmp_path.glob("dpr*/*/*/hostgate-*"))
 
 
 def test_popup_second_runs_right_after_popup_in_launches_a_and_b_and_is_printed_and_not_judged():
     assert plan.ROUND5_STEPS[plan.ROUND5_STEPS.index("popup") + 1] == "popup_second"
-    assert plan.PRINTED_STEPS == ("popup_second", "popup_move_resize", "zoom", "drag", "rollup") and not set(plan.PRINTED_STEPS) & set(plan.COMPARED_STEPS)
+    assert plan.PRINTED_STEPS == ("popup_second", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil") and not set(plan.PRINTED_STEPS) & set(plan.COMPARED_STEPS)
     assert plan.round5_of("display") == plan.ROUND5_STEPS
     assert plan.round5_of("devPixelsPerPx") == tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
-    assert plan.steps_for("a", ["a", "b"], True)[-5:] == ["popup_pos", "popup_move_resize", "zoom", "drag", "rollup"]
+    assert plan.steps_for("a", ["a", "b"], True)[-7:] == ["popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil"]
 
 
 def test_zoom_is_the_last_step_of_the_main_page_and_printed_and_p_and_q_do_not_take_it():
-    assert plan.ROUND5_STEPS[-3] == "zoom", "after it only `drag` and `rollup`, which leave the page of the launch: the zoom left at 100% is what no other step saw"
+    assert plan.ROUND5_STEPS[-5] == "zoom", "after it only `drag`, `rollup`, `popup_sizes` and `stencil`, which leave the page of the launch: the zoom left at 100% is what no other step saw"
     assert "zoom" not in plan.round5_of("devPixelsPerPx") and "zoom" in plan.round5_of("display")
 
 
-def test_drag_is_the_step_before_the_last_of_launches_a_and_b_printed_and_p_and_q_do_not_take_it():
-    assert plan.ROUND5_STEPS[-2] == "drag", "it leaves the page of the launch for the page of the drag; only `rollup` follows"
+def test_drag_is_followed_only_by_the_steps_that_load_their_own_page_in_launches_a_and_b_printed_and_p_and_q_do_not_take_it():
+    assert plan.ROUND5_STEPS[-4] == "drag", "it leaves the page of the launch for the page of the drag; only `rollup`, `popup_sizes` and `stencil` follow"
     assert "drag" in plan.PRINTED_STEPS and "drag" not in plan.COMPARED_STEPS
     assert "drag" not in plan.round5_of("devPixelsPerPx") and "drag" in plan.round5_of("display")
     assert "drag" not in plan.derived_steps(False) and "drag" not in plan.derived_steps(True)
 
 
 
-def test_rollup_is_the_last_step_of_launches_a_and_b_printed_and_p_and_q_do_not_take_it():
-    assert plan.ROUND5_STEPS[-1] == "rollup", "it runs after `drag`: each of its cases loads its own page"
+def test_rollup_runs_after_the_drag_in_launches_a_and_b_printed_and_p_and_q_do_not_take_it():
+    assert plan.ROUND5_STEPS[-3] == "rollup", "it runs after `drag`: each of its cases loads its own page"
     assert "rollup" in plan.PRINTED_STEPS and "rollup" not in plan.COMPARED_STEPS
     assert "rollup" not in plan.round5_of("devPixelsPerPx") and "rollup" in plan.round5_of("display")
     assert "rollup" not in plan.derived_steps(False) and "rollup" not in plan.derived_steps(True)
-    assert plan.steps_for("a", ["a", "b"], True)[-1] == plan.steps_for("b", ["a", "b"], True)[-1] == "rollup"
+    assert plan.steps_for("a", ["a", "b"], True)[-3] == plan.steps_for("b", ["a", "b"], True)[-3] == "rollup"
     assert "rollup" not in plan.steps_for("a", ["a", "b"], False) and "rollup" not in plan.steps_for("c", ["a", "b", "c"], True)
 
 

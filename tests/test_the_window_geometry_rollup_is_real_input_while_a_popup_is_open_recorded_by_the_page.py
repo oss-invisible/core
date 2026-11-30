@@ -53,6 +53,9 @@ def faithful_and_instant(monkeypatch):
 
     monkeypatch.setattr(measure, "wait_stable", stub)
     monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
+    # this file is about the twelve cases on rollup.html; the five with the select in a frame of another site are in
+    # test_the_window_geometry_rollup_select_in_a_frame_of_another_site_is_recorded_by_both_documents.py
+    monkeypatch.setattr(rollup_record, "CASES", rollup_record.PAGE_CASES)
 
 
 # ---------------------------------------------------------------------------- the page
@@ -395,8 +398,8 @@ def api_animation(monkeypatch):
 def test_the_step_is_the_twelve_cases_in_order_each_on_a_fresh_load_of_the_page(api_animation):
     browser = RollupBrowser()
     step = browser.rollup()
-    assert list(step["cases"]) == list(rollup_record.CASES) and len(step["cases"]) == 12
-    assert rollup_record.CASES == ("a_center", "a_edge_in", "a_edge_out", "a_right", "a_dbl", "a_outside", "b_input", "b_toggle", "c_page", "c_anchor",
+    assert list(step["cases"]) == list(rollup_record.PAGE_CASES) and len(step["cases"]) == 12
+    assert rollup_record.PAGE_CASES == ("a_center", "a_edge_in", "a_edge_out", "a_right", "a_dbl", "a_outside", "b_input", "b_toggle", "c_page", "c_anchor",
                                    "c_ctx", "d_item")
     assert [e for e in browser.log if e[0] == "navigate"] == [("navigate", surfaces.rollup_url(5001))] * 12 and browser.loads == 13
     assert step["scale"] == 1.0 and step["native"]["window_rect"] == NATIVE["window_rect"]

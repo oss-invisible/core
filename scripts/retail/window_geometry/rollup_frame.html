@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><title>rollup frame</title>
+<!-- The `rollup` round, the select in a frame of another site: the frame. A <select> of six options at (20, 20), 200 x 30, as in rollup.html,
+     recorded by rollup_events.js. It tells its parent when it has loaded, and answers `reset` (forget the events) and `record` (the events
+     its document heard and its state) by postMessage. -->
+<style>html,body{margin:0;padding:0;height:100%}
+#s{position:absolute;left:20px;top:20px;width:200px;height:30px}</style>
+<body><select id=s><option>one</option><option>two</option><option>three</option><option>four</option><option>five</option><option>six</option></select>
+<script src="/rollup_events.js"></script><script>
+const say = message => window.parent.postMessage(JSON.stringify(Object.assign({source: 'rollup-frame'}, message)), '*');
+addEventListener('message', e => {
+  let data = null;
+  try { data = JSON.parse(e.data); } catch (_) { return; }
+  if (!data || data.source !== 'rollup-parent') return;
+  if (data.cmd === 'reset') { window.__rollupReset(); say({kind: 'reset'}); }
+  if (data.cmd === 'record') say({kind: 'record', events: window.__events, state: window.__rollupState()});
+});
+addEventListener('load', () => say({kind: 'hello'}));
+</script>

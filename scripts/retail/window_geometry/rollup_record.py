@@ -12,9 +12,15 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-#: Every case of the step, in the order it runs: (a) the select open and a press or release on or away from its anchor, (b) the datalist
+#: The cases on rollup.html, in the order they run: (a) the select open and a press or release on or away from its anchor, (b) the datalist
 #: open and a press on its input, (c) a wheel with a popup open, (d) a press on the second item of the open dropdown.
-CASES = ("a_center", "a_edge_in", "a_edge_out", "a_right", "a_dbl", "a_outside", "b_input", "b_toggle", "c_page", "c_anchor", "c_ctx", "d_item")
+PAGE_CASES = ("a_center", "a_edge_in", "a_edge_out", "a_right", "a_dbl", "a_outside", "b_input", "b_toggle", "c_page", "c_anchor", "c_ctx", "d_item")
+#: The cases with the select in a frame of another site (rollup_cross.html, its frame rollup_frame.html), after the others: (f) the
+#: select's dropdown opened by a real click on its anchor, then a press and release on the anchor's centre, on a point of the top document
+#: outside the frame, a right press and release on the anchor, a double click on the anchor, and a press and release on the second item.
+FRAME_CASES = ("f_center", "f_outside", "f_right", "f_dbl", "f_item")
+#: Every case of the step, in the order it runs.
+CASES = PAGE_CASES + FRAME_CASES
 #: The events the page records.
 TYPES = ("pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "auxclick", "contextmenu", "focus", "blur", "change",
          "input", "wheel", "scroll")
@@ -95,3 +101,18 @@ def summary(events: List[Dict[str, Any]], states: Dict[str, Dict[str, Any]], wat
     and the selection."""
     return {"events": event_counts(events, origin), "order": order(events), "all_trusted": all(e.get("trusted") is True for e in events),
             "popups": popups(states, watch), "scroll_delta": scroll_delta(scroll), "selection": selection(before, after)}
+
+
+def _heard(events: List[Dict[str, Any]], origin: float) -> Dict[str, Any]:
+    return {"events": event_counts(events, origin), "order": order(events), "all_trusted": all(e.get("trusted") is True for e in events)}
+
+
+def frame_summary(top_events: List[Dict[str, Any]], frame_events: List[Dict[str, Any]], states: Dict[str, Dict[str, Any]], watch: Optional[str],
+                  top_before: Dict[str, Any], top_after: Dict[str, Any], frame_before: Dict[str, Any], frame_after: Dict[str, Any]) -> Dict[str, Any]:
+    """What one case with the select in a frame of another site leaves: what the frame heard and what the top document heard (each as
+    `summary` counts its events, with the times of each document less its own clock at the start: `now` of its state before), the popups,
+    the option the select in the frame ends on, and which element each document had focused before and after."""
+    return {"frame": _heard(frame_events, frame_before["now"]), "top": _heard(top_events, top_before["now"]),
+            "popups": popups(states, watch), "selection": selection(frame_before, frame_after),
+            "active": {"frame_before": frame_before.get("active"), "frame_after": frame_after.get("active"),
+                       "top_before": top_before.get("active"), "top_after": top_after.get("active")}}

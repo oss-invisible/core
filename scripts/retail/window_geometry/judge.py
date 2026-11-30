@@ -5,7 +5,7 @@
 Red when:
   * a scale of the request has no run, a run has an error or leaves a process of the install folder alive, a run lacks
     a step of its launch (a, b, p, q: maximized; m: maximized; and, in the two launches that are compared, the steps of
-    plan.ROUND5_STEPS: fullscreen, F11-style fullscreen, iframes, popups; popup_second, popup_move_resize, zoom, drag and rollup are printed, not judged). A step of round 5 that is
+    plan.ROUND5_STEPS: fullscreen, F11-style fullscreen, iframes, popups; popup_second, popup_move_resize, zoom, drag, rollup, popup_sizes and stencil are printed, not judged). A step of round 5 that is
     `{"not_possible": <reason>}` is complete when it has a non-empty reason, which is printed;
   * launch a differs from launch b (launch p from q) at a resolution that has both, on any number of those steps (the diff is
     printed; the steps of plan.PRINTED_STEPS, `popup_second`, `popup_move_resize` and `zoom`, are compared and printed but not judged on their values). What a page or a frame read in its first moments (`early`: the frames of round 7, the maximized window's page and
@@ -35,6 +35,8 @@ import frame_table  # noqa: E402
 import plan  # noqa: E402
 import request as request_file  # noqa: E402
 import rollup_record  # noqa: E402
+import stencil_record  # noqa: E402
+import surfaces  # noqa: E402
 
 STEPS = plan.CORE_STEPS
 EXTRA = plan.ROUND5_STEPS
@@ -106,6 +108,8 @@ def required_steps(run: Dict[str, Any], compared: bool = False) -> Tuple[str, ..
     b, p with q) takes the round 5 steps too."""
     if run["launch"] == "m":
         return plan.MAXIMIZED_ONLY
+    if run["launch"] == plan.FRESH_LAUNCH:  # compared with no other launch
+        return plan.FRESH_STEPS + STEPS
     return STEPS + plan.round5_of(run["mode"]) if compared else STEPS
 
 
@@ -114,7 +118,7 @@ def compared_runs(runs: Iterable[Dict[str, Any]]) -> set:
     the first two derived launches (p, q) of a scale; a launch alone is compared with nothing."""
     groups: Dict[Tuple[float, tuple, str], List[Dict[str, Any]]] = {}
     for run in runs:
-        if run.get("mode") == "display" and run.get("launch") != "m":
+        if run.get("mode") == "display" and run.get("launch") not in ("m", plan.FRESH_LAUNCH):
             kind = "display"
         elif run.get("mode") == "devPixelsPerPx" and run.get("launch") in ("p", "q"):
             kind = "derived"
@@ -135,6 +139,22 @@ def step_is_complete(step: Any, name: Any = None) -> bool:
     when each of its moments is."""
     if not isinstance(step, dict):
         return False
+    if "phases" in step:  # popup_fresh: each phase is the main window and its popup, or not possible with a reason
+        phases = step["phases"]
+        return (isinstance(phases, dict) and sorted(phases) == sorted(surfaces.FRESH_PHASES)
+                and all(isinstance(p, dict) and ((isinstance(p.get("main"), dict) and isinstance(p.get("popup"), dict)
+                                                  and all(isinstance(p["popup"].get(k), dict) for k in ("early", "at_1s", "settled_reading")))
+                                                 or (isinstance(p.get("not_possible"), str) and bool(p["not_possible"].strip())))
+                        for p in phases.values()))
+    if "variants" in step:  # popup_sizes: each variant is a record of its popup, or not possible with a reason
+        variants = step["variants"]
+        names = [name for name, _ in surfaces.POPUP_SIZES_VARIANTS]
+        return (isinstance(variants, dict) and sorted(variants) == sorted(names)
+                and all(isinstance(v, dict) and (all(isinstance(v.get(k), dict) for k in ("early", "at_1s", "settled_reading")) and "kind" in v
+                                                 or (isinstance(v.get("not_possible"), str) and bool(v["not_possible"].strip())))
+                        for v in variants.values()))
+    if "contexts" in step:  # stencil: each of the four contexts, whole or `no webgl` / `no webgl2`
+        return stencil_record.is_complete(step["contexts"])
     if "cases" in step:  # rollup: each case is a record with its summary, or not possible with a reason
         cases = step["cases"]
         return (isinstance(cases, dict) and sorted(cases) == sorted(rollup_record.CASES)
@@ -288,12 +308,22 @@ def printed_differences(first: Dict[str, Any], other: Dict[str, Any]) -> List[Tu
             for case in ((step.get("cases") or {}).values() if isinstance(step, dict) else ()):
                 # rollup: the events whole, the mouse and the page's readings are in the artifact; the summary is compared, and the
                 # times in it (when an event came, when a state was read) are what a run does differently from the next
-                for key in ("events", "mouse", "page_before", "page_after", "open", "rects"):
+                for key in ("events", "mouse", "page_before", "page_after", "open", "rects", "frame_events", "frame_before", "frame_after",
+                            "processes"):  # the pids of the processes differ from one launch to the next; out_of_process is compared
                     case.pop(key, None)
                 for state in (case.get("states") or {}).values():
                     state.pop("t_ms", None)
-                for counted in ((case.get("summary") or {}).get("events") or {}).values():
+                summary = case.get("summary") or {}
+                for counted in [*(summary.get("events") or {}).values(), *((summary.get("frame") or {}).get("events") or {}).values(),
+                                *((summary.get("top") or {}).get("events") or {}).values()]:
                     counted.pop("first_ms", None)
+            for variant in ((step.get("variants") or {}).values() if isinstance(step, dict) else ()):
+                # popup_sizes: where the click went and when the popup was read, by its own clock, are what a run does differently
+                variant.pop("click", None)
+                (variant.get("at_1s") or {}).pop("since_load_ms", None)
+                for moment in (variant.get("early") or {}).values():
+                    if isinstance(moment, dict):
+                        moment.pop("now", None)
         return steps
     return differences(only_printed(first), only_printed(other))
 
@@ -372,6 +402,29 @@ def drag_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
     return lines
 
 
+def cross_case_lines(label: str, case: Dict[str, Any]) -> List[str]:
+    """A `rollup` case with the select in a frame of another site: whether the frame is out of process, how the dropdown was opened,
+    which popups were open after each press, release or wheel and when the dropdown was no longer open, the option the select in the frame
+    ends on, which element each document had focused, and the events the frame heard and the top document heard (count and first time of
+    each type, the target of the first, each against its own document's clock). Printed only."""
+    summary, popups = case.get("summary") or {}, (case.get("summary") or {}).get("popups") or {}
+    mouse = case.get("mouse") or {}
+
+    def heard(side: str) -> str:
+        part = summary.get(side) or {}
+        counted = [f"{t} x{(part.get('events') or {}).get(t, {}).get('count')} at {(part.get('events') or {}).get(t, {}).get('first_at')} "
+                   f"{(part.get('events') or {}).get(t, {}).get('first_ms')} ms" for t in part.get("order") or []]
+        return " ; ".join(counted) if counted else "nothing"
+
+    return [f"    {label}: target {(case.get('points') or {}).get('target')} opened by {(case.get('open') or {}).get('by')} ; sent {mouse.get('sent')} ; "
+            f"frame out of process {case.get('out_of_process')} ; watching {popups.get('watch')} open at {popups.get('open')} ; no longer open at "
+            f"{popups.get('closed_at')} ; reopened {popups.get('reopened')} ; selection in the frame {summary.get('selection')} ; focused "
+            f"{summary.get('active')} ; all trusted frame {(summary.get('frame') or {}).get('all_trusted')} top "
+            f"{(summary.get('top') or {}).get('all_trusted')}",
+            f"    {label} frame heard: {heard('frame')}",
+            f"    {label} top heard: {heard('top')}"]
+
+
 def rollup_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
     """`rollup`: the scale, whether the client-area animation and reduced motion are on, and for each case where the real mouse went, how
     the popup was opened, which popups were open after each press, release or wheel, when the popup that was open was no longer open and
@@ -386,6 +439,9 @@ def rollup_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
         if "not_possible" in case:
             lines.append(f"    {label}: NOT POSSIBLE ({case['not_possible']})")
             continue
+        if "frame_events" in case:  # the select in a frame of another site
+            lines += cross_case_lines(label, case)
+            continue
         summary, popups = case.get("summary") or {}, (case.get("summary") or {}).get("popups") or {}
         mouse = case.get("mouse") or {}
         heard = [f"{t} x{(summary.get('events') or {}).get(t, {}).get('count')} at {(summary.get('events') or {}).get(t, {}).get('first_at')} "
@@ -396,6 +452,69 @@ def rollup_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
             f"{popups.get('closed_at')} ; reopened {popups.get('reopened')} ; scroll delta {summary.get('scroll_delta')} ; selection "
             f"{summary.get('selection')} ; all trusted {summary.get('all_trusted')}",
             f"    {label} heard: " + (" ; ".join(heard) if heard else "nothing")]
+    return lines
+
+
+def popup_fresh_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
+    """`popup_fresh`: for each phase (`fresh`, `control_h2`, `control_h0`) the main window as it was (the chrome's state, size mode and sizes,
+    what the profile's xulstore kept for it, the main page's sizes, screen.availWidth/availHeight, devicePixelRatio and visual viewport, and
+    Windows' rects), for a control phase what was asked and what the profile stored after each ask, and the popup (kind, first-script reads
+    per moment, the 1.0 s read and the settled read with the visual viewport, and its rects). Printed only."""
+    lines = [f"    {step_name}: phases {list(step.get('phases') or {})}"]
+    for name, phase in (step.get("phases") or {}).items():
+        label = f"{step_name} {name}"
+        if "not_possible" in phase:
+            lines.append(f"    {label}: NOT POSSIBLE ({phase['not_possible']})")
+            continue
+        resize = phase.get("resize")
+        for ask in (resize or {}).get("asks") or []:
+            lines.append(f"    {label} asked resizeTo{tuple(ask.get('asked') or [])}: profile stored {ask.get('stored')} (height mod 4 "
+                         f"{ask.get('stored_height_mod4')}, wanted {resize.get('wanted_mod4')}) ; outer {ask.get('outer')} windowState {ask.get('windowState')}")
+        if resize:
+            lines.append(f"    {label} stored height mod 4 {resize.get('wanted_mod4')} reached {resize.get('reached')}")
+        main = phase.get("main") or {}
+        chrome, page, native = main.get("chrome") or {}, main.get("page") or {}, main.get("native") or {}
+        lines.append(f"    {label} main window: windowState {chrome.get('windowState')} sizemode {chrome.get('sizemode')} chrome outer "
+                     f"{[chrome.get('outerWidth'), chrome.get('outerHeight')]} inner {[chrome.get('innerWidth'), chrome.get('innerHeight')]} at "
+                     f"{[chrome.get('screenX'), chrome.get('screenY')]} ; xulstore {chrome.get('xulStore')} ; page outer "
+                     f"{[page.get('outerWidth'), page.get('outerHeight')]} inner {[page.get('innerWidth'), page.get('innerHeight')]} avail "
+                     f"{[page.get('availWidth'), page.get('availHeight')]} dpr {page.get('devicePixelRatio')} visualViewport "
+                     f"{[page.get('visualViewportWidth'), page.get('visualViewportHeight')]} ; native window rect {native.get('window_rect')} "
+                     f"client rect {native.get('client_rect')} client origin {native.get('client_origin')}")
+        popup = phase.get("popup") or {}
+        shape = lambda read: " ".join(f"{k} {read.get(k)}" for k in surfaces.POPUP_FRESH_NAMES)  # noqa: E731
+        lines.append(f"    {label} popup (window.open features {popup.get('features')!r}): opened a {popup.get('kind')} (windows "
+                     f"{popup.get('windows_opened')} tabs {popup.get('tabs')}) ; closed {popup.get('closed')}")
+        lines.extend(moment_lines(f"{label} popup", popup.get("early"),
+                                  f"1.0 s after load: {shape(popup.get('at_1s') or {})} ; settled {popup.get('settled')}: "
+                                  f"{shape(popup.get('settled_reading') or {})}"))
+        popup_native = popup.get("native") or {}
+        if popup_native:
+            lines.append(f"    {label} popup native window rect {popup_native.get('window_rect')} client rect {popup_native.get('client_rect')} "
+                         f"client origin {popup_native.get('client_origin')}")
+    return lines
+
+
+def popup_sizes_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
+    """`popup_sizes`: for each variant of window.open's features, whether a window or a tab opened (and how many windows and tabs there
+    were), what the popup read in its first moments (`early`, per moment), what it read 1.0 s after its page reported load and when it had
+    settled, and, for a window, Windows' rects of it. Printed only (the clocks aside)."""
+    native = step.get("native") or {}
+    lines = [f"    {step_name}: scale {step.get('scale')} main window rect {native.get('window_rect')}"]
+    for name, variant in (step.get("variants") or {}).items():
+        label = f"{step_name} {name}"
+        if "not_possible" in variant:
+            lines.append(f"    {label} (window.open features {variant.get('features')!r}): NOT POSSIBLE ({variant['not_possible']})")
+            continue
+        at_1s, settled = variant.get("at_1s") or {}, variant.get("settled_reading") or {}
+        shape = lambda read: " ".join(f"{k} {read.get(k)}" for k in surfaces.POPUP_SIZE_NAMES)  # noqa: E731
+        popup_native = variant.get("native") or {}
+        lines.append(f"    {label} (window.open features {variant.get('features')!r}): opened a {variant.get('kind')} (windows {variant.get('windows_opened')} "
+                     f"tabs {variant.get('tabs')}) ; closed {variant.get('closed')}")
+        lines.extend(moment_lines(label, variant.get("early"), f"1.0 s after load: {shape(at_1s)} ; settled {variant.get('settled')}: {shape(settled)}"))
+        if popup_native:
+            lines.append(f"    {label} native window rect {popup_native.get('window_rect')} client rect {popup_native.get('client_rect')} "
+                         f"client origin {popup_native.get('client_origin')}")
     return lines
 
 
@@ -436,7 +555,8 @@ def moment_lines(label: str, early: Any, settled: str) -> List[str]:
             continue
         lines.append(f"    {label} early {moment}: mozInnerScreenX/Y {[read.get('mozInnerScreenX'), read.get('mozInnerScreenY')]} "
                      f"screenX/Y {[read.get('screenX'), read.get('screenY')]} outer {[read.get('outerWidth'), read.get('outerHeight')]} "
-                     f"inner {[read.get('innerWidth'), read.get('innerHeight')]} dpr {read.get('devicePixelRatio')} now {read.get('now')} ; {settled}"
+                     f"inner {[read.get('innerWidth'), read.get('innerHeight')]} dpr {read.get('devicePixelRatio')} visualViewport "
+                     f"{[read.get('visualViewportWidth'), read.get('visualViewportHeight')]} now {read.get('now')} ; {settled}"
                      + (f" ; error {read['error']}" if "error" in read else ""))
     return lines
 
@@ -526,6 +646,8 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
                      f"resolution_now={shown.get('resolution_now')}")
         if run["mode"] == "display" and not shown.get("dpi_reached"):
             lines.append(f"    not reachable live: derived path ({shown.get('reason')})")
+        elif run["mode"] == "display" and run["launch"] == plan.FRESH_LAUNCH:
+            lines.append("    launch f: the maximized step is taken after popup_fresh resized the window: printed, not checked against the core")
         elif run["mode"] == "display":
             for name, what, got, want, ok in check_maximized(run, table):
                 lines.append(f"    maximized {name}: {what} = {got} ; core declares {want} : {'ok' if ok else 'DIFFERENT'}")
@@ -539,6 +661,15 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
                 continue
             if "drops" in step:  # drag: both drops, printed
                 lines.extend(drag_lines(step_name, step))
+                continue
+            if "phases" in step:  # popup_fresh: its phases, printed
+                lines.extend(popup_fresh_lines(step_name, step))
+                continue
+            if "variants" in step:  # popup_sizes: its variants, printed
+                lines.extend(popup_sizes_lines(step_name, step))
+                continue
+            if "contexts" in step:  # stencil: its contexts, printed
+                lines.extend(stencil_record.lines(step_name, step))
                 continue
             if "cases" in step:  # rollup: its cases, printed
                 lines.extend(rollup_lines(step_name, step))
@@ -567,7 +698,7 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
     derived_groups: Dict[Tuple[float, tuple], List[Dict[str, Any]]] = {}
     for run in usable:
         key = (float(run["dpr_asked"]), tuple(run["resolution"]))
-        if run["mode"] == "display" and run["launch"] != "m":
+        if run["mode"] == "display" and run["launch"] not in ("m", plan.FRESH_LAUNCH):
             display_groups.setdefault(key, []).append(run)
         elif run["mode"] == "devPixelsPerPx" and run["launch"] in ("p", "q"):
             derived_groups.setdefault(key, []).append(run)

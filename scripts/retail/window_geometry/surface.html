@@ -11,6 +11,8 @@
     for (var i = 0; i < names.length; i++) {
       try { out[names[i]] = window[names[i]]; } catch (e) { out[names[i]] = "error: " + e; }
     }
+    try { out.visualViewportWidth = window.visualViewport.width; } catch (e) { out.visualViewportWidth = "error: " + e; }
+    try { out.visualViewportHeight = window.visualViewport.height; } catch (e) { out.visualViewportHeight = "error: " + e; }
     try { out.now = performance.now(); } catch (e) { out.now = "error: " + e; }
     return out;
   }

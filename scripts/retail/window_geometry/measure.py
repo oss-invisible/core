@@ -28,7 +28,11 @@ mouse, SendInput, from a box of the top document into a frame of another site an
 event, and the chrome's reading of fission and of the process of each document is kept), and, after it, `rollup` (round 10: twelve cases on a
 fresh load of rollup.html, each a real press, double click, right press or wheel with SendInput while the select's dropdown, the datalist's popup
 or the context menu is open; the page's events and the popups' states 50 ms after the press, 50 ms after the release and a second later are
-kept). A step this browser did not allow is `{"not_possible": reason}`.
+kept; and five cases with the select in a frame of another site, on a fresh load of rollup_cross.html), and, after it, `popup_sizes` (the main
+page loaded again, a popup opened by a real click with each of seven window.open features, read at its first script, 1.0 s after it reported
+load and once settled) and `stencil` (stencil.html: the WebGL stencil masks a page reads after it sets them). Launch f (a fresh profile)
+takes `popup_fresh` first, before `maximized`: a popup from the main window as it came up and after two resizes of it. A step this browser did not
+allow is `{"not_possible": reason}`.
 Writes OUT/raw.json. The result is valid only when no process of the install folder is left.
 """
 from __future__ import annotations
@@ -64,10 +68,15 @@ from native import INPUT, MONITORINFO, POINT, RECT, WINDOWPLACEMENT, api, guarde
 FORMAT = "retail-window-geometry/1"
 PAGE = HERE / "page.html"
 #: What PageServer serves, by path: the main page, the script every page runs, the page of an iframe and of a popup, and the two pages of
-#: the drag (the top page and its frame) and the page of the rollup.
+#: the drag (the top page and its frame), the page of the rollup, the top page and the frame of the rollup with the select in a frame of
+#: another site and their recorder, and the page of the stencil.
 SERVED = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js", "text/javascript; charset=utf-8"),
           "/surface.html": ("surface.html", "text/html; charset=utf-8"), "/drag.html": ("drag.html", "text/html; charset=utf-8"),
-          "/drag_frame.html": ("drag_frame.html", "text/html; charset=utf-8"), "/rollup.html": ("rollup.html", "text/html; charset=utf-8")}
+          "/drag_frame.html": ("drag_frame.html", "text/html; charset=utf-8"), "/rollup.html": ("rollup.html", "text/html; charset=utf-8"),
+          "/rollup_cross.html": ("rollup_cross.html", "text/html; charset=utf-8"),
+          "/rollup_frame.html": ("rollup_frame.html", "text/html; charset=utf-8"),
+          "/rollup_events.js": ("rollup_events.js", "text/javascript; charset=utf-8"),
+          "/stencil.html": ("stencil.html", "text/html; charset=utf-8")}
 HOLD_SECONDS, SETTLE_TIMEOUT, POLL_SECONDS = 1.0, 20.0, 0.25
 #: Where the mouse goes, as fractions of the content area.
 MOUSE_FRACTIONS = ((0.25, 0.3), (0.5, 0.5), (0.75, 0.7))
@@ -529,11 +538,9 @@ class Session:
     def new_windows(self, before: set) -> List[int]:
         return sorted(set(self.windows()) - before)
 
-    def popup(self, features: str) -> Dict[str, Any]:
-        """A popup from the main page: a REAL click on #open, whose handler calls window.open(url, '_blank', features). Its
-        page records its full content record (inner, outer, screenX/Y, mozInnerScreen, probe) after real mouse moves over its
-        content, and what it read in its first moments (`content.early`, surface.html's first inline script); Windows' rects of
-        the popup window are recorded; the popup is closed."""
+    def open_by_click(self, features: str) -> Tuple[set, Dict[str, Any]]:
+        """What opens a popup of the main page: the windows there are now, window.open's url and features stored for #open's handler, a
+        REAL click on #open. Returns (the windows before the click, what the click did)."""
         if "popup" not in self.urls:
             raise surfaces.StepNotPossible("no popup page was served")
         before = set(self.windows())
@@ -543,7 +550,14 @@ class Session:
         hwnd = self.hwnd()
         main_native = self.native(hwnd)
         self.foreground(hwnd)
-        clicked = self.click(surfaces.region_points(chrome, main_native, rect, surfaces.CLICK_FRACTION)[0])
+        return before, self.click(surfaces.region_points(chrome, main_native, rect, surfaces.CLICK_FRACTION)[0])
+
+    def popup(self, features: str) -> Dict[str, Any]:
+        """A popup from the main page: a REAL click on #open, whose handler calls window.open(url, '_blank', features). Its
+        page records its full content record (inner, outer, screenX/Y, mozInnerScreen, probe) after real mouse moves over its
+        content, and what it read in its first moments (`content.early`, surface.html's first inline script); Windows' rects of
+        the popup window are recorded; the popup is closed."""
+        before, clicked = self.open_by_click(features)
         opened, _ = wait_stable(lambda: self.new_windows(before), ready=bool, hold=0.5, timeout=surfaces.POPUP_TIMEOUT)
         if not opened:
             raise surfaces.StepNotPossible("no popup window opened after a real click on the button")
@@ -849,6 +863,8 @@ class Session:
         """One case of the step on a fresh load of rollup.html: open the popup the case needs by a real click, clear the page's events,
         do what the case does with the real mouse (a press, a double click, a right press or a wheel), read the popups 50 ms after each
         event and a second after the last. Returns the case's record; a StepNotPossible raised is that case alone."""
+        if name in rollup_record.FRAME_CASES:
+            return self.rollup_cross_case(name, hwnd)
         page = self.rollup_page(hwnd)
         points = page["points"]
         anchor = points["anchor"]
@@ -887,7 +903,8 @@ class Session:
 
     def rollup(self) -> Dict[str, Any]:
         """The `rollup` step: what retail does with each press or wheel event while a popup is open (the twelve cases of
-        rollup_record.CASES, each on a fresh load of rollup.html), printed and compared a with b, never judged. A case this browser did
+        rollup_record.PAGE_CASES, each on a fresh load of rollup.html, then the five of rollup_record.FRAME_CASES, the select in a frame of
+        another site), printed and compared a with b, never judged. A case this browser did
         not allow is `{"not_possible": reason}` and the others still run."""
         if "rollup" not in self.urls:
             raise surfaces.StepNotPossible("no rollup page was served")
@@ -904,6 +921,235 @@ class Session:
             except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
                 cases[name] = {"not_possible": str(exc) if isinstance(exc, surfaces.StepNotPossible) else f"marionette: {exc}"[:300]}
         return {"scale": chrome["devicePixelRatio"], "native": self.native(hwnd), "animation": animation, "cases": cases}
+
+    # ----- the `rollup` step with the select in a frame of another site (the cases of rollup_record.FRAME_CASES)
+
+    def rollup_frame_ask(self, cmd: str) -> Dict[str, Any]:
+        """Ask the frame of another site (by postMessage through the top page) to `reset` its events or to `record` (its events and its
+        state), and its answer. Not possible when it does not answer."""
+        self.content(surfaces.ROLLUP_ASK_FRAME, [cmd])
+        got, _ = wait_stable(lambda: self.content(surfaces.ROLLUP_FRAME_REPLY), ready=lambda v: v not in (None, "null"), hold=0,
+                             timeout=surfaces.ROLLUP_FRAME_TIMEOUT, poll=surfaces.ROLLUP_FRAME_POLL)
+        if got in (None, "null"):
+            raise surfaces.StepNotPossible(f"the frame of another site did not answer {cmd!r}")
+        return json.loads(got)
+
+    def rollup_cross_page(self, hwnd: int) -> Dict[str, Any]:
+        """A fresh load of rollup_cross.html (the frame of another site in it) and what a case needs of it: the chrome and window readings,
+        the rectangles of the frame and of the plain box, the screen points (surfaces.rollup_cross_points) and the chrome's reading of the
+        process of the top document and of the frame (before any input)."""
+        self.navigate(self.urls["rollup_cross"])
+        ready, _ = wait_stable(lambda: self.content(surfaces.ROLLUP_CROSS_READY), ready=bool, hold=0, timeout=surfaces.ROLLUP_LOAD_TIMEOUT)
+        if not ready:
+            raise surfaces.StepNotPossible("the cross-site rollup page or its frame did not load")
+        self.client.execute_async_script(TWO_FRAMES, context="content")
+        rects = self.content(surfaces.ROLLUP_CROSS_RECTS)
+        if (rects["frame"]["x"], rects["frame"]["y"]) != surfaces.ROLLUP_CROSS_FRAME_AT:
+            raise surfaces.StepNotPossible(f"the frame is at {[rects['frame']['x'], rects['frame']['y']]} in the top document, "
+                                           f"not at {list(surfaces.ROLLUP_CROSS_FRAME_AT)}")
+        chrome, native = self.chrome_read(CHROME_STATE), self.native(hwnd)
+        processes = self.chrome_read(surfaces.DRAG_PROCESSES)
+        self.foreground(hwnd)
+        return {"chrome": chrome, "native": native, "rects": rects, "processes": processes,
+                "points": surfaces.rollup_cross_points(chrome, native, rects)}
+
+    def rollup_cross_case(self, name: str, hwnd: int) -> Dict[str, Any]:
+        """One case with the select in a frame of another site, on a fresh load of rollup_cross.html: open the select's dropdown by a real
+        click on its anchor (in the frame), clear the events of both documents, do what the case does with the real mouse (a press and
+        release on the anchor's centre, on a point of the top document outside the frame, a right press and release on the anchor, a double
+        click on it, or a press and release on the second item of the open dropdown), read the dropdown's state 50 ms after each event and
+        a second after the last. The events the frame heard come by postMessage (rollup_frame_ask). Returns the case's record: the top
+        document's events (`events`), the frame's (`frame_events`), the states of both documents before and after, and whether the frame
+        is out of process."""
+        if "rollup_cross" not in self.urls:
+            raise surfaces.StepNotPossible("no cross-site rollup page was served")
+        page = self.rollup_cross_page(hwnd)
+        points = page["points"]
+        anchor = points["anchor"]
+        opened = self.rollup_open_select(points)
+        button, count = ("right" if name == "f_right" else "left"), (2 if name == "f_dbl" else 1)
+        if name == "f_item":  # the second item of the open dropdown
+            info = self.chrome_read(surfaces.SELECT_POPUP)
+            target, unit = surfaces.popup_item_point(info or {}, page["chrome"]["devicePixelRatio"], anchor["rect"])
+            opened["item"] = {"popup": info, "unit": unit}
+        else:
+            target = points["outside"] if name == "f_outside" else anchor["center"]
+        self.content(surfaces.ROLLUP_RESET)
+        self.rollup_frame_ask("reset")
+        top_before = json.loads(self.content(surfaces.ROLLUP_STATE))
+        frame_before = self.rollup_frame_ask("record")["state"]
+        mouse, states = self.rollup_press(tuple(target), button, count)
+        top_after = json.loads(self.content(surfaces.ROLLUP_STATE))
+        top_events = json.loads(self.content(surfaces.ROLLUP_EVENTS))
+        frame = self.rollup_frame_ask("record")
+        return {"points": {"target": list(target), "anchor": anchor, "outside": list(points["outside"])}, "rects": page["rects"],
+                "open": opened, "mouse": mouse, "states": states, "page_before": top_before, "page_after": top_after, "events": top_events,
+                "frame_before": frame_before, "frame_after": frame["state"], "frame_events": frame["events"],
+                "processes": page["processes"], "out_of_process": drag_record.out_of_process(page["processes"]),
+                "summary": rollup_record.frame_summary(top_events, frame["events"], states, "select", top_before, top_after,
+                                                       frame_before, frame["state"])}
+
+    # ----- the `popup_sizes` step: window.open with each of seven features, from the main page
+
+    def popup_sizes_variant(self, features: str, reads: Optional[Tuple[str, str, Sequence[str]]] = None) -> Dict[str, Any]:
+        """One popup of the step: a REAL click on #open opens it with window.open(url, '_blank', features). The page reports load (the first
+        poll that finds POPUP_READY; the poll is surfaces.POPUP_SIZES_POLL) and the popup's `early` reads (surface.html's first script) are
+        taken; its innerWidth, innerHeight, outerWidth, outerHeight, screenX and screenY are read surfaces.POPUP_SIZES_DELAY seconds after that
+        poll (`at_1s`, with the popup's own clock: `since_load_ms` is its clock less the clock of its `load` moment) and again once they
+        have settled (`settled_reading`). Whether a window or a tab opened is what the windows of the install folder and the main window's
+        tabs say (`kind`: `window`, `tab`, `none`); with features "" Firefox opens a tab, and its page is read through window.open's return
+        value like a window's. The native window and client rects are read when it is a window. It is closed, and the step waits for it
+        to be. `reads` are the scripts of the 1.0 s read (it also answers `now`), of the settled read (a list) and the names of that list's
+        values; they are the sizes and the screen position unless the caller asks for more (`popup_fresh`)."""
+        now_script, size_script, names = reads or (surfaces.POPUP_SIZES_NOW, surfaces.POPUP_SIZE, surfaces.POPUP_SIZE_NAMES)
+        tabs_before = self.chrome_read(surfaces.TAB_COUNT)
+        before, clicked = self.open_by_click(features)
+        step: Dict[str, Any] = {"features": features, "click": clicked}
+        try:
+            loaded, _ = wait_stable(lambda: self.content(surfaces.POPUP_READY), ready=bool, hold=0, timeout=surfaces.POPUP_TIMEOUT,
+                                    poll=surfaces.POPUP_SIZES_POLL)
+            if not loaded:
+                raise surfaces.StepNotPossible("nothing opened after a real click on the button, or its page did not load")
+            began = time.monotonic()
+            early = json.loads(self.content(surfaces.POPUP_EARLY))
+            time.sleep(max(0.0, surfaces.POPUP_SIZES_DELAY - (time.monotonic() - began)))
+            read = self.content(now_script)
+            loaded_at = ((early or {}).get("load") or {}).get("now")
+            now = read.pop("now", None)
+            step["early"] = early
+            clocks = isinstance(now, (int, float)) and isinstance(loaded_at, (int, float))
+            step["at_1s"] = dict(read, since_load_ms=round(now - loaded_at) if clocks else None)
+            tabs = self.chrome_read(surfaces.TAB_COUNT)
+            opened = self.new_windows(before)
+            if not opened and tabs <= tabs_before:  # neither yet: a window may be a moment behind its page
+                opened, _ = wait_stable(lambda: self.new_windows(before), ready=bool, hold=0, timeout=surfaces.POPUP_SIZES_WINDOW_WAIT)
+            step["windows_opened"], step["tabs"] = len(opened), {"before": tabs_before, "during": tabs}
+            step["kind"] = "window" if opened else ("tab" if tabs > tabs_before else "none")
+            last, settled = wait_stable(lambda: self.content(size_script))
+            step["settled_reading"], step["settled"] = dict(zip(names, last or [])), settled
+            step["native"] = self.native(opened[0]) if opened else None
+        finally:
+            try:
+                self.content(surfaces.POPUP_CLOSE)
+            except Exception:  # noqa: BLE001 - cleanup only; the closed reading below says what is left
+                pass
+        closed, _ = wait_stable(lambda: [self.new_windows(before), self.content(surfaces.POPUP_CLOSED)],
+                                ready=lambda v: not v[0] and v[1] is True, hold=0.3, timeout=surfaces.POPUP_TIMEOUT)
+        step["closed"] = bool(closed and not closed[0] and closed[1] is True)
+        return step
+
+    def popup_sizes(self) -> Dict[str, Any]:
+        """The `popup_sizes` step: the main page (page.html, loaded again here: the steps before it leave the page of the launch) opens a
+        popup by a REAL click on #open with each of surfaces.POPUP_SIZES_VARIANTS in turn (window.open's features), and reads it as
+        popup_sizes_variant does; each is closed before the next. A variant this browser did not allow is `{"not_possible": reason}` for
+        that variant alone. Printed and compared a with b, never judged."""
+        if "popup" not in self.urls or "main" not in self.urls:
+            raise surfaces.StepNotPossible("no popup page was served")
+        self.navigate(self.urls["main"])
+        ready, _ = wait_stable(lambda: self.content(PAGE_READY), ready=bool, hold=0, timeout=20)
+        if not ready:
+            raise surfaces.StepNotPossible("the main page did not load again")
+        self.client.execute_async_script(TWO_FRAMES, context="content")
+        hwnd = self.hwnd()
+        self.foreground(hwnd)
+        scale = self.chrome_read(CHROME_STATE)["devicePixelRatio"]
+        variants: Dict[str, Any] = {}
+        for name, features in surfaces.POPUP_SIZES_VARIANTS:
+            try:
+                variants[name] = self.popup_sizes_variant(features)
+            except marionette.ConnectionClosed:
+                raise
+            except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
+                self.leave_surfaces()
+                reason = str(exc) if isinstance(exc, surfaces.StepNotPossible) else f"marionette: {exc}"[:300]
+                variants[name] = {"features": features, "not_possible": reason}
+                try:  # the next variant opens after this popup is gone
+                    wait_stable(lambda: self.content(surfaces.POPUP_CLOSED), ready=bool, hold=0.3, timeout=surfaces.POPUP_TIMEOUT)
+                except marionette.MarionetteError:
+                    pass
+        return {"scale": scale, "native": self.native(hwnd), "variants": variants}
+
+    # ----- the `popup_fresh` step: a popup from a main window that has not been moved, resized or maximized, and after two resizes
+
+    def fresh_main(self, hwnd: int) -> Dict[str, Any]:
+        """The main window as it is now: the chrome's reading (state, size mode, sizes, what the profile's xulstore keeps for it), the
+        main page's (sizes, screen.availWidth and availHeight, devicePixelRatio, visual viewport) and Windows' rects of the window."""
+        return {"chrome": self.chrome_read(surfaces.FRESH_CHROME), "page": self.content(surfaces.FRESH_PAGE), "native": self.native(hwnd)}
+
+    def fresh_popup(self) -> Dict[str, Any]:
+        """The popup of a phase of `popup_fresh`: window.open(url, '_blank', 'width=500,height=400') by a real click on #open, read as
+        popup_sizes_variant reads it, with the visual viewport in the 1.0 s and the settled reads."""
+        return self.popup_sizes_variant(surfaces.POPUP_FRESH_FEATURES, (surfaces.POPUP_FRESH_NOW, surfaces.POPUP_FRESH_SIZE,
+                                                                       surfaces.POPUP_FRESH_NAMES))
+
+    def fresh_resize(self, hwnd: int, wanted: int, height: int) -> Dict[str, Any]:
+        """Resize the main window from the chrome (taken out of the maximized state first when it is in it): window.resizeTo(FRESH_WIDTH, H), wait
+        FRESH_PERSIST_WAIT for the persistence (debounced by 500 ms) to have fired and read the height the profile stores. H starts at
+        `height` and goes up by one until the stored height, in CSS px, is `wanted` modulo 4 (at most FRESH_ATTEMPTS asks); every ask is
+        kept in `asks` with what the profile stored after it. Returns {"wanted_mod4", "asks", "reached"}."""
+        if self.chrome_read(surfaces.FRESH_CHROME)["maximized"]:
+            self.chrome_read(surfaces.FRESH_RESTORE)
+            wait_stable(lambda: self.chrome_read(surfaces.FRESH_RESTORED), ready=bool, hold=0, timeout=surfaces.FRESH_RESTORE_TIMEOUT)
+        asks: List[Dict[str, Any]] = []
+        reached = False
+        for n in range(surfaces.FRESH_ATTEMPTS):
+            asked = height + n
+            self.chrome_read(surfaces.fresh_resize_script(surfaces.FRESH_WIDTH, asked))
+            time.sleep(surfaces.FRESH_PERSIST_WAIT)
+            read = self.chrome_read(surfaces.FRESH_CHROME)
+            stored = read["xulStore"]
+            try:
+                mod = int(float(stored["height"])) % 4
+            except (TypeError, ValueError):
+                mod = None
+            asks.append({"asked": [surfaces.FRESH_WIDTH, asked], "stored": stored, "stored_height_mod4": mod,
+                         "outer": [read["outerWidth"], read["outerHeight"]], "windowState": read["windowState"]})
+            if mod == wanted:
+                reached = True
+                break
+        return {"wanted_mod4": wanted, "asks": asks, "reached": reached}
+
+    def popup_fresh(self) -> Dict[str, Any]:
+        """The `popup_fresh` step, on a launch with a fresh profile (an empty folder: no xulstore.json) and before anything moves, resizes
+        or maximizes the main window. Phase `fresh`: the main window as it came up (`fresh_main`), then a popup (`fresh_popup`). Phases
+        `control_h2` and `control_h0`: the main window resized from the chrome (`fresh_resize`) so that the height the profile stores is 2
+        and then 0 modulo 4, waited for, read again (`fresh_main`), then the same popup. A phase this browser did not allow is
+        `{"not_possible": reason}` for that phase alone. Printed, not judged."""
+        if "popup" not in self.urls:
+            raise surfaces.StepNotPossible("no popup page was served")
+        hwnd = self.hwnd()
+        self.foreground(hwnd)
+        phases: Dict[str, Any] = {}
+        controls = {name: (wanted, height) for name, wanted, height in surfaces.FRESH_CONTROLS}
+        for name in surfaces.FRESH_PHASES:
+            try:
+                phase: Dict[str, Any] = {}
+                if name != "fresh":
+                    phase["resize"] = self.fresh_resize(hwnd, *controls[name])
+                phase["main"] = self.fresh_main(hwnd)
+                phase["popup"] = self.fresh_popup()
+                phases[name] = phase
+            except marionette.ConnectionClosed:
+                raise
+            except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
+                self.leave_surfaces()
+                phases[name] = {"not_possible": str(exc) if isinstance(exc, surfaces.StepNotPossible) else f"marionette: {exc}"[:300]}
+        return {"phases": phases}
+
+    # ----- the `stencil` step: what a page reads of the WebGL stencil masks after it sets them
+
+    def stencil(self) -> Dict[str, Any]:
+        """The `stencil` step: load stencil.html, which on load makes the WebGL contexts of stencil_record.CONTEXTS and records what each
+        step reads of the stencil masks (stencil_record.STEPS, cumulative and isolated), and keep its record. Printed and compared a with
+        b, never judged."""
+        if "stencil" not in self.urls:
+            raise surfaces.StepNotPossible("no stencil page was served")
+        self.navigate(self.urls["stencil"])
+        ready, _ = wait_stable(lambda: self.content(surfaces.STENCIL_READY), ready=bool, hold=0, timeout=surfaces.STENCIL_TIMEOUT)
+        if not ready:
+            raise surfaces.StepNotPossible("the stencil page did not finish")
+        contexts = json.loads(self.content(surfaces.STENCIL_RESULT))
+        return {"scale": self.chrome_read(CHROME_STATE)["devicePixelRatio"], "contexts": contexts}
 
     def iframes(self) -> Dict[str, Any]:
         """The main page with a same-origin and a cross-site iframe (both local): each frame records its full content record
@@ -1012,6 +1258,8 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
     server, cross, process, client = PageServer(), PageServer(also_ipv6=True), None, marionette.Client(marionette_port)
     urls = dict(surfaces.frame_urls(server.port, cross.port), popup=surfaces.popup_url(server.port),
                 drag=surfaces.drag_url(server.port, cross.port), rollup=surfaces.rollup_url(server.port),
+                rollup_cross=surfaces.rollup_cross_url(server.port, cross.port), stencil=surfaces.stencil_url(server.port),
+                main=f"http://127.0.0.1:{server.port}/",
                 **surfaces.transformed_urls(server.port, cross.port))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         profile = Path(tmp) / "profile"
@@ -1033,6 +1281,8 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
                 raise MeasureError("page.html did not load")
             session = Session(client, install_dir, table, urls)
             steps = raw["steps"]
+            if "popup_fresh" in steps_wanted:  # launch f: before anything moves, resizes or maximizes the main window
+                steps.update(session.surface(("popup_fresh",), lambda: (session.popup_fresh(),)))
             steps["maximized"] = session.maximized()
             # Round 5, on the maximized window: fullscreen (a real click; then F11-style), the iframes, the two popups.
             if "fullscreen_max_in" in steps_wanted:
@@ -1052,8 +1302,12 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
                 steps.update(session.surface(("zoom",), lambda: (session.zoom(),)))
             if "drag" in steps_wanted:  # the `drag` round: last of all, it leaves the page of the launch for the page of the drag
                 steps.update(session.surface(("drag",), lambda: (session.drag(),)))
-            if "rollup" in steps_wanted:  # last of all, after the drag: each of its cases loads its own page
+            if "rollup" in steps_wanted:  # after the drag: each of its cases loads its own page
                 steps.update(session.surface(("rollup",), lambda: (session.rollup(),)))
+            if "popup_sizes" in steps_wanted:  # after the rollup: it loads the main page again, and opens its popups from there
+                steps.update(session.surface(("popup_sizes",), lambda: (session.popup_sizes(),)))
+            if "stencil" in steps_wanted:  # last of all: it leaves the main page for the page of the stencil
+                steps.update(session.surface(("stencil",), lambda: (session.stencil(),)))
             client.delete_session()
         except Exception as exc:  # noqa: BLE001 - the record says what failed
             raw["error"] = f"{type(exc).__name__}: {exc}"

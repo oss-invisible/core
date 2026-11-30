@@ -89,6 +89,42 @@ name: retail-window-geometry
 # prefers-reduced-motion and SystemParametersInfo SPI_GETCLIENTAREAANIMATION. A case this browser did not allow is
 # `{"not_possible": reason}` for that case alone. It runs at the four scales of the request. Printed and compared a with b (the times
 # aside), never red on the values; a missing record is red.
+# The same round adds three more (plan.PRINTED_STEPS, launches a and b, after `rollup`: `popup_sizes`, then `stencil`, last), every input that
+# needs user activation a REAL one through SendInput. First, five more cases of `rollup` with the select in a frame of another site, each on
+# a fresh load of rollup_cross.html (its frame is rollup_frame.html on localhost, out of process; the frame's events come by postMessage as the
+# drag frame's do, and the record keeps whether the frame is out of process): the dropdown opened by a real click on its anchor, then a press
+# and release on the anchor's centre (`f_center`), on a point of the top document outside the frame (`f_outside`), a right press and release
+# on the anchor (`f_right`), a double click on the anchor within GetDoubleClickTime (`f_dbl`) and a press and release on the second item of
+# the open dropdown (`f_item`); the frame and the top document each record the page events of the other cases, and the chrome reads the dropdown
+# 50 ms after the press, 50 ms after the release and a second after it. Second, `popup_sizes`: the main page, loaded again, opens a popup by
+# a real click on #open with window.open(url, '', features) for the features width=500,height=400, "" (Firefox opens a tab, not a window:
+# that is the expected record, and its page is read through window.open's return value), popup, width=500, height=400,
+# width=300,height=200 and width=800,height=600, in this order; for each it records whether a window or a tab opened, what the popup read
+# at its first script (`early`), its innerWidth, innerHeight, outerWidth, outerHeight, screenX and screenY exactly 1.0 s after its page
+# reported load and again once they had settled, and, for a window, Windows' window and client rects; each popup is closed before the next.
+# Third, `stencil`: stencil.html makes the WebGL contexts 'webgl' and 'webgl2', each with the context attribute stencil false and true, and
+# records the context's stencil attribute, its renderer and vendor (the unmasked ones when WEBGL_debug_renderer_info is there) and, for
+# stencilMask(0x1ff), stencilFunc(ALWAYS, 0, 0x1ff), stencilMaskSeparate(BACK, 0x2ff), stencilFuncSeparate(BACK, ALWAYS, 0, 0x3ff),
+# stencilMask(-1) and stencilMask(0x1ffffffff), getError() right after the call, STENCIL_VALUE_MASK, STENCIL_WRITEMASK,
+# STENCIL_BACK_VALUE_MASK, STENCIL_BACK_WRITEMASK and STENCIL_BITS as numbers, and getError() after the reads, with the steps run in order on
+# one context (`cumulative`) and each on a fresh one (`isolated`); a context the browser cannot make is the value 'no webgl' or 'no webgl2'.
+# A variant or a case this browser did not allow is `{"not_possible": reason}` for that one alone. Printed and compared a with b (the times
+# aside), never red on the values; a missing record is red. They add about 90 seconds to each of the two launches that take them (the
+# `f_` cases 5 x 8 s, `popup_sizes` 7 x 6 s, `stencil` 5 s): the 30 minutes of the job and the 20 of run_scale.TIME_BUDGET_SECONDS stay.
+# The round also adds launch `f` and its step `popup_fresh` (plan.FRESH_LAUNCH, plan.FRESH_STEPS), at the first reached resolution of each
+# job (1920x1080 at the scales 1, 1.25 and 1.5, and the resolution the scale 2 reaches, as for launches a and b). Launch f runs on a FRESH profile
+# (a new empty folder: no xulstore.json) and takes `popup_fresh` BEFORE `maximized`, so before anything moves, resizes or maximizes the main
+# window; it is compared with no other launch, `popup_fresh` is printed and never red on its values, and a missing record is red. Phase
+# `fresh`: the main window as it came up (the chrome's windowState and sizemode, the main page's outerWidth, outerHeight, innerWidth and
+# innerHeight, screen.availWidth and availHeight, devicePixelRatio and visualViewport, Windows' window and client rects in device pixels and
+# Services.xulStore's width, height, screenX, screenY and sizemode of the main window, null when absent), then a popup opened by a REAL click on
+# #open with window.open(url, '', 'width=500,height=400'), read at its first script (`early`, with visualViewport.width and height among the
+# names, which surface.html and page.html share), 1.0 s after its page reported load and settled (both with visualViewport), with Windows'
+# rects of it; it is closed. Phases `control_h2` and `control_h0`: the main window is taken out of the maximized state when it is in it and
+# resized once from the chrome with window.resizeTo(1000, H), H asked from 702 and from 700 CSS px and raised by one (at most four asks, every ask
+# recorded) until the height Services.xulStore stores, in CSS px, is 2 and then 0 modulo 4; after each ask the step waits 1.5 s, so that the
+# 500 ms persistence has fired, and reads the stored width, height and sizemode, the main window's sizes and rects, and then the same popup with
+# the same reads. It adds about 25 seconds of launch and 20 seconds of step to each job.
 # The job has 30 minutes (it had 60) and run_scale.TIME_BUDGET_SECONDS is 20 minutes (it was 49): the jobs of round 7, with the
 # restored-window steps and the grid still in them, took 4 to 11 minutes, and the steps that remain are the shorter part of them.
 #

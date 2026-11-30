@@ -5,7 +5,8 @@
 For each resolution of the request that the display accepts at this scale (resolution set, then the scale, read
 back; a scale Windows does not reach gets no display launch at all): the first accepted resolution gets every launch
 of the request (a, b, ...; the judge compares them; plan.py says which steps each takes), every other accepted resolution
-gets launch "a" only. Then the display goes back to 100% and the derived launches run with layout.css.devPixelsPerPx = the
+gets launch "a" only. The first accepted resolution also gets launch "f": a fresh profile whose first step, `popup_fresh`, runs
+before anything moves, resizes or maximizes the main window (plan.py). Then the display goes back to 100% and the derived launches run with layout.css.devPixelsPerPx = the
 scale: "p", and "q" too when no display launch could be made (so the derived path is compared with itself); in the job of scale 1
 also two launches "m" with devPixelsPerPx 0.75 and 0.5. Last, for every resolution Windows offers: set it, then the scale, and
 when the scale is in force launch "m" and record the maximized step alone (skipped for lack of time past TIME_BUDGET_SECONDS).
@@ -54,7 +55,10 @@ COMMAND_IN_WORDS = (
     "and load); from the maximized window, element fullscreen by a real click and F11-style fullscreen, "
     "a same-origin and a cross-site iframe, the same two origins under two CSS transforms, and two popups opened by a real "
     "click, a real drag with the OS mouse from the top document into a frame of another site and "
-    "into the top document, and what a real press or wheel does while a select's dropdown, a datalist's popup or the context menu is open. Every resolution Windows offers: launch m, maximized only. Last, 100% scale and layout.css.devPixelsPerPx = the "
+    "into the top document, what a real press or wheel does while a select's dropdown, a datalist's popup or the context menu is open (and "
+    "the select in a frame of another site), the popups window.open opens with seven sets of features, and the WebGL stencil masks a page "
+    "reads after it sets them; and, in a launch of its own with a fresh profile, a popup opened from the main window as it came up and "
+    "again after two resizes of it. Every resolution Windows offers: launch m, maximized only. Last, 100% scale and layout.css.devPixelsPerPx = the "
     "scale (launches p and q), and in the job of scale 1 devPixelsPerPx 0.75 and 0.5 (launch m).")
 PROOF_RULE = ("judge.py: launch a equals launch b (p equals q) on every step, the fullscreen, popup and iframe steps among them; "
               "a step of round 5 is a record or not possible with its reason; at every scale reached live the "
@@ -126,6 +130,8 @@ def run(install_dir: Path, build: Dict[str, Any], request: Dict[str, Any], dpr: 
             first = len(accepted) == 1
             for launch in launches_for(request, first):
                 take(resolution, launch, shown, steps=plan.steps_for(launch, request["launches"], first))
+            if first:  # launch f: a fresh profile, a popup from the window as it came up and after two resizes of it
+                take(resolution, plan.FRESH_LAUNCH, shown, steps=plan.steps_for(plan.FRESH_LAUNCH, request["launches"], first))
         else:
             skipped[folder(resolution)] = why_not(shown)
     # The derived path: 100% display scale, the scale as a preference.
