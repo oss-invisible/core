@@ -203,6 +203,36 @@ await safe('surface.webgl_invalid_enums', () => {
     CLIP_ORIGIN_EXT: 0x935C, CLIP_DEPTH_MODE_EXT: 0x935D, MAX_DUAL_SOURCE_DRAW_BUFFERS_WEBGL: 0x88FC, DEPTH_CLAMP_EXT: 0x864F});
   const c1 = document.createElement('canvas').getContext('webgl'), c2 = document.createElement('canvas').getContext('webgl2');
   return {webgl1_webgl2only: ask(c1, only2), webgl1_ext_not_enabled: ask(c1, EXT), webgl2_ext_not_enabled: ask(c2, EXT)}; });
+// stencil-masks:begin
+// What a page reads of the WebGL stencil masks after it sets them (retail is the reference for the engine's test values). Each context is made
+// for one sequence and lost once read: `cumulative` runs the steps in order on one context, `isolated` runs each step alone on a fresh one.
+// Every step records getError() right after the call, then the five parameters, as numbers.
+await safe('surface.webgl_stencil_masks', () => {
+  const NAMES = ['STENCIL_VALUE_MASK', 'STENCIL_BACK_VALUE_MASK', 'STENCIL_WRITEMASK', 'STENCIL_BACK_WRITEMASK', 'STENCIL_BITS'];
+  const STEPS = [['creation', gl => {}],
+    ['stencilMask_0x1ff', gl => gl.stencilMask(0x1ff)],
+    ['stencilMaskSeparate_BACK_0x2ff', gl => gl.stencilMaskSeparate(gl.BACK, 0x2ff)],
+    ['stencilFunc_ALWAYS_0_0x1ff', gl => gl.stencilFunc(gl.ALWAYS, 0, 0x1ff)],
+    ['stencilFuncSeparate_BACK_ALWAYS_0_0x3ff', gl => gl.stencilFuncSeparate(gl.BACK, gl.ALWAYS, 0, 0x3ff)],
+    ['stencilMask_minus1', gl => gl.stencilMask(-1)],
+    ['stencilMask_0x1ffffffff', gl => gl.stencilMask(0x1ffffffff)]];
+  const read = (gl, call) => { gl.getError(); let thrown = null; try { call(gl); } catch (e) { thrown = errs(e); }
+    const o = {error: gl.getError()}; if (thrown) o.threw = thrown;
+    for (const n of NAMES) { let v; try { v = gl.getParameter(gl[n]); } catch (e) { v = errs(e); } o[n] = typeof v === 'number' ? v : (v === null || v === undefined ? v : String(v)); }
+    o.error_after_read = gl.getError(); return o; };
+  const make = (version, stencil) => { const gl = document.createElement('canvas').getContext(version, {stencil}); return gl; };
+  const drop = gl => { try { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch (e) {} };
+  const R = {};
+  for (const version of ['webgl', 'webgl2']) for (const stencil of [false, true]) {
+    const probe = make(version, stencil);
+    if (!probe) { R[`${version}_stencil_${stencil}`] = 'no ' + version; continue; }
+    const out = {context_stencil: probe.getContextAttributes().stencil, cumulative: {}, isolated: {}};
+    for (const [name, call] of STEPS) out.cumulative[name] = read(probe, call);
+    drop(probe);
+    for (const [name, call] of STEPS) { const gl = make(version, stencil); out.isolated[name] = gl ? read(gl, call) : 'no ' + version; if (gl) drop(gl); }
+    R[`${version}_stencil_${stencil}`] = out; }
+  return R; });
+// stencil-masks:end
 await safe('surface.webgpu', async () => { if (!navigator.gpu) return 'absent'; const W = {preferredCanvasFormat: navigator.gpu.getPreferredCanvasFormat(),
     wgslLanguageFeatures: [...navigator.gpu.wgslLanguageFeatures].sort(), adapters: {}};
   for (const [n, o] of Object.entries({none: undefined, low_power: {powerPreference: 'low-power'}, high_performance: {powerPreference: 'high-performance'}, fallback: {forceFallbackAdapter: true}})) {

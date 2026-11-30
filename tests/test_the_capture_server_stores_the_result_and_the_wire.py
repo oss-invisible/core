@@ -185,8 +185,25 @@ def test_the_page_carries_the_wire_block_and_no_extra_item():
     block_end = two.index("window.__hostGate = G;")
     assert "format: 'host-gate/1'" in two
     added = ("// host-gate-2 = ", "// other, so the capture", "// changes none: the result")
-    rest = [ln for ln in (two[:block_start] + two[block_end:]).split(chr(10)) if not ln.startswith(added)]
-    assert chr(10).join(rest) == one, "host-gate-2 differs from host-gate-1 outside the wire block and its header"
+    # the stencil-mask item sits between its two markers: the one item host-gate-1 (named by the hashes of the
+    # existing captures) does not have
+    lines = [ln for ln in (two[:block_start] + two[block_end:]).split(chr(10)) if not ln.startswith(added)]
+    inside, rest, stencil = False, [], []
+    for ln in lines:
+        inside = inside or ln == "// stencil-masks:begin"
+        (stencil if inside else rest).append(ln)
+        inside = inside and ln != "// stencil-masks:end"
+    assert chr(10).join(rest) == one, "host-gate-2 differs from host-gate-1 outside the wire block, the stencil block and its header"
+    assert stencil[-1] == "// stencil-masks:end" and "await safe('surface.webgl_stencil_masks'" in chr(10).join(stencil)
     # nothing in the block stores an item or a noise key
     block = two[block_start:block_end]
     assert "put(" not in block and "noise(" not in block and "G." not in block
+
+
+def test_the_stencil_mask_item_is_recorded_by_the_page_and_survives_the_public_rule():
+    """A capture of host-gate-2 keeps the stencil masks the page reads: they are the engine's test values."""
+    cf = load("capture_format")
+    assert "await safe('surface.webgl_stencil_masks'" in PAGE.read_text(encoding="utf-8")
+    assert cf._rule(("surface.webgl_stencil_masks",)) == "keep"
+    items = {"surface.webgl_stencil_masks": {"webgl_stencil_false": {"context_stencil": False}}}
+    assert cf.redact(items) == [] and items["surface.webgl_stencil_masks"]["webgl_stencil_false"]["context_stencil"] is False

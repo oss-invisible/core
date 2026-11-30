@@ -111,6 +111,7 @@ KEEP = (
     # by-hand entries (R10, R20, R23, R24, R26, R31, R38)
     ("surface.systemColors",),
     ("surface.webgl1",), ("surface.webgl2",),
+    ("surface.webgl_stencil_masks",),
     ("control.webgl1",), ("control.webgl2",),
     ("surface.mq",),
     ("surface.computedStyle.a",), ("surface.computedStyle.input",),

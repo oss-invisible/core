@@ -1,1 +1,4 @@
-{"firefox_version": "159.0", "dpr": [1]}
+{
+  "firefox_version": "159.0",
+  "dpr": [1]
+}
