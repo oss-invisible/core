@@ -40,10 +40,15 @@ SHA_NEW = "b39b7f65e128500175fbef36b718120956c5146b"   # wrapper release 0.60.0 
 # 063dde5e829e465bd3fccb2857b399d130c6b7d4, concluded success), made before the rule, so it has no `release-plan` artifact (total_count 0).
 SERIES_RUN = 45854283146
 SERIES_COMMIT = "063dde5e829e465bd3fccb2857b399d130c6b7d4"
-# The series run of firefox-71: the final candidate (release.yml, workflow_dispatch on latitude/release-71 at 7a5e47c8...), made before the rule too.
-SERIES_RUN_71 = 46209485701
-SERIES_COMMIT_71 = "7a5e47c8c11c4e4b586f3f5d7a297f42a5e24bbe"
+# The series run of firefox-71: the final candidate (release.yml, workflow_dispatch on latitude/release-71 at 6f09ecfb...), made before the rule too.
+SERIES_RUN_71 = 46313359597
+SERIES_COMMIT_71 = "6f09ecfbd218413d0bae815aab37cdc3a57fce8e"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
+# What THIS tree's ci/wrapper-proof.json and _version.py hold: on the release branch, the wrapper release that pins this core and the final
+# candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
+THIS_TREE_WRAPPER = "50cda456cbbf6efaa4aca46f8a3b48641335129d"
+THIS_TREE_RUN = 46313359597
+THIS_TREE_VERSION = "71.85.0"
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
 CORE_RELEASED_AT_70_83_0 = """
@@ -169,10 +174,10 @@ def _write_proof(path: Path, value) -> Path:
 
 def test_the_proof_file_of_this_tree_is_well_formed_and_names_the_wrapper_that_pins_this_core():
     mod = _load_script()
-    assert mod.read_wrapper_proof(ROOT / "ci" / "wrapper-proof.json") == SHA_NEW
-    assert mod.read_proof(ROOT / "ci" / "wrapper-proof.json") == PROOF
-    # core main's _version.py is the number the wrapper release pins (70.83.0): the first content of the file.
-    assert mod.tree_version(ROOT) == "70.83.0"
+    assert mod.read_wrapper_proof(ROOT / "ci" / "wrapper-proof.json") == THIS_TREE_WRAPPER
+    assert mod.read_proof(ROOT / "ci" / "wrapper-proof.json") == {"wrapper_commit": THIS_TREE_WRAPPER, "series_run": THIS_TREE_RUN}
+    # this tree's _version.py is the number the wrapper release pins.
+    assert mod.tree_version(ROOT) == THIS_TREE_VERSION
 
 
 @pytest.mark.parametrize("content", [
@@ -568,7 +573,18 @@ def test_on_a_tag_the_judge_is_mains_and_the_list_is_the_previous_releases(tmp_p
     for n, env in enumerate(({"EVENT": "push", "REF_TYPE": "tag"}, {"EVENT": "workflow_dispatch", "REF_TYPE": "branch"})):
         read = _read_for_the_judge(tmp_path / str(n), **env)
         assert read == {"ci_verdict.py": "# judge of main", "required-suites.json": '{"list": "the release"}',
-                        "retired-tests.json": '{"retired": "the release"}'}, read
+                        "retired-tests.json": '{"retired": "main"}'}, read
+
+
+def test_on_a_tag_the_retired_tests_are_mains_so_a_test_retired_after_the_previous_release_is_excused(tmp_path):
+    """The retired tests are main's on a release too. A test that main retired after the previous release is in main's retired list only: read
+    from the previous release, the floor it lowered is red on the tag although main excuses it (the proof of 71.84.0 against 0.60.0 was red on
+    exactly the five entries main wrote after 0.60.0). Main's entries count only while the compared floor is still their `from_min_tests`."""
+    for n, env in enumerate(({"EVENT": "push", "REF_TYPE": "tag"}, {"EVENT": "workflow_dispatch", "REF_TYPE": "branch"})):
+        read = _read_for_the_judge(tmp_path / str(n), **env)
+        assert read["retired-tests.json"] == '{"retired": "main"}', (
+            "on a release the retired tests were read from %s, not from main" % read["retired-tests.json"])
+        assert read["required-suites.json"] == '{"list": "the release"}', read
 
 
 def test_on_a_pull_request_and_a_push_the_judge_and_the_list_both_come_from_main(tmp_path):
@@ -635,7 +651,8 @@ def test_the_unit_judge_script_is_always_origin_main_and_the_list_ref_cannot_be_
     run = next(s for s in steps if 'ci_verdict.py" judge' in str(s.get("run", "")))["run"]
     assert "git show origin/main:scripts/ci_verdict.py" in run and "JUDGE_REF:scripts" not in run, "the judge script is not main's"
     assert re.search(r':\s*"\$\{JUDGE_REF:\?', run), "an unset JUDGE_REF would read the index (`git show :path`) instead of failing"
-    assert '"$JUDGE_REF:ci/required-suites.json"' in run and '"$JUDGE_REF:ci/retired-tests.json"' in run
+    assert '"$JUDGE_REF:ci/required-suites.json"' in run, "the list is not the one of the ref the judge compares with"
+    assert "git show origin/main:ci/retired-tests.json" in run and "JUDGE_REF:ci/retired-tests.json" not in run, "the retired tests are not main's"
     chooser = next(s for s in steps if "previous-release" in str(s.get("run", "")))["run"]
     assert chooser.index("fetch --no-tags --depth=1 origin main:refs/remotes/origin/main") < chooser.index("if ["), (
         "origin/main is fetched on a tag only if the branch that fetches it is taken")
@@ -727,7 +744,9 @@ def test_the_writer_writes_the_two_keys_from_a_candidate_plan(tmp_path, capsys):
     plan = tmp_path / "release-plan.json"
     plan.write_text(json.dumps(_plan()), encoding="utf-8")
     out = tmp_path / "wrapper-proof.json"
-    assert _run(["write-wrapper-proof", "--plan", str(plan), "--seal", str(ROOT / "src" / "invisible_core" / "seal.json"), "--out", str(out)]) == 0
+    seal = tmp_path / "seal.json"   # the seal of the plan's series commit, not this tree's (which moves with each release)
+    seal.write_text(json.dumps(SEAL), encoding="utf-8")
+    assert _run(["write-wrapper-proof", "--plan", str(plan), "--seal", str(seal), "--out", str(out)]) == 0
     assert json.loads(out.read_text(encoding="utf-8")) == {"wrapper_commit": SHA_NEW, "series_run": 45900000001}
     assert _load_script().read_proof(out) == {"wrapper_commit": SHA_NEW, "series_run": 45900000001}
 

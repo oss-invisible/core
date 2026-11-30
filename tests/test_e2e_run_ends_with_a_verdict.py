@@ -13,10 +13,15 @@ hung, pytest-timeout ended its worker at the deadline, and then
 Both are asserted here on a suite of three files and no browser, through the
 same `main` the clients' `scripts/run_e2e.py` call. Without
 `--max-worker-restart 0` this run never ends (measured: still waiting after two
-minutes); without `faulthandler_timeout` it ends without the stack.
+minutes); without the stack watchdog (`-p invisible_core.testing.stack_watchdog`
+and `-o stack_watchdog_after`, which write the stack of every thread to the
+stderr the worker inherits) it ends without the stack. The stack comes from that
+plugin and not from pytest's `faulthandler_timeout`, whose GIL-free dump crashes
+a busy process (tests/test_no_file_arms_a_gil_free_thread_dump.py).
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import textwrap
@@ -116,3 +121,11 @@ def test_a_test_that_hangs_ends_the_run_red_with_its_name_and_its_stack(
     assert "asleep_in_here" in log, (
         "the run ended but the stack of the hung test is not on its log:\n"
         + log[-3000:])
+    # The stack is the watchdog's: the name of the test, the header of the dump
+    # and the frame in faulthandler's format, all written before the deadline
+    # kills the worker.
+    assert "test_hangs.py::test_hangs_in_a_named_function ---" in log, log[-3000:]
+    assert re.search(r"^Timeout \(\d+:\d{2}:\d{2}\)!\r?$", log, re.MULTILINE), log[-3000:]
+    assert re.search(r'^  File ".*test_hangs\.py", line \d+ in asleep_in_here\r?$',
+                     log, re.MULTILINE), log[-3000:]
+    assert log.index("Timeout (") < log.index("crashed while running"), log[-3000:]
