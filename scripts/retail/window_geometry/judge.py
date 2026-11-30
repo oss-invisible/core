@@ -259,15 +259,15 @@ def standard_lines(step_name: str, step: Dict[str, Any], dpr: float) -> List[str
 
 
 def popup_lines(step_name: str, step: Dict[str, Any], dpr: float, frame: Any = None) -> List[str]:
-    """What a popup says about itself and what Windows says about its window. The core's popup values are a MODEL (Firefox
-    151 on a workbench): they are printed beside the measure and are not judged."""
+    """What a popup says about itself and what Windows says about its window. The core's popup values (window_frame.py) are
+    printed beside the measure and are not judged."""
     native, content = step["native"], step["content"]
     left, top, right, bottom = native["window_rect"]
     origin = native["client_origin"]
     client = native["client_rect"]
     client_right, client_bottom = origin[0] + client[2] - client[0], origin[1] + client[3] - client[1]
-    model = "" if frame is None else (f" ; core MODEL popup_ui {frame.popup_ui} popup_position {frame.popup_position} "
-                                      "(not judged: Firefox 151 on a workbench)")
+    model = "" if frame is None else (f" ; core popup_ui {frame.popup_ui} popup_client_top {frame.popup_client_top} "
+                                      "(printed, not judged)")
     events = content["events"]
     return [f"    {step_name} (window.open features {step.get('features')!r}): native window rect {[left, top, right, bottom]} "
             f"size dev {right - left}x{bottom - top} client rect {client} client origin {origin} "

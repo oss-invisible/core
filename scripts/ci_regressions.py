@@ -9,9 +9,14 @@ every repository reads it from the core's main, with its own registry of main, s
 A row:
 
     {"test": "<id>", "os": ["linux", "windows"], "why_os": "<why a narrower list>", "defect": "<one line>",
-     "fix": "<owner>/<repo>@<40 hex>", "red_on_old": "<owner>/<repo>/actions/runs/<digits>[/job/<digits>]",
-     "red_kind": "test-on-base" | "defect-run", "pr": "<owner>/<repo>#<digits>", "added": "YYYY-MM-DD",
+     "fix": "<owner>/<repo>@<40 hex>", "pr": "<owner>/<repo>#<digits>", "added": "YYYY-MM-DD",
      "replaced": {"old": "<old id>", "why": "<one line>", "pr": "<owner>/<repo>#<digits>"}}
+
+A row carries no proof of its own: the proof is the `regressions-prove` job of the pull request that adds it (see `prove` below), which
+checks out the parent of the row's fix, runs the test there and requires it to fail. The older rows of the registry (the ones already on
+main when that job began) also hold `red_on_old` (the URL of a red run, `<owner>/<repo>/actions/runs/<digits>[/job/<digits>]`) and
+`red_kind` (`test-on-base` or `defect-run`), as history: they keep them, both or neither, and `check` refuses either field in a NEW row
+(a row that main's registry does not have).
 
 `os` and `why_os` and `replaced` are optional; `os` defaults to both, and a list narrower than both needs a non-empty `why_os`.
 A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized `[..]` allowed), `tree:<path>::<name>` (pytest in
@@ -30,13 +35,37 @@ another tree), `gtest:<Suite>.<Name>`, `xpcshell:<path>`.
         ids, like ci/required-suites.json) every pytest row must be covered by an entry of some suite: the file itself, a node id that
         is a prefix of the row (the row itself, or followed by `::` or `[`), or a directory entry ending with `/`.
 
-    ci_regressions.py candidate --registry PATH[=PREFIX] [--registry ...] --junit-dir DIR --os linux|windows
+    ci_regressions.py candidate --registry PATH[=PREFIX] [--registry ...] --junit-dir DIR --os linux|windows [--due-in OWNER/REPO=GITDIR ...]
         every row whose `os` holds --os must have a result in the junit files under DIR (every *.xml, recursively), and every case of
         it must have passed. A pytest id matches the node id of a case (a row without brackets also matches the cases
         `<id>[...]`); a tree: id matches after the prefix is cut; `gtest:Suite.Name` and `xpcshell:path` match a testcase whose
         `<classname>.<name>` or whose `name` equals the text after the prefix. --registry PATH=PREFIX: every pytest or tree: id of
         that registry is looked up as PREFIX + id, wherever its fix is (the junit of a series that runs several trees names the files
         under a folder). A missing result, a failure, a skip or a rerun is red.
+
+        --due-in names, for each repository, the checkout (GITDIR, a git repository) of the commit this run uses: the core at its ref, the
+        wrapper at the commit of the plan, the series at its sha. A row is DUE when its `fix` (owner/repo@sha) is equal to, or an ancestor of,
+        HEAD of the GITDIR given for that owner/repo (`git merge-base --is-ancestor`); a due row is judged exactly as above. A row that is not
+        due is printed by name ("<test>: not due in this run: <repo> at <sha12> does not contain the fix <sha12>"), is never counted as
+        passed and does not make the run red: the run does not contain the code that the test proves. What cannot be decided is red, never
+        "not due": --due-in is used and the row's repository has none; the GITDIR is not a git repository or has no HEAD; the fix commit does
+        not exist in its repository (a typo, a lost commit); the clone is shallow (`git rev-parse --is-shallow-repository`) and does not
+        hold the fix, or holds it without it being an ancestor of HEAD (a shallow history proves an ancestry, never its absence).
+        Without --due-in every row is due, as before.
+
+    ci_regressions.py prove --registry R --main-registry M --repo OWNER/REPO [--root DIR] [--python PY] [--junit OUT] [--os linux|windows]
+        the proof that a new row is red on old, made by GitHub and not by a person. The rows of R whose test id is not in M (a row of a
+        rename that carries `replaced.old` of M is the old row, not a new one) are the new rows. For each one whose `fix` is in OWNER/REPO
+        (--root is a git clone of it): `git worktree add` a temporary tree at `<fix>^` (a sha the clone lacks is fetched; a sha that cannot be
+        found is red); copy into it, from the head, only the row's test file, the conftest.py and __init__.py files on the way to it, and
+        what the test imports from its tests/ folder (helpers, data modules, transitively); run that one id with PY from the temporary
+        tree, with PYTHONPATH=<tree>/src so the parent's code is what the test imports, and `-o addopts=`. The test must FAIL: an assertion
+        failure, or an error at collection or at import (the old code lacks the thing). A test that passes on the parent is red ("this test
+        does not prove the defect"), and so is one that cannot run at all (an id the file does not hold, a timeout). A row whose fix is in
+        another repository is listed as proved by that repository's pull request and is not red. Only pytest ids can be proved here; any
+        other kind is red. --os keeps only the rows whose `os` holds it (a row of the other system is not listed). One junit case per
+        proved row goes to --junit (classname `regressions-prove`, a failure when red). The temporary trees are always removed. Exit 1
+        when any row is red; with no new row it prints `OK ... no new row` and exits 0.
 
 Every problem prints one line and the exit is 1; one `OK` line and exit 0 otherwise; a bad usage exits 2:
 
@@ -45,11 +74,15 @@ Every problem prints one line and the exit is 1; one `OK` line and exit 0 otherw
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -59,7 +92,8 @@ import ci_skips  # noqa: E402 - the judge's reader, from this file's own folder
 RULE = "ci-14 regression registry"
 OSES = ("linux", "windows")
 KEYS = {"test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "pr", "added", "replaced"}
-REQUIRED = ("test", "defect", "fix", "red_on_old", "red_kind", "pr", "added")
+REQUIRED = ("test", "defect", "fix", "pr", "added")
+HISTORY = ("red_on_old", "red_kind")  # in the older rows only: a NEW row carries neither, the prove job is its proof
 RED_KINDS = ("test-on-base", "defect-run")
 _PYTEST = re.compile(r"^[\w./-]+\.py::\S+$")
 _TREE = re.compile(r"^tree:[\w./-]+\.py::\S+$")
@@ -114,6 +148,9 @@ def validate_row(row: object, where: str) -> list[str]:
             out.append(_line(where, "field %r is not of the form %s (%r)" % (key, form, row[key]), "write it as %s" % form))
     if "red_kind" in row and row["red_kind"] not in RED_KINDS:
         out.append(_line(where, "field 'red_kind' is %r" % (row["red_kind"],), "use one of %s" % ", ".join(RED_KINDS)))
+    if ("red_on_old" in row) != ("red_kind" in row):
+        out.append(_line(where, "an old row holds red_on_old and red_kind together, and here only %s is present" % ("red_on_old" if "red_on_old" in row else "red_kind"),
+                         "restore the other one as it is on main, or remove both if the row is new"))
     if "added" in row:
         added = row["added"]
         ok = isinstance(added, str) and bool(_DATE.match(added))
@@ -314,6 +351,14 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                                               "a replacement changes only 'test' and 'replaced'"))
                         continue
                     renames.append((test, heir["test"]))
+                # a NEW row (not in main, and not the heir of a row of main) carries no proof of its own: the prove job is the proof
+                known = {r.get("test") for r in old_rows} | {old for old, _ in renames}
+                for r in rows:
+                    carried = [k for k in HISTORY if k in r]
+                    if r.get("test") not in known and carried and not (isinstance(r.get("replaced"), dict) and r["replaced"].get("old") in known):
+                        problems.append(_line("%s row (%s)" % (registry, r.get("test")), "a new row carries %s" % " and ".join(carried),
+                                              "remove %s: the regressions-prove job of this pull request is the proof that the test is red on the parent of its fix, "
+                                              "and a hand-written URL is not" % " and ".join(carried)))
 
     # 2. collected
     pytest_ids = [t for t in by_test if kind_of(t) == "pytest"]
@@ -393,8 +438,52 @@ def split_registry(item: str) -> tuple[str, str]:
     return (path, prefix) if eq else (item, "")
 
 
-def candidate(registries: list[str], junit_dir: str, os_name: str) -> tuple[list[str], str]:
+def _git(gitdir: str, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", gitdir, *args], capture_output=True, text=True, timeout=120)
+
+
+def due_state(fix: str, due_in: dict[str, str]) -> tuple[bool | None, str]:
+    """(True, "") when the row is due; (False, note) when it is not; (None, reason) when it cannot be decided (red)."""
+    repo, _, sha = fix.partition("@")
+    gitdir = due_in.get(repo)
+    if gitdir is None:
+        return None, "no --due-in for %s, the repository of its fix %s" % (repo, sha[:12])
+    head = _git(gitdir, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+    if head.returncode != 0:
+        return None, "--due-in %s=%s is not a git repository with a HEAD" % (repo, gitdir)
+    head_sha = head.stdout.strip()
+    shallow = _git(gitdir, "rev-parse", "--is-shallow-repository").stdout.strip() == "true"
+    if _git(gitdir, "cat-file", "-e", sha + "^{commit}").returncode != 0:
+        if shallow:
+            return None, "%s at %s is a shallow clone that does not hold the fix %s: it cannot be decided whether the run contains it" % (repo, head_sha[:12], sha[:12])
+        return None, "the fix %s does not exist in %s: a typo or a lost commit" % (sha[:12], repo)
+    ancestry = _git(gitdir, "merge-base", "--is-ancestor", sha, head_sha).returncode
+    if ancestry == 0:
+        return True, ""
+    if ancestry == 1 and not shallow:
+        return False, "%s at %s does not contain the fix %s" % (repo, head_sha[:12], sha[:12])
+    if ancestry == 1:
+        return None, "%s at %s is a shallow clone: its history cannot say that it lacks the fix %s" % (repo, head_sha[:12], sha[:12])
+    return None, "the ancestry of the fix %s in %s cannot be read (git exit %d)" % (sha[:12], repo, ancestry)
+
+
+def parse_due_in(items: list[str]) -> dict[str, str]:
+    """`OWNER/REPO=GITDIR` (repeatable) -> {repo: gitdir}; raises ValueError on a malformed or repeated item."""
+    due: dict[str, str] = {}
+    for item in items:
+        repo, eq, gitdir = item.partition("=")
+        if not eq or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or not gitdir:
+            raise ValueError("--due-in must look like OWNER/REPO=GITDIR, not %r" % item)
+        if repo in due:
+            raise ValueError("--due-in names %s twice" % repo)
+        due[repo] = gitdir
+    return due
+
+
+def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[str, str] | None = None,
+              notes: list[str] | None = None) -> tuple[list[str], str]:
     problems: list[str] = []
+    not_due = 0
     rows: list[tuple[dict, str]] = []  # (row, the prefix of the registry it sits in)
     for item in registries:
         path, prefix = split_registry(item)
@@ -424,6 +513,17 @@ def candidate(registries: list[str], junit_dir: str, os_name: str) -> tuple[list
         kind = kind_of(test)
         if kind is None or os_name not in _oses(row):
             continue
+        if due_in is not None:
+            due, why = due_state(str(row.get("fix", "")), due_in)
+            if due is None:
+                problems.append(_line("%s (os %s)" % (test, os_name), "it cannot be decided whether the run contains its fix: " + why,
+                                      "give --due-in the checkout of the commit this run uses, a full clone, and fix the sha of the row"))
+                continue
+            if not due:
+                not_due += 1
+                if notes is not None:
+                    notes.append("%s: not due in this run: %s" % (test, why))
+                continue
         judged += 1
         found: list[ci_skips.Case]
         if kind in ("pytest", "tree"):
@@ -443,7 +543,215 @@ def candidate(registries: list[str], junit_dir: str, os_name: str) -> tuple[list
             first = bad[0]
             problems.append(_line(where, "it did not pass in this candidate (%s, %s)" % (first.outcome, first.source),
                                   "a regression test must pass: fix the code, not the test or the registry"))
-    return problems, "%d regression test(s) passed for %s in %d junit file(s)" % (judged, os_name, len(xmls))
+    summary = "%d regression test(s) passed for %s in %d junit file(s)" % (judged, os_name, len(xmls))
+    if due_in is not None:
+        summary += "; %d not due in this run (listed above, not counted)" % not_due
+    return problems, summary
+
+
+# ---------------------------------------------------------------- prove
+
+
+PROVE_TIMEOUT = 600  # seconds for the one test on the parent
+
+
+def _git_out(gitdir: Path | str, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=300)
+
+
+def _resolve_parent(root: Path, sha: str) -> tuple[str | None, str]:
+    """(the parent commit of `sha` in the clone at `root`, "") or (None, the reason). A sha the clone lacks is fetched, and a shallow
+    clone is deepened just enough to hold the commit and its parent."""
+    commit = sha + "^{commit}"
+    shallow = _git_out(root, "rev-parse", "--is-shallow-repository").stdout.strip() == "true"
+    if _git_out(root, "cat-file", "-e", commit).returncode != 0:
+        got = _git_out(root, "fetch", "--no-tags", "--quiet", *(["--depth=2"] if shallow else []), "origin", sha)
+        if got.returncode != 0 or _git_out(root, "cat-file", "-e", commit).returncode != 0:
+            return None, "the fix commit %s cannot be found in this repository, not even by fetching it from origin" % sha[:12]
+    parent = _git_out(root, "rev-parse", "--verify", "-q", sha + "^1^{commit}")
+    if parent.returncode != 0 and shallow:
+        _git_out(root, "fetch", "--no-tags", "--quiet", "--depth=2", "origin", sha)
+        parent = _git_out(root, "rev-parse", "--verify", "-q", sha + "^1^{commit}")
+    if parent.returncode != 0:
+        return None, "the fix commit %s has no parent in this clone, so there is no old code to run the test on" % sha[:12]
+    return parent.stdout.strip(), ""
+
+
+def _module_files(head: Path, test_file: str, source: str, top: str) -> set[str]:
+    """The files of the tests/ folder (`top`) that `source` imports, as paths relative to `head`. A module resolves from the repository
+    root (`tests.helpers`) or from the folder of the importing file (`helpers`); `__init__.py` files on the way come with it."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return set()
+    here = Path(test_file).parent
+    names: list[tuple[Path, str]] = []  # (the folder a dotted name starts from, the dotted name)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [(Path("."), a.name) for a in node.names] + [(here, a.name) for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = here
+                for _ in range(node.level - 1):
+                    base = base.parent
+                mods = [node.module] if node.module else []
+                mods += ["%s.%s" % (node.module, a.name) if node.module else a.name for a in node.names]
+                names += [(base, m) for m in mods]
+            elif node.module:
+                mods = [node.module] + ["%s.%s" % (node.module, a.name) for a in node.names]
+                names += [(Path("."), m) for m in mods] + [(here, m) for m in mods]
+    out: set[str] = set()
+    for start, dotted in names:
+        parts = dotted.split(".")
+        for i in range(1, len(parts) + 1):
+            pkg = start.joinpath(*parts[:i])
+            for cand in (pkg.with_suffix(".py"), pkg / "__init__.py"):
+                rel = cand.as_posix()
+                if rel.split("/", 1)[0] == top and (head / rel).is_file():
+                    out.add(rel)
+    return out
+
+
+def _files_to_copy(head: Path, test_file: str) -> list[str]:
+    """The minimal set copied from the head onto the parent: the test file, the conftest.py and __init__.py on the way to it, and what it
+    imports from its tests/ folder, transitively."""
+    top = test_file.split("/", 1)[0]
+    wanted: set[str] = {test_file}
+    folder = Path(test_file).parent
+    for d in [folder, *folder.parents]:
+        for name in ("conftest.py", "__init__.py"):
+            rel = (d / name).as_posix()
+            inside = d.as_posix().split("/", 1)[0] == top
+            if (head / rel).is_file() and (inside or (d == Path(".") and name == "conftest.py")):
+                wanted.add(rel)
+    todo = [test_file]
+    while todo:
+        rel = todo.pop()
+        try:
+            text = (head / rel).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for found in _module_files(head, rel, text, top) - wanted:
+            wanted.add(found)
+            todo.append(found)
+    return sorted(wanted)
+
+
+def _prove_one(row: dict, root: Path, python: str) -> tuple[bool, str]:
+    """(proved, what happened) for one row whose fix is in this repository."""
+    test = row["test"]
+    sha = row["fix"].partition("@")[2]
+    kind = kind_of(test)
+    if kind != "pytest":
+        return False, "a %s id cannot be proved here: only a pytest id can be run on the parent of its fix" % kind
+    parent, why = _resolve_parent(root, sha)
+    if parent is None:
+        return False, why
+    base = Path(tempfile.mkdtemp(prefix="prove-"))
+    tree = base / "tree"
+    added = False
+    try:
+        made = _git_out(root, "worktree", "add", "--detach", "--quiet", str(tree), parent)
+        if made.returncode != 0:
+            return False, "git could not make the worktree at the parent %s of the fix: %s" % (parent[:12], made.stderr.strip()[-300:])
+        added = True
+        test_file = test.split("::", 1)[0]
+        for rel in _files_to_copy(root, test_file):
+            dest = tree / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(root / rel, dest)
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(tree / "src")
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree)]
+        try:
+            run = subprocess.run(cmd, cwd=str(tree), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                 timeout=PROVE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return False, "the test did not finish in %d seconds on the parent %s" % (PROVE_TIMEOUT, parent[:12])
+        except OSError as exc:
+            return False, "could not run %s (%s)" % (python, exc)
+        tail = " | ".join([ln.strip() for ln in (run.stdout + chr(10) + run.stderr).splitlines() if ln.strip()][-2:])
+        if run.returncode == 1:
+            return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
+        if run.returncode == 2:
+            return True, "it errors at collection or import on the parent %s (the old code lacks the thing): %s" % (parent[:12], tail)
+        if run.returncode == 4:
+            # pytest says "found no collectors" (exit 4) for an id whose FILE does not import: ask the file alone, to tell it from an id the file lacks
+            alone = subprocess.run([python, "-m", "pytest", test_file, "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree)],
+                                   cwd=str(tree), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PROVE_TIMEOUT)
+            if alone.returncode == 2:
+                return True, "it errors at collection or import on the parent %s (the old code lacks the thing): %s" % (parent[:12], tail)
+        if run.returncode == 0:
+            return False, "this test does not prove the defect: it passes on the parent of its fix %s (%s)" % (sha[:12], tail)
+        return False, "the test did not run on the parent %s (pytest exit %d): %s" % (parent[:12], run.returncode, tail)
+    finally:
+        if added:
+            _git_out(root, "worktree", "remove", "--force", str(tree))
+        _git_out(root, "worktree", "prune")
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def new_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], list[str]]:
+    """(the rows of `rows` that main's registry does not have, problems). A registry that is not on main yet makes every row new; a row
+    that replaces a row of main (`replaced.old`) is that row under a new id, and is not new."""
+    if main_registry is None or not Path(main_registry).exists():
+        return list(rows), []
+    old_rows, problems = load_registry(main_registry, "main registry")
+    if old_rows is None:
+        return [], problems
+    known = {r.get("test") for r in old_rows}
+    fresh = [r for r in rows if r.get("test") not in known
+             and not (isinstance(r.get("replaced"), dict) and r["replaced"].get("old") in known)]
+    return fresh, []
+
+
+def prove(registry: str, main_registry: str | None, repo: str, root: Path, python: str, junit: str | None,
+          os_name: str | None = None) -> tuple[list[str], list[str]]:
+    """(the lines to print, the problems). One line per new row; the problems are the red ones."""
+    rows, load_problems = load_registry(registry)
+    if rows is None:
+        return [], load_problems
+    fresh, old_problems = new_rows(rows, main_registry)
+    if old_problems:
+        return [], old_problems
+    lines: list[str] = []
+    problems: list[str] = []
+    cases: list[tuple[str, str | None]] = []  # (test id, the failure text or None)
+    for row in fresh:
+        test = row.get("test")
+        fix = row.get("fix")
+        if not (isinstance(test, str) and isinstance(fix, str) and _FIX.match(fix)):
+            continue  # check reports a malformed row; there is nothing to run
+        if os_name is not None and os_name not in _oses(row):
+            continue
+        fix_repo, _, sha = fix.partition("@")
+        if fix_repo.lower() != repo.lower():
+            lines.append("%s: proved by %s's pull request (its fix %s is not in %s)" % (test, fix_repo, sha[:12], repo))
+            continue
+        ok, what = _prove_one(row, root, python)
+        if ok:
+            lines.append("OK %s: %s" % (test, what))
+            cases.append((test, None))
+        else:
+            problems.append(_line("%s row (%s)" % (registry, test), what,
+                                  "make the test fail on the code before the fix (it must hold the assertion that the fix makes true, and "
+                                  "run on its own with the files it imports from tests/), or correct the row's `fix` sha"))
+            cases.append((test, what))
+    if not fresh:
+        lines.append("OK ci_regressions prove: no new row")
+    elif not cases and not problems:
+        lines.append("OK ci_regressions prove: no new row to prove here")
+    if junit is not None:
+        suite = ET.Element("testsuite", name="regressions-prove", tests=str(len(cases)), failures=str(sum(1 for _, f in cases if f)))
+        for test, failure in cases:
+            case = ET.SubElement(suite, "testcase", classname="regressions-prove", name=test)
+            if failure:
+                ET.SubElement(case, "failure", message=failure)
+        Path(junit).parent.mkdir(parents=True, exist_ok=True)
+        ET.ElementTree(suite).write(junit, encoding="utf-8", xml_declaration=True)
+    return lines, problems
 
 
 # ---------------------------------------------------------------- command line
@@ -464,7 +772,25 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--registry", action="append", required=True, help="PATH or PATH=PREFIX")
     k.add_argument("--junit-dir", required=True)
     k.add_argument("--os", dest="os_name", required=True, choices=OSES)
+    k.add_argument("--due-in", action="append", default=None, metavar="OWNER/REPO=GITDIR",
+                   help="the checkout of the commit this run uses for that repository (repeatable); a row whose fix it does not contain is not due")
+    p = sub.add_parser("prove")
+    p.add_argument("--registry", required=True)
+    p.add_argument("--main-registry", default=None)
+    p.add_argument("--repo", required=True, metavar="OWNER/REPO")
+    p.add_argument("--root", type=Path, default=None)
+    p.add_argument("--python", default=sys.executable)
+    p.add_argument("--junit", default=None)
+    p.add_argument("--os", dest="os_name", default=None, choices=OSES)
     args = ap.parse_args(argv)
+    if args.mode == "prove":
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo):
+            ap.error("--repo must look like OWNER/REPO")
+        lines, problems = prove(args.registry, args.main_registry, args.repo, (args.root or Path.cwd()).resolve(), args.python,
+                                args.junit, args.os_name)
+        for line in lines + problems:
+            print(line)
+        return 1 if problems else 0
     if args.mode == "check":
         root = args.root if args.root is not None else Path.cwd()
         problems, summary = check(args.registry, args.main_registry, root, args.suites, args.python, args.tree_root, args.declared)
@@ -472,7 +798,14 @@ def main(argv: list[str] | None = None) -> int:
     else:
         if any(not split_registry(item)[0] for item in args.registry):
             ap.error("--registry must look like PATH or PATH=PREFIX")
-        problems, summary = candidate(args.registry, args.junit_dir, args.os_name)
+        try:
+            due_in = parse_due_in(args.due_in) if args.due_in is not None else None
+        except ValueError as exc:
+            ap.error(str(exc))
+        notes: list[str] = []
+        problems, summary = candidate(args.registry, args.junit_dir, args.os_name, due_in, notes)
+        for line in notes:
+            print(line)
         ok = "OK ci_regressions candidate: %s" % summary
     for line in problems:
         print(line)

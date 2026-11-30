@@ -605,7 +605,7 @@ def test_every_round_5_step_is_printed_with_what_it_recorded():
     for name in ("popup", "popup_pos"):
         line = next(line for line in lines if line.startswith(f"    {name} (window.open features"))
         for needle in ("native window rect [", "client rect [", "client origin [108, 152]", "window top to client top 72",
-                       "core MODEL popup_ui", "not judged: Firefox 151 on a workbench", "border L/R/B"):
+                       "core popup_ui", "popup_client_top", "(printed, not judged)", "border L/R/B"):
             assert needle in line, (name, needle)
         page = next(line for line in lines if line.startswith(f"    {name} page:"))
         for needle in ("inner [500, 400]", "outer [516, 540]", "screenX/Y [100, 80]", "mozInnerScreenX/Y [108.0, 152.0]",

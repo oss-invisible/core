@@ -1,0 +1,21 @@
+# core-09: the Juggler protocol runs on a pipe and is generated from the shipped binary
+
+**Rule.** The core and the engine talk over a fixed channel, and the protocol mirror comes from the binary users run.
+- Messages are JSON delimited by a zero byte. On POSIX the pipe is on descriptors 3 and 4, fixed in the engine, which `os.posix_spawn` makes in the child with `dup2` of the pipe ends. On Windows the inheritable handles arrive in `PW_PIPE_READ` and `PW_PIPE_WRITE`. The flag `-juggler-pipe` is required.
+- Firefox is ready only when the client reads the exact line `Juggler listening to the pipe` on stdout. Closing the pipe is the shutdown.
+- `_gen_protocol.py` reads `Protocol.js` from the shipped binary, never from the source tree, and `protocol.py` is generated from it. A command or a field the protocol does not declare is rejected at run time. The wrapper's `invisible_playwright: scripts/check_field_coverage.py` checks fields that are sent and never read.
+- There is no Node driver of Playwright in between.
+- The lifecycle is ours. `Page.navigate` answers with `navigationId` before `navigationStarted`. `Page.sameDocumentNavigation` does not reset the states. `load` implies `domcontentloaded`. `frameDetached` takes away the subtree. `networkidle` needs silence, not only zero requests in flight. Every event carries `sessionId`, without which two pages cannot be told apart. No fixed wait synchronises a navigation. A timeout names the state that is missing.
+- `responseEndTime` is present on `Network.requestFinished` and absent on `Network.requestFailed`.
+- Each call of `Page.setInitScripts` carries the complete set of scripts.
+
+**Enforced by.** `tests/test_juggler_protocol_mirror.py::test_every_protocol_name_this_package_writes_is_declared`, `::test_the_commands_the_client_will_use_are_declared` and `::test_the_mirror_check_sees_every_drift_and_no_checkout` fail when the client writes a name the mirror does not declare or the drift check goes blind. `tests/test_juggler_lifecycle.py::test_sameDocumentNavigation_does_NOT_reset_the_states`, `::test_load_implies_domcontentloaded`, `::test_frameDetached_takes_away_the_SUBTREE_not_just_the_node`, `::test_networkidle_wants_SILENCE_not_just_zero`, `::test_the_events_of_ANOTHER_session_do_not_get_in` and `::test_an_invented_state_is_rejected_immediately` fail when a lifecycle rule changes. `tests/test_a_goto_lands_where_it_went.py::test_an_aborted_navigation_names_itself` fails when an aborted navigation is not named. `tests/test_init_scripts_change_one_at_a_time.py::test_a_change_made_while_another_is_sent_is_not_lost` fails when two changes of the list sent by `Page.setInitScripts` at once leave the engine with only one of them. `tests/test_the_pipe_of_the_engine_reaches_its_fixed_descriptors.py::test_the_launch_does_not_need_descriptors_3_and_4_open_in_the_parent` and `::test_twelve_launches_from_twelve_threads_at_once_do_not_cross_their_pipes` fail when the pipe does not land on descriptors 3 and 4 in the child. `tests/test_a_command_in_flight_says_why_the_pipe_closed.py::test_a_command_waiting_when_the_pipe_closes_names_the_reason` fails when a closed pipe is silent.
+
+**Why.** It is the format the engine expects, and the direct client checks the readiness line by itself. The Juggler protocol exists in the source and in the binary, and they can diverge. Generating from the source tree would give a client for a browser no user runs, and generating alone is not enough: the check against the shipped binary makes every drift visible.
+
+**Files.** `src/invisible_core/juggler/connection.py`, `src/invisible_core/juggler/lifecycle.py`, `src/invisible_core/juggler/_gen_protocol.py`, `src/invisible_core/juggler/protocol.py`, `invisible_playwright: scripts/check_field_coverage.py`, `invisible_playwright: tests/test_juggler_posix_pipe.py`.
+
+**Don't.**
+- Start the engine without `-juggler-pipe`, stop it on Windows with `terminate()` on the pid of `Popen` (it is the launcher's stub), or change the readiness line.
+- Add a fixed wait after a navigation.
+- Generate the protocol from the source tree, get around the rejection with extra fields, or call `Page.setInitScripts` with a subset of the scripts.

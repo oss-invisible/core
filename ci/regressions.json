@@ -24,5 +24,16 @@
   "red_kind": "defect-run",
   "pr": "oss-invisible/core#330",
   "added": "2026-11-26"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_on_a_tag_the_retired_tests_are_mains_so_a_test_retired_after_the_previous_release_is_excused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a release the wrapper's unit judge read retired-tests.json from the previous wrapper release, so a test main retired after it made the proof red (publish of 71.84.0)",
+  "fix": "oss-invisible/core@39f8988d35bc344dca6967eca7ddf1330ad84e73",
+  "pr": "oss-invisible/core#352",
+  "added": "2026-11-30"
  }
 ]
