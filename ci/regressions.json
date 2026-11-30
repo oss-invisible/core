@@ -79,5 +79,60 @@
   "fix": "oss-invisible/core@aa9ed62e0c32520d7ef1d9e11cc20f50489c474b",
   "pr": "oss-invisible/core#364",
   "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_an_answer_that_comes_after_three_seconds_is_still_the_answer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the UDP measurement of a SOCKS5 proxy had a 3 s wall-clock budget of its own, so a slow host read the same proxy as unmeasured and a page saw no srflx where a fast host's page saw one",
+  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
+  "pr": "oss-invisible/core#356",
+  "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_the_geo_step_waits_and_its_answer_is_final",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the launch's geo step gave up on the UDP exchange at the host's 3 s and declared the proxy unmeasured instead of waiting for the final verdict",
+  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
+  "pr": "oss-invisible/core#356",
+  "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_context_with_a_proxy_does_not_return_before_the_verdict_is_final",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "new_context sent the context's proxy with a verdict cut at the host's 3 s instead of waiting for the final one before declaring it",
+  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
+  "pr": "oss-invisible/core#356",
+  "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_launch_given_a_verdict_that_is_not_final_refuses",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch could be handed a UDP verdict that was not final (or a bare pending) and declared it to the engine, where a page could see the hold",
+  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
+  "pr": "oss-invisible/core#356",
+  "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_two_contexts_with_one_proxy_endpoint_run_one_measurement_and_the_second_does_not_wait",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every context given the same SOCKS5 proxy endpoint measured its UDP exit again and paid the whole wait, not only the first",
+  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
+  "pr": "oss-invisible/core#356",
+  "added": "2026-11-30"
  }
 ]
