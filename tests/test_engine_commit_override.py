@@ -22,10 +22,10 @@ def _repo(path):
 
     path.mkdir()
     git("init", "-q")
-    (path / "pref.txt").write_text("first\n", encoding="utf-8")
+    (path / "pref.txt").write_text("first\n", encoding="utf-8", newline="\n")  # bytes as written: no machine's autocrlf decides
     git("add", ".")
     git("commit", "-q", "-m", "first")
-    (path / "pref.txt").write_text("second\n", encoding="utf-8")
+    (path / "pref.txt").write_text("second\n", encoding="utf-8", newline="\n")
     git("commit", "-q", "-am", "second")
     return subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD~1"], check=True,
                           capture_output=True, text=True).stdout.strip()
