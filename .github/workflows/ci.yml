@@ -117,6 +117,24 @@ jobs:
             rm -f "$d/main-regressions.json"
           fi
           python "$d/ci_regressions.py" check --registry ci/regressions.json --main-registry "$d/main-regressions.json" --root .
+      # RULE: A CRASH IS EXCUSED ONLY BY AN EXACT ENTRY OF ci/mozilla-defects.json THAT HOLDS FOR THE ENGINE UNDER TEST. The file is checked here
+      # against the Firefox version of the seal (every row well formed, every id once, every range contains the engine: a row the port left
+      # behind is red). The checker is read from origin/main, never from the branch being judged, and the step is RED when main does not have
+      # it: the same fail-closed rule as the registry step above. One leg, Linux 3.12: the check is OS-independent. Part of `gate`.
+      - name: known Mozilla defects (ci/mozilla-defects.json)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/mozdefects"
+          mkdir -p "$d"
+          if git show origin/main:scripts/ci_mozilla_defects.py > "$d/ci_mozilla_defects.py" 2>/dev/null; then
+            echo "ci_mozilla_defects.py: read from origin/main"
+          else
+            echo "FAIL scripts/ci_mozilla_defects.py is not on origin/main: the judge is read from main and from nowhere else, so this step cannot run"
+            exit 1
+          fi
+          version="$(python -c "import json; print(json.load(open('src/invisible_core/seal.json', encoding='utf-8'))['upstream_version'])")"
+          python "$d/ci_mozilla_defects.py" check --file ci/mozilla-defects.json --engine-version "$version"
       # -rs prints WHY anything skipped, so a skip is readable in the log
       # instead of being indistinguishable from a pass.
       - name: Run the suite
