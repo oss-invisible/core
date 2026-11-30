@@ -30,7 +30,8 @@ fresh load of rollup.html, each a real press, double click, right press or wheel
 or the context menu is open; the page's events and the popups' states 50 ms after the press, 50 ms after the release and a second later are
 kept; and five cases with the select in a frame of another site, on a fresh load of rollup_cross.html), and, after it, `popup_sizes` (the main
 page loaded again, a popup opened by a real click with each of seven window.open features, read at its first script, 1.0 s after it reported
-load and once settled) and `stencil` (stencil.html: the WebGL stencil masks a page reads after it sets them). Launch f (a fresh profile)
+load and once settled), `stencil` (stencil.html: the WebGL stencil masks a page reads after it sets them) and, last of all, `edge_probe` (the
+press on the anchor's last device pixel and a plain click on a button, each with the evidence of a stuck input). Launch f (a fresh profile)
 takes `popup_fresh` first, before `maximized`: a popup from the main window as it came up and after two resizes of it. A step this browser did not
 allow is `{"not_possible": reason}`.
 Writes OUT/raw.json. The result is valid only when no process of the install folder is left.
@@ -63,7 +64,7 @@ import plan  # noqa: E402
 import rollup_record  # noqa: E402
 import surfaces  # noqa: E402
 import run_retail_capture as launcher  # noqa: E402
-from native import INPUT, MONITORINFO, POINT, RECT, WINDOWPLACEMENT, api, guarded  # noqa: E402
+from native import GUITHREADINFO, INPUT, MONITORINFO, POINT, RECT, WINDOWPLACEMENT, api, guarded  # noqa: E402
 
 FORMAT = "retail-window-geometry/1"
 PAGE = HERE / "page.html"
@@ -76,7 +77,7 @@ SERVED = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js"
           "/rollup_cross.html": ("rollup_cross.html", "text/html; charset=utf-8"),
           "/rollup_frame.html": ("rollup_frame.html", "text/html; charset=utf-8"),
           "/rollup_events.js": ("rollup_events.js", "text/javascript; charset=utf-8"),
-          "/stencil.html": ("stencil.html", "text/html; charset=utf-8")}
+          "/stencil.html": ("stencil.html", "text/html; charset=utf-8"), "/probe.html": ("probe.html", "text/html; charset=utf-8")}
 HOLD_SECONDS, SETTLE_TIMEOUT, POLL_SECONDS = 1.0, 20.0, 0.25
 #: Where the mouse goes, as fractions of the content area.
 MOUSE_FRACTIONS = ((0.25, 0.3), (0.5, 0.5), (0.75, 0.7))
@@ -317,6 +318,40 @@ def cursor_facts() -> List[int]:
     return [at.x, at.y]
 
 
+def gui_thread_facts(browser: Any) -> Dict[str, Any]:
+    """GetGUIThreadInfo for the thread of the browser window: the active, focus, capture, menu-owner and move-size windows (each with its
+    class, whether it is the browser window and whether it belongs to the browser's process), the raw flags and the flags decoded."""
+    a = api()
+    pid = w.DWORD()
+    thread = a.user32.GetWindowThreadProcessId(browser, ctypes.byref(pid))
+    info = GUITHREADINFO()
+    info.cbSize = ctypes.sizeof(info)
+    ok = a.user32.GetGUIThreadInfo(thread, ctypes.byref(info))
+
+    def window(hwnd: Any) -> Any:
+        if not hwnd:
+            return None
+        other = w.DWORD()
+        a.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(other))
+        return {"hwnd": hwnd, "class": class_name(hwnd), "is_browser": hwnd == browser, "in_browser_process": other.value == pid.value}
+
+    return {"ok": bool(ok), "thread": thread, "flags": info.flags, "flags_decoded": [n for bit, n in surfaces.GUI_FLAGS if info.flags & bit],
+            "hwndActive": window(info.hwndActive), "hwndFocus": window(info.hwndFocus), "hwndCapture": window(info.hwndCapture),
+            "hwndMenuOwner": window(info.hwndMenuOwner), "hwndMoveSize": window(info.hwndMoveSize)}
+
+
+def buttons_facts() -> Dict[str, Any]:
+    """The state of the mouse buttons Windows has (GetAsyncKeyState: the raw value and whether the button is down) and whether the buttons
+    are swapped (GetSystemMetrics SM_SWAPBUTTON)."""
+    a = api()
+    out: Dict[str, Any] = {}
+    for name, key in (("left", surfaces.VK_LBUTTON), ("right", surfaces.VK_RBUTTON), ("middle", surfaces.VK_MBUTTON)):
+        raw = a.user32.GetAsyncKeyState(key) & 0xFFFF
+        out[name] = {"raw": raw, "down": bool(raw & 0x8000)}
+    out["swapped"] = bool(a.user32.GetSystemMetrics(surfaces.SM_SWAPBUTTON))
+    return out
+
+
 def part(read: Callable[[], Any]) -> Any:
     """One part of the evidence: what `read` returns, or the error as a string; a part that fails never hides the others or the reason."""
     try:
@@ -530,12 +565,30 @@ class Session:
     def cursor_facts(self) -> List[int]:
         return cursor_facts()
 
+    def gui_thread_facts(self, hwnd: Any) -> Dict[str, Any]:
+        return gui_thread_facts(hwnd)
+
+    def buttons_facts(self) -> Dict[str, Any]:
+        return buttons_facts()
+
+    def parent_input_install(self) -> Any:
+        """Install the chrome-level input counter once (it does nothing when it is there); a failure is recorded as a string."""
+        return part(lambda: self.chrome_read(surfaces.PARENT_INPUT_INSTALL))
+
+    def parent_input_reset(self) -> Any:
+        """Forget what the chrome-level counter has seen (the start of a case)."""
+        return part(lambda: self.chrome_read(surfaces.PARENT_INPUT_RESET))
+
     def evidence(self, point: Optional[Sequence[int]] = None, frame: bool = False) -> Dict[str, Any]:
         """What Windows, the chrome and the page say right when a real click opened nothing, for the `not_possible` record: `foreground`
         (the window that has the foreground: handle, class, root, root owner, and whether each is the browser window), `at_point` (the
         window under the click point), `chrome_popups` (every menupopup and panel that is not closed, and what the focus manager says),
         `page_events` (the page's focus, active element and recorded events; with `frame` the events of the frame of another site too) and
-        `cursor`. Each part is read on its own: one that fails is a string and the others stay."""
+        `cursor`, and four reads that tell a state stuck inside Firefox from the system's: `gui_thread` (GetGUIThreadInfo of the browser's
+        thread: active, focus, capture, menu-owner and move-size windows, the flags raw and decoded), `buttons` (GetAsyncKeyState of the
+        three buttons and SM_SWAPBUTTON), `drag` (the drag service's current session, from the chrome) and `parent_input` (what the chrome
+        window's own capture listeners counted since the case began). Each part is read on its own: one that fails is a string and the
+        others stay."""
         browser = part(self.hwnd)
         browser = None if isinstance(browser, str) else browser
         page = part(lambda: json.loads(self.content(surfaces.EVIDENCE_PAGE)))
@@ -544,7 +597,10 @@ class Session:
         return {"foreground": part(lambda: self.foreground_facts(browser)),
                 "at_point": part(lambda: self.point_facts(point, browser)) if point is not None else "no point",
                 "chrome_popups": part(lambda: self.chrome_read(surfaces.EVIDENCE_CHROME)),
-                "page_events": page, "cursor": part(self.cursor_facts)}
+                "page_events": page, "cursor": part(self.cursor_facts),
+                "gui_thread": part(lambda: self.gui_thread_facts(browser)), "buttons": part(self.buttons_facts),
+                "drag": part(lambda: self.chrome_read(surfaces.EVIDENCE_DRAG)),
+                "parent_input": part(lambda: self.chrome_read(surfaces.PARENT_INPUT_READ))}
 
     @staticmethod
     def not_possible(exc: Exception) -> Dict[str, Any]:
@@ -990,7 +1046,7 @@ class Session:
                 "events": events, "summary": rollup_record.summary(events, states, watch, before["now"], scroll, before, after)}
 
     def rollup(self) -> Dict[str, Any]:
-        """The `rollup` step: what retail does with each press or wheel event while a popup is open (the twelve cases of
+        """The `rollup` step: what retail does with each press or wheel event while a popup is open (the eleven cases of
         rollup_record.PAGE_CASES, each on a fresh load of rollup.html, then the five of rollup_record.FRAME_CASES, the select in a frame of
         another site), printed and compared a with b, never judged. A case this browser did
         not allow is `{"not_possible": reason}` and the others still run."""
@@ -1001,8 +1057,10 @@ class Session:
         chrome = self.chrome_read(CHROME_STATE)
         animation = dict(guarded(client_area_animation), prefers_reduced_motion=self.content(surfaces.REDUCED_MOTION))
         cases: Dict[str, Any] = {}
+        self.parent_input_install()
         for name in rollup_record.CASES:
             try:
+                self.parent_input_reset()
                 cases[name] = self.rollup_case(name, hwnd)
             except marionette.ConnectionClosed:
                 raise
@@ -1164,11 +1222,11 @@ class Session:
         main page's (sizes, screen.availWidth and availHeight, devicePixelRatio, visual viewport) and Windows' rects of the window."""
         return {"chrome": self.chrome_read(surfaces.FRESH_CHROME), "page": self.content(surfaces.FRESH_PAGE), "native": self.native(hwnd)}
 
-    def fresh_popup(self) -> Dict[str, Any]:
-        """The popup of a phase of `popup_fresh`: window.open(url, '_blank', 'width=500,height=400') by a real click on #open, read as
-        popup_sizes_variant reads it, with the visual viewport in the 1.0 s and the settled reads."""
-        return self.popup_sizes_variant(surfaces.POPUP_FRESH_FEATURES, (surfaces.POPUP_FRESH_NOW, surfaces.POPUP_FRESH_SIZE,
-                                                                       surfaces.POPUP_FRESH_NAMES))
+    def fresh_popup(self, features: str = surfaces.POPUP_FRESH_FEATURES) -> Dict[str, Any]:
+        """The popup of a phase of `popup_fresh`: window.open(url, '_blank', features) by a real click on #open ('width=500,height=400', or
+        'popup' alone in phase `fresh_popup_feature`), read as popup_sizes_variant reads it, with the visual viewport in the 1.0 s and the
+        settled reads."""
+        return self.popup_sizes_variant(features, (surfaces.POPUP_FRESH_NOW, surfaces.POPUP_FRESH_SIZE, surfaces.POPUP_FRESH_NAMES))
 
     def fresh_resize(self, hwnd: int, wanted: int, height: int) -> Dict[str, Any]:
         """Resize the main window from the chrome (taken out of the maximized state first when it is in it): window.resizeTo(FRESH_WIDTH, H), wait
@@ -1199,8 +1257,9 @@ class Session:
 
     def popup_fresh(self) -> Dict[str, Any]:
         """The `popup_fresh` step, on a launch with a fresh profile (an empty folder: no xulstore.json) and before anything moves, resizes
-        or maximizes the main window. Phase `fresh`: the main window as it came up (`fresh_main`), then a popup (`fresh_popup`). Phases
-        `control_h2` and `control_h0`: the main window resized from the chrome (`fresh_resize`) so that the height the profile stores is 2
+        or maximizes the main window. Phase `fresh`: the main window as it came up (`fresh_main`), then a popup (`fresh_popup`). Phase
+        `fresh_popup_feature`, right after it and still before the window is touched: the main window read again, then a popup opened with
+        the feature `popup` alone (no width, no height), read the same way. Phases `control_h2` and `control_h0`: the main window resized from the chrome (`fresh_resize`) so that the height the profile stores is 2
         and then 0 modulo 4, waited for, read again (`fresh_main`), then the same popup. A phase this browser did not allow is
         `{"not_possible": reason}` for that phase alone. Printed, not judged."""
         if "popup" not in self.urls:
@@ -1212,10 +1271,10 @@ class Session:
         for name in surfaces.FRESH_PHASES:
             try:
                 phase: Dict[str, Any] = {}
-                if name != "fresh":
+                if name in controls:
                     phase["resize"] = self.fresh_resize(hwnd, *controls[name])
                 phase["main"] = self.fresh_main(hwnd)
-                phase["popup"] = self.fresh_popup()
+                phase["popup"] = self.fresh_popup(surfaces.FRESH_FEATURES[name])
                 phases[name] = phase
             except marionette.ConnectionClosed:
                 raise
@@ -1223,6 +1282,61 @@ class Session:
                 self.leave_surfaces()
                 phases[name] = self.not_possible(exc)
         return {"phases": phases}
+
+    # ----- the `edge_probe` step: the press on the anchor's last device pixel, and a plain click, with what tells a stuck input apart
+
+    def edge_button_probe(self, hwnd: int) -> Dict[str, Any]:
+        """A fresh load of probe.html (one button) and a plain REAL left click on the middle of the button. The evidence (self.evidence: the
+        foreground, the window under the point, the chrome's popups, the page, the cursor, the GUI thread, the buttons, the drag session and
+        the chrome-level input counter) is read BEFORE the click, right AFTER it and surfaces.PROBE_AFTER_DELAY later; the events the button's
+        page heard are kept whole."""
+        self.navigate(self.urls["probe"])
+        ready, _ = wait_stable(lambda: self.content(surfaces.ROLLUP_READY), ready=bool, hold=0, timeout=surfaces.ROLLUP_LOAD_TIMEOUT)
+        if not ready:
+            raise surfaces.StepNotPossible("the probe page did not load")
+        self.client.execute_async_script(TWO_FRAMES, context="content")
+        chrome, native = self.chrome_read(CHROME_STATE), self.native(hwnd)
+        rect = self.content(surfaces.ELEMENT_RECT, ["b"])
+        point = surfaces.edge_points(surfaces.device_rect(chrome, native, rect))["center"]
+        self.foreground(hwnd)
+        self.content(surfaces.ROLLUP_RESET)
+        self.parent_input_reset()
+        before = self.evidence(point)
+        clicked = self.click(point)
+        after = self.evidence(point)
+        time.sleep(surfaces.PROBE_AFTER_DELAY)
+        later = self.evidence(point)
+        events = json.loads(self.content(surfaces.ROLLUP_EVENTS))
+        return {"point": list(point), "rect": rect, "before": before, "click": clicked, "after": after, "after_1s": later, "events": events,
+                "heard": rollup_record.order(events)}
+
+    def edge_probe(self) -> Dict[str, Any]:
+        """The `edge_probe` step, the last of the launch: the press on the anchor's last device pixel (`a_edge_in`, no longer among the
+        cases of `rollup`), with what tells an input stuck inside Firefox apart from the system's button state. `before`: the evidence on a
+        fresh load of rollup.html, before anything. `case`: the a_edge_in case exactly as the rollup records a case. `probe`: a plain click
+        on a button of probe.html (edge_button_probe). Printed and compared a with b, never judged."""
+        if "rollup" not in self.urls or "probe" not in self.urls:
+            raise surfaces.StepNotPossible("no rollup page or probe page was served")
+        hwnd = self.hwnd()
+        self.foreground(hwnd)
+        self.parent_input_install()
+        self.parent_input_reset()
+        page = self.rollup_page(hwnd)
+        before = self.evidence(page["points"]["anchor"]["center"])
+        self.parent_input_reset()
+        try:
+            case = self.rollup_case(rollup_record.EDGE_CASE, hwnd)
+        except marionette.ConnectionClosed:
+            raise
+        except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
+            case = self.not_possible(exc)
+        try:
+            probe = self.edge_button_probe(hwnd)
+        except marionette.ConnectionClosed:
+            raise
+        except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
+            probe = self.not_possible(exc)
+        return {"scale": page["chrome"]["devicePixelRatio"], "native": self.native(hwnd), "before": before, "case": case, "probe": probe}
 
     # ----- the `stencil` step: what a page reads of the WebGL stencil masks after it sets them
 
@@ -1347,6 +1461,7 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
     urls = dict(surfaces.frame_urls(server.port, cross.port), popup=surfaces.popup_url(server.port),
                 drag=surfaces.drag_url(server.port, cross.port), rollup=surfaces.rollup_url(server.port),
                 rollup_cross=surfaces.rollup_cross_url(server.port, cross.port), stencil=surfaces.stencil_url(server.port),
+                probe=surfaces.probe_url(server.port),
                 main=f"http://127.0.0.1:{server.port}/",
                 **surfaces.transformed_urls(server.port, cross.port))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -1394,8 +1509,10 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
                 steps.update(session.surface(("rollup",), lambda: (session.rollup(),)))
             if "popup_sizes" in steps_wanted:  # after the rollup: it loads the main page again, and opens its popups from there
                 steps.update(session.surface(("popup_sizes",), lambda: (session.popup_sizes(),)))
-            if "stencil" in steps_wanted:  # last of all: it leaves the main page for the page of the stencil
+            if "stencil" in steps_wanted:  # it leaves the main page for the page of the stencil
                 steps.update(session.surface(("stencil",), lambda: (session.stencil(),)))
+            if "edge_probe" in steps_wanted:  # last of all: after it nothing else runs, in case a press leaves the input stuck
+                steps.update(session.surface(("edge_probe",), lambda: (session.edge_probe(),)))
             client.delete_session()
         except Exception as exc:  # noqa: BLE001 - the record says what failed
             raw["error"] = f"{type(exc).__name__}: {exc}"

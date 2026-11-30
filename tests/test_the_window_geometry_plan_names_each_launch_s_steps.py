@@ -37,10 +37,10 @@ def test_each_launch_takes_the_steps_of_the_plan(launch, first, expected):
     assert plan.steps_for(launch, ["a", "b", "c"], first) == expected
 
 
-def test_the_steps_of_the_plan_are_the_maximized_one_and_the_fifteen_of_round_5_and_no_restored_window_step():
+def test_the_steps_of_the_plan_are_the_maximized_one_and_the_sixteen_of_round_5_and_no_restored_window_step():
     assert plan.CORE_STEPS == ("maximized",) and plan.MAXIMIZED_ONLY == ("maximized",)
     assert plan.ROUND5_STEPS == ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max",
-                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil")
+                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil", "edge_probe")
     assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
     assert len(set(plan.COMPARED_STEPS)) == 9
     assert plan.RESERVED_LAUNCHES == ("p", "q", "m", "f") and plan.DEVPX_VALUES == (0.75, 0.5)
@@ -201,19 +201,19 @@ def test_no_launch_of_any_scale_takes_a_restored_window_step(monkeypatch, tmp_pa
 
 def test_popup_second_runs_right_after_popup_in_launches_a_and_b_and_is_printed_and_not_judged():
     assert plan.ROUND5_STEPS[plan.ROUND5_STEPS.index("popup") + 1] == "popup_second"
-    assert plan.PRINTED_STEPS == ("popup_second", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil") and not set(plan.PRINTED_STEPS) & set(plan.COMPARED_STEPS)
+    assert plan.PRINTED_STEPS == ("popup_second", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil", "edge_probe") and not set(plan.PRINTED_STEPS) & set(plan.COMPARED_STEPS)
     assert plan.round5_of("display") == plan.ROUND5_STEPS
     assert plan.round5_of("devPixelsPerPx") == tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
-    assert plan.steps_for("a", ["a", "b"], True)[-7:] == ["popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil"]
+    assert plan.steps_for("a", ["a", "b"], True)[-8:] == ["popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil", "edge_probe"]
 
 
 def test_zoom_is_the_last_step_of_the_main_page_and_printed_and_p_and_q_do_not_take_it():
-    assert plan.ROUND5_STEPS[-5] == "zoom", "after it only `drag`, `rollup`, `popup_sizes` and `stencil`, which leave the page of the launch: the zoom left at 100% is what no other step saw"
+    assert plan.ROUND5_STEPS[-6] == "zoom", "after it only `drag`, `rollup`, `popup_sizes`, `stencil` and `edge_probe`, which leave the page of the launch: the zoom left at 100% is what no other step saw"
     assert "zoom" not in plan.round5_of("devPixelsPerPx") and "zoom" in plan.round5_of("display")
 
 
 def test_drag_is_followed_only_by_the_steps_that_load_their_own_page_in_launches_a_and_b_printed_and_p_and_q_do_not_take_it():
-    assert plan.ROUND5_STEPS[-4] == "drag", "it leaves the page of the launch for the page of the drag; only `rollup`, `popup_sizes` and `stencil` follow"
+    assert plan.ROUND5_STEPS[-5] == "drag", "it leaves the page of the launch for the page of the drag; only `rollup`, `popup_sizes`, `stencil` and `edge_probe` follow"
     assert "drag" in plan.PRINTED_STEPS and "drag" not in plan.COMPARED_STEPS
     assert "drag" not in plan.round5_of("devPixelsPerPx") and "drag" in plan.round5_of("display")
     assert "drag" not in plan.derived_steps(False) and "drag" not in plan.derived_steps(True)
@@ -221,15 +221,15 @@ def test_drag_is_followed_only_by_the_steps_that_load_their_own_page_in_launches
 
 
 def test_rollup_runs_after_the_drag_in_launches_a_and_b_printed_and_p_and_q_do_not_take_it():
-    assert plan.ROUND5_STEPS[-3] == "rollup", "it runs after `drag`: each of its cases loads its own page"
+    assert plan.ROUND5_STEPS[-4] == "rollup", "it runs after `drag`: each of its cases loads its own page"
     assert "rollup" in plan.PRINTED_STEPS and "rollup" not in plan.COMPARED_STEPS
     assert "rollup" not in plan.round5_of("devPixelsPerPx") and "rollup" in plan.round5_of("display")
     assert "rollup" not in plan.derived_steps(False) and "rollup" not in plan.derived_steps(True)
-    assert plan.steps_for("a", ["a", "b"], True)[-3] == plan.steps_for("b", ["a", "b"], True)[-3] == "rollup"
+    assert plan.steps_for("a", ["a", "b"], True)[-4] == plan.steps_for("b", ["a", "b"], True)[-4] == "rollup"
     assert "rollup" not in plan.steps_for("a", ["a", "b"], False) and "rollup" not in plan.steps_for("c", ["a", "b", "c"], True)
 
 
 def test_the_workflow_runs_one_capture_job_per_scale_so_the_rollup_adds_no_job():
     request = json.loads((ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json").read_text(encoding="utf-8"))
-    assert request["dpr"] == [2] and request["round"] == 11 and request["launches"] == ["a", "b"]
-    assert 1 + len(request["dpr"]) + 1 == 3, "the request job, one capture job per scale, the judge"
+    assert request["dpr"] == [1, 1.25, 1.5, 2] and request["round"] == 12 and request["launches"] == ["a", "b"]
+    assert 1 + len(request["dpr"]) + 1 == 6, "the request job, one capture job per scale, the judge"

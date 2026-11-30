@@ -31,7 +31,7 @@ rollup_record = load_window_geometry("rollup_record")
 marionette = load_window_geometry("marionette")
 request_file = load_window_geometry("request")
 HERE = Path(measure.__file__).parent
-PARTS = {"foreground", "at_point", "chrome_popups", "page_events", "cursor"}
+PARTS = {"foreground", "at_point", "chrome_popups", "page_events", "cursor", "gui_thread", "buttons", "drag", "parent_input"}
 
 
 def looping(read, ready=lambda v: True, **kwargs):
@@ -133,6 +133,27 @@ class Evidence:
             raise OSError("GetCursorPos failed")
         return [120, 120]
 
+    def gui_thread_facts(self, browser):
+        if "gui_thread" in self.fail:
+            raise OSError("GetGUIThreadInfo failed")
+        return {"ok": True, "thread": 9, "flags": 0, "flags_decoded": [], "hwndActive": None, "hwndFocus": None, "hwndCapture": None,
+                "hwndMenuOwner": None, "hwndMoveSize": None}
+
+    def buttons_facts(self):
+        if "buttons" in self.fail:
+            raise OSError("GetAsyncKeyState failed")
+        return {"left": {"raw": 0, "down": False}, "right": {"raw": 0, "down": False}, "middle": {"raw": 0, "down": False}, "swapped": False}
+
+    def evidence_drag(self):
+        if "drag" in self.fail:
+            raise marionette.MarionetteError("drag read failed")
+        return {"session": None}
+
+    def evidence_parent_input(self):
+        if "parent_input" in self.fail:
+            raise marionette.MarionetteError("counter read failed")
+        return {"installed": True, "counts": {"pointerdown": 1}, "last": []}
+
     def evidence_chrome(self):
         if "chrome_popups" in self.fail:
             raise marionette.MarionetteError("chrome read failed")
@@ -146,6 +167,13 @@ class Evidence:
         return json.dumps({"hasFocus": True, "active": "s", "visibility": "visible", "popup": "none", "events": [{"type": "pointerdown"}]})
 
     def chrome(self, script, args=None):
+        if script == surfaces.EVIDENCE_DRAG:
+            return self.evidence_drag()
+        if script == surfaces.PARENT_INPUT_READ:
+            return self.evidence_parent_input()
+        if script in (surfaces.PARENT_INPUT_INSTALL, surfaces.PARENT_INPUT_RESET):
+            self.log.append(("parent_input", "install" if script == surfaces.PARENT_INPUT_INSTALL else "reset"))
+            return True
         return self.evidence_chrome() if script == surfaces.EVIDENCE_CHROME else super().chrome(script, args)
 
     def content(self, script, args=None):
@@ -166,7 +194,7 @@ def case_of(name, fail=()):
     return browser.rollup()["cases"][name]
 
 
-def test_a_rollup_case_whose_dropdown_did_not_open_carries_the_five_parts_of_the_evidence_next_to_its_reason():
+def test_a_rollup_case_whose_dropdown_did_not_open_carries_the_nine_parts_of_the_evidence_next_to_its_reason():
     case = case_of("a_center")
     assert "did not open" in case["not_possible"] and set(case["evidence"]) == PARTS
     assert case["evidence"]["foreground"]["class"] == "MozillaWindowClass" and case["evidence"]["foreground"]["is_browser"] is True
@@ -188,7 +216,7 @@ def test_the_datalist_and_the_context_menu_cases_carry_it_too_at_their_own_click
 
 
 @pytest.mark.parametrize("part", sorted(PARTS))
-def test_one_part_that_cannot_be_read_is_a_string_and_the_other_four_and_the_reason_stay(part):
+def test_one_part_that_cannot_be_read_is_a_string_and_the_others_and_the_reason_stay(part):
     case = case_of("a_center", fail=(part,))
     assert isinstance(case["evidence"][part], str) and case["evidence"][part].startswith("error: ")
     assert set(case["evidence"]) == PARTS and all(not isinstance(case["evidence"][p], str) for p in PARTS - {part}), case["evidence"]
@@ -224,7 +252,7 @@ def test_a_popup_fresh_phase_whose_popup_did_not_open_carries_it_through_the_sha
     class Stuck(Evidence, FreshBrowser):
         pass
 
-    browser = Stuck(clock, block_at=2)
+    browser = Stuck(clock, block_at=3)
     step = browser.popup_fresh()
     assert set(step["phases"]["control_h2"]["evidence"]) == PARTS and "nothing opened" in step["phases"]["control_h2"]["not_possible"]
     assert "evidence" not in step["phases"]["fresh"] and judge.step_is_complete(step, "popup_fresh")
@@ -338,17 +366,17 @@ def test_the_judge_prints_the_evidence_of_a_popup_sizes_variant_and_of_a_popup_f
     fresh["phases"]["control_h2"] = {"not_possible": "nothing opened", "evidence": {"foreground": "error: x", "at_point": "no point", "chrome_popups": "error: y",
                                                                                   "page_events": "error: z", "cursor": [1, 2]}}
     lines = judge.popup_fresh_lines("popup_fresh", fresh)
-    assert any(l.startswith("    popup_fresh control_h2 evidence: foreground error: x ; under the point no point ; chrome error: y ; page error: z ; cursor [1, 2]") for l in lines)
+    assert any(l.startswith("    popup_fresh control_h2 evidence: foreground error: x ; under the point no point ; chrome error: y ; page error: z ; gui thread None ; buttons None ; drag session None ; parent input None ; cursor [1, 2]") for l in lines)
     assert judge.step_is_complete(fresh, "popup_fresh")
 
 
 # ---------------------------------------------------------------------------- 3. one scale
 
 
-def test_the_request_names_the_scale_2_only_in_round_11_and_the_workflow_runs_one_capture_job():
+def test_the_request_names_scales_of_the_core_and_the_workflow_runs_one_capture_job_per_scale_it_names():
     request = json.loads((ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json").read_text(encoding="utf-8"))
-    assert request["dpr"] == [2] and request["round"] == 11 and request_file.labels(request) == ["2"]
-    assert request_file.load(ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json")["dpr"] == [2]
+    assert request["dpr"] == [1, 1.25, 1.5, 2] and request["round"] >= 11 and request_file.labels(request) == ["1", "1.25", "1.5", "2"]
+    assert request_file.load(ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json")["dpr"] == [1, 1.25, 1.5, 2]
 
 
 def test_the_judge_asks_for_the_scales_of_the_request_so_a_run_of_one_scale_is_not_red_and_a_missing_one_is():

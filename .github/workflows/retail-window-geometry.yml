@@ -131,6 +131,20 @@ name: retail-window-geometry
 # records `sizemode_settled`. Every `not_possible` of `rollup`, `popup_sizes` and `popup_fresh` that is a popup that did not open now carries
 # `evidence`: the window that had the foreground, the window under the click point (class, root, root owner, whether each is the browser window),
 # the menupopups and panels that were not closed, the page's focus and the events it heard (the frame's too), and the cursor.
+# Round 12 (the four scales 1, 1.25, 1.5 and 2) follows run 46501618883, where after the `rollup` case `a_edge_in` no real click and no typed key reached any page
+# in launches a and b, although the foreground window and the window under the point were the browser, no menupopup or panel was open and the
+# page had the focus. To tell a state stuck inside Firefox from the system's button state, the evidence of a not_possible has four more reads:
+# `gui_thread` (GetGUIThreadInfo of the browser window's thread: the active, focus, capture, menu-owner and move-size windows with their
+# class, the flags raw and decoded), `buttons` (GetAsyncKeyState of the left, right and middle buttons and SM_SWAPBUTTON), `drag` (the drag
+# service's current session, from the chrome) and `parent_input` (a counter the chrome window installs once at the start of the rollup step, in
+# the capture phase, that counts pointerdown, mousedown, pointerup, mouseup, click, keydown, keyup and wheel and keeps the last 20, reset at the
+# start of each case). `a_edge_in` leaves the cases of `rollup` for a new last step, `edge_probe` (plan.PRINTED_STEPS, launches a and b, after
+# `popup_sizes` and `stencil`): the evidence on a fresh load of rollup.html before anything, the `a_edge_in` case as `rollup` records a case,
+# and a plain real left click on a button of probe.html with the evidence before it, right after it and 1 s after it. Printed and compared a
+# with b (the handles, the cursor and the times aside), never red on the values; a missing record is red.
+# Round 12 also adds a phase `fresh_popup_feature` to `popup_fresh`, right after `fresh` and before the two control phases, still on the fresh
+# profile with the main window untouched: the main window read again, then a popup opened by a real click with window.open(url, '', 'popup')
+# (the feature `popup` alone, no width and no height), read like the popup of `fresh`.
 # The job has 30 minutes (it had 60) and run_scale.TIME_BUDGET_SECONDS is 20 minutes (it was 49): the jobs of round 7, with the
 # restored-window steps and the grid still in them, took 4 to 11 minutes, and the steps that remain are the shorter part of them.
 #

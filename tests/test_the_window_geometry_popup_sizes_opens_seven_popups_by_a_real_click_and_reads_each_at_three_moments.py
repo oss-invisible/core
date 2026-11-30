@@ -309,8 +309,8 @@ def test_the_existing_popup_step_still_records_what_it_recorded_with_the_same_ca
 
 
 def test_the_step_is_planned_for_launches_a_and_b_after_the_rollup_and_before_the_stencil_printed_and_not_judged():
-    assert plan.ROUND5_STEPS[-3:] == ("rollup", "popup_sizes", "stencil")
-    assert plan.steps_for("a", ["a", "b"], True)[-2] == plan.steps_for("b", ["a", "b"], True)[-2] == "popup_sizes"
+    assert plan.ROUND5_STEPS[-4:] == ("rollup", "popup_sizes", "stencil", "edge_probe")
+    assert plan.steps_for("a", ["a", "b"], True)[-3] == plan.steps_for("b", ["a", "b"], True)[-3] == "popup_sizes"
     assert "popup_sizes" not in plan.steps_for("c", ["a", "b", "c"], True) and "popup_sizes" not in plan.steps_for("a", ["a", "b"], False)
     assert "popup_sizes" in plan.PRINTED_STEPS and "popup_sizes" not in plan.COMPARED_STEPS
     assert "popup_sizes" not in plan.round5_of("devPixelsPerPx") and "popup_sizes" in plan.round5_of("display")

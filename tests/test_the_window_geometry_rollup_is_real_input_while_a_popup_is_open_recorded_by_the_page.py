@@ -2,7 +2,7 @@
 
 scripts/retail/window_geometry/ (rollup.html, rollup_record.py, surfaces.py, the Session methods and input helpers of measure.py, the judge)
 against a small model of the browser. Held here:
-  * twelve cases, each on a fresh load of the page, in the order of rollup_record.CASES: the select opened by a real click and then a press
+  * eleven cases (a_edge_in is the last step's, `edge_probe`), each on a fresh load of the page, in the order of rollup_record.CASES: the select opened by a real click and then a press
     and release on the anchor's centre, on the last device pixel inside it, on the first one outside it, a right press, a double click and a
     press on the plain box; the datalist opened by a real click (and one real letter when the click did not open it or the case types) and a
     press on its input; a wheel over the page, over the anchor and, with the context menu open by a real right click, over the page; a press
@@ -53,7 +53,7 @@ def faithful_and_instant(monkeypatch):
 
     monkeypatch.setattr(measure, "wait_stable", stub)
     monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
-    # this file is about the twelve cases on rollup.html; the five with the select in a frame of another site are in
+    # this file is about the eleven cases on rollup.html; the five with the select in a frame of another site are in
     # test_the_window_geometry_rollup_select_in_a_frame_of_another_site_is_recorded_by_both_documents.py
     monkeypatch.setattr(rollup_record, "CASES", rollup_record.PAGE_CASES)
 
@@ -395,13 +395,14 @@ def api_animation(monkeypatch):
     monkeypatch.setattr(measure, "client_area_animation", lambda: {"ok": True, "enabled": True, "double_click_ms": 500})
 
 
-def test_the_step_is_the_twelve_cases_in_order_each_on_a_fresh_load_of_the_page(api_animation):
+def test_the_step_is_the_eleven_cases_in_order_each_on_a_fresh_load_of_the_page(api_animation):
     browser = RollupBrowser()
     step = browser.rollup()
-    assert list(step["cases"]) == list(rollup_record.PAGE_CASES) and len(step["cases"]) == 12
-    assert rollup_record.PAGE_CASES == ("a_center", "a_edge_in", "a_edge_out", "a_right", "a_dbl", "a_outside", "b_input", "b_toggle", "c_page", "c_anchor",
+    assert list(step["cases"]) == list(rollup_record.PAGE_CASES) and len(step["cases"]) == 11
+    assert "a_edge_in" not in step["cases"] and rollup_record.EDGE_CASE == "a_edge_in", "the last step, `edge_probe`, runs it"
+    assert rollup_record.PAGE_CASES == ("a_center", "a_edge_out", "a_right", "a_dbl", "a_outside", "b_input", "b_toggle", "c_page", "c_anchor",
                                    "c_ctx", "d_item")
-    assert [e for e in browser.log if e[0] == "navigate"] == [("navigate", surfaces.rollup_url(5001))] * 12 and browser.loads == 13
+    assert [e for e in browser.log if e[0] == "navigate"] == [("navigate", surfaces.rollup_url(5001))] * 11 and browser.loads == 12
     assert step["scale"] == 1.0 and step["native"]["window_rect"] == NATIVE["window_rect"]
     assert step["animation"] == {"ok": True, "enabled": True, "double_click_ms": 500, "prefers_reduced_motion": False}
     assert all(set(case) >= {"points", "mouse", "states", "events", "summary"} for case in step["cases"].values()), step["cases"]
@@ -411,11 +412,11 @@ def test_the_step_is_the_twelve_cases_in_order_each_on_a_fresh_load_of_the_page(
 def test_the_a_cases_open_the_select_by_a_real_click_then_press_where_the_case_says(api_animation):
     cases = RollupBrowser().rollup()["cases"]
     targets = {name: tuple(cases[name]["points"]["target"]) for name in rollup_record.CASES}
-    assert (targets["a_center"], targets["a_edge_in"], targets["a_edge_out"], targets["a_right"], targets["a_dbl"], targets["a_outside"]) == \
-        (ANCHOR, EDGE_IN, EDGE_OUT, ANCHOR, ANCHOR, BOX)
+    assert (targets["a_center"], targets["a_edge_out"], targets["a_right"], targets["a_dbl"], targets["a_outside"]) == \
+        (ANCHOR, EDGE_OUT, ANCHOR, ANCHOR, BOX)
     assert (targets["b_input"], targets["b_toggle"], targets["c_page"], targets["c_anchor"], targets["c_ctx"]) == (INPUT, INPUT, PAGE, ANCHOR, PAGE)
     assert targets["d_item"] == (120, 183), "the middle of the second item"
-    for name in ("a_center", "a_edge_in", "a_edge_out", "a_right", "a_dbl", "a_outside", "c_page", "c_anchor", "d_item"):
+    for name in ("a_center", "a_edge_out", "a_right", "a_dbl", "a_outside", "c_page", "c_anchor", "d_item"):
         assert cases[name]["open"]["by"] == "click" and cases[name]["open"]["states"]["select"] == "open", name
     center = cases["a_center"]
     assert set(center["states"]) == {"press", "release", "reopen"}

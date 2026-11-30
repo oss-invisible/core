@@ -14,7 +14,10 @@ from typing import Any, Dict, List, Optional
 
 #: The cases on rollup.html, in the order they run: (a) the select open and a press or release on or away from its anchor, (b) the datalist
 #: open and a press on its input, (c) a wheel with a popup open, (d) a press on the second item of the open dropdown.
-PAGE_CASES = ("a_center", "a_edge_in", "a_edge_out", "a_right", "a_dbl", "a_outside", "b_input", "b_toggle", "c_page", "c_anchor", "c_ctx", "d_item")
+PAGE_CASES = ("a_center", "a_edge_out", "a_right", "a_dbl", "a_outside", "b_input", "b_toggle", "c_page", "c_anchor", "c_ctx", "d_item")
+#: The case of the last step (`edge_probe`), not of the rollup's run: a press and release on the anchor's last device pixel inside it, after
+#: which the rollup of the run of 46501618883 saw no input reach any page. It is a case of rollup.html (same points, same record fields).
+EDGE_CASE = "a_edge_in"
 #: The cases with the select in a frame of another site (rollup_cross.html, its frame rollup_frame.html), after the others: (f) the
 #: select's dropdown opened by a real click on its anchor, then a press and release on the anchor's centre, on a point of the top document
 #: outside the frame, a right press and release on the anchor, a double click on the anchor, and a press and release on the second item.

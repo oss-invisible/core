@@ -176,17 +176,17 @@ def test_a_missing_context_a_wrong_no_context_a_missing_step_or_a_page_that_fail
 # ---------------------------------------------------------------------------- the plan, the launch, the judge
 
 
-def test_the_step_is_planned_for_launches_a_and_b_last_of_all_printed_and_not_judged():
-    assert plan.ROUND5_STEPS[-1] == "stencil" and plan.PRINTED_STEPS[-1] == "stencil"
-    assert plan.steps_for("a", ["a", "b"], True)[-1] == plan.steps_for("b", ["a", "b"], True)[-1] == "stencil"
+def test_the_step_is_planned_for_launches_a_and_b_before_the_last_one_printed_and_not_judged():
+    assert plan.ROUND5_STEPS[-2] == "stencil" and plan.PRINTED_STEPS[-2] == "stencil", "`edge_probe` follows"
+    assert plan.steps_for("a", ["a", "b"], True)[-2] == plan.steps_for("b", ["a", "b"], True)[-2] == "stencil"
     assert "stencil" not in plan.steps_for("c", ["a", "b", "c"], True) and "stencil" not in plan.steps_for("a", ["a", "b"], False)
     assert "stencil" not in plan.COMPARED_STEPS and "stencil" not in plan.round5_of("devPixelsPerPx") and "stencil" in plan.round5_of("display")
     assert "stencil" not in plan.derived_steps(False) and "stencil" not in plan.derived_steps(True)
 
 
-def test_the_launch_runs_it_last_after_every_other_step_and_serves_its_page():
+def test_the_launch_runs_it_after_popup_sizes_and_serves_its_page():
     source = (HERE / "measure.py").read_text(encoding="utf-8")
-    assert source.index('if "popup_sizes" in steps_wanted:') < source.index('if "stencil" in steps_wanted:') < source.index("client.delete_session()")
+    assert source.index('if "popup_sizes" in steps_wanted:') < source.index('if "stencil" in steps_wanted:') < source.index('if "edge_probe" in steps_wanted:')
     assert "stencil=surfaces.stencil_url(server.port)" in source
 
 

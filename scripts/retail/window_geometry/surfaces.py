@@ -420,6 +420,8 @@ def stencil_url(port: int) -> str:
 
 #: The popup of each phase: the features window.open gets (a popup window, 500 x 400).
 POPUP_FRESH_FEATURES = "width=500,height=400"
+#: The features of phase `fresh_popup_feature`: the feature `popup` alone, no width and no height.
+POPUP_FRESH_FEATURE_ONLY = "popup"
 #: What the popup reads 1.0 s after load and settled in this step: the sizes of the other popup steps and the visual viewport's.
 POPUP_FRESH_NAMES = POPUP_SIZE_NAMES + ("visualViewportWidth", "visualViewportHeight")
 POPUP_FRESH_NOW = (_POPUP + "const v = p.visualViewport; return {innerWidth: p.innerWidth, innerHeight: p.innerHeight, outerWidth: p.outerWidth, "
@@ -450,7 +452,10 @@ FRESH_RESTORED = "return window.windowState === window.STATE_NORMAL;"
 FRESH_WIDTH, FRESH_CONTROLS, FRESH_ATTEMPTS = 1000, (("control_h2", 2, 702), ("control_h0", 0, 700)), 4
 #: How long the step waits after a resize for the persistence (it is debounced by 500 ms) to have fired, and how long for the window to be restored.
 FRESH_PERSIST_WAIT, FRESH_RESTORE_TIMEOUT = 1.5, 10.0
-FRESH_PHASES = ("fresh",) + tuple(name for name, _, _ in FRESH_CONTROLS)
+FRESH_PHASES = ("fresh", "fresh_popup_feature") + tuple(name for name, _, _ in FRESH_CONTROLS)
+#: The features of each phase's popup.
+FRESH_FEATURES = {"fresh": POPUP_FRESH_FEATURES, "fresh_popup_feature": POPUP_FRESH_FEATURE_ONLY,
+                  **{name: POPUP_FRESH_FEATURES for name, _, _ in FRESH_CONTROLS}}
 
 
 def fresh_resize_script(width: int, height: int) -> str:
@@ -480,3 +485,52 @@ EVIDENCE_PAGE = (_PAGE + "const name = (n) => n && n.nodeType === 1 ? (n.id || n
                  "const popup = w.__popup === undefined ? 'none' : (w.__popup === null ? null : {closed: !!w.__popup.closed}); "
                  "return JSON.stringify({hasFocus: document.hasFocus(), active: name(document.activeElement), "
                  "visibility: document.visibilityState, popup: popup, events: w.__events || null});")
+
+
+# ---------------------------------------------------------------------------- the evidence: is the input stuck inside Firefox or in the system's button state
+
+#: GetGUIThreadInfo's flags, by name.
+GUI_FLAGS = ((0x1, "GUI_CARETBLINKING"), (0x2, "GUI_INMOVESIZE"), (0x4, "GUI_INMENUMODE"), (0x8, "GUI_SYSTEMMENUMODE"), (0x10, "GUI_POPUPMENUMODE"))
+#: The mouse buttons GetAsyncKeyState reads, and the metric that says the buttons are swapped.
+VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, SM_SWAPBUTTON = 0x01, 0x02, 0x04, 23
+#: The drag service's current session, read in the chrome: null or not, and what is readable of it.
+EVIDENCE_DRAG = """
+const read = (fn) => { try { return fn(); } catch (e) { return "error: " + e; } };
+const service = Cc["@mozilla.org/widget/dragservice;1"].getService(Ci.nsIDragService);
+// recent builds take the window that owns the session (a widget provider); older ones take no argument: both are tried, the first answer kept
+let session = read(() => service.getCurrentSession(window));
+if (typeof session === "string") { const bare = read(() => service.getCurrentSession()); if (typeof bare !== "string") session = bare; }
+if (typeof session === "string") return {session: session};
+if (!session) return {session: null};
+return {session: "present", dragAction: read(() => session.dragAction), sourceNode: read(() => !!session.sourceNode),
+  canDrop: read(() => session.canDrop), isSynthesizedForTests: read(() => session.isSynthesizedForTests)};"""
+#: A chrome-level counter of the input the browser window gets (capture phase on the chrome window, so it sees an event before the content
+#: does): the count of each type and the last 20 events (type, target, screen point, buttons, timeStamp). Installed once (the script does
+#: nothing when it is there), reset at the start of each case, read in the evidence.
+PARENT_INPUT_TYPES = ("pointerdown", "mousedown", "pointerup", "mouseup", "click", "keydown", "keyup", "wheel")
+PARENT_INPUT_INSTALL = """
+if (window.__parentInput) return true;
+const state = {counts: {}, last: []};
+window.__parentInput = state;
+const name = (n) => n && n.nodeType === 1 ? (n.id || n.localName) : null;
+for (const type of %s) {
+  window.addEventListener(type, (e) => {
+    state.counts[type] = (state.counts[type] || 0) + 1;
+    state.last.push({type: type, target: name(e.target), screenX: e.screenX, screenY: e.screenY, buttons: e.buttons, timeStamp: e.timeStamp});
+    if (state.last.length > 20) state.last.shift();
+  }, true);
+}
+return true;""" % list(PARENT_INPUT_TYPES)
+PARENT_INPUT_RESET = "const s = window.__parentInput; if (!s) return false; s.counts = {}; s.last = []; return true;"
+PARENT_INPUT_READ = "const s = window.__parentInput; return s ? {installed: true, counts: s.counts, last: s.last} : {installed: false};"
+
+
+# ---------------------------------------------------------------------------- the `edge_probe` step
+
+#: The page of the plain button click (probe.html: a button of 200 x 40 at (20, 20), recorded by rollup_events.js), and the wait after the
+#: click for the second reading.
+PROBE_AFTER_DELAY = 1.0
+
+
+def probe_url(port: int) -> str:
+    return f"http://127.0.0.1:{port}/probe.html"

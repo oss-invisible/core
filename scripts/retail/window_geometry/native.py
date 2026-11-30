@@ -31,6 +31,12 @@ class POINT(ctypes.Structure):
     _fields_ = [("x", LONG), ("y", LONG)]
 
 
+class GUITHREADINFO(ctypes.Structure):
+    """What GetGUIThreadInfo says of a thread: its active, focus, capture, menu-owner, move-size and caret windows and its state flags."""
+    _fields_ = [("cbSize", DWORD), ("flags", DWORD), ("hwndActive", w.HWND), ("hwndFocus", w.HWND), ("hwndCapture", w.HWND),
+                ("hwndMenuOwner", w.HWND), ("hwndMoveSize", w.HWND), ("hwndCaret", w.HWND), ("rcCaret", RECT)]
+
+
 class MONITORINFO(ctypes.Structure):
     _fields_ = [("cbSize", DWORD), ("rcMonitor", RECT), ("rcWork", RECT), ("dwFlags", DWORD)]
 
@@ -124,6 +130,8 @@ def api() -> SimpleNamespace:
     proto(user32.GetMonitorInfoW, w.BOOL, w.HANDLE, ptr(MONITORINFO))
     proto(user32.SetForegroundWindow, w.BOOL, hwnd)
     proto(user32.GetForegroundWindow, w.HWND)
+    proto(user32.GetGUIThreadInfo, w.BOOL, w.DWORD, ptr(GUITHREADINFO))
+    proto(user32.GetAsyncKeyState, ctypes.c_short, ctypes.c_int)
     proto(user32.WindowFromPoint, w.HWND, POINT)
     proto(user32.GetAncestor, w.HWND, hwnd, w.UINT)
     proto(user32.SendInput, w.UINT, w.UINT, ptr(INPUT), ctypes.c_int)

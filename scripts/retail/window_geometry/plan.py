@@ -3,12 +3,13 @@
 The capture measures the maximized window and what a page reads in it. The restored-window steps (Juggler's resize, the grid of
 restored windows) left with the feature they measured. Per job (one display scale):
 
-  launch a (first reached resolution)  `maximized` and the fifteen ROUND5_STEPS (element fullscreen and F11-style fullscreen from
+  launch a (first reached resolution)  `maximized` and the sixteen ROUND5_STEPS (element fullscreen and F11-style fullscreen from
                                        the maximized window, the iframes, the iframes under two transforms, two popups, the
                                        second popup beside the first, the page zoom by real keys, a real drag with the OS mouse, `rollup`, what a
                                        press or a wheel does while a popup is open, `popup_sizes`, the popups window.open opens with each of seven
-                                       features, and `stencil`, the WebGL stencil masks a page reads after it sets them)
-  launch b (same resolution)           the same sixteen steps
+                                       features, `stencil`, the WebGL stencil masks a page reads after it sets them, and,
+                                       last, `edge_probe`)
+  launch b (same resolution)           the same seventeen steps
   launch f (first reached resolution)  `popup_fresh`, then `maximized`: a launch with a fresh profile whose first step runs before anything
                                        moves, resizes or maximizes the main window; compared with nothing
   launch a at every other accepted     `maximized` only
@@ -35,12 +36,12 @@ CORE_STEPS = ("maximized",)
 #: not judged), and `rollup`, after it, twelve real-input cases of what a press or a wheel event does while a select's dropdown, a
 #: datalist's popup or the context menu is open, and five more with the select in a frame of another site (printed, not judged; round
 #: 10), `popup_sizes`, popups opened by a real click with each of seven window.open features (a tab for "") read at their first script,
-#: 1.0 s after load and settled (printed, not judged), and `stencil`, last, the WebGL stencil masks a page reads after it sets them
-#: (printed, not judged). `popup_sizes` loads the main page again (the steps before it leave the page of the launch), `stencil` leaves it
+#: 1.0 s after load and settled (printed, not judged), and `stencil`, the WebGL stencil masks a page reads after it sets them
+#: (printed, not judged), and `edge_probe`, the very last (printed, not judged; round 12). `popup_sizes` loads the main page again (the steps before it leave the page of the launch), `stencil` leaves it
 #: for its own page.
 #: A step is a full record, or `{"not_possible": <reason>}` (this browser did not allow it); the judge prints the reason.
 ROUND5_STEPS = ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max", "iframes_transformed", "popup",
-                "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil")
+                "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil", "edge_probe")
 #: Steps of launches a and b that are recorded and printed, and compared a with b, but not judged on their values: a difference is
 #: printed, a missing record is red. `popup_second`: the second popup, opened while the first stays open (where Windows puts it).
 #: `popup_move_resize`: a popup resized and moved by calls on its window, its sizes and positions read after each (round 9).
@@ -51,9 +52,10 @@ ROUND5_STEPS = ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_ma
 #: `popup_sizes`: for each of seven window.open features, whether a window or a tab opened, what the popup read at its first script, 1.0 s
 #: after load and settled, and its window's rects.
 #: `stencil`: for each WebGL context, the renderer and what each step reads of the stencil masks.
-PRINTED_STEPS = ("popup_second", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil")
+#: `edge_probe`: the press on the anchor's last device pixel and a plain click on a button, each with the evidence of a stuck input.
+PRINTED_STEPS = ("popup_second", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil", "edge_probe")
 #: Launch f, at the first reached resolution of each job, and its step: a fresh profile (an empty folder: no xulstore.json), a popup opened
-#: from the main window as it came up and again after two resizes of it. `popup_fresh` runs before `maximized` and is printed, not judged;
+#: from the main window as it came up (with width and height, and with the feature `popup` alone) and again after two resizes of it. `popup_fresh` runs before `maximized` and is printed, not judged;
 #: launch f is compared with no other launch, and a missing record is red.
 FRESH_LAUNCH, FRESH_STEPS = "f", ("popup_fresh",)
 #: The steps the a/b (p/q) determinism check compares and judges.

@@ -69,6 +69,7 @@ def popup_fresh_main(dpr, stored=None):
 def popup_fresh_step(dpr):
     """What `popup_fresh` holds: a phase `fresh` (nothing stored yet) and the two control phases, each with the asks of its resize."""
     phases = {"fresh": {"main": popup_fresh_main(dpr), "popup": popup_fresh_popup(dpr)}}
+    phases["fresh_popup_feature"] = {"main": popup_fresh_main(dpr), "popup": dict(popup_fresh_popup(dpr), features="popup")}
     for name, wanted, asked in (("control_h2", 2, 702), ("control_h0", 0, 700)):
         stored = {"width": "1000", "height": str(asked), "screenX": "10", "screenY": "10", "sizemode": "normal"}
         phases[name] = {"resize": {"wanted_mod4": wanted, "reached": True,
@@ -76,3 +77,45 @@ def popup_fresh_step(dpr):
                                              "windowState": 3}]},
                         "main": popup_fresh_main(dpr, stored), "popup": popup_fresh_popup(dpr)}
     return {"phases": phases}
+
+
+rollup_record = load_window_geometry("rollup_record")
+
+
+def window_facts(hwnd=1, name="MozillaWindowClass", browser=True):
+    return {"hwnd": hwnd, "class": name, "root": 1, "root_class": "MozillaWindowClass", "root_owner": 1, "root_owner_class": "MozillaWindowClass",
+            "is_browser": browser, "root_is_browser": True, "root_owner_is_browser": True}
+
+
+def evidence(heard=(), counts=None, buttons_down=False, popups=()):
+    """The nine parts of the evidence of a click that opened nothing, as the capture writes them."""
+    state = {"raw": 0x8000 if buttons_down else 0, "down": buttons_down}
+    return {"foreground": window_facts(), "at_point": dict(window_facts(7, "MozillaCompositorWindowClass", False), point=[120, 120]),
+            "chrome_popups": {"popups": [{"id": p, "localName": "panel", "state": "open"} for p in popups], "activeWindow": "chrome://browser/content/browser.xhtml",
+                              "focusedWindow": "http://127.0.0.1:5001/rollup.html", "focusedElement": "s", "windowState": 1},
+            "page_events": {"hasFocus": True, "active": "s", "visibility": "visible", "popup": "none", "events": [{"type": t} for t in heard]},
+            "cursor": [120, 120],
+            "gui_thread": {"ok": True, "thread": 9, "flags": 0, "flags_decoded": [], "hwndActive": {"hwnd": 1, "class": "MozillaWindowClass", "is_browser": True,
+                                                                                                    "in_browser_process": True},
+                           "hwndFocus": {"hwnd": 2, "class": "MozillaContentWindowClass", "is_browser": False, "in_browser_process": True},
+                           "hwndCapture": None, "hwndMenuOwner": None, "hwndMoveSize": None},
+            "buttons": {"left": state, "right": {"raw": 0, "down": False}, "middle": {"raw": 0, "down": False}, "swapped": False},
+            "drag": {"session": None},
+            "parent_input": {"installed": True, "counts": counts or {}, "last": [{"type": t, "target": "browser", "screenX": 1, "screenY": 2, "buttons": 0,
+                                                                                  "timeStamp": 5.0} for t in (counts or {})]}}
+
+
+def edge_probe_step(dpr):
+    """What `edge_probe` holds: the evidence on a fresh load, the a_edge_in case as a case of `rollup` records it, and the plain click."""
+    events = [{"type": t, "t": 1010.0 + i, "trusted": True, "at": "s", "button": 0, "buttons": 1, "detail": 1, "cx": 219, "cy": 15, "sx": 227, "sy": 87}
+              for i, t in enumerate(("pointerdown", "mousedown", "pointerup", "mouseup", "click"))]
+    states = {"press": {"select": "closed", "autocomplete": "closed", "context": "closed", "t_ms": 71},
+              "reopen": {"select": "closed", "autocomplete": "closed", "context": "closed", "t_ms": 1190}}
+    case = {"points": {"target": [219, 120]}, "open": {"by": "click"}, "mouse": {"sent": [1, 1]}, "states": states, "events": events,
+            "summary": rollup_record.summary(events, states, "select", 1000.0)}
+    button = [{"type": t, "t": 2000.0 + i, "trusted": True, "at": "b", "button": 0, "buttons": 1, "detail": 1, "cx": 120, "cy": 40, "sx": 128, "sy": 112}
+              for i, t in enumerate(("pointerdown", "mousedown", "pointerup", "mouseup", "click"))]
+    probe = {"point": [120, 120], "rect": {"x": 20, "y": 20, "width": 200, "height": 40}, "click": {"asked": [120, 120], "buttons_sent": [1, 1]},
+             "before": evidence(), "after": evidence([e["type"] for e in button], {"pointerdown": 1, "click": 1}), "after_1s": evidence([e["type"] for e in button]),
+             "events": button, "heard": rollup_record.order(button)}
+    return {"scale": dpr, "native": {"window_rect": [-8, -8, 1928, 1040]}, "before": evidence(), "case": case, "probe": probe}

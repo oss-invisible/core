@@ -139,6 +139,13 @@ def step_is_complete(step: Any, name: Any = None) -> bool:
     when each of its moments is."""
     if not isinstance(step, dict):
         return False
+    if "probe" in step:  # edge_probe: the evidence before anything, the a_edge_in case, and the plain click
+        probe, case = step["probe"], step.get("case")
+        return (isinstance(step.get("before"), dict) and isinstance(case, dict) and isinstance(probe, dict)
+                and (isinstance(case.get("summary"), dict) and isinstance(case.get("events"), list)
+                     or (isinstance(case.get("not_possible"), str) and bool(case["not_possible"].strip())))
+                and ((all(isinstance(probe.get(k), dict) for k in ("before", "after", "after_1s")) and isinstance(probe.get("events"), list))
+                     or (isinstance(probe.get("not_possible"), str) and bool(probe["not_possible"].strip()))))
     if "phases" in step:  # popup_fresh: each phase is the main window and its popup, or not possible with a reason
         phases = step["phases"]
         return (isinstance(phases, dict) and sorted(phases) == sorted(surfaces.FRESH_PHASES)
@@ -317,6 +324,26 @@ def printed_differences(first: Dict[str, Any], other: Dict[str, Any]) -> List[Tu
                 for counted in [*(summary.get("events") or {}).values(), *((summary.get("frame") or {}).get("events") or {}).values(),
                                 *((summary.get("top") or {}).get("events") or {}).values()]:
                     counted.pop("first_ms", None)
+            if isinstance(step, dict) and "probe" in step:
+                # edge_probe: the case as a case of rollup, and the evidence as what is compared (evidence_digest)
+                step.pop("native", None)
+                case = step.get("case") or {}
+                for key in ("events", "mouse", "page_before", "page_after", "open", "rects", "frame_events", "frame_before", "frame_after", "processes",
+                            "evidence"):
+                    case.pop(key, None)
+                for state in (case.get("states") or {}).values():
+                    state.pop("t_ms", None)
+                for counted in ((case.get("summary") or {}).get("events") or {}).values():
+                    counted.pop("first_ms", None)
+                step["before"] = evidence_digest(step.get("before"))
+                probe = step.get("probe") or {}
+                probe.pop("evidence", None)
+                for key in ("click", "rect", "point"):
+                    probe.pop(key, None)
+                probe["events"] = [e.get("type") for e in probe.get("events") or []]
+                for key in ("before", "after", "after_1s"):
+                    if key in probe:
+                        probe[key] = evidence_digest(probe[key])
             for variant in ((step.get("variants") or {}).values() if isinstance(step, dict) else ()):
                 # popup_sizes: where the click went and when the popup was read, by its own clock, are what a run does differently
                 variant.pop("click", None)
@@ -428,8 +455,37 @@ def evidence_line(label: str, record: Dict[str, Any]) -> List[str]:
         page = (f"hasFocus {page.get('hasFocus')} active {page.get('active')} visibility {page.get('visibility')} popup {page.get('popup')} heard "
                 f"{len(page.get('events') or [])} event(s) {[e.get('type') for e in page.get('events') or []]}"
                 + (f" ; frame heard {len((frame or {}).get('events') or []) if isinstance(frame, dict) else frame}" if "frame" in page else ""))
+    gui, buttons, drag, parent = (evidence.get("gui_thread"), evidence.get("buttons"), evidence.get("drag"), evidence.get("parent_input"))
+    if isinstance(gui, dict):
+        def held(name: str) -> Any:
+            facts = gui.get(name)
+            return facts if not isinstance(facts, dict) else f"{facts.get('class')} {facts.get('hwnd')}"
+        gui = (f"flags {gui.get('flags')} {gui.get('flags_decoded')} active {held('hwndActive')} focus {held('hwndFocus')} capture {held('hwndCapture')} "
+               f"menu owner {held('hwndMenuOwner')} move/size {held('hwndMoveSize')}")
+    if isinstance(buttons, dict):
+        buttons = (f"left {buttons.get('left')} right {buttons.get('right')} middle {buttons.get('middle')} swapped {buttons.get('swapped')}")
+    if isinstance(parent, dict):
+        parent = f"installed {parent.get('installed')} counts {parent.get('counts')} last {[(e.get('type'), e.get('target')) for e in parent.get('last') or []]}"
     return [f"    {label} evidence: foreground {window(evidence.get('foreground'))} ; under the point {window(evidence.get('at_point'))} ; "
-            f"chrome {chrome} ; page {page} ; cursor {evidence.get('cursor')}"]
+            f"chrome {chrome} ; page {page} ; gui thread {gui} ; buttons {buttons} ; drag session {drag} ; parent input {parent} ; "
+            f"cursor {evidence.get('cursor')}"]
+
+
+def evidence_digest(evidence: Any) -> Any:
+    """What of an evidence is compared a with b: the GUI thread's decoded flags, which buttons are down, the drag session, the counts of the
+    chrome-level input counter, the popups that were not closed and how many events the page heard. The window handles, the cursor and the
+    times differ from one launch to the next and are left out. A part that could not be read is its error."""
+    if not isinstance(evidence, dict):
+        return evidence
+    gui, buttons, parent = evidence.get("gui_thread"), evidence.get("buttons"), evidence.get("parent_input")
+    chrome, page, drag = evidence.get("chrome_popups"), evidence.get("page_events"), evidence.get("drag")
+    return {"gui_flags": gui.get("flags_decoded") if isinstance(gui, dict) else gui,
+            "buttons_down": {k: v.get("down") for k, v in buttons.items() if isinstance(v, dict)} if isinstance(buttons, dict) else buttons,
+            "buttons_swapped": buttons.get("swapped") if isinstance(buttons, dict) else None,
+            "drag": drag.get("session") if isinstance(drag, dict) else drag,
+            "parent_counts": parent.get("counts") if isinstance(parent, dict) else parent,
+            "popups": [p.get("id") or p.get("localName") for p in chrome.get("popups") or []] if isinstance(chrome, dict) else chrome,
+            "page_heard": [e.get("type") for e in page.get("events") or []] if isinstance(page, dict) else page}
 
 
 def cross_case_lines(label: str, case: Dict[str, Any]) -> List[str]:
@@ -465,29 +521,48 @@ def rollup_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
              f"{animation.get('enabled')} (ok {animation.get('ok')}) double-click time {animation.get('double_click_ms')} ms ; "
              f"prefers-reduced-motion: reduce {animation.get('prefers_reduced_motion')}"]
     for name, case in (step.get("cases") or {}).items():
-        label = f"{step_name} {name}"
-        if "not_possible" in case:
-            lines.append(f"    {label}: NOT POSSIBLE ({case['not_possible']})")
-            lines.extend(evidence_line(label, case))
-            continue
-        if "frame_events" in case:  # the select in a frame of another site
-            lines += cross_case_lines(label, case)
-            continue
-        summary, popups = case.get("summary") or {}, (case.get("summary") or {}).get("popups") or {}
-        mouse = case.get("mouse") or {}
-        heard = [f"{t} x{(summary.get('events') or {}).get(t, {}).get('count')} at {(summary.get('events') or {}).get(t, {}).get('first_at')} "
-                 f"{(summary.get('events') or {}).get(t, {}).get('first_ms')} ms" for t in summary.get("order") or []]
-        lines += [
-            f"    {label}: target {(case.get('points') or {}).get('target')} opened by {(case.get('open') or {}).get('by')} ; sent {mouse.get('sent')} "
-            f"{mouse.get('wheel_sent', '')} ; watching {popups.get('watch')} open at {popups.get('open')} ; no longer open at "
-            f"{popups.get('closed_at')} ; reopened {popups.get('reopened')} ; scroll delta {summary.get('scroll_delta')} ; selection "
-            f"{summary.get('selection')} ; all trusted {summary.get('all_trusted')}",
-            f"    {label} heard: " + (" ; ".join(heard) if heard else "nothing")]
+        lines += rollup_case_lines(f"{step_name} {name}", case)
+    return lines
+
+
+def rollup_case_lines(label: str, case: Dict[str, Any]) -> List[str]:
+    """One case of `rollup` (or the `a_edge_in` case of `edge_probe`), printed."""
+    if "not_possible" in case:
+        return [f"    {label}: NOT POSSIBLE ({case['not_possible']})"] + evidence_line(label, case)
+    if "frame_events" in case:  # the select in a frame of another site
+        return cross_case_lines(label, case)
+    summary, popups = case.get("summary") or {}, (case.get("summary") or {}).get("popups") or {}
+    mouse = case.get("mouse") or {}
+    heard = [f"{t} x{(summary.get('events') or {}).get(t, {}).get('count')} at {(summary.get('events') or {}).get(t, {}).get('first_at')} "
+             f"{(summary.get('events') or {}).get(t, {}).get('first_ms')} ms" for t in summary.get("order") or []]
+    return [
+        f"    {label}: target {(case.get('points') or {}).get('target')} opened by {(case.get('open') or {}).get('by')} ; sent {mouse.get('sent')} "
+        f"{mouse.get('wheel_sent', '')} ; watching {popups.get('watch')} open at {popups.get('open')} ; no longer open at "
+        f"{popups.get('closed_at')} ; reopened {popups.get('reopened')} ; scroll delta {summary.get('scroll_delta')} ; selection "
+        f"{summary.get('selection')} ; all trusted {summary.get('all_trusted')}",
+        f"    {label} heard: " + (" ; ".join(heard) if heard else "nothing")]
+
+
+def edge_probe_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
+    """`edge_probe`: the evidence on a fresh load of rollup.html before anything, the `a_edge_in` case (printed as a case of `rollup`), and
+    the plain click on a button: the point, the events the button's page heard, and the evidence before the click, right after it and 1 s
+    after it. Printed only."""
+    native = step.get("native") or {}
+    lines = [f"    {step_name}: scale {step.get('scale')} native window rect {native.get('window_rect')}"]
+    lines += evidence_line(f"{step_name} before", {"evidence": step.get("before")})
+    lines += rollup_case_lines(f"{step_name} {rollup_record.EDGE_CASE}", step.get("case") or {})
+    probe = step.get("probe") or {}
+    if "not_possible" in probe:
+        return lines + [f"    {step_name} probe: NOT POSSIBLE ({probe['not_possible']})"] + evidence_line(f"{step_name} probe", probe)
+    lines.append(f"    {step_name} probe: plain left click at {probe.get('point')} on a button {probe.get('rect')} ; sent {(probe.get('click') or {}).get('buttons_sent')} ; "
+                 f"the button's page heard {probe.get('heard')}")
+    for moment in ("before", "after", "after_1s"):
+        lines += evidence_line(f"{step_name} probe {moment}", {"evidence": probe.get(moment)})
     return lines
 
 
 def popup_fresh_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
-    """`popup_fresh`: for each phase (`fresh`, `control_h2`, `control_h0`) the main window as it was (the chrome's state, size mode and sizes,
+    """`popup_fresh`: for each phase (`fresh`, `fresh_popup_feature`, `control_h2`, `control_h0`) the main window as it was (the chrome's state, size mode and sizes,
     what the profile's xulstore kept for it, the main page's sizes, screen.availWidth/availHeight, devicePixelRatio and visual viewport, and
     Windows' rects), for a control phase what was asked and what the profile stored after each ask, and the popup (kind, first-script reads
     per moment, the 1.0 s read and the settled read with the visual viewport, and its rects). Printed only."""
@@ -694,6 +769,9 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
                 continue
             if "drops" in step:  # drag: both drops, printed
                 lines.extend(drag_lines(step_name, step))
+                continue
+            if "probe" in step:  # edge_probe, printed
+                lines.extend(edge_probe_lines(step_name, step))
                 continue
             if "phases" in step:  # popup_fresh: its phases, printed
                 lines.extend(popup_fresh_lines(step_name, step))

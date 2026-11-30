@@ -675,7 +675,7 @@ def test_a_launch_takes_the_round_5_steps_in_the_order_of_the_plan_on_the_maximi
 
 def test_the_pages_the_launch_serves_are_named_for_the_steps_that_load_them():
     assert set(measure.SERVED) == {"/", "/page.js", "/surface.html", "/drag.html", "/drag_frame.html", "/rollup.html", "/rollup_cross.html",
-                                  "/rollup_frame.html", "/rollup_events.js", "/stencil.html"}
+                                  "/rollup_frame.html", "/rollup_events.js", "/stencil.html", "/probe.html"}
     for name, _ in measure.SERVED.values():
         assert (HERE / name).is_file(), name
     assert surfaces.FULLSCREEN_TIMEOUT == 15.0 and surfaces.POPUP_TIMEOUT == 20.0 and surfaces.FRAME_TIMEOUT == 20.0

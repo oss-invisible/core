@@ -65,9 +65,9 @@ def script_types(text):
     return re.search(r"const types = (\[[^\]]*\]);", text.replace("\n", " ")).group(1)
 
 
-def test_the_cases_are_the_twelve_of_the_page_and_then_the_five_with_the_select_in_a_frame_of_another_site():
+def test_the_cases_are_the_eleven_of_the_page_and_then_the_five_with_the_select_in_a_frame_of_another_site():
     assert rollup_record.FRAME_CASES == FRAME_CASES and rollup_record.CASES == rollup_record.PAGE_CASES + FRAME_CASES
-    assert len(rollup_record.PAGE_CASES) == 12 and len(rollup_record.CASES) == 17 and all(c.startswith("f_") for c in FRAME_CASES)
+    assert len(rollup_record.PAGE_CASES) == 11 and len(rollup_record.CASES) == 16 and all(c.startswith("f_") for c in FRAME_CASES)
 
 
 def test_the_recorder_of_the_two_new_pages_is_one_script_with_the_event_kinds_and_the_fields_of_the_page_of_the_rollup():
@@ -297,7 +297,7 @@ def test_rollup_runs_the_five_cases_of_the_frame_after_the_twelve_and_each_is_on
     assert list(step["cases"]) == list(rollup_record.CASES) and all("not_possible" in step["cases"][n] for n in rollup_record.PAGE_CASES)
     assert [n for n in step["cases"] if "summary" in step["cases"][n]] == list(FRAME_CASES)
     assert [e for e in browser.log if e[0] == "navigate"] == [("navigate", surfaces.rollup_cross_url(5001, 5002))] * 5 and browser.loads == 6
-    assert judge.step_is_complete(step, "rollup"), "twelve not possible with their reasons and five records"
+    assert judge.step_is_complete(step, "rollup"), "eleven not possible with their reasons and five records"
 
 
 def test_the_dropdown_is_opened_by_a_real_click_on_the_anchor_in_the_frame_then_the_case_presses_where_it_says():
