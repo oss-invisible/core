@@ -14,7 +14,10 @@ What a test can make the gateway do:
 * ``user``/``password`` the gateway demands them (method 0x02); without them it offers only 0x00 and
                        answers 0xFF to a client that does not offer it;
 * ``unspecified_bnd``  BND.ADDR of the grant is 0.0.0.0, so the client must use the address it
-                       reached the proxy at.
+                       reached the proxy at;
+* ``hold``             a ``threading.Event``: the relay receives and records a datagram but forwards it (and so
+                       answers it) only once the event is set: a slow proxy, a slow host;
+* ``close_after_associate``  the gateway closes the control connection right after granting the association.
 
 Everything it saw is kept: ``associates``, ``datagrams`` (destination, payload, as the relay received
 them), ``credentials_seen``, and ``control_open_during_udp`` (was the TCP control connection still
@@ -90,7 +93,9 @@ class FakeStun:
 class UdpGateway:
     def __init__(self, *, associate_reply: int = 0, drop_first: int = 0, silent: bool = False,
                  user: Optional[str] = None, password: Optional[str] = None,
-                 unspecified_bnd: bool = False):
+                 unspecified_bnd: bool = False, hold: Optional[threading.Event] = None,
+                 close_after_associate: bool = False):
+        self.hold, self.close_after_associate = hold, close_after_associate
         self.associate_reply, self.drop_first, self.silent = associate_reply, drop_first, silent
         self.user, self.password = user, password
         self.unspecified_bnd = unspecified_bnd
@@ -190,6 +195,13 @@ class UdpGateway:
                 pass
 
     # --- the UDP side ---
+    def _forward_when_released(self, out: socket.socket, payload: bytes, to: Tuple[str, int]) -> None:
+        self.hold.wait(60)
+        try:
+            out.sendto(payload, to)
+        except OSError:
+            pass
+
     def _associate(self, c: socket.socket) -> None:
         self.associates += 1
         if self.associate_reply != 0:
@@ -220,6 +232,11 @@ class UdpGateway:
                 self._per_destination[(host, dport)] = seen
                 if self.silent or seen <= self.drop_first:
                     continue
+                if self.hold is not None:
+                    # Recorded now, forwarded when the event is set (a thread each: the relay goes on receiving).
+                    threading.Thread(target=self._forward_when_released, args=(out, d[10:], (host, dport)),
+                                     daemon=True).start()
+                    continue
                 try:
                     out.sendto(d[10:], (host, dport))
                 except OSError:
@@ -241,6 +258,10 @@ class UdpGateway:
 
         threading.Thread(target=inbound, daemon=True).start()
         threading.Thread(target=outbound, daemon=True).start()
+        if self.close_after_associate:
+            relay.close()
+            out.close()
+            return
         try:  # the association lives as long as the control connection
             c.settimeout(None)
             while c.recv(1024):
