@@ -3,8 +3,6 @@
 Zero Playwright dependency: seed -> fingerprint profile -> Firefox prefs,
 binary download, proxy config, geo/timezone resolution. This is the shared
 foundation used by invisible_playwright (the Playwright automation wrapper).
-(Until its 2026-08-18 deletion, invisible_firefox - the antidetect profile
-manager, launching the binary directly - was a second consumer.)
 
 Quickstart:
 
@@ -68,9 +66,9 @@ from ._webrtc_network import network_to_declare
 # `invisible-core==`.
 #
 # `__install_record_version__` is a different fact: what the installer wrote into
-# the .dist-info when the distribution was put there. It can disagree - measured
-# in this tree: record 0.1.0, files 18.0.0 - and when it does, the record is the
-# stale one while the files are what executes. It is kept because `pip`, `pip
+# the .dist-info when the distribution was put there. It can disagree (a record
+# of 0.1.0 beside files of 18.0.0), and when it does, the record is the stale
+# one while the files are what executes. It is kept because `pip`, `pip
 # check` and the doctor's "STALE RECORD" line all read it, and diagnosing that
 # skew needs both numbers. It is named so it cannot be mistaken for the version.
 from ._version import __version__
@@ -85,7 +83,7 @@ except PackageNotFoundError:
 
 # `InputLatency` is public but loaded on first use (PEP 562). Its module sits in
 # the Juggler client, and importing that package pulls in asyncio and the whole
-# client (55 modules); `import invisible_core` stays as light as it was.
+# client (55 modules); `import invisible_core` stays light.
 # `invisible_core.InputLatency` is the very object `juggler._behaviour` defines.
 def __getattr__(name):
     if name == "InputLatency":
@@ -143,8 +141,7 @@ __all__ = [
     "ProxyEndpoint",
     "DESKTOP_ENV",
     "make_virtual_display",
-    # direct-launch helpers (used by the wrapper; used by the profile manager
-    # until its 2026-08-18 deletion)
+    # direct-launch helpers (used by the wrapper)
     "build_launch_plan",
     "LaunchPlan",
     "build_launch_env",

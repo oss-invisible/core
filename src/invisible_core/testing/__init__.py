@@ -3,36 +3,26 @@
 WHY IT SHIPS. `invisible_playwright` pins `invisible-core==` exactly and is
 released on its own cadence, so this is the only place the two suites can share
 anything. Without it, a helper both need has nowhere to live except in a copy
-each, and two copies means two acceptance sets - the defect the requirement
-parser had already been through.
+each, and two copies means two acceptance sets that drift apart.
 
-It was TWO consumers and three suites until 2026-08-18, when `invisible_firefox`
-was deleted; the measurements below are from 2026-07-27 and are left exactly as
-they were taken. The reason this module ships is unchanged by the count: a
-consumer pinning an exact version cannot import a helper that is not inside the
-version it pinned.
+A consumer pinning an exact version cannot import a helper that is not inside
+the version it pinned, which is why the helpers ship here.
 
-MEASURED, 2026-07-27, rather than assumed. An earlier note here claimed "four
-copies" of two harnesses; the real counts are smaller and worth stating
-honestly, because an inflated number is the kind of thing that gets a sound
-extraction reverted later:
+WHAT IS SHARED, AND WHAT IS NOT. The line is drawn by overlap, not by theme:
 
-  * the throwaway-venv harness: `invisible_core` and `invisible_firefox`
-    `test_user_install_e2e.py` share 83 of about 168 non-comment lines, with
-    `_run` and `_venv_python` byte-identical. That pair is real, and it had
-    already started to drift - the manager's `clean_venv` had the install moved
-    out into each test while the core's kept it in the fixture, so the same
-    fixture name meant two different things. That is what `throwaway_venv`
-    below replaces, with the difference named instead of implied.
-  * the wrapper's `test_release_e2e.py` and `test_upgrade_e2e.py` overlap the
-    pair by 10-33%: the same idea, different jobs. They use the helper too now,
-    but they were never copies.
-  * the stub-core harness: the largest pair is 71 lines (24% of the smaller).
-    Related, not duplicated, and NOT extracted - a shared abstraction over four
-    partial overlaps would fit none of them.
+  * the throwaway-venv harness (`run_checked`, `venv_python`, `make_venv`,
+    `throwaway_venv`) is shared. One body of code replaces a fixture name that
+    meant two different things in two files (the install inside the fixture in
+    one, inside each test in the other); `throwaway_venv` names the difference
+    instead of implying it.
+  * the wrapper's release and upgrade e2e tests use the same helpers but are
+    different jobs, not copies of each other.
+  * the stub-core harness is NOT shared: the overlap between its variants is a
+    small part of each, and one abstraction over several partial overlaps would
+    fit none of them.
 
-`testing.e2e` is the clients' full e2e run against a binary, one copy for the
-three of them since 44.39.0; each keeps `scripts/run_e2e.py` as its entry.
+`testing.e2e` is the clients' full e2e run against a binary, one copy for all of
+them; each keeps `scripts/run_e2e.py` as its entry.
 
 MAINTAINER-FACING. Nothing here is part of the product's public API and nothing
 in `invisible_core/` imports it. It carries no third-party dependency, so it
@@ -51,9 +41,8 @@ __all__ = ["tracked_file_mode", "assert_hook_is_executable",
            "run_checked", "venv_python", "make_venv", "throwaway_venv"]
 
 #: Tokens whose presence in a `.githooks/pre-push` means the stub has started
-#: deciding things again. The three hooks were 743 lines of shell that drifted
-#: nine accidental ways; the stub is allowed to find an interpreter and hand
-#: over stdin, and nothing else.
+#: deciding things again. The stub is allowed to find an interpreter and hand
+#: over stdin, and nothing else; a decision made there is a copy that drifts.
 _POLICY_TOKENS = ("pytest", "sync_core_pin", "check_forbidden_names",
                   "invisible_core.release", "verify-index", "refs/tags")
 
@@ -62,7 +51,7 @@ def tracked_file_mode(repo_root: Path, rel_path: str) -> str | None:
     """The mode git has recorded in the INDEX, or None outside a checkout.
 
     The index, not the filesystem. `os.access(X_OK)` is meaningless on Windows
-    and would have returned True throughout the bug below.
+    and answers True for a hook that git will ignore.
     """
     out = subprocess.run(
         ["git", "-C", str(repo_root), "ls-files", "-s", rel_path],
@@ -76,17 +65,15 @@ def assert_hook_is_executable(repo_root: Path,
                               rel_path: str = ".githooks/pre-push") -> None:
     """Fail if git will silently ignore the hook.
 
-    Measured 2026-07-27: tracked `100644` in all three repos. git refuses to run
-    a non-executable hook - it prints "the '.githooks/pre-push' hook was ignored
-    because it's not set as executable" and exits 0, so the push succeeds and
-    every gate behind the hook is inert. Reproduced under WSL: mode 644 gives
-    `push rc=0` with the hook never running; 755 gives a refusal.
+    A hook tracked as `100644` is not run: git refuses to run a non-executable
+    hook - it prints "the '.githooks/pre-push' hook was ignored because it's not
+    set as executable" and exits 0, so the push succeeds and every gate behind
+    the hook is inert. Mode 644 gives `push rc=0` with the hook never running;
+    755 gives a refusal.
 
-    It survived because `core.fileMode` is false on Windows, where this is
-    developed. The mode belongs to the index, so chmod-ing the working tree -
-    which the old installer script did, inside a silent `except OSError: pass` - never
-    fixed it and never could. A fresh clone inherits the tracked mode, so every
-    clone repeated it.
+    It goes unnoticed where `core.fileMode` is false, as on Windows. The mode
+    belongs to the index, so chmod-ing the working tree never fixes it. A fresh
+    clone inherits the tracked mode, so every clone repeats it.
 
     Raises nothing outside a git checkout: an installed copy has no hook to
     check, and failing there would make `pytest` red for someone who merely
@@ -107,12 +94,11 @@ def assert_pre_push_policy_is_wired(repo_root: Path,
                                     rel_path: str = ".githooks/pre-push") -> None:
     """Fail if a release tag could be pushed here without reaching the gate.
 
-    The property, not the prose. The version of this that lived in each
-    consumer read the hook's TEXT for `invisible_core.release` and for a tag
-    pattern, which made it a copy of the shell it was checking: it went red the
-    day the hook started matching tags with awk instead of a glob, for a hook
-    that was correct, and it went red again the day the policy moved out of the
-    shell entirely. Both times the property was untouched.
+    The property, not the prose. A check that reads the hook's TEXT for
+    `invisible_core.release` and for a tag pattern is a copy of the shell it is
+    checking: it goes red when the hook matches tags with awk instead of a glob,
+    for a hook that is correct, and again when the policy moves out of the shell.
+    In both cases the property is untouched.
 
     So the policy is driven instead, in-process, with a recording runner: push
     a release tag, and the gate must be invoked FOR THIS PROJECT; push a branch,
@@ -146,10 +132,9 @@ def assert_pre_push_policy_is_wired(repo_root: Path,
     # git must never hand a shell script to a POSIX shell with CRLF endings:
     # `/bin/sh^M: bad interpreter` is how a gate stops running on a machine
     # where nothing else looks wrong. These repos are developed on Windows with
-    # core.autocrlf=true, so the default was right only because the index
-    # happened to hold LF. Asked of `git check-attr`, which is what git will
-    # actually apply, rather than of a .gitattributes line, which is one
-    # spelling of it.
+    # core.autocrlf=true, so only a pinned eol keeps the checkout LF. Asked of
+    # `git check-attr`, which is what git will actually apply, rather than of a
+    # .gitattributes line, which is one spelling of it.
     eol = subprocess.run(
         ["git", "-C", str(repo_root), "check-attr", "eol", "--", rel_path],
         capture_output=True, text=True)
@@ -203,9 +188,8 @@ def assert_hooks_are_armed(repo_root: Path) -> None:
 
     git does not version `.git/hooks`, so a checked-in hook directory does
     nothing until `core.hooksPath` points at it, and git will not do that for
-    you. Two of the three repos had no way to notice: the installer and the
-    reminder both lived in the core, so a fresh clone of either consumer was
-    ungated and silent about it.
+    you. A repository with no installer and no reminder of its own has a fresh
+    clone that is ungated and silent about it; both live in the core.
 
     Running the suite is the one thing a developer does constantly, so the suite
     is where the reminder belongs. Skipped outside a git checkout: an sdist or a
@@ -228,15 +212,11 @@ def assert_hooks_are_armed(repo_root: Path) -> None:
 # ======================================================================
 # A throwaway venv
 # ======================================================================
-# `_run` and `_venv_python` were byte-identical in `invisible_core` and
-# `invisible_firefox`, and `clean_venv` differed only in a temp-dir prefix and
-# in whether it pre-installed the distribution. 83 of the ~168 non-comment lines
-# in those two files were the same lines.
-#
-# It had already started to drift the way copies do: the manager's fixture had
-# the install moved out into each test while the core's kept it in the fixture,
-# so the same-named fixture meant two different things depending on which file
-# you were reading.
+# A venv harness copied into each consumer differs only in a temp-dir prefix and
+# in whether it pre-installs the distribution, and drifts the way copies do: one
+# keeps the install in the fixture and another moves it into each test, so the
+# same-named fixture means two different things depending on which file you are
+# reading. One body here, with the difference as a parameter.
 
 def run_checked(cmd, *, timeout: int = 600, check: bool = True,
                 env=None, cwd=None):
@@ -245,9 +225,9 @@ def run_checked(cmd, *, timeout: int = 600, check: bool = True,
     The tails matter: pip's actual complaint is usually the last thing on
     stdout, and a bare CalledProcessError in a CI log tells you a number.
 
-    `env` and `cwd` are here because two of the four copies of this function
-    had grown one each. A superset with defaults costs nothing; four functions
-    with the same name and different signatures cost a reader every time.
+    `env` and `cwd` are here so that one signature serves every caller. A
+    superset with defaults costs nothing; several functions with the same name
+    and different signatures cost a reader every time.
     """
     r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True,
                        timeout=timeout, env=env,
@@ -294,7 +274,7 @@ def throwaway_venv(prefix: str, *, install=None, timeout: int = 900):
 
     `install` is a distribution to pre-install, or None to leave the
     environment empty so a test can install into it and watch that happen.
-    Both shapes existed; naming the difference is cheaper than two fixtures
+    Both shapes are needed; naming the difference is cheaper than two fixtures
     that share a name and do not share a meaning.
     """
     import shutil

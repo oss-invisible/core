@@ -1,38 +1,26 @@
 """The pre-push policy, once, for every repository that pins this package.
 
-Written for three repositories - `invisible_core`, `invisible_playwright` and
-`invisible_firefox`. The last was deleted on 2026-08-18; the design and the
-history below are unchanged by that, because the module was already indifferent
-to how many repositories use it - see WHY HERE below.
+Each repository's `.githooks/pre-push` is a stub that finds an interpreter and
+hands stdin to `main` here; this module is the whole policy. It does not care
+how many repositories use it - see WHY HERE below.
 
-WHY. The three `.githooks/pre-push` files were 743 lines of shell between them,
-and 207 of 211 comparable lines were byte-identical between two of them.
-Measured 2026-07-27: eleven behavioural differences separated the three, and
-nine were accidental - the signature of copy-paste, where each fix lands in
-whichever file happened to be open:
+WHY ONE POLICY. A hook copied into each repository drifts: each fix lands in
+whichever copy happens to be open, and a gate that one copy lacks reads exactly
+like a gate that passed. One implementation, with the few real differences kept
+as configuration, leaves nothing to drift. Three properties follow from that:
 
-  * `invisible_core` ran no pytest at all, so the one repository the other two
-    depend on was the only one where "never push red" was not enforced. It is
-    also the repository that pushed red (56b2af2, fourteen tests red on main for
-    two hours). CLAUDE.md hard rule 3 names this hook as the thing that stops
-    exactly that;
-  * `NAME_SKIPPED` was assigned in three places in the core's hook and read in
-    none, because the closing summary that reads it only exists in the other two;
-  * the core resolved an interpreter into `$python_bin` and then the pasted
-    name-scan block called bare `python` anyway;
-  * three different ways of locating the same two workbench scripts;
-  * the core asked PyPI over curl whether a version existed, which answers a
-    weaker question than the gate's own `--verify-index` (present on the index
-    versus present AND byte-identical) and answers it with a second source of
-    truth.
-
-Two differences were real and are preserved as configuration - whether pytest
-runs is NOT one of them, see below - and the rest are now one implementation.
+  * the repository the others depend on runs the suite before a push too, so
+    "never push red" is enforced where it matters most;
+  * the hook resolves the interpreter once and uses it for every gate, never a
+    bare `python` that may be a different one;
+  * the version check on the index is the publish gate's own `--verify-index`
+    (present AND byte-identical), not a second source of truth that answers a
+    weaker question.
 
 WHY HERE. Same reason `invisible_core.release` lives here: every consumer pins
 this package exactly, so a module in it is reachable from all of them, whereas a
-script in one repository is reachable from one. That asymmetry is what left the
-consumers with no publish gate when 0.4.4 went out built from the wrong tree.
+script in one repository is reachable from one. A consumer that relies on a
+script of its own has no publish gate when a build is made from the wrong tree.
 
 WHAT EACH REPOSITORY DECLARES, in its own pyproject under
 `[tool.invisible.hooks]`:
@@ -55,9 +43,7 @@ The block is REQUIRED. A missing one is a refusal rather than a default,
 because a default here is a policy nobody chose: the wrong one silently skips a
 gate, and a skipped gate reads exactly like a passed gate.
 
-THE ONE DELIBERATE BEHAVIOUR CHANGE. `pytest = true` in the core, which
-previously ran none. Everything else below preserves what the three hooks
-already did, including the two decisions that look inconsistent and are not:
+TWO DECISIONS THAT LOOK INCONSISTENT AND ARE NOT:
 
   * a missing PIN checker REFUSES, and so does a missing NAME or DISCLOSURE
     scanner: all three are maintainer tools that must be where the workbench
@@ -68,7 +54,7 @@ already did, including the two decisions that look inconsistent and are not:
 
 STDIN. git feeds the refs being pushed on stdin, one line per ref, and it can be
 read exactly once. Two gates need it, and a `while read` in the first of them
-starved the second silently for a day - the scan reported "no commit messages
+would starve the second silently - the scan would report "no commit messages
 scanned" on every push, correctly, and with no coverage. It is read once, here.
 """
 from __future__ import annotations
@@ -118,12 +104,10 @@ _NAME_CHECKER = "check_forbidden_names.py"
 #: repo, which is why it is looked up in the workbench, and refused when absent.
 _DISCLOSURE_CHECKER = "check_internal_disclosure.py"
 
-#: ⛔ `english` DEFAULTS TO TRUE, and that direction is the whole lesson. The
-#: check used to be a script COPIED into each repository that wanted it, so a
-#: repository got it only if somebody remembered - and `invisible_core`, the
-#: package both consumers pin, is the one nobody remembered. It went a year
-#: unchecked and carried Italian into two messages a user reads. A gate that
-#: arrives only on request is a gate the next repository will not have.
+#: ⛔ `english` DEFAULTS TO TRUE, and that direction is the whole point. A check
+#: that a repository gets only by asking is a check the next repository will
+#: not have: the package both consumers pin is the one nobody would remember to
+#: ask for, and unchecked it carries Italian into messages a user reads.
 #:
 #: `lint` is the one gate that defaults to OFF, because it has no meaningful
 #: default: which rules to refuse on is a fact about the repository's own CI
@@ -299,24 +283,20 @@ def _commits_not_on_a_remote(local_sha: str, repo: Optional[Path]) -> list:
 def push_range(push_refs: str, repo: Optional[Path] = None) -> str:
     """UN intervallo di revisioni valido per `git diff` e `git rev-list`, o "".
 
-    The return value is always ONE token, and that is the point.
+    The return value is always ONE token, and that is the point. A string of
+    several tokens (`<sha> --not --remotes`) leaves every caller to guess
+    whether to split it, and a caller that hands it to `git diff` as a single
+    revision gets `fatal: bad revision`, so the hook refuses the push for a
+    fault of its own and a release cannot start.
 
-    It used to return `f"{local_sha} --not --remotes"` when the remote had never
-    seen the ref: three tokens in a single string. Whoever received it had to
-    guess whether to split it, and the two consumers guessed differently - the
-    name scanner survived, while the disclosure gate handed it to `git diff` as a
-    single revision and got `fatal: bad revision`. The hook then REFUSED the
-    push, correctly but for a fault of its own: measured 2026-08-11 pushing the
-    tag v18.14.0, and the consequence was that a release could not start.
-
-    The case that triggered it is the ordinary one for a tag: the ref is new on
+    The case that tempts it is the ordinary one for a tag: the ref is new on
     the remote (remote sha all zeroes) while the COMMITS are already published.
     The right answer there is not a strange range, it is "there is nothing new to
     read", and that is said with "".
 
     `repo` is there so this can ask git instead of deducing. Without it the
-    function behaves as it did for the ordinary case and invents nothing: a range
-    it cannot verify is a range it does not return.
+    function answers the ordinary case and invents nothing: a range it cannot
+    verify is a range it does not return.
     """
     for local_sha, _remote_ref, remote_sha in _ref_lines(push_refs):
         if remote_sha and set(remote_sha) == {"0"}:
@@ -345,10 +325,10 @@ def push_range(push_refs: str, repo: Optional[Path] = None) -> str:
 _PUBLIC_EMAIL_SUFFIX = "@users.noreply.github.com"
 
 #: The committer GitHub itself writes on a squash or merge made through its
-#: web flow or API. ⛔ NOT a suffix match, and not optional: measured on this
-#: repository's main, 77 of 232 commits carry it. Without this line a branch
-#: rebased on a newer main and pushed over its old remote copy is refused,
-#: because the range then contains main's merges, which nobody here made.
+#: web flow or API. ⛔ NOT a suffix match, and not optional: a large share of the
+#: commits on main carry it. Without this line a branch rebased on a newer main
+#: and pushed over its old remote copy is refused, because the range then
+#: contains main's merges, which nobody here made.
 _GITHUB_WEB_FLOW = "noreply@github.com"
 
 
@@ -416,13 +396,13 @@ def _refuse_a_missing_scanner(variable: str, what: str, scanner: Path,
 def workbench_scripts(root: Path) -> Path:
     """Where the maintainer gates live: `scripts/` two levels above the MAIN checkout.
 
-    The two-level rule is right; the tree it used to be measured from was not.
+    The two-level rule is measured from the MAIN checkout, not from `root`.
     `root.parent.parent` is the workbench only for a checkout that sits at
     `<workbench>/release/<repo>`. A worktree sits wherever it was created, and
-    the workbench's rule 17 says a worktree is where all the work happens. From
-    `<tmp>/wt-x/invisible_playwright` the hook looked for `<tmp>/scripts`: the
-    pin gate refused over a checker it could not reach, and the name and
-    disclosure scans skipped with a line that reads like a normal one.
+    a worktree is where the work happens. Measured from a worktree such as
+    `<tmp>/wt-x/invisible_playwright`, the hook would look for `<tmp>/scripts`:
+    the pin gate would refuse over a checker it could not reach, and the name and
+    disclosure scans would skip with a line that reads like a normal one.
 
     git names the main checkout. From a worktree `--git-common-dir` is the main
     checkout's `.git`; from the main checkout or a plain clone it is the
@@ -431,9 +411,8 @@ def workbench_scripts(root: Path) -> Path:
     absolute in the other, and a path that changes shape depending on where you
     stand is not something to join onto another one.
 
-    With no answer from git, `root` itself is the anchor, which is what every
-    checkout used before; the gates that need a script already refuse or say
-    out loud that they skipped when it is not there.
+    With no answer from git, `root` itself is the anchor; the gates that need a
+    script refuse or say out loud that they skipped when it is not there.
     """
     out = _git_out(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
     common = Path(out.strip()) if out and out.strip() else None
@@ -449,10 +428,9 @@ def foreign_identities(push_refs: str, repo: Path) -> List[Tuple[str, str, str]]
     One branch clean and a tag behind it carrying a foreign committer is still a
     leak.
 
-    ⛔ THE COMMITTER TOO, not only the author. Measured 2026-09-24: four commits
-    reached a public `main` with a noreply AUTHOR and a private COMMITTER,
-    because they were made from a clone outside the directory where the
-    maintainer identity is configured; everything that looked at the author saw
+    ⛔ THE COMMITTER TOO, not only the author. A commit made from a clone outside
+    the directory where the maintainer identity is configured has a noreply
+    AUTHOR and a private COMMITTER, and everything that looks at the author sees
     nothing wrong. An annotated tag's TAGGER is the third place an address lives.
     """
     found: List[Tuple[str, str, str]] = []
@@ -462,9 +440,9 @@ def foreign_identities(push_refs: str, repo: Path) -> List[Tuple[str, str, str]]
             commits = _commits_not_on_a_remote(local_sha, repo)
         else:
             # ⛔ NOT `remote..local` alone: a `git merge origin/main` inside a
-            # PR branch puts main's own commits in that range, and one of them
-            # (made in the web interface, 2026-11-20) refused a push whose own
-            # work was clean. A commit a remote already has is public; this
+            # PR branch puts main's own commits in that range, and one made in
+            # the web interface would refuse a push whose own work is clean. A
+            # commit a remote already has is public; this
             # gate is about what THIS push makes public. Same exclusion the
             # new-ref case uses (`_commits_not_on_a_remote`), applied here too.
             listed = _git_out(repo, "rev-list", f"{remote_sha}..{local_sha}",
@@ -498,9 +476,8 @@ def foreign_identities(push_refs: str, repo: Path) -> List[Tuple[str, str, str]]
 #: meant for this repository, and wrong for anything the hook launches: a test
 #: suite that builds a throwaway repository with `git init` inherits them, and
 #: with an absolute `GIT_DIR` - which is what git passes from a WORKTREE - its
-#: `init`, `add` and `commit` land in OUR repository instead. Measured on
-#: 2026-09-14: five test commits on a release branch, `core.bare = true` in the
-#: shared config, `origin/main` moved, all from one refused push.
+#: `init`, `add` and `commit` land in OUR repository instead: test commits on a
+#: release branch, `core.bare = true` in the shared config, `origin/main` moved.
 HOOK_LOCATION_VARIABLES = (
     "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
     "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX",
@@ -573,8 +550,8 @@ def main(
     """Run the whole pre-push policy. 0 lets the push through, 1 refuses.
 
     Every collaborator is injectable so the policy can be exercised without
-    spawning a test suite or touching a network - the gates that were only ever
-    observed printing PASS are the ones that turned out not to be gates.
+    spawning a test suite or touching a network - a gate that has only ever been
+    observed printing PASS is not known to be a gate.
     """
     root = Path(root if root is not None else os.getcwd()).resolve()
     env = dict(os.environ if env is None else env)
@@ -597,9 +574,8 @@ def main(
     # find and the suite takes minutes, so the push that CI would turn red for a
     # lint error should not have to wait for the suite to say so. This mirrors a
     # CI step that runs the same command on the same tree - a test file with F811
-    # (an argument named like an imported fixture) once passed this hook and
-    # turned the CI `tests` job red on a release branch, because the hook ran
-    # pytest, which does not look at it, and CI ran ruff, which does.
+    # (an argument named like an imported fixture) passes pytest, which does not
+    # look at it, and turns the CI `tests` job red under ruff, which does.
     if cfg["lint"]:
         setting = env.get("INVISIBLE_LINT_CHECK")
         if setting == "skip":
@@ -646,21 +622,15 @@ def main(
     if cfg["pytest"]:
         _say("running the test suite before push...")
         # The default selection is `not slow and not e2e`, identical across
-        # every repo since 2026-07-27 (three of them then - invisible_core,
-        # invisible_playwright, invisible_firefox; two since the last was
-        # deleted 2026-08-18). `integration` deliberately RUNS: it is
-        # in-process and fast, and it is what covers the release wiring.
-        #
-        # This comment said the opposite when it was written, hours earlier -
-        # copied from the manager's hook, where `integration` meant "launches
-        # the real binary" while meaning "no browser" in the other two. Same
-        # word, two contracts, and the copy carried the wrong one into a file
-        # that now speaks for every repo that pins this package.
+        # every repo that pins this package. `integration` deliberately RUNS: it
+        # is in-process and fast, and it is what covers the release wiring. In
+        # these repositories the word means "no browser", never "launches the
+        # real binary".
         if run([py, "-m", "pytest", "-q", "--tb=short"], root):
             _say("", err=True)
             _say("TESTS FAILED - push aborted.", err=True)
-            _say("Fix the failure, or `git push --no-verify` if you really know "
-                 "what you are doing (NEVER for a branch that feeds a release).",
+            _say("Fix the failing tests above and push again. This hook is "
+                 "never bypassed: a push that cannot pass it does not go out.",
                  err=True)
             return 1
         ran.append("tests")
@@ -677,11 +647,10 @@ def main(
     if cfg["pin"]:
         setting = env.get("INVISIBLE_PIN_CHECK")
         if setting == "skip":
-            # There is no value that switches this gate off. It used to be
-            # `skip`, "to state on the record" that a pin went out unchecked;
-            # a stale pin is invisible to every test downstream and shows up
-            # only on someone else's machine, so the push is refused unless the
-            # pin script runs. The setting names a script, nothing else.
+            # There is no value that switches this gate off: a stale pin is
+            # invisible to every test downstream and shows up only on someone
+            # else's machine, so the push is refused unless the pin script
+            # runs. The setting names a script, nothing else.
             _say("", err=True)
             _say("REFUSED - INVISIBLE_PIN_CHECK=skip is not accepted. The pin "
                  "gate cannot be switched off: set INVISIBLE_PIN_CHECK to the "
@@ -689,11 +658,10 @@ def main(
                  "is used.", err=True)
             return 1
         checker = Path(setting) if setting else workbench / _PIN_CHECKER
-        # A gate that cannot run is a refusal. It used to be wrapped in a
-        # bare `if [ -f ... ]` that skipped with NO output and fell through
-        # to a line reading "all tests green - push proceeding": moving the
-        # workbench, or pushing from a worktree at another depth, disarmed
-        # the gate and printed something indistinguishable from success.
+        # A gate that cannot run is a refusal. Skipping with no output and
+        # falling through to a line reading "push proceeding" would let moving
+        # the workbench, or pushing from a worktree at another depth, disarm
+        # the gate and print something indistinguishable from success.
         if not checker.is_file():
             _say("", err=True)
             _say("REFUSED - the invisible-core pin gate is not reachable.", err=True)
@@ -790,19 +758,17 @@ def main(
 
     # --- the language ------------------------------------------------
     # ⛔ THIS ONE DOES NOT LIVE IN THE WORKBENCH, AND THAT IS THE POINT. Every
-    # gate above is an external script found by walking up from the repo. Until
-    # `workbench_scripts` measured that walk from the MAIN checkout, a git
-    # WORKTREE - which rule 17 says is where all the work happens - could not
-    # find them, and the hook printed `SKIPPED: name scan, disclosure scan` in a
-    # line that reads like a normal one. A clone outside the workbench and a CI
-    # runner still cannot. This check ships inside the package both repos
-    # already depend on, so it is present wherever the core is, worktree or
-    # clone or runner, and it has nothing to skip.
+    # gate above is an external script found by walking up from the main
+    # checkout, so a clone outside the workbench and a CI runner cannot find
+    # them and the hook prints `SKIPPED: name scan, disclosure scan` in a line
+    # that reads like a normal one. This check ships inside the package both
+    # repos already depend on, so it is present wherever the core is, worktree
+    # or clone or runner, and it has nothing to skip.
     #
     # It also answers about the repository being PUSHED rather than about the
-    # one it lives in: the tree is an argument. The script version could only
-    # judge its own repo while looking like it judged whichever you pointed it
-    # at, and printed a clean bill for the wrong tree on 2026-09-15.
+    # one it lives in: the tree is an argument. A script that can only judge its
+    # own repo looks like it judged whichever you pointed it at, and prints a
+    # clean bill for the wrong tree.
     setting = env.get("INVISIBLE_ENGLISH_CHECK")
     if not cfg["english"]:
         skipped.append("language")
@@ -811,15 +777,15 @@ def main(
              "for Italian prose in a public repository.")
         skipped.append("language")
     else:
-        # ⛔ IN-PROCESS, NOT A CHILD `python -m`. The first version spawned
-        # `py -m invisible_core.english`, and from a git worktree that child
-        # imported the interpreter's editable install - another checkout, one
-        # without the module - so it died on ImportError, and this block read
-        # the non-zero exit as "the files above are not in English" with no
-        # files above. Two defects in one line: a check that could miss its
-        # own package, and a refusal naming a cause it had not seen. The gate
-        # is a sibling module of THIS policy; calling it here means whichever
-        # tree the policy runs from, the gate runs from the same one.
+        # ⛔ IN-PROCESS, NOT A CHILD `python -m`. A child `py -m
+        # invisible_core.english` run from a git worktree imports the
+        # interpreter's editable install - another checkout, possibly one
+        # without the module - and dies on ImportError, which this block would
+        # read as "the files above are not in English" with no files above: a
+        # check that can miss its own package and a refusal naming a cause it
+        # had not seen. The gate is a sibling module of THIS policy; calling it
+        # here means whichever tree the policy runs from, the gate runs from
+        # the same one.
         from . import english
 
         try:
@@ -881,10 +847,9 @@ def main(
     tag = release_tag_in(refs, cfg["release_tags"])
     if tag:
         _say(f"{tag} is a release tag, running the publish gate...")
-        # --project-root is a TOP-LEVEL option, before the subcommand. Putting
-        # it after made argparse exit 2, which the shell version read as a
-        # refusal - so it printed REFUSED without the gate ever having run, and
-        # the first "verification" of that wiring was itself wrong.
+        # --project-root is a TOP-LEVEL option, before the subcommand. Put after
+        # it, argparse exits 2, which reads as a refusal: REFUSED would print
+        # without the gate ever having run.
         rc = run([py, "-m", "invisible_core.release", "--project-root", str(root),
                   "check", "--verify-index"], root)
         if rc == GATE_NOTHING_TO_DO:
@@ -893,16 +858,12 @@ def main(
             ran.append("publish gate (no-op)")
         elif rc:
             _say("", err=True)
-            # ⛔ NO fixed explanation. This used to print "a version whose
-            # content moved needs a NEW version number" for EVERY non-zero
-            # exit, and the gate refuses for several unrelated reasons: a
-            # direct-URL dependency, an empty ledger, a version that went
-            # backwards, an index the ledger does not match. Naming one of
-            # them as though it were the cause sends the reader looking at
+            # ⛔ NO fixed explanation. The gate refuses for several unrelated
+            # reasons: a direct-URL dependency, an empty ledger, a version that
+            # went backwards, an index the ledger does not match. Naming one
+            # of them as though it were the cause sends the reader looking at
             # the version number while the gate's own verdict, printed just
-            # above, says something else. Measured on 2026-08-31: it cost a
-            # release cycle - the real line was "the index serves 1 version
-            # that the ledger does not record", four lines up.
+            # above, says something else.
             _say(f"REFUSED (gate exit {rc}). The gate printed its own verdict "
                  f"above - read THAT, not this line: it refuses for several "
                  f"unrelated reasons and this hook does not know which.",
@@ -934,13 +895,11 @@ def _run_gate_with_its_own_tests(
 ) -> int:
     """Run a workbench gate, but only after its own known-bad cases pass.
 
-    A gate that has only ever printed PASS is not a gate. Both of these had a
-    period of being exactly that: the name scanner was untested until
-    2026-07-27 and was returning a clean verdict over three of the four surfaces
-    a public repo publishes - commit messages among them, which is where ten of
-    our own names went out. Nothing else in any repo that pins this package runs
-    these cases, so without this they are a runbook note wearing a gate's
-    clothes.
+    A gate that has only ever printed PASS is not a gate. A scanner that has
+    never been shown a known-bad case can return a clean verdict over surfaces
+    it does not read - commit messages among them. Nothing else in any repo that
+    pins this package runs these cases, so without this they are a runbook note
+    wearing a gate's clothes.
     """
     own_tests = checker.with_name(f"test_{checker.name}")
     if not own_tests.is_file():
@@ -972,10 +931,10 @@ def _run_gate_with_its_own_tests(
 # false on every machine except the one it was written on. `core.hooksPath` is
 # the one setting that makes a checked-in hook directory real.
 #
-# This lived in a script of the core's repository and therefore existed
-# for ONE of the three repos - the other two shipped a hook that nothing armed
-# and nothing checked was armed, so a fresh clone of either had no gates at all
-# and no way to notice. Same asymmetry, same fix, as the publish gate.
+# The arming lives here, in the package every repository pins, rather than in a
+# script of one repository: a repository whose hook nothing arms, and nothing
+# checks is armed, has a fresh clone with no gates at all and no way to notice.
+# Same asymmetry, same fix, as the publish gate.
 
 HOOKS_DIR_NAME = ".githooks"
 
@@ -1052,10 +1011,9 @@ def install_main(argv: Optional[Sequence[str]] = None,
     # The executable bit that matters is the TRACKED one, not this. git refuses
     # to run a hook it does not consider executable - it says so and exits 0, so
     # the push succeeds with every gate inert - and the mode it reads belongs to
-    # the index. Chmod-ing the working tree never changed it and never could,
-    # which is why all three hooks sat at 100644 through this same call. Kept
-    # because a fresh POSIX checkout still needs the bit on disk; the index side
-    # is asserted by invisible_core.testing.assert_hook_is_executable.
+    # the index, which chmod-ing the working tree cannot change. This call is
+    # still needed because a fresh POSIX checkout needs the bit on disk; the
+    # index side is asserted by invisible_core.testing.assert_hook_is_executable.
     import stat
     try:
         hook.chmod(hook.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)

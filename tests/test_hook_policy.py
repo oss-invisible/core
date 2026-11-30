@@ -57,7 +57,8 @@ _SIBLINGS = ["invisible_core", "invisible_playwright"]
 #: backslash-n became a real newline and the module stopped parsing. Constants
 #: cost nothing and cannot be corrupted that way.
 _NO_PYTEST_NO_PIN = "pytest = false" + chr(10) + "pin = false"
-_A_BRANCH_PUSH = "refs/heads/main aaa refs/heads/main bbb" + chr(10)
+_PYTEST_NO_PIN = "pytest = true" + chr(10) + "pin = false"
+_A_BRANCH_PUSH ="refs/heads/main aaa refs/heads/main bbb" + chr(10)
 _A_RANGE_PUSH = "refs/heads/main NEW refs/heads/main OLD" + chr(10)
 
 #: A repository made with `workbench=False` has no scanner to find, and a scanner
@@ -221,6 +222,29 @@ def test_red_tests_stop_the_push_and_nothing_downstream_runs(tmp_path, capsys):
     assert not run.ran(_PIN), "the pin gate ran after the suite was already red"
     assert not run.ran(_NAME)
     assert "TESTS FAILED" in capsys.readouterr().err
+
+
+def test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook(
+        tmp_path, capsys):
+    """A hook that is never skipped must not teach the reader to skip it: the
+    refusal names the failure to fix and says the hook is not bypassed."""
+    root = make_repo(tmp_path, block=_PYTEST_NO_PIN)
+    code, _run = run_policy(root, run=FakeRun({"pytest": 1}))
+    shown = capsys.readouterr()
+    text = shown.out + shown.err
+    assert code == 1
+    assert "no-verify" not in text, text
+    assert "never bypassed" in text, text
+
+
+def test_the_policy_source_never_suggests_bypassing_the_hook():
+    """The policy's source is read by the person whose push was just refused, so
+    it may not name the flag that skips the hook. The stub's comments follow the
+    same rule when both stubs change together."""
+    path = Path(__file__).resolve().parents[1] / "src" / "invisible_core" / "hooks.py"
+    if not path.is_file():
+        pytest.skip("not a source checkout")
+    assert "no-verify" not in path.read_text(encoding="utf-8")
 
 
 def test_pytest_false_means_no_suite_is_spawned(tmp_path):

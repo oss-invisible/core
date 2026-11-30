@@ -3,13 +3,12 @@
 The markers every repository sharing this core declares (the list
 `tests/test_marker_vocabulary.py` keeps identical) define `e2e` as a test that
 "needs something outside this process - the network, the real patched binary,
-or a display", and the default selection excludes it. Nothing checked either
-half of that sentence:
+or a display", and the default selection excludes it. Without a check, either
+half of that sentence can be false:
 
 * a test marked e2e that needs none of the three is invisible to the default
-  selection, and so to the pre-push: ten in the wrapper's `tests/test_e2e.py`,
-  two of which a core requirement broke where only CI could see it ([B345],
-  2026-10-17);
+  selection, and so to the pre-push: a core requirement can break it where only
+  CI can see it;
 * a test NOT marked e2e that starts a browser runs in every pre-push, on the
   machine of whoever pushes.
 
@@ -46,8 +45,8 @@ The configuration of whoever runs the suite is outside too. Every variable the
 library reads (`invisible_core.environment.READ`) is taken out of the
 environment while the suite collects and while a test not marked e2e runs, and
 put back after: such a test runs in nobody's configuration, so an engine folder
-or a seal file set in a developer's shell cannot turn it red (13 tests were,
-with `INVISIBLE_PLAYWRIGHT_ENGINE_DIR` set). A test marked e2e keeps them: a
+or a seal file set in a developer's shell cannot turn it red (an
+`INVISIBLE_PLAYWRIGHT_ENGINE_DIR` in the shell would). A test marked e2e keeps them: a
 run against a local engine needs its `INVISIBLE_SEAL_FILE`. What the core reads
 at import is read before any hook runs, so a seal file in the shell still
 decides the session's engine identity: one interpreter has one.

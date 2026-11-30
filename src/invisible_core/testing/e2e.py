@@ -2,10 +2,9 @@
 browser) against one binary.
 
 ONE COPY FOR THE THREE CLIENTS. `invisible_playwright`, `invisible_selenium`
-and `invisible_puppeteer` each carried this run as a byte-identical
-`scripts/run_e2e.py` until 44.39.0, so a defect in it was three defects and a
-fix was three fixes. Each keeps `scripts/run_e2e.py` as the entry its
-workflows and documents call, and that entry is two lines that land here.
+and `invisible_puppeteer` share this run, so a defect in it is one defect and a
+fix is one fix. Each keeps `scripts/run_e2e.py` as the entry its workflows and
+documents call, and that entry is two lines that land here.
 
 Every `@pytest.mark.e2e` test is excluded from the default `pytest` run
 (`addopts = -m 'not slow and not e2e'`) because they need a real Firefox binary
@@ -14,11 +13,11 @@ them easy to forget. This is the run that takes them all, deliberately, against
 a chosen binary: the mandatory pre-release e2e gate of a firefox-N.
 
 NO RERUNS, AND A JUNIT FOR EVERY PASS. A test that fails is red, and its error
-is kept: this run used to pass `--reruns 2` on a list of "transient" messages,
-so a test red at its first attempt turned green at the second and the first
-attempt's error was thrown away (`-v --tb=short` prints only `RERUN`): in the
-wrapper's run 43763144152 two tests were green with no error anywhere to read.
-A test that passes at its second attempt is not green. The command carries no
+is kept: a run that passes `--reruns 2` on a list of "transient" messages turns
+a test red at its first attempt green at the second and throws the first
+attempt's error away (`-v --tb=short` prints only `RERUN`), so a test can be
+green with no error anywhere to read. A test that passes at its second attempt
+is not green. The command carries no
 rerun option and `-p no:rerunfailures`, so an installed plugin cannot rerun
 either. Each pass writes its own junit (xunit2), the record a failure is read
 from; see `junit_dir`. The webrtc e2e fake a TCP-only SOCKS locally (no
@@ -55,29 +54,28 @@ JUNIT_DIR_ENV = "INVPW_E2E_JUNIT_DIR"
 #: bound on how long something took, or a ratio of two durations.
 #:
 #: ⛔ NO MARGIN HOLDS ON A MACHINE THAT RUNS FOUR BROWSERS, and widening one is
-#: hiding the test rather than fixing it. Measured 2026-10-16 on the wrapper's
-#: device-enumeration test: its first call waits a delay the engine dispatches
-#: on the PARENT process's main thread, and under four browsers that thread is
-#: late by a share of the load nobody can subtract; 807 ms against a bound of
-#: 686, green again on a rerun of the same SHA. The bound was right and the
-#: machine was busy. A test that measures time gets the machine to itself, which
-#: is the one condition its bound was written for.
+#: hiding the test rather than fixing it. The wrapper's device-enumeration test
+#: is the example: its first call waits a delay the engine dispatches on the
+#: PARENT process's main thread, and under four browsers that thread is late by
+#: a share of the load nobody can subtract (807 ms against a bound of 686),
+#: while the same SHA is green when the test runs alone. The bound is right and
+#: the machine is busy. A test that measures time gets the machine to itself,
+#: which is the one condition its bound was written for.
 WALL_CLOCK = "wall_clock"
 
 #: pytest's "no tests were collected". One pass of a run that selected nothing
 #: is not a failure: a client with no `wall_clock` test has an empty second pass.
 _NOTHING_COLLECTED = 5
 
-#: Browsers opened at once. Four was asked for and four is what the default is;
-#: it is not a measured optimum and there is no reason to believe one number
-#: fits every machine, so `-n` moves it and `-n 1` puts the run back exactly on
-#: the serial path this run had before parallelism existed.
+#: Browsers opened at once. Four is the default; it is not a measured optimum
+#: and there is no reason to believe one number fits every machine, so `-n`
+#: moves it and `-n 1` puts the run exactly on the serial path.
 _DEFAULT_PROCS = "4"
 
-#: The per-test deadline. 420 s is 4.5x the slowest legitimate test measured
-#: on CI (test_webgl_readpixels_no_masking_signature in invisible_playwright,
-#: 94.4 s; the second slowest is 11.4 s and the whole suite was 318 s), and 1/6
-#: of the job budget.
+#: The per-test deadline. 420 s is 4.5x the slowest legitimate test on CI
+#: (test_webgl_readpixels_no_masking_signature in invisible_playwright, 94.4 s;
+#: the second slowest takes 11.4 s and the whole suite 318 s), and 1/6 of the
+#: job budget.
 DEADLINE_S = 420
 
 
@@ -99,9 +97,9 @@ def _take_procs(argv: list[str]) -> tuple[str, list[str]]:
     about them. Only `0` and `1` are interpreted here, and they mean the same
     thing: do not load xdist at all. That is not the same as `-n 1`, which
     still runs the tests inside a worker subprocess - a difference that matters
-    the day this run is used to compare a parallel run against a serial one,
-    because then the serial arm must be the ORIGINAL path and not a
-    one-worker variant of the new one.
+    when this run is used to compare a parallel run against a serial one,
+    because then the serial arm must be the plain path and not a one-worker
+    variant of the parallel one.
     """
     procs, rest, i = _DEFAULT_PROCS, [], 0
     while i < len(argv):
@@ -120,7 +118,7 @@ def passes(procs: str) -> list[tuple[str, str]]:
     """(procs, marker expression) of each pytest invocation, in the order run.
 
     Asked for one browser at a time, the run is ONE pass, exactly the serial
-    path it always had: the wall-clock tests are already alone. Asked for
+    path: the wall-clock tests are already alone. Asked for
     several, everything else runs first at that width, and then the
     `wall_clock` tests on the serial path, after the last parallel test has
     ended - not beside it, which is the condition they cannot survive.
@@ -178,7 +176,7 @@ def command(procs: str, extra: list[str], *,
         junit = junit_file(junit_dir(Path.cwd()), selection)
     # ⛔ `--dist loadfile` IS NOT A TUNING CHOICE, IT IS A CORRECTNESS ONE, and
     # xdist's default (`--dist load`, which hands out one test at a time) breaks
-    # the wrapper's suite in two measured ways.
+    # the wrapper's suite in two ways.
     #
     # 1. MODULE-SCOPED BROWSERS. `test_fingerprint_consistency.py` is 65 of the
     #    193 e2e tests and opens ONE browser for all of them, from a
@@ -190,11 +188,11 @@ def command(procs: str, extra: list[str], *,
     # 2. TESTS THAT DEPEND ON AN EARLIER TEST IN THEIR OWN FILE.
     #    `test_binary_executes_after_fetch` fails 2 out of 2 in isolation and
     #    passes 9 out of 9 when its module runs whole, because a prior test in
-    #    that file populates the venv it uses. Measured 2026-08-29, and it very
-    #    nearly got recorded as a deterministic failure of the product.
+    #    that file populates the venv it uses. Alone it reads as a
+    #    deterministic failure of the product.
     #
     # `loadfile` keeps every file whole on one worker, so both properties
-    # survive. The price is the ceiling: the longest single FILE is now the
+    # survive. The price is the ceiling: the longest single FILE is the
     # floor of the whole run, and with 65 of 193 tests in one file this run
     # cannot go faster than that file no matter how many workers are asked for.
     #
@@ -203,11 +201,10 @@ def command(procs: str, extra: list[str], *,
     # xdist's scope scheduler puts back in the queue EVERY file that worker was
     # ever given, the finished ones too, and hands the replacement one unit:
     # the first, which is a file already run. The replacement is sent nothing
-    # to run, reports nothing, and is never sent anything else. Measured
-    # 2026-10-13: the full run on firefox-44 lost a worker at its deadline and
-    # then sat for 24 minutes with the two files still queued, the replacement
-    # idle in its command loop; reproduced with three files and no browser,
-    # still waiting after two minutes, and with this flag finished in 15 s
+    # to run, reports nothing, and is never sent anything else. A full run that
+    # loses a worker at its deadline then sits for many minutes with files still
+    # queued and the replacement idle in its command loop; three files and no
+    # browser reproduce it, and with this flag the same run finishes in seconds
     # naming the test that killed its worker. A dead worker is a red run
     # anyway; what this buys is that the run SAYS so.
     parallel = ([] if procs in ("0", "1") else
@@ -216,11 +213,11 @@ def command(procs: str, extra: list[str], *,
         sys.executable, "-m", "pytest",
         "-m", selection,
         "-o", "addopts=",            # override the default 'not e2e' deselection
-        # ⛔ NOTHING IS RERUN, AND NO PLUGIN MAY. The run used to retry failures
-        # on a list of transient messages; the first attempt's error was thrown
-        # away and a test that passed at its second attempt was reported green
-        # (wrapper run 43763144152: two such tests, no error to read). A test
-        # that passes at its second attempt is not green. `-p no:rerunfailures`
+        # ⛔ NOTHING IS RERUN, AND NO PLUGIN MAY. A run that retries failures
+        # on a list of transient messages throws the first attempt's error away
+        # and reports a test that passes at its second attempt as green, with
+        # no error to read. A test that passes at its second attempt is not
+        # green. `-p no:rerunfailures`
         # is for the plugin being installed in the environment: without it,
         # PYTEST_ADDOPTS or an ini file could turn the retries back on.
         "-p", "no:rerunfailures",
@@ -230,28 +227,24 @@ def command(procs: str, extra: list[str], *,
         "-o", "junit_family=xunit2",
         "--junitxml=%s" % junit,
         # And a per-test deadline, so a hang FAILS WITH A NAME instead of eating
-        # the job. METHOD=thread, not the signal default: measured 2026-08-13,
-        # the suite wedged in `test_hover_triggers_mouseenter` and the 420s
-        # signal deadline came and went with NOTHING at 19.3 minutes, 21
-        # minutes, 40. SIGALRM is delivered to the main thread and Python runs
-        # the handler at the next bytecode boundary; Playwright's sync API is
-        # blocked in a greenlet waiting on the driver socket, so that boundary
-        # never arrives. A watchdog THREAD does not need the hung thread to
+        # the job. METHOD=thread, not the signal default: a hung test does not
+        # stop at the signal deadline. SIGALRM is delivered to the main thread
+        # and Python runs the handler at the next bytecode boundary; Playwright's
+        # sync API is blocked in a greenlet waiting on the driver socket, so that
+        # boundary never arrives. A watchdog THREAD does not need the hung thread to
         # cooperate: it ends the process.
         "--timeout", str(deadline_s),
         "--timeout-method", "thread",
         # ⛔ THE STACKS COME FROM HERE, NOT FROM THE DEADLINE ABOVE. That
         # watchdog writes them to the terminal of the process it kills, and an
         # xdist worker's terminal is its stdout, which execnet points at the
-        # null device: under `-n` every hang died without a stack. Measured
-        # 2026-10-13 on a full run with stderr in the log: a worker killed at
-        # its deadline, no stack. This plugin writes them to the stderr the
-        # worker inherits, as pytest's own faulthandler does, so the dump
-        # reaches the log of the run, parallel or not. Measured the same day
-        # with a test asleep in a named function under `-n`: the dump named the
-        # function, the deadline's banner never appeared.
+        # null device: under `-n` a hang dies without a stack, a worker killed at
+        # its deadline and nothing in the log. This plugin writes them to the
+        # stderr the worker inherits, as pytest's own faulthandler does, so the
+        # dump reaches the log of the run, parallel or not: with a test asleep
+        # in a named function under `-n`, the dump names the function.
         #
-        # ⛔ NOT `-o faulthandler_timeout`, WHICH WAS HERE UNTIL THEN. It arms
+        # ⛔ NOT `-o faulthandler_timeout`. It arms
         # faulthandler.dump_traceback_later for every test: a C thread that
         # copies the frames of every thread WITHOUT the GIL
         # (_Py_DumpTracebackThreads, "for debug purpose only ... after a
@@ -267,17 +260,14 @@ def command(procs: str, extra: list[str], *,
         "-p", "invisible_core.testing.stack_watchdog",
         "-o", "stack_watchdog_after=%d" % _stack_dump_after(deadline_s),
         "-p", "no:cacheprovider",
-        # -v, not -q, and the reason is a hang we could not name twice.
-        # Under -q pytest emits one character per test and the line only
-        # reaches the log when it is full, so a run that dies mid-line says
-        # nothing about where it died. Measured 2026-08-12 on two runs of the
-        # SAME commit: both printed the identical `.s....[ 50%]` line at 78
-        # seconds, one then finished in 4:47 and the other was killed by the
-        # 40-minute timeout with no second line - so the hang was somewhere in
-        # tests 73-141 and that is as close as the log could get. Same symptom
-        # on 2026-08-04. PYTHONUNBUFFERED was already set and is not the
-        # missing piece: the output does stream, the GRANULARITY was wrong.
-        # One line per test costs 141 lines and names the last one that ran.
+        # -v, not -q, so that a hang can be named. Under -q pytest emits one
+        # character per test and the line only reaches the log when it is full,
+        # so a run that dies mid-line says nothing about where it died: two runs
+        # of the SAME commit print the identical `.s....[ 50%]` line, one then
+        # finishes and the other is killed by the timeout with no second line.
+        # PYTHONUNBUFFERED is set and is not the missing piece: the output
+        # streams, the GRANULARITY is what matters. One line per test costs a
+        # line per test and names the last one that ran.
         "-v", "--tb=short",
     ] + parallel + extra
 
@@ -317,13 +307,13 @@ def main(argv: list[str], repo: Path, *,
     # the version does not move, and the test fails for a reason that has
     # nothing to do with the binary under test.
     #
-    # Measured 2026-08-16: 1 failed / 143 passed in 14 minutes, and the same
-    # file re-run with the variable unset gave 4 passed in 2 minutes. Refusing
-    # up front costs a second; discovering it costs the whole run plus the time
-    # spent believing the product was broken.
+    # With the variable set, the full run ends with that one test failed after
+    # many minutes, and the same file run with it unset passes in about two.
+    # Refusing up front costs a second; discovering it costs the whole run plus
+    # the time spent believing the product was broken.
     #
     # It is stripped, not merely warned about: a warning at the top of a
-    # 14-minute run scrolls away long before the failure appears.
+    # long run scrolls away long before the failure appears.
     env = {k: v for k, v in os.environ.items() if k != "INVISIBLE_CORE_PIN"}
     if "INVISIBLE_CORE_PIN" in os.environ:
         print("[run_e2e] INVISIBLE_CORE_PIN is set in this shell and has been "
