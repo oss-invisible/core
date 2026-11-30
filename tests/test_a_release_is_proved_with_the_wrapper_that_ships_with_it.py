@@ -40,14 +40,14 @@ SHA_NEW = "b39b7f65e128500175fbef36b718120956c5146b"   # wrapper release 0.60.0 
 # 063dde5e829e465bd3fccb2857b399d130c6b7d4, concluded success), made before the rule, so it has no `release-plan` artifact (total_count 0).
 SERIES_RUN = 45854283146
 SERIES_COMMIT = "063dde5e829e465bd3fccb2857b399d130c6b7d4"
-# The series run of firefox-71: the final candidate (release.yml, workflow_dispatch on latitude/release-71 at 9b005d89...), made before the rule too.
-SERIES_RUN_71 = 0   # placeholder, = scripts/wrapper_on_this_core.py
-SERIES_COMMIT_71 = "9b005d89672c9470d03ec9973aad75b61520c94c"
+# The series run of firefox-71: the final candidate (release.yml, workflow_dispatch on latitude/release-71 at 6f09ecfb...), made before the rule too.
+SERIES_RUN_71 = 46313359597
+SERIES_COMMIT_71 = "6f09ecfbd218413d0bae815aab37cdc3a57fce8e"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
 # What THIS tree's ci/wrapper-proof.json and _version.py hold: on the release branch, the wrapper release that pins this core and the final
 # candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
-THIS_TREE_WRAPPER = "0000000000000000000000000000000000000000"
-THIS_TREE_RUN = 0
+THIS_TREE_WRAPPER = "ce913bbf4b8aa1eee49b70a7315883977f5b8374"
+THIS_TREE_RUN = 46313359597
 THIS_TREE_VERSION = "71.84.0"
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
