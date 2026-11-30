@@ -14,6 +14,7 @@ chrome. Nothing here starts a browser or calls Windows; measure.py drives them a
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Dict, List, Sequence, Tuple
 from urllib.parse import quote
 
@@ -254,3 +255,90 @@ def drag_points(chrome: Dict[str, Any], native: Dict[str, Any], rects: Dict[str,
 def drag_path(start: Tuple[int, int], end: Tuple[int, int], steps: int = DRAG_STEPS) -> List[Tuple[int, int]]:
     """The points of the moves from `start` to `end`: `steps` of them, evenly spaced, the last one at `end`."""
     return [(round(start[0] + (end[0] - start[0]) * i / steps), round(start[1] + (end[1] - start[1]) * i / steps)) for i in range(1, steps + 1)]
+
+
+# ---------------------------------------------------------------------------- the `rollup` step: what retail does with a press or a wheel while a popup is open
+
+#: The page of every case (rollup.html: a select of six options, an input with a datalist of five, a plain box; each case loads it fresh).
+#: The anchor is the select, #s. The geometry (CSS px of the top document): #s 200x30 at (20, 20), #i 200x30 at (20, 80), #box 200x100 at
+#: (300, 20), clear of the select's dropdown under its anchor; a point of the page that no popup of a case covers is (800, 300).
+ROLLUP_PAGE_POINT = {"x": 800, "y": 300, "width": 0, "height": 0}
+#: The real mouse: the wheel delta (MOUSEEVENTF_WHEEL, one notch down), the wait before a state is read after an event (`press`, `release`,
+#: `wheel`), the wait after the last event before the state that tells a reopen, the settle after a popup has opened, and the longest wait for
+#: a popup to open or the page to load.
+ROLLUP_WHEEL_DELTA, ROLLUP_READ_DELAY, ROLLUP_REOPEN_DELAY, ROLLUP_SETTLE = -120, 0.05, 1.0, 0.3
+ROLLUP_OPEN_TIMEOUT, ROLLUP_LOAD_TIMEOUT = 5.0, 20.0
+#: The letter typed into the datalist's input (the A key).
+VK_A = 0x41
+
+ROLLUP_READY = _PAGE + "return !!(w.__events && w.__rollupState && document.readyState === 'complete');"
+ROLLUP_RESET = _PAGE + "w.__rollupReset(); return true;"
+ROLLUP_EVENTS = _PAGE + "return JSON.stringify(w.__events);"
+#: scrollY, the select's selectedIndex and value, the input's value, the focused element and performance.now() (a JSON string).
+ROLLUP_STATE = _PAGE + "return JSON.stringify(w.__rollupState());"
+#: What the page's media query says about motion (content context); SPI_GETCLIENTAREAANIMATION is read by measure.client_area_animation.
+REDUCED_MOTION = "return window.matchMedia('(prefers-reduced-motion: reduce)').matches;"
+SPI_GETCLIENTAREAANIMATION = 0x1042
+#: The state of the three popups, read in the chrome: the select's dropdown (the menupopup of #ContentSelectDropdown), the datalist's
+#: autocomplete popup (#PopupAutoComplete) and the page context menu (#contentAreaContextMenu); null where an element is absent.
+POPUP_STATES = """
+const state = (id, pick) => { try { const e = document.getElementById(id); const p = e && (pick ? pick(e) : e); return p ? p.state : null; }
+  catch (x) { return "error: " + x; } };
+return {select: state("ContentSelectDropdown", (e) => e.menupopup || e.querySelector("menupopup")),
+  autocomplete: state("PopupAutoComplete"), context: state("contentAreaContextMenu")};"""
+#: The open dropdown of the select: its state, its screen rectangle (getOuterScreenRect), its own client rectangle and, for each menuitem,
+#: its label and client rectangle (the same space as the popup's own), to find the point of an item.
+SELECT_POPUP = """
+const m = document.getElementById("ContentSelectDropdown");
+const p = m && (m.menupopup || m.querySelector("menupopup"));
+if (!p) return null;
+const rect = (r) => ({x: r.x, y: r.y, width: r.width, height: r.height});
+return {state: p.state, outer: rect(p.getOuterScreenRect()), client: rect(p.getBoundingClientRect()),
+  items: Array.from(p.querySelectorAll("menuitem")).map((i) => ({label: i.getAttribute("label"), rect: rect(i.getBoundingClientRect())}))};"""
+
+
+def device_rect(chrome: Dict[str, Any], native: Dict[str, Any], region: Dict[str, float]) -> Dict[str, float]:
+    """The rectangle `region` (CSS px from the content's top left) in screen device pixels, as left, top, right, bottom."""
+    ox, oy = native["client_origin"]
+    browser, scale = chrome["browser"], chrome["devicePixelRatio"]
+    left, top = ox + (browser["x"] + region["x"]) * scale, oy + (browser["y"] + region["y"]) * scale
+    return {"left": left, "top": top, "right": left + region["width"] * scale, "bottom": top + region["height"] * scale}
+
+
+def edge_points(rect: Dict[str, float]) -> Dict[str, Tuple[int, int]]:
+    """Three screen points on the middle row of `rect` (device pixels): its centre, the last device pixel inside its right edge and the
+    first one outside it. A mouse event at the integer point p is inside when left <= p < right, so the last inside is ceil(right) - 1."""
+    y = round((rect["top"] + rect["bottom"]) / 2)
+    last_in = math.ceil(round(rect["right"], 3)) - 1
+    return {"center": (round((rect["left"] + rect["right"]) / 2), y), "edge_in": (last_in, y), "edge_out": (last_in + 1, y)}
+
+
+def rollup_points(chrome: Dict[str, Any], native: Dict[str, Any], rects: Dict[str, Dict[str, float]]) -> Dict[str, Any]:
+    """The screen points of the step: the anchor's (`anchor`: centre, edge_in, edge_out, and its device rectangle), the input's centre,
+    the plain box's centre and a point of the page (`page`). `rects` are the CSS rectangles of #s, #i and #box."""
+    anchor = device_rect(chrome, native, rects["s"])
+    return {"anchor": dict(edge_points(anchor), rect=anchor),
+            "input": edge_points(device_rect(chrome, native, rects["i"]))["center"],
+            "box": edge_points(device_rect(chrome, native, rects["box"]))["center"],
+            "page": edge_points(device_rect(chrome, native, ROLLUP_PAGE_POINT))["center"]}
+
+
+def popup_item_point(info: Dict[str, Any], scale: float, anchor: Dict[str, float], index: int = 1) -> Tuple[Tuple[int, int], str]:
+    """The screen point (device pixels) of the middle of item `index` of the open dropdown, and the unit of its screen rectangle. `info` is
+    SELECT_POPUP's reading. The item's place in the popup is its client rectangle less the popup's, in CSS px; the popup's screen rectangle
+    is taken as device pixels or as CSS pixels, whichever puts its left edge and top nearest the anchor's left edge and bottom (a dropdown
+    opens under its anchor)."""
+    items = info.get("items") or []
+    if len(items) <= index:
+        raise StepNotPossible(f"the dropdown has {len(items)} items, not {index + 1}")
+    item, client, outer = items[index]["rect"], info["client"], info["outer"]
+    if not outer["width"] or not outer["height"]:
+        raise StepNotPossible(f"the dropdown has no screen rectangle: {outer}")
+    candidates = {"device": (outer["x"], outer["y"]), "css": (outer["x"] * scale, outer["y"] * scale)}
+    unit = min(candidates, key=lambda k: abs(candidates[k][0] - anchor["left"]) + abs(candidates[k][1] - anchor["bottom"]))
+    x, y = candidates[unit]
+    return (round(x + (item["x"] - client["x"] + item["width"] / 2) * scale), round(y + (item["y"] - client["y"] + item["height"] / 2) * scale)), unit
+
+
+def rollup_url(port: int) -> str:
+    return f"http://127.0.0.1:{port}/rollup.html"

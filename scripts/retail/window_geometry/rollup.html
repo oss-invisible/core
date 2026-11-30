@@ -1,0 +1,33 @@
+<!doctype html><meta charset=utf-8><title>rollup</title>
+<!-- The `rollup` round: what retail does with a press or a wheel event while a popup is open. A <select> of six options, an <input> with a
+     datalist of five options and a plain box; every page event of the kinds below is recorded in window.__events, after the page's own
+     handlers (there are none), as the fields of FIELDS in rollup_record.py. The page is tall, so the wheel has a page to scroll. -->
+<style>html,body{margin:0;padding:0;height:3000px}
+#s{position:absolute;left:20px;top:20px;width:200px;height:30px}
+#i{position:absolute;left:20px;top:80px;width:200px;height:30px;box-sizing:border-box}
+#box{position:absolute;left:300px;top:20px;width:200px;height:100px;background:#bd9}</style>
+<body><select id=s><option>one</option><option>two</option><option>three</option><option>four</option><option>five</option><option>six</option></select>
+<input id=i list=d><datalist id=d><option value=apple><option value=apricot><option value=avocado><option value=banana><option value=blueberry></datalist>
+<div id=box>box</div>
+<script>
+window.__events = [];
+(function () {
+  const name = n => n === window ? 'window' : n === document ? 'document' : n && n.nodeType === 1 ? (n.id || n.nodeName.toLowerCase()) : null;
+  const num = (e, field) => (field in e && typeof e[field] === 'number') ? e[field] : null;
+  const types = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "auxclick", "contextmenu", "focus", "blur",
+                 "change", "input", "wheel", "scroll"];
+  for (const type of types) {
+    window.addEventListener(type, e => {
+      window.__events.push({
+        type: e.type, t: performance.now(), trusted: e.isTrusted, at: name(e.target), button: num(e, 'button'), buttons: num(e, 'buttons'),
+        detail: num(e, 'detail'), cx: num(e, 'clientX'), cy: num(e, 'clientY'), sx: num(e, 'screenX'), sy: num(e, 'screenY'),
+      });
+    }, true);
+  }
+  window.__rollupReset = () => { window.__events.length = 0; };
+  window.__rollupState = () => ({
+    scrollY: window.scrollY, selectedIndex: document.getElementById('s').selectedIndex, value: document.getElementById('s').value,
+    inputValue: document.getElementById('i').value, active: name(document.activeElement), now: performance.now(),
+  });
+})();
+</script>

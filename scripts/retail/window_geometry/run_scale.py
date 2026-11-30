@@ -53,8 +53,8 @@ COMMAND_IN_WORDS = (
     "window, move the mouse, record (with what the page read at parse, DOMContentLoaded, the first and second animation frame "
     "and load); from the maximized window, element fullscreen by a real click and F11-style fullscreen, "
     "a same-origin and a cross-site iframe, the same two origins under two CSS transforms, and two popups opened by a real "
-    "click, and a real drag with the OS mouse from the top document into a frame of another site and "
-    "into the top document. Every resolution Windows offers: launch m, maximized only. Last, 100% scale and layout.css.devPixelsPerPx = the "
+    "click, a real drag with the OS mouse from the top document into a frame of another site and "
+    "into the top document, and what a real press or wheel does while a select's dropdown, a datalist's popup or the context menu is open. Every resolution Windows offers: launch m, maximized only. Last, 100% scale and layout.css.devPixelsPerPx = the "
     "scale (launches p and q), and in the job of scale 1 devPixelsPerPx 0.75 and 0.5 (launch m).")
 PROOF_RULE = ("judge.py: launch a equals launch b (p equals q) on every step, the fullscreen, popup and iframe steps among them; "
               "a step of round 5 is a record or not possible with its reason; at every scale reached live the "

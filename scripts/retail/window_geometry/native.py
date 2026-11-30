@@ -126,6 +126,8 @@ def api() -> SimpleNamespace:
     proto(user32.SendInput, w.UINT, w.UINT, ptr(INPUT), ctypes.c_int)
     proto(user32.GetCursorPos, w.BOOL, ptr(POINT))
     proto(user32.GetSystemMetrics, ctypes.c_int, ctypes.c_int)
+    proto(user32.GetDoubleClickTime, w.UINT)
+    proto(user32.SystemParametersInfoW, w.BOOL, w.UINT, w.UINT, ctypes.c_void_p, w.UINT)
     proto(user32.GetSystemMetricsForDpi, ctypes.c_int, ctypes.c_int, w.UINT)
     proto(user32.SystemParametersInfoForDpi, w.BOOL, w.UINT, w.UINT, ctypes.c_void_p, w.UINT, w.UINT)
     proto(user32.GetDpiForSystem, w.UINT)

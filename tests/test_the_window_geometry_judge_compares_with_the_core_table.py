@@ -31,6 +31,7 @@ pytestmark = pytest.mark.unit
 
 judge = load_window_geometry("judge")
 drag_record = load_window_geometry("drag_record")
+rollup_record = load_window_geometry("rollup_record")
 plan = load_window_geometry("plan")
 frame_table = load_window_geometry("frame_table")
 TABLE = frame_table.load()
@@ -125,11 +126,34 @@ def drag_step(dpr):
             "drops": {kind: drag_drop(kind, dpr) for kind in ("frame", "top")}}
 
 
+def rollup_event(kind, at, t, **kw):
+    """One event as rollup.html records it (rollup_record.FIELDS)."""
+    return dict({"type": kind, "t": t, "trusted": True, "at": at, "button": 0, "buttons": 1, "detail": 1, "cx": 100, "cy": 40, "sx": 108, "sy": 112}, **kw)
+
+
+def rollup_step(dpr):
+    """What `rollup` holds (round 10): the scale, the window, what Windows says about animation and one record per case; the last case is
+    one this browser did not allow."""
+    events = [rollup_event("pointerdown", "s", 1010.0), rollup_event("mousedown", "s", 1010.5), rollup_event("pointerup", "s", 1090.0),
+              rollup_event("mouseup", "s", 1090.5), rollup_event("click", "s", 1091.0)]
+    states = {"press": {"select": "closed", "autocomplete": "closed", "context": "closed", "t_ms": 71},
+              "release": {"select": "closed", "autocomplete": "closed", "context": "closed", "t_ms": 140},
+              "reopen": {"select": "closed", "autocomplete": "closed", "context": "closed", "t_ms": 1190}}
+    case = {"points": {"target": [100, 40]}, "open": {"by": "click"}, "mouse": {"sent": [1, 1]}, "states": states, "events": events,
+            "summary": rollup_record.summary(events, states, "select", 1000.0)}
+    cases = {name: copy.deepcopy(case) for name in rollup_record.CASES}
+    cases[rollup_record.CASES[-1]] = {"not_possible": "the dropdown has 0 items, not 2"}
+    return {"scale": dpr, "native": {"window_rect": [-8, -8, 1928, 1040]}, "animation": {"ok": True, "enabled": True, "double_click_ms": 500,
+                                                                                         "prefers_reduced_motion": False}, "cases": cases}
+
+
 def round5_steps(step, rect, ui, dpr):
     """The steps of round 5 (round 9 adds zoom, the drag round `drag`) of a launch whose window is `rect` with `ui` device pixels of chrome."""
     steps = {}
     for name in plan.ROUND5_STEPS:
-        if name == "drag":
+        if name == "rollup":
+            steps[name] = rollup_step(dpr)
+        elif name == "drag":
             steps[name] = drag_step(dpr)
         elif name == "zoom":
             steps[name] = zoom_step(dpr)
@@ -466,9 +490,9 @@ def test_a_probe_missing_from_a_step_is_not_an_error_of_the_judge():
 # ---------------------------------------------------------------------------- round 5: fullscreen, popups, iframes
 
 
-def test_the_twelve_steps_of_round_5_are_named_in_the_order_they_run_and_compared_with_the_maximized_step():
+def test_the_thirteen_steps_of_round_5_are_named_in_the_order_they_run_and_compared_with_the_maximized_step():
     assert plan.ROUND5_STEPS == ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max",
-                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag")
+                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup")
     assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
     assert len(set(plan.COMPARED_STEPS)) == 9
     a, b = two_launches(1.0)
@@ -822,7 +846,7 @@ def test_popup_second_is_compared_a_with_b_and_printed_but_a_difference_in_its_v
     b["steps"]["popup_second"]["native"]["window_rect"][0] += 26
     result = evaluate([a, b])
     assert not result["red"], result["problems"]
-    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag'] (printed, not judged)" in line
+    assert any("dpr 1 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag', 'rollup'] (printed, not judged)" in line
                for line in result["lines"])
     assert any(line.startswith("    popup_second.native.window_rect[0]: 100 vs 126") for line in result["lines"])
     assert any("dpr 1 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"
@@ -878,7 +902,7 @@ def test_zoom_values_that_differ_between_a_and_b_are_printed_and_not_red():
     b["steps"]["zoom"]["moments"]["in"]["outerWidth"] = 1900
     result = evaluate([a, b])
     assert not result["red"], result["problems"]
-    assert any("dpr 1.25 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag'] (printed, not judged)" in line
+    assert any("dpr 1.25 launch a vs b: 1 difference(s) in the steps ['popup_second', 'popup_move_resize', 'zoom', 'drag', 'rollup'] (printed, not judged)" in line
                for line in result["lines"])
     assert "    zoom.moments.in.outerWidth: 1936 vs 1900" in result["lines"]
     assert any("dpr 1.25 launch a vs b: 0 difference(s)" in line for line in result["lines"]), "the judged comparison has none"

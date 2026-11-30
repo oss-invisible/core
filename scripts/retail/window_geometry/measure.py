@@ -25,8 +25,10 @@ record, its first moments (`content.early`) and Windows' rects of its window are
 maximized window by REAL keys sent through SendInput (`zoom`, round 9: Ctrl+=, then Ctrl+0 and Ctrl+-, then Ctrl+0; each moment is read
 back as devicePixelRatio = scale x zoom, else that moment is `not_possible`), and, after it, `drag` (the drag round: two REAL drags with the OS
 mouse, SendInput, from a box of the top document into a frame of another site and into the top document; both documents record every drag
-event, and the chrome's reading of fission and of the process of each document is kept). A step this browser did not allow is
-`{"not_possible": reason}`.
+event, and the chrome's reading of fission and of the process of each document is kept), and, after it, `rollup` (round 10: twelve cases on a
+fresh load of rollup.html, each a real press, double click, right press or wheel with SendInput while the select's dropdown, the datalist's popup
+or the context menu is open; the page's events and the popups' states 50 ms after the press, 50 ms after the release and a second later are
+kept). A step this browser did not allow is `{"not_possible": reason}`.
 Writes OUT/raw.json. The result is valid only when no process of the install folder is left.
 """
 from __future__ import annotations
@@ -54,6 +56,7 @@ import drag_record  # noqa: E402
 import environment  # noqa: E402
 import marionette  # noqa: E402
 import plan  # noqa: E402
+import rollup_record  # noqa: E402
 import surfaces  # noqa: E402
 import run_retail_capture as launcher  # noqa: E402
 from native import INPUT, MONITORINFO, POINT, RECT, WINDOWPLACEMENT, api, guarded  # noqa: E402
@@ -61,10 +64,10 @@ from native import INPUT, MONITORINFO, POINT, RECT, WINDOWPLACEMENT, api, guarde
 FORMAT = "retail-window-geometry/1"
 PAGE = HERE / "page.html"
 #: What PageServer serves, by path: the main page, the script every page runs, the page of an iframe and of a popup, and the two pages of
-#: the drag (the top page and its frame).
+#: the drag (the top page and its frame) and the page of the rollup.
 SERVED = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js", "text/javascript; charset=utf-8"),
           "/surface.html": ("surface.html", "text/html; charset=utf-8"), "/drag.html": ("drag.html", "text/html; charset=utf-8"),
-          "/drag_frame.html": ("drag_frame.html", "text/html; charset=utf-8")}
+          "/drag_frame.html": ("drag_frame.html", "text/html; charset=utf-8"), "/rollup.html": ("rollup.html", "text/html; charset=utf-8")}
 HOLD_SECONDS, SETTLE_TIMEOUT, POLL_SECONDS = 1.0, 20.0, 0.25
 #: Where the mouse goes, as fractions of the content area.
 MOUSE_FRACTIONS = ((0.25, 0.3), (0.5, 0.5), (0.75, 0.7))
@@ -74,6 +77,9 @@ CLASS_NAME = "MozillaWindowClass"
 DWMWA_EXTENDED_FRAME_BOUNDS, GWL_STYLE, GWL_EXSTYLE, MONITOR_DEFAULTTONEAREST = 9, -16, -20, 2
 MOUSEEVENTF_MOVE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_VIRTUALDESK = 0x1, 0x8000, 0x4000
 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x2, 0x4
+MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL = 0x8, 0x10, 0x800
+#: The two button events of each button the rollup presses.
+BUTTON_FLAGS = {"left": (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP), "right": (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP)}
 KEYEVENTF_KEYUP = 0x2
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
 
@@ -289,11 +295,28 @@ def move_mouse(points: Sequence[Tuple[int, int]], pause: float = 0.2) -> List[Di
     return out
 
 
-def mouse_button(flag: int) -> int:
-    """One real mouse button event with SendInput (MOUSEEVENTF_LEFTDOWN or LEFTUP at the cursor); what SendInput took."""
+def mouse_button(flag: int, data: int = 0) -> int:
+    """One real mouse button or wheel event with SendInput (MOUSEEVENTF_LEFTDOWN, LEFTUP, RIGHTDOWN, RIGHTUP at the cursor, or WHEEL with
+    `data` as mouseData, a signed wheel delta); what SendInput took."""
     item = INPUT(type=0)
     item.mi.dwFlags = flag
+    item.mi.mouseData = data & 0xFFFFFFFF
     return api().user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
+
+
+def wheel(point: Tuple[int, int], delta: int = surfaces.ROLLUP_WHEEL_DELTA, pause: float = 0.2) -> Dict[str, Any]:
+    """A real wheel event with SendInput: the mouse moves to `point`, then MOUSEEVENTF_WHEEL with mouseData `delta` (-120: one notch
+    down) goes to the window under the cursor. Reports where the cursor was and what SendInput took."""
+    moved = move_mouse([point], pause)[0]
+    return dict(moved, delta=delta, wheel_sent=mouse_button(MOUSEEVENTF_WHEEL, delta))
+
+
+def client_area_animation() -> Dict[str, Any]:
+    """SystemParametersInfo SPI_GETCLIENTAREAANIMATION (animations in the client area, the setting reduced motion reads) and the
+    double-click time Windows has (GetDoubleClickTime, milliseconds)."""
+    a, flag = api(), w.BOOL()
+    ok = a.user32.SystemParametersInfoW(surfaces.SPI_GETCLIENTAREAANIMATION, 0, ctypes.byref(flag), 0)
+    return {"ok": bool(ok), "enabled": bool(flag.value), "double_click_ms": a.user32.GetDoubleClickTime()}
 
 
 def click(point: Tuple[int, int], pause: float = 0.2) -> Dict[str, Any]:
@@ -393,6 +416,15 @@ class Session:
 
     def drag_mouse(self, start: Tuple[int, int], end: Tuple[int, int]) -> Dict[str, Any]:
         return drag_mouse(start, end)
+
+    def button(self, flag: int) -> int:
+        return mouse_button(flag)
+
+    def wheel(self, point: Tuple[int, int]) -> Dict[str, Any]:
+        return wheel(point)
+
+    def type_letter(self) -> List[int]:
+        return press((surfaces.VK_A,))
 
     def record(self) -> Dict[str, Any]:
         """The full record of the window as it is now, then a real mouse move over the content and what the page saw."""
@@ -721,6 +753,158 @@ class Session:
         drops = {kind: self.drag_once(kind, hwnd) for kind in surfaces.DRAG_DROPS}
         return {"scale": scale, "native": self.native(hwnd), "drops": drops}
 
+    # ----- the `rollup` step: what retail does with a press or a wheel while a popup is open
+
+    def popup_states(self) -> Dict[str, Any]:
+        return self.chrome_read(surfaces.POPUP_STATES)
+
+    def rollup_moment(self, began: float, delay: float = surfaces.ROLLUP_READ_DELAY) -> Dict[str, Any]:
+        """The popups' states `delay` seconds from now, stamped with the milliseconds since `began` (the read itself takes a few more)."""
+        time.sleep(delay)
+        states = self.popup_states()
+        return dict(states, t_ms=round((time.monotonic() - began) * 1000))
+
+    def rollup_open(self, popup: str) -> bool:
+        """Wait for a popup of rollup_record.POPUPS to be open (its state `open`), then let it settle."""
+        last, _ = wait_stable(lambda: self.popup_states().get(popup) == "open", ready=bool, hold=0, timeout=surfaces.ROLLUP_OPEN_TIMEOUT)
+        if last:
+            time.sleep(surfaces.ROLLUP_SETTLE)
+        return bool(last)
+
+    def rollup_page(self, hwnd: int) -> Dict[str, Any]:
+        """A fresh load of rollup.html and what the case needs of it: the chrome and window readings, the CSS rectangles of #s, #i and
+        #box and the screen points (surfaces.rollup_points)."""
+        self.navigate(self.urls["rollup"])
+        ready, _ = wait_stable(lambda: self.content(surfaces.ROLLUP_READY), ready=bool, hold=0, timeout=surfaces.ROLLUP_LOAD_TIMEOUT)
+        if not ready:
+            raise surfaces.StepNotPossible("the rollup page did not load")
+        self.client.execute_async_script(TWO_FRAMES, context="content")
+        chrome, native = self.chrome_read(CHROME_STATE), self.native(hwnd)
+        rects = {name: self.content(surfaces.ELEMENT_RECT, [name]) for name in ("s", "i", "box")}
+        self.foreground(hwnd)
+        return {"chrome": chrome, "native": native, "rects": rects, "points": surfaces.rollup_points(chrome, native, rects)}
+
+    def rollup_open_select(self, points: Dict[str, Any]) -> Dict[str, Any]:
+        """Open the select with a real click on its anchor's centre; not possible when its dropdown does not open."""
+        clicked = self.click(tuple(points["anchor"]["center"]))
+        if not self.rollup_open("select"):
+            raise surfaces.StepNotPossible(f"the select did not open after a real click on its anchor (states {self.popup_states()})")
+        return {"by": "click", "clicked": clicked, "states": self.popup_states()}
+
+    def rollup_open_datalist(self, points: Dict[str, Any], typed: bool) -> Dict[str, Any]:
+        """Open the datalist: a real click on the input (it focuses it), and, when `typed` or the click did not open the list, one real
+        letter typed. `by` says which opened it (`click`, or `typed`); not possible when it did not open."""
+        clicked = self.click(tuple(points["input"]))
+        opened = self.rollup_open("autocomplete")
+        sent = None
+        if typed or not opened:
+            sent = self.type_letter()
+            opened = self.rollup_open("autocomplete")
+        if not opened:
+            raise surfaces.StepNotPossible(f"the datalist did not open by a click on the input and a typed letter (states {self.popup_states()})")
+        return {"by": "typed" if sent else "click", "clicked": clicked, "typed": sent, "states": self.popup_states()}
+
+    def rollup_open_context(self, points: Dict[str, Any]) -> Dict[str, Any]:
+        """Open the page context menu with a real right click on the plain box."""
+        moved = self.move([tuple(points["box"])])[0]
+        sent = [self.button(flag) for flag in BUTTON_FLAGS["right"]]
+        if not self.rollup_open("context"):
+            raise surfaces.StepNotPossible(f"the context menu did not open after a real right click (states {self.popup_states()})")
+        return {"by": "right click", "clicked": dict(moved, buttons_sent=sent), "states": self.popup_states()}
+
+    def rollup_press(self, point: Tuple[int, int], button: str = "left", presses: int = 1) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """`presses` real presses and releases of `button` at `point` (the mouse moves there first; the second press follows the first
+        release by the reads between them, well inside the double-click time). The popups are read 50 ms after each press (`press`,
+        `press_2`) and each release (`release`, `release_2`) and a second after the last one (`reopen`). The button goes up even when a
+        read raised. Returns (what SendInput took, the states by moment)."""
+        down, up = BUTTON_FLAGS[button]
+        mouse: Dict[str, Any] = {"move": self.move([point])[0], "button": button, "sent": []}
+        states: Dict[str, Any] = {}
+        began = time.monotonic()
+        for n in range(presses):
+            suffix = "" if n == 0 else f"_{n + 1}"
+            mouse["sent"].append(self.button(down))
+            try:
+                states["press" + suffix] = self.rollup_moment(began)
+            finally:
+                mouse["sent"].append(self.button(up))
+            states["release" + suffix] = self.rollup_moment(began)
+        states["reopen"] = self.rollup_moment(began, surfaces.ROLLUP_REOPEN_DELAY)
+        mouse["seconds"] = round(time.monotonic() - began, 3)
+        return mouse, states
+
+    def rollup_wheel(self, point: Tuple[int, int]) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+        """One real wheel notch down at `point`. The popups are read 50 ms after it (`wheel`) and a second after it (`reopen`), and the
+        page's scrollY before, at the first reading and at the second. Returns (what SendInput took, the states by moment, the scrollY)."""
+        before = json.loads(self.content(surfaces.ROLLUP_STATE))["scrollY"]
+        began = time.monotonic()
+        mouse = self.wheel(point)
+        states = {"wheel": self.rollup_moment(began)}
+        after_50 = json.loads(self.content(surfaces.ROLLUP_STATE))["scrollY"]
+        states["reopen"] = self.rollup_moment(began, surfaces.ROLLUP_REOPEN_DELAY)
+        after_1s = json.loads(self.content(surfaces.ROLLUP_STATE))["scrollY"]
+        return mouse, states, {"before": before, "after_50ms": after_50, "after_1s": after_1s}
+
+    def rollup_case(self, name: str, hwnd: int) -> Dict[str, Any]:
+        """One case of the step on a fresh load of rollup.html: open the popup the case needs by a real click, clear the page's events,
+        do what the case does with the real mouse (a press, a double click, a right press or a wheel), read the popups 50 ms after each
+        event and a second after the last. Returns the case's record; a StepNotPossible raised is that case alone."""
+        page = self.rollup_page(hwnd)
+        points = page["points"]
+        anchor = points["anchor"]
+        scroll, button, count, watch = None, "left", 1, "select"
+        if name.startswith("a_"):
+            opened = self.rollup_open_select(points)
+            target = {"a_center": anchor["center"], "a_edge_in": anchor["edge_in"], "a_edge_out": anchor["edge_out"],
+                      "a_right": anchor["center"], "a_dbl": anchor["center"], "a_outside": points["box"]}[name]
+            button, count = ("right" if name == "a_right" else "left"), (2 if name == "a_dbl" else 1)
+        elif name.startswith("b_"):
+            opened, watch = self.rollup_open_datalist(points, typed=name == "b_toggle"), "autocomplete"
+            target = points["input"]
+        elif name == "c_ctx":
+            opened, watch = self.rollup_open_context(points), "context"
+            target = points["page"]
+        elif name in ("c_page", "c_anchor"):
+            opened = self.rollup_open_select(points)
+            target = points["page"] if name == "c_page" else anchor["center"]
+        else:  # d_item: the second item of the open dropdown
+            opened = self.rollup_open_select(points)
+            info = self.chrome_read(surfaces.SELECT_POPUP)
+            target, unit = surfaces.popup_item_point(info or {}, page["chrome"]["devicePixelRatio"], anchor["rect"])
+            opened["item"] = {"popup": info, "unit": unit}
+        self.content(surfaces.ROLLUP_RESET)
+        before = json.loads(self.content(surfaces.ROLLUP_STATE))
+        if name.startswith("c_"):
+            mouse, states, scroll = self.rollup_wheel(tuple(target))
+        else:
+            mouse, states = self.rollup_press(tuple(target), button, count)
+        after = json.loads(self.content(surfaces.ROLLUP_STATE))
+        events = json.loads(self.content(surfaces.ROLLUP_EVENTS))
+        return {"points": {"target": list(target), "anchor": anchor, "input": list(points["input"]), "box": list(points["box"]),
+                           "page": list(points["page"])},
+                "rects": page["rects"], "open": opened, "mouse": mouse, "states": states, "page_before": before, "page_after": after,
+                "events": events, "summary": rollup_record.summary(events, states, watch, before["now"], scroll, before, after)}
+
+    def rollup(self) -> Dict[str, Any]:
+        """The `rollup` step: what retail does with each press or wheel event while a popup is open (the twelve cases of
+        rollup_record.CASES, each on a fresh load of rollup.html), printed and compared a with b, never judged. A case this browser did
+        not allow is `{"not_possible": reason}` and the others still run."""
+        if "rollup" not in self.urls:
+            raise surfaces.StepNotPossible("no rollup page was served")
+        hwnd = self.hwnd()
+        self.foreground(hwnd)
+        chrome = self.chrome_read(CHROME_STATE)
+        animation = dict(guarded(client_area_animation), prefers_reduced_motion=self.content(surfaces.REDUCED_MOTION))
+        cases: Dict[str, Any] = {}
+        for name in rollup_record.CASES:
+            try:
+                cases[name] = self.rollup_case(name, hwnd)
+            except marionette.ConnectionClosed:
+                raise
+            except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
+                cases[name] = {"not_possible": str(exc) if isinstance(exc, surfaces.StepNotPossible) else f"marionette: {exc}"[:300]}
+        return {"scale": chrome["devicePixelRatio"], "native": self.native(hwnd), "animation": animation, "cases": cases}
+
     def iframes(self) -> Dict[str, Any]:
         """The main page with a same-origin and a cross-site iframe (both local): each frame records its full content record
         (inner, outer, screenX/Y, mozInnerScreen, devicePixelRatio, probe, the mouse events) after real mouse moves over it, and what the
@@ -827,7 +1011,7 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
                            "steps_planned": list(steps_wanted), "steps": {}, "error": None}
     server, cross, process, client = PageServer(), PageServer(also_ipv6=True), None, marionette.Client(marionette_port)
     urls = dict(surfaces.frame_urls(server.port, cross.port), popup=surfaces.popup_url(server.port),
-                drag=surfaces.drag_url(server.port, cross.port),
+                drag=surfaces.drag_url(server.port, cross.port), rollup=surfaces.rollup_url(server.port),
                 **surfaces.transformed_urls(server.port, cross.port))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         profile = Path(tmp) / "profile"
@@ -868,6 +1052,8 @@ def measure(install_dir: Path, dpr: float, launch: str, resolution: Sequence[int
                 steps.update(session.surface(("zoom",), lambda: (session.zoom(),)))
             if "drag" in steps_wanted:  # the `drag` round: last of all, it leaves the page of the launch for the page of the drag
                 steps.update(session.surface(("drag",), lambda: (session.drag(),)))
+            if "rollup" in steps_wanted:  # last of all, after the drag: each of its cases loads its own page
+                steps.update(session.surface(("rollup",), lambda: (session.rollup(),)))
             client.delete_session()
         except Exception as exc:  # noqa: BLE001 - the record says what failed
             raw["error"] = f"{type(exc).__name__}: {exc}"

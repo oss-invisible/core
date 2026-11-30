@@ -5,7 +5,7 @@
 Red when:
   * a scale of the request has no run, a run has an error or leaves a process of the install folder alive, a run lacks
     a step of its launch (a, b, p, q: maximized; m: maximized; and, in the two launches that are compared, the steps of
-    plan.ROUND5_STEPS: fullscreen, F11-style fullscreen, iframes, popups; popup_second, zoom and drag are printed, not judged). A step of round 5 that is
+    plan.ROUND5_STEPS: fullscreen, F11-style fullscreen, iframes, popups; popup_second, popup_move_resize, zoom, drag and rollup are printed, not judged). A step of round 5 that is
     `{"not_possible": <reason>}` is complete when it has a non-empty reason, which is printed;
   * launch a differs from launch b (launch p from q) at a resolution that has both, on any number of those steps (the diff is
     printed; the steps of plan.PRINTED_STEPS, `popup_second`, `popup_move_resize` and `zoom`, are compared and printed but not judged on their values). What a page or a frame read in its first moments (`early`: the frames of round 7, the maximized window's page and
@@ -34,6 +34,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 import frame_table  # noqa: E402
 import plan  # noqa: E402
 import request as request_file  # noqa: E402
+import rollup_record  # noqa: E402
 
 STEPS = plan.CORE_STEPS
 EXTRA = plan.ROUND5_STEPS
@@ -134,6 +135,12 @@ def step_is_complete(step: Any, name: Any = None) -> bool:
     when each of its moments is."""
     if not isinstance(step, dict):
         return False
+    if "cases" in step:  # rollup: each case is a record with its summary, or not possible with a reason
+        cases = step["cases"]
+        return (isinstance(cases, dict) and sorted(cases) == sorted(rollup_record.CASES)
+                and all(isinstance(c, dict) and (isinstance(c.get("summary"), dict) and isinstance(c.get("events"), list)
+                                                 or (isinstance(c.get("not_possible"), str) and bool(c["not_possible"].strip())))
+                        for c in cases.values()))
     if "drops" in step:  # drag: both drops, each with the events both documents heard
         drops = step["drops"]
         return (isinstance(drops, dict) and sorted(drops) == sorted(DRAG_DROPS)
@@ -278,6 +285,15 @@ def printed_differences(first: Dict[str, Any], other: Dict[str, Any]) -> List[Tu
                 step["content"].pop("early", None)
             for drop in ((step.get("drops") or {}).values() if isinstance(step, dict) else ()):
                 drop.pop("raw", None)  # every event whole is in the artifact; the summary is what is compared
+            for case in ((step.get("cases") or {}).values() if isinstance(step, dict) else ()):
+                # rollup: the events whole, the mouse and the page's readings are in the artifact; the summary is compared, and the
+                # times in it (when an event came, when a state was read) are what a run does differently from the next
+                for key in ("events", "mouse", "page_before", "page_after", "open", "rects"):
+                    case.pop(key, None)
+                for state in (case.get("states") or {}).values():
+                    state.pop("t_ms", None)
+                for counted in ((case.get("summary") or {}).get("events") or {}).values():
+                    counted.pop("first_ms", None)
         return steps
     return differences(only_printed(first), only_printed(other))
 
@@ -353,6 +369,33 @@ def drag_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
                 for which in ("first", "last"):
                     if which in repeated:
                         lines.append(event_line(f"{label} {doc} {which}", repeated[which]))
+    return lines
+
+
+def rollup_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
+    """`rollup`: the scale, whether the client-area animation and reduced motion are on, and for each case where the real mouse went, how
+    the popup was opened, which popups were open after each press, release or wheel, when the popup that was open was no longer open and
+    whether it came back, the scroll, the option the select ended on, and the events the page heard (count and first time of each type, the
+    target of the first). Printed only."""
+    native, animation = step.get("native") or {}, step.get("animation") or {}
+    lines = [f"    {step_name}: scale {step.get('scale')} native window rect {native.get('window_rect')} ; SPI_GETCLIENTAREAANIMATION "
+             f"{animation.get('enabled')} (ok {animation.get('ok')}) double-click time {animation.get('double_click_ms')} ms ; "
+             f"prefers-reduced-motion: reduce {animation.get('prefers_reduced_motion')}"]
+    for name, case in (step.get("cases") or {}).items():
+        label = f"{step_name} {name}"
+        if "not_possible" in case:
+            lines.append(f"    {label}: NOT POSSIBLE ({case['not_possible']})")
+            continue
+        summary, popups = case.get("summary") or {}, (case.get("summary") or {}).get("popups") or {}
+        mouse = case.get("mouse") or {}
+        heard = [f"{t} x{(summary.get('events') or {}).get(t, {}).get('count')} at {(summary.get('events') or {}).get(t, {}).get('first_at')} "
+                 f"{(summary.get('events') or {}).get(t, {}).get('first_ms')} ms" for t in summary.get("order") or []]
+        lines += [
+            f"    {label}: target {(case.get('points') or {}).get('target')} opened by {(case.get('open') or {}).get('by')} ; sent {mouse.get('sent')} "
+            f"{mouse.get('wheel_sent', '')} ; watching {popups.get('watch')} open at {popups.get('open')} ; no longer open at "
+            f"{popups.get('closed_at')} ; reopened {popups.get('reopened')} ; scroll delta {summary.get('scroll_delta')} ; selection "
+            f"{summary.get('selection')} ; all trusted {summary.get('all_trusted')}",
+            f"    {label} heard: " + (" ; ".join(heard) if heard else "nothing")]
     return lines
 
 
@@ -496,6 +539,9 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
                 continue
             if "drops" in step:  # drag: both drops, printed
                 lines.extend(drag_lines(step_name, step))
+                continue
+            if "cases" in step:  # rollup: its cases, printed
+                lines.extend(rollup_lines(step_name, step))
                 continue
             if "moments" in step:  # zoom: its records, printed
                 lines.extend((move_lines if step_name == "popup_move_resize" else zoom_lines)(step_name, step))

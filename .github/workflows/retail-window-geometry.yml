@@ -72,6 +72,23 @@ name: retail-window-geometry
 # mozUserCancelled, isTrusted), and the step keeps every event whole in raw.json, the count of `drag` and of `dragover`, the dragend
 # point and the chrome's reading of fission and of the remote type and process of the top document and of the frame. It runs at the four
 # scales of the request. Printed and compared a with b, never red on the values; a missing record is red.
+# The `rollup` round (10) adds `rollup` (plan.PRINTED_STEPS, the last step of launches a and b, after `drag`): what retail does with each
+# press or wheel event while a popup is open, so that the product can be made to do the same. Twelve cases, each on a fresh load of
+# rollup.html (a select of six options, an input with a datalist of five options and a plain box), every input a REAL one through SendInput:
+# the select opened by a real click and then a press and release on the anchor's centre (`a_center`), on the last device pixel inside the
+# anchor (`a_edge_in`), on the first one outside it (`a_edge_out`), a right press and release on the anchor (`a_right`), a double click on
+# the anchor within GetDoubleClickTime (`a_dbl`) and a press on the plain box (`a_outside`); the datalist opened by a real click on its
+# input and, when the click did not open it or the case asks for typed text, one real letter (the record says which), then a press and
+# release on the input (`b_input`, `b_toggle`); one wheel notch (MOUSEEVENTF_WHEEL, mouseData -120) over the page with the select open
+# (`c_page`), over its anchor (`c_anchor`) and over the page with the context menu open by a real right click (`c_ctx`), with the page's
+# scrollY before and after; and a press and release on the second item of the open dropdown, from the popup's screen rectangle (`d_item`),
+# with the option the select ends on. The page records, with performance.now(), isTrusted, the target, button, buttons, detail and the
+# client and screen points of pointerdown, mousedown, pointerup, mouseup, click, dblclick, auxclick, contextmenu, focus, blur, change,
+# input, wheel and scroll; the chrome reads the state of the select's dropdown, of PopupAutoComplete and of contentAreaContextMenu 50 ms
+# after the press, 50 ms after the release and a second after it (to see a reopen), and the step records the page's
+# prefers-reduced-motion and SystemParametersInfo SPI_GETCLIENTAREAANIMATION. A case this browser did not allow is
+# `{"not_possible": reason}` for that case alone. It runs at the four scales of the request. Printed and compared a with b (the times
+# aside), never red on the values; a missing record is red.
 # The job has 30 minutes (it had 60) and run_scale.TIME_BUDGET_SECONDS is 20 minutes (it was 49): the jobs of round 7, with the
 # restored-window steps and the grid still in them, took 4 to 11 minutes, and the steps that remain are the shorter part of them.
 #

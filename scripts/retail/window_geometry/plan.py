@@ -3,10 +3,11 @@
 The capture measures the maximized window and what a page reads in it. The restored-window steps (Juggler's resize, the grid of
 restored windows) left with the feature they measured. Per job (one display scale):
 
-  launch a (first reached resolution)  `maximized` and the twelve ROUND5_STEPS (element fullscreen and F11-style fullscreen from
+  launch a (first reached resolution)  `maximized` and the thirteen ROUND5_STEPS (element fullscreen and F11-style fullscreen from
                                        the maximized window, the iframes, the iframes under two transforms, two popups, the
-                                       second popup beside the first, the page zoom by real keys, and a real drag with the OS mouse)
-  launch b (same resolution)           the same thirteen steps
+                                       second popup beside the first, the page zoom by real keys, a real drag with the OS mouse, and `rollup`, what a
+                                       press or a wheel does while a popup is open)
+  launch b (same resolution)           the same fourteen steps
   launch a at every other accepted     `maximized` only
   resolution
   launch p (and q when no display      `maximized`, with layout.css.devPixelsPerPx = the scale, at 100% display scale; the
@@ -27,17 +28,19 @@ CORE_STEPS = ("maximized",)
 #: (`fullscreen_max_*`, `f11_max_*`), a same-origin and a cross-site iframe (`iframes_max`), the same two origins under two CSS
 #: transforms (`iframes_transformed`), two popups (`popup`, and `popup_pos` with left and top), `popup_second`, the second of two popups
 #: open at once (printed, not judged), `zoom`, the page zoom of the maximized window by real keys (printed, not judged; round 9), and
-#: `drag`, last, a real drag with the OS mouse from the top document into a frame of another site and into the top document (printed,
-#: not judged).
+#: `drag`, a real drag with the OS mouse from the top document into a frame of another site and into the top document (printed,
+#: not judged), and `rollup`, after it, twelve real-input cases of what a press or a wheel event does while a select's dropdown, a
+#: datalist's popup or the context menu is open (printed, not judged; round 10).
 #: A step is a full record, or `{"not_possible": <reason>}` (this browser did not allow it); the judge prints the reason.
 ROUND5_STEPS = ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max", "iframes_transformed", "popup",
-                "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag")
+                "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup")
 #: Steps of launches a and b that are recorded and printed, and compared a with b, but not judged on their values: a difference is
 #: printed, a missing record is red. `popup_second`: the second popup, opened while the first stays open (where Windows puts it).
 #: `popup_move_resize`: a popup resized and moved by calls on its window, its sizes and positions read after each (round 9).
 #: `zoom`: the page zoom reached by Ctrl+= , Ctrl+- and Ctrl+0, read as devicePixelRatio (round 9).
 #: `drag`: the events of two real drags, as the pages that hear them record them.
-PRINTED_STEPS = ("popup_second", "popup_move_resize", "zoom", "drag")
+#: `rollup`: for each case, the events the page heard, the popups' states after each press, release or wheel, and the scroll.
+PRINTED_STEPS = ("popup_second", "popup_move_resize", "zoom", "drag", "rollup")
 #: The steps the a/b (p/q) determinism check compares and judges.
 COMPARED_STEPS = CORE_STEPS + tuple(s for s in ROUND5_STEPS if s not in PRINTED_STEPS)
 MAXIMIZED_ONLY = ("maximized",)
