@@ -90,6 +90,7 @@ __all__ = [
     "outside_the_hook",
     "workbench_scripts",
     "HOOK_LOCATION_VARIABLES",
+    "GIT_PATH_TRANSLATION_VARIABLES",
     "GATE_NOTHING_TO_DO",
     "HookConfigError",
 ]
@@ -505,14 +506,28 @@ HOOK_LOCATION_VARIABLES = (
     "GIT_NAMESPACE",
 )
 
+#: The variables of the MSYS layer of Git for Windows that change how a path is
+#: translated between its POSIX form and the Windows one. git is right to obey
+#: them in the shell that set them, and wrong in anything that shell launches: a
+#: `file:///C:/...` URL reaches `git-upload-pack` as `/C:/...`, untranslated, and
+#: every clone or fetch over it fails with "does not appear to be a git
+#: repository". A shell that exports `MSYS_NO_PATHCONV=1` (for its own commands)
+#: hands it to the hook, to every gate the hook launches and to every test.
+GIT_PATH_TRANSLATION_VARIABLES = (
+    "MSYS_NO_PATHCONV", "MSYS2_ARG_CONV_EXCL", "MSYS2_ENV_CONV_EXCL",
+)
+
 
 def outside_the_hook(env: Dict[str, str]) -> Dict[str, str]:
-    """`env` without the variables that tie a process to the hook's repository.
+    """`env` without the variables that tie a process to the hook's repository,
+    and without the ones that change how git translates a path.
 
     What a gate the hook launches is given, so that its git calls address the
-    repositories IT names and never the one git named to the hook.
+    repositories IT names, the way git addresses them by default, and never the
+    one git named to the hook.
     """
-    return {k: v for k, v in env.items() if k not in HOOK_LOCATION_VARIABLES}
+    return {k: v for k, v in env.items()
+            if k not in HOOK_LOCATION_VARIABLES and k not in GIT_PATH_TRANSLATION_VARIABLES}
 
 
 def _subprocess_run(cmd: Sequence[str], cwd: Path) -> int:

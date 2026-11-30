@@ -1223,3 +1223,29 @@ def test_an_unknown_key_also_says_the_installed_core_may_be_older(tmp_path, caps
     assert "nothing reads" in err and "misspelt key" in err
     assert "installed invisible-core is older" in err
     assert "upgrade it" in err and "pin" in err
+
+
+def test_a_gate_the_hook_launches_translates_paths_the_way_git_does_by_default(tmp_path, monkeypatch):
+    """A shell that exports `MSYS_NO_PATHCONV=1` (or another variable of the MSYS layer of Git for Windows that turns path
+    translation off) hands it to the hook; the gates the hook launches are given the environment without them, and keep the rest.
+
+    Known-bad: drop `GIT_PATH_TRANSLATION_VARIABLES` from `outside_the_hook`: the gate then sees the variables, and on Windows its
+    clones over a `file:///C:/...` URL fail with "does not appear to be a git repository"."""
+    import json
+    import sys
+
+    assert set(hooks.GIT_PATH_TRANSLATION_VARIABLES) == {"MSYS_NO_PATHCONV", "MSYS2_ARG_CONV_EXCL", "MSYS2_ENV_CONV_EXCL"}
+    for name in hooks.GIT_PATH_TRANSLATION_VARIABLES:
+        monkeypatch.setenv(name, "1")
+    monkeypatch.setenv("INVISIBLE_UNRELATED", "kept")
+    report = tmp_path / "seen.json"
+    code = hooks._subprocess_run(
+        [sys.executable, "-c",
+         "import json, os, sys; json.dump({k: v for k, v in os.environ.items() "
+         "if k.startswith('MSYS') or k == 'INVISIBLE_UNRELATED'}, open(sys.argv[1], 'w'))", str(report)],
+        tmp_path)
+    assert code == 0
+    seen = json.loads(report.read_text(encoding="utf-8"))
+    leaked = sorted(k for k in seen if k in hooks.GIT_PATH_TRANSLATION_VARIABLES)
+    assert leaked == [], "the gate the hook launches is told to stop translating paths: %s" % leaked
+    assert seen.get("INVISIBLE_UNRELATED") == "kept", "the runner drops more than the path-translation variables"
