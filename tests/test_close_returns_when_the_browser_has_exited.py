@@ -37,11 +37,24 @@ import textwrap
 import threading
 import time
 
+import psutil
 import pytest
+from _pid_identity import IDENTITY_SOURCE, alive_identified, identify
 
 from invisible_core import process as P
 
 pytestmark = pytest.mark.integration
+
+
+def _identities(payload):
+    """The `identities` a client reported (JSON pairs) as a dict."""
+    return {int(pid): created for pid, created in payload.get("identities", [])}
+
+
+def _evidence(run):
+    """What a red of a test that drove a client says about the run: the payloads it read and what the client printed."""
+    return "\nclosed: %r\nfinal: %r\nheld: %r\n%s" % (run.closed, run.final, run.held, run.why())
+
 
 #: A safety net, never a measure: how long a test waits for something that is certain to happen before it gives up (and, where a
 #: process is being held, lets it go so that nothing hangs). Nothing is compared with a time: every claim below is made while a
@@ -120,6 +133,9 @@ from invisible_core import process as _process
 from invisible_core.juggler import _profile, connection, instance
 from invisible_core.process import SessionToken
 
+@@IDENTITY@@
+#: pid -> creation time of the process that held it when the pid was first reported (`identify`).
+IDS = {}
 DIR = os.environ["MARKER_DIR"]
 RELEASE, MARKER = os.path.join(DIR, "release"), os.path.join(DIR, "sender")
 # The engine's environment is born filtered, so the stand-in processes are told where to write by their command lines.
@@ -182,11 +198,12 @@ def pids_of(browser):
             out += [int(x) for x in line.split()[1:]]
         if line.startswith("BYE"):
             bye = True
+    identify(out, IDS)                   # each process is known by its creation time from the first look at it, while it is alive
     return out, bye
 
 
 def alive(pids):
-    return [p for p in pids if psutil.pid_exists(p) and psutil.Process(p).status() != psutil.STATUS_ZOMBIE]
+    return alive_identified(pids, IDS)
 
 
 def launch():
@@ -200,7 +217,8 @@ def launch():
 def snapshot(browser, dirs):
     wait_for(lambda: pids_of(browser)[1])                      # the engine's last word has been read
     pids, bye = pids_of(browser)
-    return {"pids": pids, "bye": bye, "alive": alive(pids), "marker": os.path.exists(MARKER),
+    return {"pids": pids, "bye": bye, "alive": alive(pids), "identities": [[k, v] for k, v in IDS.items()],
+            "marker": os.path.exists(MARKER),
             "dirs": [d for d in dirs if os.path.exists(d)]}
 
 
@@ -239,7 +257,8 @@ def held(browser, dirs):
     content = pids_of(browser)[0][-1]
     wait_for(lambda: len(asked.get(content, [])) >= 5 or not thread.is_alive())
     pids, _ = pids_of(browser)
-    say("HELD", {"closing": thread.is_alive(), "pids": pids, "alive": alive(pids), "answers": asked.get(content, [])})
+    say("HELD", {"closing": thread.is_alive(), "pids": pids, "alive": alive(pids), "answers": asked.get(content, []),
+                 "identities": [[k, v] for k, v in IDS.items()]})
     thread.join(120)
     closed(browser, dirs, outcome.get("released_at_return"))
     finish(browser, dirs, browser.wait_reaped(60))
@@ -282,7 +301,7 @@ class _Run:
         engine = (_ENGINE.replace("@@SENDER@@", repr(int(sender))).replace("@@CONTENT@@", repr(int(content)))
                   .replace("@@SENDER_CODE@@", repr(_SENDER)).replace("@@CONTENT_CODE@@", repr(_CONTENT)))
         script = tmp_path / "client.py"
-        script.write_text(_CLIENT.replace("@@ENGINE@@", repr(engine)), encoding="utf-8")
+        script.write_text(_CLIENT.replace("@@IDENTITY@@", IDENTITY_SOURCE).replace("@@ENGINE@@", repr(engine)), encoding="utf-8")
         self.dir = tmp_path / "markers"
         self.dir.mkdir(exist_ok=True)
         self.proc = subprocess.Popen([sys.executable, str(script), how], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -375,38 +394,38 @@ def test_close_returns_when_the_browser_has_exited_not_when_the_sender_has(repor
     """Red on the close that waits for the whole tree: the sender is held until the test releases it, and a close that waits for it
     returns only after that (`released_at_return`), with the sender done."""
     closed = report.closed
-    assert closed, report.why()
-    assert closed["bye"] is True, "the stand-in engine never said it was leaving: %r" % closed
-    assert closed["released_at_return"] is False, "close() returned only after the sender had been let go: it waited for it"
-    assert closed["marker"] is False, "close() waited for the sender: it had finished when it returned"
+    assert closed, _evidence(report)
+    assert closed["bye"] is True, "the stand-in engine never said it was leaving: %r" % closed + _evidence(report)
+    assert closed["released_at_return"] is False, "close() returned only after the sender had been let go: it waited for it" + _evidence(report)
+    assert closed["marker"] is False, "close() waited for the sender: it had finished when it returned" + _evidence(report)
     engine, sender = closed["pids"][:3], closed["pids"][3]
-    assert sender in closed["alive"], "the sender was gone when close() returned (it was ended, or waited for)"
+    assert sender in closed["alive"], "the sender was gone when close() returned (it was ended, or waited for)" + _evidence(report)
     # What belongs to the browser is gone: the engine and its two children.
-    assert not set(engine) & set(closed["alive"]), "a process of the browser was alive when close() returned: %r" % closed
+    assert not set(engine) & set(closed["alive"]), "a process of the browser was alive when close() returned: %r" % closed + _evidence(report)
 
 
 def test_the_sender_is_not_killed_it_finishes_with_its_own_result(report):
     """It holds a file of the session and says so when it has finished: that is only written by a run that was not ended."""
-    assert report.final, report.why()
-    assert report.final["marker_text"] == "done", "the sender was ended before it finished: %r" % report.final
-    assert report.final["after"]["marker"] is True
+    assert report.final, _evidence(report)
+    assert report.final["marker_text"] == "done", "the sender was ended before it finished: %r" % report.final + _evidence(report)
+    assert report.final["after"]["marker"] is True, _evidence(report)
 
 
 def test_after_the_reaper_no_process_of_the_tree_remains_and_the_directories_are_gone(report):
-    assert report.final, report.why()
-    assert report.final["reaped"] is True, "the reaper had not finished when it was waited for (the safety net)"
-    assert report.final["after"]["alive"] == [], "processes of the closed browser are alive: %s" % report.final["after"]["alive"]
-    assert report.final["after"]["dirs"] == [], "the closed browser left its directories: %s" % report.final["after"]["dirs"]
+    assert report.final, _evidence(report)
+    assert report.final["reaped"] is True, "the reaper had not finished when it was waited for (the safety net)" + _evidence(report)
+    assert report.final["after"]["alive"] == [], "processes of the closed browser are alive: %s" % report.final["after"]["alive"] + _evidence(report)
+    assert report.final["after"]["dirs"] == [], "the closed browser left its directories: %s" % report.final["after"]["dirs"] + _evidence(report)
 
 
 def test_waiting_for_the_reaper_of_an_empty_tree_costs_no_fixed_wait(tmp_path):
     """Nothing outlives the browser, and nothing is held or released: the reaper finishes by itself. `SENDER_GRACE` is a bound, not a
     sleep: the reaper's thread asked to sleep for no fixed time (a poll is a few milliseconds, a grace would be a call of its own)."""
     run = _drive(tmp_path, "sync", sender=False)
-    assert run.final, run.why()
-    assert run.final["reaped"] is True, "the reaper of an empty tree had not finished (the safety net)"
-    assert run.final["after"]["alive"] == [] and run.final["after"]["dirs"] == []
-    assert [s for s in run.final["reaper_sleeps"] if s >= 0.1] == [], "the reaper slept: %r" % run.final["reaper_sleeps"]
+    assert run.final, _evidence(run)
+    assert run.final["reaped"] is True, "the reaper of an empty tree had not finished (the safety net)" + _evidence(run)
+    assert run.final["after"]["alive"] == [] and run.final["after"]["dirs"] == [], _evidence(run)
+    assert [s for s in run.final["reaper_sleeps"] if s >= 0.1] == [], "the reaper slept: %r" % run.final["reaper_sleeps"] + _evidence(run)
 
 
 def test_a_process_of_the_browser_that_is_not_a_sender_is_waited_for(held_run):
@@ -414,14 +433,14 @@ def test_a_process_of_the_browser_that_is_not_a_sender_is_waited_for(held_run):
     on its command line is part of the browser. While the test holds it alive, after the engine is gone and after the tree has been
     asked about it again and again, `close()` is still running, and it returns only after the test has let the process go."""
     held = held_run.held
-    assert held, held_run.why()
+    assert held, _evidence(held_run)
     engine, content = held["pids"][0], held["pids"][-1]
-    assert engine not in held["alive"] and content in held["alive"], "the engine is not gone, or the held process is: %r" % held
-    assert len(held["answers"]) >= 5 and not any(held["answers"]), "the held process was taken for a sender: %r" % held["answers"]
-    assert held["closing"] is True, "close() returned with a process of the browser still alive: %r" % held
+    assert engine not in held["alive"] and content in held["alive"], "the engine is not gone, or the held process is: %r" % held + _evidence(held_run)
+    assert len(held["answers"]) >= 5 and not any(held["answers"]), "the held process was taken for a sender: %r" % held["answers"] + _evidence(held_run)
+    assert held["closing"] is True, "close() returned with a process of the browser still alive: %r" % held + _evidence(held_run)
     closed = held_run.closed
-    assert closed["released_at_return"] is True, "close() returned before the held process was let go"
-    assert closed["alive"] == [], "a process of the browser was alive when close() returned: %r" % closed
+    assert closed["released_at_return"] is True, "close() returned before the held process was let go" + _evidence(held_run)
+    assert closed["alive"] == [], "a process of the browser was alive when close() returned: %r" % closed + _evidence(held_run)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a Windows process has its final command line from its creation")
@@ -429,7 +448,7 @@ def test_on_windows_a_command_line_is_read_once_per_process_during_a_close(held_
     """The loop that waits for the browser to be gone looks again and again: a process that is not a sender stays in it for as long as
     it is held (here, until at least five looks have been made at it), and its command line (a read of the process's PEB, under the
     GIL) was read on every look. Counted, not timed."""
-    assert held_run.final, held_run.why()
+    assert held_run.final, _evidence(held_run)
     reads = held_run.final["reads"]
     assert reads, "no command line was read: the seam is not the one the tree reads through"
     assert max(reads.values()) <= 1, "a command line was read more than once: %r" % reads
@@ -439,20 +458,56 @@ def test_the_end_of_the_interpreter_waits_for_the_reaper_and_leaves_nothing(tmp_
     """A program that closes its browser and ends, without waiting for anything: the reaper is not a daemon, so the interpreter
     does not end under it. While the sender is held the program is still running after `close()` has returned; once the test lets the
     sender go the program ends, no process of the tree is alive, the session's directories are gone, and the sender had finished (it
-    was the end of the interpreter that waited, not a kill)."""
-    import psutil
-
+    was the end of the interpreter that waited, not a kill). A process is the one the client recorded (pid and creation time): a pid
+    that a later process now holds is not it."""
     run = _drive(tmp_path, "exit")
     closed = run.closed
-    assert closed, run.why()
+    assert closed, _evidence(run)
     assert closed["released_at_return"] is False and closed["marker"] is False, (
-        "the close waited for the sender, so this proves nothing about the end of the interpreter: %r" % closed)
-    assert run.running_at_close is True, "the interpreter had ended with the sender still alive: nothing waited for the reaper"
-    assert run.returncode == 0, run.why()
-    left = [p for p in closed["pids"] if psutil.pid_exists(p) and psutil.Process(p).status() != psutil.STATUS_ZOMBIE]
-    assert left == [], "processes of the tree outlived the interpreter: %s" % left
-    assert [d for d in closed["dirs"] if os.path.exists(d)] == [], "the session's directories outlived the interpreter"
-    assert (run.dir / "sender").read_text() == "done", "the sender was ended instead of being let finish"
+        "the close waited for the sender, so this proves nothing about the end of the interpreter: %r" % closed + _evidence(run))
+    assert run.running_at_close is True, (
+        "the interpreter had ended with the sender still alive: nothing waited for the reaper" + _evidence(run))
+    assert run.returncode == 0, _evidence(run)
+    left = alive_identified(closed["pids"], _identities(closed))
+    assert left == [], "processes of the tree outlived the interpreter: %s" % left + _evidence(run)
+    assert [d for d in closed["dirs"] if os.path.exists(d)] == [], "the session's directories outlived the interpreter" + _evidence(run)
+    assert (run.dir / "sender").read_text() == "done", "the sender was ended instead of being let finish" + _evidence(run)
+
+
+@pytest.mark.unit
+def test_a_pid_that_another_process_now_holds_is_not_the_process_that_was_recorded(monkeypatch):
+    """Windows gives the number of a dead process to a new one within a few hundred creations (35 reuses in 600 spawns, measured): a
+    pid that is alive is the recorded process only if its creation time is the recorded one. The pid here is a live process (this
+    one) recorded with another creation time, as a reused number would be; no pid is really reused."""
+    me = os.getpid()
+    created = psutil.Process(me).create_time()
+    assert alive_identified([me], {me: created}) == [me]
+    assert alive_identified([me], {me: created - 100.0}) == [], "a live process with another creation time was taken for the recorded one"
+    assert alive_identified([me], {}) == [], "a pid never recorded was counted"
+
+    def gone(pid):
+        raise psutil.NoSuchProcess(pid)
+
+    def denied(pid):
+        raise psutil.AccessDenied(pid)
+
+    for failure in (gone, denied):
+        monkeypatch.setattr(psutil, "Process", failure)
+        assert alive_identified([me], {me: created}) == []
+        identities = {}
+        identify([me], identities)
+        assert identities == {}, "a pid that cannot be read was recorded"
+
+
+@pytest.mark.unit
+def test_a_pid_is_recorded_once_with_the_creation_time_of_the_process_that_held_it_then():
+    me = os.getpid()
+    identities = {me: 1.0}
+    identify([me], identities)
+    assert identities == {me: 1.0}, "a recorded pid was recorded again"
+    identities = {}
+    identify([me], identities)
+    assert identities == {me: psutil.Process(me).create_time()}
 
 
 # ── the pieces ──────────────────────────────────────────────────────────────
