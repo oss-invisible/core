@@ -82,9 +82,11 @@ jobs:
           VERSION="$(python scripts/wrapper_on_this_core.py proof-version --event "$EVENT" --ref-type "$REF_TYPE" --ref-name "$REF_NAME")"
           python scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper --version "$VERSION"
       # Where the judge and the list are read from (the checkout is one commit deep). The JUDGE SCRIPT is always the wrapper's main (origin/main,
-      # fetched on every event). The LIST (required-suites.json, retired-tests.json) is main's on a pull request and a push; on a RELEASE (a tag, a
+      # fetched on every event). The LIST (required-suites.json and its fragments) is main's on a pull request and a push; on a RELEASE (a tag, a
       # manual run) the wrapper's previous PUBLISHED release, the highest version of `released` in the declared commit's PUBLISHED.json below the
-      # declared commit's own version, read at its tag. None, or a tag that cannot be fetched, is red.
+      # declared commit's own version, read at its tag. None, or a tag that cannot be fetched, is red. The RETIRED tests (retired-tests.json) are
+      # main's on every event: a test main retired after the previous release is in main's list only, and each entry counts only while the floor
+      # it is compared with is still its `from_min_tests`, so main's list is right against an older release's list too.
       - name: the wrapper's judge from main, its list from main or from its previous release on a tag
         working-directory: wrapper
         env:
@@ -129,8 +131,8 @@ jobs:
           python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
           python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
       # The judge of the wrapper's own unit job, main's copy always; the list it compares with is JUDGE_REF's (main, or the previous release on a tag):
-      # the exact count of the row, no skip, every file of the row passed, and the list only grows against it. Never the judge or the list of the
-      # branch under judgment.
+      # the exact count of the row, no skip, every file of the row passed, and the list only grows against it. The retired tests are main's always.
+      # Never the judge, the list or the retired tests of the branch under judgment.
       - name: judge wrapper.unit.all (the exact count, with main's judge and the list of main or of the previous release)
         if: always()
         working-directory: wrapper
@@ -141,7 +143,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/main"
           git show origin/main:scripts/ci_verdict.py > "$RUNNER_TEMP/main/ci_verdict.py"
           git show "$JUDGE_REF:ci/required-suites.json" > "$RUNNER_TEMP/main/required-suites.json"
-          if git cat-file -e "$JUDGE_REF:ci/retired-tests.json"; then git show "$JUDGE_REF:ci/retired-tests.json" > "$RUNNER_TEMP/main/retired-tests.json"; fi
+          if git cat-file -e origin/main:ci/retired-tests.json; then git show origin/main:ci/retired-tests.json > "$RUNNER_TEMP/main/retired-tests.json"; fi
           # The fragments of the floors (ci/required-suites.d) sit next to the list, and main's judge reads them there. The ref has the folder: it is
           # copied (a failed archive or extract is red, never "no folder"). It has none (a release older than the fragments): main's judge is told
           # so, when it knows the option; a judge that does not know fragments yet gets nothing, as before them.
