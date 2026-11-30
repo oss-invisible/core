@@ -169,3 +169,23 @@ def test_a_toy_repository_is_cloned_over_a_file_url_whatever_the_shell_says_abou
     "fatal: '/C:/...' does not appear to be a git repository"."""
     r = _session(ROOT, *THE_FILE_URL_CLONES, extra_env={name: "1" if name == "MSYS_NO_PATHCONV" else "*" for name in _TRANSLATION})
     assert r.returncode == 0 and "%d passed" % len(THE_FILE_URL_CLONES) in _out(r), _out(r)[-3000:]
+
+
+#: The tests that run the pre-push policy, or its stub, on a repository of their own.
+THE_NESTED_HOOKS = ["tests/test_release_wiring.py", "tests/test_hook_policy.py", "tests/test_identity_gate.py"]
+
+
+def test_a_pushers_hook_configuration_does_not_reach_a_test_that_runs_the_hook(tmp_path):
+    """The tests that run the hook on their own toy repositories, started with every variable of the pusher's hook configuration
+    set (a scanner path that exists, a declared skip, a pin checker, an interpreter): all pass.
+
+    Known-bad: take `HOOK_POLICY_VARIABLES` out of the fixture. The nested hook then scans the toy range with the pusher's scanner
+    ("cannot read the range b..a"), or a pusher's `=skip` turns off the gate a test is about."""
+    from invisible_core.hooks import HOOK_POLICY_VARIABLES
+    scanner = tmp_path / "scanner.py"
+    scanner.write_bytes(b"import sys\nsys.exit(0)\n")
+    pusher = {name: "skip" for name in HOOK_POLICY_VARIABLES if name.endswith("_CHECK")}
+    pusher.update({"INVISIBLE_NAME_CHECK": str(scanner), "INVISIBLE_DISCLOSURE_CHECK": str(scanner),
+                   "INVISIBLE_PIN_CHECK": str(scanner), "INVISIBLE_GATE_PYTHON": sys.executable})
+    r = _session(ROOT, *THE_NESTED_HOOKS, extra_env=pusher)
+    assert r.returncode == 0 and " failed" not in _out(r) and " error" not in _out(r), _out(r)[-3000:]

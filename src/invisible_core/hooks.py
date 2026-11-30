@@ -91,6 +91,7 @@ __all__ = [
     "workbench_scripts",
     "HOOK_LOCATION_VARIABLES",
     "GIT_PATH_TRANSLATION_VARIABLES",
+    "HOOK_POLICY_VARIABLES",
     "GATE_NOTHING_TO_DO",
     "HookConfigError",
 ]
@@ -515,6 +516,20 @@ HOOK_LOCATION_VARIABLES = (
 #: hands it to the hook, to every gate the hook launches and to every test.
 GIT_PATH_TRANSLATION_VARIABLES = (
     "MSYS_NO_PATHCONV", "MSYS2_ARG_CONV_EXCL", "MSYS2_ENV_CONV_EXCL",
+)
+
+#: Every variable through which the person pushing configures this policy: the
+#: interpreter, where each maintainer gate is, and the declared skips. They are
+#: right for the push that is being judged and wrong for a test that runs the
+#: policy on a repository of its own: there a pusher's `INVISIBLE_NAME_CHECK`
+#: points the nested hook at a scanner that scans the test's toy range, and a
+#: pusher's `=skip` turns off the gate the test is about. The test suite clears
+#: them, from this one list; tests/test_hook_policy.py holds it equal to the
+#: names this module reads.
+HOOK_POLICY_VARIABLES = (
+    "INVISIBLE_GATE_PYTHON", "INVISIBLE_LINT_CHECK", "INVISIBLE_PIN_CHECK",
+    "INVISIBLE_NAME_CHECK", "INVISIBLE_DISCLOSURE_CHECK",
+    "INVISIBLE_ENGLISH_CHECK", "INVISIBLE_IDENTITY_CHECK",
 )
 
 

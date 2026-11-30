@@ -1249,3 +1249,13 @@ def test_a_gate_the_hook_launches_translates_paths_the_way_git_does_by_default(t
     leaked = sorted(k for k in seen if k in hooks.GIT_PATH_TRANSLATION_VARIABLES)
     assert leaked == [], "the gate the hook launches is told to stop translating paths: %s" % leaked
     assert seen.get("INVISIBLE_UNRELATED") == "kept", "the runner drops more than the path-translation variables"
+
+
+def test_the_policy_variables_are_every_variable_the_hook_reads():
+    """`HOOK_POLICY_VARIABLES` is what the test suite clears so that a pusher's configuration never reaches a test that runs the
+    policy on its own repository. A variable the hook starts reading and the list does not name would leak again."""
+    import re
+    source = Path(hooks.__file__).read_text(encoding="utf-8")
+    read = set(re.findall(r"""env(?:iron)?(?:\.get\(|\[)["'](INVISIBLE_[A-Z_]+)["']""", source))
+    assert read, "the pattern finds none of the variables the hook reads"
+    assert read <= set(hooks.HOOK_POLICY_VARIABLES), "the hook reads %s, which HOOK_POLICY_VARIABLES does not name" % sorted(read - set(hooks.HOOK_POLICY_VARIABLES))
