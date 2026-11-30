@@ -126,8 +126,11 @@ NOTHING_TO_RELEASE = 5
 #: `src`, not from whatever the interpreter has installed, as the pytest
 #: `pythonpath` does for the rest of the suite.
 GATE = [sys.executable, "-m", "invisible_core.release"]
-GATE_ENV = {**os.environ, "PYTHONPATH": os.pathsep.join(
-    p for p in (str(REPO_ROOT / "src"), os.environ.get("PYTHONPATH", "")) if p)}
+def _gate_env():
+    """The environment of the gate AT THE CALL: a copy taken when this module was imported would carry whatever the shell that
+    collected the suite had set (a `GIT_DIR`, for one), past the isolation each test is given."""
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(
+        p for p in (str(REPO_ROOT / "src"), os.environ.get("PYTHONPATH", "")) if p)}
 
 # The whole file drives that gate over copies of this repository, and the
 # ledger (PUBLISHED.json) is NOT in the sdist include list - deliberately, since
@@ -205,7 +208,7 @@ def _copy_repo(dest: Path) -> Path:
 def run_gate(root: Path, *args: str) -> subprocess.CompletedProcess:
     cmd = [*GATE, "--project-root", str(root),
            "--ledger", str(root / "PUBLISHED.json"), "--single-build", *args]
-    return subprocess.run(cmd, capture_output=True, text=True, env=GATE_ENV)
+    return subprocess.run(cmd, capture_output=True, text=True, env=_gate_env())
 
 
 def touch_content(root: Path) -> None:
@@ -488,7 +491,7 @@ def test_fo1_a_typo_in_the_ledger_path_is_a_hard_failure_not_a_first_release(cor
     touch_content(core)
     cmd = [*GATE, "--project-root", str(core),
            "--ledger", str(core / "PUBLISHED.jsonn"), "--single-build", "check"]
-    r = subprocess.run(cmd, capture_output=True, text=True, env=GATE_ENV)
+    r = subprocess.run(cmd, capture_output=True, text=True, env=_gate_env())
     text = out_of(r)
 
     assert r.returncode == 4, text
@@ -1079,7 +1082,7 @@ def test_the_default_run_builds_twice_and_the_build_is_reproducible(published_ba
     shutil.copytree(published_baseline, work)
     cmd = [*GATE, "--project-root", str(work),
            "--ledger", str(work / "PUBLISHED.json"), "show"]
-    r = subprocess.run(cmd, capture_output=True, text=True, env=GATE_ENV)
+    r = subprocess.run(cmd, capture_output=True, text=True, env=_gate_env())
     assert r.returncode == 0, out_of(r)   # exit 2 here would mean not reproducible
     assert json.loads(r.stdout)["version"] == "18.0.0"
 

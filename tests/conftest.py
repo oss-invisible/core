@@ -113,6 +113,39 @@ def _the_environment_is_given_back():
             os.environ[name] = value
 
 
+@pytest.fixture(scope="session")
+def _empty_git_config(tmp_path_factory):
+    """An empty file for git to read as the user's global configuration."""
+    path = tmp_path_factory.mktemp("git-config") / "gitconfig"
+    path.write_text("", encoding="utf-8")
+    return path
+
+
+@pytest.fixture(autouse=True)
+def _git_in_a_test_is_nobodys_git(monkeypatch, request, _empty_git_config):
+    """A test that builds a toy repository with `git init` and `git commit` works in THAT repository and reads nobody's configuration.
+
+    The variables that tie a process to a repository (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` and the rest of
+    `invisible_core.hooks.HOOK_LOCATION_VARIABLES`) override `-C` and the current directory, so with one of them inherited every git
+    call of every toy repository addresses the repository named by the variable instead. git exports them to a hook (pre-push sets
+    `GIT_DIR`), and a person can set one by hand; either way the toy `init` and `commit` landed in the real clone and set `core.bare`
+    there. Only the hook cleared them, for the gates it launches; the tests did not, so a suite started any other way was not safe.
+
+    The list is the hook's own: one definition of what ties a process to a repository, so a name added there is cleared here too.
+    The user's global configuration and the system's are not read either (an empty file stands in for the first, `GIT_CONFIG_NOSYSTEM`
+    for the second): a toy repository's behaviour (the default branch, line endings, signing, the identity) is what the test sets, not
+    what the machine running it has. A test that needs one of these names sets it itself, after this has run. A test marked `e2e` is
+    left alone, as in the fixtures above: it runs in a job of its own, and the install job has no `invisible_core` to take the list from."""
+    if request.node.get_closest_marker("e2e"):
+        return
+    from invisible_core.hooks import HOOK_LOCATION_VARIABLES
+
+    for name in HOOK_LOCATION_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(_empty_git_config))
+
+
 @pytest.fixture(autouse=True)
 def _no_geoip_download(monkeypatch, request):
     """Stop the GeoIP database download from escaping a test that thinks it is

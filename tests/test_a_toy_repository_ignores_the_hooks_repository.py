@@ -1,0 +1,148 @@
+"""A test that builds a toy git repository works in that repository, whatever the environment it was started from names.
+
+Defect, with its fixture in `tests/conftest.py`:
+
+  * git exports `GIT_DIR` and its siblings to a hook (pre-push sets it), and a person can set one by hand. With one inherited, the
+    `git init` and `git commit` of every test that builds a toy repository address THAT repository: the commits land in the real
+    clone and `core.bare` is set there. Only the hook cleared the variables, for the gates it launches, so a suite started any other
+    way was not safe. The fixture deletes every variable of `invisible_core.hooks.HOOK_LOCATION_VARIABLES` for every default test.
+
+Each case runs a real pytest session with the repository's own `tests/conftest.py`, and reads the verdict and the state it left.
+A case that cannot fail is not a check: with the fixture taken out of the conftest, every one of these goes red.
+"""
+from __future__ import annotations
+
+import os
+import pathlib
+import subprocess
+import sys
+import textwrap
+
+import pytest
+
+from invisible_core.hooks import HOOK_LOCATION_VARIABLES as _LOCATION
+
+pytestmark = pytest.mark.unit
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+CONFTEST = ROOT / "tests" / "conftest.py"
+
+#: One test per way the toy repositories are built: the helper that gives `git` its identity, the one that does not, a script run
+#: against its own clone, the hook's own tests, and the gates that read `git ls-files` of this repository.
+THE_TOY_REPOSITORIES = [
+    "tests/test_regressions_prove.py::test_a_fix_the_clone_lacks_is_fetched_from_origin",
+    "tests/test_regressions_registry.py::test_a_due_row_with_its_result_passed_is_green",
+    "tests/test_regressions_registry.py::test_a_shallow_clone_that_cannot_decide_is_red",
+    "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_on_a_tag_an_equal_base_is_green",
+    "tests/test_hook_policy.py::test_italian_prose_in_a_tracked_file_refuses_the_push",
+    "tests/test_english.py::test_the_green_says_what_it_looked_at",
+    "tests/test_no_machine_paths_in_the_repo.py::test_every_allowance_is_still_needed",
+]
+
+_IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@users.noreply.github.com",
+             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@users.noreply.github.com"}
+
+
+def _clean_env():
+    env = {k: v for k, v in os.environ.items() if k not in _LOCATION}
+    env.update(_IDENTITY)
+    return env
+
+
+def _git(cwd, *args):
+    return subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=str(cwd), env=_clean_env(), capture_output=True,
+                          text=True, check=True).stdout.strip()
+
+
+def _sentinel(path):
+    """A repository standing for the one the hook is about: one commit, not bare."""
+    path.mkdir()
+    _git(path, "init", "-q", "-b", "main")
+    _git(path, "commit", "-q", "--allow-empty", "-m", "sentinel")
+    return path
+
+
+def _state(repo):
+    return {"head": _git(repo, "rev-parse", "HEAD"), "commits": _git(repo, "rev-list", "--count", "--all"),
+            "bare": _git(repo, "config", "core.bare"), "status": _git(repo, "status", "--porcelain")}
+
+
+def _session(directory, *args, extra_env=None):
+    env = dict(os.environ, **(extra_env or {}))
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *args], cwd=str(directory), env=env,
+                          capture_output=True, text=True, timeout=600)
+
+
+def _out(r):
+    return r.stdout + r.stderr
+
+
+def _inner(tmp_path, tests):
+    """An empty rootdir with this repository's conftest and `tests` as its one test file."""
+    folder = tmp_path / "inner"
+    folder.mkdir()
+    (folder / "pytest.ini").write_bytes(b"[pytest]\nmarkers =\n    e2e: needs the world\n    unit: pure\n")
+    (folder / "conftest.py").write_bytes(CONFTEST.read_bytes())
+    (folder / "test_inner.py").write_bytes(textwrap.dedent(tests).encode())
+    return folder
+
+
+def test_a_toy_repository_is_built_where_the_test_says_whatever_git_dir_names(tmp_path):
+    """The shape of the incident, with git itself. `GIT_DIR` and `GIT_WORK_TREE` name the hook's repository; a test builds a toy
+    one and commits in it. The toy repository gets the commit and the named one is left exactly as it was.
+
+    Known-bad: take the fixture `_git_in_a_test_is_nobodys_git` out of the conftest. The toy `init` then lands in the sentinel,
+    `core.bare` changes there and the toy repository is never made."""
+    sentinel = _sentinel(tmp_path / "hooks-repository")
+    before = _state(sentinel)
+    folder = _inner(tmp_path, '''
+        import os
+        import subprocess
+
+        def test_the_toy_repository_gets_the_commit(tmp_path):
+            assert "GIT_DIR" not in os.environ and "GIT_WORK_TREE" not in os.environ
+            toy = tmp_path / "toy"
+            toy.mkdir()
+            env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@users.noreply.github.com",
+                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@users.noreply.github.com")
+            for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "toy"]):
+                subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=toy, env=env, check=True, capture_output=True)
+            assert (toy / ".git").is_dir(), "the toy repository was never made"
+            assert subprocess.run(["git", "-C", str(toy), "log", "--format=%s"], env=env, check=True, capture_output=True,
+                                  text=True).stdout.split() == ["toy"]
+    ''')
+    r = _session(folder, extra_env={"GIT_DIR": str(sentinel / ".git"), "GIT_WORK_TREE": str(sentinel)})
+    assert r.returncode == 0 and "1 passed" in _out(r), _out(r)
+    assert _state(sentinel) == before, "the toy commit landed in the repository the environment named"
+
+
+def test_the_suite_is_safe_to_start_with_the_hooks_variables_set(tmp_path):
+    """The tests of this repository that build toy repositories, and the ones that ask git about this one, started with every
+    location variable naming a sentinel: all pass, and the sentinel is as it was.
+
+    Known-bad: take the fixture out of the conftest. `pytest` then fails these tests and the sentinel holds the toy commits."""
+    sentinel = _sentinel(tmp_path / "hooks-repository")
+    before = _state(sentinel)
+    r = _session(ROOT, *THE_TOY_REPOSITORIES,
+                 extra_env={"GIT_DIR": str(sentinel / ".git"), "GIT_WORK_TREE": str(sentinel),
+                            "GIT_INDEX_FILE": str(sentinel / ".git" / "index"),
+                            "GIT_OBJECT_DIRECTORY": str(sentinel / ".git" / "objects")})
+    assert r.returncode == 0 and "%d passed" % len(THE_TOY_REPOSITORIES) in _out(r), _out(r)[-3000:]
+    assert _state(sentinel) == before, "a toy repository's commit landed in the repository the environment named"
+
+
+def test_a_global_git_configuration_is_not_read(tmp_path):
+    """The user's configuration (`user.name`, `init.defaultBranch`, `commit.gpgsign`...) decides nothing in a toy repository.
+    The inner test reads a key that only the machine's configuration could hold, through the same `git` a test would run."""
+    mine = tmp_path / "gitconfig"
+    mine.write_bytes(b"[user]\n\tname = somebody-on-this-machine\n")
+    folder = _inner(tmp_path, '''
+        import subprocess
+
+        def test_the_name_of_the_machine_is_not_known_to_git(tmp_path):
+            out = subprocess.run(["git", "config", "--global", "--get", "user.name"], cwd=tmp_path, capture_output=True, text=True)
+            assert out.stdout.strip() == "", out.stdout
+    ''')
+    r = _session(folder, extra_env={"GIT_CONFIG_GLOBAL": str(mine)})
+    assert r.returncode == 0 and "1 passed" in _out(r), _out(r)
