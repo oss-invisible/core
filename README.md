@@ -14,9 +14,6 @@ every wrapper below shares instead of carrying a copy. Importing it does not sta
 which is the point: the same fingerprint config backs an automation wrapper and,
 through it, an MCP server, without either depending on the other.
 
-(It backed a desktop profile manager too, until that repository was deleted on
-2026-08-18. The package it published, `invisible-firefox`, is still on PyPI.)
-
 The shared foundation used by:
 
 - **[invisible_playwright](https://github.com/oss-invisible/playwright)** - the
@@ -67,8 +64,7 @@ leaves the retail's behaviour; `True` writes the retail's value; a `browser.newt
 Which surfaces a browser fingerprint is made of, what each one gives away, and why
 consistency between them matters more than any single value, is written up at
 **[the invisible_playwright wiki](https://github.com/oss-invisible/playwright/wiki)**.
-Those pages are about the problem, not about this package, and several of them
-record something we got wrong first. A few that document the exact fields this
+Those pages are about the problem, not about this package. A few that document the exact fields this
 package generates:
 
 - [Pinning fingerprint fields](https://github.com/oss-invisible/playwright/blob/main/docs/pinning.md) -
