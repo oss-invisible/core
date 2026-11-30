@@ -87,8 +87,8 @@
    "windows"
   ],
   "defect": "the UDP measurement of a SOCKS5 proxy had a 3 s wall-clock budget of its own, so a slow host read the same proxy as unmeasured and a page saw no srflx where a fast host's page saw one",
-  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
-  "pr": "oss-invisible/core#356",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
   "added": "2026-11-30"
  },
  {
@@ -98,8 +98,8 @@
    "windows"
   ],
   "defect": "the launch's geo step gave up on the UDP exchange at the host's 3 s and declared the proxy unmeasured instead of waiting for the final verdict",
-  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
-  "pr": "oss-invisible/core#356",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
   "added": "2026-11-30"
  },
  {
@@ -109,8 +109,8 @@
    "windows"
   ],
   "defect": "new_context sent the context's proxy with a verdict cut at the host's 3 s instead of waiting for the final one before declaring it",
-  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
-  "pr": "oss-invisible/core#356",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
   "added": "2026-11-30"
  },
  {
@@ -120,8 +120,8 @@
    "windows"
   ],
   "defect": "a launch could be handed a UDP verdict that was not final (or a bare pending) and declared it to the engine, where a page could see the hold",
-  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
-  "pr": "oss-invisible/core#356",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
   "added": "2026-11-30"
  },
  {
@@ -131,8 +131,8 @@
    "windows"
   ],
   "defect": "every context given the same SOCKS5 proxy endpoint measured its UDP exit again and paid the whole wait, not only the first",
-  "fix": "oss-invisible/core@73a444ecd5f930d76b937f50553a7c1df5a896d0",
-  "pr": "oss-invisible/core#356",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
   "added": "2026-11-30"
  }
 ]
