@@ -43,14 +43,16 @@ The block is REQUIRED. A missing one is a refusal rather than a default,
 because a default here is a policy nobody chose: the wrong one silently skips a
 gate, and a skipped gate reads exactly like a passed gate.
 
-TWO DECISIONS THAT LOOK INCONSISTENT AND ARE NOT:
-
-  * a missing PIN checker REFUSES, and so does a missing NAME or DISCLOSURE
-    scanner: all three are maintainer tools that must be where the workbench
-    walk finds them (or where their variable points), and an absent one means
-    the workbench moved. The pin gate has no off value; the two scanners have
-    `skip`, which prints a warning and is declared in the closing summary as
-    skipped, never as passed.
+WHICH GATES CAN BE SKIPPED. A hook is never skipped, so a gate whose check lives
+in the repository has no skip value: `INVISIBLE_LINT_CHECK`,
+`INVISIBLE_ENGLISH_CHECK` and `INVISIBLE_IDENTITY_CHECK` set to `skip` REFUSE
+the push, as does `INVISIBLE_PIN_CHECK=skip`. A missing PIN checker REFUSES, and
+so does a missing NAME or DISCLOSURE scanner: all three are maintainer tools that
+must be where the workbench walk finds them (or where their variable points),
+and an absent one means the workbench moved. Only the two scanners have `skip`,
+because their word list and patterns are maintainer-only data outside every
+repository, so a public clone cannot run them; it prints a warning and is
+declared in the closing summary as skipped, never as passed.
 
 STDIN. git feeds the refs being pushed on stdin, one line per ref, and it can be
 read exactly once. Two gates need it, and a `while read` in the first of them
@@ -82,11 +84,43 @@ __all__ = [
     "HookConfigError",
 ]
 
+#: The gates whose whole check lives in this repository, so they run on every
+#: machine and have no value that switches them off: a hook is never skipped.
+#: `INVISIBLE_NAME_CHECK` and `INVISIBLE_DISCLOSURE_CHECK` keep `skip` because
+#: the word list and the patterns they read are maintainer-only data outside
+#: every repository, so a public clone cannot run them. The two config
+#: switches (`english`, `identity`) are repository data and are not a skip.
+_NEVER_SKIPPED = (
+    ("INVISIBLE_LINT_CHECK", "lint",
+     "its rules are declared in this repository (`lint` under "
+     "[tool.invisible.hooks])"),
+    ("INVISIBLE_ENGLISH_CHECK", "language",
+     "the check ships inside invisible-core"),
+    ("INVISIBLE_IDENTITY_CHECK", "identity",
+     "the check ships inside invisible-core"),
+)
+
+
+def _skip_value_refused(env: Dict[str, str]) -> bool:
+    """Say so and return True if a gate that lives in the repository was asked
+    to skip: the value is not accepted, because the check runs everywhere."""
+    refused = False
+    for variable, gate, why in _NEVER_SKIPPED:
+        if env.get(variable) == "skip":
+            _say("", err=True)
+            _say(f"REFUSED - {variable}=skip is not accepted. The {gate} gate "
+                 f"cannot be switched off: {why}, so it runs on every machine "
+                 f"and a hook is never skipped. Unset {variable} and push "
+                 f"again.", err=True)
+            refused = True
+    return refused
+
+
 #: Exit 5 from the publish gate is ALREADY PUBLISHED AND BYTE-IDENTICAL: a
 #: no-op, not a refusal, and what re-pushing or back-filling a release tag
 #: legitimately produces. The gate gives it its own code precisely so a caller
 #: can tell it from "the content moved under an unmoved version", which stays
-#: fatal. Treating every non-zero code alike made a correct tag push impossible.
+#: fatal. Treating every non-zero code alike would make a correct tag push impossible.
 GATE_NOTHING_TO_DO = 5
 
 #: What the pin and name gates are called in the workbench, two levels up from
@@ -496,11 +530,12 @@ GIT_PATH_TRANSLATION_VARIABLES = (
 )
 
 #: Every variable through which the person pushing configures this policy: the
-#: interpreter, where each maintainer gate is, and the declared skips. They are
+#: interpreter, where each maintainer gate is, and the skip values. They are
 #: right for the push that is being judged and wrong for a test that runs the
 #: policy on a repository of its own: there a pusher's `INVISIBLE_NAME_CHECK`
 #: points the nested hook at a scanner that scans the test's toy range, and a
-#: pusher's `=skip` turns off the gate the test is about. The test suite clears
+#: pusher's `=skip` turns off a scanner or refuses the push the test is about,
+#: whichever gate it names. The test suite clears
 #: them, from this one list; tests/test_hook_policy.py holds it equal to the
 #: names this module reads.
 HOOK_POLICY_VARIABLES = (
@@ -565,6 +600,9 @@ def main(
         _say(f"REFUSED - {exc}", err=True)
         return 1
 
+    if _skip_value_refused(env):
+        return 1
+
     ran: List[str] = []
     skipped: List[str] = []
     workbench = workbench_scripts(root)
@@ -577,46 +615,37 @@ def main(
     # (an argument named like an imported fixture) passes pytest, which does not
     # look at it, and turns the CI `tests` job red under ruff, which does.
     if cfg["lint"]:
-        setting = env.get("INVISIBLE_LINT_CHECK")
-        if setting == "skip":
-            _say("WARNING: INVISIBLE_LINT_CHECK=skip. The lint rules "
-                 f"({cfg['lint']}) were NOT checked this push. CI runs them and "
-                 "will refuse the branch if they fail.")
-            skipped.append("lint")
-        else:
-            # A gate that cannot run is a refusal, and "ruff is not installed in
-            # THIS interpreter" is the likeliest way not to: the hook runs under
-            # whichever python the stub found, which is not always the one the
-            # dev extras went into. Asked separately from the check, because
-            # `python -m ruff` exits 1 both for "no module named ruff" and for
-            # "found violations", and those must not read alike.
-            if run([py, "-c", _RUFF_PROBE], root):
-                _say("", err=True)
-                _say(f"REFUSED - the lint gate ({cfg['lint']}) needs ruff, and "
-                     f"{py} cannot import it. A gate that cannot check must not "
-                     f"pass.", err=True)
-                _say(f"Give that interpreter ruff (it is in the dev extras of "
-                     f"this repository), or point INVISIBLE_GATE_PYTHON "
-                     f"at an interpreter that has it. INVISIBLE_LINT_CHECK=skip "
-                     f"states on the record that this push goes out unlinted.",
-                     err=True)
-                return 1
-            _say(f"linting for {cfg['lint']} ...")
-            rc = run([py, "-m", "ruff", "check", "--select", str(cfg["lint"]),
-                      "--no-cache", "--output-format", "concise", "."], root)
-            if rc == 1:
-                _say("", err=True)
-                _say("REFUSED - ruff found violations (file and line above). CI "
-                     "runs this same command and refuses the branch on them.",
-                     err=True)
-                return 1
-            if rc:
-                _say("", err=True)
-                _say(f"REFUSED - ruff did not run to a verdict (exit {rc}): see "
-                     f"its own message above. A gate that could not check must "
-                     f"not pass.", err=True)
-                return 1
-            ran.append("lint")
+        # A gate that cannot run is a refusal, and "ruff is not installed in
+        # THIS interpreter" is the likeliest way not to: the hook runs under
+        # whichever python the stub found, which is not always the one the
+        # dev extras went into. Asked separately from the check, because
+        # `python -m ruff` exits 1 both for "no module named ruff" and for
+        # "found violations", and those must not read alike.
+        if run([py, "-c", _RUFF_PROBE], root):
+            _say("", err=True)
+            _say(f"REFUSED - the lint gate ({cfg['lint']}) needs ruff, and "
+                 f"{py} cannot import it. A gate that cannot check must not "
+                 f"pass.", err=True)
+            _say("Give that interpreter ruff (it is in the dev extras of "
+                 "this repository), or point INVISIBLE_GATE_PYTHON "
+                 "at an interpreter that has it.", err=True)
+            return 1
+        _say(f"linting for {cfg['lint']} ...")
+        rc = run([py, "-m", "ruff", "check", "--select", str(cfg["lint"]),
+                  "--no-cache", "--output-format", "concise", "."], root)
+        if rc == 1:
+            _say("", err=True)
+            _say("REFUSED - ruff found violations (file and line above). CI "
+                 "runs this same command and refuses the branch on them.",
+                 err=True)
+            return 1
+        if rc:
+            _say("", err=True)
+            _say(f"REFUSED - ruff did not run to a verdict (exit {rc}): see "
+                 f"its own message above. A gate that could not check must "
+                 f"not pass.", err=True)
+            return 1
+        ran.append("lint")
 
     # --- the suite -----------------------------------------------------
     if cfg["pytest"]:
@@ -769,12 +798,7 @@ def main(
     # one it lives in: the tree is an argument. A script that can only judge its
     # own repo looks like it judged whichever you pointed it at, and prints a
     # clean bill for the wrong tree.
-    setting = env.get("INVISIBLE_ENGLISH_CHECK")
     if not cfg["english"]:
-        skipped.append("language")
-    elif setting == "skip":
-        _say("WARNING: INVISIBLE_ENGLISH_CHECK=skip. Nothing checked this push "
-             "for Italian prose in a public repository.")
         skipped.append("language")
     else:
         # ⛔ IN-PROCESS, NOT A CHILD `python -m`. A child `py -m
@@ -804,22 +828,15 @@ def main(
             _say("REFUSED - see the gate's own verdict above. The public "
                  "repositories are English-only, names included; the workbench "
                  "is not, and is not pushed.", err=True)
-            _say("Set INVISIBLE_ENGLISH_CHECK=skip to state on the record that "
-                 "this push goes out unchecked.", err=True)
+            _say("Fix the files the gate named and push again; the gate is "
+                 "never skipped.", err=True)
             return 1
         ran.append("language")
 
     # --- who the commits say they are ------------------------------------
     # In-process like the language gate, for the same reason: it has to run
     # from a worktree, a clone or a runner, wherever the core is installed.
-    setting = env.get("INVISIBLE_IDENTITY_CHECK")
     if not cfg["identity"]:
-        skipped.append("identity")
-    elif setting == "skip":
-        _say("WARNING: INVISIBLE_IDENTITY_CHECK=skip. Nothing checked the "
-             "author, committer and tagger addresses of this push. An address "
-             "that goes out is public for good: a force-push leaves the old "
-             "commits reachable by SHA, in every fork and every clone.")
         skipped.append("identity")
     elif not refs.strip():
         _say("NOTE: no push refs on stdin, so the commit identities were not "

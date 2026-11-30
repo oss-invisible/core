@@ -1206,16 +1206,54 @@ def test_ruff_failing_to_run_is_not_a_pass(tmp_path, capsys):
     assert "did not run to a verdict" in err and "found violations" not in err
 
 
-def test_skipping_the_lint_says_so_and_never_claims_it(tmp_path, capsys):
+_NEVER_SKIPPED_GATES = [
+    ("INVISIBLE_LINT_CHECK", "lint"),
+    ("INVISIBLE_ENGLISH_CHECK", "language"),
+    ("INVISIBLE_IDENTITY_CHECK", "identity"),
+]
+
+
+@pytest.mark.parametrize("variable,gate", _NEVER_SKIPPED_GATES)
+def test_a_gate_that_lives_in_the_repository_has_no_skip_value(
+        tmp_path, capsys, variable, gate):
+    """These checks run entirely from the repository, so `skip` is refused
+    before anything else runs, and the refusal names the variable, says the value
+    is not accepted and why, and says to unset it."""
     root = _lint_repo(tmp_path, 'lint = "F821"')
-    run = _Recording(probe=1)               # would refuse, were it not skipped
-    code, _ = run_policy(root, run=run, INVISIBLE_LINT_CHECK="skip",
-                         **_SCANNERS_SKIPPED)
+    run = _Recording()
+    code, _ = run_policy(root, run=run, **{**_SCANNERS_SKIPPED, variable: "skip"})
+    err = capsys.readouterr().err
+    assert code == 1
+    assert run.calls == [], "something ran before the skip value was refused"
+    assert f"{variable}=skip is not accepted" in err, err
+    assert f"The {gate} gate cannot be switched off" in err, err
+    assert "a hook is never skipped" in err, err
+    assert f"Unset {variable}" in err, err
+
+
+def test_a_skip_value_is_refused_even_when_the_gate_is_off_in_the_config(
+        tmp_path, capsys):
+    root = make_repo(tmp_path, block=_NO_GATES_AT_ALL)
+    code, _ = run_policy(root, INVISIBLE_ENGLISH_CHECK="skip")
+    assert code == 1
+    assert "INVISIBLE_ENGLISH_CHECK=skip is not accepted" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("variable,label", [
+    ("INVISIBLE_NAME_CHECK", "name scan"),
+    ("INVISIBLE_DISCLOSURE_CHECK", "disclosure scan"),
+])
+def test_the_maintainer_only_scans_still_accept_skip_and_declare_it(
+        tmp_path, capsys, variable, label):
+    """Their word list and patterns are maintainer-only data outside every
+    repository, so a public clone cannot run them: `skip` stays, as a declared
+    warning in the summary."""
+    root = make_repo(tmp_path)
+    code, _run = run_policy(root, **{variable: "skip"})
     out = capsys.readouterr().out
-    line = [row for row in out.splitlines() if "push proceeding" in row][0]
-    assert code == 0 and run.calls == []
-    assert "lint" in line.split("(SKIPPED:")[1], line
-    assert "lint" not in line.split("(SKIPPED:")[0], line
+    assert code == 0
+    assert f"{variable}=skip" in out
+    assert label in out.split("(SKIPPED:")[1], out
 
 
 @pytest.mark.parametrize("value", ['"F811 F821"', '["--fix"]', "true", '"f811"', "3"])
