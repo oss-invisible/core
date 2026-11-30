@@ -11,7 +11,7 @@ a new user name is caught without being named here:
   * a drive letter followed by the workbench's top folder;
   * a drive letter, then the Windows profile folder, then a user name;
   * a Unix home folder followed by a user name;
-  * the same drives as Git Bash and WSL write them.
+  * the same drives as Git Bash and WSL write them, whichever single letter the drive has.
 
 Each pattern is assembled from pieces below, so this file holds no such path
 itself and cannot match itself (and `THIS` is skipped anyway, so a future edit
@@ -38,6 +38,7 @@ _TOP = "f" + "f"            # the workbench's top-level folder
 _PROFILE = "Us" + "ers"      # the Windows profile folder
 _HOME = "ho" + "me"          # the Unix home folder
 _WSL = "mn" + "t"            # where WSL mounts the drives
+_LETTER = r"[A-Za-z]"           # a drive's letter in the Git Bash and WSL forms: any drive, not the one a machine had
 _NAME = r"([^\\/<>{}$%\"'`]+)"   # a name may hold a space
 
 PATTERNS: List[Tuple[str, "re.Pattern[str]"]] = [
@@ -45,9 +46,9 @@ PATTERNS: List[Tuple[str, "re.Pattern[str]"]] = [
     ("drive + profile folder + user name",
      re.compile(_DRIVE + _SEP + _PROFILE + _SEP + _NAME + _SEP)),
     ("Unix home + user name", re.compile(r"(?<![\w.])/" + _HOME + r"/" + _NAME + r"/")),
-    ("Git Bash workbench folder", re.compile(r"(?<![\w.])/c/" + _TOP + r"/")),
-    ("Git Bash profile folder", re.compile(r"(?<![\w.])/c/" + _PROFILE + r"/")),
-    ("WSL drive mount", re.compile(r"(?<![\w.])/" + _WSL + r"/c/")),
+    ("Git Bash workbench folder", re.compile(r"(?<![\w.])/" + _LETTER + r"/" + _TOP + r"/")),
+    ("Git Bash profile folder", re.compile(r"(?<![\w.])/" + _LETTER + r"/" + _PROFILE + r"/")),
+    ("WSL drive mount", re.compile(r"(?<![\w.])/" + _WSL + r"/" + _LETTER + r"/")),
 ]
 
 # A user-name position that names nobody. One row per name, with the reason.
@@ -118,14 +119,19 @@ def test_the_patterns_match_the_shapes_they_are_for_and_spare_the_placeholders()
         (drive + "/Us" + "ers/alice/x", True),
         ("/ho" + "me/alice/x", True),
         ("/c/f" + "f/src", True),
+        ("/d/f" + "f/repos/core", True),
         ("/c/Us" + "ers/alice", True),
+        ("/d/Us" + "ers/alice", True),
         ("/mn" + "t/c/work", True),
+        ("/mn" + "t/d/work", True),
         (drive + bs + "Us" + "ers" + bs + "<user>" + bs + "x", False),
         ("/ho" + "me/<user>/x", False),
         ("/ho" + "me/u/.local", False),
         ("/usr/local/ho" + "me/", False),
         ("my-ho" + "me/alice/x", False),
         ("a/c/f" + "f/x", False),
+        ("a/d/f" + "f/x", False),
+        ("/dd/f" + "f/x", False),
     ]
     for text, should_hit in samples:
         hit = False
@@ -157,3 +163,13 @@ def test_every_allowance_is_still_needed():
     assert not unused, f"ALLOWED_USER_NAMES rows nothing needs any more: {unused}"
     assert not ALLOWED_FILES or all((ROOT / f).is_file() for f in ALLOWED_FILES), \
         "ALLOWED_FILES names a file that is not there"
+
+
+def test_a_git_bash_path_is_caught_on_every_drive():
+    """The workstation moved from drive c to drive d, and a path in Git Bash's form on the new drive went through unseen because
+    the form was matched for one letter. A fixture text holding each form on a drive other than the first one must be a hit."""
+    for drive in "dDz":
+        for text in ("cd /%s/f%s/repos" % (drive, "f"),
+                     "cp /%s/Us%s/someone/x ." % (drive, "ers"),
+                     "ls /mn%s/%s/work" % ("t", drive)):
+            assert any(p.search(text) for _, p in PATTERNS), text
