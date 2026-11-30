@@ -94,6 +94,26 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def _the_environment_is_given_back():
+    """A test that writes `os.environ` directly leaves the variable for every test after it.
+
+    `monkeypatch` gives back what it set, but a library call that assigns the variable itself does not (`pin` marks a repair attempt this
+    way, to be inherited by the process it starts), and neither does a test that writes it by hand. The variable then reads as set in
+    whichever test runs next, in a file that has nothing to do with the first: an order-dependent result that passes alone.
+
+    Fixed here, once, for the whole suite and not in the tests that leak: what is left of `os.environ` at the end of a test is what it
+    was before the test, whoever changed it. It puts back only the names that differ, so a variable `monkeypatch` has already
+    restored is not written twice."""
+    before = dict(os.environ)
+    yield
+    for name in [n for n in os.environ if n not in before]:
+        del os.environ[name]
+    for name, value in before.items():
+        if os.environ.get(name) != value:
+            os.environ[name] = value
+
+
+@pytest.fixture(autouse=True)
 def _no_geoip_download(monkeypatch, request):
     """Stop the GeoIP database download from escaping a test that thinks it is
     hermetic.
