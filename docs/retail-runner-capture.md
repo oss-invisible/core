@@ -55,9 +55,10 @@ counts them. A result is accepted only with zero processes left.
 
 ## What is captured
 
-* The page `captures/pages/host-gate-2.html`: `host-gate-1.html` plus a block, run just before the result is
-  posted, that makes requests one after the other. The result is still format `host-gate/1` with the same items; the
-  block adds no item and no noise key. (`host-gate-1.html` is not edited: the hashes of the existing captures name it.)
+* The page `captures/pages/host-gate-2.html`: `host-gate-1.html` plus the item `surface.webgl_stencil_masks` (the
+  WebGL stencil masks after the page sets them, between its `stencil-masks` markers) and a block, run just before the
+  result is posted, that makes requests one after the other. The result is still format `host-gate/1`; the block adds
+  no item and no noise key. (`host-gate-1.html` is not edited: the hashes of the existing captures name it.)
 * `scripts/retail/capture_server.py` serves the page on `127.0.0.1`, stores the POST as `dpr1.json`, and records, as
   `wire.json` (`retail-wire/1`):
   * `http_requests`: every request in arrival order with its request line and its header lines in the order and the
