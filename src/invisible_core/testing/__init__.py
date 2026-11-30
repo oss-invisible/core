@@ -169,11 +169,14 @@ def assert_pre_push_policy_is_wired(repo_root: Path,
 
     # The pin gate has no off value, so it is pointed at a stand-in script that
     # exists and a runner that records instead of executing: only the publish
-    # gate is under test here.
+    # gate is under test here. The two scanners have no workbench copy to find
+    # in a clone, and a scanner that cannot be found refuses the push before
+    # the publish gate is reached, so both are declared skipped.
     stand_in = Path(tempfile.mkdtemp(prefix="pin-stand-in-")) / "sync_core_pin.py"
     stand_in.write_text("", encoding="utf-8")
     stand_in.with_name("test_sync_core_pin.py").write_text("", encoding="utf-8")
-    off = {"INVISIBLE_PIN_CHECK": str(stand_in), "INVISIBLE_NAME_CHECK": "skip"}
+    off = {"INVISIBLE_PIN_CHECK": str(stand_in), "INVISIBLE_NAME_CHECK": "skip",
+           "INVISIBLE_DISCLOSURE_CHECK": "skip"}
     tag = f"refs/tags/{cfg['release_tags'][0]}9.9.9"
 
     hooks.main(root=Path(repo_root), run=record, env=dict(off), python="PY",

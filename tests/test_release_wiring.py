@@ -185,12 +185,18 @@ def _fake_repo(tmp_path, *, block="pytest = false\npin = false") -> Path:
     return repo
 
 
+#: A throwaway repository has no workbench, and a scanner that cannot be found
+#: refuses the push, so the two scanners are declared skipped. What these tests
+#: are about is the stub and the policy it reaches, not the scanners.
+_NO_SCANNERS = {"INVISIBLE_NAME_CHECK": "skip", "INVISIBLE_DISCLOSURE_CHECK": "skip"}
+
+
 def _push(repo: Path, sh: str, stdin: str, **env) -> tuple[int, str]:
     r = subprocess.run(
         [sh, str(repo / ".githooks" / "pre-push"), "origin",
          "https://example.invalid/x.git"],
         cwd=str(repo), input=stdin, capture_output=True, text=True,
-        env={**_env(), "INVISIBLE_GATE_PYTHON": sys.executable, **env})
+        env={**_env(), "INVISIBLE_GATE_PYTHON": sys.executable, **_NO_SCANNERS, **env})
     return r.returncode, (r.stdout or "") + (r.stderr or "")
 
 
@@ -303,7 +309,7 @@ def test_the_stub_works_from_any_directory(tmp_path):
         cwd=str(repo / "deep" / "deeper"),
         input="refs/heads/main a refs/heads/main b\n",
         capture_output=True, text=True,
-        env={**_env(), "INVISIBLE_GATE_PYTHON": sys.executable})
+        env={**_env(), "INVISIBLE_GATE_PYTHON": sys.executable, **_NO_SCANNERS})
     text = (r.stdout or "") + (r.stderr or "")
     assert r.returncode == 0, text
     assert "push proceeding" in text
