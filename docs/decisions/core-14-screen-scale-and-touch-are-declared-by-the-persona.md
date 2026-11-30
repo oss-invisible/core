@@ -1,7 +1,7 @@
 # core-14: screen, scale and DPR are declared by the persona, with coherent touch
 
 **Rule.** The screen, the scale and the touch story of a session are values of the persona, declared once. None comes from the machine.
-- `zoom.stealth.screen.*` (width, height, frame_border, maximized_ui, popup_ui, popup_position, `avail_device_*`) and `zoom.stealth.screen.color_depth` are declared.
+- `zoom.stealth.screen.*` (width, height, frame_border, maximized_ui, popup_ui, popup_position, `avail_device_*`, `device_*`) and `zoom.stealth.screen.color_depth` are declared.
 - The DPR comes from `screen.dpr` of the persona. The core writes it as `layout.css.devPixelsPerPx` from the persona and from nothing else. The engine refuses a CSS scale that differs from the declared one, and a missing one.
 - The screen width for a scale equals the width of the work area in device pixels, within one pixel.
 - `zoom.stealth.hw_concurrency` and `layout.frame_rate` (from `screen.refresh_hz`) follow the same rule.
