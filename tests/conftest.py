@@ -131,16 +131,24 @@ def _git_in_a_test_is_nobodys_git(monkeypatch, request, _empty_git_config):
     `GIT_DIR`), and a person can set one by hand; either way the toy `init` and `commit` landed in the real clone and set `core.bare`
     there. Only the hook cleared them, for the gates it launches; the tests did not, so a suite started any other way was not safe.
 
-    The list is the hook's own: one definition of what ties a process to a repository, so a name added there is cleared here too.
+    The variables that change how Git for Windows translates a path (`MSYS_NO_PATHCONV` and the rest of
+    `invisible_core.hooks.GIT_PATH_TRANSLATION_VARIABLES`) are deleted too: inherited from a Git Bash that exports them, they make
+    `git-upload-pack` read a `file:///C:/...` URL as `/C:/...`, and every toy clone over a file URL fails.
+
+    The variables through which a pusher configures the hook (`INVISIBLE_NAME_CHECK`, `INVISIBLE_PIN_CHECK`, the declared skips
+    and the rest of `invisible_core.hooks.HOOK_POLICY_VARIABLES`) are deleted too: a test that runs the policy on its own toy
+    repository sets the ones it is about, and the pusher's values (a scanner path, a `=skip`) are not the test's.
+
+    The lists are the hook's own: one definition of what ties a process to a repository, so a name added there is cleared here too.
     The user's global configuration and the system's are not read either (an empty file stands in for the first, `GIT_CONFIG_NOSYSTEM`
     for the second): a toy repository's behaviour (the default branch, line endings, signing, the identity) is what the test sets, not
     what the machine running it has. A test that needs one of these names sets it itself, after this has run. A test marked `e2e` is
     left alone, as in the fixtures above: it runs in a job of its own, and the install job has no `invisible_core` to take the list from."""
     if request.node.get_closest_marker("e2e"):
         return
-    from invisible_core.hooks import HOOK_LOCATION_VARIABLES
+    from invisible_core.hooks import GIT_PATH_TRANSLATION_VARIABLES, HOOK_LOCATION_VARIABLES, HOOK_POLICY_VARIABLES
 
-    for name in HOOK_LOCATION_VARIABLES:
+    for name in (*HOOK_LOCATION_VARIABLES, *GIT_PATH_TRANSLATION_VARIABLES, *HOOK_POLICY_VARIABLES):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(_empty_git_config))

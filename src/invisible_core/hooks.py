@@ -59,11 +59,12 @@ THE ONE DELIBERATE BEHAVIOUR CHANGE. `pytest = true` in the core, which
 previously ran none. Everything else below preserves what the three hooks
 already did, including the two decisions that look inconsistent and are not:
 
-  * a missing PIN checker REFUSES, while a missing NAME word list carries on
-    with a warning. The pin checker is a maintainer tool that must be beside
-    the main checkout and its absence means the workbench moved; the word list
-    deliberately lives outside every public repo, so demanding it would leave
-    every clone red by default, which is how gates get switched off.
+  * a missing PIN checker REFUSES, and so does a missing NAME or DISCLOSURE
+    scanner: all three are maintainer tools that must be where the workbench
+    walk finds them (or where their variable points), and an absent one means
+    the workbench moved. The pin gate has no off value; the two scanners have
+    `skip`, which prints a warning and is declared in the closing summary as
+    skipped, never as passed.
 
 STDIN. git feeds the refs being pushed on stdin, one line per ref, and it can be
 read exactly once. Two gates need it, and a `while read` in the first of them
@@ -89,6 +90,8 @@ __all__ = [
     "outside_the_hook",
     "workbench_scripts",
     "HOOK_LOCATION_VARIABLES",
+    "GIT_PATH_TRANSLATION_VARIABLES",
+    "HOOK_POLICY_VARIABLES",
     "GATE_NOTHING_TO_DO",
     "HookConfigError",
 ]
@@ -112,7 +115,7 @@ _NAME_CHECKER = "check_forbidden_names.py"
 #: one asks "does this describe our own engine from the inside". Its pattern
 #: list is itself internal material - it spells the private sampler package and
 #: the seed-pool constants - so like the word list it can never live in a public
-#: repo, which is why it is looked up in the workbench and skipped when absent.
+#: repo, which is why it is looked up in the workbench, and refused when absent.
 _DISCLOSURE_CHECKER = "check_internal_disclosure.py"
 
 #: ⛔ `english` DEFAULTS TO TRUE, and that direction is the whole lesson. The
@@ -373,6 +376,43 @@ def _git_out(repo: Path, *args: str) -> Optional[str]:
     return out.stdout if out.returncode == 0 else None
 
 
+#: The rule the scanner blocks below apply, named in every refusal they print
+#: so a reader can find it.
+_SKIP_RULE = ("pre-push: a missing block or an unknown key refuses the push; a "
+              "skip override prints a warning, the skipped step is declared "
+              "skipped, never passed")
+
+
+def _refuse_a_missing_scanner(variable: str, what: str, scanner: Path,
+                              *, configured: bool) -> int:
+    """Print why a scanner that cannot be found refuses the push; return 1.
+
+    `configured` is whether the variable named the path (the path is then a
+    mistake somebody made) or the path came from the workbench walk (the
+    workbench is not where the walk looks). The two read differently on purpose.
+    """
+    _say("", err=True)
+    if configured:
+        _say(f"REFUSED - {variable} is set but points at nothing.", err=True)
+        _say(f"  looked for: {scanner}", err=True)
+        _say(f"Fix the path, or set {variable}=skip to state on the record "
+             f"that this push is going out unscanned.", err=True)
+    else:
+        _say(f"REFUSED - the {what} is not reachable, so this push cannot be "
+             f"scanned.", err=True)
+        _say(f"  looked for: {scanner}", err=True)
+        _say(f"  missing:    {scanner.name}, a maintainer script that lives in "
+             f"the workbench and not in this repository.", err=True)
+        _say(f"Set {variable} to the path of {scanner.name}, or put the "
+             f"workbench where the walk finds it (two levels above the "
+             f"repository's main checkout, under scripts/). In a clone outside "
+             f"the maintainers' workbench, {variable}=skip states on the record "
+             f"that this push goes out unscanned: it prints a warning and the "
+             f"closing summary lists the step as skipped.", err=True)
+    _say(f"Rule - {_SKIP_RULE}.", err=True)
+    return 1
+
+
 def workbench_scripts(root: Path) -> Path:
     """Where the maintainer gates live: `scripts/` two levels above the MAIN checkout.
 
@@ -467,14 +507,42 @@ HOOK_LOCATION_VARIABLES = (
     "GIT_NAMESPACE",
 )
 
+#: The variables of the MSYS layer of Git for Windows that change how a path is
+#: translated between its POSIX form and the Windows one. git is right to obey
+#: them in the shell that set them, and wrong in anything that shell launches: a
+#: `file:///C:/...` URL reaches `git-upload-pack` as `/C:/...`, untranslated, and
+#: every clone or fetch over it fails with "does not appear to be a git
+#: repository". A shell that exports `MSYS_NO_PATHCONV=1` (for its own commands)
+#: hands it to the hook, to every gate the hook launches and to every test.
+GIT_PATH_TRANSLATION_VARIABLES = (
+    "MSYS_NO_PATHCONV", "MSYS2_ARG_CONV_EXCL", "MSYS2_ENV_CONV_EXCL",
+)
+
+#: Every variable through which the person pushing configures this policy: the
+#: interpreter, where each maintainer gate is, and the declared skips. They are
+#: right for the push that is being judged and wrong for a test that runs the
+#: policy on a repository of its own: there a pusher's `INVISIBLE_NAME_CHECK`
+#: points the nested hook at a scanner that scans the test's toy range, and a
+#: pusher's `=skip` turns off the gate the test is about. The test suite clears
+#: them, from this one list; tests/test_hook_policy.py holds it equal to the
+#: names this module reads.
+HOOK_POLICY_VARIABLES = (
+    "INVISIBLE_GATE_PYTHON", "INVISIBLE_LINT_CHECK", "INVISIBLE_PIN_CHECK",
+    "INVISIBLE_NAME_CHECK", "INVISIBLE_DISCLOSURE_CHECK",
+    "INVISIBLE_ENGLISH_CHECK", "INVISIBLE_IDENTITY_CHECK",
+)
+
 
 def outside_the_hook(env: Dict[str, str]) -> Dict[str, str]:
-    """`env` without the variables that tie a process to the hook's repository.
+    """`env` without the variables that tie a process to the hook's repository,
+    and without the ones that change how git translates a path.
 
     What a gate the hook launches is given, so that its git calls address the
-    repositories IT names and never the one git named to the hook.
+    repositories IT names, the way git addresses them by default, and never the
+    one git named to the hook.
     """
-    return {k: v for k, v in env.items() if k not in HOOK_LOCATION_VARIABLES}
+    return {k: v for k, v in env.items()
+            if k not in HOOK_LOCATION_VARIABLES and k not in GIT_PATH_TRANSLATION_VARIABLES}
 
 
 def _subprocess_run(cmd: Sequence[str], cwd: Path) -> int:
@@ -650,12 +718,16 @@ def main(
     # --- names we do not publish ---------------------------------------
     # Naming a protection vendor or a target site in a public repo is a legal
     # and credibility problem, and no test inside these packages can cover it:
-    # the scanner needs a word list that deliberately lives outside all of them.
+    # the scanner needs a word list that deliberately lives outside all of them,
+    # so the scanner itself is looked up in the workbench.
     #
-    # Three cases, kept apart on purpose. An earlier cut had two and refused
-    # whenever the scanner was not at the default path, which blocked every
-    # clone of the PUBLIC repo on every push with no way to comply except
-    # switching the gate off.
+    # Four cases, kept apart on purpose:
+    #   skip                          warn, declare "name scan" skipped, go on;
+    #   variable set, path missing    refuse: somebody meant it to run;
+    #   variable unset, path missing  refuse: a scan that cannot run is not a
+    #                                 pass; the refusal says where it looked and
+    #                                 how to fix it or declare a skip;
+    #   scanner found                 run it, after its own known-bad cases.
     setting = env.get("INVISIBLE_NAME_CHECK")
     if setting == "skip":
         _say("WARNING: INVISIBLE_NAME_CHECK=skip. Nothing checked this push for "
@@ -665,44 +737,34 @@ def main(
         skipped.append("name scan")
     else:
         scanner = Path(setting) if setting else workbench / _NAME_CHECKER
-        if setting and not scanner.is_file():
-            # Configured but unreachable: somebody meant this to run.
-            _say("", err=True)
-            _say("REFUSED - INVISIBLE_NAME_CHECK is set but points at nothing.", err=True)
-            _say(f"  looked for: {scanner}", err=True)
-            _say("Fix the path, or set INVISIBLE_NAME_CHECK=skip to state on the "
-                 "record that this push is going out unscanned.", err=True)
-            return 1
         if not scanner.is_file():
-            _say("no forbidden-name word list here, so nothing scanned this push.")
-            _say("(that scan is a maintainer gate; it lives outside this repo.)")
-            skipped.append("name scan")
+            return _refuse_a_missing_scanner(
+                "INVISIBLE_NAME_CHECK", "forbidden-name scanner", scanner,
+                configured=bool(setting))
+        rng = push_range(refs, root)
+        if rng:
+            _say(f"scanning files + the commit messages in {rng} ...")
         else:
-            rng = push_range(refs, root)
-            if rng:
-                _say(f"scanning files + the commit messages in {rng} ...")
-            else:
-                _say("scanning files for names we do not publish.")
-                _say("NOTE: no push range on stdin, so COMMIT MESSAGES were not "
-                     "scanned. A message cannot be reworded once it is pushed.")
-            rc = _run_gate_with_its_own_tests(
-                scanner, "name scanner", py, root, run,
-                args=[".", "--range", rng] if rng else ["."],
-                require_tests=True,
-                fail_msg="see above. The offending files are named; the tokens "
-                         "are not, so this log is safe to paste.")
-            if rc:
-                return rc
-            ran.append("names")
+            _say("scanning files for names we do not publish.")
+            _say("NOTE: no push range on stdin, so COMMIT MESSAGES were not "
+                 "scanned. A message cannot be reworded once it is pushed.")
+        rc = _run_gate_with_its_own_tests(
+            scanner, "name scanner", py, root, run,
+            args=[".", "--range", rng] if rng else ["."],
+            require_tests=True,
+            fail_msg="see above. The offending files are named; the tokens "
+                     "are not, so this log is safe to paste.")
+        if rc:
+            return rc
+        ran.append("names")
 
     # --- our own internals, which the word list cannot see ---------------
-    # Same shape as the block above and a different question. 296 files and
-    # 40,367 lines of public documentation went out on 2026-08-05 with the name
-    # scanner as their only gate, and that scanner reads 23 vendor names: a page
-    # can be clean on every one of them and still print the private sampler's
-    # package name or a line number in the patched tree. Diff-scoped, so it asks
+    # The same four cases as the block above, and a different question: the
+    # name scanner reads a list of vendor names, so a page can be clean on every
+    # one of them and still print the private sampler's package name or a line
+    # number in the patched tree. This scanner is diff-scoped, so it asks
     # whether THIS push discloses something new rather than whether the whole
-    # corpus is perfect - a gate that fails on a long-standing phrase is a gate
+    # corpus is perfect: a gate that fails on a long-standing phrase is a gate
     # people learn to skip.
     setting = env.get("INVISIBLE_DISCLOSURE_CHECK")
     if setting == "skip":
@@ -711,30 +773,20 @@ def main(
         skipped.append("disclosure scan")
     else:
         scanner = Path(setting) if setting else workbench / _DISCLOSURE_CHECKER
-        if setting and not scanner.is_file():
-            _say("", err=True)
-            _say("REFUSED - INVISIBLE_DISCLOSURE_CHECK is set but points at "
-                 "nothing.", err=True)
-            _say(f"  looked for: {scanner}", err=True)
-            _say("Fix the path, or set INVISIBLE_DISCLOSURE_CHECK=skip to state "
-                 "on the record that this push is going out unscanned.", err=True)
-            return 1
         if not scanner.is_file():
-            _say("no internal-disclosure scanner here, so nothing scanned this "
-                 "push for our own internals.")
-            _say("(that scan is a maintainer gate; it lives outside this repo.)")
-            skipped.append("disclosure scan")
-        else:
-            rng = push_range(refs, root)
-            rc = _run_gate_with_its_own_tests(
-                scanner, "internal-disclosure", py, root,
-                run, args=[".", "--range", rng] if rng else ["."],
-                require_tests=True,
-                fail_msg="see above. The lines are named and so is what matched, "
-                         "because both are already in the diff you are pushing.")
-            if rc:
-                return rc
-            ran.append("internals")
+            return _refuse_a_missing_scanner(
+                "INVISIBLE_DISCLOSURE_CHECK", "internal-disclosure scanner",
+                scanner, configured=bool(setting))
+        rng = push_range(refs, root)
+        rc = _run_gate_with_its_own_tests(
+            scanner, "internal-disclosure", py, root,
+            run, args=[".", "--range", rng] if rng else ["."],
+            require_tests=True,
+            fail_msg="see above. The lines are named and so is what matched, "
+                     "because both are already in the diff you are pushing.")
+        if rc:
+            return rc
+        ran.append("internals")
 
     # --- the language ------------------------------------------------
     # ⛔ THIS ONE DOES NOT LIVE IN THE WORKBENCH, AND THAT IS THE POINT. Every

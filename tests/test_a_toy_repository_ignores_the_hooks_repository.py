@@ -6,6 +6,10 @@ Defect, with its fixture in `tests/conftest.py`:
     `git init` and `git commit` of every test that builds a toy repository address THAT repository: the commits land in the real
     clone and `core.bare` is set there. Only the hook cleared the variables, for the gates it launches, so a suite started any other
     way was not safe. The fixture deletes every variable of `invisible_core.hooks.HOOK_LOCATION_VARIABLES` for every default test.
+  * A Git Bash that exports `MSYS_NO_PATHCONV=1` hands it to every test. Git for Windows then passes a `file:///C:/...` URL to
+    `git-upload-pack` as `/C:/...`, untranslated, and the tests that clone a toy repository over a file URL (the only way to make a
+    shallow clone of it) fail with "does not appear to be a git repository". The fixture deletes every variable of
+    `invisible_core.hooks.GIT_PATH_TRANSLATION_VARIABLES` too.
 
 Each case runs a real pytest session with the repository's own `tests/conftest.py`, and reads the verdict and the state it left.
 A case that cannot fail is not a check: with the fixture taken out of the conftest, every one of these goes red.
@@ -21,6 +25,7 @@ import textwrap
 import pytest
 
 from invisible_core.hooks import HOOK_LOCATION_VARIABLES as _LOCATION
+from invisible_core.hooks import GIT_PATH_TRANSLATION_VARIABLES as _TRANSLATION
 
 pytestmark = pytest.mark.unit
 
@@ -146,3 +151,41 @@ def test_a_global_git_configuration_is_not_read(tmp_path):
     ''')
     r = _session(folder, extra_env={"GIT_CONFIG_GLOBAL": str(mine)})
     assert r.returncode == 0 and "1 passed" in _out(r), _out(r)
+
+
+#: The toy repositories that are cloned over a `file://` URL: a shallow clone of a local repository is made only that way.
+THE_FILE_URL_CLONES = [
+    "tests/test_regressions_prove.py::test_a_fix_the_clone_lacks_is_fetched_from_origin",
+    "tests/test_regressions_registry.py::test_a_shallow_clone_that_cannot_decide_is_red",
+]
+
+
+def test_a_toy_repository_is_cloned_over_a_file_url_whatever_the_shell_says_about_path_translation(tmp_path):
+    """The tests that clone a toy repository over a `file://` URL, started with every variable of the MSYS layer that turns path
+    translation off: both pass. These variables mean something only to Git for Windows; on Linux git ignores them, so the case is
+    a check on Windows and a plain pass on Linux.
+
+    Known-bad: take `GIT_PATH_TRANSLATION_VARIABLES` out of the fixture. On Windows both tests then fail at their `git clone`:
+    "fatal: '/C:/...' does not appear to be a git repository"."""
+    r = _session(ROOT, *THE_FILE_URL_CLONES, extra_env={name: "1" if name == "MSYS_NO_PATHCONV" else "*" for name in _TRANSLATION})
+    assert r.returncode == 0 and "%d passed" % len(THE_FILE_URL_CLONES) in _out(r), _out(r)[-3000:]
+
+
+#: The tests that run the pre-push policy, or its stub, on a repository of their own.
+THE_NESTED_HOOKS = ["tests/test_release_wiring.py", "tests/test_hook_policy.py", "tests/test_identity_gate.py"]
+
+
+def test_a_pushers_hook_configuration_does_not_reach_a_test_that_runs_the_hook(tmp_path):
+    """The tests that run the hook on their own toy repositories, started with every variable of the pusher's hook configuration
+    set (a scanner path that exists, a declared skip, a pin checker, an interpreter): all pass.
+
+    Known-bad: take `HOOK_POLICY_VARIABLES` out of the fixture. The nested hook then scans the toy range with the pusher's scanner
+    ("cannot read the range b..a"), or a pusher's `=skip` turns off the gate a test is about."""
+    from invisible_core.hooks import HOOK_POLICY_VARIABLES
+    scanner = tmp_path / "scanner.py"
+    scanner.write_bytes(b"import sys\nsys.exit(0)\n")
+    pusher = {name: "skip" for name in HOOK_POLICY_VARIABLES if name.endswith("_CHECK")}
+    pusher.update({"INVISIBLE_NAME_CHECK": str(scanner), "INVISIBLE_DISCLOSURE_CHECK": str(scanner),
+                   "INVISIBLE_PIN_CHECK": str(scanner), "INVISIBLE_GATE_PYTHON": sys.executable})
+    r = _session(ROOT, *THE_NESTED_HOOKS, extra_env=pusher)
+    assert r.returncode == 0 and " failed" not in _out(r) and " error" not in _out(r), _out(r)[-3000:]
