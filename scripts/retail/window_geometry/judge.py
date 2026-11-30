@@ -309,7 +309,7 @@ def printed_differences(first: Dict[str, Any], other: Dict[str, Any]) -> List[Tu
                 # rollup: the events whole, the mouse and the page's readings are in the artifact; the summary is compared, and the
                 # times in it (when an event came, when a state was read) are what a run does differently from the next
                 for key in ("events", "mouse", "page_before", "page_after", "open", "rects", "frame_events", "frame_before", "frame_after",
-                            "processes"):  # the pids of the processes differ from one launch to the next; out_of_process is compared
+                            "processes", "evidence"):  # the pids of the processes differ from one launch to the next; out_of_process is compared
                     case.pop(key, None)
                 for state in (case.get("states") or {}).values():
                     state.pop("t_ms", None)
@@ -320,6 +320,7 @@ def printed_differences(first: Dict[str, Any], other: Dict[str, Any]) -> List[Tu
             for variant in ((step.get("variants") or {}).values() if isinstance(step, dict) else ()):
                 # popup_sizes: where the click went and when the popup was read, by its own clock, are what a run does differently
                 variant.pop("click", None)
+                variant.pop("evidence", None)  # window handles and the cursor differ from one launch to the next
                 (variant.get("at_1s") or {}).pop("since_load_ms", None)
                 for moment in (variant.get("early") or {}).values():
                     if isinstance(moment, dict):
@@ -402,6 +403,35 @@ def drag_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
     return lines
 
 
+def evidence_line(label: str, record: Dict[str, Any]) -> List[str]:
+    """The evidence kept with a `not_possible` that is a popup that did not open, on one line: the window that had the foreground, the window
+    under the click point, the menupopups and panels that were not closed, the page's focus and the events it heard, the cursor. A part that
+    could not be read is printed as its error. Nothing is printed for a record without evidence."""
+    evidence = record.get("evidence")
+    if not isinstance(evidence, dict):
+        return []
+
+    def window(facts: Any) -> Any:
+        if not isinstance(facts, dict):
+            return facts
+        return (f"{facts.get('class')} {facts.get('hwnd')} (root {facts.get('root_class')} {facts.get('root')}, root owner "
+                f"{facts.get('root_owner_class')} {facts.get('root_owner')}; is the browser window {facts.get('is_browser')}, root is "
+                f"{facts.get('root_is_browser')}, root owner is {facts.get('root_owner_is_browser')})")
+
+    chrome, page = evidence.get("chrome_popups"), evidence.get("page_events")
+    if isinstance(chrome, dict):
+        popups = [f"{p.get('id') or p.get('localName')}:{p.get('state')}" for p in chrome.get("popups") or []]
+        chrome = (f"popups not closed {popups} ; active window {chrome.get('activeWindow')} focused window {chrome.get('focusedWindow')} "
+                  f"focused element {chrome.get('focusedElement')}")
+    if isinstance(page, dict):
+        frame = page.get("frame")
+        page = (f"hasFocus {page.get('hasFocus')} active {page.get('active')} visibility {page.get('visibility')} popup {page.get('popup')} heard "
+                f"{len(page.get('events') or [])} event(s) {[e.get('type') for e in page.get('events') or []]}"
+                + (f" ; frame heard {len((frame or {}).get('events') or []) if isinstance(frame, dict) else frame}" if "frame" in page else ""))
+    return [f"    {label} evidence: foreground {window(evidence.get('foreground'))} ; under the point {window(evidence.get('at_point'))} ; "
+            f"chrome {chrome} ; page {page} ; cursor {evidence.get('cursor')}"]
+
+
 def cross_case_lines(label: str, case: Dict[str, Any]) -> List[str]:
     """A `rollup` case with the select in a frame of another site: whether the frame is out of process, how the dropdown was opened,
     which popups were open after each press, release or wheel and when the dropdown was no longer open, the option the select in the frame
@@ -438,6 +468,7 @@ def rollup_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
         label = f"{step_name} {name}"
         if "not_possible" in case:
             lines.append(f"    {label}: NOT POSSIBLE ({case['not_possible']})")
+            lines.extend(evidence_line(label, case))
             continue
         if "frame_events" in case:  # the select in a frame of another site
             lines += cross_case_lines(label, case)
@@ -465,6 +496,7 @@ def popup_fresh_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
         label = f"{step_name} {name}"
         if "not_possible" in phase:
             lines.append(f"    {label}: NOT POSSIBLE ({phase['not_possible']})")
+            lines.extend(evidence_line(label, phase))
             continue
         resize = phase.get("resize")
         for ask in (resize or {}).get("asks") or []:
@@ -505,6 +537,7 @@ def popup_sizes_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
         label = f"{step_name} {name}"
         if "not_possible" in variant:
             lines.append(f"    {label} (window.open features {variant.get('features')!r}): NOT POSSIBLE ({variant['not_possible']})")
+            lines.extend(evidence_line(label, variant))
             continue
         at_1s, settled = variant.get("at_1s") or {}, variant.get("settled_reading") or {}
         shape = lambda read: " ".join(f"{k} {read.get(k)}" for k in surfaces.POPUP_SIZE_NAMES)  # noqa: E731

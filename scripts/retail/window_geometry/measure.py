@@ -111,7 +111,8 @@ return {innerWidth: window.innerWidth, innerHeight: window.innerHeight, outerWid
   events: {count: m.count, dx: m.dx, dy: m.dy},
   probe: JSON.parse((window.wrappedJSObject || window).__probe())};"""
 CONTENT_SIZE = "return [window.outerWidth, window.outerHeight, window.innerWidth, window.innerHeight];"
-CHROME_SIZE = "return [window.windowState === window.STATE_MAXIMIZED, window.innerWidth, window.innerHeight, window.outerWidth, window.outerHeight];"
+CHROME_SIZE = ("return [window.windowState === window.STATE_MAXIMIZED, window.innerWidth, window.innerHeight, window.outerWidth, "
+               "window.outerHeight, document.documentElement.getAttribute('sizemode')];")
 PAGE_READY = "return !!(window.wrappedJSObject || window).__m;"
 RESET_EVENTS = "(window.wrappedJSObject || window).__reset(); return true;"
 TWO_FRAMES = ("const done = arguments[arguments.length - 1]; let once = false; "
@@ -277,6 +278,51 @@ def window_record(hwnd: int) -> Dict[str, Any]:
             "style": a.user32.GetWindowLongPtrW(hwnd, GWL_STYLE) & 0xFFFFFFFF,
             "exstyle": a.user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & 0xFFFFFFFF,
             "monitor_rect": info.rcMonitor.list(), "work_rect": info.rcWork.list()}
+
+
+def class_name(hwnd: Any) -> Optional[str]:
+    """The window class of `hwnd` (None for no window)."""
+    if not hwnd:
+        return None
+    buffer = ctypes.create_unicode_buffer(256)
+    api().user32.GetClassNameW(hwnd, buffer, 256)
+    return buffer.value
+
+
+def window_facts(hwnd: Any, browser: Any) -> Dict[str, Any]:
+    """A window as the evidence of a popup that did not open keeps it: its handle, class, root window and root owner (GetAncestor), whether
+    it is the browser window and whether its root is."""
+    a = api()
+    root = a.user32.GetAncestor(hwnd, surfaces.GA_ROOT) if hwnd else None
+    owner = a.user32.GetAncestor(hwnd, surfaces.GA_ROOTOWNER) if hwnd else None
+    return {"hwnd": hwnd, "class": class_name(hwnd), "root": root, "root_class": class_name(root), "root_owner": owner,
+            "root_owner_class": class_name(owner), "is_browser": bool(hwnd) and hwnd == browser,
+            "root_is_browser": bool(root) and root == browser, "root_owner_is_browser": bool(owner) and owner == browser}
+
+
+def foreground_facts(browser: Any) -> Dict[str, Any]:
+    """The window that has the foreground (GetForegroundWindow)."""
+    return window_facts(api().user32.GetForegroundWindow(), browser)
+
+
+def point_facts(point: Tuple[int, int], browser: Any) -> Dict[str, Any]:
+    """The window under `point` (device px, WindowFromPoint)."""
+    return dict(window_facts(api().user32.WindowFromPoint(POINT(int(point[0]), int(point[1]))), browser), point=[int(point[0]), int(point[1])])
+
+
+def cursor_facts() -> List[int]:
+    """Where the cursor is (GetCursorPos)."""
+    at = POINT()
+    api().user32.GetCursorPos(ctypes.byref(at))
+    return [at.x, at.y]
+
+
+def part(read: Callable[[], Any]) -> Any:
+    """One part of the evidence: what `read` returns, or the error as a string; a part that fails never hides the others or the reason."""
+    try:
+        return read()
+    except Exception as exc:  # noqa: BLE001 - recorded, never raised
+        return f"error: {type(exc).__name__}: {exc}"[:300]
 
 
 def mouse_points(chrome: Dict[str, Any], native: Dict[str, Any]) -> List[Tuple[int, int]]:
@@ -452,8 +498,12 @@ class Session:
         def read() -> Any:
             return [self.chrome(CHROME_SIZE), self.content(CONTENT_SIZE)]
 
-        _, settled = wait_stable(read, ready=lambda v: v[0][0] is True)
-        step = dict(self.record(), settled=settled)
+        def maximized(v: Any) -> bool:
+            # the window state and the size mode attribute turn together, but not in the same instant: both are waited for
+            return v[0][0] is True and v[0][5] == "maximized"
+
+        last, settled = wait_stable(read, ready=maximized)
+        step = dict(self.record(), settled=settled, sizemode_settled=bool(last and maximized(last)))
         step["content"] = dict(step["content"], early=json.loads(self.content(surfaces.EARLY)))
         return step
 
@@ -469,8 +519,42 @@ class Session:
             raise
         except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
             self.leave_surfaces()
-            reason = str(exc) if isinstance(exc, surfaces.StepNotPossible) else f"marionette: {exc}"[:300]
-            return {name: {"not_possible": reason} for name in names}
+            return {name: self.not_possible(exc) for name in names}
+
+    def foreground_facts(self, hwnd: Any) -> Dict[str, Any]:
+        return foreground_facts(hwnd)
+
+    def point_facts(self, point: Tuple[int, int], hwnd: Any) -> Dict[str, Any]:
+        return point_facts(point, hwnd)
+
+    def cursor_facts(self) -> List[int]:
+        return cursor_facts()
+
+    def evidence(self, point: Optional[Sequence[int]] = None, frame: bool = False) -> Dict[str, Any]:
+        """What Windows, the chrome and the page say right when a real click opened nothing, for the `not_possible` record: `foreground`
+        (the window that has the foreground: handle, class, root, root owner, and whether each is the browser window), `at_point` (the
+        window under the click point), `chrome_popups` (every menupopup and panel that is not closed, and what the focus manager says),
+        `page_events` (the page's focus, active element and recorded events; with `frame` the events of the frame of another site too) and
+        `cursor`. Each part is read on its own: one that fails is a string and the others stay."""
+        browser = part(self.hwnd)
+        browser = None if isinstance(browser, str) else browser
+        page = part(lambda: json.loads(self.content(surfaces.EVIDENCE_PAGE)))
+        if frame and isinstance(page, dict):
+            page["frame"] = part(lambda: self.rollup_frame_ask("record"))
+        return {"foreground": part(lambda: self.foreground_facts(browser)),
+                "at_point": part(lambda: self.point_facts(point, browser)) if point is not None else "no point",
+                "chrome_popups": part(lambda: self.chrome_read(surfaces.EVIDENCE_CHROME)),
+                "page_events": page, "cursor": part(self.cursor_facts)}
+
+    @staticmethod
+    def not_possible(exc: Exception) -> Dict[str, Any]:
+        """The record of a step, a case or a variant this browser did not allow: its reason, and the evidence when the failure carries it."""
+        if not isinstance(exc, surfaces.StepNotPossible):
+            return {"not_possible": f"marionette: {exc}"[:300]}
+        record: Dict[str, Any] = {"not_possible": str(exc)}
+        if exc.evidence is not None:
+            record["evidence"] = exc.evidence
+        return record
 
     def leave_surfaces(self) -> None:
         """Best effort after a failed step: leave fullscreen, close a popup, remove the iframes."""
@@ -798,11 +882,13 @@ class Session:
         self.foreground(hwnd)
         return {"chrome": chrome, "native": native, "rects": rects, "points": surfaces.rollup_points(chrome, native, rects)}
 
-    def rollup_open_select(self, points: Dict[str, Any]) -> Dict[str, Any]:
-        """Open the select with a real click on its anchor's centre; not possible when its dropdown does not open."""
+    def rollup_open_select(self, points: Dict[str, Any], frame: bool = False) -> Dict[str, Any]:
+        """Open the select with a real click on its anchor's centre; not possible when its dropdown does not open (with the evidence, and
+        with `frame`, the events of the frame of another site too)."""
         clicked = self.click(tuple(points["anchor"]["center"]))
         if not self.rollup_open("select"):
-            raise surfaces.StepNotPossible(f"the select did not open after a real click on its anchor (states {self.popup_states()})")
+            raise surfaces.StepNotPossible(f"the select did not open after a real click on its anchor (states {self.popup_states()})",
+                                           self.evidence(points["anchor"]["center"], frame))
         return {"by": "click", "clicked": clicked, "states": self.popup_states()}
 
     def rollup_open_datalist(self, points: Dict[str, Any], typed: bool) -> Dict[str, Any]:
@@ -815,7 +901,8 @@ class Session:
             sent = self.type_letter()
             opened = self.rollup_open("autocomplete")
         if not opened:
-            raise surfaces.StepNotPossible(f"the datalist did not open by a click on the input and a typed letter (states {self.popup_states()})")
+            raise surfaces.StepNotPossible(f"the datalist did not open by a click on the input and a typed letter (states {self.popup_states()})",
+                                           self.evidence(points["input"]))
         return {"by": "typed" if sent else "click", "clicked": clicked, "typed": sent, "states": self.popup_states()}
 
     def rollup_open_context(self, points: Dict[str, Any]) -> Dict[str, Any]:
@@ -823,7 +910,8 @@ class Session:
         moved = self.move([tuple(points["box"])])[0]
         sent = [self.button(flag) for flag in BUTTON_FLAGS["right"]]
         if not self.rollup_open("context"):
-            raise surfaces.StepNotPossible(f"the context menu did not open after a real right click (states {self.popup_states()})")
+            raise surfaces.StepNotPossible(f"the context menu did not open after a real right click (states {self.popup_states()})",
+                                           self.evidence(points["box"]))
         return {"by": "right click", "clicked": dict(moved, buttons_sent=sent), "states": self.popup_states()}
 
     def rollup_press(self, point: Tuple[int, int], button: str = "left", presses: int = 1) -> Tuple[Dict[str, Any], Dict[str, Any]]:
@@ -919,7 +1007,7 @@ class Session:
             except marionette.ConnectionClosed:
                 raise
             except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
-                cases[name] = {"not_possible": str(exc) if isinstance(exc, surfaces.StepNotPossible) else f"marionette: {exc}"[:300]}
+                cases[name] = self.not_possible(exc)
         return {"scale": chrome["devicePixelRatio"], "native": self.native(hwnd), "animation": animation, "cases": cases}
 
     # ----- the `rollup` step with the select in a frame of another site (the cases of rollup_record.FRAME_CASES)
@@ -966,7 +1054,7 @@ class Session:
         page = self.rollup_cross_page(hwnd)
         points = page["points"]
         anchor = points["anchor"]
-        opened = self.rollup_open_select(points)
+        opened = self.rollup_open_select(points, frame=True)
         button, count = ("right" if name == "f_right" else "left"), (2 if name == "f_dbl" else 1)
         if name == "f_item":  # the second item of the open dropdown
             info = self.chrome_read(surfaces.SELECT_POPUP)
@@ -1009,7 +1097,8 @@ class Session:
             loaded, _ = wait_stable(lambda: self.content(surfaces.POPUP_READY), ready=bool, hold=0, timeout=surfaces.POPUP_TIMEOUT,
                                     poll=surfaces.POPUP_SIZES_POLL)
             if not loaded:
-                raise surfaces.StepNotPossible("nothing opened after a real click on the button, or its page did not load")
+                raise surfaces.StepNotPossible("nothing opened after a real click on the button, or its page did not load",
+                                               self.evidence((clicked or {}).get("asked")))
             began = time.monotonic()
             early = json.loads(self.content(surfaces.POPUP_EARLY))
             time.sleep(max(0.0, surfaces.POPUP_SIZES_DELAY - (time.monotonic() - began)))
@@ -1061,8 +1150,7 @@ class Session:
                 raise
             except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
                 self.leave_surfaces()
-                reason = str(exc) if isinstance(exc, surfaces.StepNotPossible) else f"marionette: {exc}"[:300]
-                variants[name] = {"features": features, "not_possible": reason}
+                variants[name] = dict(self.not_possible(exc), features=features)
                 try:  # the next variant opens after this popup is gone
                     wait_stable(lambda: self.content(surfaces.POPUP_CLOSED), ready=bool, hold=0.3, timeout=surfaces.POPUP_TIMEOUT)
                 except marionette.MarionetteError:
@@ -1133,7 +1221,7 @@ class Session:
                 raise
             except (surfaces.StepNotPossible, marionette.MarionetteError) as exc:
                 self.leave_surfaces()
-                phases[name] = {"not_possible": str(exc) if isinstance(exc, surfaces.StepNotPossible) else f"marionette: {exc}"[:300]}
+                phases[name] = self.not_possible(exc)
         return {"phases": phases}
 
     # ----- the `stencil` step: what a page reads of the WebGL stencil masks after it sets them

@@ -44,7 +44,12 @@ FULLSCREEN_TIMEOUT, POPUP_TIMEOUT, FRAME_TIMEOUT = 15.0, 20.0, 20.0
 
 
 class StepNotPossible(Exception):
-    """A step of round 5 that this browser did not allow; the step is recorded as `not_possible` with this reason."""
+    """A step of round 5 that this browser did not allow; the step is recorded as `not_possible` with this reason, and with `evidence` (what
+    Windows, the chrome and the page said when it failed) when the failure carries it."""
+
+    def __init__(self, reason: str, evidence: Any = None) -> None:
+        super().__init__(reason)
+        self.evidence = evidence
 
 
 # ---------------------------------------------------------------------------- the scripts
@@ -450,3 +455,28 @@ FRESH_PHASES = ("fresh",) + tuple(name for name, _, _ in FRESH_CONTROLS)
 
 def fresh_resize_script(width: int, height: int) -> str:
     return f"window.resizeTo({int(width)}, {int(height)}); return true;"
+
+
+# ---------------------------------------------------------------------------- the evidence kept with a `not_possible` that is a popup that did not open
+
+#: Windows' GetAncestor flags: the root window, and the root owner.
+GA_ROOT, GA_ROOTOWNER = 2, 3
+#: The chrome's reading when a real click opened nothing: every menupopup and panel of the browser window whose state is not `closed` (its
+#: id, element, state, place on the screen and rectangle), and which window and element the focus manager says have the focus.
+EVIDENCE_CHROME = """
+const read = (fn) => { try { return fn(); } catch (e) { return "error: " + e; } };
+const rect = (r) => ({x: r.x, y: r.y, width: r.width, height: r.height});
+const popups = Array.from(document.querySelectorAll("menupopup, panel")).filter((e) => e.state && e.state !== "closed").map((e) => ({
+  id: e.id, localName: e.localName, state: e.state, screenX: read(() => e.screenX), screenY: read(() => e.screenY),
+  rect: read(() => rect(e.getBoundingClientRect()))}));
+const name = (win) => read(() => win ? win.document.documentURI : null);
+const element = (e) => read(() => e ? (e.id || e.localName) : null);
+return {popups: popups, activeWindow: read(() => name(Services.focus.activeWindow)),
+  focusedWindow: read(() => name(Services.focus.focusedWindow)), focusedElement: read(() => element(Services.focus.focusedElement)),
+  windowState: read(() => window.windowState)};"""
+#: The page's reading (content context): whether the document has the focus, its active element and visibility, the popup the page opened
+#: (window.open's return value, when there is one) and the events its recorder heard (null when the page has none).
+EVIDENCE_PAGE = (_PAGE + "const name = (n) => n && n.nodeType === 1 ? (n.id || n.nodeName.toLowerCase()) : null; "
+                 "const popup = w.__popup === undefined ? 'none' : (w.__popup === null ? null : {closed: !!w.__popup.closed}); "
+                 "return JSON.stringify({hasFocus: document.hasFocus(), active: name(document.activeElement), "
+                 "visibility: document.visibilityState, popup: popup, events: w.__events || null});")

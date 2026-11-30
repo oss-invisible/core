@@ -775,7 +775,7 @@ class Maximizing(Browser):
             self.log.append("maximize")
             return True
         if script == measure.CHROME_SIZE:
-            return [True, 1900, 900, 1936, 1049]
+            return [True, 1900, 900, 1936, 1049, "maximized"]
         return super().chrome(script, args)
 
     def content(self, script, args=None):
@@ -790,7 +790,7 @@ class Maximizing(Browser):
 def test_the_maximized_step_records_the_top_page_s_early_moments_in_its_content_and_keeps_the_other_fields():
     step = Maximizing().maximized()
     assert step["content"]["early"] == PAGE_EARLY and step["settled"] is True
-    assert set(step) == {"chrome", "native", "input", "content", "settled"}
+    assert set(step) == {"chrome", "native", "input", "content", "settled", "sizemode_settled"} and step["sizemode_settled"] is True
     assert step["content"] == {"innerWidth": 1900, "early": PAGE_EARLY}, "the settled reading is kept, the early one added"
 
 

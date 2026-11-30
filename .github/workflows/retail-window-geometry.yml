@@ -125,6 +125,12 @@ name: retail-window-geometry
 # recorded) until the height Services.xulStore stores, in CSS px, is 2 and then 0 modulo 4; after each ask the step waits 1.5 s, so that the
 # 500 ms persistence has fired, and reads the stored width, height and sizemode, the main window's sizes and rects, and then the same popup with
 # the same reads. It adds about 25 seconds of launch and 20 seconds of step to each job.
+# Round 11 runs the scale 2 only (captures/WINDOW_GEOMETRY_REQUEST.json: dpr [2]; the judge reads the scales the request names, so one scale is no
+# red) and changes two things. The `maximized` step waits until the chrome's windowState is maximized AND the size mode attribute of the window
+# is `maximized` before it records (run 46492865463 read `normal` right after window.maximize() while the state was already maximized), and
+# records `sizemode_settled`. Every `not_possible` of `rollup`, `popup_sizes` and `popup_fresh` that is a popup that did not open now carries
+# `evidence`: the window that had the foreground, the window under the click point (class, root, root owner, whether each is the browser window),
+# the menupopups and panels that were not closed, the page's focus and the events it heard (the frame's too), and the cursor.
 # The job has 30 minutes (it had 60) and run_scale.TIME_BUDGET_SECONDS is 20 minutes (it was 49): the jobs of round 7, with the
 # restored-window steps and the grid still in them, took 4 to 11 minutes, and the steps that remain are the shorter part of them.
 #
