@@ -693,3 +693,33 @@ def test_ensure_binary_refuses_macos(cache, tmp_path, monkeypatch):
                        match="not one we publish an engine for") as exc:
         ensure_binary(seal=seal)
     assert "macOS" not in str(exc.value)
+
+
+@pytest.mark.parametrize("plat", PLATFORMS)
+@responses.activate
+def test_the_staging_tree_holds_its_lock_until_the_move_and_the_engine_carries_none(
+        cache, tmp_path, monkeypatch, plat):
+    """The `.tmp-<tag>-<pid>` tree is in use by a lock from its creation, so a
+    sweep by another process leaves it; the tree that becomes the engine has no
+    lock file in it."""
+    from invisible_core._owned_dirs import LOCK_NAME
+    monkeypatch.setattr(sys, "platform", plat)
+    seal, name, archive_bytes, _ = publish(tmp_path, plat)
+    responses.add(responses.GET, RELEASE_URL_TEMPLATE.format(tag=seal.tag, asset=name),
+                  body=archive_bytes, status=200)
+    seen = []
+    real_extract = download._extract
+
+    def extract_and_look(archive, dst):
+        real_extract(archive, dst)
+        seen.append((dst / LOCK_NAME).is_file())
+        # still extracting: the lock is held, not merely the file there
+        seen.append(download.sweep_orphaned_tmp(cache_root()) == [])
+
+    monkeypatch.setattr(download, "_extract", extract_and_look)
+
+    got = ensure_binary(seal=seal)
+
+    assert seen == [True, True]
+    assert got.exists()
+    assert not (cache_dir_for_seal(seal) / LOCK_NAME).exists()

@@ -14,10 +14,10 @@ import zipfile
 from pathlib import Path
 
 import platformdirs
-import psutil
 import requests
 
 from . import environment
+from ._owned_dirs import LOCK_NAME, hold_dir, release_owned_dir, sweep_locked
 
 # The four GEOIP_* names went with the geoip half on 2026-07-27 and stayed
 # imported here, unused, ever since. They are not a back-compat re-export -
@@ -568,7 +568,7 @@ def _adopt_existing_cache(seal: Seal, asset: Asset, version_dir: Path) -> Path |
     return None
 
 
-def sweep_orphaned_tmp(root: Path | None = None, alive=None) -> list:
+def sweep_orphaned_tmp(root: Path | None = None) -> list:
     """Remove the `.tmp-<tag>-<pid>` trees left by downloads whose process is gone.
 
     A download extracts into a directory named after its pid and, when it
@@ -578,28 +578,17 @@ def sweep_orphaned_tmp(root: Path | None = None, alive=None) -> list:
     (0.13.0) made the case ordinary: a client that closes the server in the
     first minute of its first session kills a download in flight.
 
-    A tree whose pid is alive belongs to a download in flight, in this process
-    or another, and is left alone. A reused pid keeps an orphan for one more
-    round, which is the conservative side. Returns what was removed.
+    A tree is in use while its download holds the lock on its `.owner.lock`
+    (`_owned_dirs`: from its creation until the final move), whatever its pid
+    says: a cache shared by processes of different PID namespaces cannot see
+    their pids. A tree whose lock is free is an owner that is gone and is
+    removed; one with no lock file is never touched. Returns what was removed.
     """
     root = root or engine_root()
     if not root.is_dir():
         return []
-    alive = alive or psutil.pid_exists
-    removed = []
-    for candidate in root.iterdir():
-        if not candidate.is_dir() or not candidate.name.startswith(".tmp-"):
-            continue
-        pid_text = candidate.name.rsplit("-", 1)[-1]
-        if not pid_text.isdigit():
-            continue
-        pid = int(pid_text)
-        if pid == os.getpid() or alive(pid):
-            continue
-        shutil.rmtree(candidate, ignore_errors=True)
-        if not candidate.exists():
-            removed.append(candidate)
-    return removed
+    return [Path(p) for p in sweep_locked(
+        c for c in root.iterdir() if c.name.startswith(".tmp-"))]
 
 
 def ensure_binary(version: str | None = None, progress=None, status=None,
@@ -685,58 +674,79 @@ def ensure_binary(version: str | None = None, progress=None, status=None,
     url_archive = sources[-1]
     tmp_dir = engine_root() / f".tmp-{seal.tag}-{os.getpid()}"
     shutil.rmtree(tmp_dir, ignore_errors=True)
-    with tempfile.TemporaryDirectory() as td:
-        archive_path = Path(td) / asset.name
-        _phase("downloading")
-        try:
-            _download_file(sources, archive_path, progress=progress)
-        except requests.HTTPError as exc:
-            if getattr(exc.response, "status_code", None) != 404:
-                raise
-            raise RuntimeError(_missing_release_message(seal.tag, asset.name,
-                                                       url_archive)) from exc
-        _phase("verifying")
-        actual = _sha256_file(archive_path)
-        if actual.lower() != asset.sha256.lower():
-            raise RuntimeError(
-                f"payload mismatch for {asset.name} under tag {seal.tag}:\n"
-                f"  got      {actual}\n"
-                f"  expected {asset.sha256}  (from the seal shipped inside invisible-core)\n"
-                f"The asset published under this tag is not the payload this core was "
-                f"sealed against: the tag was re-cut, or the download was corrupted. "
-                f"Refusing to use it."
-            )
-        _phase("extracting")
-        _extract(archive_path, tmp_dir)
-
-    tmp_entry = tmp_dir / asset.entry_rel
-    if not tmp_entry.exists():
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-        raise RuntimeError(f"binary not found after extraction: {tmp_entry}")
-
-    shutil.rmtree(version_dir, ignore_errors=True)
+    tmp_dir.mkdir(parents=True)
+    # In use from its creation until the move: a sweep by another process, in
+    # whatever PID namespace, asks this lock and leaves the tree alone.
+    hold_dir(tmp_dir)
+    kept = False
     try:
-        os.replace(tmp_dir, version_dir)
-    except OSError as e:
-        # The tree in tmp_dir is ~250 MB that was just downloaded AND sha256
-        # verified. Decide before deleting anything: the previous order deleted
-        # it first and then tested `entry.exists()` against the directory it had
-        # just removed, so the softening branch could never be taken and every
-        # loss of the race cost a full re-download.
-        if entry.exists():
-            # Another process landed the same sealed tree first. Ours is
-            # redundant, and the one on disk is verified below like any other.
+        with tempfile.TemporaryDirectory() as td:
+            archive_path = Path(td) / asset.name
+            _phase("downloading")
+            try:
+                _download_file(sources, archive_path, progress=progress)
+            except requests.HTTPError as exc:
+                if getattr(exc.response, "status_code", None) != 404:
+                    raise
+                raise RuntimeError(_missing_release_message(seal.tag, asset.name,
+                                                           url_archive)) from exc
+            _phase("verifying")
+            actual = _sha256_file(archive_path)
+            if actual.lower() != asset.sha256.lower():
+                raise RuntimeError(
+                    f"payload mismatch for {asset.name} under tag {seal.tag}:\n"
+                    f"  got      {actual}\n"
+                    f"  expected {asset.sha256}  (from the seal shipped inside invisible-core)\n"
+                    f"The asset published under this tag is not the payload this core was "
+                    f"sealed against: the tag was re-cut, or the download was corrupted. "
+                    f"Refusing to use it."
+                )
+            _phase("extracting")
+            _extract(archive_path, tmp_dir)
+
+        tmp_entry = tmp_dir / asset.entry_rel
+        if not tmp_entry.exists():
+            raise RuntimeError(f"binary not found after extraction: {tmp_entry}")
+
+        shutil.rmtree(version_dir, ignore_errors=True)
+        # The tree is about to be somebody's engine: it lets go of its lock and
+        # takes the lock file out (Windows cannot move a tree with an open file in
+        # it), and a tree with no lock file is never swept.
+        release_owned_dir(tmp_dir)
+        try:
+            (tmp_dir / LOCK_NAME).unlink(missing_ok=True)
+        except OSError:
+            pass
+        try:
+            os.replace(tmp_dir, version_dir)
+        except OSError as e:
+            # The tree in tmp_dir is ~250 MB that was just downloaded AND sha256
+            # verified. Decide before deleting anything: the previous order deleted
+            # it first and then tested `entry.exists()` against the directory it had
+            # just removed, so the softening branch could never be taken and every
+            # loss of the race cost a full re-download.
+            if entry.exists():
+                # Another process landed the same sealed tree first. Ours is
+                # redundant, and the one on disk is verified below like any other.
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+            else:
+                kept = True
+                raise RuntimeError(
+                    f"could not move the verified download into place: {e}\n"
+                    f"  from {tmp_dir}\n"
+                    f"  to   {version_dir}\n"
+                    f"The download is COMPLETE and its sha256 matches the seal, so it is "
+                    f"kept where it is: move that directory onto the destination by hand, "
+                    f"or re-run once whatever holds the destination has exited. Deleting it "
+                    f"would cost another {asset.size / (1 << 20):.0f} MB for nothing."
+                ) from e
+    finally:
+        # Whatever ends the download, the tree's lock ends with it, and a tree
+        # still here (a failure, or the loss of the race) goes, but for the
+        # verified one the failed move keeps for the user.
+        release_owned_dir(tmp_dir)
+        if not kept:
             shutil.rmtree(tmp_dir, ignore_errors=True)
-        else:
-            raise RuntimeError(
-                f"could not move the verified download into place: {e}\n"
-                f"  from {tmp_dir}\n"
-                f"  to   {version_dir}\n"
-                f"The download is COMPLETE and its sha256 matches the seal, so it is "
-                f"kept where it is: move that directory onto the destination by hand, "
-                f"or re-run once whatever holds the destination has exited. Deleting it "
-                f"would cost another {asset.size / (1 << 20):.0f} MB for nothing."
-            ) from e
     write_stamp(version_dir, seal, asset=asset.name, asset_sha256=asset.sha256, adopted=False)
     return verify_engine(entry, seal, source=f"fresh download {version_dir.name}", asset=asset)
 
