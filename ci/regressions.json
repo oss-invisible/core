@@ -35,5 +35,16 @@
   "fix": "oss-invisible/core@39f8988d35bc344dca6967eca7ddf1330ad84e73",
   "pr": "oss-invisible/core#352",
   "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_hook_policy.py::test_a_gate_the_hook_launches_translates_paths_the_way_git_does_by_default",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Git Bash that exports MSYS_NO_PATHCONV=1 handed it to every gate the pre-push hook launches, and Git for Windows then read a file:///C:/... URL as /C:/... and every clone over it failed (2 core tests red in a pre-push run, seen as order-dependent)",
+  "fix": "oss-invisible/core@635e74161e200346bf210d227ff6763c5e8e1810",
+  "pr": "oss-invisible/core#358",
+  "added": "2026-11-30"
  }
 ]
