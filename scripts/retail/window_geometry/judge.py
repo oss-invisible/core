@@ -217,18 +217,39 @@ def probe_line(step_name: str, step: Dict[str, Any]) -> Optional[str]:
 def core_steps_of(run: Dict[str, Any], with_early: bool = False) -> Dict[str, Any]:
     """The steps the a/b comparison is made of. What a page or a frame read in its first moments (`early`: at parse, DOMContentLoaded,
     the two animation frames and load, in a step's `content` and in a frame's `state`) is measured, not judged: it is left out unless
-    `with_early`."""
+    `with_early`. The chrome's `sizemode` attribute and `sizemode_settled` are information, not judged (a page cannot read them; the window
+    state, `windowState` and `maximized`, is what the window is): they are left out and printed by `sizemode_differences`."""
     steps = {name: run["steps"][name] for name in plan.COMPARED_STEPS if name in run["steps"]}
     if with_early:
         return steps
     steps = copy.deepcopy(steps)
     for step in steps.values():
+        if isinstance(step, dict):
+            step.pop("sizemode_settled", None)
+            if isinstance(step.get("chrome"), dict):
+                step["chrome"].pop("sizemode", None)
         if isinstance(step, dict) and isinstance(step.get("content"), dict):
             step["content"].pop("early", None)
         for frame in ((step.get("frames") or {}).values() if isinstance(step, dict) else ()):
             if isinstance(frame.get("state"), dict):
                 frame["state"].pop("early", None)
     return steps
+
+
+def sizemode_differences(first: Dict[str, Any], other: Dict[str, Any]) -> List[Tuple[str, Any, Any]]:
+    """The differences between two launches in the chrome's `sizemode` attribute and in `sizemode_settled`, in the compared steps: information
+    that is printed, never judged."""
+    def only_sizemode(run: Dict[str, Any]) -> Dict[str, Any]:
+        found: Dict[str, Any] = {}
+        for name, step in core_steps_of(run, with_early=True).items():
+            if not isinstance(step, dict):
+                continue
+            if isinstance(step.get("chrome"), dict) and "sizemode" in step["chrome"]:
+                found[f"{name}.chrome.sizemode"] = step["chrome"]["sizemode"]
+            if "sizemode_settled" in step:
+                found[f"{name}.sizemode_settled"] = step["sizemode_settled"]
+        return found
+    return differences(only_sizemode(first), only_sizemode(other))
 
 
 def early_differences(first: Dict[str, Any], other: Dict[str, Any]) -> List[Tuple[str, Any, Any]]:
@@ -830,6 +851,10 @@ def evaluate(runs: List[Dict[str, Any]], expected_dprs: Iterable[float], table: 
                 lines.append(f"dpr {dpr:g} launch {first['launch']} vs {other['launch']}: {len(printed)} difference(s) in the steps "
                              f"{list(plan.PRINTED_STEPS)} (printed, not judged)")
                 lines.extend(f"    {path}: {va!r} vs {vb!r}" for path, va, vb in printed)
+                info = sizemode_differences(first, other)
+                lines.append(f"dpr {dpr:g} launch {first['launch']} vs {other['launch']}: {len(info)} difference(s) in the chrome's sizemode attribute "
+                             "and sizemode_settled (information, not judged: a page cannot read them; the window state is what is judged)")
+                lines.extend(f"    {path}: {va!r} vs {vb!r}" for path, va, vb in info)
                 early = early_differences(first, other)
                 lines.append(f"dpr {dpr:g} launch {first['launch']} vs {other['launch']}: {len(early)} difference(s) in what the pages and "
                              "the frames read in their first moments (printed, not judged)")

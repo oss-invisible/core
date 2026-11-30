@@ -92,17 +92,18 @@ def test_the_recorded_size_mode_is_maximized_when_the_attribute_turns_only_at_th
     assert step["settled"] is True and step["sizemode_settled"] is True
 
 
-def test_the_size_mode_is_read_in_the_same_reading_as_the_window_state_and_the_step_waits_for_both():
+def test_the_size_mode_is_read_in_the_same_reading_as_the_window_state_and_waited_for_on_its_own_after_the_state():
     assert measure.CHROME_SIZE.count("sizemode") == 1 and "document.documentElement.getAttribute('sizemode')" in measure.CHROME_SIZE
     assert measure.CHROME_SIZE.index("STATE_MAXIMIZED") < measure.CHROME_SIZE.index("sizemode")
     source = (HERE / "measure.py").read_text(encoding="utf-8")
     body = source[source.index("    def maximized(self)"):source.index("    # ----- round 5")]
-    assert 'v[0][0] is True and v[0][5] == "maximized"' in body and "wait_stable(read, ready=maximized)" in body
+    assert "wait_stable(read, ready=lambda v: v[0][0] is True)" in body, "`settled` describes the window: its state"
+    assert 'ready=lambda v: v == "maximized"' in body and "surfaces.SIZEMODE_TIMEOUT" in body, "the size mode is waited for on its own, with a timeout"
 
 
-def test_a_size_mode_that_never_turns_is_recorded_as_read_with_sizemode_settled_false_and_is_not_a_failure():
+def test_a_size_mode_that_never_turns_is_recorded_as_read_with_sizemode_settled_false_and_settled_still_says_the_window_is_maximized():
     step = Maximizing(lag=10 ** 6).maximized()
-    assert step["chrome"]["sizemode"] == "normal" and step["sizemode_settled"] is False and step["settled"] is False
+    assert step["chrome"]["sizemode"] == "normal" and step["sizemode_settled"] is False and step["settled"] is True
     assert judge.step_is_complete(dict(step, native={"window_rect": [0, 0, 1, 1]}), "maximized")
 
 

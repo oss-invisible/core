@@ -534,3 +534,8 @@ PROBE_AFTER_DELAY = 1.0
 
 def probe_url(port: int) -> str:
     return f"http://127.0.0.1:{port}/probe.html"
+
+
+#: How long `maximized` waits, after the window state is maximized, for the chrome's sizemode attribute to say so too (seconds): it is recorded
+#: either way (`sizemode_settled`) and it is not what `settled` or the judge's comparison depend on.
+SIZEMODE_TIMEOUT = 5.0

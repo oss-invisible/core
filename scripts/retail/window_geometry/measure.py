@@ -533,12 +533,13 @@ class Session:
         def read() -> Any:
             return [self.chrome(CHROME_SIZE), self.content(CONTENT_SIZE)]
 
-        def maximized(v: Any) -> bool:
-            # the window state and the size mode attribute turn together, but not in the same instant: both are waited for
-            return v[0][0] is True and v[0][5] == "maximized"
-
-        last, settled = wait_stable(read, ready=maximized)
-        step = dict(self.record(), settled=settled, sizemode_settled=bool(last and maximized(last)))
+        # `settled` describes the window: its state is maximized and its sizes have not changed for a second. The chrome's sizemode attribute
+        # turns after the state, and in some runs never does; it is waited for a while on its own and recorded (`sizemode_settled`), and the
+        # judge prints it as information (a page cannot read it).
+        _, settled = wait_stable(read, ready=lambda v: v[0][0] is True)
+        sizemode, sizemode_settled = wait_stable(lambda: self.chrome(CHROME_SIZE)[5], ready=lambda v: v == "maximized", hold=0,
+                                                 timeout=surfaces.SIZEMODE_TIMEOUT)
+        step = dict(self.record(), settled=settled, sizemode_settled=bool(sizemode_settled))
         step["content"] = dict(step["content"], early=json.loads(self.content(surfaces.EARLY)))
         return step
 
