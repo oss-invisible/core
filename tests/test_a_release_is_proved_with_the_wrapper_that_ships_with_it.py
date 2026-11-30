@@ -573,7 +573,18 @@ def test_on_a_tag_the_judge_is_mains_and_the_list_is_the_previous_releases(tmp_p
     for n, env in enumerate(({"EVENT": "push", "REF_TYPE": "tag"}, {"EVENT": "workflow_dispatch", "REF_TYPE": "branch"})):
         read = _read_for_the_judge(tmp_path / str(n), **env)
         assert read == {"ci_verdict.py": "# judge of main", "required-suites.json": '{"list": "the release"}',
-                        "retired-tests.json": '{"retired": "the release"}'}, read
+                        "retired-tests.json": '{"retired": "main"}'}, read
+
+
+def test_on_a_tag_the_retired_tests_are_mains_so_a_test_retired_after_the_previous_release_is_excused(tmp_path):
+    """The retired tests are main's on a release too. A test that main retired after the previous release is in main's retired list only: read
+    from the previous release, the floor it lowered is red on the tag although main excuses it (the proof of 71.84.0 against 0.60.0 was red on
+    exactly the five entries main wrote after 0.60.0). Main's entries count only while the compared floor is still their `from_min_tests`."""
+    for n, env in enumerate(({"EVENT": "push", "REF_TYPE": "tag"}, {"EVENT": "workflow_dispatch", "REF_TYPE": "branch"})):
+        read = _read_for_the_judge(tmp_path / str(n), **env)
+        assert read["retired-tests.json"] == '{"retired": "main"}', (
+            "on a release the retired tests were read from %s, not from main" % read["retired-tests.json"])
+        assert read["required-suites.json"] == '{"list": "the release"}', read
 
 
 def test_on_a_pull_request_and_a_push_the_judge_and_the_list_both_come_from_main(tmp_path):
@@ -640,7 +651,8 @@ def test_the_unit_judge_script_is_always_origin_main_and_the_list_ref_cannot_be_
     run = next(s for s in steps if 'ci_verdict.py" judge' in str(s.get("run", "")))["run"]
     assert "git show origin/main:scripts/ci_verdict.py" in run and "JUDGE_REF:scripts" not in run, "the judge script is not main's"
     assert re.search(r':\s*"\$\{JUDGE_REF:\?', run), "an unset JUDGE_REF would read the index (`git show :path`) instead of failing"
-    assert '"$JUDGE_REF:ci/required-suites.json"' in run and '"$JUDGE_REF:ci/retired-tests.json"' in run
+    assert '"$JUDGE_REF:ci/required-suites.json"' in run, "the list is not the one of the ref the judge compares with"
+    assert "git show origin/main:ci/retired-tests.json" in run and "JUDGE_REF:ci/retired-tests.json" not in run, "the retired tests are not main's"
     chooser = next(s for s in steps if "previous-release" in str(s.get("run", "")))["run"]
     assert chooser.index("fetch --no-tags --depth=1 origin main:refs/remotes/origin/main") < chooser.index("if ["), (
         "origin/main is fetched on a tag only if the branch that fetches it is taken")
