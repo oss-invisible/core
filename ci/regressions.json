@@ -68,5 +68,16 @@
   "fix": "oss-invisible/core@61ead7bd934934454030041163442b396f58e575",
   "pr": "oss-invisible/core#363",
   "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_owned_dirs_lock.py::test_a_live_owner_whose_pid_cannot_be_seen_keeps_its_directory",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a session swept another live session's profile, browser TMP or Xauthority directory when the owner's pid was not visible (another PID namespace sharing /tmp), so Firefox could not find its profile (wrapper issue #635)",
+  "fix": "oss-invisible/core@aa9ed62e0c32520d7ef1d9e11cc20f50489c474b",
+  "pr": "oss-invisible/core#364",
+  "added": "2026-12-01"
  }
 ]
