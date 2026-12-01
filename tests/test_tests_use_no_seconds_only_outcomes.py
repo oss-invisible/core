@@ -582,3 +582,40 @@ def test_the_real_list_is_well_formed():
     rows, problems = read_rows(LIST_FILE.read_text(encoding="utf-8"))
     assert not problems, "\n".join(problems)
     assert rows == sorted(rows, key=lambda r: (r["file"], r["function"], r["kind"])), "keep the list sorted (file, function, kind)"
+
+
+# ----------------------------------------------------------------------------------------------------------------------- every job of the default selection can read main
+
+_DEFAULT_SELECTION = re.compile(r"python -m pytest -q(?: -rs)?(?=\s*(?:\||2>|$))", re.MULTILINE)
+
+
+def _jobs_that_run_the_default_selection(workflow_text: str) -> dict[str, dict]:
+    import yaml
+
+    jobs = (yaml.safe_load(workflow_text) or {}).get("jobs") or {}
+    return {name: job for name, job in jobs.items() if any(_DEFAULT_SELECTION.search(str(s.get("run", ""))) for s in job.get("steps") or [])}
+
+
+def _reads_the_history(job: dict) -> bool:
+    return any(str(s.get("uses", "")).startswith("actions/checkout@") and (s.get("with") or {}).get("fetch-depth") == 0 for s in job.get("steps") or [])
+
+
+def test_every_job_that_runs_the_default_selection_checks_out_the_whole_history():
+    # The check above reads origin/main and, in CI, is red when it cannot. A shallow checkout has no origin/main, and the
+    # job with a firewall has no network to fetch it with.
+    seen = 0
+    for name in ("ci.yml", "publish.yml"):
+        for job_name, job in _jobs_that_run_the_default_selection((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")).items():
+            seen += 1
+            assert _reads_the_history(job), "%s job `%s` runs the default selection with a shallow checkout: add `fetch-depth: 0` to its checkout" % (name, job_name)
+    assert seen >= 4, "the jobs that run the default selection were not found (tests, the two default-selection jobs, the publish gate)"
+
+
+def test_a_job_that_runs_the_default_selection_with_a_shallow_checkout_is_seen_and_one_with_the_history_is_not_red():
+    shallow = "\n".join(["jobs:", "  j:", "    steps:", "      - uses: actions/checkout@v4", "      - run: python -m pytest -q -rs"])
+    deep = "\n".join(["jobs:", "  j:", "    steps:", "      - uses: actions/checkout@v4", "        with:", "          fetch-depth: 0",
+                      "      - run: python -m pytest -q"])
+    other = "\n".join(["jobs:", "  j:", "    steps:", "      - uses: actions/checkout@v4", "      - run: python -m pytest tests/test_x.py -m e2e"])
+    assert [_reads_the_history(j) for j in _jobs_that_run_the_default_selection(shallow).values()] == [False]
+    assert [_reads_the_history(j) for j in _jobs_that_run_the_default_selection(deep).values()] == [True]
+    assert _jobs_that_run_the_default_selection(other) == {}
