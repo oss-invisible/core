@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CSS system colors, light and dark</title>
+<body style="margin:0;background:#fff">
+<script>
+"use strict";
+// Every CSS system color keyword Firefox supports, read with getComputedStyle (color and background-color), in
+// light and in dark. The scheme is the page's own color-scheme: an element with color-scheme set in this document,
+// and the root of a same-origin srcdoc document with `:root{color-scheme:...}`; no OS setting is changed.
+const CSS4 = ["Canvas", "CanvasText", "LinkText", "VisitedText", "ActiveText", "ButtonFace", "ButtonText", "ButtonBorder",
+  "Field", "FieldText", "Highlight", "HighlightText", "SelectedItem", "SelectedItemText", "Mark", "MarkText", "GrayText",
+  "AccentColor", "AccentColorText"];
+const DEPRECATED = ["ActiveBorder", "ActiveCaption", "AppWorkspace", "Background", "ButtonHighlight", "ButtonShadow",
+  "CaptionText", "InactiveBorder", "InactiveCaption", "InactiveCaptionText", "InfoBackground", "InfoText", "Menu",
+  "MenuText", "Scrollbar", "ThreeDDarkShadow", "ThreeDFace", "ThreeDHighlight", "ThreeDLightShadow", "ThreeDShadow",
+  "Window", "WindowFrame", "WindowText"];
+// Firefox's own prefixed system colors; a keyword the engine does not accept in content is recorded as rejected.
+const MOZ = ["-moz-default-color", "-moz-default-background-color", "-moz-dialog", "-moz-dialogtext", "-moz-field",
+  "-moz-fieldtext", "-moz-hyperlinktext", "-moz-activehyperlinktext", "-moz-visitedhyperlinktext",
+  "-moz-nativehyperlinktext", "-moz-cellhighlight", "-moz-cellhighlighttext", "-moz-html-cellhighlight",
+  "-moz-html-cellhighlighttext", "-moz-buttonhoverface", "-moz-buttonhovertext", "-moz-buttonactiveface",
+  "-moz-buttonactivetext", "-moz-buttondisabledface", "-moz-buttondefault", "-moz-eventreerow", "-moz-oddtreerow",
+  "-moz-menuhover", "-moz-menuhovertext", "-moz-menubarhovertext", "-moz-win-accentcolor", "-moz-win-accentcolortext",
+  "-moz-win-mediatext", "-moz-win-communicationstext", "-moz-comboboxtext", "-moz-combobox", "-moz-accent-color",
+  "-moz-accent-color-foreground", "-moz-mac-defaultbuttontext", "-moz-mac-focusring", "-moz-mac-menuselect",
+  "-moz-mac-menushadow", "-moz-mac-menutextdisable", "-moz-mac-menutextselect", "-moz-mac-disabledtoolbartext",
+  "-moz-mac-secondaryhighlight", "-moz-mac-vibrancy-light", "-moz-mac-vibrancy-dark", "-moz-mac-vibrant-titlebar-light",
+  "-moz-mac-vibrant-titlebar-dark", "-moz-mac-source-list", "-moz-mac-source-list-selection",
+  "-moz-mac-active-source-list-selection", "-moz-mac-tooltip", "-moz-mac-chrome-active", "-moz-mac-chrome-inactive"];
+
+const NAMES = [...CSS4.map(k => [k, "css4"]), ...DEPRECATED.map(k => [k, "deprecated"]), ...MOZ.map(k => [k, "moz"])];
+
+function readAll(doc, host) {
+  const out = {};
+  for (const [kw, group] of NAMES) {
+    const probe = doc.createElement("div");
+    probe.style.color = kw;
+    const accepted = probe.style.color !== "";
+    const e = doc.createElement("div");
+    e.style.cssText = "color:" + kw + ";background-color:" + kw;
+    host.appendChild(e);
+    const cs = doc.defaultView.getComputedStyle(e);
+    out[kw] = {group, accepted, color: cs.color, backgroundColor: cs.backgroundColor};
+    e.remove();
+  }
+  return out;
+}
+
+function inElement(scheme) {
+  const host = document.createElement("div");
+  host.style.cssText = "color-scheme:" + scheme;
+  document.body.appendChild(host);
+  const r = readAll(document, host);
+  host.remove();
+  return r;
+}
+
+function inDocument(scheme) {
+  return new Promise((resolve) => {
+    const f = document.createElement("iframe");
+    f.srcdoc = "<!doctype html><style>:root{color-scheme:" + scheme + "}</style><body></body>";
+    f.onload = () => {
+      const d = f.contentDocument;
+      const r = readAll(d, d.body);
+      r.__root = {scheme: d.defaultView.getComputedStyle(d.documentElement).colorScheme,
+                  canvas: d.defaultView.getComputedStyle(d.documentElement).backgroundColor,
+                  prefersDark: d.defaultView.matchMedia("(prefers-color-scheme: dark)").matches};
+      f.remove();
+      resolve(r);
+    };
+    document.body.appendChild(f);
+  });
+}
+
+(async () => {
+  let result;
+  try {
+    result = {format: "css-system-colors/1",
+      element: {light: inElement("light"), dark: inElement("dark")},
+      root: {light: await inDocument("light"), dark: await inDocument("dark")},
+      media: {prefersDark: matchMedia("(prefers-color-scheme: dark)").matches,
+              prefersLight: matchMedia("(prefers-color-scheme: light)").matches,
+              forcedColors: matchMedia("(forced-colors: active)").matches,
+              prefersContrastMore: matchMedia("(prefers-contrast: more)").matches},
+      env: {userAgent: navigator.userAgent, platform: navigator.platform, devicePixelRatio: window.devicePixelRatio,
+            width: screen.width, height: screen.height}};
+  } catch (e) {
+    result = {format: "css-system-colors/1", error: String(e && e.stack || e)};
+  }
+  const label = location.search.slice(1) || "result";
+  await fetch("/result?" + label, {method: "POST", body: JSON.stringify(result)});
+  document.title = "done";
+})();
+</script>
