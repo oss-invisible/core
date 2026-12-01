@@ -68,7 +68,12 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
         (--root is a git clone of it): `git worktree add` a temporary tree at `<fix>^` (a sha the clone lacks is fetched; a sha that cannot be
         found is red); copy into it, from the head, only the row's test file, the conftest.py and __init__.py files on the way to it, and
         what the test imports from its own folder (helpers, data modules, transitively; "its own folder" is the folder of the test file,
-        widened to its `tests/` folder when it sits under one: `tests/`, `tools/tests/`, or `scripts/ci/` for a test that sits there); run
+        widened to its `tests/` folder when it sits under one: `tests/`, `tools/tests/`, or `scripts/ci/` for a test that sits there),
+        EXCEPT every file that the fix commit changes (`git diff --name-only <fix>^ <fix>`) other than the row's own test file: those stay at
+        the parent's version whatever their name or folder (the code under test beside the test, a conftest.py, an __init__.py, a helper),
+        so a fix that lives in a helper or a fixture is never carried onto the parent. A file the fix ADDS and the test needs (a helper it imports, a conftest.py or
+        __init__.py on the way to it) that the parent lacks makes the row red ("the fix adds test infrastructure the test needs: put the helper in its own commit before the
+        fix"), never green by construction. Run
         that one id with PY from the root of the temporary tree as the working directory, with PYTHONPATH=<tree>/src when the tree has a
         src/ folder, so the parent's code is what the test imports (a test computes its repository root from its own file, so the copy in
         the parent tree reads the parent's code), and `-o addopts=`. The test must FAIL: an assertion failure, or an error at collection or
@@ -698,9 +703,13 @@ def _module_files(head: Path, test_file: str, source: str, scope: str) -> set[st
     return out
 
 
-def _files_to_copy(head: Path, test_file: str) -> list[str]:
+def _files_to_copy(head: Path, test_file: str, fixed: set[str] | frozenset[str] = frozenset(),
+                   kept: set[str] | None = None) -> list[str]:
     """The minimal set copied from the head onto the parent: the test file, the conftest.py and __init__.py on the way to it, and what it
-    imports from its own folder (its `tests/` folder when it sits in one), transitively."""
+    imports from its own folder (its `tests/` folder when it sits in one), transitively. A file in `fixed` (the files the fix commit
+    changes) is never copied, except the test file itself: it stays at the parent's version, and its imports are not followed from the
+    head's copy. When `kept` is given, the files of `fixed` that the test needs are added to it: the conftest.py and __init__.py on the
+    way to the test, and what the test (or a copied helper) imports."""
     top = test_file.split("/", 1)[0]
     scope = _import_scope(test_file)
     wanted: set[str] = {test_file}
@@ -710,7 +719,10 @@ def _files_to_copy(head: Path, test_file: str) -> list[str]:
             rel = (d / name).as_posix()
             inside = d.as_posix().split("/", 1)[0] == top
             if (head / rel).is_file() and (inside or (d == Path(".") and name == "conftest.py")):
-                wanted.add(rel)
+                if rel not in fixed:
+                    wanted.add(rel)
+                elif kept is not None:
+                    kept.add(rel)
     todo = [test_file]
     while todo:
         rel = todo.pop()
@@ -719,9 +731,21 @@ def _files_to_copy(head: Path, test_file: str) -> list[str]:
         except OSError:
             continue
         for found in (_module_files(head, rel, text, scope) if scope else set()) - wanted:
+            if found in fixed:
+                if kept is not None:
+                    kept.add(found)
+                continue
             wanted.add(found)
             todo.append(found)
     return sorted(wanted)
+
+
+def _fix_files(root: Path, parent: str, sha: str) -> tuple[set[str] | None, str]:
+    """(the files the fix commit changes, "") or (None, the reason). A rename counts as the old path removed and the new one added."""
+    got = _git_out(root, "diff", "--name-only", "--no-renames", "-z", parent, sha)
+    if got.returncode != 0:
+        return None, "git could not list the files that the fix %s changes: %s" % (sha[:12], got.stderr.strip()[-300:])
+    return {name for name in got.stdout.split(chr(0)) if name}, ""
 
 
 def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
@@ -731,6 +755,10 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
     parent, why = _resolve_parent(root, sha)
     if parent is None:
         return False, why
+    test_file = test.split("::", 1)[0]
+    fixed, why = _fix_files(root, parent, sha)
+    if fixed is None:
+        return False, why
     base = Path(tempfile.mkdtemp(prefix="prove-"))
     tree = base / "tree"
     added = False
@@ -739,8 +767,13 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
         if made.returncode != 0:
             return False, "git could not make the worktree at the parent %s of the fix: %s" % (parent[:12], made.stderr.strip()[-300:])
         added = True
-        test_file = test.split("::", 1)[0]
-        for rel in _files_to_copy(root, test_file):
+        kept: set[str] = set()
+        copy = _files_to_copy(root, test_file, fixed - {test_file}, kept)
+        missing = sorted(rel for rel in kept if not (tree / rel).is_file())
+        if missing:
+            return False, ("the fix adds test infrastructure the test needs: put the helper in its own commit before the fix (%s)"
+                           % ", ".join(missing))
+        for rel in copy:
             dest = tree / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / rel, dest)
