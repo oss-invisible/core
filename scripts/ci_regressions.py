@@ -71,8 +71,8 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
         widened to its `tests/` folder when it sits under one: `tests/`, `tools/tests/`, or `scripts/ci/` for a test that sits there),
         EXCEPT every file that the fix commit changes (`git diff --name-only <fix>^ <fix>`) other than the row's own test file: those stay at
         the parent's version whatever their name or folder (the code under test beside the test, a conftest.py, an __init__.py, a helper),
-        so a fix that lives in a helper or a fixture is never carried onto the parent. A file the fix ADDS and the test imports (a helper that
-        the parent lacks) makes the row red ("the fix adds test infrastructure the test needs: put the helper in its own commit before the
+        so a fix that lives in a helper or a fixture is never carried onto the parent. A file the fix ADDS and the test needs (a helper it imports, a conftest.py or
+        __init__.py on the way to it) that the parent lacks makes the row red ("the fix adds test infrastructure the test needs: put the helper in its own commit before the
         fix"), never green by construction. Run
         that one id with PY from the root of the temporary tree as the working directory, with PYTHONPATH=<tree>/src when the tree has a
         src/ folder, so the parent's code is what the test imports (a test computes its repository root from its own file, so the copy in
@@ -708,7 +708,8 @@ def _files_to_copy(head: Path, test_file: str, fixed: set[str] | frozenset[str] 
     """The minimal set copied from the head onto the parent: the test file, the conftest.py and __init__.py on the way to it, and what it
     imports from its own folder (its `tests/` folder when it sits in one), transitively. A file in `fixed` (the files the fix commit
     changes) is never copied, except the test file itself: it stays at the parent's version, and its imports are not followed from the
-    head's copy. When `kept` is given, the files of `fixed` that the test (or a copied helper) imports are added to it."""
+    head's copy. When `kept` is given, the files of `fixed` that the test needs are added to it: the conftest.py and __init__.py on the
+    way to the test, and what the test (or a copied helper) imports."""
     top = test_file.split("/", 1)[0]
     scope = _import_scope(test_file)
     wanted: set[str] = {test_file}
@@ -717,8 +718,11 @@ def _files_to_copy(head: Path, test_file: str, fixed: set[str] | frozenset[str] 
         for name in ("conftest.py", "__init__.py"):
             rel = (d / name).as_posix()
             inside = d.as_posix().split("/", 1)[0] == top
-            if rel not in fixed and (head / rel).is_file() and (inside or (d == Path(".") and name == "conftest.py")):
-                wanted.add(rel)
+            if (head / rel).is_file() and (inside or (d == Path(".") and name == "conftest.py")):
+                if rel not in fixed:
+                    wanted.add(rel)
+                elif kept is not None:
+                    kept.add(rel)
     todo = [test_file]
     while todo:
         rel = todo.pop()

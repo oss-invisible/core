@@ -915,3 +915,14 @@ def test_a_helper_that_the_fix_changes_and_the_parent_has_stays_at_the_parents_v
     code, out = run_prove(repo, capsys, [row("tests/test_h.py::test_h", c["fix"])])
     assert code == 0, out
     assert "1 failed" in out
+
+
+def test_a_conftest_that_the_fix_adds_and_the_test_uses_is_red(tmp_path, capsys):
+    """A conftest.py on the way to the test that the parent lacks: the test would error on the fixture, which is no proof."""
+    repo, c = fix_repo(tmp_path, {"README.md": "x\n"},
+                       {"tests/conftest.py": "import pytest\n\n\n@pytest.fixture\ndef two():\n    return 2\n",
+                        "tests/test_two.py": "def test_two(two):\n    assert two == 2\n"})
+    code, out = run_prove(repo, capsys, [row("tests/test_two.py::test_two", c["fix"])])
+    assert code == 1, out
+    assert len(lines_of(out)) == 1
+    assert "the fix adds test infrastructure the test needs: put the helper in its own commit before the fix (tests/conftest.py)" in lines_of(out)[0]
