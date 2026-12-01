@@ -381,8 +381,15 @@ def test_an_e2e_file_no_command_names_is_red_with_where_what_fix_and_rule(tmp_pa
 
 
 def test_a_test_the_markers_deselect_in_a_class_or_by_decorator_is_read_from_the_code(tmp_path):
-    body = ("import pytest\n\n\n@pytest.mark.slow\nclass TestBuild:\n    def test_a(self):\n        pass\n\n\n"
-            "@pytest.mark.e2e\ndef test_b():\n    pass\n")
+    body = "\n".join([
+        "import pytest", "", "",
+        "@pytest.mark.slow",
+        "class TestBuild:",
+        "    def test_a(self):",
+        "        pass", "", "",
+        "@pytest.mark.e2e",
+        "def test_b():",
+        "    pass", ""])
     root = _tree(tmp_path, {"tests/test_all_deselected.py": body, "tests/test_one_left.py": body + "\n\ndef test_c():\n    pass\n"})
     assert list(unrun(root)) == ["tests/test_all_deselected.py:6"]
 
