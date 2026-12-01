@@ -79,5 +79,38 @@
   "fix": "oss-invisible/core@aa9ed62e0c32520d7ef1d9e11cc20f50489c474b",
   "pr": "oss-invisible/core#364",
   "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_fontconfig_variables_of_the_host_do_not_reach_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "FONTCONFIG_FILE, FONTCONFIG_PATH, FONTCONFIG_SYSROOT, FC_LANG and FC_DEBUG of the host reached the engine, and libfontconfig reads them (the root in FcConfigCreate, the language in FcGetDefaultLangs)",
+  "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
+  "pr": "oss-invisible/core#369",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_prefs_sections.py::test_on_linux_the_bundled_fonts_are_not_activated",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Linux session did not declare gfx.bundled-fonts.activate=0, so ActivateBundledFonts scanned <GRE>/fonts into the host's fontconfig (gfxFcPlatformFontList.cpp:1763, :1945) while every face comes from the declared manifest",
+  "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
+  "pr": "oss-invisible/core#369",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_the_generic_families_and_the_ui_font_are_windows_fonts.py::test_the_default_family_is_arial_on_every_host",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the declared generics table had no -moz-default row, so the default family was the host's on Linux while Windows Firefox answers Arial (GetDefaultFontForPlatform, gfxDWriteFontList.cpp:1017-1022)",
+  "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
+  "pr": "oss-invisible/core#369",
+  "added": "2026-12-01"
  }
 ]
