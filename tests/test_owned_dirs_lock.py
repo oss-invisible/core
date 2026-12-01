@@ -12,9 +12,13 @@ pid, so a child whose pid the parent could not see behaves as the child here.
 """
 from __future__ import annotations
 
+import errno
+import logging
 import os
 import pathlib
+import shutil
 import textwrap
+import threading
 
 import pytest
 from _owner_process import kill, start
@@ -150,8 +154,63 @@ def test_a_profile_the_caller_named_has_no_lock_and_is_untouched_by_the_sweep(ro
     assert theirs.is_dir()
 
 
-def test_a_lock_that_cannot_be_taken_on_a_directory_just_made_is_an_error(root, monkeypatch):
-    monkeypatch.setattr(_owned_dirs, "_try_lock", lambda f: False)
+def _filesystem_without_locks(monkeypatch, code):
+    """The lock call of a mount that refuses locks (some NFS and FUSE mounts)."""
+    def refuse(*args):
+        raise OSError(code, os.strerror(code))
+    # The system call itself refuses, as the mount's does.
+    if _owned_dirs._WINDOWS:
+        monkeypatch.setattr(_owned_dirs.msvcrt, "locking", refuse)
+    else:
+        monkeypatch.setattr(_owned_dirs.fcntl, "flock", refuse)
+    monkeypatch.setattr(_owned_dirs, "_refusal_logged", threading.Event(), raising=False)
+
+
+@pytest.mark.parametrize("code", [errno.ENOLCK, errno.EOPNOTSUPP], ids=["ENOLCK", "EOPNOTSUPP"])
+def test_a_filesystem_that_gives_no_lock_leaves_the_directory_unheld(root, monkeypatch, caplog, code):
+    """A directory just made cannot be held by anyone else, so a refused lock
+    there is the filesystem's: the session starts, the directory carries no lock
+    file, is not held and is never swept, and the refusal is logged once."""
+    _filesystem_without_locks(monkeypatch, code)
+
+    with caplog.at_level(logging.DEBUG, logger=_owned_dirs.__name__):
+        mine = owned_dir(PREFIX)
+
+    assert os.path.isdir(mine)
+    assert not (pathlib.Path(mine) / LOCK_NAME).exists(), "the lock file was left behind"
+    assert _owned_dirs._key(mine) not in _owned_dirs._held
+    assert sweep_owned_dirs((PREFIX,), str(root)) == []
+    assert os.path.isdir(mine), "a directory with no lock file was swept"
+    lines = [r for r in caplog.records if r.name == _owned_dirs.__name__ and r.levelno == logging.DEBUG]
+    assert len(lines) == 1 and mine in lines[0].getMessage() and os.strerror(code) in lines[0].getMessage()
+    release_owned_dir(mine)                    # never raises on a directory that is not held
+    shutil.rmtree(mine)
+
+
+def test_the_refusal_of_the_filesystem_is_logged_once_per_process(root, monkeypatch, caplog):
+    _filesystem_without_locks(monkeypatch, errno.ENOLCK)
+
+    with caplog.at_level(logging.DEBUG, logger=_owned_dirs.__name__):
+        first, second = owned_dir(PREFIX), owned_dir(PREFIX)
+
+    assert len([r for r in caplog.records if r.name == _owned_dirs.__name__]) == 1
+    assert os.path.isdir(first) and os.path.isdir(second)
+
+
+def test_a_lock_that_fails_for_another_reason_than_the_lock_is_still_an_error(root, monkeypatch):
+    """Only an OSError of the lock call is the filesystem's; a failure to write
+    the byte of a lock that was taken still raises, with the directory removed."""
+    real_open = open
+
+    class _F:
+        def __init__(self, f):
+            self._f = f
+        def write(self, b):
+            raise OSError(errno.EIO, "disk")
+        def __getattr__(self, name):
+            return getattr(self._f, name)
+
+    monkeypatch.setattr(_owned_dirs, "open", lambda *a, **k: _F(real_open(*a, **k)), raising=False)
 
     with pytest.raises(OSError):
         owned_dir(PREFIX)

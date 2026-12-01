@@ -34,6 +34,7 @@ written, moved or deleted, and no browser is ever launched.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -781,3 +782,39 @@ def test_a_download_never_enters_a_staging_tree_another_process_holds(cache, tmp
         assert (other / LOCK_NAME).is_file(), "the other process's lock file was removed"
     finally:
         kill(child, child_pid)
+
+
+@pytest.mark.parametrize("code", [errno.ENOLCK, errno.EOPNOTSUPP], ids=["ENOLCK", "EOPNOTSUPP"])
+@responses.activate
+def test_a_download_on_a_filesystem_that_gives_no_lock_still_installs(cache, tmp_path, monkeypatch, code):
+    """The cache root can be an NFS home that refuses locks: the staging tree is
+    then unheld and has no lock file, and the download goes through."""
+    from invisible_core import _owned_dirs
+    from invisible_core._owned_dirs import LOCK_NAME
+
+    def refuse(*args):
+        raise OSError(code, os.strerror(code))
+    # The system call itself refuses, as the mount's does.
+    if _owned_dirs._WINDOWS:
+        monkeypatch.setattr(_owned_dirs.msvcrt, "locking", refuse)
+    else:
+        monkeypatch.setattr(_owned_dirs.fcntl, "flock", refuse)
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    seal, name, archive_bytes, _ = publish(tmp_path, "linux")
+    responses.add(responses.GET, RELEASE_URL_TEMPLATE.format(tag=seal.tag, asset=name),
+                  body=archive_bytes, status=200)
+    seen = []
+    real_extract = download._extract
+
+    def extract_and_look(archive, dst):
+        real_extract(archive, dst)
+        seen.append((dst / LOCK_NAME).exists())
+
+    monkeypatch.setattr(download, "_extract", extract_and_look)
+
+    got = ensure_binary(seal=seal)
+
+    assert got.exists()
+    assert seen == [False], "the staging tree carries a lock file the filesystem could not give"
+    assert not [d for d in dirs_under(cache) if d.startswith(".tmp-")]

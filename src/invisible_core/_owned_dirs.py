@@ -21,7 +21,13 @@ see. The pid in the name, ``<prefix><pid>_<random>``, is a label for a person
 reading the directory and nothing else.
 
 A directory without a ``.owner.lock`` is never touched: it was not made by this
-rule, and leaving it costs disk only.
+rule, and leaving it costs disk only. That includes a directory on a filesystem
+that gives no lock (some NFS and FUSE mounts refuse ``flock`` with ``ENOLCK`` or
+``EOPNOTSUPP``): a directory made here has just been made, so nobody else can
+hold it, and a refused lock there only says what the filesystem is. The owner
+goes on without the lock, removes the lock file, and the directory is never
+swept, the conservative side; the refusal is logged once per process at debug
+level.
 
 One home for the naming, the lock and the sweep: the profile and the browser's
 temporary directory (``juggler._profile.SessionFiles``), the Xauthority
@@ -30,6 +36,7 @@ download (``download``) hold and are swept through here.
 """
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import sys
@@ -45,6 +52,11 @@ if _WINDOWS:
 else:
     import fcntl
 
+_log = logging.getLogger(__name__)
+
+#: Set once the first refusal of the filesystem has been logged.
+_refusal_logged = threading.Event()
+
 #: The file an owner holds a lock on, inside the directory it guards.
 LOCK_NAME = ".owner.lock"
 
@@ -58,15 +70,24 @@ def _key(path) -> str:
     return os.path.normcase(os.path.abspath(os.fspath(path)))
 
 
+def _lock(f) -> None:
+    """Take the exclusive lock on the open file without waiting. Raises
+    ``OSError`` when it cannot be taken: another holder has it (``EWOULDBLOCK``
+    or ``EACCES``, ``EDEADLOCK`` on Windows), or the filesystem gives no lock
+    (``ENOLCK``, ``EOPNOTSUPP``). The error says which."""
+    if _WINDOWS:
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def _try_lock(f) -> bool:
-    """Take the exclusive lock on the open file without waiting. False when
-    another holder has it, or when the system cannot give it."""
+    """True when the lock was taken. False when another holder has it, or when
+    the system cannot give it: for a caller that only asks whether the owner
+    is gone, both mean it is not."""
     try:
-        if _WINDOWS:
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _lock(f)
         return True
     except OSError:
         return False
@@ -91,12 +112,33 @@ def hold_dir(path) -> None:
     """Make ``path`` ours: create its ``.owner.lock``, take the lock, and keep
     it open until ``release_owned_dir``. The byte is written after the lock is
     taken, so a lock file with no byte in it is one still being made, which a
-    sweep leaves alone. Raises ``OSError`` when the lock cannot be taken."""
+    sweep leaves alone.
+
+    ``path`` is a directory the caller has just made with ``mkdtemp``, which
+    nobody else can hold: a lock that cannot be taken there means the
+    filesystem gives no lock, never that another owner has it. The directory is
+    then left unheld, with no lock file, and is never swept; the refusal is
+    logged once per process at debug level. Every caller passes a directory it
+    has just made (``owned_dir`` and the download's staging tree)."""
     lock_path = os.path.join(os.fspath(path), LOCK_NAME)
     f = open(lock_path, "w+b")
     try:
-        if not _try_lock(f):
-            raise OSError("could not take the lock on %s" % lock_path)
+        _lock(f)
+    except OSError as e:
+        _unlock_and_close(f)
+        try:
+            os.unlink(lock_path)
+        except OSError:
+            pass
+        if not _refusal_logged.is_set():
+            _refusal_logged.set()
+            _log.debug("the filesystem of %s gives no lock (%s): the directory is "
+                       "held by no lock and is never swept", path, e)
+        return
+    except BaseException:
+        _unlock_and_close(f)
+        raise
+    try:
         f.write(b"\0")
         f.flush()
     except BaseException:
@@ -118,8 +160,10 @@ def release_owned_dir(path) -> None:
 
 def owned_dir(prefix: str) -> str:
     """A fresh ``<prefix><pid>_<random>`` directory in the temporary directory,
-    readable by its owner only (``mkdtemp``), holding its lock. Raises, with the
-    directory removed, when the lock cannot be taken."""
+    readable by its owner only (``mkdtemp``), holding its lock. On a filesystem
+    that gives no lock the directory is returned unheld, with no lock file
+    (``hold_dir``). Raises, with the directory removed, on any other failure to
+    set it up."""
     path = tempfile.mkdtemp(prefix=f"{prefix}{os.getpid()}_")
     try:
         hold_dir(path)
