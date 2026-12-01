@@ -138,8 +138,9 @@ def test_a_test_that_errors_at_import_on_the_parent_is_red(toy, capsys):
 
 def test_a_test_that_errors_in_a_fixture_at_setup_on_the_parent_is_red(toy, capsys):
     repo, c = toy
-    put(repo, "tests/test_setup.py", "import pytest\nimport toy\n\n\n@pytest.fixture\ndef doubled():\n    return toy.double(2)\n\n\n"
-                                     "def test_setup(doubled):\n    assert doubled == 4\n")
+    source = ["import pytest", "import toy", "", "", "@pytest.fixture", "def doubled():", "    return toy.double(2)", "", "",
+              "def test_setup(doubled):", "    assert doubled == 4", ""]
+    put(repo, "tests/test_setup.py", "\n".join(source))
     commit(repo, "a test whose fixture uses the function the fix added")
     code, out = run_prove(repo, capsys, [row("tests/test_setup.py::test_setup", c["fix"])])
     assert code == 1 and NO_IMPORT_PROOF in lines_of(out)[0], out
