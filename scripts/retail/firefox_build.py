@@ -22,6 +22,11 @@ What it does, in this order, and stops at the first thing that is not as expecte
 It writes DIR/build.json: the platform, the url, the file and its sha256, the SHA256SUMS line, the key it
 was verified with, the BuildID and the path of the binary (extracted/core/firefox.exe, or
 extracted/firefox/firefox, relative to DIR).
+
+It also records the archive (`archive_url`, `archive_sha256`) and, right after the verified extraction, the
+distribution/distribution.ini the archive ships (`distribution_ini`: member, sha256, full text; None for the Windows
+installer, which has none). The Linux archive ships one; run_retail_capture.distribution_ini_problems lets it stand
+only when the install folder's file is that record and has no preference section.
 """
 from __future__ import annotations
 
@@ -262,6 +267,21 @@ def read_application_ini(path: Path) -> Dict[str, str]:
     return dict(parser["App"])
 
 
+def read_distribution_ini(install_dir: Path) -> Optional[Dict[str, str]]:
+    """The distribution/distribution.ini the verified archive extracted into `install_dir`, as a record for build.json:
+    {member, sha256, text}; None when the archive has none (the Windows installer has none, the Linux archive has one).
+    run_retail_capture.distribution_ini_problems compares the install folder's file with it before every launch."""
+    ini = install_dir / "distribution" / "distribution.ini"
+    if not ini.is_file():
+        return None
+    data = ini.read_bytes()
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise VerifyError(f"the archive's distribution/distribution.ini is not UTF-8 text: {exc}") from None
+    return {"member": f"{install_dir.name}/distribution/distribution.ini", "sha256": hashlib.sha256(data).hexdigest(), "text": text}
+
+
 # --------------------------------------------------------------------------- the whole fetch
 
 
@@ -290,6 +310,7 @@ def fetch(version: str, work: Path, get: Callable[[str, Path], None] = download,
         shutil.rmtree(extracted)
     unpack(installer, extracted, sevenzip)
     folder, binary = LAYOUT[platform]
+    distribution = read_distribution_ini(extracted / folder)  # first thing after the verified extraction
     exe, ini = extracted / binary, extracted / folder / "application.ini"
     if not exe.is_file() or not ini.is_file():
         raise VerifyError(f"the build has no {binary} and {folder}/application.ini")
@@ -300,7 +321,8 @@ def fetch(version: str, work: Path, get: Callable[[str, Path], None] = download,
             "file": path, "file_sha256": sha, "installer_sha256": sha, "sums_line": line,
             "signature": {"verified": True, **signature}, "build_id": app["BuildID"],
             "build_id_source": f"{folder}/application.ini of the extracted official build",
-            "install_dir": f"extracted/{folder}", "binary": f"extracted/{binary}"}
+            "install_dir": f"extracted/{folder}", "binary": f"extracted/{binary}",
+            "archive_url": url, "archive_sha256": sha, "distribution_ini": distribution}
     (work / "build.json").write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return info
 

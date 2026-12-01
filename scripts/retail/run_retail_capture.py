@@ -8,7 +8,8 @@ The launch is exactly
     firefox.exe -no-remote -profile <empty directory> http://127.0.0.1:<port>/?dpr1
 
 and nothing else is set: no user.js, no prefs.js and no policy that this script writes, no
-distribution/policies.json (a policy turns Web Serial off), no Marionette, no remote protocol, no
+distribution/policies.json (a policy turns Web Serial off; a distribution/distribution.ini stands only when it is the
+archive's own, recorded in build.json, with no preference section: `install_problems`), no Marionette, no remote protocol, no
 WebDriver, no MOZ_* variable. `assert_plain_launch` checks all of that before the process is
 spawned and refuses otherwise. The run ends when the page POSTs its result (or at the timeout);
 then every process of the install folder is killed, tree by tree, and counted until none remains.
@@ -20,6 +21,8 @@ process left.
 from __future__ import annotations
 
 import argparse
+import configparser
+import hashlib
 import json
 import os
 import subprocess
@@ -37,7 +40,12 @@ REPO = Path(__file__).resolve().parents[2]
 PAGE = REPO / "captures" / "pages" / "host-gate-2.html"
 #: Files that would be a preference or a policy, in a profile or in the install folder.
 FORBIDDEN_IN_PROFILE = ("user.js", "prefs.js", "policies.json", "handlers.json", "containers.json")
-FORBIDDEN_IN_INSTALL = (Path("distribution") / "policies.json", Path("distribution") / "distribution.ini")
+#: Never accepted in the install folder: a policy changes what the browser does (it turns Web Serial off).
+FORBIDDEN_IN_INSTALL = (Path("distribution") / "policies.json",)
+#: Accepted only as the file of the official archive (`distribution_ini_problems`): the Linux archive ships one, the Windows installer none.
+DISTRIBUTION_INI = Path("distribution") / "distribution.ini"
+#: The sections of a distribution.ini that set preferences.
+PREFERENCE_SECTIONS = ("preferences", "localizablepreferences")
 POLL_SECONDS = 0.5
 KILL_ROUNDS = 20
 EXIT_CHECK_POLLS = 10
@@ -52,6 +60,54 @@ def launch_command(firefox_exe: Path, profile: Path, port: int, label: str) -> L
     return [str(firefox_exe), "-no-remote", "-profile", str(profile), f"http://127.0.0.1:{port}/?dpr{label}"]
 
 
+def build_record_path(install_dir: Path) -> Path:
+    """build.json of scripts/retail/firefox_build.py: DIR/build.json for the install folder DIR/extracted/<core|firefox>."""
+    return Path(install_dir).parent.parent / "build.json"
+
+
+def distribution_ini_problems(install_dir: Path, build_json: Optional[Path] = None) -> List[str]:
+    """Why the install folder's distribution/distribution.ini may not be there; empty when it is absent or is the archive's own.
+
+    It is accepted only when BOTH hold: its bytes are those of the member of the official archive, whose sha256 and
+    text firefox_build.py recorded in build.json (`distribution_ini`) right after the verified extraction (no record,
+    or other bytes, is a refusal); and its INI has no [Preferences] and no [LocalizablePreferences] section, in any
+    case, because those set preferences."""
+    ini = Path(install_dir) / DISTRIBUTION_INI
+    if not ini.is_file():
+        return []
+    name = DISTRIBUTION_INI.as_posix()
+    data = ini.read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    problems: List[str] = []
+    record_path = Path(build_json) if build_json is not None else build_record_path(install_dir)
+    record: Any = None
+    try:
+        record = json.loads(record_path.read_text(encoding="utf-8")).get("distribution_ini")
+    except (OSError, ValueError, AttributeError):
+        pass
+    recorded = record.get("sha256") if isinstance(record, dict) else None
+    if not isinstance(recorded, str):
+        problems.append(f"the install folder has {name} and build.json records no {name} of the official archive")
+    elif recorded != sha:
+        problems.append(f"the install folder's {name} (sha256 {sha}) is not the archive's member (recorded sha256 {recorded})")
+    try:
+        parser = configparser.RawConfigParser(strict=False)
+        parser.read_string(data.decode("utf-8"))
+        sections = [s for s in parser.sections() if s.lower() in PREFERENCE_SECTIONS]
+        if sections:
+            problems.append(f"{name} has the preference section(s) {sections}")
+    except (UnicodeDecodeError, configparser.Error) as exc:
+        problems.append(f"{name} is not an INI file that can be read: {exc}")
+    return problems
+
+
+def install_problems(install_dir: Path, build_json: Optional[Path] = None) -> List[str]:
+    """Everything in the install folder that makes a launch not plain. The one guard: every capture launcher calls it."""
+    problems = [f"the install folder has {relative.as_posix()}" for relative in FORBIDDEN_IN_INSTALL
+                if (Path(install_dir) / relative).exists()]
+    return problems + distribution_ini_problems(install_dir, build_json)
+
+
 def assert_plain_launch(command: Sequence[str], profile: Path, install_dir: Path, env: Mapping[str, str],
                         port: int, label: str) -> None:
     """Refuse a launch that sets anything. Run before the spawn, on exactly what will be spawned."""
@@ -64,9 +120,7 @@ def assert_plain_launch(command: Sequence[str], profile: Path, install_dir: Path
     for name in FORBIDDEN_IN_PROFILE:
         if (profile / name).exists():
             problems.append(f"the profile has {name}")
-    for relative in FORBIDDEN_IN_INSTALL:
-        if (install_dir / relative).exists():
-            problems.append(f"the install folder has {relative.as_posix()}")
+    problems.extend(install_problems(install_dir))
     moz = sorted(k for k in env if k.upper().startswith("MOZ_"))
     if moz:
         problems.append(f"the environment sets {moz}")

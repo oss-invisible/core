@@ -142,9 +142,7 @@ def assert_launch(mode: str, command: Sequence[str], profile: Path, install_dir:
     for name in launcher.FORBIDDEN_IN_PROFILE:
         if name != "user.js" and (profile / name).exists():
             problems.append(f"the profile has {name}")
-    for relative in launcher.FORBIDDEN_IN_INSTALL:
-        if (install_dir / relative).exists():
-            problems.append(f"the install folder has {relative.as_posix()}")
+    problems.extend(launcher.install_problems(install_dir))
     moz = {k: v for k, v in env.items() if k.upper().startswith("MOZ_")}
     if moz != spec.env:
         problems.append(f"the MOZ_* environment is {moz}, not {spec.env}")

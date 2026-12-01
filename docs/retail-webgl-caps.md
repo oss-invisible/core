@@ -20,6 +20,12 @@ The workflow runs when a pull request, or a push to `main`, changes `captures/WE
 | `linux` (ubuntu-24.04) | fetches and verifies the linux-x86_64 tarball, then under `xvfb-run` with `LIBGL_ALWAYS_SOFTWARE=1` two plain launches: `glx` (default) and `egl` (`MOZ_WEBGL_FORCE_EGL=1`) |
 | `judge` | the one verdict over both artifacts |
 
+The Linux archive ships `distribution/distribution.ini`; `policies.json` is refused always, and the ini is accepted
+only when it is byte-identical to the member `firefox_build.py` recorded in `build.json` right after the verified
+extraction (`distribution_ini`: sha256 and text, with the archive URL and sha256) and has no `[Preferences]` or
+`[LocalizablePreferences]` section. One guard, `install_problems` in `scripts/retail/run_retail_capture.py`, serves
+every capture launcher.
+
 Each capture job uploads one artifact (90 days, also when a step is red): the raw JSON of each launch,
 `launch-<name>.json` (how it ended, processes left), `build.json` (installer or tarball sha256, `BuildID`) and
 `meta.json`. Every browser tree is ended and counted at the end of each launch and again at the end of the job.

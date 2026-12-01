@@ -403,3 +403,23 @@ def test_windows_is_unchanged(keys, tmp_path):
     assert info["platform"] == "win64" and info["file"] == INSTALLER_PATH and info["file_sha256"] == INSTALLER_SHA
     assert info["installer_sha256"] == INSTALLER_SHA and info["install_dir"] == "extracted/core"
     assert info["binary"] == "extracted/core/firefox.exe"
+
+
+DISTRIBUTION_INI = b"[Global]\nid=mozilla-linux\nversion=1.0\nabout=Mozilla Firefox for Linux\n"
+
+
+def test_the_distribution_ini_of_the_linux_archive_and_the_archive_are_recorded_in_the_build_record(keys, tmp_path):
+    archive = _tar_xz(dict(LINUX_MEMBERS, **{"firefox/distribution/distribution.ini": DISTRIBUTION_INI}))
+    info, _asked = _fetch_linux(keys, tmp_path, archive=archive, signed_sha=hashlib.sha256(archive).hexdigest())
+    assert info["archive_url"] == f"{fb.BASE}{VERSION}/{LINUX_PATH}" and info["archive_sha256"] == hashlib.sha256(archive).hexdigest()
+    assert info["distribution_ini"] == {"member": "firefox/distribution/distribution.ini",
+                                        "sha256": hashlib.sha256(DISTRIBUTION_INI).hexdigest(), "text": DISTRIBUTION_INI.decode()}
+    assert json.loads((tmp_path / "work" / "build.json").read_text(encoding="utf-8")) == info
+
+
+def test_an_archive_without_a_distribution_ini_records_none(keys, tmp_path):
+    info, _asked = _fetch_linux(keys, tmp_path)
+    assert info["distribution_ini"] is None and info["archive_sha256"] == LINUX_SHA
+    (tmp_path / "w").mkdir()
+    windows, _a, _u = _fetch(keys, tmp_path / "w")
+    assert windows["distribution_ini"] is None and windows["archive_sha256"] == INSTALLER_SHA

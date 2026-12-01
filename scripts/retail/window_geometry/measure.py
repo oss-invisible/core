@@ -179,9 +179,7 @@ def assert_launch(command: Sequence[str], profile: Path, install_dir: Path, env:
         problems.append(f"the profile holds {names}, not just user.js")
     elif (profile / "user.js").read_text(encoding="utf-8") != user_js(prefs):
         problems.append("user.js is not exactly the declared prefs")
-    for relative in launcher.FORBIDDEN_IN_INSTALL:
-        if (install_dir / relative).exists():
-            problems.append(f"the install folder has {relative.as_posix()}")
+    problems.extend(launcher.install_problems(install_dir))
     moz = sorted(k for k in env if k.upper().startswith("MOZ_") and (k, env[k]) not in MARIONETTE_ENV.items())
     if moz:
         problems.append(f"the environment sets {moz}")
