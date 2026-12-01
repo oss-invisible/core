@@ -1,1 +1,3 @@
-[]
+[
+  {"workflow": "wrapper-on-this-core.yml", "job": "wrapper-on-this-core", "os": "windows", "why_os": "the start-at-sign-in key is the Windows registry's Run key"}
+]
