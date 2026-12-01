@@ -1,0 +1,38 @@
+name: retail-fontconfig-canvas
+
+# A measurement on a branch of its own, never merged: the canvas text of the official retail Firefox on a
+# GitHub Windows runner, opaque canvas against default canvas, at small sizes (scripts/retail/fontconfig_canvas/).
+# Same fetch, same plain launch as retail-capture.yml (no policy, no Marionette); only the page differs.
+# One job, one browser, one runner. It runs on a push to this branch and never on a schedule.
+on:
+  push:
+    branches: [retail/fontconfig-canvas]
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: fetch, verify and extract the official build
+        shell: bash
+        run: python scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/ff"
+      - name: capture
+        shell: bash
+        run: python scripts/retail/fontconfig_canvas/run.py --install "$RUNNER_TEMP/ff/extracted/core" --build "$RUNNER_TEMP/ff/build.json" --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: always()
+        with:
+          name: retail-fontconfig-canvas-159.0
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90

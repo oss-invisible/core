@@ -1,0 +1,128 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>canvas text: opaque against default, small sizes</title>
+<body style="margin:0;background:#fff">
+<script>
+"use strict";
+// Same drawing as the Linux hunt test (fillText black on a white fill, at 9, 11, 12, 13 and 16 px, one row per
+// font, size and canvas), with three canvases: opaque (alpha:false) on white, default on white (the hunt's
+// "default"), and default left transparent (so alpha levels can be read), and two texts per font.
+const FONTS = [
+  ["Arial", ["Hamburgefonstiv 0123", "Hamburgefonstiv 0123456789 éèàü"]],
+  ["MS Gothic", ["Hamburgefonstiv 0123 日本語の文字", "日本語のテキスト ABC abc ｱｲｳｴｵ"]],
+  ["SimSun", ["Hamburgefonstiv 0123 日本語の文字", "中文汉字测试 ABC abc 0123"]],
+  ["Segoe UI", ["Hamburgefonstiv 0123", "Hamburgefonstiv 0123456789 éèàü"]],
+];
+const SIZES = [9, 11, 12, 13, 16];
+const CANVASES = ["opaque_white", "default_white", "default_transparent"];
+const FALLBACK = "NoSuchFamilyForTheFallback";
+
+const hex = (buf) => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+
+function stats(data, transparent) {
+  let subStrict = 0, subGt2 = 0, ink = 0;
+  const r = new Set(), a = new Set(), gray = new Set();
+  for (let i = 0; i < data.length; i += 4) {
+    const R = data[i], G = data[i + 1], B = data[i + 2], A = data[i + 3];
+    if (R !== G || G !== B) subStrict++;
+    if (Math.max(R, G, B) - Math.min(R, G, B) > 2) subGt2++;
+    if (transparent ? A !== 0 : (R !== 255 || G !== 255 || B !== 255)) ink++;
+    r.add(R); a.add(A);
+    if (R === G && G === B) gray.add(R);
+  }
+  const sorted = (s) => Array.from(s).sort((x, y) => x - y);
+  return {subpixel_strict: subStrict, subpixel_gt2: subGt2, ink,
+          r_levels: sorted(r), gray_levels: sorted(gray), alpha_levels: sorted(a)};
+}
+
+async function rows() {
+  const out = [], pngs = {};
+  for (const kind of CANVASES) {
+    for (const [family, texts] of FONTS) {
+      for (let t = 0; t < texts.length; t++) {
+        const text = texts[t];
+        for (const size of SIZES) {
+          const c = document.createElement("canvas");
+          c.width = 400; c.height = size * 2 + 12;
+          const x = kind === "opaque_white" ? c.getContext("2d", {alpha: false}) : c.getContext("2d");
+          if (kind !== "default_transparent") { x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); }
+          x.fillStyle = "#000"; x.textBaseline = "alphabetic";
+          x.font = size + 'px "' + family + '"';
+          x.fillText(text, 4, size + 4);
+          const width = x.measureText(text).width;
+          x.font = size + 'px "' + FALLBACK + '"';
+          const fallback_width = x.measureText(text).width;
+          const data = x.getImageData(0, 0, c.width, c.height).data;
+          const id = kind + "__" + family.replace(/ /g, "") + "__t" + t + "__" + size;
+          const row = Object.assign({id, canvas: kind, font: family, text_index: t, text, size, width, fallback_width,
+            same_as_fallback: width === fallback_width, sha256: hex(await crypto.subtle.digest("SHA-256", data))},
+            stats(data, kind === "default_transparent"));
+          out.push(row);
+          pngs[id] = c.toDataURL("image/png");
+        }
+      }
+    }
+  }
+  return {rows: out, pngs};
+}
+
+function generics() {
+  const latin = "Hamburgefonstiv 0123456789", cjk = "中日";
+  const ctx = document.createElement("canvas").getContext("2d");
+  const probes = {};
+  const dom = (css) => {
+    const s = document.createElement("span");
+    s.style.cssText = "position:absolute;left:-9999px;white-space:pre;" + css;
+    s.textContent = latin; document.body.appendChild(s);
+    const t = document.createElement("span");
+    t.style.cssText = s.style.cssText; t.textContent = cjk; document.body.appendChild(t);
+    const r = {computed_font_family: getComputedStyle(s).fontFamily, dom_width_latin: s.getBoundingClientRect().width,
+               dom_width_cjk: t.getBoundingClientRect().width};
+    s.remove(); t.remove(); return r;
+  };
+  const probe = (name, css, canvasFont) => {
+    const r = dom(css);
+    if (canvasFont) {
+      ctx.font = canvasFont;
+      r.canvas_font_readback = ctx.font;
+      r.canvas_width_latin = ctx.measureText(latin).width;
+      r.canvas_width_cjk = ctx.measureText(cjk).width;
+    }
+    probes[name] = r;
+  };
+  probe("system-ui", "font:16px system-ui", "16px system-ui");
+  probe("segoe_ui", 'font:16px "Segoe UI"', '16px "Segoe UI"');
+  probe("arial", "font:16px Arial", "16px Arial");
+  // No family at all: only the size is set, so the family is the browser's default (-moz-default).
+  probe("no_family", "font-size:16px", null);
+  const bare = document.createElement("span");
+  bare.style.cssText = "position:absolute;left:-9999px;font-size:16px;white-space:pre"; bare.textContent = latin;
+  document.body.appendChild(bare);
+  probes.no_family.computed_font_family_of_unstyled_span = getComputedStyle(bare).fontFamily;
+  bare.remove();
+  ctx.font = "16px sans-serif"; probes.no_family.canvas_sans_serif_width_latin = ctx.measureText(latin).width;
+  for (const g of ["serif", "sans-serif", "monospace", "cursive", "fantasy", "-moz-default", "ui-sans-serif", "message-box"]) {
+    probe("generic_" + g, "font-size:16px;font-family:" + g, "16px " + g);
+  }
+  const body = getComputedStyle(document.documentElement);
+  probes.document_default = {family: body.fontFamily, size: body.fontSize};
+  return probes;
+}
+
+(async () => {
+  let result;
+  try {
+    const t0 = performance.now();
+    const r = await rows();
+    result = {format: "canvas-opaque-vs-default/1", rows: r.rows, pngs: r.pngs, generics: generics(),
+      env: {userAgent: navigator.userAgent, platform: navigator.platform, devicePixelRatio: window.devicePixelRatio,
+            width: screen.width, height: screen.height, secure: window.isSecureContext},
+      seconds: (performance.now() - t0) / 1000};
+  } catch (e) {
+    result = {format: "canvas-opaque-vs-default/1", error: String(e && e.stack || e)};
+  }
+  const label = location.search.slice(1) || "result";
+  await fetch("/result?" + label, {method: "POST", body: JSON.stringify(result)});
+  document.title = "done";
+})();
+</script>
