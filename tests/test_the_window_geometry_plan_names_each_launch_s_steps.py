@@ -231,5 +231,5 @@ def test_rollup_runs_after_the_drag_in_launches_a_and_b_printed_and_p_and_q_do_n
 
 def test_the_workflow_runs_one_capture_job_per_scale_so_the_rollup_adds_no_job():
     request = json.loads((ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json").read_text(encoding="utf-8"))
-    assert request["dpr"] == [1, 1.25, 1.5, 2] and request["round"] == 12 and request["launches"] == ["a", "b"]
+    assert request["dpr"] == [1, 1.25, 1.5, 2] and request["round"] == 13 and request["launches"] == ["a", "b"]
     assert 1 + len(request["dpr"]) + 1 == 6, "the request job, one capture job per scale, the judge"

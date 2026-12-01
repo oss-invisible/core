@@ -145,6 +145,12 @@ name: retail-window-geometry
 # Round 12 also adds a phase `fresh_popup_feature` to `popup_fresh`, right after `fresh` and before the two control phases, still on the fresh
 # profile with the main window untouched: the main window read again, then a popup opened by a real click with window.open(url, '', 'popup')
 # (the feature `popup` alone, no width and no height), read like the popup of `fresh`.
+# Round 13 (the four scales) adds two variants at the end of `popup_sizes`, `left_100_top_100` (window.open(url, '', 'left=100,top=100'), no size)
+# and `left_5000_top_5000` (left=5000,top=5000, no size: a position Firefox's clamp would move), and, for every variant, old and new, reads at the
+# 1.0 s read the popup's own browser window from the chrome (`chrome_at_1s`: windowState, the sizemode attribute, sizes and place) and Windows'
+# placement of its handle (`native_at_1s`: showCmd, rcNormalPosition, window and client rects), so that "does it stay maximized or become normal,
+# and where does it land" is answered by windowState, sizemode, showCmd and the rects. It also carries the judge change that the a/b comparison
+# judges the window state and prints the chrome's sizemode attribute and `sizemode_settled` as information, not judged.
 # The job has 30 minutes (it had 60) and run_scale.TIME_BUDGET_SECONDS is 20 minutes (it was 49): the jobs of round 7, with the
 # restored-window steps and the grid still in them, took 4 to 11 minutes, and the steps that remain are the shorter part of them.
 #

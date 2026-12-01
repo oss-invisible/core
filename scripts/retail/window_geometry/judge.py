@@ -644,7 +644,30 @@ def popup_sizes_lines(step_name: str, step: Dict[str, Any]) -> List[str]:
         if popup_native:
             lines.append(f"    {label} native window rect {popup_native.get('window_rect')} client rect {popup_native.get('client_rect')} "
                          f"client origin {popup_native.get('client_origin')}")
+        lines += popup_window_lines(label, variant)
     return lines
+
+
+def popup_window_lines(label: str, popup: Dict[str, Any]) -> List[str]:
+    """What the popup's window is at the 1.0 s read: the chrome's windowState, sizemode, sizes and place of the popup's own browser window,
+    and Windows' placement (showCmd, rcNormalPosition) and rects of its handle at that moment and once settled. Nothing for a tab."""
+    chrome, at_1s = popup.get("chrome_at_1s"), popup.get("native_at_1s")
+    if chrome is None and at_1s is None:
+        return []
+
+    def placement(native: Any) -> str:
+        if not isinstance(native, dict):
+            return str(native)
+        found = native.get("placement") or {}
+        return (f"showCmd {found.get('showCmd')} rcNormalPosition {found.get('rcNormalPosition')} window rect {native.get('window_rect')} "
+                f"client rect {native.get('client_rect')}")
+
+    if isinstance(chrome, dict):
+        chrome = (f"found {chrome.get('found')} matched {chrome.get('matched')} windows {chrome.get('windows')} windowState {chrome.get('windowState')} "
+                  f"maximized {chrome.get('maximized')} sizemode {chrome.get('sizemode')} outer {[chrome.get('outerWidth'), chrome.get('outerHeight')]} "
+                  f"inner {[chrome.get('innerWidth'), chrome.get('innerHeight')]} at {[chrome.get('screenX'), chrome.get('screenY')]}")
+    return [f"    {label} popup window at 1.0 s: chrome {chrome} ; native {placement(at_1s)}",
+            f"    {label} popup window settled: native {placement(popup.get('native'))}"]
 
 
 def frames_lines(step_name: str, step: Dict[str, Any]) -> List[str]:

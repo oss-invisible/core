@@ -56,7 +56,7 @@ COMMAND_IN_WORDS = (
     "a same-origin and a cross-site iframe, the same two origins under two CSS transforms, and two popups opened by a real "
     "click, a real drag with the OS mouse from the top document into a frame of another site and "
     "into the top document, what a real press or wheel does while a select's dropdown, a datalist's popup or the context menu is open (and "
-    "the select in a frame of another site), the popups window.open opens with seven sets of features, and the WebGL stencil masks a page "
+    "the select in a frame of another site), the popups window.open opens with nine sets of features, and the WebGL stencil masks a page "
     "reads after it sets them; and, in a launch of its own with a fresh profile, a popup opened from the main window as it came up and "
     "again after two resizes of it. Every resolution Windows offers: launch m, maximized only. Last, 100% scale and layout.css.devPixelsPerPx = the "
     "scale (launches p and q), and in the job of scale 1 devPixelsPerPx 0.75 and 0.5 (launch m).")

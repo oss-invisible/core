@@ -6,7 +6,7 @@ restored windows) left with the feature they measured. Per job (one display scal
   launch a (first reached resolution)  `maximized` and the sixteen ROUND5_STEPS (element fullscreen and F11-style fullscreen from
                                        the maximized window, the iframes, the iframes under two transforms, two popups, the
                                        second popup beside the first, the page zoom by real keys, a real drag with the OS mouse, `rollup`, what a
-                                       press or a wheel does while a popup is open, `popup_sizes`, the popups window.open opens with each of seven
+                                       press or a wheel does while a popup is open, `popup_sizes`, the popups window.open opens with each of nine
                                        features, `stencil`, the WebGL stencil masks a page reads after it sets them, and,
                                        last, `edge_probe`)
   launch b (same resolution)           the same seventeen steps
@@ -35,7 +35,7 @@ CORE_STEPS = ("maximized",)
 #: `drag`, a real drag with the OS mouse from the top document into a frame of another site and into the top document (printed,
 #: not judged), and `rollup`, after it, twelve real-input cases of what a press or a wheel event does while a select's dropdown, a
 #: datalist's popup or the context menu is open, and five more with the select in a frame of another site (printed, not judged; round
-#: 10), `popup_sizes`, popups opened by a real click with each of seven window.open features (a tab for "") read at their first script,
+#: 10), `popup_sizes`, popups opened by a real click with each of nine window.open features (a tab for "") read at their first script,
 #: 1.0 s after load and settled (printed, not judged), and `stencil`, the WebGL stencil masks a page reads after it sets them
 #: (printed, not judged), and `edge_probe`, the very last (printed, not judged; round 12). `popup_sizes` loads the main page again (the steps before it leave the page of the launch), `stencil` leaves it
 #: for its own page.
@@ -49,7 +49,7 @@ ROUND5_STEPS = ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_ma
 #: `drag`: the events of two real drags, as the pages that hear them record them.
 #: `rollup`: for each case, the events the page heard, the popups' states after each press, release or wheel, and the scroll; for the
 #: cases with the select in a frame of another site, the events of the frame and of the top document.
-#: `popup_sizes`: for each of seven window.open features, whether a window or a tab opened, what the popup read at its first script, 1.0 s
+#: `popup_sizes`: for each of nine window.open features, whether a window or a tab opened, what the popup read at its first script, 1.0 s
 #: after load and settled, and its window's rects.
 #: `stencil`: for each WebGL context, the renderer and what each step reads of the stencil masks.
 #: `edge_probe`: the press on the anchor's last device pixel and a plain click on a button, each with the evidence of a stuck input.

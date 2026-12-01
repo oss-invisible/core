@@ -29,7 +29,7 @@ event, and the chrome's reading of fission and of the process of each document i
 fresh load of rollup.html, each a real press, double click, right press or wheel with SendInput while the select's dropdown, the datalist's popup
 or the context menu is open; the page's events and the popups' states 50 ms after the press, 50 ms after the release and a second later are
 kept; and five cases with the select in a frame of another site, on a fresh load of rollup_cross.html), and, after it, `popup_sizes` (the main
-page loaded again, a popup opened by a real click with each of seven window.open features, read at its first script, 1.0 s after it reported
+page loaded again, a popup opened by a real click with each of nine window.open features, read at its first script, 1.0 s after it reported
 load and once settled), `stencil` (stencil.html: the WebGL stencil masks a page reads after it sets them) and, last of all, `edge_probe` (the
 press on the anchor's last device pixel and a plain click on a button, each with the evidence of a stuck input). Launch f (a fresh profile)
 takes `popup_fresh` first, before `maximized`: a popup from the main window as it came up and after two resizes of it. A step this browser did not
@@ -1136,14 +1136,15 @@ class Session:
                 "summary": rollup_record.frame_summary(top_events, frame["events"], states, "select", top_before, top_after,
                                                        frame_before, frame["state"])}
 
-    # ----- the `popup_sizes` step: window.open with each of seven features, from the main page
+    # ----- the `popup_sizes` step: window.open with each of nine features, from the main page
 
     def popup_sizes_variant(self, features: str, reads: Optional[Tuple[str, str, Sequence[str]]] = None) -> Dict[str, Any]:
         """One popup of the step: a REAL click on #open opens it with window.open(url, '_blank', features). The page reports load (the first
         poll that finds POPUP_READY; the poll is surfaces.POPUP_SIZES_POLL) and the popup's `early` reads (surface.html's first script) are
         taken; its innerWidth, innerHeight, outerWidth, outerHeight, screenX and screenY are read surfaces.POPUP_SIZES_DELAY seconds after that
         poll (`at_1s`, with the popup's own clock: `since_load_ms` is its clock less the clock of its `load` moment) and again once they
-        have settled (`settled_reading`). Whether a window or a tab opened is what the windows of the install folder and the main window's
+        have settled (`settled_reading`). For a window, `chrome_at_1s` (the popup's own browser window: windowState, sizemode, sizes, place) and
+        `native_at_1s` (Windows' placement and rects of its handle) are read right after the 1.0 s read, and `native` once it has settled. Whether a window or a tab opened is what the windows of the install folder and the main window's
         tabs say (`kind`: `window`, `tab`, `none`); with features "" Firefox opens a tab, and its page is read through window.open's return
         value like a window's. The native window and client rects are read when it is a window. It is closed, and the step waits for it
         to be. `reads` are the scripts of the 1.0 s read (it also answers `now`), of the settled read (a list) and the names of that list's
@@ -1173,6 +1174,10 @@ class Session:
                 opened, _ = wait_stable(lambda: self.new_windows(before), ready=bool, hold=0, timeout=surfaces.POPUP_SIZES_WINDOW_WAIT)
             step["windows_opened"], step["tabs"] = len(opened), {"before": tabs_before, "during": tabs}
             step["kind"] = "window" if opened else ("tab" if tabs > tabs_before else "none")
+            # what the popup's window is, at this moment (the 1.0 s read has been taken): the chrome's windowState and sizemode of the popup's
+            # own browser window and Windows' placement of its handle (showCmd, rcNormalPosition) next to its rects; null for a tab
+            step["chrome_at_1s"] = part(lambda: self.chrome_read(surfaces.popup_chrome_script(self.urls["popup"]))) if opened else None
+            step["native_at_1s"] = self.native(opened[0]) if opened else None
             last, settled = wait_stable(lambda: self.content(size_script))
             step["settled_reading"], step["settled"] = dict(zip(names, last or [])), settled
             step["native"] = self.native(opened[0]) if opened else None

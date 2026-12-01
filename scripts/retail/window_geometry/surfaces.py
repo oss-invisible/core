@@ -14,6 +14,7 @@ chrome. Nothing here starts a browser or calls Windows; measure.py drives them a
 """
 from __future__ import annotations
 
+import json
 import math
 from typing import Any, Dict, List, Sequence, Tuple
 from urllib.parse import quote
@@ -386,13 +387,15 @@ def rollup_cross_url(top_port: int, cross_port: int) -> str:
     return f"http://127.0.0.1:{top_port}/rollup_cross.html?frame={frame}"
 
 
-# ---------------------------------------------------------------------------- the `popup_sizes` step: window.open with each of seven features
+# ---------------------------------------------------------------------------- the `popup_sizes` step: window.open with each of nine features
 
 #: The popups of the step, in the order they are opened, by the name the step gives each: the features window.open gets. With features ""
-#: Firefox opens a tab, not a window: that is the expected record.
+#: Firefox opens a tab, not a window: that is the expected record. The last two have a position and no size (the second is a position the
+#: screen does not have, which Firefox's clamp would move).
 POPUP_SIZES_VARIANTS = (("width_500_height_400", "width=500,height=400"), ("empty", ""), ("popup", "popup"), ("width_500", "width=500"),
                         ("height_400", "height=400"), ("width_300_height_200", "width=300,height=200"),
-                        ("width_800_height_600", "width=800,height=600"))
+                        ("width_800_height_600", "width=800,height=600"), ("left_100_top_100", "left=100,top=100"),
+                        ("left_5000_top_5000", "left=5000,top=5000"))
 #: The read after the page reported load: seconds after the first poll that found the popup's page loaded; the poll that finds it; how long
 #: to look for a new window once the page has loaded and the read is taken (a tab has none: this is the wait that says so).
 POPUP_SIZES_DELAY, POPUP_SIZES_POLL, POPUP_SIZES_WINDOW_WAIT = 1.0, 0.02, 1.5
@@ -539,3 +542,28 @@ def probe_url(port: int) -> str:
 #: How long `maximized` waits, after the window state is maximized, for the chrome's sizemode attribute to say so too (seconds): it is recorded
 #: either way (`sizemode_settled`) and it is not what `settled` or the judge's comparison depend on.
 SIZEMODE_TIMEOUT = 5.0
+
+
+# ---------------------------------------------------------------------------- the popup's own window, read from the chrome
+
+#: The browser window of a popup (a navigator:browser window that is not the main one: the one that shows `url`, else the newest), read in the
+#: chrome: its state, whether it is maximized, its size mode attribute, its sizes and its place. `__URL__` is the popup's address (popup_chrome_script).
+POPUP_CHROME = """
+const url = __URL__;
+const read = (fn) => { try { return fn(); } catch (e) { return "error: " + e; } };
+const wins = [];
+const all = Services.wm.getEnumerator("navigator:browser");
+while (all.hasMoreElements()) { const w = all.getNext(); if (w !== window) wins.push(w); }
+const uriOf = (w) => read(() => w.gBrowser.selectedBrowser.currentURI.spec);
+const matching = wins.filter((w) => uriOf(w) === url);
+const w = matching.length ? matching[matching.length - 1] : wins[wins.length - 1];
+if (!w) return {windows: wins.length, found: false};
+return {windows: wins.length, found: true, matched: matching.length > 0, uri: uriOf(w), windowState: read(() => w.windowState),
+  maximized: read(() => w.windowState === w.STATE_MAXIMIZED), sizemode: read(() => w.document.documentElement.getAttribute("sizemode")),
+  outerWidth: read(() => w.outerWidth), outerHeight: read(() => w.outerHeight), innerWidth: read(() => w.innerWidth),
+  innerHeight: read(() => w.innerHeight), screenX: read(() => w.screenX), screenY: read(() => w.screenY)};"""
+
+
+def popup_chrome_script(url: str) -> str:
+    """POPUP_CHROME for the popup whose page is `url`."""
+    return POPUP_CHROME.replace("__URL__", json.dumps(url))

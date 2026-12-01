@@ -27,6 +27,7 @@ import pytest
 
 from _retail_scripts import ROOT, load_window_geometry
 from _window_geometry_steps import popup_sizes_step
+from test_the_window_geometry_judge_compares_with_the_core_table import evaluate, two_launches
 
 pytestmark = pytest.mark.unit
 
@@ -36,15 +37,18 @@ judge = load_window_geometry("judge")
 plan = load_window_geometry("plan")
 marionette = load_window_geometry("marionette")
 HERE = Path(measure.__file__).parent
-FEATURES = ["width=500,height=400", "", "popup", "width=500", "height=400", "width=300,height=200", "width=800,height=600"]
-NAMES = ["width_500_height_400", "empty", "popup", "width_500", "height_400", "width_300_height_200", "width_800_height_600"]
+FEATURES = ["width=500,height=400", "", "popup", "width=500", "height=400", "width=300,height=200", "width=800,height=600", "left=100,top=100",
+            "left=5000,top=5000"]
+NAMES = ["width_500_height_400", "empty", "popup", "width_500", "height_400", "width_300_height_200", "width_800_height_600", "left_100_top_100",
+         "left_5000_top_5000"]
 CHROME = {"devicePixelRatio": 1.0, "browser": {"x": 0, "y": 85, "width": 1900, "height": 900}, "windowState": 1}
 NATIVE = {"client_origin": [0, 0], "client_rect": [0, 0, 1900, 985], "window_rect": [-8, -8, 1928, 1040]}
 OPEN_BUTTON = {"x": 140, "y": 8, "width": 120, "height": 40}
 
 
 SCRIPT_NAMES = {surfaces.POPUP_READY: "ready", surfaces.POPUP_EARLY: "early", surfaces.POPUP_SIZES_NOW: "at_1s", surfaces.POPUP_SIZE: "settled",
-                surfaces.POPUP_CLOSE: "close", surfaces.POPUP_CLOSED: "closed", surfaces.SET_POPUP: "set"}
+                surfaces.POPUP_CLOSE: "close", surfaces.POPUP_CLOSED: "closed", surfaces.SET_POPUP: "set",
+                surfaces.popup_chrome_script(surfaces.popup_url(5001)): "popup_chrome"}
 
 
 class Clock:
@@ -111,7 +115,8 @@ class PopupBrowser(measure.Session):
     def native(self, hwnd):
         if hwnd == 1:
             return dict(NATIVE)
-        return {"window_rect": [100, 80, 616, 620], "client_rect": [0, 0, 500, 400], "client_origin": [108, 152]}
+        return {"window_rect": [100, 80, 616, 620], "client_rect": [0, 0, 500, 400], "client_origin": [108, 152],
+                "placement": {"showCmd": 1, "rcNormalPosition": [100, 80, 616, 620]}}
 
     def foreground(self, hwnd):
         self.log.append(("foreground", hwnd))
@@ -156,6 +161,10 @@ class PopupBrowser(measure.Session):
             return dict(CHROME)
         if script == surfaces.TAB_COUNT:
             return self.tabs
+        if script == surfaces.popup_chrome_script(surfaces.popup_url(5001)):
+            self.log.append(("popup_chrome", round(self.clock.t, 6)))
+            return {"windows": 1, "found": True, "matched": True, "uri": surfaces.popup_url(5001), "windowState": 3, "maximized": False,
+                    "sizemode": "normal", "outerWidth": 516, "outerHeight": 540, "innerWidth": 500, "innerHeight": 400, "screenX": 100, "screenY": 80}
         raise AssertionError(f"unexpected chrome script {script[:50]!r}")
 
     def reading(self):
@@ -218,7 +227,7 @@ class PopupBrowser(measure.Session):
 # ---------------------------------------------------------------------------- the variants and the surfaces
 
 
-def test_the_variants_are_the_seven_features_in_this_order_and_the_delay_is_one_second():
+def test_the_variants_are_the_nine_features_in_this_order_and_the_delay_is_one_second():
     assert [f for _, f in surfaces.POPUP_SIZES_VARIANTS] == FEATURES and [n for n, _ in surfaces.POPUP_SIZES_VARIANTS] == NAMES
     assert surfaces.POPUP_SIZES_DELAY == 1.0 and surfaces.POPUP_SIZE_NAMES == ("innerWidth", "innerHeight", "outerWidth", "outerHeight", "screenX", "screenY")
     for field in surfaces.POPUP_SIZE_NAMES:
@@ -248,7 +257,7 @@ def test_the_step_loads_the_main_page_again_and_opens_each_variant_by_a_real_cli
     assert list(step["variants"]) == NAMES and [v["features"] for v in step["variants"].values()] == FEATURES
     assert [e[1] for e in browser.log if e[0] == "window.open"] == FEATURES, "window.open ran once per variant, in order"
     assert [e for e in browser.log if e[0] == "set_popup"] == [("set_popup", [surfaces.popup_url(5001), f]) for f in FEATURES]
-    assert [e[1] for e in browser.log if e[0] == "click"] == [(200, 113)] * 7, "the middle of #open, seven real clicks"
+    assert [e[1] for e in browser.log if e[0] == "click"] == [(200, 113)] * 9, "the middle of #open, nine real clicks"
     assert step["scale"] == 1.0 and step["native"]["window_rect"] == NATIVE["window_rect"]
     assert judge.step_is_complete(step, "popup_sizes")
 
@@ -260,8 +269,9 @@ def test_features_empty_open_a_tab_not_a_window_and_its_page_is_read_like_a_wind
     assert tab["closed"] is True and set(tab["early"]) == {"load", "parse"} and tab["at_1s"]["innerWidth"] == 500 and tab["settled_reading"]["screenX"] == 100
     window = variants["popup"]
     assert window["kind"] == "window" and window["windows_opened"] == 1 and window["tabs"] == {"before": 1, "during": 1}
-    assert window["native"] == {"window_rect": [100, 80, 616, 620], "client_rect": [0, 0, 500, 400], "client_origin": [108, 152]}
-    assert [v["kind"] for v in variants.values()] == ["window", "tab"] + ["window"] * 5
+    assert window["native"] == {"window_rect": [100, 80, 616, 620], "client_rect": [0, 0, 500, 400], "client_origin": [108, 152],
+                                "placement": {"showCmd": 1, "rcNormalPosition": [100, 80, 616, 620]}}
+    assert [v["kind"] for v in variants.values()] == ["window", "tab"] + ["window"] * 7
 
 
 def test_the_sizes_are_read_one_second_after_the_poll_that_found_the_page_loaded_and_again_at_settled(clock):
@@ -365,4 +375,74 @@ def test_the_header_of_the_workflow_says_what_popup_sizes_records():
     for needle in ("`popup_sizes`", "window.open(url, '', features)", "width=500,height=400", "Firefox opens a tab, not a window", "its first script",
                    "exactly 1.0 s after its page reported load", "again once they had settled", "client rects", "each popup is closed before the next",
                    "plan.PRINTED_STEPS", "REAL one through SendInput", "never red on the values", "a missing record is red"):
+        assert needle in header, needle
+
+
+# ---------------------------------------------------------------------------- the popup's own window at the 1.0 s read (round 13)
+
+
+def test_the_two_variants_with_a_position_and_no_size_are_the_last_two_and_pass_their_features_to_window_open(clock):
+    browser = PopupBrowser(clock)
+    step = browser.popup_sizes()
+    assert list(step["variants"])[-2:] == ["left_100_top_100", "left_5000_top_5000"]
+    assert [e for e in browser.log if e[0] == "set_popup"][-2:] == [("set_popup", [surfaces.popup_url(5001), "left=100,top=100"]),
+                                                                    ("set_popup", [surfaces.popup_url(5001), "left=5000,top=5000"])]
+    assert "width" not in FEATURES[-1] and "width" not in FEATURES[-2] and "height" not in FEATURES[-2] + FEATURES[-1]
+
+
+def test_every_window_variant_records_the_popups_own_window_and_its_placement_at_the_1s_read_and_a_tab_records_none(clock):
+    browser = PopupBrowser(clock)
+    variants = browser.popup_sizes()["variants"]
+    for name, variant in variants.items():
+        if variant["kind"] == "tab":
+            assert variant["chrome_at_1s"] is None and variant["native_at_1s"] is None, name
+            continue
+        chrome = variant["chrome_at_1s"]
+        assert chrome["found"] is True and chrome["matched"] is True and chrome["windowState"] == 3 and chrome["sizemode"] == "normal", name
+        assert chrome["maximized"] is False and "screenX" in chrome and "outerWidth" in chrome, name
+        assert variant["native_at_1s"]["placement"] == {"showCmd": 1, "rcNormalPosition": [100, 80, 616, 620]} and variant["native_at_1s"]["window_rect"], name
+        assert variant["native"]["placement"]["showCmd"] == 1, "the settled reading has the placement of the popup's handle too"
+        assert {"screenX", "screenY"} <= set(variant["at_1s"]), "the popup's position at the 1.0 s read"
+    assert variants["left_5000_top_5000"]["chrome_at_1s"]["windowState"] == 3
+
+
+def test_the_popups_window_is_read_right_after_the_1s_read_and_before_the_settled_read(clock):
+    browser = PopupBrowser(clock)
+    browser.popup_sizes()
+    names = [e[1] if e[0] == "content" else e[0] for e in browser.log if e[0] == "popup_chrome" or (e[0] == "content" and e[1] in ("at_1s", "settled"))]
+    assert names[:3] == ["at_1s", "popup_chrome", "settled"], names
+
+
+def test_the_chrome_script_finds_the_popups_own_browser_window_and_reads_its_state_size_mode_and_place():
+    script = surfaces.popup_chrome_script("http://127.0.0.1:5001/surface.html?name=popup")
+    for needle in ('Services.wm.getEnumerator("navigator:browser")', "w !== window", "w.gBrowser.selectedBrowser.currentURI.spec", "w.windowState",
+                   "w.STATE_MAXIMIZED", 'w.document.documentElement.getAttribute("sizemode")', "w.screenX", "w.screenY", "w.outerWidth"):
+        assert needle in script, needle
+    assert 'const url = "http://127.0.0.1:5001/surface.html?name=popup";' in script and "__URL__" not in script
+
+
+def test_the_judge_prints_the_popups_window_at_the_1s_read_and_a_difference_in_it_between_a_and_b_is_not_red():
+    step = popup_sizes_step(1.0)
+    lines = judge.popup_sizes_lines("popup_sizes", step)
+    assert any(l.startswith("    popup_sizes left_100_top_100 popup window at 1.0 s: chrome found True matched True windows 1 windowState 3 maximized False "
+                            "sizemode normal") and "native showCmd 1 rcNormalPosition [100, 80, 616, 620]" in l for l in lines)
+    assert any(l.startswith("    popup_sizes left_5000_top_5000 popup window settled: native showCmd 1") for l in lines)
+    assert not any(l.startswith("    popup_sizes empty popup window") for l in lines), "a tab has no window"
+    mutated = copy.deepcopy(step)
+    mutated["variants"]["left_5000_top_5000"]["chrome_at_1s"]["windowState"] = 1
+    mutated["variants"]["left_5000_top_5000"]["native_at_1s"]["placement"]["showCmd"] = 3
+    diff = judge.printed_differences({"steps": {"popup_sizes": step}}, {"steps": {"popup_sizes": mutated}})
+    assert [d[0] for d in diff] == ["popup_sizes.variants.left_5000_top_5000.chrome_at_1s.windowState",
+                                    "popup_sizes.variants.left_5000_top_5000.native_at_1s.placement.showCmd"]
+    a, b = two_launches(1.0)
+    b["steps"]["popup_sizes"] = mutated
+    assert not evaluate([a, b])["red"]
+
+
+def test_the_header_of_the_workflow_says_what_round_13_adds():
+    text = (ROOT / ".github" / "workflows" / "retail-window-geometry.yml").read_text(encoding="utf-8")
+    header = " ".join(line.lstrip("# ").strip() for line in text.split("\non:")[0].splitlines())
+    for needle in ("Round 13 (the four scales)", "`left_100_top_100`", "window.open(url, '', 'left=100,top=100')", "`left_5000_top_5000`", "a position Firefox's clamp would move",
+                   "`chrome_at_1s`", "windowState, the sizemode attribute", "`native_at_1s`", "showCmd, rcNormalPosition", "stay maximized or become normal",
+                   "prints the chrome's sizemode attribute and `sizemode_settled` as information, not judged"):
         assert needle in header, needle

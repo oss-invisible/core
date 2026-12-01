@@ -23,7 +23,12 @@ def popup_sizes_variant(features, dpr, kind="window"):
             "at_1s": dict(reading, since_load_ms=1003), "windows_opened": 1 if kind == "window" else 0,
             "tabs": {"before": 1, "during": 1 if kind == "window" else 2}, "settled_reading": dict(reading), "settled": True,
             "native": ({"window_rect": [100, 80, 100 + round(516 * dpr), 80 + round(540 * dpr)], "client_rect": [0, 0, round(500 * dpr), round(400 * dpr)],
-                        "client_origin": [108, 152]} if kind == "window" else None), "closed": True}
+                        "client_origin": [108, 152], "placement": {"showCmd": 1, "rcNormalPosition": [100, 80, 616, 620]}} if kind == "window" else None),
+            "chrome_at_1s": ({"windows": 1, "found": True, "matched": True, "uri": "http://127.0.0.1:5001/surface.html?name=popup", "windowState": 3,
+                              "maximized": False, "sizemode": "normal", "outerWidth": 516, "outerHeight": 540, "innerWidth": 500, "innerHeight": 400,
+                              "screenX": 100, "screenY": 80} if kind == "window" else None),
+            "native_at_1s": ({"window_rect": [100, 80, 616, 620], "client_rect": [0, 0, 500, 400], "client_origin": [108, 152],
+                              "placement": {"showCmd": 1, "rcNormalPosition": [100, 80, 616, 620]}} if kind == "window" else None), "closed": True}
 
 
 def popup_sizes_step(dpr):

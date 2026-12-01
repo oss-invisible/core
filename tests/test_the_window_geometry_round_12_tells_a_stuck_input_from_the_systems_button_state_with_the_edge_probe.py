@@ -332,9 +332,9 @@ def test_a_difference_in_edge_probe_values_between_a_and_b_is_not_red():
 # ---------------------------------------------------------------------------- the request and the header
 
 
-def test_the_request_names_the_four_scales_in_round_12():
+def test_the_request_names_the_four_scales_in_round_12_and_after():
     request = json.loads((ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json").read_text(encoding="utf-8"))
-    assert request["dpr"] == [1, 1.25, 1.5, 2] and request["round"] == 12 and request["launches"] == ["a", "b"]
+    assert request["dpr"] == [1, 1.25, 1.5, 2] and request["round"] >= 12 and request["launches"] == ["a", "b"]
 
 
 def test_the_header_of_the_workflow_says_what_round_12_adds():
