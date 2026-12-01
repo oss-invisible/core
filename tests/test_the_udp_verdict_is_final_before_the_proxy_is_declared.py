@@ -20,13 +20,15 @@ answer afterwards, which is a slow host without a slow test.
 """
 from __future__ import annotations
 
+import socket
+import struct
 import threading
 import time
 import types
 
 import pytest
 
-from _udp_gateway import FakeStun, UdpGateway
+from _udp_gateway import END_OF_THE_COUNT, FakeStun, UdpGateway
 
 from invisible_core import _geo, _udp_exit
 from invisible_core._proxy import UDP_EXIT_VALUES
@@ -64,6 +66,29 @@ def _slow_host(monkeypatch):
         offset[0] += seconds
 
     return jump
+
+
+class _FrozenClock:
+    """The module's clock, STOPPED: it reads 0.0 until ``jump(seconds)`` moves it, and it counts its readings. The real time a
+    test takes to look at the gateway then changes nothing the measurement does, and the readings say where the measurement's
+    loop is (each pass of it reads the clock twice before it sends or waits)."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.reads = 0
+
+    def monotonic(self):
+        self.reads += 1
+        return self.now
+
+    def jump(self, seconds):
+        self.now += seconds
+
+
+def _frozen_host(monkeypatch):
+    clock = _FrozenClock()
+    monkeypatch.setattr(_udp_exit, "time", types.SimpleNamespace(monotonic=clock.monotonic, sleep=time.sleep))
+    return clock
 
 
 def _wait_for(condition, what, seconds=NET):
@@ -198,20 +223,33 @@ def test_an_answer_ends_it_at_once_whatever_is_left_of_the_schedule(stuns):
 
 def test_what_fell_due_while_the_association_was_made_is_sent_once(stuns, monkeypatch):
     """The engine holds the datagrams of a gather while its association is made and sends each distinct one once; the
-    measurement does the same: after a long wait it sends ONE round, not one per round that fell due."""
-    jump = _slow_host(monkeypatch)
+    measurement does the same: after a long wait it sends ONE round, not one per round that fell due.
+
+    Nothing here is a wait for the real time to pass. The clock is stopped (``_frozen_host``), so only the first round (due at
+    0 s, one datagram per server) is sent; the jump makes six more rounds due at once; the loop of the measurement is known
+    to have gone round twice after the jump (its readings of the clock), so everything it was going to send is sent; and a
+    marker sent to the relay after that comes out of the relay's log after all of it (one socket takes datagrams in the order
+    they were sent). What is counted is what was in the log before the marker."""
+    clock = _frozen_host(monkeypatch)
     release = threading.Event()
     with UdpGateway(hold=release) as gw:
-        verdict = _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT)
-        _wait_for(lambda: gw.datagrams, "the measurement never asked")
-        before = len(gw.datagrams)
-        jump(10.0)               # every round of the schedule but the last is now due
-        _wait_for(lambda: len(gw.datagrams) > before, "the overdue round was never sent")
-        time.sleep(0.3)
-        after = len(gw.datagrams)
+        verdict = _udp_exit.start_measurement(gw.proxy, stuns(EXIT, count=2)).verdict_for(EXIT)
+        _wait_for(lambda: len(gw.datagrams) >= 2, "the first round (two servers) never arrived")
+        first = len(gw.datagrams)
+        before_the_jump = clock.reads
+        clock.jump(10.0)         # every round of the schedule but the last is now due
+        # A pass that began before the jump may have read the old time; two whole passes after it cannot all have.
+        _wait_for(lambda: clock.reads >= before_the_jump + 4, "the measurement never went round again after the jump")
+        marker = END_OF_THE_COUNT
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            sender.sendto(bytes([0, 0, 0, 1]) + socket.inet_aton("127.0.0.1") + struct.pack("!H", 9) + marker, gw.relay_address)
+        _wait_for(lambda: any(d[2] == marker for d in gw.datagrams), "the relay never took in the marker")
+        total = [d[2] for d in gw.datagrams].index(marker)
         release.set()
         assert verdict.wait(NET) == "coherent"
-    assert after - before == 2, "one round (two servers) for all that fell due, got %d datagrams" % (after - before)
+    assert (first, total) == (2, 4), (
+        "expected the first round (2 datagrams, one per server) and then ONE round for all that fell due (4 in all); "
+        "saw %d after the first round and %d in all" % (first, total))
 
 
 def test_a_measurement_that_dies_still_ends_its_verdict(monkeypatch):
