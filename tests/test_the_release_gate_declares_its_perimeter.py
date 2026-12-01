@@ -292,7 +292,7 @@ def load_perimeter(root: Path) -> dict:
 def main_copy(root: Path) -> dict | None:
     """main's copy of the perimeter, or None when there is none yet (this change creates it) or no main to ask."""
     try:
-        r = subprocess.run(["git", "-C", str(root), "show", f"origin/main:{PERIMETER}"], capture_output=True, text=True, timeout=60, check=False)
+        r = subprocess.run(["git", "-C", str(root), "show", f"origin/main:{PERIMETER}"], capture_output=True, text=True, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
