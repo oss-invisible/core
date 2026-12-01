@@ -2,7 +2,8 @@ name: retail-syscolors
 
 # A measurement on a branch of its own, never merged: what the official retail Firefox reads for every CSS system
 # color keyword, in light and in dark, on a GitHub Windows Server 2022 runner and a Windows Server 2025 runner, with the
-# Win32 and registry values of the runner itself (scripts/retail/syscolors/).
+# Win32 and registry values of the runner itself, then a 2D canvas drawing and the runner's DWrite and font files
+# (scripts/retail/syscolors/).
 # Same fetch, same plain launch as retail-capture.yml (no policy, no Marionette); only the page differs.
 # Two jobs, one per runner image. It runs on a push to this branch and never on a schedule.
 on:
@@ -34,6 +35,9 @@ jobs:
       - name: capture
         shell: bash
         run: python scripts/retail/syscolors/run.py --install "$RUNNER_TEMP/ff/extracted/core" --build "$RUNNER_TEMP/ff/build.json" --image "${{ matrix.image }}" --out "$RUNNER_TEMP/out"
+      - name: canvas probe
+        shell: bash
+        run: python scripts/retail/syscolors/canvas_run.py --install "$RUNNER_TEMP/ff/extracted/core" --build "$RUNNER_TEMP/ff/build.json" --image "${{ matrix.image }}" --out "$RUNNER_TEMP/out/canvas-probe"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
         with:

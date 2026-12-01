@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>canvas probe: text, shadowed circle, bezier</title>
+<body style="margin:0;background:#fff;color-scheme:light">
+<script>
+"use strict";
+// One 2D canvas, 250x80, light theme: Arial 15.5px text, a circle with a shadow, a stroked bezier curve; the colors are
+// fixed here. Recorded: sha256 of toDataURL(), sha256 of getImageData over the text area (TEXT_RECT), over the whole canvas,
+// and the same for a second canvas that holds only the text.
+const W = 250, H = 80;
+const TEXT = "Cwm fjordbank glyphs vext quiz, \u{1F603}";   // "Cwm fjordbank glyphs vext quiz, " + U+1F603
+const TEXT_RECT = {x: 0, y: 0, w: 250, h: 34};
+const FONT = "15.5px Arial";
+
+const hex = (buf) => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+const sha = async (bytes) => hex(await crypto.subtle.digest("SHA-256", bytes));
+
+function drawText(x) {
+  x.fillStyle = "#1a2b3c";
+  x.textBaseline = "alphabetic";
+  x.font = FONT;
+  x.fillText(TEXT, 6, 24);
+}
+
+function drawAll(c) {
+  const x = c.getContext("2d");
+  x.fillStyle = "#ffffff";
+  x.fillRect(0, 0, W, H);
+  drawText(x);
+  // circle with a shadow
+  x.save();
+  x.shadowColor = "rgba(200, 30, 30, 0.7)";
+  x.shadowBlur = 7;
+  x.shadowOffsetX = 3;
+  x.shadowOffsetY = 3;
+  x.fillStyle = "#2e8b57";
+  x.beginPath();
+  x.arc(40, 56, 14, 0, Math.PI * 2);
+  x.fill();
+  x.restore();
+  // bezier curve, stroked
+  x.strokeStyle = "#6a1b9a";
+  x.lineWidth = 2.5;
+  x.beginPath();
+  x.moveTo(80, 66);
+  x.bezierCurveTo(110, 30, 160, 90, 240, 44);
+  x.stroke();
+  return x;
+}
+
+async function probe() {
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const x = drawAll(c);
+  const url = c.toDataURL();
+  const full = x.getImageData(0, 0, W, H).data;
+  const area = x.getImageData(TEXT_RECT.x, TEXT_RECT.y, TEXT_RECT.w, TEXT_RECT.h).data;
+  const t = document.createElement("canvas");
+  t.width = W; t.height = H;
+  const tx = t.getContext("2d");
+  tx.fillStyle = "#ffffff"; tx.fillRect(0, 0, W, H);
+  drawText(tx);
+  const turl = t.toDataURL();
+  const tarea = tx.getImageData(TEXT_RECT.x, TEXT_RECT.y, TEXT_RECT.w, TEXT_RECT.h).data;
+  tx.font = FONT;
+  return {
+    text: TEXT, text_code_points: Array.from(TEXT).map(ch => ch.codePointAt(0).toString(16)),
+    font: FONT, canvas: {w: W, h: H}, text_rect: TEXT_RECT,
+    text_width: tx.measureText(TEXT).width, font_readback: tx.font,
+    full: {dataurl_sha256: await sha(new TextEncoder().encode(url)), dataurl_length: url.length,
+           imagedata_sha256: await sha(full), text_area_sha256: await sha(area), dataurl: url},
+    text_only: {dataurl_sha256: await sha(new TextEncoder().encode(turl)), text_area_sha256: await sha(tarea), dataurl: turl},
+  };
+}
+
+(async () => {
+  let result;
+  try {
+    result = {format: "canvas-probe/1", probe: await probe(),
+      env: {userAgent: navigator.userAgent, platform: navigator.platform, devicePixelRatio: window.devicePixelRatio,
+            width: screen.width, height: screen.height, prefersDark: matchMedia("(prefers-color-scheme: dark)").matches}};
+  } catch (e) {
+    result = {format: "canvas-probe/1", error: String(e && e.stack || e)};
+  }
+  const label = location.search.slice(1) || "result";
+  await fetch("/result?" + label, {method: "POST", body: JSON.stringify(result)});
+  document.title = "done";
+})();
+</script>
