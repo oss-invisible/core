@@ -491,7 +491,7 @@ def test_a_second_is_red(source, expected):
 @pytest.mark.parametrize("source", [
     "import time\ndef test_a():\n    time.sleep(0)\n",                                                    # a zero is a yield
     "import asyncio\nasync def test_a():\n    await asyncio.sleep(0)\n",
-    "import pytest\n@pytest.mark.timeout(60)\ndef test_a():\n    pass\n",                                    # shape 1 of a hang bound
+    "\n".join(["import pytest", "@pytest.mark.timeout(60)", "def test_a():", "    pass", ""]),            # shape 1 of a hang bound
     "import pytest\ndef test_a():\n    pass\ntest_a = pytest.mark.timeout(timeout=30)(test_a)\n",
     "import subprocess\ndef test_a():\n    subprocess.run(['x'], timeout=120, check=True)\n",            # shape 2: the expiry raises, nothing handles it
     "def test_a(proc):\n    out, err = proc.communicate(timeout=60)\n    assert out\n",
@@ -532,7 +532,8 @@ def _tree(tmp_path: Path, files: dict[str, str]) -> Path:
 def test_a_planted_second_in_a_test_file_a_conftest_and_a_script_test_is_red_with_where_what_fix_and_rule(tmp_path):
     root = _tree(tmp_path, {
         "tests/test_planted.py": "import time\n\ndef test_x():\n    time.sleep(2)\n",
-        "tests/sub/conftest.py": "import time\nimport pytest\n\n@pytest.fixture\ndef f():\n    t0 = time.monotonic()\n    yield\n    assert time.monotonic() - t0 < 1\n",
+        "tests/sub/conftest.py": "\n".join(["import time", "import pytest", "", "@pytest.fixture", "def f():", "    t0 = time.monotonic()",
+                                             "    yield", "    assert time.monotonic() - t0 < 1", ""]),
         "scripts/test_tool.py": "def test_y(p):\n    p.go(timeout=5)\n",
         "tests/_helper.py": "import time\ntime.sleep(9)\n",     # not a test file: not scanned
     })
