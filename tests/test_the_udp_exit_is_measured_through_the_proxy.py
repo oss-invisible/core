@@ -85,6 +85,10 @@ def test_the_measurement_asks_the_servers_by_number_with_a_binding_request_and_n
     servers = stuns()
     with UdpGateway() as gw:
         measure_udp_exit(gw.proxy, EXIT, udp_stun_servers=_addrs(servers), **FAST)
+        # The measurement answers on the first reply, and the gateway reads on a thread of its own: wait until it has read
+        # the first datagram to every server before asking what it saw.
+        wanted = {s.address for s in servers}
+        gw.wait_until(lambda d: {(h, p) for h, p, _ in d} >= wanted, "a datagram to each of %s" % sorted(wanted))
     asked = {(h, p) for h, p, _ in gw.datagrams}
     assert asked == {s.address for s in servers}
     for _h, _p, payload in gw.datagrams:
@@ -128,6 +132,7 @@ def test_three_lost_datagrams_within_the_budget_is_unmeasured(stuns):
     servers = stuns()
     with UdpGateway(drop_first=3) as gw:
         assert measure_udp_exit(gw.proxy, EXIT, udp_stun_servers=_addrs(servers), **FAST) == "unmeasured"
+        gw.wait_for_datagrams(6)  # the gateway reads on its own thread: wait for the 3 + 3 the measurement sent
         # Exactly 3 transmissions to each of the two servers.
         counts = {}
         for h, p, _ in gw.datagrams:
