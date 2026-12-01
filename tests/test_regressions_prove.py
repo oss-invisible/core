@@ -121,13 +121,38 @@ def test_a_test_that_fails_on_the_parent_of_its_fix_is_green(toy, capsys):
     assert cases(Path(repo).parent / "prove.xml") == {"tests/test_toy.py::test_the_value_is_two": []}
 
 
-def test_a_test_that_errors_at_import_on_the_parent_is_green(toy, capsys):
+NO_IMPORT_PROOF = "not a proof: the old code fails to import, it does not show the defect; test a boundary that exists on the old code"
+
+
+def test_a_test_that_errors_at_import_on_the_parent_is_red(toy, capsys):
+    """The check-12 shape: the test imports a name that the fix adds, so on the parent it errors at collection."""
     repo, c = toy
     put(repo, "tests/test_double.py", "from toy import double\n\n\ndef test_double():\n    assert double(2) == 4\n")
     commit(repo, "a test of the function the fix added")
     code, out = run_prove(repo, capsys, [row("tests/test_double.py::test_double", c["fix"])])
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert NO_IMPORT_PROOF in line and line.endswith("Rule: ci-14 regression registry") and ". Fix: " in line
+    assert cases(Path(repo).parent / "prove.xml") == {"tests/test_double.py::test_double": ["failure"]}
+
+
+def test_a_test_that_errors_in_a_fixture_at_setup_on_the_parent_is_red(toy, capsys):
+    repo, c = toy
+    put(repo, "tests/test_setup.py", "import pytest\nimport toy\n\n\n@pytest.fixture\ndef doubled():\n    return toy.double(2)\n\n\n"
+                                     "def test_setup(doubled):\n    assert doubled == 4\n")
+    commit(repo, "a test whose fixture uses the function the fix added")
+    code, out = run_prove(repo, capsys, [row("tests/test_setup.py::test_setup", c["fix"])])
+    assert code == 1 and NO_IMPORT_PROOF in lines_of(out)[0], out
+
+
+def test_a_test_that_raises_inside_its_body_on_the_parent_is_green(toy, capsys):
+    """An old function called with a new keyword raises a TypeError in the call phase: the boundary exists on the old code."""
+    repo, c = toy
+    put(repo, "tests/test_old_boundary.py", "import toy\n\n\ndef test_value_with_a_keyword():\n    toy.VALUE.bit_length(bogus=True)\n")
+    commit(repo, "a test that calls an old function with a new keyword")
+    code, out = run_prove(repo, capsys, [row("tests/test_old_boundary.py::test_value_with_a_keyword", c["fix"])])
     assert code == 0, out
-    assert "errors at collection or import on the parent" in out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "TypeError" in out
 
 
 def test_a_test_that_passes_on_the_parent_is_red(toy, capsys):
