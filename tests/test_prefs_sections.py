@@ -286,3 +286,25 @@ def test_uploading_a_real_file_is_allowed_by_the_parent_process(profile):
     assert prefs.get("dom.file.createInChild") is True, (
         "without dom.file.createInChild every file upload fails with an "
         "InvalidStateError that names nothing: see [B178]")
+
+
+# ------------------------------------------------- the bundled fonts pref
+
+BUNDLED_FONTS = "gfx.bundled-fonts.activate"
+
+
+def _emitted(profile, platform, monkeypatch):
+    monkeypatch.setattr(P.sys, "platform", platform)
+    return dict(P.compose_session_prefs(profile, locale="en-US", timezone="America/New_York").prefs)
+
+
+def test_on_linux_the_bundled_fonts_are_not_activated(profile, monkeypatch):
+    """Its Linux readers (gfxFcPlatformFontList.cpp:1763 and :1945) only scan <GRE>/fonts into the
+    host's fontconfig; the faces come from the manifest."""
+    prefs = _emitted(profile, "linux", monkeypatch)
+    assert prefs.get(BUNDLED_FONTS) == 0 and type(prefs[BUNDLED_FONTS]) is int, prefs.get(BUNDLED_FONTS)
+
+
+def test_on_windows_the_bundled_fonts_pref_is_left_to_the_engine(profile, monkeypatch):
+    """On Windows it feeds gfxDWriteFontList.cpp:1684 and :1761, the bundled collection the engine draws from."""
+    assert BUNDLED_FONTS not in _emitted(profile, "win32", monkeypatch)

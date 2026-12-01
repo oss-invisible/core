@@ -17,6 +17,8 @@ negative controls change the table the profile is made from.
 """
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from invisible_core import _retail
@@ -115,3 +117,15 @@ def test_the_profile_goes_red_when_the_table_loses_the_x_math_row(monkeypatch):
 def test_the_profile_goes_red_when_the_ui_family_changes(monkeypatch):
     monkeypatch.setattr(profile_module, "FONT_UI_FAMILY", "Sans")
     assert any(repr(UI) in v for v in violations(emitted(1)))
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_the_default_family_is_arial_on_every_host(platform, monkeypatch):
+    """`-moz-default` is Windows Firefox's own default family: gfxDWriteFontList::GetDefaultFontForPlatform
+    tries Arial first (gfx/thebes/gfxDWriteFontList.cpp:1017-1022 in Firefox 159), the same on every
+    Windows machine, so the row is a constant of the table and not of the seed."""
+    monkeypatch.setattr(sys, "platform", platform)
+    for seed in SEEDS:
+        table = emitted(seed)[TABLE]
+        assert "-moz-default||Arial" in table.splitlines(), (seed, table)
+        assert generic_rows(emitted(seed)).get(("-moz-default", "")) == "Arial"
