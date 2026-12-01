@@ -358,10 +358,19 @@ def test_a_new_step_or_assertion_in_a_toy_copy_of_a_workflow_gate_is_red(tmp_pat
     problems = judge(toy, load_perimeter(toy), None)
     assert len(problems) == 1 and "'a new check'" in problems[0], problems
 
+    new_job = "".join(line + chr(10) for line in ("", "  a-new-job:", "    runs-on: ubuntu-latest", "    steps:", "      - run: 'true'"))
     toy2 = _toy(tmp_path / "ci")
-    _replace_once(toy2 / SOURCES[CI_GATE]["file"], "needs: [noreply-identity, tests,", "needs: [noreply-identity, engine-born-in-the-job, tests,")
+    _replace_once(toy2 / SOURCES[CI_GATE]["file"], "needs: [noreply-identity, tests,", "needs: [noreply-identity, a-new-job, tests,")
+    with (toy2 / SOURCES[CI_GATE]["file"]).open("a", encoding="utf-8", newline="") as f:
+        f.write(new_job)
     problems = judge(toy2, load_perimeter(toy2), None)
-    assert any("never asserts its result" in p and "engine-born-in-the-job" in p for p in problems), problems
+    assert any("never asserts its result" in p and "a-new-job" in p for p in problems), problems
+
+    toy3 = _toy(tmp_path / "outside")                       # a job the gate does not wait for: a red there stops nothing
+    with (toy3 / SOURCES[CI_GATE]["file"]).open("a", encoding="utf-8", newline="") as f:
+        f.write(new_job)
+    problems = judge(toy3, load_perimeter(toy3), None)
+    assert len(problems) == 1 and "job 'a-new-job' of ci.yml is outside the gate" in problems[0], problems
 
 
 def test_a_row_for_a_check_the_code_does_not_run_is_red(tmp_path):

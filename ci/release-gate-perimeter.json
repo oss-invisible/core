@@ -628,6 +628,17 @@
       ]
     },
     {
+      "id": "ci-gate-engine-born-in-the-job-is-green",
+      "source": "ci.yml:gate",
+      "check": "engine-born-in-the-job=success",
+      "kind": "positive",
+      "covers": "job engine-born-in-the-job (the Windows leg of tests/test_the_engine_is_born_in_the_job.py, no `if:`, so it always runs and a skip is red) succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
       "id": "ci-gate-wrapper-job-needed-is-green",
       "source": "ci.yml:gate",
       "check": "wrapper-job-needed=success",
@@ -677,11 +688,5 @@
       "twin": "ci-gate-wrapper-unit-on-this-core-is-green"
     }
   ],
-  "exceptions": [
-    {
-      "kind": "job-outside-the-gate",
-      "id": "engine-born-in-the-job",
-      "why": "a job of ci.yml that the gate does not list in `needs`, so a red there does not stop a merge; it is the Windows leg of tests/test_the_engine_is_born_in_the_job.py. Open: either require it in the gate or retire it; the pm decides."
-    }
-  ]
+  "exceptions": []
 }
