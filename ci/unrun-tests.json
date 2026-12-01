@@ -1,0 +1,6 @@
+[
+  {
+    "file": "tests/test_a_launch_registers_nothing_to_start_at_sign_in.py",
+    "why": "an e2e test (needs a Windows host, a hidden desktop and a real engine binary through INVPW_BINARY_PATH) that no workflow names: the default selection deselects it and no e2e job runs it; the proposal is to delete it or give it a Windows e2e job"
+  }
+]
