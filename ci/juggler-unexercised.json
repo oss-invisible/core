@@ -12,7 +12,7 @@
  {
   "kind": "command",
   "name": "Browser.clearCache",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "command",
@@ -82,7 +82,7 @@
  {
   "kind": "command",
   "name": "Browser.setContrast",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "command",
@@ -207,7 +207,7 @@
  {
   "kind": "command",
   "name": "Network.setExtraHTTPHeaders",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "command",
@@ -327,12 +327,12 @@
  {
   "kind": "command",
   "name": "Page.sendMessageToWorker",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "command",
   "name": "Page.setCacheDisabled",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "command",
@@ -457,7 +457,7 @@
  {
   "kind": "event",
   "name": "Page.dispatchMessageFromWorker",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "event",
@@ -522,37 +522,37 @@
  {
   "kind": "event",
   "name": "Page.webSocketClosed",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "event",
   "name": "Page.webSocketCreated",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "event",
   "name": "Page.webSocketFrameReceived",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "event",
   "name": "Page.webSocketFrameSent",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "event",
   "name": "Page.webSocketOpened",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "event",
   "name": "Page.workerCreated",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "event",
   "name": "Page.workerDestroyed",
-  "why": "no client of this core, and not the Playwright wrapper's server, issues or reads it: the protocol declares it and nothing drives it"
+  "why": "upstream Juggler surface our client does not drive"
  },
  {
   "kind": "event",

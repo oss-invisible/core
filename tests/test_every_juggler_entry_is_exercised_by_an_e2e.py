@@ -220,6 +220,15 @@ MIRROR_SOURCE = ("COMMANDS = {'Page.navigate': {'params': None},\n"
                  " 'Page.crashed': {}}\n")
 
 
+def source(*lines: str) -> str:
+    """A test file written line by line."""
+    return "\n".join(lines) + "\n"
+
+
+SENDS_NAVIGATE = source("import pytest", "", "@pytest.mark.e2e", "def test_a(c):", "    c.send('Page.navigate', {})")
+WAITS_READY = source("import pytest", "", "@pytest.mark.e2e", "class TestA:", "    def test_a(self, c):", "        c.wait_for('Page.ready')")
+
+
 def _tree(tmp_path: Path, test_source: str) -> Tuple[Dict[Entry, int], Dict[Entry, List[str]]]:
     (tmp_path / "protocol.py").write_text(MIRROR_SOURCE, encoding="utf-8")
     folder = tmp_path / "tests"
@@ -239,7 +248,7 @@ def test_the_mirror_is_read_with_the_line_of_each_entry(tmp_path):
 
 
 def test_a_function_marked_e2e_that_sends_a_command_exercises_it(tmp_path):
-    _, used = _tree(tmp_path, "import pytest\n\n@pytest.mark.e2e\ndef test_a(c):\n    c.send('Page.navigate', {})\n")
+    _, used = _tree(tmp_path, SENDS_NAVIGATE)
     assert set(used) == {("command", "Page.navigate")}
 
 
@@ -250,7 +259,7 @@ def test_a_module_marked_e2e_exercises_what_any_of_its_functions_calls(tmp_path)
 
 
 def test_a_waited_event_in_an_e2e_class_is_exercised(tmp_path):
-    _, used = _tree(tmp_path, "import pytest\n\n@pytest.mark.e2e\nclass TestA:\n    def test_a(self, c):\n        c.wait_for('Page.ready')\n")
+    _, used = _tree(tmp_path, WAITS_READY)
     assert set(used) == {("event", "Page.ready")}
 
 
@@ -266,28 +275,28 @@ def test_a_command_that_is_only_mentioned_is_not_exercised(tmp_path):
 
 
 def test_an_entry_with_no_e2e_and_no_row_is_red_and_says_where_what_fix_rule(tmp_path):
-    mirror, used = _tree(tmp_path, "import pytest\n\n@pytest.mark.e2e\ndef test_a(c):\n    c.send('Page.navigate', {})\n")
+    mirror, used = _tree(tmp_path, SENDS_NAVIGATE)
     found = problems(mirror, used, [row("command", "Page.reload"), row("event", "Page.ready")], [row("command", "Page.reload"), row("event", "Page.ready")])
     assert len(found) == 1 and found[0].startswith("src/invisible_core/juggler/protocol.py:4 (event Page.crashed). WHAT:")
     assert "FIX:" in found[0] and "Rule T90" in found[0]
 
 
 def test_every_entry_exercised_or_listed_is_green(tmp_path):
-    mirror, used = _tree(tmp_path, "import pytest\n\n@pytest.mark.e2e\ndef test_a(c):\n    c.send('Page.navigate', {})\n")
+    mirror, used = _tree(tmp_path, SENDS_NAVIGATE)
     rows = [row("command", "Page.reload"), row("event", "Page.ready"), row("event", "Page.crashed")]
     assert problems(mirror, used, rows, None) == []            # main has no copy yet: every row is accepted
     assert problems(mirror, used, rows, list(rows)) == []      # main has the same rows
 
 
 def test_a_row_that_main_lacks_is_red(tmp_path):
-    mirror, used = _tree(tmp_path, "import pytest\n\n@pytest.mark.e2e\ndef test_a(c):\n    c.send('Page.navigate', {})\n")
+    mirror, used = _tree(tmp_path, SENDS_NAVIGATE)
     rows = [row("command", "Page.reload"), row("event", "Page.ready"), row("event", "Page.crashed")]
     found = problems(mirror, used, rows, rows[:2])
     assert len(found) == 1 and "main's list has no such row" in found[0] and "Page.crashed" in found[0]
 
 
 def test_a_row_of_an_entry_that_is_exercised_or_gone_is_red(tmp_path):
-    mirror, used = _tree(tmp_path, "import pytest\n\n@pytest.mark.e2e\ndef test_a(c):\n    c.send('Page.navigate', {})\n")
+    mirror, used = _tree(tmp_path, SENDS_NAVIGATE)
     rows = [row("command", "Page.reload"), row("event", "Page.ready"), row("event", "Page.crashed"),
             row("command", "Page.navigate"), row("command", "Page.gone")]
     found = problems(mirror, used, rows, rows)
@@ -297,7 +306,7 @@ def test_a_row_of_an_entry_that_is_exercised_or_gone_is_red(tmp_path):
 
 
 def test_a_row_without_a_why_or_twice_or_malformed_is_red(tmp_path):
-    mirror, used = _tree(tmp_path, "import pytest\n\n@pytest.mark.e2e\ndef test_a(c):\n    c.send('Page.navigate', {})\n")
+    mirror, used = _tree(tmp_path, SENDS_NAVIGATE)
     rows = [row("command", "Page.reload", "  "), row("event", "Page.ready"), row("event", "Page.ready"), row("event", "Page.crashed"),
             {"kind": "event", "name": "Page.ready"}]
     found = problems(mirror, used, rows, rows)
