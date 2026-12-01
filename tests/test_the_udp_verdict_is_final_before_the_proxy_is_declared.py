@@ -91,6 +91,16 @@ def _frozen_host(monkeypatch):
     return clock
 
 
+def _let_the_loop_see(clock, seconds, ended):
+    """Move the stopped clock on by ``seconds`` and wait until the measurement has LOOKED at it: its loop reads the clock twice a
+    pass and a pass that began before the jump may have read the old time, so four readings are two whole passes after it.
+    ``ended()`` is a measurement that stopped before that (it reads no more): the caller's assertion says what that means.
+    Nothing here waits for time to pass, so what the caller asserts next is a fact about the measurement, not about a timeout."""
+    before = clock.reads
+    clock.jump(seconds)
+    _wait_for(lambda: clock.reads >= before + 4 or ended(), "the measurement never looked at its clock after the jump")
+
+
 def _wait_for(condition, what, seconds=NET):
     end = time.monotonic() + seconds
     while not condition():
@@ -152,25 +162,27 @@ def _in_a_thread(function):
 def test_an_answer_that_comes_after_three_seconds_is_still_the_answer(stuns, monkeypatch):
     """RED ON THE OLD CODE: ``unmeasured``. The relay holds the answer; the host's clock passes three seconds (the old
     budget); the relay answers. The proxy is the same and the answer is the same: ``coherent``."""
-    jump = _slow_host(monkeypatch)
+    clock = _frozen_host(monkeypatch)
     release = threading.Event()
     with UdpGateway(hold=release) as gw:
         measurement = _udp_exit.start_measurement(gw.proxy, stuns(EXIT))
+        verdict = measurement.verdict_for(EXIT)
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
-        jump(4.0)
-        time.sleep(0.8)          # longer than the longest wake of the old loop: it looks at its clock and ends
+        _let_the_loop_see(clock, 4.0, lambda: verdict.final)
+        assert not verdict.final, "the measurement ended (%r) when the clock passed three seconds, with its answer on the way" % verdict.value
         release.set()
         assert measurement.result(EXIT) == "coherent"
 
 
 def test_the_same_slow_answer_through_another_exit_is_no_and_not_unmeasured(stuns, monkeypatch):
-    jump = _slow_host(monkeypatch)
+    clock = _frozen_host(monkeypatch)
     release = threading.Event()
     with UdpGateway(hold=release) as gw:
         measurement = _udp_exit.start_measurement(gw.proxy, stuns(OTHER))
+        verdict = measurement.verdict_for(EXIT)
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
-        jump(4.0)
-        time.sleep(0.8)
+        _let_the_loop_see(clock, 4.0, lambda: verdict.final)
+        assert not verdict.final, "the measurement ended (%r) when the clock passed three seconds, with its answer on the way" % verdict.value
         release.set()
         assert measurement.result(EXIT) == "no"
 
@@ -178,14 +190,14 @@ def test_the_same_slow_answer_through_another_exit_is_no_and_not_unmeasured(stun
 # (2) what ends it ------------------------------------------------------------------------------------------------
 def test_no_answer_at_all_ends_by_nicers_schedule_and_not_before(stuns, monkeypatch):
     """Silence is final only at the end of the schedule: one second short of it the verdict is not final."""
-    jump = _slow_host(monkeypatch)
+    clock = _frozen_host(monkeypatch)
     with UdpGateway(silent=True) as gw:
         measurement = _udp_exit.start_measurement(gw.proxy, stuns(EXIT))
         verdict = measurement.verdict_for(EXIT)
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
-        jump(_udp_exit.END - 1.0)
-        assert verdict.wait(0.8) is None and not verdict.final, "ended before the end of nICEr's schedule"
-        jump(1.5)
+        _let_the_loop_see(clock, _udp_exit.END - 1.0, lambda: verdict.final)
+        assert not verdict.final, "ended (%r) a second before the end of nICEr's schedule" % verdict.value
+        clock.jump(1.5)
         assert verdict.wait(NET) == "unmeasured"
         assert verdict.final
 
@@ -288,15 +300,14 @@ def test_a_context_with_a_proxy_does_not_return_before_the_verdict_is_final(stun
     """RED ON THE OLD CODE: past the old three seconds the context was declared ``unmeasured`` while the answer was still on
     its way. Now `new_context` does not return, and sends no proxy, until the verdict is final; then it declares it."""
     monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
-    jump = _slow_host(monkeypatch)
+    clock = _frozen_host(monkeypatch)
     release = threading.Event()
     browser, conn = _browser(stuns(EXIT))
     with UdpGateway(hold=release) as gw:
         thread, box = _in_a_thread(lambda: browser.new_context({"proxy": gw.proxy}))
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
-        jump(4.0)
-        thread.join(0.8)
-        assert thread.is_alive(), "new_context returned before the verdict was final"
+        _let_the_loop_see(clock, 4.0, lambda: not thread.is_alive())
+        assert thread.is_alive(), "new_context returned before the verdict was final: %r" % (box,)
         assert conn.proxy_commands() == [], "the engine was told a proxy before its verdict was final"
         release.set()
         thread.join(NET)
@@ -390,14 +401,13 @@ def test_a_launch_given_a_final_verdict_declares_it(monkeypatch):
 def test_the_geo_step_waits_and_its_answer_is_final(stuns, monkeypatch):
     from invisible_core import prepare_session_geo
     monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
-    jump = _slow_host(monkeypatch)
+    clock = _frozen_host(monkeypatch)
     release = threading.Event()
     with UdpGateway(hold=release) as gw:
         thread, box = _in_a_thread(lambda: prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=stuns(EXIT)))
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
-        jump(4.0)
-        thread.join(0.8)
-        assert thread.is_alive(), "the geo step returned before the verdict was final"
+        _let_the_loop_see(clock, 4.0, lambda: not thread.is_alive())
+        assert thread.is_alive(), "the geo step returned before the verdict was final: %r" % (box,)
         release.set()
         thread.join(NET)
     assert box["value"].udp_exit == "coherent"
@@ -420,14 +430,45 @@ def test_two_contexts_with_one_proxy_endpoint_run_one_measurement_and_the_second
     assert declared == ["coherent", "coherent"]
 
 
+class _WatchedFlights(dict):
+    """The cache's table of the measurements in flight, counting how many contexts have REACHED the lock of an endpoint (the first
+    takes it and measures; each other one stops there until it is released), so a test can wait for that instead of for time."""
+
+    def __init__(self):
+        super().__init__()
+        self.arrived = 0
+        self._count = threading.Lock()
+
+    def setdefault(self, key, default=None):
+        if key not in self:
+            super().__setitem__(key, _WatchedFlight(default, self))
+        return self[key]
+
+
+class _WatchedFlight:
+    def __init__(self, lock, flights):
+        self._lock, self._flights = lock, flights
+
+    def __enter__(self):
+        with self._flights._count:
+            self._flights.arrived += 1
+        return self._lock.__enter__()
+
+    def __exit__(self, *exc):
+        return self._lock.__exit__(*exc)
+
+
 def test_contexts_made_at_the_same_time_with_one_endpoint_share_the_one_measurement(stuns, monkeypatch):
     monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
     release = threading.Event()
     browser, conn = _browser(stuns(EXIT))
+    flights = browser.udp_exit_cache._flights = _WatchedFlights()
     with UdpGateway(hold=release) as gw:
         runs = [_in_a_thread(lambda: browser.new_context({"proxy": gw.proxy})) for _ in range(3)]
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
-        time.sleep(0.3)
+        # All three are at the endpoint's lock: one holds it and measures, the other two are stopped there, and nothing the
+        # test does from here lets either of them measure on its own.
+        _wait_for(lambda: flights.arrived == 3, "the three contexts never all reached the endpoint's lock (%d did)" % flights.arrived)
         release.set()
         for thread, box in runs:
             thread.join(NET)

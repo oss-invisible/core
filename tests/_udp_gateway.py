@@ -225,6 +225,13 @@ class UdpGateway:
         self._control_open = True
         c.sendall(b"\x05\x00\x00\x01" + socket.inet_aton(bnd) + struct.pack("!H", relay.getsockname()[1]))
 
+        if self.close_after_associate:
+            # Closed before any thread reads the relay: a datagram the product sends there is never answered. (With the threads
+            # running first, a request could reach the STUN server and its answer come back before the close: a race.)
+            relay.close()
+            out.close()
+            return
+
         def inbound() -> None:
             while True:
                 try:
@@ -271,10 +278,6 @@ class UdpGateway:
 
         threading.Thread(target=inbound, daemon=True).start()
         threading.Thread(target=outbound, daemon=True).start()
-        if self.close_after_associate:
-            relay.close()
-            out.close()
-            return
         try:  # the association lives as long as the control connection
             c.settimeout(None)
             while c.recv(1024):
