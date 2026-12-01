@@ -46,5 +46,27 @@
   "fix": "oss-invisible/core@635e74161e200346bf210d227ff6763c5e8e1810",
   "pr": "oss-invisible/core#358",
   "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_hook_policy.py::test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pre-push hook's failed-suite message told the reader to push with --no-verify, a bypass of the hook it was enforcing",
+  "fix": "oss-invisible/core@ef4d22758fe67d182e163a040d35b01223eae7aa",
+  "pr": "oss-invisible/core#363",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_hook_policy.py::test_a_gate_that_lives_in_the_repository_has_no_skip_value",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "INVISIBLE_LINT_CHECK, INVISIBLE_ENGLISH_CHECK and INVISIBLE_IDENTITY_CHECK accepted skip, so a pre-push gate that lives in the repository could be switched off from the environment",
+  "fix": "oss-invisible/core@61ead7bd934934454030041163442b396f58e575",
+  "pr": "oss-invisible/core#363",
+  "added": "2026-12-01"
  }
 ]

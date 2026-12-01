@@ -12,7 +12,8 @@ positive beside it:
   4. exit codes: 0 / 1 / 2 (cannot run) / 3 (usage) on the command line.
   5. verdict: a matched crash with every measurement present is not red; a matched crash with a measurement missing is RED; one crash
      with no match is RED.
-  6. the real ci/mozilla-defects.json passes `check` for the engine of this core's seal.
+  6. the real ci/mozilla-defects.json passes `check` for the engine of this core's seal, and ci.yml runs that check (and reads the
+     checker from main).
 """
 from __future__ import annotations
 
@@ -23,11 +24,13 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "ci_mozilla_defects.py"
+WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 REAL_FILE = ROOT / "ci" / "mozilla-defects.json"
 SEAL = ROOT / "src" / "invisible_core" / "seal.json"
 
@@ -437,7 +440,7 @@ def test_the_verdict_names_the_file_it_was_given():
     assert red is True and "tools/mozilla-defects.json" in lines[0]
 
 
-# --------------------------------------------------------------------------------------------- 6. the real file
+# --------------------------------------------------------------------------------------------- 6. the real file and ci.yml
 
 
 def seal_engine_version():
@@ -452,3 +455,36 @@ def test_the_real_list_passes_check_for_the_engine_of_the_seal():
     # the file is the plain list, LF, with its trailing newline
     raw = REAL_FILE.read_bytes()
     assert b"\r" not in raw and raw.endswith(b"\n")
+
+
+def _defects_step(workflow_text):
+    jobs = yaml.safe_load(workflow_text)["jobs"]
+    return [step for job in jobs.values() for step in job.get("steps", []) if "ci_mozilla_defects.py" in step.get("run", "")]
+
+
+def _step_problems(workflow_text):
+    steps = _defects_step(workflow_text)
+    if len(steps) != 1:
+        return ["ci.yml has %d step(s) that run ci_mozilla_defects.py; it must have exactly one" % len(steps)]
+    run_text = steps[0]["run"]
+    out = []
+    if "git show origin/main:scripts/ci_mozilla_defects.py" not in run_text:
+        out.append("the checker is not read from origin/main")
+    if "exit 1" not in run_text:
+        out.append("the step does not fail when main lacks the checker")
+    if "check --file ci/mozilla-defects.json --engine-version" not in run_text:
+        out.append("the step does not run `check` on ci/mozilla-defects.json for an engine version")
+    if "src/invisible_core/seal.json" not in run_text or "upstream_version" not in run_text:
+        out.append("the engine version is not read from the seal")
+    return out
+
+
+def test_ci_yml_runs_check_on_the_list_with_the_checker_of_main():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert _step_problems(text) == []
+    (step,) = _defects_step(text)
+    assert step.get("if") == "matrix.os == 'ubuntu-latest' && matrix.python == '3.12'"   # one leg, like the registry step
+    # the old ci.yml (the step is gone, or it reads the checker from the branch) is red
+    assert _step_problems(text.replace("ci_mozilla_defects.py", "nothing.py")) != []
+    assert _step_problems(text.replace("git show origin/main:scripts/ci_mozilla_defects.py", "cat scripts/ci_mozilla_defects.py")) != []
+    assert _step_problems(text.replace("check --file ci/mozilla-defects.json", "check --file ci/other.json")) != []

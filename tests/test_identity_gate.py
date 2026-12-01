@@ -127,12 +127,12 @@ def test_an_annotated_tag_with_a_private_tagger_is_refused(repo):
     assert base
 
 
-def test_skipping_says_so_and_identity_false_disables(repo, capsys):
+def test_the_skip_value_is_refused_and_identity_false_disables(repo, capsys):
     base = git(repo, "rev-parse", "HEAD")
     tip = commit(repo, "a.txt", committer=PRIVATE)
     assert run(repo, refs_line(tip, remote_sha=base),
-               INVISIBLE_IDENTITY_CHECK="skip") == 0
-    assert "INVISIBLE_IDENTITY_CHECK=skip" in capsys.readouterr().out
+               INVISIBLE_IDENTITY_CHECK="skip") == 1
+    assert "INVISIBLE_IDENTITY_CHECK=skip is not accepted" in capsys.readouterr().err
     (repo / "pyproject.toml").write_bytes(
         b'[project]\nname = "pkg"\nversion = "1.0"\n\n[tool.invisible.hooks]\n'
         b'pytest = false\npin = false\nenglish = false\nidentity = false\n')

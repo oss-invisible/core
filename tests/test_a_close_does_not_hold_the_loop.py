@@ -46,6 +46,8 @@ import time
 
 import pytest
 
+from _pid_identity import IDENTITY_SOURCE
+
 from invisible_core import process as P
 
 WINDOWS = sys.platform == "win32"
@@ -143,6 +145,9 @@ from invisible_core.juggler import _profile, connection, instance
 from invisible_core import process as _process
 from invisible_core.process import SessionToken, find_processes
 
+@@IDENTITY@@
+#: pid -> creation time of the process that held it when the pid was first reported (`identify`).
+IDS = {}
 ROOT = os.environ["MARKER_DIR"]
 NET, TICKS = @@NET@@, @@TICKS@@
 INLINE = sys.argv[1] == "inline"
@@ -197,6 +202,7 @@ def pids_of(browser):
             out += [int(x) for x in line.split()[1:]]
         if line.startswith("BYE"):
             bye = True
+    identify(out, IDS)                   # each process is known by its creation time from the first look at it, while it is alive
     return out, bye
 
 
@@ -208,7 +214,7 @@ def status_of(pid):
 
 
 def alive(pids):
-    return [p for p in pids if status_of(p) not in (None, psutil.STATUS_ZOMBIE)]
+    return alive_identified(pids, IDS)
 
 
 def launch(name):
@@ -354,7 +360,7 @@ class _Run:
     def __init__(self, tmp_path, how, *more):
         engine = (_ENGINE.replace("@@SENDER@@", repr(_SENDER)).replace("@@HELD@@", repr(_HELD)))
         script = tmp_path / "client.py"
-        script.write_text(_CLIENT.replace("@@ENGINE@@", repr(engine)).replace("@@NET@@", str(NET))
+        script.write_text(_CLIENT.replace("@@IDENTITY@@", IDENTITY_SOURCE).replace("@@ENGINE@@", repr(engine)).replace("@@NET@@", str(NET))
                           .replace("@@TICKS@@", str(TICKS)), encoding="utf-8")
         self.dir = tmp_path / "markers"
         (self.dir / "a").mkdir(parents=True, exist_ok=True)
@@ -634,10 +640,12 @@ def test_the_tree_of_an_engine_is_its_descendants_listed_in_one_pass():
         # tree's, because it was listed while its parent lived.
         psutil.Process(engine_said).kill()
         engine.wait()
-        assert {p.pid for p in tree.members()} == grandchildren
+        survivors = tree.members()
+        assert {p.pid for p in survivors} == grandchildren
         assert tree.end(timeout=5) == len(grandchildren)
         assert tree.members() == []
-        assert not any(psutil.pid_exists(pid) and psutil.Process(pid).is_running() for pid in grandchildren)
+        # `is_running` of the process object listed (pid and creation time), never a bare pid that a later process may hold.
+        assert not any(p.is_running() for p in survivors)
     finally:
         engine.kill()
         engine.stdout.close()
