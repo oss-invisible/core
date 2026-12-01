@@ -1,0 +1,687 @@
+{
+  "schema": 1,
+  "gate": "the core's release and publish gate: src/invisible_core/release.py (check, publish and what they call), the gate job of publish.yml and the gate job of ci.yml",
+  "checks": [
+    {
+      "id": "check-build-broken-is-exit-2",
+      "source": "release.py",
+      "check": "cmd_check: except GateBroken -> return EXIT_BROKEN",
+      "kind": "negative",
+      "covers": "a build, or an unreproducible build, that the gate cannot judge is exit 2, never a pass",
+      "twin": "check-allows-moved-version"
+    },
+    {
+      "id": "check-refuses-direct-url-dependency",
+      "source": "release.py",
+      "check": "cmd_check: if urls -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "a Requires-Dist carrying a URL (the index rejects it, and pip check goes blind)",
+      "twin": "check-allows-moved-version"
+    },
+    {
+      "id": "check-refuses-empty-ledger-undeclared",
+      "source": "release.py",
+      "check": "cmd_check: if not getattr(args, 'first_release', False) -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "an empty ledger without --first-release said out loud",
+      "twin": "check-allows-declared-first-release"
+    },
+    {
+      "id": "check-allows-declared-first-release",
+      "source": "release.py",
+      "check": "cmd_check: if not ledger['released'] -> return EXIT_OK",
+      "kind": "positive",
+      "covers": "an empty ledger, --first-release declared and the index serving nothing: release 1 passes",
+      "proved_by": [
+        "test_ok3_an_empty_ledger_plus_an_explicit_declaration_is_release_one"
+      ]
+    },
+    {
+      "id": "check-refuses-first-release-twice",
+      "source": "release.py",
+      "check": "cmd_check: if getattr(args, 'first_release', False) -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "--first-release passed while the ledger records published versions",
+      "twin": "check-allows-declared-first-release"
+    },
+    {
+      "id": "check-refuses-version-going-backwards",
+      "source": "release.py",
+      "check": "cmd_check: if newest is not None and cur < newest -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "a version lower than the newest published one",
+      "twin": "check-allows-moved-version"
+    },
+    {
+      "id": "check-allows-moved-version",
+      "source": "release.py",
+      "check": "cmd_check: if prior is None -> return EXIT_OK",
+      "kind": "positive",
+      "covers": "a version that was never published (the seal tag or CORE_REVISION moved) passes",
+      "proved_by": [
+        "test_ok1_moving_only_the_seal_tag_is_allowed",
+        "test_ok2_a_code_change_with_a_core_revision_bump_is_allowed"
+      ]
+    },
+    {
+      "id": "check-no-op-on-identical-published-content",
+      "source": "release.py",
+      "check": "cmd_check: if not changed -> return EXIT_ALREADY_PUBLISHED",
+      "kind": "negative",
+      "covers": "a published version with byte-identical content: nothing to release (exit 5)",
+      "twin": "check-allows-moved-version"
+    },
+    {
+      "id": "check-refuses-content-changed-under-same-version",
+      "source": "release.py",
+      "check": "cmd_check: (function level) -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "content that changed under a version that did not move",
+      "twin": "check-allows-moved-version"
+    },
+    {
+      "id": "publish-build-broken-is-exit-2",
+      "source": "release.py",
+      "check": "cmd_publish: except GateBroken -> return EXIT_BROKEN",
+      "kind": "negative",
+      "covers": "the second build for the upload failed: nothing is uploaded",
+      "twin": "publish-dry-run-authorises-the-upload"
+    },
+    {
+      "id": "publish-refuses-a-seal-with-no-assets",
+      "source": "release.py",
+      "check": "cmd_publish: if assets is not None and (not assets) -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "a core sealed to no downloadable binary does not ship",
+      "twin": "publish-dry-run-authorises-the-upload"
+    },
+    {
+      "id": "publish-dry-run-authorises-the-upload",
+      "source": "release.py",
+      "check": "cmd_publish: if args.dry_run -> return EXIT_OK",
+      "kind": "positive",
+      "covers": "a green gate and a seal with assets: the upload it authorises is printed",
+      "proved_by": [
+        "test_publish_authorises_the_upload_only_after_a_green_gate"
+      ]
+    },
+    {
+      "id": "publish-failed-upload-records-nothing",
+      "source": "release.py",
+      "check": "cmd_publish: if proc.returncode != 0 -> return EXIT_BROKEN",
+      "kind": "negative",
+      "covers": "twine failed: nothing is recorded in the ledger",
+      "twin": "publish-uploads-then-records"
+    },
+    {
+      "id": "publish-uploads-then-records",
+      "source": "release.py",
+      "check": "cmd_publish: (function level) -> return cmd_record(args)",
+      "kind": "positive",
+      "covers": "a green gate and a successful upload: the entry is recorded",
+      "proved_by": [
+        "test_publish_uploads_the_artifacts_it_built_and_then_records_them"
+      ]
+    },
+    {
+      "id": "first-release-index-unreachable-is-exit-2",
+      "source": "release.py",
+      "check": "_verify_first_release: except GateBroken -> return EXIT_BROKEN",
+      "kind": "negative",
+      "covers": "an unreachable index leaves the first-release claim unchecked: exit 2",
+      "twin": "first-release-index-empty-passes"
+    },
+    {
+      "id": "first-release-refuses-a-non-empty-index",
+      "source": "release.py",
+      "check": "_verify_first_release: if published -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "--first-release while the index serves versions (the ledger was lost)",
+      "twin": "first-release-index-empty-passes"
+    },
+    {
+      "id": "first-release-index-empty-passes",
+      "source": "release.py",
+      "check": "_verify_first_release: (function level) -> return EXIT_OK",
+      "kind": "positive",
+      "covers": "the index serves no version: the first-release claim holds",
+      "proved_by": [
+        "test_ok3_an_empty_ledger_plus_an_explicit_declaration_is_release_one"
+      ]
+    },
+    {
+      "id": "index-unreachable-is-exit-2",
+      "source": "release.py",
+      "check": "_verify_index: except GateBroken -> return EXIT_BROKEN",
+      "kind": "negative",
+      "covers": "an unreadable index is no opinion, exit 2",
+      "twin": "index-cross-check-passes"
+    },
+    {
+      "id": "index-refuses-a-version-it-already-serves",
+      "source": "release.py",
+      "check": "_verify_index: if version in published -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "the index already serves this version",
+      "twin": "index-cross-check-passes"
+    },
+    {
+      "id": "index-refuses-versions-the-ledger-lacks",
+      "source": "release.py",
+      "check": "_verify_index: if gaps -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "the index serves versions the ledger does not record",
+      "twin": "index-cross-check-passes"
+    },
+    {
+      "id": "index-cross-check-passes",
+      "source": "release.py",
+      "check": "_verify_index: (function level) -> return EXIT_OK",
+      "kind": "positive",
+      "covers": "the index lacks this version and the ledger covers everything the index serves",
+      "proved_by": [
+        "test_the_index_cross_check_passes_when_the_index_lacks_the_version_and_the_ledger_covers_the_index"
+      ]
+    },
+    {
+      "id": "build-refuses-an-unreproducible-wheel",
+      "source": "release.py",
+      "check": "inspect: if manifest_digest(w2) != info['wheel']['digest'] -> raise GateBroken",
+      "kind": "negative",
+      "covers": "two builds of the same tree give different wheels",
+      "twin": "build-describes-the-artifact"
+    },
+    {
+      "id": "build-refuses-an-unreproducible-sdist",
+      "source": "release.py",
+      "check": "inspect: if manifest_digest(s2) != info['sdist']['digest'] -> raise GateBroken",
+      "kind": "negative",
+      "covers": "two builds of the same tree give different sdists",
+      "twin": "build-describes-the-artifact"
+    },
+    {
+      "id": "build-describes-the-artifact",
+      "source": "release.py",
+      "check": "inspect: (function level) -> return info",
+      "kind": "positive",
+      "covers": "a reproducible build is described (version, digests, requires)",
+      "proved_by": [
+        "test_ok1_moving_only_the_seal_tag_is_allowed"
+      ]
+    },
+    {
+      "id": "ledger-missing-is-exit-4",
+      "source": "release.py",
+      "check": "load_ledger: if not path.exists() -> raise LedgerUnavailable",
+      "kind": "negative",
+      "covers": "no ledger file: the gate's memory is gone, it does not guess",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-unreadable-is-exit-4",
+      "source": "release.py",
+      "check": "load_ledger: except Exception -> raise LedgerUnavailable",
+      "kind": "negative",
+      "covers": "a ledger that does not parse",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-top-level-not-an-object-is-exit-4",
+      "source": "release.py",
+      "check": "load_ledger: if not isinstance(data, dict) -> raise LedgerUnavailable",
+      "kind": "negative",
+      "covers": "a ledger whose top level is not an object",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-schema-unknown-is-exit-4",
+      "source": "release.py",
+      "check": "load_ledger: if data.get('schema') != LEDGER_SCHEMA -> raise LedgerUnavailable",
+      "kind": "negative",
+      "covers": "a ledger schema the gate does not understand",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-without-released-list-is-exit-4",
+      "source": "release.py",
+      "check": "load_ledger: if not isinstance(data.get('released'), list) -> raise LedgerUnavailable",
+      "kind": "negative",
+      "covers": "a ledger with no `released` list",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-loads",
+      "source": "release.py",
+      "check": "load_ledger: (function level) -> return data",
+      "kind": "positive",
+      "covers": "a well-formed ledger whose every entry is consistent is returned",
+      "proved_by": [
+        "test_the_ledger_is_readable_and_never_ships",
+        "test_ok1_moving_only_the_seal_tag_is_allowed"
+      ]
+    },
+    {
+      "id": "build-once-failed-is-exit-2",
+      "source": "release.py",
+      "check": "_build_once: if proc.returncode != 0 -> raise GateBroken",
+      "kind": "negative",
+      "covers": "the build itself failed",
+      "twin": "build-once-yields-one-wheel-and-one-sdist"
+    },
+    {
+      "id": "build-once-wrong-artifact-count-is-exit-2",
+      "source": "release.py",
+      "check": "_build_once: if len(whls) != 1 or len(tars) != 1 -> raise GateBroken",
+      "kind": "negative",
+      "covers": "the build did not produce exactly one wheel and one sdist",
+      "twin": "build-once-yields-one-wheel-and-one-sdist"
+    },
+    {
+      "id": "build-once-yields-one-wheel-and-one-sdist",
+      "source": "release.py",
+      "check": "_build_once: (function level) -> return (whls[0], tars[0])",
+      "kind": "positive",
+      "covers": "a build gives exactly one wheel and one sdist",
+      "proved_by": [
+        "test_ok1_moving_only_the_seal_tag_is_allowed"
+      ]
+    },
+    {
+      "id": "record-build-broken-is-exit-2",
+      "source": "release.py",
+      "check": "cmd_record: except GateBroken -> return EXIT_BROKEN",
+      "kind": "negative",
+      "covers": "a build the record cannot digest",
+      "twin": "record-writes-a-new-entry"
+    },
+    {
+      "id": "record-same-content-is-a-no-op",
+      "source": "release.py",
+      "check": "cmd_record: if prior['wheel']['digest'] == info['wheel']['digest'] and prior['sdist']['digest'] == info['sdist']['digest'] -> return EXIT_OK",
+      "kind": "positive",
+      "covers": "recording identical content twice changes nothing",
+      "proved_by": [
+        "test_d3b_recording_the_same_content_twice_is_a_no_op"
+      ]
+    },
+    {
+      "id": "record-refuses-to-overwrite-different-digests",
+      "source": "release.py",
+      "check": "cmd_record: if prior is not None -> return EXIT_REFUSED",
+      "kind": "negative",
+      "covers": "an entry already in the ledger with different digests is never overwritten",
+      "twin": "record-same-content-is-a-no-op"
+    },
+    {
+      "id": "record-writes-a-new-entry",
+      "source": "release.py",
+      "check": "cmd_record: (function level) -> return EXIT_OK",
+      "kind": "positive",
+      "covers": "a version the ledger lacks is appended with every field",
+      "proved_by": [
+        "test_record_writes_the_entry_of_a_version_the_ledger_does_not_have"
+      ]
+    },
+    {
+      "id": "wheel-without-a-version-is-exit-2",
+      "source": "release.py",
+      "check": "_version_from_wheel: (function level) -> raise GateBroken",
+      "kind": "negative",
+      "covers": "a wheel whose METADATA declares no Version",
+      "twin": "build-describes-the-artifact"
+    },
+    {
+      "id": "sdist-without-files-is-exit-2",
+      "source": "release.py",
+      "check": "sdist_manifest: if not out -> raise GateBroken",
+      "kind": "negative",
+      "covers": "an sdist holding no files",
+      "twin": "sdist-manifest-lists-files"
+    },
+    {
+      "id": "sdist-manifest-lists-files",
+      "source": "release.py",
+      "check": "sdist_manifest: (function level) -> return out",
+      "kind": "positive",
+      "covers": "an sdist yields its file table",
+      "proved_by": [
+        "test_ok1_moving_only_the_seal_tag_is_allowed"
+      ]
+    },
+    {
+      "id": "wheel-without-exactly-one-record-is-exit-2",
+      "source": "release.py",
+      "check": "wheel_manifest: if len(record_names) != 1 -> raise GateBroken",
+      "kind": "negative",
+      "covers": "a wheel without exactly one RECORD",
+      "twin": "wheel-manifest-lists-files"
+    },
+    {
+      "id": "wheel-without-files-is-exit-2",
+      "source": "release.py",
+      "check": "wheel_manifest: if not out -> raise GateBroken",
+      "kind": "negative",
+      "covers": "a wheel holding no files",
+      "twin": "wheel-manifest-lists-files"
+    },
+    {
+      "id": "wheel-manifest-lists-files",
+      "source": "release.py",
+      "check": "wheel_manifest: (function level) -> return out",
+      "kind": "positive",
+      "covers": "a wheel yields its file table",
+      "proved_by": [
+        "test_ok1_moving_only_the_seal_tag_is_allowed"
+      ]
+    },
+    {
+      "id": "ledger-entry-not-an-object",
+      "source": "release.py",
+      "check": "_validate_entry: if not isinstance(entry, dict) -> raise GateBroken",
+      "kind": "negative",
+      "covers": "a ledger entry that is not an object",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-entry-without-a-version",
+      "source": "release.py",
+      "check": "_validate_entry: if not isinstance(version, str) or not version -> raise GateBroken",
+      "kind": "negative",
+      "covers": "an entry with no version string",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-entry-without-a-leg-record",
+      "source": "release.py",
+      "check": "_validate_entry: if not isinstance(blob, dict) -> raise GateBroken",
+      "kind": "negative",
+      "covers": "an entry with no wheel or sdist record",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-entry-without-a-file-table",
+      "source": "release.py",
+      "check": "_validate_entry: if not isinstance(blob.get('files'), dict) or not blob['files'] -> raise GateBroken",
+      "kind": "negative",
+      "covers": "a leg with no file table",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-entry-without-a-digest",
+      "source": "release.py",
+      "check": "_validate_entry: if not isinstance(blob.get('digest'), str) or not blob['digest'] -> raise GateBroken",
+      "kind": "negative",
+      "covers": "a leg with no digest",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-entry-with-non-string-hashes",
+      "source": "release.py",
+      "check": "_validate_entry: if bad -> raise GateBroken",
+      "kind": "negative",
+      "covers": "a file table with non-string hashes",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-entry-without-a-filename",
+      "source": "release.py",
+      "check": "_validate_entry: if not isinstance(filename, str) or not filename -> raise GateBroken",
+      "kind": "negative",
+      "covers": "an entry with no artifact filename",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-entry-filename-unreadable",
+      "source": "release.py",
+      "check": "_validate_entry: if declared is None -> raise GateBroken",
+      "kind": "negative",
+      "covers": "a filename the gate cannot read a version from",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-entry-version-contradicts-its-filename",
+      "source": "release.py",
+      "check": "_validate_entry: if declared != version -> raise GateBroken",
+      "kind": "negative",
+      "covers": "an entry whose version and filename disagree",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "ledger-entry-digest-contradicts-its-file-table",
+      "source": "release.py",
+      "check": "_validate_entry: if recomputed != blob['digest'] -> raise GateBroken",
+      "kind": "negative",
+      "covers": "an entry whose digest does not match its file table",
+      "twin": "ledger-loads"
+    },
+    {
+      "id": "index-http-error-is-exit-2",
+      "source": "release.py",
+      "check": "_index_releases: except urllib.error.HTTPError -> raise GateBroken",
+      "kind": "negative",
+      "covers": "the index answered with an HTTP error",
+      "twin": "index-releases-are-read"
+    },
+    {
+      "id": "index-unreadable-is-exit-2",
+      "source": "release.py",
+      "check": "_index_releases: except Exception -> raise GateBroken",
+      "kind": "negative",
+      "covers": "the index could not be read",
+      "twin": "index-releases-are-read"
+    },
+    {
+      "id": "index-answer-malformed-is-exit-2",
+      "source": "release.py",
+      "check": "_index_releases: if not isinstance(data, dict) or not isinstance(data.get('releases', {}), dict) -> raise GateBroken",
+      "kind": "negative",
+      "covers": "an index answer that is not the expected object",
+      "twin": "index-releases-are-read"
+    },
+    {
+      "id": "index-releases-are-read",
+      "source": "release.py",
+      "check": "_index_releases: (function level) -> return data.get('releases', {})",
+      "kind": "positive",
+      "covers": "the index answer is read into its releases",
+      "proved_by": [
+        "test_ok3_an_empty_ledger_plus_an_explicit_declaration_is_release_one"
+      ]
+    },
+    {
+      "id": "publish-gate-hooks-are-installed",
+      "source": "publish.yml:gate",
+      "check": "the hooks are installed for anyone who clones this",
+      "kind": "positive",
+      "covers": "the pre-push wiring this repo ships still installs (positive)",
+      "proved_by": [
+        "test_the_hooks_are_armed_in_this_clone",
+        "test_the_publish_gate_runs_the_hooks_check_then_the_suite_then_the_version_gate"
+      ]
+    },
+    {
+      "id": "publish-gate-suite-is-green",
+      "source": "publish.yml:gate",
+      "check": "the suite",
+      "kind": "positive",
+      "covers": "pytest -q on the tagged commit: a tag push runs no other test job (positive)",
+      "proved_by": [
+        "test_the_publish_gate_runs_the_hooks_check_then_the_suite_then_the_version_gate"
+      ]
+    },
+    {
+      "id": "publish-gate-version-gate",
+      "source": "publish.yml:gate",
+      "check": "version gate",
+      "kind": "negative",
+      "covers": "python -m invisible_core.release check --verify-index: the refusals of release.py, with the index asked",
+      "twin": "check-allows-moved-version"
+    },
+    {
+      "id": "ci-gate-noreply-identity-is-green",
+      "source": "ci.yml:gate",
+      "check": "noreply-identity=success",
+      "kind": "positive",
+      "covers": "job noreply-identity succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-tests-is-green",
+      "source": "ci.yml:gate",
+      "check": "tests=success",
+      "kind": "positive",
+      "covers": "job tests succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-regressions-prove-is-green",
+      "source": "ci.yml:gate",
+      "check": "regressions-prove=success",
+      "kind": "positive",
+      "covers": "job regressions-prove succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-msix-host-is-green",
+      "source": "ci.yml:gate",
+      "check": "msix-host=success",
+      "kind": "positive",
+      "covers": "job msix-host succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-arm64-host-is-green",
+      "source": "ci.yml:gate",
+      "check": "arm64-host=success",
+      "kind": "positive",
+      "covers": "job arm64-host succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-branding-is-retail-is-green",
+      "source": "ci.yml:gate",
+      "check": "branding-is-retail=success",
+      "kind": "positive",
+      "covers": "job branding-is-retail succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-repair-through-the-installer-is-green",
+      "source": "ci.yml:gate",
+      "check": "repair-through-the-installer=success",
+      "kind": "positive",
+      "covers": "job repair-through-the-installer succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-wheel-carries-the-tables-is-green",
+      "source": "ci.yml:gate",
+      "check": "wheel-carries-the-tables=success",
+      "kind": "positive",
+      "covers": "job wheel-carries-the-tables succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-default-selection-stays-inside-is-green",
+      "source": "ci.yml:gate",
+      "check": "default-selection-stays-inside=success",
+      "kind": "positive",
+      "covers": "job default-selection-stays-inside succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-default-selection-stays-inside-windows-is-green",
+      "source": "ci.yml:gate",
+      "check": "default-selection-stays-inside-windows=success",
+      "kind": "positive",
+      "covers": "job default-selection-stays-inside-windows succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-wrapper-job-needed-is-green",
+      "source": "ci.yml:gate",
+      "check": "wrapper-job-needed=success",
+      "kind": "positive",
+      "covers": "job wrapper-job-needed succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-wrapper-on-this-core-is-green",
+      "source": "ci.yml:gate",
+      "check": "wrapper-on-this-core=success",
+      "kind": "positive",
+      "covers": "job wrapper-on-this-core succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-wrapper-unit-on-this-core-is-green",
+      "source": "ci.yml:gate",
+      "check": "wrapper-unit-on-this-core=success",
+      "kind": "positive",
+      "covers": "job wrapper-unit-on-this-core succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-wrapper-on-this-core-did-not-run",
+      "source": "ci.yml:gate",
+      "check": "wrapper-on-this-core=skipped",
+      "kind": "negative",
+      "covers": "job wrapper-on-this-core is skipped when the wrapper job is not required",
+      "twin": "ci-gate-wrapper-on-this-core-is-green"
+    },
+    {
+      "id": "ci-gate-wrapper-unit-on-this-core-did-not-run",
+      "source": "ci.yml:gate",
+      "check": "wrapper-unit-on-this-core=skipped",
+      "kind": "negative",
+      "covers": "job wrapper-unit-on-this-core is skipped when the wrapper job is not required",
+      "twin": "ci-gate-wrapper-unit-on-this-core-is-green"
+    }
+  ],
+  "exceptions": [
+    {
+      "kind": "job-outside-the-gate",
+      "id": "engine-born-in-the-job",
+      "why": "a job of ci.yml that the gate does not list in `needs`, so a red there does not stop a merge; it is the Windows leg of tests/test_the_engine_is_born_in_the_job.py. Open: either require it in the gate or retire it; the pm decides."
+    }
+  ]
+}
