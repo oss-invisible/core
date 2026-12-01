@@ -854,3 +854,64 @@ def test_a_job_of_another_run_is_red_and_the_line_names_both_runs(toy, tmp_path)
         assert not any(call[:3] == ["gh", "run", "download"] for call in fake.calls)
     ok_lines, ok_problems = prove_with(repo, compile_run(c, job_run={"55": 777}), [row(CID, c["fix"], **COMPILE)], tmp_path)
     assert ok_problems == [], ok_problems
+
+
+# -------------------------------------------------------------------- a file the fix changes stays at the parent's version
+
+
+def fix_repo(tmp_path, before, fix):
+    """A repository whose commit c1 holds the files `before` (path -> text) and whose commit c2, the fix, writes the files `fix`.
+    Returns (repo, {"parent": c1, "fix": c2})."""
+    repo = tmp_path / "fixrepo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    for rel, text in before.items():
+        put(repo, rel, text)
+    c1 = commit(repo, "the defect")
+    for rel, text in fix.items():
+        put(repo, rel, text)
+    c2 = commit(repo, "the fix")
+    return repo, {"parent": c1, "fix": c2}
+
+
+def test_the_code_under_test_beside_the_test_stays_at_the_parents_version(tmp_path, capsys):
+    """scripts/ci/ab_package.py sits in the folder of its test, so it is in the import scope; the fix changes it, so it is not copied."""
+    old_test = "import ab_package\n\n\ndef test_old():\n    assert ab_package.VALUE in (1, 2)\n"
+    new_test = old_test + "\n\ndef test_value_is_two():\n    assert ab_package.VALUE == 2\n"
+    repo, c = fix_repo(tmp_path, {"scripts/ci/ab_package.py": "VALUE = 1\n", "scripts/ci/test_ab_package.py": old_test},
+                       {"scripts/ci/ab_package.py": "VALUE = 2\n", "scripts/ci/test_ab_package.py": new_test})
+    code, out = run_prove(repo, capsys, [row("scripts/ci/test_ab_package.py::test_value_is_two", c["fix"])])
+    assert code == 0, out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out
+
+
+def test_a_conftest_that_the_fix_changes_stays_at_the_parents_version(tmp_path, capsys):
+    """A fix that lives in a fixture (the shape of a fixed conftest.py): the parent keeps its conftest.py, so the test fails there."""
+    conftest = "import pytest\n\n\n@pytest.fixture\ndef two():\n    return %d\n"
+    repo, c = fix_repo(tmp_path, {"tests/conftest.py": conftest % 1, "README.md": "x\n"},
+                       {"tests/conftest.py": conftest % 2, "tests/test_two.py": "def test_two(two):\n    assert two == 2\n"})
+    code, out = run_prove(repo, capsys, [row("tests/test_two.py::test_two", c["fix"])])
+    assert code == 0, out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out
+
+
+def test_a_helper_that_the_fix_adds_and_the_test_imports_is_red(tmp_path, capsys):
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n", "tests/_new_helper.py": "EXPECTED = 2\n",
+                        "tests/test_value.py": "import toy\nfrom _new_helper import EXPECTED\n\n\ndef test_value():\n    assert toy.VALUE == EXPECTED\n"})
+    code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"])])
+    assert code == 1, out
+    assert len(lines_of(out)) == 1
+    assert "the fix adds test infrastructure the test needs: put the helper in its own commit before the fix" in lines_of(out)[0]
+    assert "tests/_new_helper.py" in lines_of(out)[0] and "Rule: ci-14" in lines_of(out)[0]
+    assert worktrees(repo) == [ln for ln in worktrees(repo) if ln.startswith("worktree ") and "prove-" not in ln]
+
+
+def test_a_helper_that_the_fix_changes_and_the_parent_has_stays_at_the_parents_version(tmp_path, capsys):
+    """The same rule for a plain helper of tests/: it is kept at the parent's version, so the test fails on the parent's helper."""
+    repo, c = fix_repo(tmp_path, {"tests/_h.py": "EXPECTED = 1\n"},
+                       {"tests/_h.py": "EXPECTED = 2\n",
+                        "tests/test_h.py": "from _h import EXPECTED\n\n\ndef test_h():\n    assert EXPECTED == 2\n"})
+    code, out = run_prove(repo, capsys, [row("tests/test_h.py::test_h", c["fix"])])
+    assert code == 0, out
+    assert "1 failed" in out
