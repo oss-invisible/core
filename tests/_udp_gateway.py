@@ -22,13 +22,22 @@ What a test can make the gateway do:
 Everything it saw is kept: ``associates``, ``datagrams`` (destination, payload, as the relay received
 them), ``credentials_seen``, and ``control_open_during_udp`` (was the TCP control connection still
 open when a datagram came in: the association dies with it).
+
+The relay reads on a thread of its own, so a datagram the product has already sent may not be in ``datagrams`` yet when
+the product returns. A test that reads ``datagrams`` (or any other record) after the measurement waits first:
+``wait_for_datagrams(n)`` or ``wait_until(predicate, what)``.
 """
 from __future__ import annotations
 
 import socket
 import struct
 import threading
-from typing import Dict, List, Optional, Tuple
+import time
+from typing import Callable, Dict, List, Optional, Tuple
+
+#: How long a test waits for the gateway's own thread to read what was already sent to it. It is a hang guard, not a
+#: verdict: a healthy wait ends in microseconds, and a wait that runs out fails with what the gateway did see.
+HANG_GUARD = 60
 
 _MAGIC = b"\x21\x12\xa4\x42"
 
@@ -110,6 +119,7 @@ class UdpGateway:
         self.relay_address: Optional[Tuple[str, int]] = None
         self.accepts = 0
         self.datagrams: List[Tuple[str, int, bytes]] = []
+        self._read = threading.Condition()
         self.credentials_seen: List[Tuple[str, str]] = []
         self.control_open_during_udp: List[bool] = []
         self._per_destination: Dict[Tuple[str, int], int] = {}
@@ -136,6 +146,23 @@ class UdpGateway:
             self._listener.close()
         except OSError:
             pass
+
+    def wait_until(self, predicate: Callable[[List[Tuple[str, int, bytes]]], bool], what: str,
+                   hang_guard: float = HANG_GUARD) -> None:
+        """Block until ``predicate(datagrams)`` holds on what the relay has read so far. The bound is a hang guard
+        only; if it runs out the test fails and says what the gateway had read."""
+        end = time.monotonic() + hang_guard
+        with self._read:
+            while not predicate(list(self.datagrams)):
+                left = end - time.monotonic()
+                if left <= 0:
+                    raise AssertionError("the gateway never read %s; it read %d datagram(s): %r"
+                                         % (what, len(self.datagrams), [(h, p) for h, p, _ in self.datagrams]))
+                self._read.wait(left)
+
+    def wait_for_datagrams(self, n: int, hang_guard: float = HANG_GUARD) -> None:
+        """Block until the relay has read at least ``n`` datagrams."""
+        self.wait_until(lambda d: len(d) >= n, "%d datagram(s)" % n, hang_guard)
 
     def __enter__(self) -> "UdpGateway":
         return self
@@ -247,7 +274,9 @@ class UdpGateway:
                 self.control_open_during_udp.append(self._control_open)
                 client[0] = peer
                 host, dport = socket.inet_ntoa(d[4:8]), struct.unpack("!H", d[8:10])[0]
-                self.datagrams.append((host, dport, d[10:]))
+                with self._read:
+                    self.datagrams.append((host, dport, d[10:]))
+                    self._read.notify_all()
                 seen = self._per_destination.get((host, dport), 0) + 1
                 self._per_destination[(host, dport)] = seen
                 if self.silent or seen <= self.drop_first:

@@ -1,0 +1,18 @@
+{
+ "source": {
+  "run": "46676225172",
+  "core_branch": "retail/syscolors",
+  "retail_captures_commit": "ae77866",
+  "retail_captures_folder": "captures/firefox-159.0/windows-server-2025/syscolors/2026-12-01/",
+  "runner": "windows-2025",
+  "os": "Windows Server 2025 24H2, 10.0.26100.33828 (the Windows 11 24H2 family)",
+  "firefox": "159.0",
+  "build_id": "20261022150525",
+  "note": "retail Highlight and SelectedItem, light: rgb(0,120,212); GetSysColor(COLOR_HIGHLIGHT) #0078D4; Control Panel Colors value Hilight 0 120 212; aero.theme ColorizationColor 0XC40078D4. Windows Server 2022 (10.0.20348) gives #0078D7 and is not Windows 11."
+ },
+ "light": {
+  "ui.highlight": {"rgb": [0, 120, 212], "pref": "#0078D4"},
+  "ui.selecteditem": {"rgb": [0, 120, 212], "pref": "#0078D4"},
+  "ui.-moz_menuhover": {"rgba": [0, 0, 0, 0.118], "pref": "#0000001E"}
+ }
+}
