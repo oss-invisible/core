@@ -90,6 +90,11 @@ class FakeStun:
         self._sock.close()
 
 
+#: What a test sends to `UdpGateway.relay_address` (SOCKS5 UDP framing, any destination) to know the relay has logged everything sent to it
+#: before: one socket takes datagrams in the order they were sent. The relay logs it and does nothing else with it.
+END_OF_THE_COUNT = b"end-of-the-count"
+
+
 class UdpGateway:
     def __init__(self, *, associate_reply: int = 0, drop_first: int = 0, silent: bool = False,
                  user: Optional[str] = None, password: Optional[str] = None,
@@ -100,6 +105,9 @@ class UdpGateway:
         self.user, self.password = user, password
         self.unspecified_bnd = unspecified_bnd
         self.associates = 0
+        #: Where the relay of the last association listens: a test sends a marker there to know the relay has taken in everything
+        #: sent before it (datagrams to one socket arrive in the order they were sent).
+        self.relay_address: Optional[Tuple[str, int]] = None
         self.accepts = 0
         self.datagrams: List[Tuple[str, int, bytes]] = []
         self.credentials_seen: List[Tuple[str, str]] = []
@@ -213,6 +221,7 @@ class UdpGateway:
         out.bind(("127.0.0.1", 0))
         client: List[Optional[Tuple[str, int]]] = [None]
         bnd = "0.0.0.0" if self.unspecified_bnd else "127.0.0.1"
+        self.relay_address = relay.getsockname()
         self._control_open = True
         c.sendall(b"\x05\x00\x00\x01" + socket.inet_aton(bnd) + struct.pack("!H", relay.getsockname()[1]))
 
@@ -223,6 +232,10 @@ class UdpGateway:
                 except OSError:
                     return
                 if len(d) < 10 or d[0:3] != b"\x00\x00\x00" or d[3] != 1:
+                    continue
+                if d[10:] == END_OF_THE_COUNT:
+                    # A test's own marker: logged, and it is neither the client (the replies go to the product) nor forwarded.
+                    self.datagrams.append((socket.inet_ntoa(d[4:8]), struct.unpack("!H", d[8:10])[0], d[10:]))
                     continue
                 self.control_open_during_udp.append(self._control_open)
                 client[0] = peer
