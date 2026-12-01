@@ -6,6 +6,7 @@ import os
 import platform
 import re
 import shutil
+import stat
 import sys
 import tarfile
 import tempfile
@@ -680,6 +681,11 @@ def ensure_binary(version: str | None = None, progress=None, status=None,
     # In use from its creation until the move: a sweep by another process, in
     # whatever PID namespace, asks this lock and leaves the tree alone.
     try:
+        # mkdtemp makes the tree readable by its owner only, and this tree
+        # becomes the engine directory: it takes the bits that mkdir gives
+        # under the same umask, so a cache shared by several users stays
+        # readable by the others.
+        os.chmod(tmp_dir, stat.S_IMODE(engine_root().stat().st_mode))
         hold_dir(tmp_dir)
     except BaseException:
         shutil.rmtree(tmp_dir, ignore_errors=True)

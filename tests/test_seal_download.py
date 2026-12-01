@@ -818,3 +818,21 @@ def test_a_download_on_a_filesystem_that_gives_no_lock_still_installs(cache, tmp
     assert got.exists()
     assert seen == [False], "the staging tree carries a lock file the filesystem could not give"
     assert not [d for d in dirs_under(cache) if d.startswith(".tmp-")]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits; a Windows directory has none to compare")
+@responses.activate
+def test_the_installed_engine_directory_has_the_permission_bits_of_the_engine_root(cache, tmp_path, monkeypatch):
+    """The staging tree is made by mkdtemp (owner only) and becomes the engine
+    directory; a cache shared by several users needs it as readable as the one
+    mkdir made under the same umask."""
+    import stat
+    os.chmod(cache, 0o755)
+    monkeypatch.setattr(sys, "platform", "linux")
+    seal, name, archive_bytes, _ = publish(tmp_path, "linux")
+    responses.add(responses.GET, RELEASE_URL_TEMPLATE.format(tag=seal.tag, asset=name),
+                  body=archive_bytes, status=200)
+
+    ensure_binary(seal=seal)
+
+    assert stat.S_IMODE(cache_dir_for_seal(seal).stat().st_mode) == stat.S_IMODE(cache.stat().st_mode) == 0o755
