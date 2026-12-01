@@ -12,11 +12,17 @@ What it does, from git alone (the working tree of --root is never read: the shas
   1. WHEN. It runs only when the change between the merge base of --base and --head touches what the installed core is made of
      (`wrapper_job_needed.core_change`: anything under src/, pyproject.toml, a lock file of the root). Any other change prints
      "not run" and is green.
-  2. THE LABEL. `no-behaviour-change` in --labels (a JSON list of the names of the labels of the pull request; the workflow gives it
-     `github.event.pull_request.labels.*.name`, the event payload) skips the check and says why. A person sets the label: no file in
-     the branch can exempt a change, because nothing here reads one. LIMIT: a label is not guarded by the branch protection of the core
-     (main requires the `gate` check and no approving review; GitHub lets anyone with triage rights label a pull request, its author
-     included), so the label is reviewable only as a visible, dated act in the timeline of the pull request, not enforced.
+  2. THE LABELS. `no-behaviour-change` or `new-surface` in --labels (a JSON list of the names of the labels of the pull request; the workflow
+     gives it `github.event.pull_request.labels.*.name`, the event payload) skips the check and says why. No file in the branch can exempt
+     a change, because nothing here reads one. THE RULE OF THE LABELS (decision of the pm; this docstring is where it is written, as the
+     core has decision files for the product and none for its CI rules): only the pm sets `no-behaviour-change` or `new-surface`, and the pm
+     is the one who merges. The core has one account, so GitHub cannot make the label review-protected and the check does not claim it:
+     the label is an act of the pm, visible and dated in the timeline of the pull request. A label put on after the run is read on the
+     next push or reopen.
+       - `no-behaviour-change`: the change alters no behaviour a test can see. A release pull request (the seal, the version) carries it.
+       - `new-surface`: the change adds a surface (a module, a function) and no boundary of it exists on main for a test to fail at. A
+         feature pull request first looks for the nearest boundary that exists on main (an entry point, a CLI, a public call) and tests
+         that by assertion; only when there is none does the pm set the label.
   3. THE TESTS. The test files under tests/ that the change adds or modifies, and in them the test functions that are new or whose body
      (`ast.dump`, decorators included) differs from the merge base's: those are the node ids.
   4. THE RUN. Main's code (a worktree at the merge base) gets the pull request's version of those test files, of every file the change
@@ -50,6 +56,9 @@ import ci_skips  # noqa: E402 - the junit's node id
 import wrapper_job_needed  # noqa: E402 - what the installed core is made of
 
 LABEL = "no-behaviour-change"
+NEW_SURFACE = "new-surface"
+LABELS = (LABEL, NEW_SURFACE)
+WHO = "only the pm sets it, and the pm is the one who merges"
 RULE = "T33 \"every PR that touches the product has a test red on main's code\" (.claude/rules/test.md)"
 #: Longer than this and the node ids go to pytest as their files (the answer is filtered to the ids afterwards).
 MAX_ARGV = 20000
@@ -230,12 +239,17 @@ def check(root: Path, base: str, head: str, labels: list[str], python: str, juni
     product = [path for _, path in rows if wrapper_job_needed.core_change(path)]
     if not product:
         return 0, ["OK ci_red_on_main: not run: nothing in the change is part of what the installed core is made of"]
-    if LABEL in labels:
-        return 0, ["OK ci_red_on_main: skipped: the label `%s` is on this pull request (set by a person, in the event payload; it "
-                   "stays visible in the timeline of the pull request); the change touches %s" % (LABEL, ", ".join(product[:5]))]
+    exempt = [name for name in LABELS if name in labels]
+    if exempt:
+        return 0, ["OK ci_red_on_main: skipped: the label `%s` is on this pull request (%s; no setting of the repository protects it); "
+                   "the change touches %s" % (exempt[0], WHO, ", ".join(product[:5]))]
     shown = ", ".join(product[:3]) + (" and %d more" % (len(product) - 3) if len(product) > 3 else "")
-    fix = ("add a test that fails on main's code by an assertion and passes on this pull request (an import error, a collection error "
-           "or a missing name is no proof); a change that alters no behaviour carries the label `%s`, set by a person" % LABEL)
+    labelled = ("; a change that alters no behaviour (a release pull request too) carries the label `%s` and one that adds a surface with no "
+                "boundary on main carries `%s`: %s" % (LABEL, NEW_SURFACE, WHO))
+    fix = ("add a test that fails on main's code by an assertion and passes on this pull request (a collection error, a missing name or "
+           "a pass is no proof)" + labelled)
+    import_fix = ("add a test of the nearest boundary that exists on main (entry point, CLI, public call) that fails by assertion there; "
+                  "if none exists, the pm sets the label %s (%s)" % (NEW_SURFACE, WHO))
     ids = added_or_changed_tests(root, merge_base, head, rows)
     if not ids:
         return 1, [_line(product[0], "this pull request changes the product (%s) and adds or changes no test function under tests/" % shown, fix)]
@@ -245,11 +259,13 @@ def check(root: Path, base: str, head: str, labels: list[str], python: str, juni
     tally = ", ".join("%d %s" % (sum(1 for _, o in got if o == k), k) for k in dict.fromkeys(o for _, o in got))
     seen = "; ".join("%s: %s" % x for x in got[:SHOWN]) + ("; and %d more (%s)" % (len(got) - SHOWN, tally) if len(got) > SHOWN else "")
     proofs = [i for i in names if outcomes.get(i) == "failed"]
+    import_only = all(o in ("import-error", "not run") for _, o in got)
     if proofs:
         return 0, ["OK %s: it fails on main's code %s (as required)" % (i, merge_base[:12]) for i in proofs]
     where = "%s:%d" % (names[0].split("::", 1)[0], ids[0][1])
     return 1, [_line(where, "this pull request changes the product (%s) and none of its %d added or changed test(s) fails by assertion on "
-                     "main's code %s; the node ids run and their outcomes on main: %s (%s)" % (shown, len(names), merge_base[:12], seen, note), fix)]
+                     "main's code %s; the node ids run and their outcomes on main: %s (%s)" % (shown, len(names), merge_base[:12], seen, note),
+                     import_fix if import_only else fix)]
 
 
 def main(argv: list[str] | None = None) -> int:

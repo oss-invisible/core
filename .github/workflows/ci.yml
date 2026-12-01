@@ -782,10 +782,9 @@ jobs:
       # changes under tests/ (ast), lays the pull request's version of those test files and their helpers over a worktree of main's code (the base of the pull request),
       # runs them there and reads the junit: at least one must FAIL in the call phase. An error (collection, import, setup), an ImportError, a skip or a pass is no proof (core
       # PR #371). When none fails, the job is red, with where, what ran and how it ended on main, the fix and the rule.
-      # EXEMPTION: the label `no-behaviour-change`, read from the event payload (github.event.pull_request.labels); no file in the branch can exempt a change. LIMIT, said plainly:
-      # the branch protection of main requires the `gate` check and no approving review, and GitHub lets anyone with triage rights label a pull request (its author too), so the
-      # label is reviewable only as a visible, dated act in the timeline of the pull request, not enforced. The payload is the one of the event: a label put on after the run
-      # needs a new push (or a reopen) to be read.
+      # EXEMPTION: the label `no-behaviour-change` (a release pull request carries it) or `new-surface` (a surface with no boundary on main), read from the event payload
+      # (github.event.pull_request.labels); no file in the branch can exempt a change. Only the pm sets either label, and the pm is the one who merges (the rule is written in the
+      # docstring of scripts/ci_red_on_main.py); the core has one account, so no repository setting protects the label. A label put on after the run needs a new push (or a reopen) to be read.
       # The judge and everything it imports are read from origin/main, like the checker above: while main has no scripts/ci_red_on_main.py (the pull request that creates it),
       # the step says so and accepts. A pull request only (the step says so on any other event): a merge group has no labels, and its pull request was judged here. One leg (Linux) is enough: the proof is the
       # same on both.

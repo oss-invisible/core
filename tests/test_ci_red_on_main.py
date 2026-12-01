@@ -9,8 +9,9 @@ pytest that runs on main is the real one. What is held:
   2. A new test that passes on main is red; so is one that only fails to import on main (the thing it imports is the pull request's),
      one that fails with an ImportError in its body, and a pull request that adds or changes no test at all.
   3. A test the pull request does not touch is not run: a failing old test is no proof for a new one.
-  4. A pull request that touches no file of what the installed core is made of is not run; the label `no-behaviour-change` skips the
-     check and says why; a label list that cannot be read is exit 2, never a pass.
+  4. A pull request that touches no file of what the installed core is made of is not run; the label `no-behaviour-change` or `new-surface`
+     skips the check and says why (only the pm sets it, and the pm merges); a test that only fails to import is told to test the nearest
+     boundary that exists on main; a label list that cannot be read is exit 2, never a pass.
   5. The helpers a test imports from tests/ come from the pull request, so a test that needs one is judged on its assertion.
   6. ci.yml runs the check on a pull request, with the labels of the event payload and the judge read from origin/main.
 """
@@ -238,6 +239,10 @@ def test_a_new_test_that_passes_on_main_is_red(toy, capsys):
     assert line.endswith('Rule: T33 "every PR that touches the product has a test red on main\'s code" (.claude/rules/test.md)')
 
 
+FIX_AT_THE_BOUNDARY = ("add a test of the nearest boundary that exists on main (entry point, CLI, public call) that fails by assertion there; "
+                       "if none exists, the pm sets the label new-surface")
+
+
 def test_a_new_test_that_only_fails_to_import_on_main_is_red(toy, capsys):
     repo, main = toy
     head = pull_request(repo, {**FIX, "tests/test_double.py": "from toy import double\n\n\ndef test_double():\n    assert double(2) == 4\n"})
@@ -245,7 +250,7 @@ def test_a_new_test_that_only_fails_to_import_on_main_is_red(toy, capsys):
     assert code == 1, out
     (line,) = fail_lines(out)
     assert "tests/test_double.py::test_double: not run" in line, "a collection error is no testcase of the id: it is not a failure"
-    assert "an import error" in line
+    assert ". Fix: %s (only the pm sets it, and the pm is the one who merges). Rule: T33" % FIX_AT_THE_BOUNDARY in line
 
 
 def test_an_import_error_in_the_body_of_the_test_is_no_proof_either(toy, capsys):
@@ -337,7 +342,29 @@ def test_a_label_skips_the_check_and_says_why(toy, capsys):
     code, out, _ = run(repo, main, head, capsys, labels='["bug", "no-behaviour-change"]')
     assert code == 0
     assert out.startswith("OK ci_red_on_main: skipped: the label `no-behaviour-change` is on this pull request")
-    assert "set by a person" in out and "src/toy/__init__.py" in out
+    assert "only the pm sets it, and the pm is the one who merges" in out and "src/toy/__init__.py" in out
+    assert "review" not in out, "no claim that the label is review-protected"
+
+
+def test_the_label_new_surface_exempts_the_same_way(toy, capsys):
+    repo, main = toy
+    unimportable = "from toy import double\n\n\ndef test_double():\n    assert double(2) == 4\n"
+    head = pull_request(repo, {**FIX, "tests/test_double.py": unimportable})
+    assert run(repo, main, head, capsys)[0] == 1  # red without the label: the test only fails to import on main
+    code, out, _ = run(repo, main, head, capsys, labels='["new-surface"]')
+    assert code == 0
+    assert out.startswith("OK ci_red_on_main: skipped: the label `new-surface` is on this pull request")
+    assert "only the pm sets it, and the pm is the one who merges" in out and "review" not in out
+
+
+def test_the_red_line_says_who_sets_the_labels_and_never_claims_a_review(toy, capsys):
+    repo, main = toy
+    for files in (FIX, {**FIX, "tests/test_new.py": NEW_NUMBER}):  # no test at all, and a test that passes on main
+        head = pull_request(repo, files)
+        (line,) = fail_lines(run(repo, main, head, capsys)[1])
+        assert "carries the label `no-behaviour-change`" in line and "(a release pull request too)" in line and "`new-surface`" in line
+        assert "only the pm sets it, and the pm is the one who merges" in line and "review" not in line
+        assert FIX_AT_THE_BOUNDARY not in line, "the boundary fix is for a test that only fails to import or collect"
 
 
 def test_another_label_does_not_skip(toy, capsys):
@@ -447,4 +474,4 @@ def test_a_workflow_without_the_step_is_refused_and_so_is_one_that_trusts_the_br
 def test_the_label_the_workflow_names_is_the_one_the_check_reads():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert red.LABEL == "no-behaviour-change" and "`%s`" % red.LABEL in text
-    assert "LIMIT, said plainly" in text and "no approving review" in text, "the workflow does not claim a review that main does not require"
+    assert "Only the pm sets either label" in text and "no repository setting protects the label" in text, "the workflow claims no review protection"
