@@ -30,3 +30,6 @@ src/invisible_core/data/retail/** -text
 # The list of known Mozilla defects is read byte for byte by its own test (LF, a trailing newline) on every system,
 # so an autocrlf checkout must not rewrite it.
 ci/mozilla-defects.json text eol=lf
+
+# The gdb text of a real core is evidence read byte for byte by its test, on every system.
+tests/data/known_mozilla_defects/** -text

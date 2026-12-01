@@ -204,10 +204,10 @@ def test_a_row_of_the_other_system_is_left_to_that_leg(toy, capsys):
     assert code == 1 and "does not prove the defect" in out
 
 
-def test_an_id_that_is_not_a_pytest_id_cannot_be_proved_here_and_is_red(toy, capsys):
+def test_a_tree_id_cannot_be_proved_here_and_is_red(toy, capsys):
     repo, c = toy
-    code, out = run_prove(repo, capsys, [row("gtest:Suite.Name", c["fix"])])
-    assert code == 1 and "a gtest id cannot be proved here" in lines_of(out)[0]
+    code, out = run_prove(repo, capsys, [row("tree:tests/test_toy.py::test_the_value_is_two", c["fix"])])
+    assert code == 1 and "a tree id cannot be proved here" in lines_of(out)[0]
 
 
 def test_an_id_the_file_does_not_hold_is_red(toy, capsys):
@@ -498,3 +498,359 @@ def test_the_registry_check_runs_main_s_checker_when_main_has_both(check_step_on
     out = check_step_on(on_main=["ci_regressions.py", "ci_skips.py"])
     assert out.returncode == 0, out.stdout + out.stderr
     assert "OK ci_regressions check" in out.stdout and "THE BRANCH CHECKER RAN" not in out.stdout
+
+
+# -------------------------------------------------------------------- change 1: a pytest row outside tests/ (the series' tools/tests/ and scripts/ci/)
+
+
+SERIES_TEST = """\
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the way the series' tests find the code under test
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import engine
+from tools import engine as through_the_package
+from _helper import EXPECTED
+
+
+def test_the_engine_value(two):
+    assert engine.VALUE == EXPECTED == two
+    assert through_the_package.VALUE == two
+
+
+def test_the_cwd_is_the_root_of_the_tree():
+    assert Path.cwd().resolve() != Path(__file__).resolve().parents[2]
+"""
+
+
+@pytest.fixture
+def series(tmp_path):
+    """A repository with no src/: tools/engine.py is the code under test (VALUE 1, then 2 at the fix); the test, its conftest.py and its
+    helper live in tools/tests/ and exist in the head only."""
+    repo = tmp_path / "series"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    put(repo, "tools/__init__.py", "")
+    put(repo, "tools/engine.py", "VALUE = 1\n")
+    c1 = commit(repo, "the defect")
+    put(repo, "tools/engine.py", "VALUE = 2\n")
+    c2 = commit(repo, "the fix")
+    put(repo, "tools/tests/conftest.py", "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return 2", ""]))
+    put(repo, "tools/tests/_helper.py", "EXPECTED = 2\n")
+    put(repo, "tools/tests/test_engine.py", SERIES_TEST)
+    commit(repo, "the tests")
+    return repo, {"parent": c1, "fix": c2}
+
+
+def test_a_pytest_row_in_tools_tests_runs_on_the_parent_with_its_own_folder_and_the_parents_code(series, capsys):
+    """The helper and conftest.py of tools/tests/ come from the head; `engine` (tools/engine.py, the code under test) is the parent's, also
+    when it is imported through the package: a copy of it from the head would make the test pass on the old code."""
+    repo, c = series
+    code, out = run_prove(repo, capsys, [row("tools/tests/test_engine.py::test_the_engine_value", c["fix"])])
+    assert code == 0, out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out
+
+
+def test_a_series_test_runs_with_the_root_of_the_parent_tree_as_its_working_directory(series, capsys):
+    repo, c = series
+    code, out = run_prove(repo, capsys, [row("tools/tests/test_engine.py::test_the_cwd_is_the_root_of_the_tree", c["fix"])])
+    assert code == 0, out
+    assert "it fails on the parent" in out
+
+
+def test_the_modules_of_the_code_under_test_are_not_files_to_copy_and_the_helpers_of_the_folder_are(series):
+    repo, _ = series
+    assert reg._files_to_copy(Path(repo), "tools/tests/test_engine.py") == [
+        "tools/__init__.py", "tools/tests/_helper.py", "tools/tests/conftest.py", "tools/tests/test_engine.py"]
+
+
+def test_the_import_scope_is_the_folder_of_the_test_file_and_its_tests_folder_when_it_has_one():
+    assert reg._import_scope("tests/test_x.py") == "tests"
+    assert reg._import_scope("tests/sub/test_x.py") == "tests"
+    assert reg._import_scope("tools/tests/test_x.py") == "tools/tests"
+    assert reg._import_scope("scripts/ci/test_x.py") == "scripts/ci"
+    assert reg._import_scope("test_x.py") is None
+
+
+def test_a_core_test_still_brings_its_helpers_from_tests_and_a_test_in_scripts_ci_brings_them_from_its_folder(toy):
+    repo, _ = toy
+    put(repo, "tests/_h.py", "")
+    put(repo, "tests/test_h.py", "import _h\nfrom tests import _h as again\n\n\ndef test_h():\n    pass\n")
+    put(repo, "scripts/ci/_h2.py", "")
+    put(repo, "scripts/ci/other.py", "")
+    put(repo, "scripts/ci/test_h2.py", "import _h2\n\n\ndef test_h2():\n    pass\n")
+    commit(repo, "helpers")
+    assert reg._files_to_copy(Path(repo), "tests/test_h.py") == ["tests/_h.py", "tests/test_h.py"]
+    assert reg._files_to_copy(Path(repo), "scripts/ci/test_h2.py") == ["scripts/ci/_h2.py", "scripts/ci/test_h2.py"]
+
+
+# -------------------------------------------------------------------- change 2: a gtest: or xpcshell: row, proved by a red run through the GitHub API
+
+
+SERIES_REPO = "oss-invisible/firefox_antidetect_patch"
+RUN = "%s/actions/runs/777" % SERIES_REPO
+ON_BASE = {"red_on_old": RUN, "red_kind": "test-on-base"}
+
+
+def junit_xml(*cases):
+    """cases: (classname, name, outcome) with outcome failed, passed or skipped."""
+    out = ['<?xml version="1.0"?><testsuites><testsuite name="s">']
+    for classname, name, outcome in cases:
+        body = {"failed": '<failure message="boom"/>', "skipped": "<skipped/>", "passed": ""}[outcome]
+        out.append('<testcase classname="%s" name="%s">%s</testcase>' % (classname, name, body))
+    out.append("</testsuite></testsuites>")
+    return "".join(out)
+
+
+class FakeGh:
+    """The runner the prove command takes: `gh` is answered from tables, `git` runs for real (the toy clone is local)."""
+
+    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None):
+        self.names, self.files, self.logs, self.fail, self.pages = names, files, logs or {}, set(fail), pages
+        self.job_run = job_run or {}  # job id -> the run it belongs to (default: run 777)
+        self.calls = []
+
+    def __call__(self, argv):
+        self.calls.append(list(argv))
+        if argv[0] == "git":
+            return subprocess.run(argv, capture_output=True, text=True)
+        if "gh" in self.fail:
+            return subprocess.CompletedProcess(argv, 1, "", "gh: HTTP 500")
+        if argv[:3] == ["gh", "api", "--paginate"]:
+            assert argv[3] == "repos/%s/actions/runs/777/artifacts" % SERIES_REPO
+            rows = [{"name": n, "expired": False} for n in self.names]
+            chunks = [rows[i::self.pages] for i in range(self.pages)]
+            return subprocess.CompletedProcess(argv, 0, "".join(json.dumps({"total_count": len(rows), "artifacts": c}) for c in chunks), "")
+        if argv[0] == "gh" and argv[1] == "api" and "/actions/jobs/" in argv[2]:
+            job = argv[2].split("/actions/jobs/")[1].split("/")[0]
+            assert argv[2].startswith("repos/%s/" % SERIES_REPO)
+            if not argv[2].endswith("/logs"):
+                return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(job), "run_id": self.job_run.get(job, 777)}), "")
+            if job not in self.logs:
+                return subprocess.CompletedProcess(argv, 1, "", "no log")
+            return subprocess.CompletedProcess(argv, 0, self.logs[job], "")
+        if argv[:3] == ["gh", "run", "download"]:
+            assert argv[3] == "777" and argv[4:6] == ["-R", SERIES_REPO] and argv[6] == "-n" and argv[8] == "-D"
+            name, dest = argv[7], Path(argv[9])
+            if name not in self.files:
+                return subprocess.CompletedProcess(argv, 1, "", "no artifact named " + name)
+            for rel, text in self.files[name].items():
+                put(dest, rel, text)
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        raise AssertionError("unexpected call %r" % (argv,))
+
+
+def plan_files(sha):
+    return {"release-plan": {"release-plan.json": json.dumps({"run_id": 777, "series_commit": sha, "wrapper_commit": "b" * 40, "core_ref": "x", "kind": "candidate"})}}
+
+
+def prove_with(toy_repo, fake, rows, tmp_path, root=None):
+    (tmp_path / "r.json").write_text(json.dumps(rows), encoding="utf-8")
+    (tmp_path / "m.json").write_text("[]", encoding="utf-8")
+    return reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(root or toy_repo), sys.executable, None, None, run=fake)
+
+
+GT = "gtest:Suite.Name"
+
+
+def gtest_run(c, *, junit=None, plan=None, **kw):
+    """A fake whose run was made on the series `plan` (default: the parent of the fix), with a failed case of GT in junitpart-linux."""
+    files = {**plan_files(plan or c["parent"]), "junitpart-linux": {"a/junit.xml": junit or junit_xml(("Suite", "Name", "failed"))}}
+    return FakeGh(list(files), files, **kw)
+
+
+def test_a_gtest_row_with_a_failed_case_on_a_series_before_the_fix_is_proved_through_gh(toy, tmp_path):
+    repo, c = toy
+    fake = gtest_run(c)
+    lines, problems = prove_with(repo, fake, [row(GT, c["fix"], **ON_BASE)], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: it failed in run 777 (artifact junitpart-linux)" % GT), (lines, problems)
+    downloads = [call[7] for call in fake.calls if call[:3] == ["gh", "run", "download"]]
+    assert downloads == ["release-plan", "junitpart-linux"]
+    assert ["git", "-C", str(repo), "merge-base", "--is-ancestor", c["fix"], c["parent"]] in fake.calls
+
+
+def test_an_xpcshell_row_is_matched_by_name_and_a_junit_artifact_of_either_prefix_counts(toy, tmp_path):
+    repo, c = toy
+    files = {**plan_files(c["parent"]), "junit-windows": {"j.xml": junit_xml(("xpcshell", "toolkit/x/test_a.js", "failed"))}}
+    lines, problems = prove_with(repo, FakeGh(list(files), files), [row("xpcshell:toolkit/x/test_a.js", c["fix"], **ON_BASE)], tmp_path)
+    assert problems == [] and "artifact junit-windows" in lines[0], (lines, problems)
+
+
+def test_the_artifact_list_may_come_in_several_pages(toy, tmp_path):
+    repo, c = toy
+    lines, problems = prove_with(repo, gtest_run(c, pages=2), [row(GT, c["fix"], **ON_BASE)], tmp_path)
+    assert problems == [], problems
+
+
+@pytest.mark.parametrize("what, make, needle", [
+    ("no release-plan artifact", lambda c: FakeGh(["junitpart-linux"], {"junitpart-linux": {"j.xml": junit_xml(("Suite", "Name", "failed"))}}), "has no release-plan artifact"),
+    ("no junit artifact", lambda c: FakeGh(["release-plan"], plan_files(c["parent"])), "no junit artifact"),
+    ("an artifact whose name is not a junit one", lambda c: FakeGh(["release-plan", "other-linux"], {**plan_files(c["parent"]), "other-linux": {"j.xml": junit_xml(("Suite", "Name", "failed"))}}), "no junit artifact"),
+    ("no case of the id", lambda c: gtest_run(c, junit=junit_xml(("Suite", "Other", "failed"))), "no case of this id"),
+    ("a case that passed", lambda c: gtest_run(c, junit=junit_xml(("Suite", "Name", "passed"))), "does not prove the defect"),
+    ("a case that was skipped", lambda c: gtest_run(c, junit=junit_xml(("Suite", "Name", "skipped"))), "does not prove the defect"),
+    ("a series that is the fix", lambda c: gtest_run(c, plan=c["fix"]), "contains the fix"),
+    ("a series after the fix", lambda c: gtest_run(c, plan=c["head"]), "contains the fix"),
+    ("gh failing", lambda c: gtest_run(c, fail=["gh"]), "gh could not list"),
+    ("a plan that names no commit", lambda c: FakeGh(["release-plan", "junitpart-linux"], {"release-plan": {"release-plan.json": "{}"}}), "no release-plan.json with a series_commit"),
+    ("a download that fails", lambda c: FakeGh(["release-plan", "junitpart-linux"], plan_files(c["parent"])), "could not download the artifact junitpart-linux"),
+])
+def test_what_cannot_be_decided_is_red(toy, tmp_path, what, make, needle):
+    repo, c = toy
+    lines, problems = prove_with(repo, make(c), [row(GT, c["fix"], **ON_BASE)], tmp_path)
+    assert len(problems) == 1 and needle in problems[0], (what, lines, problems)
+    assert problems[0].startswith("FAIL ") and problems[0].endswith("Rule: ci-14 regression registry") and ". Fix: " in problems[0]
+
+
+def test_a_gtest_row_without_its_two_fields_is_red_and_is_never_looked_up(toy, tmp_path):
+    repo, c = toy
+    fake = gtest_run(c)
+    _, problems = prove_with(repo, fake, [row(GT, c["fix"])], tmp_path)
+    assert len(problems) == 1 and "needs red_on_old" in problems[0] and fake.calls == []
+    _, problems = prove_with(repo, fake, [row(GT, c["fix"], red_on_old=RUN, red_kind="defect-run")], tmp_path)
+    assert len(problems) == 1 and "needs red_on_old" in problems[0] and fake.calls == []
+
+
+def test_a_shallow_series_clone_is_deepened_and_the_commits_it_lacks_are_fetched(toy, tmp_path):
+    repo, c = toy
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", "--depth=1", repo.as_uri(), str(clone))
+    lines, problems = prove_with(repo, gtest_run(c), [row(GT, c["fix"], **ON_BASE)], tmp_path, root=clone)
+    assert problems == [], problems
+    assert git(clone, "rev-parse", "--is-shallow-repository") == "false"
+
+
+def test_a_pytest_row_is_still_proved_on_the_parent_and_never_through_gh(toy, tmp_path):
+    repo, c = toy
+    fake = FakeGh([], {})
+    lines, problems = prove_with(repo, fake, [row("tests/test_toy.py::test_the_value_is_two", c["fix"])], tmp_path)
+    assert problems == [] and fake.calls == [], (lines, problems)
+
+
+# check: a new gtest: or xpcshell: row carries both fields
+
+
+def test_a_new_gtest_or_xpcshell_row_carries_both_fields(tmp_path, capsys):
+    other = row("gtest:Other.Row", "a" * 40, **URLS)
+    for test in ("gtest:Suite.Name", "xpcshell:toolkit/x/test_a.js"):
+        code, out = check(tmp_path, capsys, [other, row(test, "a" * 40, **ON_BASE)], main=[other])
+        assert code == 0, out
+        code, out = check(tmp_path, capsys, [other, row(test, "a" * 40)], main=[other])
+        assert code == 1 and "a new %s row lacks red_on_old and red_kind" % test.split(":")[0] in out
+        code, out = check(tmp_path, capsys, [other, row(test, "a" * 40, red_on_old=RUN, red_kind="defect-run")], main=[other])
+        assert code == 1 and "has red_kind 'defect-run'" in out and "use test-on-base" in out
+
+
+def test_an_old_gtest_row_keeps_its_fields_and_a_pytest_row_still_cannot_carry_them(tmp_path, capsys):
+    old = row("gtest:Other.Row", "a" * 40, red_on_old=URLS["red_on_old"], red_kind="defect-run")
+    code, out = check(tmp_path, capsys, [old, row("tests/test_x.py::test_y", "a" * 40)], main=[old])
+    assert code == 0, out
+    code, out = check(tmp_path, capsys, [old, row("tests/test_x.py::test_y", "a" * 40, **ON_BASE)], main=[old])
+    assert code == 1 and "a new row carries red_on_old and red_kind" in out
+
+
+# -------------------------------------------------------------------- change 3: compile:<flag>:<what>
+
+
+CE = "error: reading variable 'cache_' requires holding mutex 'mu_' [-Werror,-Wthread-safety-analysis]"
+CID = "compile:thread-safety-analysis:StealthBundleFileCache"
+COMPILE = {"red_on_old": RUN + "/job/55", "red_kind": "compile-on-base", "error": CE}
+LOG = "2026-11-30T10:00:00.000Z StealthBundleFileCache.cpp:41:9: %s\n2026-11-30T10:00:01.000Z 1 error generated.\n" % CE
+
+
+def compile_run(c, *, log=LOG, plan=None, **kw):
+    return FakeGh(["release-plan"], plan_files(plan or c["parent"]), logs={"55": log}, **kw)
+
+
+def test_a_compile_row_is_proved_by_the_error_line_in_the_job_log_of_a_series_before_the_fix(toy, tmp_path):
+    repo, c = toy
+    fake = compile_run(c)
+    lines, problems = prove_with(repo, fake, [row(CID, c["fix"], **COMPILE)], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: the build of job 55 failed with that error line" % CID), (lines, problems)
+    assert ["gh", "api", "repos/%s/actions/jobs/55/logs" % SERIES_REPO] in fake.calls
+
+
+@pytest.mark.parametrize("what, make, needle", [
+    ("an error line that is not in the log", lambda c: compile_run(c, log="1 error generated.\n"), "does not contain the error line"),
+    ("an error line that differs in one character", lambda c: compile_run(c, log=LOG.replace("mu_", "mu")), "does not contain the error line"),
+    ("a series that is the fix", lambda c: compile_run(c, plan=c["fix"]), "contains the fix"),
+    ("no release-plan artifact", lambda c: FakeGh([], {}, logs={"55": LOG}), "has no release-plan artifact"),
+    ("a log that cannot be read", lambda c: FakeGh(["release-plan"], plan_files(c["parent"]), logs={}), "could not read the log of job 55"),
+    ("gh failing", lambda c: compile_run(c, fail=["gh"]), "gh could not read job 55"),
+])
+def test_a_compile_row_that_cannot_be_proved_is_red(toy, tmp_path, what, make, needle):
+    repo, c = toy
+    lines, problems = prove_with(repo, make(c), [row(CID, c["fix"], **COMPILE)], tmp_path)
+    assert len(problems) == 1 and needle in problems[0], (what, lines, problems)
+    assert "Fix: point red_on_old at a run of the series from before the fix" in problems[0]
+
+
+def test_a_compile_row_without_a_job_or_an_error_is_red_in_prove_and_in_check(toy, tmp_path, capsys):
+    repo, c = toy
+    _, problems = prove_with(repo, compile_run(c), [row(CID, c["fix"], **{**COMPILE, "red_on_old": RUN})], tmp_path)
+    assert len(problems) == 1 and "job/<digits>" in problems[0]
+    _, problems = prove_with(repo, compile_run(c), [row(CID, c["fix"], red_on_old=COMPILE["red_on_old"], red_kind="compile-on-base")], tmp_path)
+    assert len(problems) == 1 and "needs `error`" in problems[0]
+    for bad, needle in (({"red_on_old": RUN}, "names no job"), ({"red_kind": "test-on-base"}, "use compile-on-base"), ({"error": ""}, "'error' is empty"),
+                        ({"error": "a\nb"}, "'error' is empty or not one line")):
+        code, out = check(tmp_path, capsys, [row(CID, "a" * 40, **{**COMPILE, **bad})], main=[])
+        assert code == 1 and needle in out, (bad, out)
+    for drop in ("red_on_old", "red_kind", "error"):
+        code, out = check(tmp_path, capsys, [row(CID, "a" * 40, **{k: v for k, v in COMPILE.items() if k != drop})], main=[])
+        assert code == 1 and "a compile row needs %s" % drop in out, (drop, out)
+
+
+def test_check_accepts_a_compile_row_and_refuses_its_fields_on_the_other_kinds(tmp_path, capsys):
+    other = row("gtest:Other.Row", "a" * 40, **URLS)
+    code, out = check(tmp_path, capsys, [other, row(CID, "a" * 40, **COMPILE)], main=[other])
+    assert code == 0, out
+    code, out = check(tmp_path, capsys, [row("tests/test_x.py::test_y", "a" * 40, error="e")], main=[])
+    assert code == 1 and "'error' is only for a compile: row" in out
+    code, out = check(tmp_path, capsys, [row("gtest:Suite.Name", "a" * 40, red_on_old=RUN + "/job/55", red_kind="compile-on-base")], main=[])
+    assert code == 1 and "compile-on-base is only for a compile: row" in out
+    for bad in ("compile:flag", "compile::What", "compile:flag:", "compile:a b:C"):
+        code, out = check(tmp_path, capsys, [row(bad, "a" * 40, **COMPILE)], main=[])
+        assert code == 1 and "is not a test id" in out, bad
+
+
+def _candidate(tmp_path, rows, os_name="linux", due_in=None):
+    (tmp_path / "reg.json").write_text(json.dumps(rows), encoding="utf-8")
+    junit = tmp_path / "junit"
+    put(junit, "a.xml", junit_xml(("Suite", "Name", "passed")))
+    notes = []
+    problems, summary = reg.candidate([str(tmp_path / "reg.json")], str(junit), os_name, due_in, notes)
+    return problems, summary, notes
+
+
+def test_candidate_lists_a_compile_row_as_guarded_by_the_build_and_does_not_count_it(tmp_path):
+    rows = [row(GT, "a" * 40, **ON_BASE), row(CID, "a" * 40, **COMPILE)]
+    problems, summary, notes = _candidate(tmp_path, rows)
+    assert problems == [], problems
+    assert notes == ["%s: guarded by the build (compiled with -thread-safety-analysis; not counted)" % CID]
+    assert summary.startswith("1 regression test(s) passed for linux in 1 junit file(s)") and "1 compile row(s) guarded by the build" in summary
+
+
+def test_candidate_applies_os_and_the_due_check_to_a_compile_row(toy, tmp_path):
+    repo, c = toy
+    windows_only = row(CID, c["fix"], os=["windows"], why_os="the flag is on the windows leg only", **COMPILE)
+    problems, summary, notes = _candidate(tmp_path, [windows_only], "linux")
+    assert problems == [] and notes == [] and "compile row" not in summary
+    problems, summary, notes = _candidate(tmp_path, [windows_only], "windows")
+    assert problems == [] and len(notes) == 1 and "guarded by the build" in notes[0]
+    problems, summary, notes = _candidate(tmp_path, [row(CID, "f" * 40, **COMPILE)], "linux", due_in={REPO: str(repo)})
+    assert len(problems) == 1 and "cannot be decided whether the run contains its fix" in problems[0]
+    old, ahead = row(CID, c["parent"], **COMPILE), row(CID + "2", c["head"], **COMPILE)
+    problems, summary, notes = _candidate(tmp_path, [old, ahead], "linux", due_in={REPO: str(repo)})
+    assert problems == [] and len(notes) == 2
+
+
+def test_a_job_of_another_run_is_red_and_the_line_names_both_runs(toy, tmp_path):
+    repo, c = toy
+    for fake, row_kw, test in ((compile_run(c, job_run={"55": 999}), COMPILE, CID),
+                               (gtest_run(c, job_run={"55": 999}), {**ON_BASE, "red_on_old": RUN + "/job/55"}, GT)):
+        lines, problems = prove_with(repo, fake, [row(test, c["fix"], **row_kw)], tmp_path)
+        assert len(problems) == 1 and "job 55 belongs to run 999, not to run 777 that red_on_old names" in problems[0], (lines, problems)
+        assert not any(call[:3] == ["gh", "run", "download"] for call in fake.calls)
+    ok_lines, ok_problems = prove_with(repo, compile_run(c, job_run={"55": 777}), [row(CID, c["fix"], **COMPILE)], tmp_path)
+    assert ok_problems == [], ok_problems
