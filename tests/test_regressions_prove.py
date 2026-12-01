@@ -121,13 +121,39 @@ def test_a_test_that_fails_on_the_parent_of_its_fix_is_green(toy, capsys):
     assert cases(Path(repo).parent / "prove.xml") == {"tests/test_toy.py::test_the_value_is_two": []}
 
 
-def test_a_test_that_errors_at_import_on_the_parent_is_green(toy, capsys):
+NO_IMPORT_PROOF = "not a proof: the old code fails to import, it does not show the defect; test a boundary that exists on the old code"
+
+
+def test_a_test_that_errors_at_import_on_the_parent_is_red(toy, capsys):
+    """The check-12 shape: the test imports a name that the fix adds, so on the parent it errors at collection."""
     repo, c = toy
     put(repo, "tests/test_double.py", "from toy import double\n\n\ndef test_double():\n    assert double(2) == 4\n")
     commit(repo, "a test of the function the fix added")
     code, out = run_prove(repo, capsys, [row("tests/test_double.py::test_double", c["fix"])])
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert NO_IMPORT_PROOF in line and line.endswith("Rule: ci-14 regression registry") and ". Fix: " in line
+    assert cases(Path(repo).parent / "prove.xml") == {"tests/test_double.py::test_double": ["failure"]}
+
+
+def test_a_test_that_errors_in_a_fixture_at_setup_on_the_parent_is_red(toy, capsys):
+    repo, c = toy
+    source = ["import pytest", "import toy", "", "", "@pytest.fixture", "def doubled():", "    return toy.double(2)", "", "",
+              "def test_setup(doubled):", "    assert doubled == 4", ""]
+    put(repo, "tests/test_setup.py", "\n".join(source))
+    commit(repo, "a test whose fixture uses the function the fix added")
+    code, out = run_prove(repo, capsys, [row("tests/test_setup.py::test_setup", c["fix"])])
+    assert code == 1 and NO_IMPORT_PROOF in lines_of(out)[0], out
+
+
+def test_a_test_that_raises_inside_its_body_on_the_parent_is_green(toy, capsys):
+    """An old function called with a new keyword raises a TypeError in the call phase: the boundary exists on the old code."""
+    repo, c = toy
+    put(repo, "tests/test_old_boundary.py", "import toy\n\n\ndef test_value_with_a_keyword():\n    toy.VALUE.bit_length(bogus=True)\n")
+    commit(repo, "a test that calls an old function with a new keyword")
+    code, out = run_prove(repo, capsys, [row("tests/test_old_boundary.py::test_value_with_a_keyword", c["fix"])])
     assert code == 0, out
-    assert "errors at collection or import on the parent" in out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "TypeError" in out
 
 
 def test_a_test_that_passes_on_the_parent_is_red(toy, capsys):
@@ -606,9 +632,10 @@ def junit_xml(*cases):
 class FakeGh:
     """The runner the prove command takes: `gh` is answered from tables, `git` runs for real (the toy clone is local)."""
 
-    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None):
+    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None, job_labels=None):
         self.names, self.files, self.logs, self.fail, self.pages = names, files, logs or {}, set(fail), pages
         self.job_run = job_run or {}  # job id -> the run it belongs to (default: run 777)
+        self.job_labels = job_labels or {}  # job id -> its runs-on labels (default: a Linux build job)
         self.calls = []
 
     def __call__(self, argv):
@@ -626,7 +653,7 @@ class FakeGh:
             job = argv[2].split("/actions/jobs/")[1].split("/")[0]
             assert argv[2].startswith("repos/%s/" % SERIES_REPO)
             if not argv[2].endswith("/logs"):
-                return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(job), "run_id": self.job_run.get(job, 777)}), "")
+                return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(job), "run_id": self.job_run.get(job, 777), "name": "build", "labels": self.job_labels.get(job, ["latitude-1-1-linux-x86_64"])}), "")
             if job not in self.logs:
                 return subprocess.CompletedProcess(argv, 1, "", "no log")
             return subprocess.CompletedProcess(argv, 0, self.logs[job], "")
@@ -645,18 +672,19 @@ def plan_files(sha):
     return {"release-plan": {"release-plan.json": json.dumps({"run_id": 777, "series_commit": sha, "wrapper_commit": "b" * 40, "core_ref": "x", "kind": "candidate"})}}
 
 
-def prove_with(toy_repo, fake, rows, tmp_path, root=None):
+def prove_with(toy_repo, fake, rows, tmp_path, root=None, os_name=None):
     (tmp_path / "r.json").write_text(json.dumps(rows), encoding="utf-8")
     (tmp_path / "m.json").write_text("[]", encoding="utf-8")
-    return reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(root or toy_repo), sys.executable, None, None, run=fake)
+    return reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(root or toy_repo), sys.executable, None, os_name, run=fake)
 
 
 GT = "gtest:Suite.Name"
 
 
 def gtest_run(c, *, junit=None, plan=None, **kw):
-    """A fake whose run was made on the series `plan` (default: the parent of the fix), with a failed case of GT in junitpart-linux."""
-    files = {**plan_files(plan or c["parent"]), "junitpart-linux": {"a/junit.xml": junit or junit_xml(("Suite", "Name", "failed"))}}
+    """A fake whose run was made on the series `plan` (default: the parent of the fix), with a failed case of GT in junitpart-linux and in junitpart-win."""
+    xml = junit or junit_xml(("Suite", "Name", "failed"))
+    files = {**plan_files(plan or c["parent"]), "junitpart-linux": {"a/junit.xml": xml}, "junitpart-win": {"a/junit.xml": xml}}
     return FakeGh(list(files), files, **kw)
 
 
@@ -664,16 +692,17 @@ def test_a_gtest_row_with_a_failed_case_on_a_series_before_the_fix_is_proved_thr
     repo, c = toy
     fake = gtest_run(c)
     lines, problems = prove_with(repo, fake, [row(GT, c["fix"], **ON_BASE)], tmp_path)
-    assert problems == [] and lines[0].startswith("OK %s: it failed in run 777 (artifact junitpart-linux)" % GT), (lines, problems)
+    assert problems == [] and lines[0].startswith("OK %s: it failed in run 777 (artifact junitpart-linux, artifact junitpart-win)" % GT), (lines, problems)
     downloads = [call[7] for call in fake.calls if call[:3] == ["gh", "run", "download"]]
-    assert downloads == ["release-plan", "junitpart-linux"]
+    assert downloads == ["release-plan", "junitpart-linux", "junitpart-win"]
     assert ["git", "-C", str(repo), "merge-base", "--is-ancestor", c["fix"], c["parent"]] in fake.calls
 
 
 def test_an_xpcshell_row_is_matched_by_name_and_a_junit_artifact_of_either_prefix_counts(toy, tmp_path):
     repo, c = toy
     files = {**plan_files(c["parent"]), "junit-windows": {"j.xml": junit_xml(("xpcshell", "toolkit/x/test_a.js", "failed"))}}
-    lines, problems = prove_with(repo, FakeGh(list(files), files), [row("xpcshell:toolkit/x/test_a.js", c["fix"], **ON_BASE)], tmp_path)
+    windows = row("xpcshell:toolkit/x/test_a.js", c["fix"], os=["windows"], why_os="a windows-only mechanism", **ON_BASE)
+    lines, problems = prove_with(repo, FakeGh(list(files), files), [windows], tmp_path)
     assert problems == [] and "artifact junit-windows" in lines[0], (lines, problems)
 
 
@@ -701,6 +730,67 @@ def test_what_cannot_be_decided_is_red(toy, tmp_path, what, make, needle):
     lines, problems = prove_with(repo, make(c), [row(GT, c["fix"], **ON_BASE)], tmp_path)
     assert len(problems) == 1 and needle in problems[0], (what, lines, problems)
     assert problems[0].startswith("FAIL ") and problems[0].endswith("Rule: ci-14 regression registry") and ". Fix: " in problems[0]
+
+
+# change 3: only the artifacts of the system being proved prove a gtest:/xpcshell: row
+
+
+FAILED = junit_xml(("Suite", "Name", "failed"))
+PASSED = junit_xml(("Suite", "Name", "passed"))
+
+
+def named_run(c, artifacts):
+    """A fake whose run holds the junit artifacts `artifacts` (name -> junit text), on the parent of the fix."""
+    files = {**plan_files(c["parent"]), **{name: {"a/junit.xml": xml} for name, xml in artifacts.items()}}
+    return FakeGh(list(files), files)
+
+
+LINUX_ONLY = {"junitpart-gtest-red-on-old-linux-x86_64": FAILED}
+
+
+def test_a_linux_artifact_does_not_prove_the_windows_leg(toy, tmp_path):
+    repo, c = toy
+    fake = named_run(c, {**LINUX_ONLY, "junitpart-gtest-red-on-old-win-x86_64": PASSED})
+    lines, problems = prove_with(repo, fake, [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name="windows")
+    assert len(problems) == 1 and lines == [], (lines, problems)
+    assert "no failed case in an artifact of windows in run 777" in problems[0] and "junitpart-gtest-red-on-old-win-x86_64" in problems[0], problems
+    assert "Fix: point red_on_old at a run" in problems[0] and "whose windows junit holds a failed case" in problems[0]
+    assert problems[0].endswith("Rule: ci-14 regression registry")
+    downloads = [call[7] for call in fake.calls if call[:3] == ["gh", "run", "download"]]
+    assert "junitpart-gtest-red-on-old-linux-x86_64" not in downloads, downloads
+
+
+def test_a_run_with_only_a_linux_artifact_says_so_for_windows(toy, tmp_path):
+    repo, c = toy
+    lines, problems = prove_with(repo, named_run(c, LINUX_ONLY), [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name="windows")
+    assert len(problems) == 1 and "no failed case in an artifact of windows" in problems[0] and "no junit artifact names windows" in problems[0], problems
+    assert "junitpart-gtest-red-on-old-linux-x86_64" in problems[0]  # the artifacts of the run are listed
+
+
+def test_each_system_proves_its_own_leg_with_its_own_artifact(toy, tmp_path):
+    repo, c = toy
+    both = {**LINUX_ONLY, "junitpart-gtest-red-on-old-win-x86_64": FAILED}
+    lines, problems = prove_with(repo, named_run(c, both), [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name="windows")
+    assert problems == [] and "artifact junitpart-gtest-red-on-old-win-x86_64" in lines[0] and "linux-x86_64" not in lines[0], (lines, problems)
+    lines, problems = prove_with(repo, named_run(c, both), [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name="linux")
+    assert problems == [] and "artifact junitpart-gtest-red-on-old-linux-x86_64" in lines[0], (lines, problems)
+
+
+def test_with_no_os_each_system_of_the_row_needs_its_own_failed_case(toy, tmp_path):
+    repo, c = toy
+    lines, problems = prove_with(repo, named_run(c, LINUX_ONLY), [row(GT, c["fix"], **ON_BASE)], tmp_path)
+    assert len(problems) == 1 and "no failed case in an artifact of windows" in problems[0], (lines, problems)
+    narrow = row(GT, c["fix"], os=["linux"], why_os="a linux-only mechanism", **ON_BASE)
+    lines, problems = prove_with(repo, named_run(c, LINUX_ONLY), [narrow], tmp_path)
+    assert problems == [] and "artifact junitpart-gtest-red-on-old-linux-x86_64" in lines[0], (lines, problems)
+
+
+def test_an_artifact_that_names_no_system_proves_nothing(toy, tmp_path):
+    repo, c = toy
+    for name in ("junitpart-gtest-red-on-old-x86_64", "junit-swindow-x86_64"):
+        for os_name in ("linux", "windows"):
+            lines, problems = prove_with(repo, named_run(c, {name: FAILED}), [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name=os_name)
+            assert len(problems) == 1 and "no failed case in an artifact of %s" % os_name in problems[0], (name, os_name, lines, problems)
 
 
 def test_a_gtest_row_without_its_two_fields_is_red_and_is_never_looked_up(toy, tmp_path):
@@ -784,6 +874,69 @@ def test_a_compile_row_that_cannot_be_proved_is_red(toy, tmp_path, what, make, n
     lines, problems = prove_with(repo, make(c), [row(CID, c["fix"], **COMPILE)], tmp_path)
     assert len(problems) == 1 and needle in problems[0], (what, lines, problems)
     assert "Fix: point red_on_old at a run of the series from before the fix" in problems[0]
+
+
+LINUX_JOB = ["latitude-46600227913-1-linux-x86_64"]
+WIN_JOB = ["latitude-46600227913-1-win-x86_64"]
+
+
+def test_a_compile_row_is_proved_only_by_a_job_of_the_system_proved(toy, tmp_path):
+    repo, c = toy
+    for os_name, labels, other in (("windows", WIN_JOB, LINUX_JOB), ("linux", LINUX_JOB, WIN_JOB)):
+        lines, problems = prove_with(repo, compile_run(c, job_labels={"55": labels}), [row(CID, c["fix"], **COMPILE)], tmp_path, os_name=os_name)
+        assert problems == [] and lines[0].startswith("OK %s:" % CID), (os_name, lines, problems)
+        lines, problems = prove_with(repo, compile_run(c, job_labels={"55": other}), [row(CID, c["fix"], **COMPILE)], tmp_path, os_name=os_name)
+        assert len(problems) == 1 and lines == [], (os_name, lines, problems)
+        assert "job 55 of run 777 is a %s job" % ("linux" if os_name == "windows" else "windows") in problems[0] and "not a job of %s" % os_name in problems[0], problems
+        assert "labels read: [%s]" % other[0] in problems[0] and "runs-on label that names the system proved" in problems[0]
+        assert problems[0].startswith("FAIL ") and problems[0].endswith("Rule: ci-14 regression registry")
+
+
+def test_a_compile_job_with_no_os_must_be_of_a_system_of_the_row(toy, tmp_path):
+    repo, c = toy
+    lines, problems = prove_with(repo, compile_run(c, job_labels={"55": WIN_JOB}), [row(CID, c["fix"], **COMPILE)], tmp_path)
+    assert problems == [], problems  # no os in the row: both systems are its own
+    narrow = row(CID, c["fix"], os=["linux"], why_os="a linux-only flag", **COMPILE)
+    lines, problems = prove_with(repo, compile_run(c, job_labels={"55": WIN_JOB}), [narrow], tmp_path)
+    assert len(problems) == 1 and "is a windows job" in problems[0] and "not a job of linux" in problems[0], problems
+    lines, problems = prove_with(repo, compile_run(c, job_labels={"55": LINUX_JOB}), [narrow], tmp_path)
+    assert problems == [], problems
+
+
+@pytest.mark.parametrize("labels, needle", [
+    ([], "names no system"),
+    (["self-hosted", "x64"], "names no system"),
+    (["ubuntu-24.04", "windows-latest"], "names both systems"),
+    (["windows-latest"], None),
+    (["ubuntu-24.04"], None),
+])
+def test_the_system_of_a_compile_job_comes_from_its_labels_and_a_runner_name_counts(toy, tmp_path, labels, needle):
+    repo, c = toy
+    fake = compile_run(c, job_labels={"55": labels})
+    system = "windows" if labels == ["windows-latest"] else "linux"
+    lines, problems = prove_with(repo, fake, [row(CID, c["fix"], **COMPILE)], tmp_path, os_name=system)
+    if needle is None:
+        assert problems == [], problems
+    else:
+        assert len(problems) == 1 and needle in problems[0] and "labels read: [%s]" % ", ".join(labels) in problems[0], problems
+
+
+def test_a_compile_job_with_the_system_in_its_name_only_proves_nothing(toy, tmp_path):
+    repo, c = toy
+
+    class Renamed(FakeGh):
+        def __call__(self, argv):
+            got = super().__call__(argv)
+            if argv[0] == "gh" and "/actions/jobs/" in argv[2] and not argv[2].endswith("/logs"):
+                data = json.loads(got.stdout)
+                data["name"] = "build-win-x86_64"
+                return subprocess.CompletedProcess(argv, 0, json.dumps(data), "")
+            return got
+
+    base = compile_run(c, job_labels={"55": LINUX_JOB})
+    fake = Renamed(base.names, base.files, logs=base.logs, job_labels={"55": LINUX_JOB})
+    lines, problems = prove_with(repo, fake, [row(CID, c["fix"], **COMPILE)], tmp_path, os_name="windows")
+    assert len(problems) == 1 and "is a linux job" in problems[0], problems
 
 
 def test_a_compile_row_without_a_job_or_an_error_is_red_in_prove_and_in_check(toy, tmp_path, capsys):
