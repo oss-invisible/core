@@ -1,0 +1,34 @@
+<!doctype html><meta charset=utf-8><title>drop</title>
+<!-- The `drag` round: the frame of another site of the real drag (the wrapper's twin frame: two boxes, the drop `target` and `other`, a
+     drop accepted anywhere). It tells its parent when it has loaded and answers a request for the events its document heard. -->
+<style>html,body{margin:0;padding:0;height:100%}
+.box{position:absolute;top:60px;width:120px;height:120px}
+#target{left:40px;background:#bd9}#other{left:220px;background:#db9}</style>
+<body><div id=target class=box>target</div><div id=other class=box>other</div><script>
+document.addEventListener('dragover', e => e.preventDefault(), true);
+document.addEventListener('drop', e => e.preventDefault(), true);
+</script><script>
+window.__events = [];
+(function () {
+  const name = n => n ? (n.id || n.nodeName.toLowerCase()) : null;
+  for (const type of ["dragstart", "drag", "dragenter", "dragover", "dragleave", "drop", "dragend"]) {
+    document.addEventListener(type, e => {
+      const dt = e.dataTransfer;
+      window.__events.push({
+        type: e.type, at: name(e.target), under: name(document.elementFromPoint(e.clientX, e.clientY)),
+        cx: e.clientX, cy: e.clientY, sx: e.screenX, sy: e.screenY, buttons: e.buttons, input: e.mozInputSource,
+        types: dt ? Array.from(dt.types) : null, allowed: dt ? dt.effectAllowed : null, effect: dt ? dt.dropEffect : null,
+        cancelled: dt ? dt.mozUserCancelled : null, source_null: dt ? dt.mozSourceNode === null : null, trusted: e.isTrusted,
+      });
+    });
+  }
+})();
+</script><script>
+const say = message => window.parent.postMessage(JSON.stringify(Object.assign({source: 'drag-frame'}, message)), '*');
+addEventListener('message', e => {
+  let data = null;
+  try { data = JSON.parse(e.data); } catch (_) { return; }
+  if (data && data.source === 'drag-parent' && data.cmd === 'events') say({kind: 'events', events: window.__events});
+});
+addEventListener('load', () => say({kind: 'hello'}));
+</script>

@@ -57,3 +57,4 @@ def load(path: Path = CONSTANTS) -> Dict[float, Any]:
 def declared_maximized_ui(frame: Any, avail_height_css: float, path: Path = CONSTANTS) -> int:
     """The chrome height (device px) a maximized window declares at this availHeight (CSS): the core's density rule."""
     return core_constants(path).declared_maximized_ui(frame, avail_height_css)
+
