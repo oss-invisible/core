@@ -9,6 +9,7 @@ when the code breaks it, why, the files, and what not to do. Each rule and each 
 |---|---|
 | [retail-captures.md](retail-captures.md) | The format of a retail capture and the registry that every measured value of the core comes from |
 | [retail-runner-capture.md](retail-runner-capture.md) | Capturing retail Firefox on a GitHub runner |
+| [retail-webgl-caps.md](retail-webgl-caps.md) | What retail Firefox answers to WebGL on a Windows and a Linux runner, and its judge |
 | `decisions/` | One file per rule, listed below |
 
 ## The core

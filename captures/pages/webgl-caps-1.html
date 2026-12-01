@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>webgl-caps</title>
+<body>
+<script>
+// webgl-caps/1: what a page reads from a WebGL context of the browser that loads it, for 'webgl' and for 'webgl2':
+// every getParameter of the context's constants, every supported extension and every parameter it defines (read after
+// getExtension), the shader precisions, the context attributes and the unmasked vendor and renderer. A context that
+// cannot be made is recorded with the statusMessage of the `webglcontextcreationerror` event of its canvas.
+// The read logic is the one of host-gate-2.html (glAll), with the creation error, the per-read getError codes and the
+// explicit read of OVR_multiview2 MAX_VIEWS_OVR added. Must be served from a secure context (http://127.0.0.1).
+(async () => {
+const errs = e => 'ERR ' + ((e && e.name) || '') + ': ' + ((e && e.message) || String(e));
+// a plain, comparable copy of any object: own + inherited enumerable data, functions as "function"
+const plain = (o, depth = 2) => {
+  if (o === null || o === undefined) return o;
+  const t = typeof o;
+  if (t === 'number' || t === 'string' || t === 'boolean') return o;
+  if (t === 'function') return 'function';
+  if (t === 'bigint') return String(o);
+  if (depth < 0) return '…';
+  if (Array.isArray(o) || ArrayBuffer.isView(o)) return Array.from(o, v => plain(v, depth - 1));
+  const out = {}; for (const k in o) { try { out[k] = plain(o[k], depth - 1); } catch (e) { out[k] = errs(e); } }
+  return out;
+};
+const MAX_VIEWS_OVR = 0x9631;
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const capsOf = async version => {
+  const canvas = document.createElement('canvas');
+  const creationErrors = [];
+  // The listener is attached BEFORE getContext: the event is the only place the browser says why a context was refused.
+  canvas.addEventListener('webglcontextcreationerror', e => creationErrors.push(e.statusMessage === undefined ? null : e.statusMessage));
+  let gl = null, thrown = null;
+  try { gl = canvas.getContext(version); } catch (e) { thrown = errs(e); }
+  await pause(100); // an event that is dispatched in a task of its own has run by now
+  const out = {version, context: gl !== null && gl !== undefined, creation_errors: creationErrors, thrown};
+  if (!out.context) return out;
+  const parameters = {}, parameterErrors = {}, proto = Object.getPrototypeOf(gl);
+  for (const k of Object.getOwnPropertyNames(proto.constructor)) if (/^[A-Z0-9_]+$/.test(k) && typeof gl[k] === 'number') {
+    let v;
+    try { v = gl.getParameter(gl[k]); } catch (e) { parameterErrors[k] = errs(e); continue; }
+    const code = gl.getError(); if (code !== 0) parameterErrors[k] = code;
+    if (v !== null && v !== undefined) parameters[k] = plain(v, 1);
+  }
+  const supported = gl.getSupportedExtensions() || [], extensionParameters = {}, extensionErrors = {};
+  for (const name of supported) {
+    const o = gl.getExtension(name); if (!o) continue;
+    const found = {}, keys = new Set();
+    for (const k in o) keys.add(k);
+    try { for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(o))) keys.add(k); } catch (e) {}
+    if (name === 'OVR_multiview2') keys.add('MAX_VIEWS_OVR'); // read it even where the object does not list it
+    for (const k of Array.from(keys).sort()) {
+      let value = o[k];
+      if (k === 'MAX_VIEWS_OVR' && typeof value !== 'number') value = MAX_VIEWS_OVR;
+      if (!/^[A-Z0-9_]+$/.test(k) || typeof value !== 'number') continue;
+      let v;
+      try { v = gl.getParameter(value); } catch (e) { extensionErrors[name + '.' + k] = errs(e); continue; }
+      const code = gl.getError(); if (code !== 0) extensionErrors[name + '.' + k] = code;
+      if (v !== null && v !== undefined) found[k] = plain(v, 1);
+    }
+    extensionParameters[name] = found;
+  }
+  const precisions = {};
+  for (const stage of ['VERTEX_SHADER', 'FRAGMENT_SHADER']) for (const type of ['LOW_FLOAT', 'MEDIUM_FLOAT', 'HIGH_FLOAT', 'LOW_INT', 'MEDIUM_INT', 'HIGH_INT']) {
+    const p = gl.getShaderPrecisionFormat(gl[stage], gl[type]);
+    precisions[`${stage}.${type}`] = p ? [p.rangeMin, p.rangeMax, p.precision] : null;
+  }
+  const debug = gl.getExtension('WEBGL_debug_renderer_info');
+  Object.assign(out, {parameters, parameter_errors: parameterErrors, extensions: supported, extension_parameters: extensionParameters,
+    extension_errors: extensionErrors, precisions, attributes: plain(gl.getContextAttributes(), 1),
+    unmasked: debug ? [gl.getParameter(debug.UNMASKED_VENDOR_WEBGL), gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)] : 'absent',
+    drawing_buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight], context_lost: gl.isContextLost()});
+  return out;
+};
+const result = {format: 'webgl-caps/1', meta: {userAgent: navigator.userAgent, platform: navigator.platform,
+  devicePixelRatio: window.devicePixelRatio, interfaces: {WebGLRenderingContext: typeof WebGLRenderingContext, WebGL2RenderingContext: typeof WebGL2RenderingContext}},
+  contexts: {}};
+for (const version of ['webgl', 'webgl2']) {
+  try { result.contexts[version] = await capsOf(version); } catch (e) { result.contexts[version] = {version, context: false, creation_errors: [], thrown: errs(e)}; }
+}
+if (location.protocol.startsWith('http')) { try { await fetch('/result' + location.search, {method: 'POST', body: JSON.stringify(result)}); } catch (e) {} }
+})();
+</script>

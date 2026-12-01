@@ -1,0 +1,183 @@
+name: retail-webgl-caps
+
+# What the official retail Firefox answers to WebGL (every getParameter, the extensions and their parameters, the shader
+# precisions, the context attributes, the unmasked renderer) for WebGL1 and WebGL2, on a GitHub Windows runner (ANGLE on
+# WARP, the Microsoft Basic Render Driver) and on an Ubuntu runner (Mesa llvmpipe): a reference to test a caps model
+# extracted from the binary against (docs/retail-webgl-caps.md). It runs when a pull request or a push to main changes
+# captures/WEBGL_CAPS_REQUEST.json, and never by hand or on a schedule. Four jobs, one browser at a time: the account
+# runs at most 20 jobs at once.
+#
+# Windows, three launches in sequence, each with a fresh profile (scripts/retail/run_webgl_caps.py):
+#   a       plain launch, exactly the one of retail-capture.yml: no preference, no automation;
+#   gfxinfo a -marionette launch that reads nsIGfxInfo from the chrome: the status and failure id of FEATURE_WEBGL and
+#           FEATURE_WEBGL2, and the adapter (why WebGL2 is refused on the runner, when it is);
+#   a2      a launch whose user.js sets ONE preference, webgl.force-enabled = true. It skips the blocklist gate on WebGL2 and
+#           changes no capability; the script refuses any other preference. Allowed here only: a caps reference is not a
+#           persona capture, and the judge proves the preference changed nothing (WebGL1 of a equals WebGL1 of a2).
+# Linux, under xvfb with LIBGL_ALWAYS_SOFTWARE=1: two plain launches, GLX by default (glx) and with MOZ_WEBGL_FORCE_EGL=1 (egl).
+#
+# MARIONETTE EXCEPTION. The gfxinfo launch is the only one with -marionette (and MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1, which
+# Marionette needs to run chrome script), like retail-window-geometry.yml: nsIGfxInfo is readable from the chrome only. The
+# page captures a, a2, glx and egl never run with it.
+#
+# The `judge` job is the one verdict: red when a file is missing, a launch left a process, WebGL1 of a differs from WebGL1 of
+# a2, a2 has no WebGL2, or a Linux launch is not llvmpipe.
+#
+# Same trigger shape as ci.yml (tests/test_ci_runs_once_per_commit.py): pull requests through `pull_request`, `push` only for
+# main, a new push to a pull request replaces the run it supersedes.
+on:
+  push:
+    branches: [main]
+    paths: [captures/WEBGL_CAPS_REQUEST.json]
+  pull_request:
+    paths: [captures/WEBGL_CAPS_REQUEST.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      firefox_version: ${{ steps.request.outputs.firefox_version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: read captures/WEBGL_CAPS_REQUEST.json
+        id: request
+        shell: bash
+        run: python scripts/retail/webgl_caps_request.py | grep '^firefox_version=' | tee -a "$GITHUB_OUTPUT"
+
+  windows:
+    needs: request
+    runs-on: windows-2025
+    timeout-minutes: 30
+    # The profile of the browser is made in TEMP: on D:, like every Windows job that launches a browser
+    # (tests/test_ci_windows_temp_is_on_d.py).
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+
+      # The official installer of the requested version: sha256 against SHA256SUMS, SHA256SUMS.asc against the release
+      # signing key committed in captures/runner/, extracted with 7z. Nothing is installed.
+      - name: fetch, verify and extract the official build
+        id: fetch
+        shell: bash
+        run: python scripts/retail/firefox_build.py fetch --version "${{ needs.request.outputs.firefox_version }}" --work "$RUNNER_TEMP/ff"
+
+      - name: launch a, the plain launch
+        if: always() && steps.fetch.outcome == 'success'
+        shell: bash
+        run: python scripts/retail/run_webgl_caps.py launch --mode plain --name a --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/out"
+
+      - name: launch gfxinfo, nsIGfxInfo read from the chrome
+        if: always() && steps.fetch.outcome == 'success'
+        shell: bash
+        run: python scripts/retail/run_webgl_caps.py launch --mode info --name gfxinfo --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/out"
+
+      - name: launch a2, webgl.force-enabled the one preference
+        if: always() && steps.fetch.outcome == 'success'
+        shell: bash
+        run: python scripts/retail/run_webgl_caps.py launch --mode force --pref webgl.force-enabled=true --name a2 --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/out"
+
+      # Every process of the install folder ended, and counted: zero.
+      - name: no browser process left
+        if: always() && steps.fetch.outcome == 'success'
+        shell: bash
+        run: python scripts/retail/run_webgl_caps.py end --install "$RUNNER_TEMP/ff/extracted/core"
+
+      - name: gather the artifact
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/out"
+          if [ -f "$RUNNER_TEMP/ff/build.json" ]; then cp "$RUNNER_TEMP/ff/build.json" "$RUNNER_TEMP/out/build.json"; fi
+          python scripts/retail/run_webgl_caps.py meta --out "$RUNNER_TEMP/out" --platform windows
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: always()
+        with:
+          name: retail-webgl-caps-windows-${{ needs.request.outputs.firefox_version }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
+
+  linux:
+    needs: request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+
+      - name: a virtual display and the Mesa software drivers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libegl1 libgles2
+
+      # The official tarball of the requested version: sha256 against SHA256SUMS, SHA256SUMS.asc against the release signing
+      # key committed in captures/runner/, extracted with tarfile. Nothing is installed.
+      - name: fetch, verify and extract the official build
+        id: fetch
+        run: python scripts/retail/firefox_build.py fetch --platform linux-x86_64 --version "${{ needs.request.outputs.firefox_version }}" --work "$RUNNER_TEMP/ff"
+
+      - name: launch glx, the plain launch
+        if: always() && steps.fetch.outcome == 'success'
+        run: xvfb-run -a --server-args="-screen 0 1280x1024x24" python scripts/retail/run_webgl_caps.py launch --mode plain --name glx --install "$RUNNER_TEMP/ff/extracted/firefox" --out "$RUNNER_TEMP/out"
+
+      - name: launch egl, the one variable that selects EGL
+        if: always() && steps.fetch.outcome == 'success'
+        run: xvfb-run -a --server-args="-screen 0 1280x1024x24" python scripts/retail/run_webgl_caps.py launch --mode egl --name egl --install "$RUNNER_TEMP/ff/extracted/firefox" --out "$RUNNER_TEMP/out"
+
+      # Every process of the install folder ended, and counted: zero.
+      - name: no browser process left
+        if: always() && steps.fetch.outcome == 'success'
+        run: python scripts/retail/run_webgl_caps.py end --install "$RUNNER_TEMP/ff/extracted/firefox"
+
+      - name: gather the artifact
+        if: always()
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/out"
+          if [ -f "$RUNNER_TEMP/ff/build.json" ]; then cp "$RUNNER_TEMP/ff/build.json" "$RUNNER_TEMP/out/build.json"; fi
+          python scripts/retail/run_webgl_caps.py meta --out "$RUNNER_TEMP/out" --platform linux
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: always()
+        with:
+          name: retail-webgl-caps-linux-${{ needs.request.outputs.firefox_version }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
+
+  judge:
+    needs: [request, windows, linux]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          pattern: retail-webgl-caps-*
+          path: judge-in
+      - name: the verdict
+        run: python scripts/retail/judge_webgl_caps.py --in judge-in
