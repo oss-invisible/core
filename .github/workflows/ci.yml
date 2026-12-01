@@ -480,6 +480,13 @@ jobs:
           grep -qs "^def judge_branding" scripts/stock_parity.py || {
             echo "the engine the seal pins (${{ steps.seal.outputs.source }}) predates the declared branding (P60): its gate cannot judge this set"
             exit 1; }
+      # THE LOOKANDFEEL INTEGERS THE CORE DECLARES ARE THE WINDOWS CODE OF THIS ENGINE. The test reads the engine's source tree and never skips (it is
+      # an e2e test, outside the default selection, and fails without a tree): this job has the tree, rebuilt just above at the sealed commit.
+      - name: the declared Windows LookAndFeel integers are the engine's Windows code
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -m e2e tests/test_the_look_and_feel_integers_are_the_windows_code_of_the_engine_e2e.py
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 (v4.3.0)
         with:
           path: ~/.cache/stealth-retail

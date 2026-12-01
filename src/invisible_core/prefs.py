@@ -331,6 +331,50 @@ _MONOSPACE_LANG_GROUPS = (
 
 
 # ──────────────────────────────────────────────────────────────────────
+#  Windows LookAndFeel integers that the GTK build would answer from the host
+#
+#  A page reads these through the scrollbar it can measure and the caret it can
+#  see; LookAndFeel asks the user pref first (`nsXPLookAndFeel::GetIntValue`,
+#  `GetFloatValue`: the names are the `sIntPrefs` / `sFloatPrefs` tables of
+#  widget/nsXPLookAndFeel.cpp) and the platform second, and the GTK platform
+#  answers each from the theme the host runs. On Windows every one is a
+#  constant of the code, the same on every Windows, so it is declared here as
+#  that constant, never per seed and never from a table of ours: the line that
+#  decides it is the comment of each pref (Firefox 159, the engine's tree).
+#  All are ints for the reader (`test_pref_types`), the caret ratio included:
+#  the float table is read with GetInt and divided by 100.
+# ──────────────────────────────────────────────────────────────────────
+_WIN_LOOK_AND_FEEL: Dict[str, int] = {
+    # widget/windows/nsLookAndFeel.cpp:569-570 `aResult = eScrollArrowStyle_Single`;
+    # eScrollArrowStyle_Single = eScrollArrow_StartBackward | eScrollArrow_EndForward
+    # = 0x1000 | 0x0001 = 4097 (widget/LookAndFeel.h:370-372, the two values at :362 and :365).
+    # Reader: widget/nsXPLookAndFeel.cpp:105.
+    "ui.scrollArrowStyle":                                4097,
+    # NativeGetFloat of the Windows build (widget/windows/nsLookAndFeel.cpp:726-744) has
+    # no case for FloatID::CaretAspectRatio, so it fails and the caller's default
+    # answers: `LookAndFeel::GetFloat(FloatID::CaretAspectRatio, 0.0f)` at
+    # layout/base/nsCaret.cpp:93 (default in widget/LookAndFeel.h:496). 0.0 is the
+    # pref 0 (GetFloatValue reads the pref as an int over 100,
+    # widget/nsXPLookAndFeel.cpp:1035-1040). Reader: widget/nsXPLookAndFeel.cpp:174.
+    "ui.caretAspectRatio":                                0,
+    # widget/windows/nsLookAndFeel.cpp:515-517 left = 0, :518-521 middle and right = 3.
+    # The meaning of the four values is the comment at widget/LookAndFeel.h:78-83:
+    # 0 scrolls one line, 1 one page, 2 to the end, 3 the button is ignored.
+    # Readers: widget/nsXPLookAndFeel.cpp:106-108.
+    "ui.scrollButtonLeftMouseButtonAction":               0,
+    "ui.scrollButtonMiddleMouseButtonAction":             3,
+    "ui.scrollButtonRightMouseButtonAction":              3,
+    # widget/windows/nsLookAndFeel.cpp:614-615 `aResult = 0`; the values are the
+    # comment at widget/LookAndFeel.h:165-167 (0: the button repeats only while the
+    # cursor is on it). Reader: widget/nsXPLookAndFeel.cpp:128.
+    "ui.scrollbarButtonAutoRepeatBehavior":               0,
+    # widget/windows/nsLookAndFeel.cpp:626-627 `aResult = 0` (a Boolean, id at widget/LookAndFeel.h:65
+    # and its comment at :64). Reader: widget/nsXPLookAndFeel.cpp:100.
+    "ui.allowOverlayScrollbarsOverlap":                   0,
+}
+
+
+# ──────────────────────────────────────────────────────────────────────
 #  Baseline - applied to every session regardless of Profile.
 # ──────────────────────────────────────────────────────────────────────
 
@@ -988,6 +1032,9 @@ _BASELINE: Dict[str, Any] = {
 
     # Navigator identity (locked to Windows Firefox 150).
     **_NAVIGATOR_OVERRIDES,
+
+    # The LookAndFeel integers of Windows (above).
+    **_WIN_LOOK_AND_FEEL,
 }
 
 

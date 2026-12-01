@@ -286,3 +286,37 @@ def test_uploading_a_real_file_is_allowed_by_the_parent_process(profile):
     assert prefs.get("dom.file.createInChild") is True, (
         "without dom.file.createInChild every file upload fails with an "
         "InvalidStateError that names nothing: see [B178]")
+
+
+# ---------------------------------------- the LookAndFeel integers of Windows
+
+#: pref -> (value, what decides it on Windows in Firefox 159, where the pref name is read). The value of each is what
+#: `widget/windows/nsLookAndFeel.cpp` answers (or, for the caret ratio, what the caller's default answers where the
+#: Windows code has no case), the same on every Windows: a constant, never a function of the seed. The GTK build answers
+#: each from the theme the host runs, which a page then reads (the scrollbar it can measure, the caret it can see).
+WINDOWS_LOOK_AND_FEEL = {
+    "ui.scrollArrowStyle": (4097, "widget/windows/nsLookAndFeel.cpp:569-570 + widget/LookAndFeel.h:362,365,370-372", "widget/nsXPLookAndFeel.cpp:105"),
+    "ui.caretAspectRatio": (0, "widget/windows/nsLookAndFeel.cpp:726-744 (no case) + layout/base/nsCaret.cpp:93", "widget/nsXPLookAndFeel.cpp:174"),
+    "ui.scrollButtonLeftMouseButtonAction": (0, "widget/windows/nsLookAndFeel.cpp:515-517", "widget/nsXPLookAndFeel.cpp:106"),
+    "ui.scrollButtonMiddleMouseButtonAction": (3, "widget/windows/nsLookAndFeel.cpp:518-521", "widget/nsXPLookAndFeel.cpp:107"),
+    "ui.scrollButtonRightMouseButtonAction": (3, "widget/windows/nsLookAndFeel.cpp:518-521", "widget/nsXPLookAndFeel.cpp:108"),
+    "ui.scrollbarButtonAutoRepeatBehavior": (0, "widget/windows/nsLookAndFeel.cpp:614-615", "widget/nsXPLookAndFeel.cpp:128"),
+    "ui.allowOverlayScrollbarsOverlap": (0, "widget/windows/nsLookAndFeel.cpp:626-627", "widget/nsXPLookAndFeel.cpp:100"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(WINDOWS_LOOK_AND_FEEL))
+@pytest.mark.parametrize("seed", [1, 42, 20261201])
+def test_a_persona_declares_the_windows_look_and_feel_integer(name, seed):
+    """Each of the seven is in every persona's prefs, as an int (the type LookAndFeel reads: the float table too is read
+    with GetInt), with the value Windows' own code gives, whatever the seed."""
+    value, source, _reader = WINDOWS_LOOK_AND_FEEL[name]
+    prefs = P.translate_profile_to_prefs(generate_profile(seed), timezone="America/New_York")
+    assert name in prefs, "%s is not declared: the build's platform answers it from the host, not from Windows (%s)" % (name, source)
+    assert prefs[name] == value and type(prefs[name]) is int, "%s is %r, Windows gives %r (%s)" % (name, prefs[name], value, source)
+
+
+def test_the_look_and_feel_integers_do_not_vary_with_the_seed():
+    seen = {name: {P.translate_profile_to_prefs(generate_profile(s), timezone="America/New_York").get(name) for s in range(25)}
+            for name in WINDOWS_LOOK_AND_FEEL}
+    assert all(len(values) == 1 for values in seen.values()), seen
