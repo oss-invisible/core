@@ -645,18 +645,19 @@ def plan_files(sha):
     return {"release-plan": {"release-plan.json": json.dumps({"run_id": 777, "series_commit": sha, "wrapper_commit": "b" * 40, "core_ref": "x", "kind": "candidate"})}}
 
 
-def prove_with(toy_repo, fake, rows, tmp_path, root=None):
+def prove_with(toy_repo, fake, rows, tmp_path, root=None, os_name=None):
     (tmp_path / "r.json").write_text(json.dumps(rows), encoding="utf-8")
     (tmp_path / "m.json").write_text("[]", encoding="utf-8")
-    return reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(root or toy_repo), sys.executable, None, None, run=fake)
+    return reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(root or toy_repo), sys.executable, None, os_name, run=fake)
 
 
 GT = "gtest:Suite.Name"
 
 
 def gtest_run(c, *, junit=None, plan=None, **kw):
-    """A fake whose run was made on the series `plan` (default: the parent of the fix), with a failed case of GT in junitpart-linux."""
-    files = {**plan_files(plan or c["parent"]), "junitpart-linux": {"a/junit.xml": junit or junit_xml(("Suite", "Name", "failed"))}}
+    """A fake whose run was made on the series `plan` (default: the parent of the fix), with a failed case of GT in junitpart-linux and in junitpart-win."""
+    xml = junit or junit_xml(("Suite", "Name", "failed"))
+    files = {**plan_files(plan or c["parent"]), "junitpart-linux": {"a/junit.xml": xml}, "junitpart-win": {"a/junit.xml": xml}}
     return FakeGh(list(files), files, **kw)
 
 
@@ -664,16 +665,17 @@ def test_a_gtest_row_with_a_failed_case_on_a_series_before_the_fix_is_proved_thr
     repo, c = toy
     fake = gtest_run(c)
     lines, problems = prove_with(repo, fake, [row(GT, c["fix"], **ON_BASE)], tmp_path)
-    assert problems == [] and lines[0].startswith("OK %s: it failed in run 777 (artifact junitpart-linux)" % GT), (lines, problems)
+    assert problems == [] and lines[0].startswith("OK %s: it failed in run 777 (artifact junitpart-linux, artifact junitpart-win)" % GT), (lines, problems)
     downloads = [call[7] for call in fake.calls if call[:3] == ["gh", "run", "download"]]
-    assert downloads == ["release-plan", "junitpart-linux"]
+    assert downloads == ["release-plan", "junitpart-linux", "junitpart-win"]
     assert ["git", "-C", str(repo), "merge-base", "--is-ancestor", c["fix"], c["parent"]] in fake.calls
 
 
 def test_an_xpcshell_row_is_matched_by_name_and_a_junit_artifact_of_either_prefix_counts(toy, tmp_path):
     repo, c = toy
     files = {**plan_files(c["parent"]), "junit-windows": {"j.xml": junit_xml(("xpcshell", "toolkit/x/test_a.js", "failed"))}}
-    lines, problems = prove_with(repo, FakeGh(list(files), files), [row("xpcshell:toolkit/x/test_a.js", c["fix"], **ON_BASE)], tmp_path)
+    windows = row("xpcshell:toolkit/x/test_a.js", c["fix"], os=["windows"], why_os="a windows-only mechanism", **ON_BASE)
+    lines, problems = prove_with(repo, FakeGh(list(files), files), [windows], tmp_path)
     assert problems == [] and "artifact junit-windows" in lines[0], (lines, problems)
 
 
@@ -701,6 +703,67 @@ def test_what_cannot_be_decided_is_red(toy, tmp_path, what, make, needle):
     lines, problems = prove_with(repo, make(c), [row(GT, c["fix"], **ON_BASE)], tmp_path)
     assert len(problems) == 1 and needle in problems[0], (what, lines, problems)
     assert problems[0].startswith("FAIL ") and problems[0].endswith("Rule: ci-14 regression registry") and ". Fix: " in problems[0]
+
+
+# change 3: only the artifacts of the system being proved prove a gtest:/xpcshell: row
+
+
+FAILED = junit_xml(("Suite", "Name", "failed"))
+PASSED = junit_xml(("Suite", "Name", "passed"))
+
+
+def named_run(c, artifacts):
+    """A fake whose run holds the junit artifacts `artifacts` (name -> junit text), on the parent of the fix."""
+    files = {**plan_files(c["parent"]), **{name: {"a/junit.xml": xml} for name, xml in artifacts.items()}}
+    return FakeGh(list(files), files)
+
+
+LINUX_ONLY = {"junitpart-gtest-red-on-old-linux-x86_64": FAILED}
+
+
+def test_a_linux_artifact_does_not_prove_the_windows_leg(toy, tmp_path):
+    repo, c = toy
+    fake = named_run(c, {**LINUX_ONLY, "junitpart-gtest-red-on-old-win-x86_64": PASSED})
+    lines, problems = prove_with(repo, fake, [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name="windows")
+    assert len(problems) == 1 and lines == [], (lines, problems)
+    assert "no failed case in an artifact of windows in run 777" in problems[0] and "junitpart-gtest-red-on-old-win-x86_64" in problems[0], problems
+    assert "Fix: point red_on_old at a run" in problems[0] and "whose windows junit holds a failed case" in problems[0]
+    assert problems[0].endswith("Rule: ci-14 regression registry")
+    downloads = [call[7] for call in fake.calls if call[:3] == ["gh", "run", "download"]]
+    assert "junitpart-gtest-red-on-old-linux-x86_64" not in downloads, downloads
+
+
+def test_a_run_with_only_a_linux_artifact_says_so_for_windows(toy, tmp_path):
+    repo, c = toy
+    lines, problems = prove_with(repo, named_run(c, LINUX_ONLY), [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name="windows")
+    assert len(problems) == 1 and "no failed case in an artifact of windows" in problems[0] and "no junit artifact names windows" in problems[0], problems
+    assert "junitpart-gtest-red-on-old-linux-x86_64" in problems[0]  # the artifacts of the run are listed
+
+
+def test_each_system_proves_its_own_leg_with_its_own_artifact(toy, tmp_path):
+    repo, c = toy
+    both = {**LINUX_ONLY, "junitpart-gtest-red-on-old-win-x86_64": FAILED}
+    lines, problems = prove_with(repo, named_run(c, both), [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name="windows")
+    assert problems == [] and "artifact junitpart-gtest-red-on-old-win-x86_64" in lines[0] and "linux-x86_64" not in lines[0], (lines, problems)
+    lines, problems = prove_with(repo, named_run(c, both), [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name="linux")
+    assert problems == [] and "artifact junitpart-gtest-red-on-old-linux-x86_64" in lines[0], (lines, problems)
+
+
+def test_with_no_os_each_system_of_the_row_needs_its_own_failed_case(toy, tmp_path):
+    repo, c = toy
+    lines, problems = prove_with(repo, named_run(c, LINUX_ONLY), [row(GT, c["fix"], **ON_BASE)], tmp_path)
+    assert len(problems) == 1 and "no failed case in an artifact of windows" in problems[0], (lines, problems)
+    narrow = row(GT, c["fix"], os=["linux"], why_os="a linux-only mechanism", **ON_BASE)
+    lines, problems = prove_with(repo, named_run(c, LINUX_ONLY), [narrow], tmp_path)
+    assert problems == [] and "artifact junitpart-gtest-red-on-old-linux-x86_64" in lines[0], (lines, problems)
+
+
+def test_an_artifact_that_names_no_system_proves_nothing(toy, tmp_path):
+    repo, c = toy
+    for name in ("junitpart-gtest-red-on-old-x86_64", "junit-swindow-x86_64"):
+        for os_name in ("linux", "windows"):
+            lines, problems = prove_with(repo, named_run(c, {name: FAILED}), [row(GT, c["fix"], **ON_BASE)], tmp_path, os_name=os_name)
+            assert len(problems) == 1 and "no failed case in an artifact of %s" % os_name in problems[0], (name, os_name, lines, problems)
 
 
 def test_a_gtest_row_without_its_two_fields_is_red_and_is_never_looked_up(toy, tmp_path):

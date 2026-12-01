@@ -83,7 +83,13 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
         red. A `gtest:` or `xpcshell:` row is proved through the GitHub API with `gh` (on every runner; GH_TOKEN with `actions: read`), from
         its `red_on_old` run `<owner>/<repo>/actions/runs/N[/job/M]`, and BOTH must hold: (a) a junit artifact of run N (a name that starts
         `junitpart-` or `junit-`; listed by `gh api repos/<owner>/<repo>/actions/runs/N/artifacts`, downloaded by `gh run download N -R
-        <owner>/<repo> -n <name>`) holds a testcase of the row's id, matched as `candidate` matches it, and that testcase failed; (b) the
+        <owner>/<repo> -n <name>`) holds a testcase of the row's id, matched as `candidate` matches it, and that testcase failed, and the
+        artifact is one OF THE SYSTEM BEING PROVED: with --os X only an artifact whose name names X proves the row (a name with the word
+        `win` or `windows` names windows, `linux` names linux, the words split at - and _: junitpart-gtest-red-on-old-win-x86_64,
+        junitpart-gtest-red-on-old-linux-x86_64); an artifact whose name names no system proves nothing; with no --os each system in the
+        row's own `os` (both when it has none) needs its own failed case in an artifact of that system, so a Linux artifact never proves
+        the Windows leg. A system without one is red with a line that says where (row, run), what (no failed case in an artifact of <os>,
+        and the artifacts read) and the fix (point red_on_old at a run whose <os> junit holds the failed case); (b) the
         run's series commit (`series_commit` in release-plan.json of its `release-plan` artifact) does not contain the fix:
         `git merge-base --is-ancestor <fix> <series_commit>` is false in --root (a commit the clone lacks is fetched, a shallow clone is
         deepened). A `compile:` row is proved the same way for (b), and its job (`/job/M`, required) has a log
@@ -936,8 +942,20 @@ def _job_belongs(run, repo: str, run_id: str, job: str) -> str:
     return ""
 
 
-def _prove_test_on_base(row: dict, root: Path, run) -> tuple[bool, str]:
-    """A gtest: or xpcshell: row: a junit artifact of the run holds a case of the row's id that failed, and the run's series commit lacks the fix."""
+def _artifact_os(name: str) -> str | None:
+    """The system an artifact name names (`win` or `windows` -> windows, `linux` -> linux, as words of the name split at - and _), else None:
+    an artifact that names no system proves nothing."""
+    words = set(re.split(r"[^a-z0-9]+", name.lower()))
+    if "linux" in words:
+        return "linux"
+    if words & {"win", "windows"}:
+        return "windows"
+    return None
+
+
+def _prove_test_on_base(row: dict, root: Path, run, os_name: str | None = None) -> tuple[bool, str]:
+    """A gtest: or xpcshell: row: for each system proved (--os, else each of the row's `os`) a junit artifact of that system holds a case of the
+    row's id that failed, and the run's series commit lacks the fix."""
     m, why = _red_run(row, "test-on-base", False)
     if m is None:
         return False, why
@@ -961,19 +979,29 @@ def _prove_test_on_base(row: dict, root: Path, run) -> tuple[bool, str]:
         parts = [n for n in names if n.startswith(JUNIT_PREFIXES)]
         if not parts:
             return False, "run %s has no junit artifact (a name that starts with junitpart- or junit-)" % run_id
-        seen: list[ci_skips.Case] = []
-        for name in parts:
-            why = _download(run, repo, run_id, name, work / name)
-            if why:
-                return False, why
-            cases, _, _ = _read_cases(work / name)
-            hits = _named_cases(row["test"], cases)
-            if any(c.failed for c in hits):
-                return True, "it failed in run %s (artifact %s) on the series %s, which lacks the fix %s" % (run_id, name, series[:12], fix[:12])
-            seen += hits
-        if seen:
-            return False, "this test does not prove the defect: its case did not fail in run %s (%s)" % (run_id, seen[0].outcome)
-        return False, "no case of this id in the junit of run %s (%d artifact(s) read)" % (run_id, len(parts))
+        downloaded: dict[str, list[ci_skips.Case]] = {}
+        proofs: list[str] = []
+        for system in ([os_name] if os_name is not None else _oses(row)):
+            mine = [n for n in parts if _artifact_os(n) == system]
+            seen: list[ci_skips.Case] = []
+            for name in mine:
+                if name not in downloaded:
+                    why = _download(run, repo, run_id, name, work / name)
+                    if why:
+                        return False, why
+                    downloaded[name] = _read_cases(work / name)[0]
+                hits = _named_cases(row["test"], downloaded[name])
+                if any(c.failed for c in hits):
+                    proofs.append("artifact " + name)
+                    break
+                seen += hits
+            else:
+                read = ", ".join(mine) if mine else "no junit artifact names %s; the junit artifacts of run %s are %s" % (system, run_id, ", ".join(parts))
+                if seen:
+                    return False, ("no failed case in an artifact of %s in run %s: this test does not prove the defect, its case did not fail (%s) (artifacts read: %s)"
+                                   % (system, run_id, seen[0].outcome, read))
+                return False, "no failed case in an artifact of %s in run %s: no case of this id (artifacts read: %s)" % (system, run_id, read)
+        return True, "it failed in run %s (%s) on the series %s, which lacks the fix %s" % (run_id, ", ".join(proofs), series[:12], fix[:12])
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -1012,13 +1040,19 @@ def _prove_compile(row: dict, root: Path, run) -> tuple[bool, str]:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _prove_one(row: dict, root: Path, python: str, run=_run_cmd) -> tuple[bool, str]:
+def _junit_hint(what: str) -> str:
+    """The end of the fix line of a gtest:/xpcshell: row: the system whose junit lacks the failed case, when `what` names it."""
+    m = re.search(r"no failed case in an artifact of (linux|windows)", what)
+    return "%s junit holds a failed case of this id" % m.group(1) if m else "junit artifact holds a failed case of this id"
+
+
+def _prove_one(row: dict, root: Path, python: str, run=_run_cmd, os_name: str | None = None) -> tuple[bool, str]:
     """(proved, what happened) for one row whose fix is in this repository."""
     kind = kind_of(row["test"])
     if kind == "pytest":
         return _prove_pytest(row, root, python)
     if kind in ("gtest", "xpcshell"):
-        return _prove_test_on_base(row, root, run)
+        return _prove_test_on_base(row, root, run, os_name)
     if kind == "compile":
         return _prove_compile(row, root, run)
     return False, "a %s id cannot be proved here: only a pytest, gtest:, xpcshell: or compile: id can" % kind
@@ -1062,7 +1096,7 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
         if fix_repo.lower() != repo.lower():
             lines.append("%s: proved by %s's pull request (its fix %s is not in %s)" % (test, fix_repo, sha[:12], repo))
             continue
-        ok, what = _prove_one(row, root, python, run)
+        ok, what = _prove_one(row, root, python, run, os_name)
         if ok:
             lines.append("OK %s: %s" % (test, what))
             cases.append((test, None))
@@ -1073,7 +1107,7 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
             else:
                 how = ("point red_on_old at a run of the series from before the fix (the series_commit of its release-plan must not contain it) "
                        "whose %s, or correct the row's `fix` sha"
-                       % ("job log holds `error`, with the job in the URL" if kind_of(test) == "compile" else "junit artifact holds a failed case of this id"))
+                       % ("job log holds `error`, with the job in the URL" if kind_of(test) == "compile" else _junit_hint(what)))
             problems.append(_line("%s row (%s)" % (registry, test), what, how))
             cases.append((test, what))
     if not fresh:
