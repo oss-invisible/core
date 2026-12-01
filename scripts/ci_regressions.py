@@ -748,6 +748,16 @@ def _fix_files(root: Path, parent: str, sha: str) -> tuple[set[str] | None, str]
     return {name for name in got.stdout.split(chr(0)) if name}, ""
 
 
+def _junit_phases(junit: Path) -> tuple[int, int]:
+    """(testcases with a <failure>, testcases with an <error>) in a pytest junit file. pytest writes <failure> for an assertion or an
+    exception raised in the call phase of a test, and <error> for a collection or import error, a setup error and a teardown error."""
+    try:
+        cases = list(ET.parse(junit).getroot().iter("testcase"))
+    except (OSError, ET.ParseError):
+        return 0, 0
+    return (sum(1 for c in cases if c.find("failure") is not None), sum(1 for c in cases if c.find("error") is not None))
+
+
 def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
     """(proved, what happened) for one pytest row whose fix is in this repository: its test runs on the parent of the fix."""
     test = row["test"]
@@ -783,7 +793,8 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
         else:
             env.pop("PYTHONPATH", None)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-        cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree)]
+        junit = base / "parent.xml"
+        cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree), "--junit-xml", str(junit)]
         try:
             run = subprocess.run(cmd, cwd=str(tree), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                  timeout=PROVE_TIMEOUT)
@@ -792,16 +803,20 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
         except OSError as exc:
             return False, "could not run %s (%s)" % (python, exc)
         tail = " | ".join([ln.strip() for ln in (run.stdout + chr(10) + run.stderr).splitlines() if ln.strip()][-2:])
-        if run.returncode == 1:
-            return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
-        if run.returncode == 2:
-            return True, "it errors at collection or import on the parent %s (the old code lacks the thing): %s" % (parent[:12], tail)
+        no_import_proof = "not a proof: the old code fails to import, it does not show the defect; test a boundary that exists on the old code"
+        if run.returncode in (1, 2):
+            failed, errored = _junit_phases(junit)
+            if failed:
+                return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
+            if errored or run.returncode == 2:
+                return False, "%s (the parent %s: %s)" % (no_import_proof, parent[:12], tail)
+            return False, "the junit file of the run on the parent %s names no failed test (pytest exit %d): %s" % (parent[:12], run.returncode, tail)
         if run.returncode == 4:
             # pytest says "found no collectors" (exit 4) for an id whose FILE does not import: ask the file alone, to tell it from an id the file lacks
             alone = subprocess.run([python, "-m", "pytest", test_file, "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree)],
                                    cwd=str(tree), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PROVE_TIMEOUT)
             if alone.returncode == 2:
-                return True, "it errors at collection or import on the parent %s (the old code lacks the thing): %s" % (parent[:12], tail)
+                return False, "%s (the parent %s: %s)" % (no_import_proof, parent[:12], tail)
         if run.returncode == 0:
             return False, "this test does not prove the defect: it passes on the parent of its fix %s (%s)" % (sha[:12], tail)
         return False, "the test did not run on the parent %s (pytest exit %d): %s" % (parent[:12], run.returncode, tail)
