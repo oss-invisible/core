@@ -536,7 +536,7 @@ def series(tmp_path):
     c1 = commit(repo, "the defect")
     put(repo, "tools/engine.py", "VALUE = 2\n")
     c2 = commit(repo, "the fix")
-    put(repo, "tools/tests/conftest.py", "import pytest\n\n\n@pytest.fixture\ndef two():\n    return 2\n")
+    put(repo, "tools/tests/conftest.py", "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return 2", ""]))
     put(repo, "tools/tests/_helper.py", "EXPECTED = 2\n")
     put(repo, "tools/tests/test_engine.py", SERIES_TEST)
     commit(repo, "the tests")
