@@ -887,7 +887,7 @@ def test_the_code_under_test_beside_the_test_stays_at_the_parents_version(tmp_pa
 
 def test_a_conftest_that_the_fix_changes_stays_at_the_parents_version(tmp_path, capsys):
     """A fix that lives in a fixture (the shape of a fixed conftest.py): the parent keeps its conftest.py, so the test fails there."""
-    conftest = "import pytest\n\n\n@pytest.fixture\ndef two():\n    return %d\n"
+    conftest = "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return %d", ""])
     repo, c = fix_repo(tmp_path, {"tests/conftest.py": conftest % 1, "README.md": "x\n"},
                        {"tests/conftest.py": conftest % 2, "tests/test_two.py": "def test_two(two):\n    assert two == 2\n"})
     code, out = run_prove(repo, capsys, [row("tests/test_two.py::test_two", c["fix"])])
@@ -920,7 +920,7 @@ def test_a_helper_that_the_fix_changes_and_the_parent_has_stays_at_the_parents_v
 def test_a_conftest_that_the_fix_adds_and_the_test_uses_is_red(tmp_path, capsys):
     """A conftest.py on the way to the test that the parent lacks: the test would error on the fixture, which is no proof."""
     repo, c = fix_repo(tmp_path, {"README.md": "x\n"},
-                       {"tests/conftest.py": "import pytest\n\n\n@pytest.fixture\ndef two():\n    return 2\n",
+                       {"tests/conftest.py": "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return 2", ""]),
                         "tests/test_two.py": "def test_two(two):\n    assert two == 2\n"})
     code, out = run_prove(repo, capsys, [row("tests/test_two.py::test_two", c["fix"])])
     assert code == 1, out
