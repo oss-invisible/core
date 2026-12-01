@@ -606,9 +606,10 @@ def junit_xml(*cases):
 class FakeGh:
     """The runner the prove command takes: `gh` is answered from tables, `git` runs for real (the toy clone is local)."""
 
-    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None):
+    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None, job_labels=None):
         self.names, self.files, self.logs, self.fail, self.pages = names, files, logs or {}, set(fail), pages
         self.job_run = job_run or {}  # job id -> the run it belongs to (default: run 777)
+        self.job_labels = job_labels or {}  # job id -> its runs-on labels (default: a Linux build job)
         self.calls = []
 
     def __call__(self, argv):
@@ -626,7 +627,7 @@ class FakeGh:
             job = argv[2].split("/actions/jobs/")[1].split("/")[0]
             assert argv[2].startswith("repos/%s/" % SERIES_REPO)
             if not argv[2].endswith("/logs"):
-                return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(job), "run_id": self.job_run.get(job, 777)}), "")
+                return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(job), "run_id": self.job_run.get(job, 777), "name": "build", "labels": self.job_labels.get(job, ["latitude-1-1-linux-x86_64"])}), "")
             if job not in self.logs:
                 return subprocess.CompletedProcess(argv, 1, "", "no log")
             return subprocess.CompletedProcess(argv, 0, self.logs[job], "")
@@ -847,6 +848,69 @@ def test_a_compile_row_that_cannot_be_proved_is_red(toy, tmp_path, what, make, n
     lines, problems = prove_with(repo, make(c), [row(CID, c["fix"], **COMPILE)], tmp_path)
     assert len(problems) == 1 and needle in problems[0], (what, lines, problems)
     assert "Fix: point red_on_old at a run of the series from before the fix" in problems[0]
+
+
+LINUX_JOB = ["latitude-46600227913-1-linux-x86_64"]
+WIN_JOB = ["latitude-46600227913-1-win-x86_64"]
+
+
+def test_a_compile_row_is_proved_only_by_a_job_of_the_system_proved(toy, tmp_path):
+    repo, c = toy
+    for os_name, labels, other in (("windows", WIN_JOB, LINUX_JOB), ("linux", LINUX_JOB, WIN_JOB)):
+        lines, problems = prove_with(repo, compile_run(c, job_labels={"55": labels}), [row(CID, c["fix"], **COMPILE)], tmp_path, os_name=os_name)
+        assert problems == [] and lines[0].startswith("OK %s:" % CID), (os_name, lines, problems)
+        lines, problems = prove_with(repo, compile_run(c, job_labels={"55": other}), [row(CID, c["fix"], **COMPILE)], tmp_path, os_name=os_name)
+        assert len(problems) == 1 and lines == [], (os_name, lines, problems)
+        assert "job 55 of run 777 is a %s job" % ("linux" if os_name == "windows" else "windows") in problems[0] and "not a job of %s" % os_name in problems[0], problems
+        assert "labels read: [%s]" % other[0] in problems[0] and "runs-on label that names the system proved" in problems[0]
+        assert problems[0].startswith("FAIL ") and problems[0].endswith("Rule: ci-14 regression registry")
+
+
+def test_a_compile_job_with_no_os_must_be_of_a_system_of_the_row(toy, tmp_path):
+    repo, c = toy
+    lines, problems = prove_with(repo, compile_run(c, job_labels={"55": WIN_JOB}), [row(CID, c["fix"], **COMPILE)], tmp_path)
+    assert problems == [], problems  # no os in the row: both systems are its own
+    narrow = row(CID, c["fix"], os=["linux"], why_os="a linux-only flag", **COMPILE)
+    lines, problems = prove_with(repo, compile_run(c, job_labels={"55": WIN_JOB}), [narrow], tmp_path)
+    assert len(problems) == 1 and "is a windows job" in problems[0] and "not a job of linux" in problems[0], problems
+    lines, problems = prove_with(repo, compile_run(c, job_labels={"55": LINUX_JOB}), [narrow], tmp_path)
+    assert problems == [], problems
+
+
+@pytest.mark.parametrize("labels, needle", [
+    ([], "names no system"),
+    (["self-hosted", "x64"], "names no system"),
+    (["ubuntu-24.04", "windows-latest"], "names both systems"),
+    (["windows-latest"], None),
+    (["ubuntu-24.04"], None),
+])
+def test_the_system_of_a_compile_job_comes_from_its_labels_and_a_runner_name_counts(toy, tmp_path, labels, needle):
+    repo, c = toy
+    fake = compile_run(c, job_labels={"55": labels})
+    system = "windows" if labels == ["windows-latest"] else "linux"
+    lines, problems = prove_with(repo, fake, [row(CID, c["fix"], **COMPILE)], tmp_path, os_name=system)
+    if needle is None:
+        assert problems == [], problems
+    else:
+        assert len(problems) == 1 and needle in problems[0] and "labels read: [%s]" % ", ".join(labels) in problems[0], problems
+
+
+def test_a_compile_job_with_the_system_in_its_name_only_proves_nothing(toy, tmp_path):
+    repo, c = toy
+
+    class Renamed(FakeGh):
+        def __call__(self, argv):
+            got = super().__call__(argv)
+            if argv[0] == "gh" and "/actions/jobs/" in argv[2] and not argv[2].endswith("/logs"):
+                data = json.loads(got.stdout)
+                data["name"] = "build-win-x86_64"
+                return subprocess.CompletedProcess(argv, 0, json.dumps(data), "")
+            return got
+
+    base = compile_run(c, job_labels={"55": LINUX_JOB})
+    fake = Renamed(base.names, base.files, logs=base.logs, job_labels={"55": LINUX_JOB})
+    lines, problems = prove_with(repo, fake, [row(CID, c["fix"], **COMPILE)], tmp_path, os_name="windows")
+    assert len(problems) == 1 and "is a linux job" in problems[0], problems
 
 
 def test_a_compile_row_without_a_job_or_an_error_is_red_in_prove_and_in_check(toy, tmp_path, capsys):
