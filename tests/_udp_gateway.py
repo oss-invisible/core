@@ -14,7 +14,10 @@ What a test can make the gateway do:
 * ``user``/``password`` the gateway demands them (method 0x02); without them it offers only 0x00 and
                        answers 0xFF to a client that does not offer it;
 * ``unspecified_bnd``  BND.ADDR of the grant is 0.0.0.0, so the client must use the address it
-                       reached the proxy at.
+                       reached the proxy at;
+* ``hold``             a ``threading.Event``: the relay receives and records a datagram but forwards it (and so
+                       answers it) only once the event is set: a slow proxy, a slow host;
+* ``close_after_associate``  the gateway closes the control connection right after granting the association.
 
 Everything it saw is kept: ``associates``, ``datagrams`` (destination, payload, as the relay received
 them), ``credentials_seen``, and ``control_open_during_udp`` (was the TCP control connection still
@@ -87,14 +90,24 @@ class FakeStun:
         self._sock.close()
 
 
+#: What a test sends to `UdpGateway.relay_address` (SOCKS5 UDP framing, any destination) to know the relay has logged everything sent to it
+#: before: one socket takes datagrams in the order they were sent. The relay logs it and does nothing else with it.
+END_OF_THE_COUNT = b"end-of-the-count"
+
+
 class UdpGateway:
     def __init__(self, *, associate_reply: int = 0, drop_first: int = 0, silent: bool = False,
                  user: Optional[str] = None, password: Optional[str] = None,
-                 unspecified_bnd: bool = False):
+                 unspecified_bnd: bool = False, hold: Optional[threading.Event] = None,
+                 close_after_associate: bool = False):
+        self.hold, self.close_after_associate = hold, close_after_associate
         self.associate_reply, self.drop_first, self.silent = associate_reply, drop_first, silent
         self.user, self.password = user, password
         self.unspecified_bnd = unspecified_bnd
         self.associates = 0
+        #: Where the relay of the last association listens: a test sends a marker there to know the relay has taken in everything
+        #: sent before it (datagrams to one socket arrive in the order they were sent).
+        self.relay_address: Optional[Tuple[str, int]] = None
         self.accepts = 0
         self.datagrams: List[Tuple[str, int, bytes]] = []
         self.credentials_seen: List[Tuple[str, str]] = []
@@ -190,6 +203,13 @@ class UdpGateway:
                 pass
 
     # --- the UDP side ---
+    def _forward_when_released(self, out: socket.socket, payload: bytes, to: Tuple[str, int]) -> None:
+        self.hold.wait(60)
+        try:
+            out.sendto(payload, to)
+        except OSError:
+            pass
+
     def _associate(self, c: socket.socket) -> None:
         self.associates += 1
         if self.associate_reply != 0:
@@ -201,8 +221,16 @@ class UdpGateway:
         out.bind(("127.0.0.1", 0))
         client: List[Optional[Tuple[str, int]]] = [None]
         bnd = "0.0.0.0" if self.unspecified_bnd else "127.0.0.1"
+        self.relay_address = relay.getsockname()
         self._control_open = True
         c.sendall(b"\x05\x00\x00\x01" + socket.inet_aton(bnd) + struct.pack("!H", relay.getsockname()[1]))
+
+        if self.close_after_associate:
+            # Closed before any thread reads the relay: a datagram the product sends there is never answered. (With the threads
+            # running first, a request could reach the STUN server and its answer come back before the close: a race.)
+            relay.close()
+            out.close()
+            return
 
         def inbound() -> None:
             while True:
@@ -212,6 +240,10 @@ class UdpGateway:
                     return
                 if len(d) < 10 or d[0:3] != b"\x00\x00\x00" or d[3] != 1:
                     continue
+                if d[10:] == END_OF_THE_COUNT:
+                    # A test's own marker: logged, and it is neither the client (the replies go to the product) nor forwarded.
+                    self.datagrams.append((socket.inet_ntoa(d[4:8]), struct.unpack("!H", d[8:10])[0], d[10:]))
+                    continue
                 self.control_open_during_udp.append(self._control_open)
                 client[0] = peer
                 host, dport = socket.inet_ntoa(d[4:8]), struct.unpack("!H", d[8:10])[0]
@@ -219,6 +251,11 @@ class UdpGateway:
                 seen = self._per_destination.get((host, dport), 0) + 1
                 self._per_destination[(host, dport)] = seen
                 if self.silent or seen <= self.drop_first:
+                    continue
+                if self.hold is not None:
+                    # Recorded now, forwarded when the event is set (a thread each: the relay goes on receiving).
+                    threading.Thread(target=self._forward_when_released, args=(out, d[10:], (host, dport)),
+                                     daemon=True).start()
                     continue
                 try:
                     out.sendto(d[10:], (host, dport))
