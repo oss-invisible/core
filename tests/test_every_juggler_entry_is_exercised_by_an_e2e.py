@@ -315,7 +315,7 @@ def test_a_row_without_a_why_or_twice_or_malformed_is_red(tmp_path):
 
 def test_the_rows_of_main_are_read_from_origin_main(tmp_path):
     def git(*args):
-        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", *args], check=True, capture_output=True)
     git("init", "-q")
     with pytest.raises(AssertionError, match="no ref origin/main"):
         rows_of_main(tmp_path)
