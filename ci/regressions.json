@@ -79,5 +79,16 @@
   "fix": "oss-invisible/core@aa9ed62e0c32520d7ef1d9e11cc20f50489c474b",
   "pr": "oss-invisible/core#364",
   "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_the_palette_is_windows_11.py::test_the_light_palette_is_the_windows_11_capture",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ui.highlight and ui.selecteditem were #0078D7, the Windows Server 2022 (Windows 10 lineage) default, while a persona is Windows 11, whose retail Firefox answers rgb(0,120,212), #0078D4",
+  "fix": "oss-invisible/core@bf2c48b3405ba186243a365312955fb722c50725",
+  "pr": "oss-invisible/core#376",
+  "added": "2026-12-01"
  }
 ]
