@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import pytest
 
+from invisible_core._engine_env import compose
 from invisible_core.juggler import connection
 
 pytestmark = pytest.mark.unit
@@ -89,3 +90,30 @@ def test_composing_twice_is_composing_once():
 
     once = build_launch_env({"intl.locale.requested": "de-CH"}, base_env=dict(HOST, PATH="/usr/bin"))
     assert _engine_env.compose(once, "de-CH") == once
+
+
+#: Read by libfontconfig itself: the root and the file of its configuration, its folders, its language, its trace.
+HOST_FONTCONFIG = {
+    "FONTCONFIG_FILE": "/etc/fonts/host.conf",
+    "FONTCONFIG_PATH": "/opt/host/fonts",
+    "FONTCONFIG_SYSROOT": "/opt/host-root",
+    "FC_LANG": "ja",
+    "FC_DEBUG": "1024",
+}
+#: Not families: they place the profile and the caches, and name no font and no language.
+HOST_PLACES = {"XDG_CACHE_HOME": "/var/cache-of-the-user", "XDG_CONFIG_HOME": "/var/config-of-the-user", "HOME": "/var/user"}
+
+
+def test_the_fontconfig_variables_of_the_host_do_not_reach_the_engine():
+    """libfontconfig reads `FONTCONFIG_SYSROOT` in FcConfigCreate and `FC_LANG` in FcGetDefaultLangs
+    (reached by FcDefaultSubstitute), so a host value of either is a host value on the road to the
+    font list and to the language of text with no `lang`."""
+    env = compose(dict(HOST_FONTCONFIG, **HOST_PLACES, PATH="/usr/bin"))
+    assert not [k for k in HOST_FONTCONFIG if k in env], sorted(env)
+    assert {k: env[k] for k in HOST_PLACES} == HOST_PLACES and env["PATH"] == "/usr/bin", "only the families go"
+
+
+def test_a_fontconfig_name_in_another_case_is_the_same_name():
+    env = compose({"fontconfig_sysroot": "/opt/host-root", "Fc_Lang": "ja", "PATH": "/usr/bin"})
+    assert not [k for k in env if k.upper().startswith(("FONTCONFIG_", "FC_"))], sorted(env)
+    assert env["PATH"] == "/usr/bin"
