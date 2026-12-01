@@ -569,14 +569,13 @@ def _adopt_existing_cache(seal: Seal, asset: Asset, version_dir: Path) -> Path |
 
 
 def sweep_orphaned_tmp(root: Path | None = None) -> list:
-    """Remove the `.tmp-<tag>-<pid>` trees left by downloads whose process is gone.
+    """Remove the `.tmp-<tag>-<pid>-<random>` trees left by downloads whose process is gone.
 
-    A download extracts into a directory named after its pid and, when it
-    starts again, removes only that one. A process killed during `verifying`
-    or `extracting` therefore leaves up to the whole tree behind, and until
-    this existed nothing ever looked at it again. The MCP server's prefetch
-    (0.13.0) made the case ordinary: a client that closes the server in the
-    first minute of its first session kills a download in flight.
+    A download extracts into a directory of its own, made with a random suffix.
+    A process killed during `verifying` or `extracting` leaves up to the whole
+    tree behind, and only this looks at it again. The MCP server's prefetch
+    makes the case ordinary: a client that closes the server in the first
+    minute of its first session kills a download in flight.
 
     A tree is in use while its download holds the lock on its `.owner.lock`
     (`_owned_dirs`: from its creation until the final move), whatever its pid
@@ -672,12 +671,19 @@ def ensure_binary(version: str | None = None, progress=None, status=None,
     sweep_orphaned_tmp(engine_root())
     sources = _resolve_asset_urls(seal.tag, asset.name)
     url_archive = sources[-1]
-    tmp_dir = engine_root() / f".tmp-{seal.tag}-{os.getpid()}"
-    shutil.rmtree(tmp_dir, ignore_errors=True)
-    tmp_dir.mkdir(parents=True)
+    # A directory of its own, never one that exists: the name ends in a random
+    # suffix, because two containers that share the cache often have the same
+    # pid and a name made of the pid alone would be the other one's live tree.
+    # A tree left by a dead process is the sweep's to remove, not this one's.
+    engine_root().mkdir(parents=True, exist_ok=True)
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f".tmp-{seal.tag}-{os.getpid()}-", dir=engine_root()))
     # In use from its creation until the move: a sweep by another process, in
     # whatever PID namespace, asks this lock and leaves the tree alone.
-    hold_dir(tmp_dir)
+    try:
+        hold_dir(tmp_dir)
+    except BaseException:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
     kept = False
     try:
         with tempfile.TemporaryDirectory() as td:

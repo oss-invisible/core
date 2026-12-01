@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import sys
 import tarfile
@@ -699,7 +700,7 @@ def test_ensure_binary_refuses_macos(cache, tmp_path, monkeypatch):
 @responses.activate
 def test_the_staging_tree_holds_its_lock_until_the_move_and_the_engine_carries_none(
         cache, tmp_path, monkeypatch, plat):
-    """The `.tmp-<tag>-<pid>` tree is in use by a lock from its creation, so a
+    """The `.tmp-<tag>-<pid>-<random>` tree is in use by a lock from its creation, so a
     sweep by another process leaves it; the tree that becomes the engine has no
     lock file in it."""
     from invisible_core._owned_dirs import LOCK_NAME
@@ -723,3 +724,60 @@ def test_the_staging_tree_holds_its_lock_until_the_move_and_the_engine_carries_n
     assert seen == [True, True]
     assert got.exists()
     assert not (cache_dir_for_seal(seal) / LOCK_NAME).exists()
+
+
+_STAGING_HOLDER = """
+import sys
+from pathlib import Path
+from invisible_core._owned_dirs import hold_dir
+tree = Path(sys.argv[1])
+(tree / "firefox").mkdir(parents=True)
+(tree / "firefox" / "marker").write_bytes(b"half-extracted")
+hold_dir(tree)
+print("held", flush=True)
+sys.stdin.readline()
+"""
+
+
+@responses.activate
+def test_a_download_never_enters_a_staging_tree_another_process_holds(cache, tmp_path, monkeypatch):
+    """Two containers that share the cache often have the same pid. The staging
+    tree of the one is named exactly as the other would name it with the pid
+    alone; the second download must leave that live, locked tree untouched and
+    stage in a directory of its own."""
+    import types
+    from _owner_process import kill, start
+    from invisible_core._owned_dirs import LOCK_NAME
+    pid = 4242
+    plat = "linux"
+    monkeypatch.setattr(sys, "platform", plat)
+    seal, name, archive_bytes, _ = publish(tmp_path, plat)
+    responses.add(responses.GET, RELEASE_URL_TEMPLATE.format(tag=seal.tag, asset=name),
+                  body=archive_bytes, status=200)
+    other = cache / f".tmp-{seal.tag}-{pid}"
+    child, child_pid = start(_STAGING_HOLDER, str(other))
+    try:
+        assert child.stdout.readline().strip() == "held"
+        staged = []
+        real_extract = download._extract
+
+        def extract_and_note(archive, dst):
+            staged.append(Path(dst))
+            real_extract(archive, dst)
+
+        monkeypatch.setattr(download, "_extract", extract_and_note)
+        # `os` in the download module answers this pid, as a second container's would.
+        fake_os = types.SimpleNamespace(**{n: getattr(os, n) for n in dir(os) if n != "getpid"})
+        fake_os.getpid = lambda: pid
+        monkeypatch.setattr(download, "os", fake_os)
+
+        got = ensure_binary(seal=seal)
+
+        assert got.exists()
+        assert len(staged) == 1
+        assert staged[0].name.startswith(f".tmp-{seal.tag}-{pid}-"), staged[0].name
+        assert staged[0] != other
+        assert (other / "firefox" / "marker").read_bytes() == b"half-extracted",             "the other process's live staging tree was removed"
+        assert (other / LOCK_NAME).is_file(), "the other process's lock file was removed"
+    finally:
+        kill(child, child_pid)
