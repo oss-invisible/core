@@ -606,8 +606,9 @@ def junit_xml(*cases):
 class FakeGh:
     """The runner the prove command takes: `gh` is answered from tables, `git` runs for real (the toy clone is local)."""
 
-    def __init__(self, names, files, logs=None, fail=(), pages=1):
+    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None):
         self.names, self.files, self.logs, self.fail, self.pages = names, files, logs or {}, set(fail), pages
+        self.job_run = job_run or {}  # job id -> the run it belongs to (default: run 777)
         self.calls = []
 
     def __call__(self, argv):
@@ -623,7 +624,9 @@ class FakeGh:
             return subprocess.CompletedProcess(argv, 0, "".join(json.dumps({"total_count": len(rows), "artifacts": c}) for c in chunks), "")
         if argv[0] == "gh" and argv[1] == "api" and "/actions/jobs/" in argv[2]:
             job = argv[2].split("/actions/jobs/")[1].split("/")[0]
-            assert argv[2].startswith("repos/%s/" % SERIES_REPO) and argv[2].endswith("/logs")
+            assert argv[2].startswith("repos/%s/" % SERIES_REPO)
+            if not argv[2].endswith("/logs"):
+                return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(job), "run_id": self.job_run.get(job, 777)}), "")
             if job not in self.logs:
                 return subprocess.CompletedProcess(argv, 1, "", "no log")
             return subprocess.CompletedProcess(argv, 0, self.logs[job], "")
@@ -774,7 +777,7 @@ def test_a_compile_row_is_proved_by_the_error_line_in_the_job_log_of_a_series_be
     ("a series that is the fix", lambda c: compile_run(c, plan=c["fix"]), "contains the fix"),
     ("no release-plan artifact", lambda c: FakeGh([], {}, logs={"55": LOG}), "has no release-plan artifact"),
     ("a log that cannot be read", lambda c: FakeGh(["release-plan"], plan_files(c["parent"]), logs={}), "could not read the log of job 55"),
-    ("gh failing", lambda c: compile_run(c, fail=["gh"]), "gh could not list"),
+    ("gh failing", lambda c: compile_run(c, fail=["gh"]), "gh could not read job 55"),
 ])
 def test_a_compile_row_that_cannot_be_proved_is_red(toy, tmp_path, what, make, needle):
     repo, c = toy
@@ -840,3 +843,14 @@ def test_candidate_applies_os_and_the_due_check_to_a_compile_row(toy, tmp_path):
     old, ahead = row(CID, c["parent"], **COMPILE), row(CID + "2", c["head"], **COMPILE)
     problems, summary, notes = _candidate(tmp_path, [old, ahead], "linux", due_in={REPO: str(repo)})
     assert problems == [] and len(notes) == 2
+
+
+def test_a_job_of_another_run_is_red_and_the_line_names_both_runs(toy, tmp_path):
+    repo, c = toy
+    for fake, row_kw, test in ((compile_run(c, job_run={"55": 999}), COMPILE, CID),
+                               (gtest_run(c, job_run={"55": 999}), {**ON_BASE, "red_on_old": RUN + "/job/55"}, GT)):
+        lines, problems = prove_with(repo, fake, [row(test, c["fix"], **row_kw)], tmp_path)
+        assert len(problems) == 1 and "job 55 belongs to run 999, not to run 777 that red_on_old names" in problems[0], (lines, problems)
+        assert not any(call[:3] == ["gh", "run", "download"] for call in fake.calls)
+    ok_lines, ok_problems = prove_with(repo, compile_run(c, job_run={"55": 777}), [row(CID, c["fix"], **COMPILE)], tmp_path)
+    assert ok_problems == [], ok_problems
