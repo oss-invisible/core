@@ -776,11 +776,49 @@ jobs:
           echo "ci_regressions.py: read from origin/main"
           git show origin/main:scripts/ci_skips.py > "$d/ci_skips.py"
           python "$d/ci_regressions.py" prove --registry ci/regressions.json --main-registry "$d/main-regressions.json"             --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"
+      # RULE T33: A PULL REQUEST THAT TOUCHES THE CORE'S PRODUCT HAS A TEST THAT IS RED ON MAIN'S CODE ("every PR that touches the product has a test red on main's code",
+      # .claude/rules/test.md). A check of the server imposes it, not the author. scripts/ci_red_on_main.py decides from git alone: it runs when the change touches what the
+      # installed core is made of (wrapper_job_needed.core_change: src/, pyproject.toml, a lock file of the root), collects the test functions the pull request adds or
+      # changes under tests/ (ast), lays the pull request's version of those test files and their helpers over a worktree of main's code (the base of the pull request),
+      # runs them there and reads the junit: at least one must FAIL in the call phase. An error (collection, import, setup), an ImportError, a skip or a pass is no proof (core
+      # PR #371). When none fails, the job is red, with where, what ran and how it ended on main, the fix and the rule.
+      # EXEMPTION: the label `no-behaviour-change`, read from the event payload (github.event.pull_request.labels); no file in the branch can exempt a change. LIMIT, said plainly:
+      # the branch protection of main requires the `gate` check and no approving review, and GitHub lets anyone with triage rights label a pull request (its author too), so the
+      # label is reviewable only as a visible, dated act in the timeline of the pull request, not enforced. The payload is the one of the event: a label put on after the run
+      # needs a new push (or a reopen) to be read.
+      # The judge and everything it imports are read from origin/main, like the checker above: while main has no scripts/ci_red_on_main.py (the pull request that creates it),
+      # the step says so and accepts. A pull request only (the step says so on any other event): a merge group has no labels, and its pull request was judged here. One leg (Linux) is enough: the proof is the
+      # same on both.
+      - name: a pull request that touches the product has a test red on main's code (T33)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "a $EVENT run (a push to main, or a merge_group) has no labels of its own: its pull request was judged by this step"
+            exit 0
+          fi
+          d="$RUNNER_TEMP/t33"
+          mkdir -p "$d"
+          if ! git show origin/main:scripts/ci_red_on_main.py > "$d/ci_red_on_main.py" 2>/dev/null; then
+            echo "main has no scripts/ci_red_on_main.py yet: this pull request creates the check, so there is no judge of main's to run (tests/test_ci_red_on_main.py runs it on toy repositories)"
+            exit 0
+          fi
+          for f in ci_regressions.py ci_skips.py wrapper_job_needed.py; do
+            git show "origin/main:scripts/$f" > "$d/$f"
+          done
+          python "$d/ci_red_on_main.py" --root . --base "$BASE_SHA" --head "$HEAD_SHA" --junit "$d/red-on-main.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
         with:
           name: regressions-prove-${{ matrix.os }}
-          path: ${{ runner.temp }}/ci14-prove/prove-*.xml
+          path: |
+            ${{ runner.temp }}/ci14-prove/prove-*.xml
+            ${{ runner.temp }}/t33/red-on-main.xml
           if-no-files-found: ignore
 
   noreply-identity:
