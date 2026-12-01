@@ -114,8 +114,14 @@ MOZ_PASSED = MOZ_SET_BY_THE_CORE + MOZ_DIAGNOSTICS
 #: Prefixes of the host's variables that never reach the engine (upper case).
 #: `MOZ_` is the one with a way in (`MOZ_PASSED`); the others have only what
 #: the core writes itself (`TOOLKIT_SET_BY_THE_CORE`).
+#: `FONTCONFIG_` and `FC_` are read by libfontconfig itself: `FONTCONFIG_FILE`, `FONTCONFIG_PATH` and `FONTCONFIG_SYSROOT`
+#: when it builds its configuration (the root in `FcConfigCreate`), `FC_LANG` in `FcGetDefaultLangs`, which
+#: `FcDefaultSubstitute` reaches (`fcdefault.c`), and `FC_DEBUG` for its trace. The engine runs on its own empty
+#: configuration and takes every face from the manifest the core declares (`zoom.stealth.fonts.manifest`), so a host file,
+#: folder, root or language of fontconfig is a host value on the road to the font list and to the language of text with
+#: no `lang`: they never reach the engine. `XDG_*` and `HOME` stay: they place the profile and the caches, and name no font and no language.
 HOST_FAMILIES = ("MOZ_", "MESA_", "LIBGL_", "GALLIUM_", "GALLIVM_", "LP_", "__GL", "__EGL",
-                 "EGL_", "DRI_", "GDK_", "GTK_", "LC_")
+                 "EGL_", "DRI_", "GDK_", "GTK_", "LC_", "FONTCONFIG_", "FC_")
 #: Variables of the host's zone and language, by exact name (a prefix would take `TZDIR` and `LANGEXT` along). The
 #: engine's own paths read them before the session's declaration is asked: ICU's default zone and locale
 #: (`intl/icu/source/common/putil.cpp`), fontconfig's default language, the language of text with no `lang`

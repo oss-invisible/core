@@ -1601,6 +1601,20 @@ def _apply_fonts(prefs: Dict[str, Any], profile: Profile) -> None:
     # binary keeps its own file as the floor.
     if profile.font.manifest:
         prefs["zoom.stealth.fonts.manifest"] = profile.font.manifest
+    # Linux only. `gfx.bundled-fonts.activate` has two readers on Linux,
+    # gfx/thebes/gfxFcPlatformFontList.cpp:1763 and :1945, and both call
+    # ActivateBundledFonts, whose only effect is FcConfigAppFontAddDir(<GRE>/fonts):
+    # a scan of the bundle folder by fontconfig. The engine takes every face from
+    # the manifest above, and the screenshot path asks the manifest too, so the
+    # scan adds nothing a page can read and only reaches into the host's fontconfig.
+    # On Windows the same pref feeds gfx/thebes/gfxDWriteFontList.cpp:1684 and
+    # :1761, the bundled collection the Windows engine draws from, so it is NOT
+    # declared there. `sys.platform` names the ENGINE's platform here: the core
+    # launches only the engine asset of the host it runs on
+    # (download.py `seal.asset_for(sys.platform, platform.machine())`), and no
+    # other helper decides which engine is launched.
+    if sys.platform.startswith("linux"):
+        prefs["gfx.bundled-fonts.activate"] = 0
 
 
 # Font LIST - nothing to configure, and that is a different question from the

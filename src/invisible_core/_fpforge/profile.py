@@ -775,6 +775,11 @@ BRANDING = "official"
 #: 2026-08-09; the engine keeps the same rows compiled in as the floor for a
 #: browser launched without this package.
 GENERICS = chr(10).join([
+    # Windows Firefox's own default family: gfxDWriteFontList::GetDefaultFontForPlatform
+    # tries Arial first (gfx/thebes/gfxDWriteFontList.cpp:1017-1022 in Firefox 159), the same
+    # on every Windows machine, so a constant and not a sampled field. The engine on
+    # Windows reads only the four CSS generics and ignores this row.
+    "-moz-default||Arial",
     "cursive||Comic Sans MS",
     "serif|x-math|Cambria Math",
     "sans-serif|ja|Yu Gothic UI",
