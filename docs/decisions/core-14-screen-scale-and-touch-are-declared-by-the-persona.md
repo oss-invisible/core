@@ -1,7 +1,7 @@
 # core-14: screen, scale and DPR are declared by the persona, with coherent touch
 
 **Rule.** The screen, the scale and the touch story of a session are values of the persona, declared once. None comes from the machine.
-- `zoom.stealth.screen.*` (width, height, frame_border, maximized_ui, popup_ui, popup_position, `avail_device_*`) and `zoom.stealth.screen.color_depth` are declared. *Question:* Are `zoom.stealth.screen.*` and `zoom.stealth.screen.color_depth` declared for every profile (file:line, test)?
+- `zoom.stealth.screen.*` (width, height, frame_border, maximized_ui, popup_ui, popup_position, `avail_device_*`, `device_*`) and `zoom.stealth.screen.color_depth` are declared. *Question:* Are `zoom.stealth.screen.*` and `zoom.stealth.screen.color_depth` declared for every profile (file:line, test)?
 - The DPR comes from `screen.dpr` of the persona. The core writes it as `layout.css.devPixelsPerPx` from the persona and from nothing else. The engine refuses a CSS scale that differs from the declared one, and a missing one. *Question:* Does `layout.css.devPixelsPerPx` come only from the persona's `screen.dpr`, and does the engine refuse a different or missing scale (file:line, test)?
 - The screen width for a scale equals the width of the work area in device pixels, within one pixel. *Question:* Does the screen width times the scale equal the work area width in device pixels within one pixel (test)?
 - `zoom.stealth.hw_concurrency` and `layout.frame_rate` (from `screen.refresh_hz`) follow the same rule. *Question:* Do `zoom.stealth.hw_concurrency` and `layout.frame_rate` come from the persona (`screen.refresh_hz`) and not from the host (file:line)?
