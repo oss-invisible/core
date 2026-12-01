@@ -1605,7 +1605,10 @@ def _apply_fonts(prefs: Dict[str, Any], profile: Profile) -> None:
     # scan adds nothing a page can read and only reaches into the host's fontconfig.
     # On Windows the same pref feeds gfx/thebes/gfxDWriteFontList.cpp:1684 and
     # :1761, the bundled collection the Windows engine draws from, so it is NOT
-    # declared there.
+    # declared there. `sys.platform` names the ENGINE's platform here: the core
+    # launches only the engine asset of the host it runs on
+    # (download.py `seal.asset_for(sys.platform, platform.machine())`), and no
+    # other helper decides which engine is launched.
     if sys.platform.startswith("linux"):
         prefs["gfx.bundled-fonts.activate"] = 0
 

@@ -88,7 +88,7 @@
   ],
   "defect": "FONTCONFIG_FILE, FONTCONFIG_PATH, FONTCONFIG_SYSROOT, FC_LANG and FC_DEBUG of the host reached the engine, and libfontconfig reads them (the root in FcConfigCreate, the language in FcGetDefaultLangs)",
   "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
-  "pr": "oss-invisible/core#369",
+  "pr": "oss-invisible/core#370",
   "added": "2026-12-01"
  },
  {
@@ -99,7 +99,7 @@
   ],
   "defect": "the Linux session did not declare gfx.bundled-fonts.activate=0, so ActivateBundledFonts scanned <GRE>/fonts into the host's fontconfig (gfxFcPlatformFontList.cpp:1763, :1945) while every face comes from the declared manifest",
   "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
-  "pr": "oss-invisible/core#369",
+  "pr": "oss-invisible/core#370",
   "added": "2026-12-01"
  },
  {
@@ -110,7 +110,7 @@
   ],
   "defect": "the declared generics table had no -moz-default row, so the default family was the host's on Linux while Windows Firefox answers Arial (GetDefaultFontForPlatform, gfxDWriteFontList.cpp:1017-1022)",
   "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
-  "pr": "oss-invisible/core#369",
+  "pr": "oss-invisible/core#370",
   "added": "2026-12-01"
  }
 ]
