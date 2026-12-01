@@ -14,6 +14,7 @@ import tempfile
 
 import psutil
 import pytest
+from _owner_process import kill, start
 
 from invisible_core._owned_dirs import LOCK_NAME, hold_dir, release_owned_dir, sweep_owned_dirs
 from invisible_core.juggler import SessionFiles, _profile
@@ -83,16 +84,13 @@ def test_a_new_session_sweeps_what_a_killed_owner_left(tmp_path, monkeypatch):
     that made its directory through `owned_dir` and was killed: the directory
     is as it left it, and the OS dropped its lock."""
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    owner = subprocess.Popen(
-        [sys.executable, "-c",
-         "from invisible_core._owned_dirs import owned_dir\n"
-         "print(owned_dir(%r), flush=True)\n"
-         "input()\n" % PROFILE_PREFIX],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    owner, pid = start(
+        "from invisible_core._owned_dirs import owned_dir\n"
+        "print(owned_dir(%r), flush=True)\n"
+        "input()\n" % PROFILE_PREFIX,
         env=dict(os.environ, TMP=str(tmp_path), TEMP=str(tmp_path), TMPDIR=str(tmp_path)))
     left = pathlib.Path(owner.stdout.readline().strip())
-    owner.kill()
-    owner.wait()
+    kill(owner, pid)
     (left / "places.sqlite").write_bytes(b"x")
     files = SessionFiles(env={})
     try:

@@ -17,12 +17,11 @@ file must all survive.
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 import textwrap
 from pathlib import Path
 
 import pytest
+from _owner_process import kill, start
 
 from invisible_core._owned_dirs import LOCK_NAME, hold_dir, release_owned_dir
 from invisible_core.download import sweep_orphaned_tmp
@@ -51,39 +50,28 @@ def _tree(root: Path, name: str) -> Path:
 
 def _downloading(root: Path):
     """A child process in the middle of a download: its staging tree under
-    `root`, held by its lock. Returns (process, tree)."""
-    child = subprocess.Popen([sys.executable, "-c", _CHILD, str(root)],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    return child, Path(child.stdout.readline().strip())
-
-
-def _end(child):
-    if child.poll() is None:
-        child.kill()
-    child.wait()
-    child.stdin.close()
-    child.stdout.close()
+    `root`, held by its lock. Returns (process, pid of the interpreter that
+    holds the tree, tree)."""
+    child, pid = start(_CHILD, str(root))
+    return child, pid, Path(child.stdout.readline().strip())
 
 
 def test_a_download_in_flight_is_kept_whatever_its_pid_looks_like(tmp_path):
     """⛔ KNOWN-BAD: the sweep asked the pid, which a process of another PID
     namespace cannot see. The child holds its tree's lock, and the sweep never
     looks at its pid."""
-    child, tree = _downloading(tmp_path)
+    child, pid, tree = _downloading(tmp_path)
     try:
         assert sweep_orphaned_tmp(tmp_path) == []
         assert (tree / "firefox" / "omni.ja").exists(), "a download in flight was swept"
         assert (tree / LOCK_NAME).is_file()
     finally:
-        _end(child)
+        kill(child, pid)
 
 
 def test_a_killed_downloads_tree_is_removed(tmp_path):
-    child, tree = _downloading(tmp_path)
-    child.kill()
-    child.wait()
-    child.stdin.close()
-    child.stdout.close()
+    child, pid, tree = _downloading(tmp_path)
+    kill(child, pid)
 
     assert sweep_orphaned_tmp(tmp_path) == [tree]
     assert not tree.exists()

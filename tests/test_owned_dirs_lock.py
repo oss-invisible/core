@@ -14,11 +14,10 @@ from __future__ import annotations
 
 import os
 import pathlib
-import subprocess
-import sys
 import textwrap
 
 import pytest
+from _owner_process import kill, start
 
 from invisible_core import _owned_dirs
 from invisible_core._owned_dirs import (LOCK_NAME, owned_dir, release_owned_dir,
@@ -46,47 +45,52 @@ def root(tmp_path, monkeypatch):
 
 def _spawn_owner(root):
     """A child that makes an owned directory under `root` and holds it until
-    its stdin closes. Returns (process, directory)."""
+    its stdin closes. Returns (process, pid of the interpreter that holds the
+    directory, directory)."""
     env = dict(os.environ, TMP=str(root), TEMP=str(root), TMPDIR=str(root))
-    child = subprocess.Popen([sys.executable, "-c", _CHILD, PREFIX], env=env,
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    return child, pathlib.Path(child.stdout.readline().strip())
-
-
-def _end(child):
-    if child.poll() is None:
-        child.kill()
-    child.wait()
-    for stream in (child.stdin, child.stdout):
-        if stream:
-            stream.close()
+    child, pid = start(_CHILD, PREFIX, env=env)
+    return child, pid, pathlib.Path(child.stdout.readline().strip())
 
 
 def test_a_live_owner_whose_pid_cannot_be_seen_keeps_its_directory(root):
     """⛔ KNOWN-BAD (wrapper issue #635): the sweep asked the pid. The child is
     alive and holds its directory; a sweep that sees no such pid at all (what a
     process in another PID namespace sees) must still leave it."""
-    child, directory = _spawn_owner(root)
+    child, pid, directory = _spawn_owner(root)
     try:
         assert sweep_owned_dirs((PREFIX,), str(root)) == []
         assert directory.is_dir(), "a live session's directory was swept"
         assert (directory / LOCK_NAME).is_file()
     finally:
-        _end(child)
+        kill(child, pid)
 
 
 def test_a_killed_owner_s_directory_is_swept(root):
     """The OS drops the lock at a kill (TerminateProcess on Windows), so the
     next sweep removes what the dead owner left (B268)."""
-    child, directory = _spawn_owner(root)
+    child, pid, directory = _spawn_owner(root)
     (directory / "places.sqlite").write_bytes(b"x")
-    child.kill()
-    child.wait()
-    child.stdin.close()
-    child.stdout.close()
+    kill(child, pid)
 
     assert sweep_owned_dirs((PREFIX,), str(root)) == [str(directory)]
     assert not directory.exists()
+
+
+def test_the_process_that_is_killed_is_the_one_that_holds_the_lock(root):
+    """In a venv on Windows `sys.executable` is a launcher in front of the
+    interpreter, and `Popen.pid` is the launcher's: killing it leaves the
+    interpreter holding the lock for a moment. The directory is named after the
+    pid of the interpreter that made it, so that name says which process holds
+    the lock; that process is the one the helper kills, and the lock is free
+    when the helper returns."""
+    child, pid, directory = _spawn_owner(root)
+    try:
+        assert directory.name.startswith(f"{PREFIX}{pid}_"), (
+            f"{directory.name} is held by another process than {pid}, the one that is killed")
+        assert not _owned_dirs._owner_gone(str(directory)), "the lock is not held while the owner lives"
+    finally:
+        kill(child, pid)
+    assert _owned_dirs._owner_gone(str(directory)), "the lock is still held after the owner was killed"
 
 
 def test_a_directory_with_no_lock_file_is_never_touched(root):
