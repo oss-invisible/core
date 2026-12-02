@@ -33,12 +33,12 @@ from _udp_gateway import END_OF_THE_COUNT, FakeStun, UdpGateway
 from invisible_core import _geo, _udp_exit
 from invisible_core._proxy import UDP_EXIT_VALUES
 
-pytestmark = pytest.mark.unit
+#: A hang bound only (the plugin kills a test that never ends and fails it with its name and stack): no test waits on a number of
+#: seconds, each waits on the event the product promises.
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 
 EXIT = "203.0.113.7"
 OTHER = "198.51.100.4"
-#: A hang detector for a wait that must end by itself; nothing is compared with it.
-NET = 30
 FINAL = ("coherent", "no", "unmeasured")
 
 
@@ -101,11 +101,11 @@ def _let_the_loop_see(clock, seconds, ended):
     _wait_for(lambda: clock.reads >= before + 4 or ended(), "the measurement never looked at its clock after the jump")
 
 
-def _wait_for(condition, what, seconds=NET):
-    end = time.monotonic() + seconds
+def _wait_for(condition, what):
+    """Poll the outcome until it holds, with no duration: a yield to the other threads between looks. ``what`` names the event
+    awaited; a wait that never ends is the hang bound's (``pytest.mark.timeout``), which fails the test with this frame in its stack."""
     while not condition():
-        assert time.monotonic() < end, what
-        time.sleep(0.005)
+        time.sleep(0)
 
 
 class _Conn:
@@ -198,7 +198,7 @@ def test_no_answer_at_all_ends_by_nicers_schedule_and_not_before(stuns, monkeypa
         _let_the_loop_see(clock, _udp_exit.END - 1.0, lambda: verdict.final)
         assert not verdict.final, "ended (%r) a second before the end of nICEr's schedule" % verdict.value
         clock.jump(1.5)
-        assert verdict.wait(NET) == "unmeasured"
+        assert verdict.wait() == "unmeasured"
         assert verdict.final
 
 
@@ -210,27 +210,29 @@ def test_the_end_of_the_schedule_is_where_the_engine_gives_up():
     assert (sends, end) == (_udp_exit.SCHEDULE, _udp_exit.END)
 
 
-def test_the_control_connection_closing_ends_it_at_once(stuns):
-    """The association dies with its control connection: nothing more can come, so nothing is waited for."""
-    started = time.monotonic()
+def test_the_control_connection_closing_ends_it_at_once(stuns, monkeypatch):
+    """The association dies with its control connection: nothing more can come, so nothing is waited for.
+
+    The clock of the measurement is stopped (``_frozen_host``) and never moves, so the schedule cannot end: the verdict that
+    ends is ended by the closing of the connection and not by the schedule."""
+    _frozen_host(monkeypatch)
     with UdpGateway(close_after_associate=True) as gw:
         verdict = _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT)
-        assert verdict.wait(NET) == "unmeasured"
-    assert time.monotonic() - started < _udp_exit.END / 2, "waited out the schedule on a closed association"
+        assert verdict.wait() == "unmeasured"
 
 
-def test_a_refusal_ends_it_at_once_as_no(stuns):
-    started = time.monotonic()
+def test_a_refusal_ends_it_at_once_as_no(stuns, monkeypatch):
+    """The clock is stopped and never moves: the verdict is ended by the refusal and not by the schedule."""
+    _frozen_host(monkeypatch)
     with UdpGateway(associate_reply=7) as gw:
-        assert _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT).wait(NET) == "no"
-    assert time.monotonic() - started < _udp_exit.END / 2
+        assert _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT).wait() == "no"
 
 
-def test_an_answer_ends_it_at_once_whatever_is_left_of_the_schedule(stuns):
-    started = time.monotonic()
+def test_an_answer_ends_it_at_once_whatever_is_left_of_the_schedule(stuns, monkeypatch):
+    """The clock is stopped and never moves: the whole schedule is left, and the verdict is ended by the answer."""
+    _frozen_host(monkeypatch)
     with UdpGateway() as gw:
-        assert _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT).wait(NET) == "coherent"
-    assert time.monotonic() - started < _udp_exit.END / 2
+        assert _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT).wait() == "coherent"
 
 
 def test_what_fell_due_while_the_association_was_made_is_sent_once(stuns, monkeypatch):
@@ -258,7 +260,7 @@ def test_what_fell_due_while_the_association_was_made_is_sent_once(stuns, monkey
         _wait_for(lambda: any(d[2] == marker for d in gw.datagrams), "the relay never took in the marker")
         total = [d[2] for d in gw.datagrams].index(marker)
         release.set()
-        assert verdict.wait(NET) == "coherent"
+        assert verdict.wait() == "coherent"
     assert (first, total) == (2, 4), (
         "expected the first round (2 datagrams, one per server) and then ONE round for all that fell due (4 in all); "
         "saw %d after the first round and %d in all" % (first, total))
@@ -271,14 +273,14 @@ def test_a_measurement_that_dies_still_ends_its_verdict(monkeypatch):
 
     monkeypatch.setattr(_udp_exit, "probe_udp_exit", boom)
     measurement = _udp_exit.start_measurement({"server": "socks5://127.0.0.1:9"}, ["127.0.0.1:9"])
-    assert measurement.verdict_for(EXIT).wait(NET) == "unmeasured"
+    assert measurement.verdict_for(EXIT).wait() == "unmeasured"
 
 
 # (3) the verdict object ------------------------------------------------------------------------------------------
 def test_a_verdict_is_not_final_until_it_is_and_final_for_good():
     verdict = _udp_exit.UdpVerdict()
     assert verdict.value is None and not verdict.final
-    assert verdict.wait(0.05) is None
+    assert verdict.wait(0) is None
     verdict.finish("coherent")
     verdict.finish("no")               # a second word changes nothing
     assert verdict.value == "coherent" and verdict.final
@@ -310,7 +312,7 @@ def test_a_context_with_a_proxy_does_not_return_before_the_verdict_is_final(stun
         assert thread.is_alive(), "new_context returned before the verdict was final: %r" % (box,)
         assert conn.proxy_commands() == [], "the engine was told a proxy before its verdict was final"
         release.set()
-        thread.join(NET)
+        thread.join()
         assert not thread.is_alive() and "error" not in box, box
     (command, params), = conn.proxy_commands()
     assert command == "Browser.setContextProxy" and params["udp"] == "coherent"
@@ -409,7 +411,7 @@ def test_the_geo_step_waits_and_its_answer_is_final(stuns, monkeypatch):
         _let_the_loop_see(clock, 4.0, lambda: not thread.is_alive())
         assert thread.is_alive(), "the geo step returned before the verdict was final: %r" % (box,)
         release.set()
-        thread.join(NET)
+        thread.join()
     assert box["value"].udp_exit == "coherent"
 
 
@@ -422,9 +424,11 @@ def test_two_contexts_with_one_proxy_endpoint_run_one_measurement_and_the_second
         browser.new_context({"proxy": gw.proxy})
         assert gw.associates == 1
         asked = len(gw.datagrams)
-        started = time.monotonic()
+        # From here the relay answers nothing and the clock of the measurement is stopped: a second context that waited for a
+        # measurement would never return (the hang bound would end it), so its return is the proof that it did not wait.
+        gw.silent = True
+        _frozen_host(monkeypatch)
         browser.new_context({"proxy": dict(gw.proxy)})
-        assert time.monotonic() - started < 1.0, "the second context waited"
         assert gw.associates == 1 and len(gw.datagrams) == asked, "the second context measured again"
     declared = [p["udp"] for c, p in conn.proxy_commands()]
     assert declared == ["coherent", "coherent"]
@@ -471,7 +475,7 @@ def test_contexts_made_at_the_same_time_with_one_endpoint_share_the_one_measurem
         _wait_for(lambda: flights.arrived == 3, "the three contexts never all reached the endpoint's lock (%d did)" % flights.arrived)
         release.set()
         for thread, box in runs:
-            thread.join(NET)
+            thread.join()
             assert not thread.is_alive() and "error" not in box, box
         assert gw.associates == 1
     assert [p["udp"] for c, p in conn.proxy_commands()] == ["coherent"] * 3
