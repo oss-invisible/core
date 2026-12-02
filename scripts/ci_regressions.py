@@ -43,7 +43,7 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
         is a prefix of the row (the row itself, or followed by `::` or `[`), or a directory entry ending with `/`.
 
     ci_regressions.py candidate --registry PATH[=PREFIX] [--registry ...] --junit-dir DIR --os linux|windows [--due-in OWNER/REPO=GITDIR ...]
-        every row whose `os` holds --os must have a result in the junit files under DIR (every *.xml, recursively), and every case of
+        every row whose `os` holds --os must have a result in the junit files under DIR (every *.xml, recursively, and every *.json that is a gtest report: a `testsuites` list, as `GTEST_OUTPUT=json:` writes it; a failed, skipped or not run testcase is not a pass), and every case of
         it must have passed. A `compile:` row has no junit case: the guard is the compiler flag of the build, so a due compile row is
         printed by name ("<test>: guarded by the build (compiled with -<flag>; not counted)"), is not counted as passed, and a build that
         failed makes the run red without this command. A pytest id matches the node id of a case (a row without brackets also matches the cases
@@ -61,6 +61,14 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
         not exist in its repository (a typo, a lost commit); the clone is shallow (`git rev-parse --is-shallow-repository`) and does not
         hold the fix, or holds it without it being an ancestor of HEAD (a shallow history proves an ancestry, never its absence).
         Without --due-in every row is due, as before.
+
+    ci_regressions.py ids --registry R --os linux|windows [--kind pytest]
+        prints, one per line and in the order of the registry, the `test` id of every row of R whose `os` holds --os (both when the row
+        has none) and whose id is a plain pytest node id (not `tree:`, `gtest:`, `xpcshell:` or `compile:`; the kind is the one `check`
+        reads): a CI job runs exactly those rows with pytest, so the ids come from the registry through the checker and never from a list
+        in a workflow. The registry goes through the same row reader and schema check as `check`: one that fails it is an error (the
+        problems on stderr, exit 2), never an empty list. No row for the system prints nothing on stdout and says "0 pytest rows for <os>"
+        on stderr (exit 0).
 
     ci_regressions.py prove --registry R --main-registry M --repo OWNER/REPO [--root DIR] [--python PY] [--junit OUT] [--os linux|windows]
         the proof that a new row is red on old, made by GitHub and not by a person. The rows of R whose test id is not in M (a row of a
@@ -557,8 +565,57 @@ def _named_cases(test: str, cases: list[ci_skips.Case]) -> list[ci_skips.Case]:
     return [c for c in cases if "%s.%s" % (c.classname, c.name) == name or c.name == name]
 
 
+GTEST_PASSED = "passed"
+
+
+def gtest_outcome(case: dict) -> str:
+    """The outcome of one testcase of a gtest JSON report (`GTEST_OUTPUT=json:...`): `failed` when `failures` is not empty; `skipped` for result
+    SKIPPED; `not run (disabled or filtered out)` when status is not RUN or result is SUPPRESSED or NOTRUN; `passed` for result COMPLETED (or
+    none); any other result is its own lower-case text, which is not a pass. The series judge (tools/hook_tests_judge.py) applies the same rules."""
+    if case.get("failures"):
+        return "failed"
+    result = str(case.get("result", "")).upper()
+    status = str(case.get("status", "")).upper()
+    if result == "SKIPPED":
+        return "skipped"
+    if status != "RUN" or result in ("SUPPRESSED", "NOTRUN"):
+        return "not run (disabled or filtered out)"
+    return GTEST_PASSED if result in ("COMPLETED", "") else result.lower()
+
+
+def read_gtest_report(path: Path) -> list[tuple[str, str, str]] | None:
+    """The testcases of one gtest JSON report as (suite, name, outcome) with the outcome of `gtest_outcome`; the suite is the case's `classname`,
+    else the name of its `testsuites[]` entry. None for a JSON document that is not a gtest report (no `testsuites` key, like an XML that holds
+    no testcase). Raises OSError or ValueError when the file cannot be read or is not JSON (a cut upload): the caller says it is red."""
+    report = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(report, dict) or "testsuites" not in report:
+        return None
+    suites = report["testsuites"]
+    found: list[tuple[str, str, str]] = []
+    for suite in suites if isinstance(suites, list) else []:
+        for case in suite.get("testsuite", []) if isinstance(suite, dict) else []:
+            if isinstance(case, dict):
+                found.append((str(case.get("classname") or suite.get("name", "")), str(case.get("name", "")), gtest_outcome(case)))
+    return found
+
+
+def _gtest_case(suite: str, name: str, outcome: str, source: str) -> ci_skips.Case:
+    """A junit-like Case for a gtest JSON testcase, so that the judge reads one kind of case: failed -> <failure>, any outcome that is not a
+    pass -> <skipped> unless it failed (a skipped or not run test is red as the junit path makes a skip red), the series' words kept as `outcome`."""
+    element = ET.Element("testcase", {"classname": suite, "name": name})
+    if outcome == "failed":
+        ET.SubElement(element, "failure", {"message": "gtest reported a failure"})
+    elif outcome != GTEST_PASSED:
+        ET.SubElement(element, "skipped", {"type": "gtest", "message": outcome})
+    case = ci_skips.Case(element, Path.cwd(), source)
+    case.classname = suite
+    case.outcome = outcome
+    return case
+
+
 def _read_cases(junit_dir: Path) -> tuple[list[ci_skips.Case], list[Path], list[str]]:
-    """(the testcases of every *.xml under the folder, those files, the problems of the files that cannot be read)."""
+    """(the testcases of every *.xml (junit) and of every *.json that is a gtest report under the folder, those files, the problems of the
+    files that cannot be read)."""
     cases: list[ci_skips.Case] = []
     problems: list[str] = []
     xmls = sorted(junit_dir.rglob("*.xml")) if junit_dir.is_dir() else []
@@ -572,7 +629,19 @@ def _read_cases(junit_dir: Path) -> tuple[list[ci_skips.Case], list[Path], list[
             case = ci_skips.Case(element, Path.cwd(), str(path))
             case.classname = element.get("classname", "")
             cases.append(case)
-    return cases, xmls, problems
+    files = list(xmls)
+    for path in sorted(junit_dir.rglob("*.json")) if junit_dir.is_dir() else []:
+        try:
+            found = read_gtest_report(path)
+        except (OSError, ValueError) as exc:
+            problems.append(_line(str(path), "the gtest report is missing or not readable (%s)" % exc, "the gtest leg must write its <Suite>.json whole"))
+            files.append(path)
+            continue
+        if found is None:
+            continue
+        files.append(path)
+        cases.extend(_gtest_case(suite, name, outcome, str(path)) for suite, name, outcome in found)
+    return cases, files, problems
 
 
 def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[str, str] | None = None,
@@ -1194,6 +1263,15 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
 # ---------------------------------------------------------------- command line
 
 
+def ids(registry: str, os_name: str, kind: str = "pytest") -> tuple[list[str] | None, list[str]]:
+    """(the ids, problems): the `test` of every row of the registry for os_name whose kind is `kind`, in order; None when the registry fails its schema."""
+    rows, problems = load_registry(registry)
+    if rows is None or problems:
+        return None, problems
+    return [r["test"] for r in rows if kind_of(r.get("test")) == kind and os_name in _oses(r)], []
+
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ci_regressions.py", description=__doc__.split("\n", 1)[0])
     sub = ap.add_subparsers(dest="mode", required=True)
@@ -1219,7 +1297,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--junit", default=None)
     p.add_argument("--os", dest="os_name", default=None, choices=OSES)
+    i = sub.add_parser("ids")
+    i.add_argument("--registry", required=True)
+    i.add_argument("--os", dest="os_name", required=True, choices=OSES)
+    i.add_argument("--kind", default="pytest", choices=["pytest"])
     args = ap.parse_args(argv)
+    if args.mode == "ids":
+        found, problems = ids(args.registry, args.os_name, args.kind)
+        if found is None:
+            for line in problems:
+                print(line, file=sys.stderr)
+            return 2
+        for test in found:
+            print(test)
+        if not found:
+            print("0 %s rows for %s" % (args.kind, args.os_name), file=sys.stderr)
+        return 0
     if args.mode == "prove":
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo):
             ap.error("--repo must look like OWNER/REPO")
