@@ -47,9 +47,10 @@ FINGERPRINT_FILE = REPO / "captures" / "runner" / "mozilla-release-key.fingerpri
 BASE = "https://archive.mozilla.org/pub/firefox/releases/"
 INSTALLER = "win64/en-US/Firefox Setup {version}.exe"
 #: platform -> the path of its build in the release directory (and in SHA256SUMS).
-BUILD_PATHS = {"win64": INSTALLER, "linux-x86_64": "linux-x86_64/en-US/firefox-{version}.tar.xz"}
+BUILD_PATHS = {"win64": INSTALLER, "win64-aarch64": "win64-aarch64/en-US/Firefox Setup {version}.exe",
+               "linux-x86_64": "linux-x86_64/en-US/firefox-{version}.tar.xz"}
 #: platform -> (folder with application.ini, the binary), relative to the extraction folder.
-LAYOUT = {"win64": ("core", "core/firefox.exe"), "linux-x86_64": ("firefox", "firefox/firefox")}
+LAYOUT = {"win64": ("core", "core/firefox.exe"), "win64-aarch64": ("core", "core/firefox.exe"), "linux-x86_64": ("firefox", "firefox/firefox")}
 SHA256SUMS = "SHA256SUMS"
 SIGNATURE = "SHA256SUMS.asc"
 #: Statuses of `gpg --status-fd` that make a signature unusable, whatever else it says.

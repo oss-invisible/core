@@ -54,6 +54,9 @@ $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 $doc = [ordered]@{
   os = [ordered]@{ caption = $os.Caption; version = $os.Version; build_number = $os.BuildNumber;
     os_architecture = $os.OSArchitecture; ubr = $cv.UBR; display_version = $cv.DisplayVersion;
+    installation_type = $cv.InstallationType; edition_id = $cv.EditionID; product_name = $cv.ProductName;
+    current_build = $cv.CurrentBuild; build_lab_ex = $cv.BuildLabEx; os_sku = $os.OperatingSystemSKU;
+    product_type = $os.ProductType; processor_architecture = $env:PROCESSOR_ARCHITECTURE;
     image_version = $env:ImageVersion; image_os = $env:ImageOS }
   getsyscolor = $sys
   hku_default_control_panel_colors = RegValues 'Registry::HKEY_USERS\.DEFAULT\Control Panel\Colors'
