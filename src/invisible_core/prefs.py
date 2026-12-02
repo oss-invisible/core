@@ -1960,10 +1960,10 @@ def translate_profile_to_prefs(
                          REQUIRED: a missing zone is refused, never left to
                          the host (see ``_apply_timezone``).
         extra_prefs:     Optional overlay applied LAST.
-        virtual_display: Accepted so that callers need not change; it adds
-                         no pref. The hidden desktop is made to fit the
-                         browser's own sandbox (``_headless``), so no
-                         ``security.sandbox.*`` pref is written for it.
+        virtual_display: Accepted so that callers need not change; it writes
+                         no ``security.sandbox.*`` pref. The hidden desktop
+                         is made to fit the browser's own sandbox
+                         (``_headless``).
 
     The body is the ORDER, and the order is the contract: the caller overlay
     runs last so it can override or delete anything. Each step keeps the

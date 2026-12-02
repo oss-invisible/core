@@ -244,5 +244,16 @@
   "fix": "oss-invisible/core@aadbeebae738a50b3a85ec8274c385439be78f2f",
   "pr": "oss-invisible/core#384",
   "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_hidden_desktop_admits_a_low_process.py::test_the_hidden_desktop_is_labelled_low_and_carries_the_interactive_dacl",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the hidden desktop and its mandatory integrity label exist only on Windows",
+  "defect": "the core's hidden Windows desktop was created with no integrity label (Medium), so Firefox's GPU process, which runs at Low at every sandbox level of 1 or more, could not create its window there; the core lowered the sandbox levels instead (GPU 0, content 4)",
+  "fix": "oss-invisible/core@de3e5156b06cdb99767bbd20884279c173ce78e2",
+  "pr": "oss-invisible/core#385",
+  "added": "2026-12-02"
  }
 ]

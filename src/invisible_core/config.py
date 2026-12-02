@@ -113,9 +113,9 @@ def get_default_stealth_prefs(
             silently change behaviour for existing integrations; the choice
             between a shared-shape trajectory and no trajectory at all is
             yours, and it is a real one.
-        virtual_display: Accepted so that callers need not change; it adds
-            no pref (the hidden desktop is made to fit the browser's own
-            sandbox, see ``_headless``).
+        virtual_display: Accepted so that callers need not change; it writes
+            no ``security.sandbox.*`` pref (the hidden desktop is made to fit
+            the browser's own sandbox, see ``_headless``).
         proxy: Optional endpoint dict. A SOCKS endpoint writes the
             ``network.proxy.*`` auth prefs the patched binary reads; an
             HTTP/HTTPS one is Playwright's to apply, so pass it to
