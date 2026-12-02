@@ -403,6 +403,63 @@ def test_a_gtest_and_an_xpcshell_row_match_the_junit_names(tmp_path, capsys):
     assert len(red(out, "Suite.Bad", "Suite.Absent")) == 2
 
 
+def _gtest_json(path, cases, *, suite="Suite"):
+    """A report as `GTEST_OUTPUT=json:` writes it: `cases` is a list of (name, extra fields of the testcase)."""
+    body = [dict({"name": n, "status": "RUN", "result": "COMPLETED", "classname": suite}, **extra) for n, extra in cases]
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps({"name": "AllTests", "testsuites": [{"name": suite, "testsuite": body}]}), encoding="utf-8")
+
+
+def test_a_gtest_row_is_found_in_the_gtest_json_report_when_there_is_no_junit(tmp_path, capsys):
+    _gtest_json(tmp_path / "junit" / "gtest-reports-linux" / "Suite.json", [("Name", {})])
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 0 and out.startswith("OK ci_regressions candidate: 1 regression test(s)") and "1 junit file(s)" in out, out
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Absent")])
+    assert code == 1
+    red(out, "no result in this candidate")
+
+
+def test_a_gtest_json_testcase_with_failures_is_red_as_failed(tmp_path, capsys):
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", {"failures": [{"failure": "Expected equality"}]})])
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 1
+    red(out, "did not pass", "failed")
+
+
+@pytest.mark.parametrize("extra, said", [({"result": "SKIPPED"}, "skipped"),
+                                         ({"status": "NOTRUN", "result": "COMPLETED"}, "not run"),
+                                         ({"result": "SUPPRESSED"}, "not run"),
+                                         ({"result": "INTERRUPTED"}, "interrupted")])
+def test_a_gtest_json_testcase_that_is_skipped_or_not_run_is_red_as_a_skip_is(tmp_path, capsys, extra, said):
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", extra)])
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 1
+    red(out, "did not pass", said)
+
+
+def test_a_gtest_json_report_that_is_cut_is_red_and_a_json_that_is_not_a_report_is_not_read(tmp_path, capsys):
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", {})])
+    (tmp_path / "junit" / "other.json").write_text('{"version": 1}', encoding="utf-8")
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 0 and "1 junit file(s)" in out, out
+    (tmp_path / "junit" / "cut.json").write_text('{"testsuites": [{"na', encoding="utf-8")
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 1
+    red(out, "cut.json", "not readable")
+
+
+def test_the_junit_and_the_gtest_json_of_one_candidate_are_read_together(tmp_path, capsys):
+    _junit(tmp_path / "junit" / "a.xml", [("tests.test_x", "test_y", PASS), ("Other", "Name", PASS)])
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", {})])
+    rows = [row(X), row("gtest:Suite.Name"), row("gtest:Other.Name")]
+    code, out = run_candidate(tmp_path, capsys, rows)
+    assert code == 0 and "3 regression test(s)" in out and "2 junit file(s)" in out, out
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", {"failures": [{"failure": "x"}]})])
+    code, out = run_candidate(tmp_path, capsys, rows)
+    assert code == 1
+    assert len(red(out, "Suite.Name")) == 1
+
+
 def test_a_registry_prefix_maps_its_rows_to_a_folder_of_the_junit(tmp_path, capsys):
     """The prefix belongs to the registry the row sits in, not to the repository of its fix: an engine fix proven by a wrapper test."""
     _junit(tmp_path / "junit" / "a.xml", [("wrapper.tests.test_x", "test_y", PASS)])

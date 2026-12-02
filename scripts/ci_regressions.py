@@ -43,7 +43,7 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
         is a prefix of the row (the row itself, or followed by `::` or `[`), or a directory entry ending with `/`.
 
     ci_regressions.py candidate --registry PATH[=PREFIX] [--registry ...] --junit-dir DIR --os linux|windows [--due-in OWNER/REPO=GITDIR ...]
-        every row whose `os` holds --os must have a result in the junit files under DIR (every *.xml, recursively), and every case of
+        every row whose `os` holds --os must have a result in the junit files under DIR (every *.xml, recursively, and every *.json that is a gtest report: a `testsuites` list, as `GTEST_OUTPUT=json:` writes it; a failed, skipped or not run testcase is not a pass), and every case of
         it must have passed. A `compile:` row has no junit case: the guard is the compiler flag of the build, so a due compile row is
         printed by name ("<test>: guarded by the build (compiled with -<flag>; not counted)"), is not counted as passed, and a build that
         failed makes the run red without this command. A pytest id matches the node id of a case (a row without brackets also matches the cases
@@ -557,8 +557,57 @@ def _named_cases(test: str, cases: list[ci_skips.Case]) -> list[ci_skips.Case]:
     return [c for c in cases if "%s.%s" % (c.classname, c.name) == name or c.name == name]
 
 
+GTEST_PASSED = "passed"
+
+
+def gtest_outcome(case: dict) -> str:
+    """The outcome of one testcase of a gtest JSON report (`GTEST_OUTPUT=json:...`): `failed` when `failures` is not empty; `skipped` for result
+    SKIPPED; `not run (disabled or filtered out)` when status is not RUN or result is SUPPRESSED or NOTRUN; `passed` for result COMPLETED (or
+    none); any other result is its own lower-case text, which is not a pass. The series judge (tools/hook_tests_judge.py) applies the same rules."""
+    if case.get("failures"):
+        return "failed"
+    result = str(case.get("result", "")).upper()
+    status = str(case.get("status", "")).upper()
+    if result == "SKIPPED":
+        return "skipped"
+    if status != "RUN" or result in ("SUPPRESSED", "NOTRUN"):
+        return "not run (disabled or filtered out)"
+    return GTEST_PASSED if result in ("COMPLETED", "") else result.lower()
+
+
+def read_gtest_report(path: Path) -> list[tuple[str, str, str]] | None:
+    """The testcases of one gtest JSON report as (suite, name, outcome) with the outcome of `gtest_outcome`; the suite is the case's `classname`,
+    else the name of its `testsuites[]` entry. None for a JSON document that is not a gtest report (no `testsuites` key, like an XML that holds
+    no testcase). Raises OSError or ValueError when the file cannot be read or is not JSON (a cut upload): the caller says it is red."""
+    report = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(report, dict) or "testsuites" not in report:
+        return None
+    suites = report["testsuites"]
+    found: list[tuple[str, str, str]] = []
+    for suite in suites if isinstance(suites, list) else []:
+        for case in suite.get("testsuite", []) if isinstance(suite, dict) else []:
+            if isinstance(case, dict):
+                found.append((str(case.get("classname") or suite.get("name", "")), str(case.get("name", "")), gtest_outcome(case)))
+    return found
+
+
+def _gtest_case(suite: str, name: str, outcome: str, source: str) -> ci_skips.Case:
+    """A junit-like Case for a gtest JSON testcase, so that the judge reads one kind of case: failed -> <failure>, any outcome that is not a
+    pass -> <skipped> unless it failed (a skipped or not run test is red as the junit path makes a skip red), the series' words kept as `outcome`."""
+    element = ET.Element("testcase", {"classname": suite, "name": name})
+    if outcome == "failed":
+        ET.SubElement(element, "failure", {"message": "gtest reported a failure"})
+    elif outcome != GTEST_PASSED:
+        ET.SubElement(element, "skipped", {"type": "gtest", "message": outcome})
+    case = ci_skips.Case(element, Path.cwd(), source)
+    case.classname = suite
+    case.outcome = outcome
+    return case
+
+
 def _read_cases(junit_dir: Path) -> tuple[list[ci_skips.Case], list[Path], list[str]]:
-    """(the testcases of every *.xml under the folder, those files, the problems of the files that cannot be read)."""
+    """(the testcases of every *.xml (junit) and of every *.json that is a gtest report under the folder, those files, the problems of the
+    files that cannot be read)."""
     cases: list[ci_skips.Case] = []
     problems: list[str] = []
     xmls = sorted(junit_dir.rglob("*.xml")) if junit_dir.is_dir() else []
@@ -572,7 +621,19 @@ def _read_cases(junit_dir: Path) -> tuple[list[ci_skips.Case], list[Path], list[
             case = ci_skips.Case(element, Path.cwd(), str(path))
             case.classname = element.get("classname", "")
             cases.append(case)
-    return cases, xmls, problems
+    files = list(xmls)
+    for path in sorted(junit_dir.rglob("*.json")) if junit_dir.is_dir() else []:
+        try:
+            found = read_gtest_report(path)
+        except (OSError, ValueError) as exc:
+            problems.append(_line(str(path), "the gtest report is missing or not readable (%s)" % exc, "the gtest leg must write its <Suite>.json whole"))
+            files.append(path)
+            continue
+        if found is None:
+            continue
+        files.append(path)
+        cases.extend(_gtest_case(suite, name, outcome, str(path)) for suite, name, outcome in found)
+    return cases, files, problems
 
 
 def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[str, str] | None = None,
