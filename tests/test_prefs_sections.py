@@ -49,39 +49,6 @@ def test_the_caller_overlay_can_delete_a_pref_entirely(profile):
     assert key not in got
 
 
-@pytest.mark.parametrize("platform,table", [
-    ("win32", "_WIN_VIRT_DESKTOP_WORKAROUNDS"),
-])
-def test_the_platform_workarounds_never_take_a_choice_away(
-        monkeypatch, platform, table):
-    """`setdefault`, so a section above always wins. Anything else and a
-    workaround silently overrides a sampled value on one platform only - a bug
-    that reproduces on one developer's machine and nowhere else.
-
-    BOTH branches, with the platform patched. The first version of this ran on
-    the host platform only, and a mutation flipping the LINUX branch to plain
-    assignment SURVIVED the whole suite on Windows - the exact "reproduces
-    nowhere you are looking" shape the test is about. Measured: with
-    `sys.platform` left alone, 1 of the 2 mutations was caught; patched, both.
-    """
-    monkeypatch.setattr(P.sys, "platform", platform)
-    sentinel = object()
-    prefs = {key: sentinel for key in getattr(P, table)}
-    assert prefs, f"{table} is empty; this test would pass over nothing"
-
-    P._apply_platform_workarounds(prefs, virtual_display=True)
-
-    assert all(v is sentinel for v in prefs.values()), (
-        f"a {platform} workaround overwrote a value the pipeline had already "
-        f"chosen")
-
-    # And it DOES apply them when nothing chose first, or the parametrisation
-    # above would pass against a function that does nothing at all.
-    fresh = {}
-    P._apply_platform_workarounds(fresh, virtual_display=True)
-    assert set(fresh) == set(getattr(P, table))
-
-
 def test_the_pipeline_runs_the_overlay_last():
     """Read off the source, because the property is the ORDER and the order is
     only visible as a sequence of calls."""
@@ -96,7 +63,7 @@ def test_the_pipeline_runs_the_overlay_last():
     assert calls[-1] == "_apply_caller_overlay", (
         f"the caller overlay is not last; the pipeline ends with {calls[-1]!r}, "
         f"so a user override can be silently overwritten by whatever follows it")
-    assert calls[-2] == "_apply_platform_workarounds"
+    assert calls[-2] == "_apply_extension_lists"
     assert calls[0] == "_apply_gpu_persona", (
         "the persona must be applied first: _apply_extension_lists is told "
         "whether one was, and everything else may overwrite what it set")

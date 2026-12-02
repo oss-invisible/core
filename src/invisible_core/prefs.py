@@ -1038,59 +1038,6 @@ _BASELINE: Dict[str, Any] = {
 }
 
 
-# ──────────────────────────────────────────────────────────────────────
-#  Windows hidden-desktop workarounds - when headless=True on Windows,
-#  Firefox is CREATED on a fresh Win32 desktop (`_headless._WindowsVirtualDesktop`,
-#  named in `STARTUPINFO.lpDesktop` by the wrapper's spawner). Two of the
-#  engine's sandboxes assume the parent lives on the interactive desktop, and
-#  each of the two keys below closes one of those assumptions. They are
-#  emitted only when `virtual_display=True`, i.e. only when that desktop was
-#  actually created (B172: the REAL fact, never a guess from the platform).
-#
-#  The path this replaced, for the record: from 2026-06-11 to 2026-09-20 the
-#  window was hidden by a DWMWA_CLOAK inside the binary instead, on the normal
-#  desktop, and these two keys were dead code. The owner chose a stock engine
-#  on this surface and the desktop as the hiding place, which is also what
-#  the mass-test harness had used since 2026-05.
-#
-#  Rejected before either key, measured 2026-05-05 (`22-patch-port-history.md`
-#  §P16): forcing WARP (`layers.d3d11.force-warp`, `webgl.angle.force-warp`)
-#  gives "Microsoft Basic Render Driver" and WebGL fields still null under
-#  load; `webgl.out-of-process=False` moves WebGL into the content sandbox,
-#  where ANGLE crashes the content process.
-# ──────────────────────────────────────────────────────────────────────
-
-_WIN_VIRT_DESKTOP_WORKAROUNDS: Dict[str, Any] = {
-    # FF150 regression vs FF146 on CreateDesktop alt-desktop:
-    # The GPU process sandbox (level=1, default since FF110) tries to parent
-    # its compositor window to the parent process's window. Our worker spawns
-    # Firefox on a CreateDesktop-created alt desktop - parent and GPU process
-    # do not share the same desktop/HWND namespace, so window parenting fails
-    # silently. WebRender falls back to "Software D3D11" and OOP-WebGL never
-    # publishes a hardware ANGLE renderer → getContext('webgl') returns a
-    # context but extensions/parameters/$hash all come back null/empty (FF146
-    # had a more permissive sandbox, so the same setup worked there).
-    # Bugzilla refs: 1798091, 1524591, 1229829. Lowering the GPU sandbox to 0
-    # restores hardware compositor + functional WebGL on alt desktops.
-    "security.sandbox.gpu.level": 0,
-    # Same root cause as above, content process side. Wrapper repo issue #18
-    # (tab crash on cross-process navigation under headless=True). Sandbox
-    # content level > 4 puts content processes on the sandbox's own
-    # kAlternateWinstation (see security/sandbox/win/src/sandboxbroker/
-    # sandboxBroker.cpp line 1113-1114:
-    # `if (aSandboxLevel > 4) config->SetDesktop(kAlternateWinstation)`).
-    # Combined with our CreateDesktop alt-desktop, that puts browser process
-    # and content processes on DIFFERENT desktops. Cross-process navigation
-    # then fails window parenting between parent and child, the content
-    # process exits cleanly (exitCode=0, signal=null) and Playwright fires
-    # page.on('crash') ~10s after page load. Lowering content sandbox to 4
-    # keeps content processes on the same desktop as the browser process,
-    # which is what we want here (still tight enough - level 4 blocks
-    # file/registry write, network calls, hardware access).
-    "security.sandbox.content.level": 4,
-}
-
-
 # The language table and its application moved to `_locale.py` in 36.x, with
 # the one decision that applies it (`decide_session_locale`): a table that
 # lives beside its only caller cannot be applied a second time somewhere
@@ -1971,18 +1918,6 @@ def _apply_extension_lists(prefs: Dict[str, Any], persona) -> None:
         prefs["zoom.stealth.webgl2.extensions"] = ""
 
 
-def _apply_platform_workarounds(prefs: Dict[str, Any], *, virtual_display: bool) -> None:
-    """`setdefault`, deliberately: anything a section above chose already wins."""
-    # No Linux table. It held `gfx.webrender.all=False`, the engine's own default, which does nothing: WebRender is mandatory in 159 and on
-    # llvmpipe `gfx.webrender.reject-software-driver` (true on GTK) is what sends it to software WebRender. The reason it carried
-    # ("`ConnectToCompositor` retries forever under Xvfb") named a function that is not in 159's gfx/ or widget/. A pref is declared once and only if it does something.
-
-    # Windows virtual-desktop workarounds (headless=True on Windows).
-    if virtual_display and sys.platform == "win32":
-        for k, v in _WIN_VIRT_DESKTOP_WORKAROUNDS.items():
-            prefs.setdefault(k, v)
-
-
 def _apply_caller_overlay(prefs: Dict[str, Any],
                           extra_prefs: Optional[Dict[str, Any]]) -> None:
     """LAST, so users can override anything we set.
@@ -2025,14 +1960,14 @@ def translate_profile_to_prefs(
                          REQUIRED: a missing zone is refused, never left to
                          the host (see ``_apply_timezone``).
         extra_prefs:     Optional overlay applied LAST.
-        virtual_display: When True on Windows, apply GPU-disabling workarounds
-                         to prevent the GPU process from crashing on virtual
-                         desktops that have no D3D11 backend.
+        virtual_display: Accepted so that callers need not change; it adds
+                         no pref. The hidden desktop is made to fit the
+                         browser's own sandbox (``_headless``), so no
+                         ``security.sandbox.*`` pref is written for it.
 
     The body is the ORDER, and the order is the contract: the caller overlay
-    runs last so it can override or delete anything, and the platform
-    workarounds `setdefault` so they never take a choice away from a section
-    above them. Each step keeps the reasoning it was written with.
+    runs last so it can override or delete anything. Each step keeps the
+    reasoning it was written with.
     """
     prefs: Dict[str, Any] = dict(_BASELINE)
 
@@ -2053,7 +1988,6 @@ def translate_profile_to_prefs(
     _apply_timezone(prefs, timezone)
     _apply_render_seed(prefs, profile)
     _apply_extension_lists(prefs, persona)
-    _apply_platform_workarounds(prefs, virtual_display=virtual_display)
     _apply_caller_overlay(prefs, extra_prefs)
 
     return prefs
