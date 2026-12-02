@@ -834,7 +834,7 @@ jobs:
   gate:
     needs: [noreply-identity, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core]
+            engine-born-in-the-job, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -854,6 +854,7 @@ jobs:
           echo "wheel-carries-the-tables: ${{ needs.wheel-carries-the-tables.result }}"
           echo "default-selection-stays-inside: ${{ needs.default-selection-stays-inside.result }}"
           echo "default-selection-stays-inside-windows: ${{ needs.default-selection-stays-inside-windows.result }}"
+          echo "engine-born-in-the-job: ${{ needs.engine-born-in-the-job.result }}"
           echo "wrapper-job-needed: ${{ needs.wrapper-job-needed.result }}"
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
@@ -868,6 +869,7 @@ jobs:
           test "${{ needs.wheel-carries-the-tables.result }}" = "success"
           test "${{ needs.default-selection-stays-inside.result }}" = "success"
           test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
+          test "${{ needs.engine-born-in-the-job.result }}" = "success"
           # The decision itself must have been made: without it the job below would
           # read as "not needed" and a skip would pass.
           test "${{ needs.wrapper-job-needed.result }}" = "success"
