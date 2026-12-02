@@ -65,16 +65,11 @@ def test_no_other_pref_changes_between_true_and_false(monkeypatch, platform):
     monkeypatch.setattr("sys.platform", platform)
     on, off = _compose(virtual_display=True), _compose(virtual_display=False)
     assert on.get(KEY) is True and off.get(KEY) is False
-    if platform == "linux":
-        # Nothing but the declaration differs: the whole dicts, key by key.
-        assert {k: v for k, v in on.items() if k != KEY} == {k: v for k, v in off.items() if k != KEY}
-    else:
-        # On Windows `virtual_display` also brings the GPU workarounds, which are another pref group and already there before
-        # this pref: the declaration itself adds exactly one key beyond them.
-        from invisible_core.prefs import _WIN_VIRT_DESKTOP_WORKAROUNDS as W
-        rest_on = {k: v for k, v in on.items() if k != KEY and k not in W}
-        rest_off = {k: v for k, v in off.items() if k != KEY and k not in W}
-        assert rest_on == rest_off
+    # Nothing but the declaration differs, on every platform: the whole dicts, key by key. The hidden desktop is made to fit
+    # the browser's own sandbox, so no platform table adds prefs for it (no security.sandbox.* key on either side).
+    assert {k: v for k, v in on.items() if k != KEY} == {k: v for k, v in off.items() if k != KEY}
+    assert not [k for k in on if k.startswith("security.sandbox.")]
+    assert not [k for k in off if k.startswith("security.sandbox.")]
 
 
 @pytest.mark.parametrize("virtual_display", [True, False])
