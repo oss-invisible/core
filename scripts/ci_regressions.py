@@ -62,6 +62,14 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
         hold the fix, or holds it without it being an ancestor of HEAD (a shallow history proves an ancestry, never its absence).
         Without --due-in every row is due, as before.
 
+    ci_regressions.py ids --registry R --os linux|windows [--kind pytest]
+        prints, one per line and in the order of the registry, the `test` id of every row of R whose `os` holds --os (both when the row
+        has none) and whose id is a plain pytest node id (not `tree:`, `gtest:`, `xpcshell:` or `compile:`; the kind is the one `check`
+        reads): a CI job runs exactly those rows with pytest, so the ids come from the registry through the checker and never from a list
+        in a workflow. The registry goes through the same row reader and schema check as `check`: one that fails it is an error (the
+        problems on stderr, exit 2), never an empty list. No row for the system prints nothing on stdout and says "0 pytest rows for <os>"
+        on stderr (exit 0).
+
     ci_regressions.py prove --registry R --main-registry M --repo OWNER/REPO [--root DIR] [--python PY] [--junit OUT] [--os linux|windows]
         the proof that a new row is red on old, made by GitHub and not by a person. The rows of R whose test id is not in M (a row of a
         rename that carries `replaced.old` of M is the old row, not a new one) are the new rows. For each one whose `fix` is in OWNER/REPO
@@ -1255,6 +1263,15 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
 # ---------------------------------------------------------------- command line
 
 
+def ids(registry: str, os_name: str, kind: str = "pytest") -> tuple[list[str] | None, list[str]]:
+    """(the ids, problems): the `test` of every row of the registry for os_name whose kind is `kind`, in order; None when the registry fails its schema."""
+    rows, problems = load_registry(registry)
+    if rows is None or problems:
+        return None, problems
+    return [r["test"] for r in rows if kind_of(r.get("test")) == kind and os_name in _oses(r)], []
+
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ci_regressions.py", description=__doc__.split("\n", 1)[0])
     sub = ap.add_subparsers(dest="mode", required=True)
@@ -1280,7 +1297,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--junit", default=None)
     p.add_argument("--os", dest="os_name", default=None, choices=OSES)
+    i = sub.add_parser("ids")
+    i.add_argument("--registry", required=True)
+    i.add_argument("--os", dest="os_name", required=True, choices=OSES)
+    i.add_argument("--kind", default="pytest", choices=["pytest"])
     args = ap.parse_args(argv)
+    if args.mode == "ids":
+        found, problems = ids(args.registry, args.os_name, args.kind)
+        if found is None:
+            for line in problems:
+                print(line, file=sys.stderr)
+            return 2
+        for test in found:
+            print(test)
+        if not found:
+            print("0 %s rows for %s" % (args.kind, args.os_name), file=sys.stderr)
+        return 0
     if args.mode == "prove":
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo):
             ap.error("--repo must look like OWNER/REPO")

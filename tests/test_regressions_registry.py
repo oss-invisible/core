@@ -507,6 +507,83 @@ def test_the_real_registry_of_the_repository_is_valid():
     assert rows is not None and problems == []
 
 
+# -------------------------------------------------------------------- ids
+
+
+RED_RUN = "oss-invisible/series/actions/runs/123456"
+
+
+def _ids_registry():
+    """pytest rows for linux only, for windows only and for both (one with no os), then one row of every other kind."""
+    return [
+        row("tests/test_a.py::test_l1", os=["linux"], why_os="the test uses a unix socket"),
+        row("tests/test_a.py::test_w1", os=["windows"], why_os="the test reads the registry hive"),
+        row("tests/test_a.py::test_b1"),
+        row("tests/test_a.py::test_l2", os=["linux"], why_os="the test uses a unix socket"),
+        row("tests/test_a.py::test_w2[x-1]", os=["windows"], why_os="the test reads the registry hive"),
+        row("tests/test_a.py::test_b2", os=["linux", "windows"]),
+        row("tree:tests/test_t.py::test_t", ),
+        row("gtest:Suite.Name", red_on_old=RED_RUN, red_kind="test-on-base"),
+        row("xpcshell:dom/tests/unit/test_x.js", red_on_old=RED_RUN, red_kind="test-on-base"),
+        row("compile:thread-safety-analysis:Thing", red_on_old=RED_RUN + "/job/9", red_kind="compile-on-base", error="error: a thing"),
+    ]
+
+
+def run_ids(tmp_path, capsys, rows, os):
+    code = reg.main(["ids", "--registry", _write(tmp_path / "rows.json", rows), "--os", os])
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def test_ids_prints_the_pytest_rows_of_the_system_in_the_order_of_the_registry(tmp_path, capsys):
+    rows = _ids_registry()
+    code, out, err = run_ids(tmp_path, capsys, rows, "windows")
+    assert code == 0 and err == "", err
+    assert out.splitlines() == ["tests/test_a.py::test_w1", "tests/test_a.py::test_b1", "tests/test_a.py::test_w2[x-1]",
+                                "tests/test_a.py::test_b2"]
+    code, out, err = run_ids(tmp_path, capsys, rows, "linux")
+    assert code == 0 and err == "", err
+    assert out.splitlines() == ["tests/test_a.py::test_l1", "tests/test_a.py::test_b1", "tests/test_a.py::test_l2",
+                                "tests/test_a.py::test_b2"]
+
+
+def test_ids_counts_a_row_without_os_for_both_systems(tmp_path, capsys):
+    rows = [row("tests/test_a.py::test_b1")]
+    assert "os" not in rows[0]
+    for os in ("linux", "windows"):
+        code, out, err = run_ids(tmp_path, capsys, rows, os)
+        assert (code, out, err) == (0, "tests/test_a.py::test_b1\n", "")
+
+
+def test_ids_with_no_pytest_row_prints_nothing_says_so_on_stderr_and_exits_zero(tmp_path, capsys):
+    rows = [row("tests/test_a.py::test_l1", os=["linux"], why_os="the test uses a unix socket"), row("gtest:Suite.Name", red_on_old=RED_RUN, red_kind="test-on-base")]
+    code, out, err = run_ids(tmp_path, capsys, rows, "windows")
+    assert (code, out, err) == (0, "", "0 pytest rows for windows\n")
+    code, out, err = run_ids(tmp_path, capsys, [], "linux")
+    assert (code, out, err) == (0, "", "0 pytest rows for linux\n")
+
+
+def test_ids_of_a_registry_that_fails_its_schema_is_an_error_and_never_an_empty_list(tmp_path, capsys):
+    bad_rows = [row("tests/test_a.py::test_b1"), row("tests/test_a.py::test_b2", added="yesterday")]
+    code, out, err = run_ids(tmp_path, capsys, bad_rows, "linux")
+    assert code == 2 and out == "" and "FAIL " in err and "test_b2" in err, (code, out, err)
+    (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
+    code = reg.main(["ids", "--registry", str(tmp_path / "broken.json"), "--os", "linux"])
+    captured = capsys.readouterr()
+    assert code == 2 and captured.out == "" and "FAIL " in captured.err
+    code = reg.main(["ids", "--registry", str(tmp_path / "missing.json"), "--os", "windows"])
+    assert code == 2 and capsys.readouterr().out == ""
+
+
+def test_ids_takes_only_a_known_system_and_kind(capsys):
+    for argv in (["ids", "--registry", "r"], ["ids", "--registry", "r", "--os", "macos"],
+                 ["ids", "--registry", "r", "--os", "linux", "--kind", "gtest"]):
+        with pytest.raises(SystemExit) as exc:
+            reg.main(argv)
+        assert exc.value.code == 2
+    capsys.readouterr()
+
+
 # -------------------------------------------------------------------- the workflow
 
 
