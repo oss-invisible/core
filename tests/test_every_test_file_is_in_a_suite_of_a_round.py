@@ -275,7 +275,7 @@ def unrun(root: Path) -> dict[str, str]:
 def main_rows(root: Path) -> list | None:
     """The rows of the list as origin/main has them; None when main's copy cannot be read (shallow clone, no remote, no list there yet)."""
     try:
-        shown = subprocess.run(["git", "-C", str(root), "show", f"origin/main:{LIST}"], capture_output=True, text=True, timeout=30)
+        shown = subprocess.run(["git", "-C", str(root), "show", f"origin/main:{LIST}"], capture_output=True, text=True)
         return json.loads(shown.stdout) if shown.returncode == 0 else None
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
