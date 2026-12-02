@@ -143,11 +143,14 @@ def test_the_session_bus_is_a_path_that_does_not_exist():
 
     env = _compose()
     address = env.get("DBUS_SESSION_BUS_ADDRESS", "")
+    # the core's address, not the host's: a host's address on a machine with no session bus has the same shape (a path that does not exist)
+    assert address != HOST_GTK["DBUS_SESSION_BUS_ADDRESS"], "the host's session bus passed through: %s" % address
     assert address.startswith("unix:path="), address
     path = address[len("unix:path="):]
     assert os.path.isabs(path), path
     assert not os.path.exists(path) and not os.path.exists(os.path.dirname(path)), "a bus that can be found is a bus: %s" % path
     assert os.path.isdir(os.path.dirname(os.path.dirname(path))), "it lies inside the core's own directory, which exists"
+    assert os.path.dirname(os.path.dirname(path)) == os.path.dirname(env["XDG_CONFIG_HOME"]), "it lies in the directory that holds the core's configuration: %s" % path
 
 
 def test_the_cache_and_the_home_of_the_user_still_pass():
