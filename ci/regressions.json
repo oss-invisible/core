@@ -90,5 +90,71 @@
   "fix": "oss-invisible/core@bf2c48b3405ba186243a365312955fb722c50725",
   "pr": "oss-invisible/core#376",
   "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_compose_writes_the_core_s_toolkit_variables_over_the_hosts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine's environment carried the host's XDG_CONFIG_HOME, XDG_CONFIG_DIRS, GTK_THEME, GTK_IM_MODULE and DBUS_SESSION_BUS_ADDRESS, so GTK read the host's settings.ini, themes, XCompose and session bus and values derived from them reached a page with no declaration",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_config_directories_exist_and_are_empty",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine's configuration directories were the host's (XDG_CONFIG_HOME/XDG_CONFIG_DIRS), not two empty directories the core owns",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_session_bus_is_a_path_that_does_not_exist",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine found the host's session bus, or started dbus-launch over PATH, because no bus address was declared",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_engine_is_born_with_the_toolkit_pointed_away_from_the_host",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch handed an environment carrying the host's GTK and XDG configuration started the engine with it",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_host_bus_of_another_name_is_gone_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the DBUS_ family of the host (system bus, starter type) was not filtered from the engine's environment",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_prefs_sections.py::test_a_persona_declares_the_windows_look_and_feel_integer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "scrollArrowStyle, caretAspectRatio, the three scroll-button actions, scrollbarButtonAutoRepeatBehavior and allowOverlayScrollbarsOverlap were not declared, so the GTK build answered each from the host's theme instead of Windows' own code",
+  "fix": "oss-invisible/core@aadbeebae738a50b3a85ec8274c385439be78f2f",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
  }
 ]
