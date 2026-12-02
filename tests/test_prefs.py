@@ -447,9 +447,9 @@ def test_xvfb_workarounds_absent_on_windows(monkeypatch):
 def test_the_hidden_desktop_writes_no_sandbox_pref_on_windows(monkeypatch, virtual_display):
     # VD1: the hidden desktop is made to fit the browser's own sandbox
     # (``_headless._label_the_hidden_desktop``), so Firefox's own levels apply (content 9,
-    # GPU 2) and the core writes no ``security.sandbox.*`` key. Lowering them (GPU 0,
-    # content 4) was a workaround for a desktop with no Low label, where retail 159.0's
-    # GPU process died 3 of 3 launches.
+    # GPU 2) and the core writes no ``security.sandbox.*`` key. On a desktop with no Low
+    # label retail 159.0's GPU process dies (3 of 3 launches), so the label is the fix,
+    # not lower levels.
     monkeypatch.setattr(sys, "platform", "win32")
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, virtual_display=virtual_display, timezone="America/New_York")
