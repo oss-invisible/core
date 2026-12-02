@@ -243,16 +243,15 @@ def test_an_id_the_file_does_not_hold_is_red(toy, capsys):
 
 
 def test_the_parents_code_is_what_the_test_imports_and_the_head_files_it_needs_come_along(toy, capsys):
-    """A conftest.py and a helper of tests/ that only the head has are copied; `toy` is imported from the parent's src."""
+    """A helper of tests/ that only the head has is copied; `toy` is imported from the parent's src."""
     repo, c = toy
-    put(repo, "tests/conftest.py", "\n".join(["import pytest", "", "", "@pytest.fixture", "def two():", "    return 2", ""]))
-    put(repo, "tests/_helper.py", "WHERE = 'src/toy/__init__.py'\n")
+    put(repo, "tests/_helper.py", "WHERE = 'src/toy/__init__.py'\nTWO = 2\n")
     put(repo, "tests/test_uses_both.py",
-        "import toy\nfrom _helper import WHERE\n\n\ndef test_both(two):\n    assert toy.__file__.replace(chr(92), '/').endswith(WHERE)\n    assert toy.VALUE == two\n")
-    commit(repo, "a test with a fixture and a helper")
+        "import toy\nfrom _helper import WHERE, TWO\n\n\ndef test_both():\n    assert toy.__file__.replace(chr(92), '/').endswith(WHERE)\n    assert toy.VALUE == TWO\n")
+    commit(repo, "a test with a helper")
     code, out = run_prove(repo, capsys, [row("tests/test_uses_both.py::test_both", c["fix"])])
     assert code == 0, out
-    assert "it fails on the parent" in out and "1 failed" in out, "it failed on the value, not on a missing fixture or helper (an error would say `error`)"
+    assert "it fails on the parent" in out and "1 failed" in out, "it failed on the value, not on a missing helper (an error would say `error`)"
 
 
 def test_a_file_that_the_test_does_not_import_is_not_copied(toy):
@@ -262,7 +261,7 @@ def test_a_file_that_the_test_does_not_import_is_not_copied(toy):
     put(repo, "tests/test_other.py", "def test_o():\n    pass\n")
     commit(repo, "more files")
     got = reg._files_to_copy(Path(repo), "tests/test_toy.py")
-    assert got == ["tests/conftest.py", "tests/test_toy.py"]
+    assert got == ["tests/test_toy.py"], "not even the conftest.py: the parent has its own"
 
 
 def test_the_temporary_trees_are_removed_green_or_red(toy, capsys):
@@ -552,17 +551,17 @@ def test_the_cwd_is_the_root_of_the_tree():
 
 @pytest.fixture
 def series(tmp_path):
-    """A repository with no src/: tools/engine.py is the code under test (VALUE 1, then 2 at the fix); the test, its conftest.py and its
-    helper live in tools/tests/ and exist in the head only."""
+    """A repository with no src/: tools/engine.py is the code under test (VALUE 1, then 2 at the fix); tools/tests/conftest.py is on the
+    parent; the test and its helper live in tools/tests/ and exist in the head only."""
     repo = tmp_path / "series"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
     put(repo, "tools/__init__.py", "")
     put(repo, "tools/engine.py", "VALUE = 1\n")
+    put(repo, "tools/tests/conftest.py", "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return 2", ""]))
     c1 = commit(repo, "the defect")
     put(repo, "tools/engine.py", "VALUE = 2\n")
     c2 = commit(repo, "the fix")
-    put(repo, "tools/tests/conftest.py", "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return 2", ""]))
     put(repo, "tools/tests/_helper.py", "EXPECTED = 2\n")
     put(repo, "tools/tests/test_engine.py", SERIES_TEST)
     commit(repo, "the tests")
@@ -570,7 +569,7 @@ def series(tmp_path):
 
 
 def test_a_pytest_row_in_tools_tests_runs_on_the_parent_with_its_own_folder_and_the_parents_code(series, capsys):
-    """The helper and conftest.py of tools/tests/ come from the head; `engine` (tools/engine.py, the code under test) is the parent's, also
+    """The helper of tools/tests/ comes from the head and its conftest.py from the parent; `engine` (tools/engine.py, the code under test) is the parent's, also
     when it is imported through the package: a copy of it from the head would make the test pass on the old code."""
     repo, c = series
     code, out = run_prove(repo, capsys, [row("tools/tests/test_engine.py::test_the_engine_value", c["fix"])])
@@ -587,8 +586,7 @@ def test_a_series_test_runs_with_the_root_of_the_parent_tree_as_its_working_dire
 
 def test_the_modules_of_the_code_under_test_are_not_files_to_copy_and_the_helpers_of_the_folder_are(series):
     repo, _ = series
-    assert reg._files_to_copy(Path(repo), "tools/tests/test_engine.py") == [
-        "tools/__init__.py", "tools/tests/_helper.py", "tools/tests/conftest.py", "tools/tests/test_engine.py"]
+    assert reg._files_to_copy(Path(repo), "tools/tests/test_engine.py") == ["tools/tests/_helper.py", "tools/tests/test_engine.py"]
 
 
 def test_the_import_scope_is_the_folder_of_the_test_file_and_its_tests_folder_when_it_has_one():
@@ -1079,3 +1077,51 @@ def test_a_conftest_that_the_fix_adds_and_the_test_uses_is_red(tmp_path, capsys)
     assert code == 1, out
     assert len(lines_of(out)) == 1
     assert "the fix adds test infrastructure the test needs: put the helper in its own commit before the fix (tests/conftest.py)" in lines_of(out)[0]
+
+
+# -------------------------------------------------------------------- a conftest.py or __init__.py that the fix did not change comes from the parent
+
+
+CONFTEST_TWO = "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return %d", ""])
+CONFTEST_NEEDS_A_NEW_NAME = "import pytest\nimport toy\n\n\n" + "\n".join(
+    ["@pytest.fixture(autouse=True)", "def _needs_what_only_the_head_has():", "    assert toy.GIT_PATH_VARS", ""])
+
+
+def test_a_conftest_of_the_head_that_imports_a_name_the_parent_lacks_is_not_used(tmp_path, capsys):
+    """Core #235: the fix does not touch tests/conftest.py; main's one has an autouse fixture that needs a name added after the fix. Run with
+    it, the test errors at setup (no proof, #371); with the parent's conftest.py it fails by assertion on the old code."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n", "tests/conftest.py": "import pytest\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n"})
+    put(repo, "src/toy/__init__.py", "VALUE = 2\nGIT_PATH_VARS = ('GIT_DIR',)\n")
+    put(repo, "tests/conftest.py", CONFTEST_NEEDS_A_NEW_NAME)
+    put(repo, "tests/test_value.py", "import toy\n\n\ndef test_value():\n    assert toy.VALUE == 2\n")
+    commit(repo, "the head: a conftest that needs a newer name, and the test")
+    code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"])])
+    assert code == 0, out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out and "error" not in out.lower()
+
+
+def test_a_test_that_needs_a_fixture_only_the_head_conftest_defines_is_red_with_the_fixture_line(tmp_path, capsys):
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n", "README.md": "x\n"}, {"src/toy/__init__.py": "VALUE = 2\n"})
+    put(repo, "tests/conftest.py", CONFTEST_TWO % 2)
+    put(repo, "tests/test_two.py", "import toy\n\n\ndef test_two(two):\n    assert toy.VALUE == two\n")
+    commit(repo, "the head: a conftest with a fixture, and the test")
+    code, out = run_prove(repo, capsys, [row("tests/test_two.py::test_two", c["fix"])])
+    assert code == 1, out
+    assert len(lines_of(out)) == 1
+    line = lines_of(out)[0]
+    assert ("the test needs fixture two, which the parent's conftest does not define: the test cannot prove the defect on the old code; "
+            "write it with the fixtures of the parent, or put the conftest change in a commit before the fix") in line
+    assert "Rule: ci-14" in line and "Fix: " in line
+
+
+def test_a_conftest_that_the_fix_changes_is_the_parents_even_when_the_head_changed_it_again(tmp_path, capsys):
+    """The positive next to the two negatives: the fix changes the conftest.py, so the parent's version of it runs; the head's later one is not."""
+    repo, c = fix_repo(tmp_path, {"tests/conftest.py": CONFTEST_TWO % 1, "README.md": "x\n"},
+                       {"tests/conftest.py": CONFTEST_TWO % 2, "tests/test_two.py": "def test_two(two):\n    assert two == 2\n"})
+    put(repo, "src/toy/__init__.py", "GIT_PATH_VARS = ('GIT_DIR',)\n")
+    put(repo, "tests/conftest.py", CONFTEST_NEEDS_A_NEW_NAME + "\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return 2", ""]))
+    commit(repo, "the head: the conftest changed again")
+    code, out = run_prove(repo, capsys, [row("tests/test_two.py::test_two", c["fix"])])
+    assert code == 0, out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out
