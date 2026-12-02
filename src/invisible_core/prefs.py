@@ -2152,6 +2152,26 @@ def show_cursor_prefs(show_cursor: Any) -> Dict[str, Any]:
     return {"stealthfox.showcursor": bool(show_cursor)}
 
 
+#: Whether the engine uses the libraries this project rebuilt, when the caller does not say. The engine reads the pref
+#: below; in this release nothing a page reads depends on it (only the engine's own gtest does).
+DEFAULT_INVISIBLE_LIBRARIES = True
+
+#: The one pref that carries the choice, declared here and nowhere else.
+INVISIBLE_LIBRARIES_PREF = "zoom.stealth.libraries.enabled"
+
+
+def invisible_libraries_prefs(invisible_libraries: Any) -> Dict[str, Any]:
+    """The pref implied by an ``invisible_libraries=`` value: always written, true unless the caller says False.
+
+    Only a bool is accepted. ``0``, ``"false"`` or ``None`` would be written as the truth of a different question, so
+    each is refused here, at the launch entry point, naming the parameter.
+    """
+    if not isinstance(invisible_libraries, bool):
+        raise TypeError("invisible_libraries must be a bool (True or False), not %s"
+                        % type(invisible_libraries).__name__)
+    return {INVISIBLE_LIBRARIES_PREF: invisible_libraries}
+
+
 def compose_session_prefs(
     profile: Profile,
     *,
@@ -2164,6 +2184,7 @@ def compose_session_prefs(
     show_cursor: Any = None,
     survive_hard_kill: bool = False,
     preload_newtab: Optional[bool] = None,
+    invisible_libraries: bool = DEFAULT_INVISIBLE_LIBRARIES,
 ) -> ComposedPrefs:
     """Every pref a session runs with, in one place.
 
@@ -2181,6 +2202,8 @@ def compose_session_prefs(
     differs: the direct-launch path writes a `user.js`, the Playwright path
     passes a dict to `firefox_user_prefs=`.
     """
+    # Refused before anything is composed, so a wrong type never reaches the geo or the profile.
+    libraries = invisible_libraries_prefs(invisible_libraries)
     prefs = translate_profile_to_prefs(
         profile,
         locale=locale,
@@ -2268,6 +2291,10 @@ def compose_session_prefs(
     # own (`extra_prefs`) wins over both, as for every other layer.
     if preload_newtab is not None:
         prefs.setdefault("browser.newtab.preload", bool(preload_newtab))
+    # ALWAYS WRITTEN, true or false: the engine is told, it never decides. A pref of the caller's own (`extra_prefs`) wins, as
+    # for every other layer.
+    for name, value in libraries.items():
+        prefs.setdefault(name, value)
     if survive_hard_kill:
         # A persistent profile can be hard-killed - a manager Stop, or a kill
         # mid-startup on a rapid relaunch. Keep Firefox from counting that as a

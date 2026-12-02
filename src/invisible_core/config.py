@@ -39,7 +39,7 @@ from typing import Any, Dict, List, Optional, Union
 from ._fpforge import generate_profile
 from ._geo import prepare_session_geo
 from .session_seed import resolve_session_seed
-from .prefs import compose_session_prefs
+from .prefs import compose_session_prefs, invisible_libraries_prefs
 
 
 def get_default_stealth_prefs(
@@ -53,6 +53,7 @@ def get_default_stealth_prefs(
     virtual_display: bool = False,
     proxy: Optional[Dict[str, str]] = None,
     show_cursor: Optional[bool] = None,
+    invisible_libraries: bool = True,
     udp_stun_servers: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Build a complete ``firefox_user_prefs`` dict for ``firefox.launch()``.
@@ -140,11 +141,18 @@ def get_default_stealth_prefs(
             The engine does carry a compiled `false` as the last resort, but
             relying on it would be a second place that knows the answer, and
             the two can then disagree without anything noticing.
+        invisible_libraries: Whether the engine uses the libraries this project
+            rebuilt. True (the default) or False, declared either way as the
+            pref ``zoom.stealth.libraries.enabled``; anything that is not a
+            bool raises ``TypeError``. In this release nothing a page reads
+            depends on it: only the engine's own gtest does.
 
     Returns:
         Dict ready to pass as ``firefox_user_prefs=`` to
         ``playwright.firefox.launch()`` or ``launch_persistent_context()``.
     """
+    # Refused before the seed, the profile or the network are touched.
+    invisible_libraries_prefs(invisible_libraries)
     resolved_seed = resolve_session_seed(seed)
     # No `fixed_gpu_class=`: it used to be passed here as
     # `forced_gpu_class(resolved_seed)`, which restated what `generate_profile`
@@ -174,6 +182,7 @@ def get_default_stealth_prefs(
         proxy=proxy,
         humanize=humanize,
         show_cursor=show_cursor,
+        invisible_libraries=invisible_libraries,
     ).prefs
 
 
