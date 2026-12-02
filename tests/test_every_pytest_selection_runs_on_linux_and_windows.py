@@ -12,9 +12,10 @@ unless every job of it has a row in `ci/pytest-os.json`: `{"workflow", "job", "o
 why the other cannot (a test of a Linux-only mechanism, with the Windows twin that measures the same thing named). `-k` and a `pytest.param(...)`
 only narrow a selection and are not read.
 
-The list may only SHRINK: the check reads main's copy (`git show origin/main:ci/pytest-os.json`), is red on a row that main lacks, and on a row
-that excuses nothing now ("remove the row"). Where main's copy cannot be read (a shallow clone, or the change that creates the list) there is
-nothing to compare with and the list is accepted as it is. The tests inside a file that cannot run on a system (a `skipif`) are the business of the
+The list may only SHRINK: the check reads main's copy (`git show origin/main:ci/pytest-os.json`), is red on a row that main lacks when the
+narrow selection of that row is one that main's workflows already run (the run would be narrowed; a selection that main does not run is a new
+test, born with its why_os), and on a row that excuses nothing now ("remove the row"). Where main's copy cannot be read (a shallow clone,
+or the change that creates the list) there is nothing to compare with and the list is accepted as it is. The tests inside a file that cannot run on a system (a `skipif`) are the business of the
 skip judge (`scripts/ci_skips.py`), not of this check.
 """
 from __future__ import annotations
@@ -23,6 +24,7 @@ import json
 import re
 import shlex
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -165,14 +167,42 @@ def main_rows(root: Path) -> list | None:
         return None
 
 
-def problems(root: Path, rows, main) -> list[str]:
-    """One line (WHERE, WHAT, FIX, RULE) per problem of the workflows of `root` against the list `rows` and main's `main` (None: no copy)."""
+def main_selections(root: Path) -> set | None:
+    """The selections that the workflows of origin/main run (the same `invocations`, on a copy of main's workflows and pyproject in a temporary
+    folder); None when main's copy cannot be read (shallow clone, no remote)."""
+    def git(*args: str) -> str:
+        shown = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        if shown.returncode != 0:
+            raise OSError(shown.stderr)
+        return shown.stdout
+    try:
+        names = [n for n in git("ls-tree", "--name-only", "origin/main", ".github/workflows/").splitlines() if n.endswith(".yml")]
+        if not names:
+            return None
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in names + ["pyproject.toml"]:
+                target = Path(tmp) / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    target.write_text(git("show", f"origin/main:{name}"), encoding="utf-8", newline="")
+                except OSError:
+                    if name != "pyproject.toml":
+                        raise
+            return {inv["selection"] for inv in invocations(Path(tmp))}
+    except (OSError, ValueError, subprocess.SubprocessError, yaml.YAMLError):
+        return None
+
+
+def problems(root: Path, rows, main, main_selections=None) -> list[str]:
+    """One line (WHERE, WHAT, FIX, RULE) per problem of the workflows of `root` against the list `rows`, main's `main` (None: no copy) and the
+    selections `main_selections` that main's workflows run (None: not known, then every row main lacks is a growth)."""
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
         return [f"{LIST}:1: the list is not a JSON array of rows. Fix: write it as [{{\"workflow\": ..., \"job\": ..., \"os\": ..., \"why_os\": ...}}]. {RULE}"]
-    out, narrow_jobs, listed = [], {}, {}
+    out, narrow_jobs, listed, job_selections = [], {}, {}, {}
     for system, members in narrow_selections(root):
         for m in members:
             narrow_jobs[m["job"]] = (system, m, members)
+            job_selections.setdefault(m["job"], set()).add(m["selection"])
     for n, row in enumerate(rows, 1):
         job = f"{row.get('workflow')}:{row.get('job')}"
         if job in listed:
@@ -182,7 +212,10 @@ def problems(root: Path, rows, main) -> list[str]:
             out.append(f"{LIST}: row {n} ({job}) has no \"why_os\". Fix: say why the other system cannot run it. {RULE}")
         if row.get("os") not in SYSTEMS:
             out.append(f"{LIST}: row {n} ({job}) has \"os\" {row.get('os')!r}. Fix: the one system it runs on, \"linux\" or \"windows\". {RULE}")
-        if main is not None and job not in {f"{r.get('workflow')}:{r.get('job')}" for r in main if isinstance(r, dict)}:
+        # A row is growth only where main already runs its narrow selection (the run is narrowed); a selection that main does not run is a new
+        # test, born with its why_os.
+        runs_on_main = main_selections is None or bool(job_selections.get(job, set()) & main_selections)
+        if main is not None and runs_on_main and job not in {f"{r.get('workflow')}:{r.get('job')}" for r in main if isinstance(r, dict)}:
             out.append(f"{LIST}: the row of {job} is not in origin/main's copy. Fix: the list only shrinks; run the selection on both systems "
                        f"(a matrix of ubuntu and windows, or a twin job with the same pytest command). {RULE}")
         if job not in narrow_jobs:
@@ -205,18 +238,23 @@ def problems(root: Path, rows, main) -> list[str]:
 def test_every_pytest_selection_runs_on_linux_and_windows():
     """Runs in ci.yml `tests` (`python -m pytest -q -rs`, ubuntu and windows) like every other test of this folder."""
     rows = json.loads((ROOT / LIST).read_text(encoding="utf-8"))
-    assert problems(ROOT, rows, main_rows(ROOT)) == []
+    assert problems(ROOT, rows, main_rows(ROOT), main_selections(ROOT)) == []
 
 
 def test_the_selections_of_this_repository_are_read_from_its_workflows():
     """The derivation reads real commands and real legs: the suite is on both systems, the Windows twin of the default selection is one selection with it."""
-    by_job = {i["job"]: i for i in invocations(ROOT)}
-    assert by_job["ci.yml:tests"]["systems"] == set(SYSTEMS) and by_job["ci.yml:tests"]["selection"][3] == "not slow and not e2e"
-    assert by_job["ci.yml:default-selection-stays-inside"]["systems"] == {"linux"}
-    assert by_job["ci.yml:default-selection-stays-inside-windows"]["systems"] == {"windows"}
-    assert by_job["ci.yml:default-selection-stays-inside"]["selection"] == by_job["ci.yml:default-selection-stays-inside-windows"]["selection"]
-    assert by_job["ci.yml:engine-born-in-the-job"]["systems"] == {"windows"}
-    assert by_job["wrapper-on-this-core.yml:wrapper-on-this-core"]["systems"] == set(SYSTEMS)
+    # A job can run several pytest commands (wrapper-on-this-core: the born-in-the-job test on both systems, the sign-in test on Windows):
+    # each command is keyed by its job and the files it selects, never by its job alone.
+    by_sel = {(i["job"], i["selection"][1]): i for i in invocations(ROOT)}
+    assert by_sel["ci.yml:tests", ()]["systems"] == set(SYSTEMS) and by_sel["ci.yml:tests", ()]["selection"][3] == "not slow and not e2e"
+    assert by_sel["ci.yml:default-selection-stays-inside", ()]["systems"] == {"linux"}
+    assert by_sel["ci.yml:default-selection-stays-inside-windows", ()]["systems"] == {"windows"}
+    assert by_sel["ci.yml:default-selection-stays-inside", ()]["selection"] == by_sel["ci.yml:default-selection-stays-inside-windows", ()]["selection"]
+    born = ("tests/test_the_engine_is_born_in_the_job.py",)
+    assert by_sel["ci.yml:engine-born-in-the-job", born]["systems"] == {"windows"}
+    assert by_sel["wrapper-on-this-core.yml:wrapper-on-this-core", born]["systems"] == set(SYSTEMS)
+    sign_in = ("tests/test_a_launch_registers_nothing_to_start_at_sign_in.py",)
+    assert by_sel["wrapper-on-this-core.yml:wrapper-on-this-core", sign_in]["systems"] == {"windows"}
 
 
 # --------------------------------------------------------------------------------------------------------------------------------------
@@ -296,9 +334,24 @@ def test_a_row_that_main_does_not_have_is_red_and_one_it_has_is_not(tmp_path):
     assert problems(root, [ROW], None) == []          # no copy of main's to compare with: accepted
 
 
+def test_a_new_row_whose_selection_main_does_not_run_is_a_new_test_and_is_green(tmp_path):
+    root = _tree(tmp_path, MATRIX_JOB + LINUX_JOB)
+    assert problems(root, [ROW], [], set()) == []
+    assert problems(root, [ROW], [], {("<other>", (), (), "")}) == []
+
+
+def test_a_new_row_whose_selection_main_already_runs_is_red_it_only_shrinks(tmp_path):
+    root = _tree(tmp_path, MATRIX_JOB + LINUX_JOB)
+    narrow = next(inv["selection"] for inv in invocations(root) if inv["job"] == "ci.yml:fast")
+    [line] = problems(root, [ROW], [], {narrow})
+    assert "is not in origin/main's copy" in line and "the list only shrinks" in line and "Rule T28" in line
+    assert problems(root, [ROW], [ROW], {narrow}) == []
+
+
 def test_a_list_that_is_not_an_array_of_rows_is_red(tmp_path):
     assert "not a JSON array" in problems(_tree(tmp_path, MATRIX_JOB), {"job": "x"}, None)[0]
 
 
 def test_main_copy_is_none_where_git_has_no_such_ref(tmp_path):
     assert main_rows(tmp_path) is None
+    assert main_selections(tmp_path) is None
