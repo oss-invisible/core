@@ -114,9 +114,12 @@ def get_default_stealth_prefs(
             silently change behaviour for existing integrations; the choice
             between a shared-shape trajectory and no trajectory at all is
             yours, and it is a real one.
-        virtual_display: When True on Windows, apply GPU-disabling prefs
-            to prevent GPU process crashes on virtual desktops without
-            D3D11 backend.
+        virtual_display: Whether the browser will run on the display the core
+            started for headless=True (the Linux Xvfb, the Windows private
+            desktop). This function starts none, so the default is False.
+            When True it declares ``zoom.stealth.display.core_owned`` true,
+            and on Windows also applies GPU-disabling prefs to prevent GPU
+            process crashes on virtual desktops without D3D11 backend.
         proxy: Optional endpoint dict. A SOCKS endpoint writes the
             ``network.proxy.*`` auth prefs the patched binary reads; an
             HTTP/HTTPS one is Playwright's to apply, so pass it to

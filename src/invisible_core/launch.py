@@ -408,6 +408,9 @@ def build_launch_plan(
         proxy=proxy, survive_hard_kill=True,
         show_cursor=show_cursor,
         invisible_libraries=invisible_libraries,
+        # This path starts no display of its own (`build_launch_env` below gets no `display_env`): the browser opens on
+        # the host's, so the core's display is not the one in use.
+        virtual_display=False,
     ).prefs
     pdir = Path(profile_dir)
     write_user_js(pdir, prefs, engine=binary, engine_argv=engine_argv)

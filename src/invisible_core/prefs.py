@@ -2172,6 +2172,13 @@ def invisible_libraries_prefs(invisible_libraries: Any) -> Dict[str, Any]:
     return {INVISIBLE_LIBRARIES_PREF: invisible_libraries}
 
 
+#: Whether the display the engine runs on is the core's own: the hidden display the core starts for headless=True (the
+#: Linux Xvfb, the Windows private desktop). No host input exists on it, so the engine reads this pref to know that and,
+#: on such a display, does not read the host pointer. The core states a fact here, not a preference: it is always
+#: written, and it is plain assignment, so a caller's `extra_prefs` cannot override it.
+DISPLAY_CORE_OWNED_PREF = "zoom.stealth.display.core_owned"
+
+
 def compose_session_prefs(
     profile: Profile,
     *,
@@ -2295,6 +2302,10 @@ def compose_session_prefs(
     # for every other layer.
     for name, value in libraries.items():
         prefs.setdefault(name, value)
+    # ALWAYS WRITTEN, on every platform, true exactly when `virtual_display` says the core started the display. Plain
+    # assignment, not `setdefault`, and after the caller's overlay: this is a fact about the session, so `extra_prefs`
+    # cannot change it.
+    prefs[DISPLAY_CORE_OWNED_PREF] = bool(virtual_display)
     if survive_hard_kill:
         # A persistent profile can be hard-killed - a manager Stop, or a kill
         # mid-startup on a rapid relaunch. Keep Firefox from counting that as a
