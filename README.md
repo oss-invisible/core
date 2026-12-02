@@ -61,7 +61,7 @@ leaves the retail's behaviour; `True` writes the retail's value; a `browser.newt
 
 ## Which libraries the engine uses
 
-`invisible_libraries` (`build_launch_plan`, `get_default_stealth_prefs`, `compose_session_prefs`; in the Playwright wrapper the same name) tells the engine
+`invisible_libraries` (`build_launch_plan`, `get_default_stealth_prefs`, `compose_session_prefs`) tells the engine
 whether to use the libraries this project rebuilt. It is a bool, `True` by default, and anything else raises `TypeError`. The core always writes it, as the one
 pref `zoom.stealth.libraries.enabled` (`true` or `false`); the engine reads it. In this release nothing a page reads depends on it: only the engine's own gtest does.
 A `zoom.stealth.libraries.enabled` in `extra_prefs` wins over the option.
