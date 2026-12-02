@@ -1,0 +1,8 @@
+[
+  {
+    "file": "tests/test_geo_diagnosis.py",
+    "function": "test_the_tunnel_failure_text_is_still_what_urllib3_writes",
+    "kind": "unmarked",
+    "why": "requests.get names api.ipify.org but the request goes through a proxy on 127.0.0.1 that answers 407 to the CONNECT, so nothing leaves the machine; the host only gives urllib3 something to tunnel to. It is a check of the text urllib3 writes, not an attempt on the site. Remove the row when the host is written as a reserved name."
+  }
+]
