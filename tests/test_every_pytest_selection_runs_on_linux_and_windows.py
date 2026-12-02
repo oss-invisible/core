@@ -161,7 +161,7 @@ def narrow_selections(root: Path) -> list[tuple[str, list[dict]]]:
 def main_rows(root: Path) -> list | None:
     """The rows of the list as origin/main has them; None when main's copy cannot be read (shallow clone, no remote, no list there yet)."""
     try:
-        shown = subprocess.run(["git", "-C", str(root), "show", f"origin/main:{LIST}"], capture_output=True, text=True, timeout=30)
+        shown = subprocess.run(["git", "-C", str(root), "show", f"origin/main:{LIST}"], capture_output=True, text=True)
         return json.loads(shown.stdout) if shown.returncode == 0 else None
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
@@ -171,7 +171,7 @@ def main_selections(root: Path) -> set | None:
     """The selections that the workflows of origin/main run (the same `invocations`, on a copy of main's workflows and pyproject in a temporary
     folder); None when main's copy cannot be read (shallow clone, no remote)."""
     def git(*args: str) -> str:
-        shown = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        shown = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8")
         if shown.returncode != 0:
             raise OSError(shown.stderr)
         return shown.stdout
