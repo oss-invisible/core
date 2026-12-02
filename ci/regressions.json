@@ -90,5 +90,16 @@
   "fix": "oss-invisible/core@bf2c48b3405ba186243a365312955fb722c50725",
   "pr": "oss-invisible/core#376",
   "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_conftest_of_the_head_that_imports_a_name_the_parent_lacks_is_not_used",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "prove ran a fix's test on the parent with the head's tests/conftest.py, so a head conftest that imports a name the parent lacks ended the parent run in a setup ImportError, counted as no proof, and the real defect of core #235 (tests/test_networkidle_on_a_reused_page.py) could never prove",
+  "fix": "oss-invisible/core@3f5d21cce6158ce50a67d0653296a5eb07f6b39e",
+  "pr": "oss-invisible/core#382",
+  "added": "2026-12-02"
  }
 ]
