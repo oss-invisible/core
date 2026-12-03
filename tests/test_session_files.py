@@ -203,7 +203,8 @@ def test_the_ping_sender_is_let_finish_before_the_profile_goes(tmp_path):
         files.remove()
 
 
-def test_terminate_does_not_count_what_exits_within_the_grace(tmp_path):
+@pytest.mark.parametrize("stall", [0, 25], ids=["wrapped_at_once", "wrapped_after_the_quick_one_would_have_exited"])
+def test_terminate_does_not_count_what_exits_within_the_grace(tmp_path, stall):
     """The quick one writes its marker at the end of its own run; the slow one
     would write it only if it were told to go, and it never is. Markers, not
     exit codes, for the reason in the test above.
@@ -212,7 +213,13 @@ def test_terminate_does_not_count_what_exits_within_the_grace(tmp_path):
     both are alive when the test wraps their pids, however slow the machine.
     The quick one is told to go only after that, and ends by itself; the slow
     one is never told, and is ended by `terminate`. A closed stdin is not a
-    "go": only a line is."""
+    "go": only a line is.
+
+    The parameter is the bad schedule, forced: between the spawn and the wrap
+    the machine is made slow by `stall` interpreter starts (work, not a clock:
+    the slower the machine, the longer it takes). The old test, whose quick
+    child ended by itself a fixed time after its start, is dead by the end of
+    that delay and the wrap raises NoSuchProcess; this one must pass it."""
     quick_done, slow_done = tmp_path / "quick", tmp_path / "slow"
     code = ("import sys\n"
             "print('ready', flush=True)\n"
@@ -225,6 +232,8 @@ def test_terminate_does_not_count_what_exits_within_the_grace(tmp_path):
     try:
         assert quick.stdout.readline().strip() == "ready"
         assert slow.stdout.readline().strip() == "ready"
+        for _ in range(stall):
+            subprocess.run([sys.executable, "-c", "pass"], check=True)
         procs = [psutil.Process(quick.pid), psutil.Process(slow.pid)]
         quick.stdin.write("go\n")
         quick.stdin.flush()

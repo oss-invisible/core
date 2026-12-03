@@ -262,7 +262,7 @@
    "linux",
    "windows"
   ],
-  "defect": "the test let its quick child run 0.5 s before it wrapped the pid in psutil.Process, so on a loaded machine the child had already exited and the wrap raised NoSuchProcess; the children now block on a line from the test until both are wrapped",
+  "defect": "the test let its quick child run 0.5 s before it wrapped the pid in psutil.Process, so on a loaded machine the child had already exited and the wrap raised NoSuchProcess; the children now block on a line from the test until both are wrapped, and the test carries the bad schedule as a case (wrapped_after_the_quick_one_would_have_exited, 25 interpreter starts between spawn and wrap). Red on the old test under the forced slow wrap (a wrap that waits 2 s): 'E psutil.NoSuchProcess: process PID not found' and '1 failed, 11 deselected'; green on the new one under the same forcing: '2 passed, 11 deselected'. Output in the sheet e72-r7-core-reaper.md, section Uscite",
   "fix": "oss-invisible/core@46d881cf0a7f35a4a2f86d5b506eb2ecf0261329",
   "pr": "oss-invisible/core#72",
   "added": "2026-12-03"
