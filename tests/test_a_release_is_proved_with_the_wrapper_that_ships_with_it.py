@@ -46,7 +46,7 @@ SERIES_COMMIT_71 = "6f09ecfbd218413d0bae815aab37cdc3a57fce8e"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
 # What THIS tree's ci/wrapper-proof.json and _version.py hold: on the release branch, the wrapper release that pins this core and the final
 # candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
-THIS_TREE_WRAPPER = "ddd0569427841b1da61fde82dd434c1330b7ded6"
+THIS_TREE_WRAPPER = "88c3e2199327bcfad347bb2cb4463af046ee22f5"
 THIS_TREE_RUN = 0   # placeholder until the green candidate of the 72 (C2) is filled: series_run 0 is refused
 THIS_TREE_VERSION = "72.86.0"
 
