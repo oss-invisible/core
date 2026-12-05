@@ -681,7 +681,7 @@ jobs:
       # THE SERIES RUN THE FILE NAMES (`series_run`, written by `write-wrapper-proof` from the `release-plan` artifact of the series' candidate run) must
       # have concluded success, and its plan must name the same wrapper commit and the seal's series commit: the wrapper this core is proved with is
       # the one the candidate ran. Downloaded with the job's token; a download that fails is red, never a pass. The tag does not repeat this (it
-      # repeats the file's checks only). The one release made before the rule (firefox-70, a build run with no plan) is allowed by the script, keyed to its seal.
+      # repeats the file's checks only). A run with no plan is red.
       - name: the series run it names ran that wrapper commit
         env:
           GH_TOKEN: ${{ github.token }}
