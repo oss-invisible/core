@@ -81,6 +81,28 @@
   "added": "2026-12-01"
  },
  {
+  "test": "tests/test_the_palette_is_windows_11.py::test_the_light_palette_is_the_windows_11_capture",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ui.highlight and ui.selecteditem were #0078D7, the Windows Server 2022 (Windows 10 lineage) default, while a persona is Windows 11, whose retail Firefox answers rgb(0,120,212), #0078D4",
+  "fix": "oss-invisible/core@bf2c48b3405ba186243a365312955fb722c50725",
+  "pr": "oss-invisible/core#376",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_conftest_of_the_head_that_imports_a_name_the_parent_lacks_is_not_used",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "prove ran a fix's test on the parent with the head's tests/conftest.py, so a head conftest that imports a name the parent lacks ended the parent run in a setup ImportError, counted as no proof, and the real defect of core #235 (tests/test_networkidle_on_a_reused_page.py) could never prove",
+  "fix": "oss-invisible/core@3f5d21cce6158ce50a67d0653296a5eb07f6b39e",
+  "pr": "oss-invisible/core#382",
+  "added": "2026-12-02"
+ },
+ {
   "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_an_answer_that_comes_after_three_seconds_is_still_the_answer",
   "os": [
    "linux",
@@ -166,17 +188,6 @@
   "defect": "the declared generics table had no -moz-default row, so the default family was the host's on Linux while Windows Firefox answers Arial (GetDefaultFontForPlatform, gfxDWriteFontList.cpp:1017-1022)",
   "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
   "pr": "oss-invisible/core#370",
-  "added": "2026-12-01"
- },
- {
-  "test": "tests/test_the_palette_is_windows_11.py::test_the_light_palette_is_the_windows_11_capture",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "ui.highlight and ui.selecteditem were #0078D7, the Windows Server 2022 (Windows 10 lineage) default, while a persona is Windows 11, whose retail Firefox answers rgb(0,120,212), #0078D4",
-  "fix": "oss-invisible/core@bf2c48b3405ba186243a365312955fb722c50725",
-  "pr": "oss-invisible/core#376",
   "added": "2026-12-01"
  },
  {

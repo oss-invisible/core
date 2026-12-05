@@ -1,0 +1,577 @@
+[
+ {
+  "kind": "command",
+  "name": "Browser.addBinding",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.cancelDownload",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.clearCache",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.clearCookies",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.close",
+  "why": "the engine ends the browser when the pipe closes (end of input is Browser.close); no client of the core sends the command by name, and the e2e of the engine's birth closes the pipe instead"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.createBrowserContext",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.getCookies",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.getInfo",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.grantPermissions",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.removeBrowserContext",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.resetPermissions",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setBrowserProxy",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setBypassCSP",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setCacheDisabled",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setColorScheme",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setContextProxy",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setContrast",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setCookies",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setDefaultViewport",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setDownloadOptions",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setExtraHTTPHeaders",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setForcedColors",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setGeolocationOverride",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setHTTPCredentials",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setIgnoreHTTPSErrors",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setInitScripts",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setJavaScriptDisabled",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setLocaleOverride",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setNoBrowserProxy",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setOnlineOverride",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setReducedMotion",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setRequestInterception",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setServiceWorkersBlocked",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setTimezoneOverride",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setTouchOverride",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Browser.setUserAgentOverride",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Heap.collectGarbage",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Network.abortInterceptedRequest",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Network.fulfillInterceptedRequest",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Network.getResponseBody",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Network.resumeInterceptedRequest",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Network.setExtraHTTPHeaders",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "command",
+  "name": "Network.setRequestInterception",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.addBinding",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.adoptNode",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.bringToFront",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.close",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.describeNode",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.dispatchKeyEvent",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.dispatchMouseEvent",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.dispatchTapEvent",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.dispatchWheelEvent",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.elementAtom",
+  "why": "declared for the selenium client (firefox-44); neither the core's client nor the Playwright wrapper issues it, and no e2e of this core does"
+ },
+ {
+  "kind": "command",
+  "name": "Page.getContentQuads",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.getFrameOrigin",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.goBack",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.goForward",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.handleDialog",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.insertText",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.navigate",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.reload",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.screencastFrameAck",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.screenshot",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.scrollIntoViewIfNeeded",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.selectOptions",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.sendMessageToWorker",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "command",
+  "name": "Page.setCacheDisabled",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "command",
+  "name": "Page.setEmulatedMedia",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.setFileInputFiles",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.setInitScripts",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.setInterceptFileChooserDialog",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.setUserInput",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.setViewportSize",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.startScreencast",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.stopScreencast",
+  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "command",
+  "name": "Page.title",
+  "why": "declared for the selenium client (firefox-44); neither the core's client nor the Playwright wrapper issues it, and no e2e of this core does"
+ },
+ {
+  "kind": "command",
+  "name": "Runtime.callFunction",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Runtime.disposeObject",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Runtime.evaluate",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "command",
+  "name": "Runtime.getObjectProperties",
+  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Browser.attachedToTarget",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Browser.detachedFromTarget",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Browser.downloadCreated",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Browser.downloadFinished",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Network.requestFailed",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Network.requestFinished",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Network.requestWillBeSent",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Network.responseReceived",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.bindingCalled",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.crashed",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.dialogOpened",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.dispatchMessageFromWorker",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "event",
+  "name": "Page.eventFired",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.fileChooserOpened",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.frameAttached",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.frameDetached",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.linkClicked",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.navigationAborted",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.navigationCommitted",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.navigationStarted",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.ready",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.sameDocumentNavigation",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.screencastFrame",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.uncaughtError",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Page.webSocketClosed",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "event",
+  "name": "Page.webSocketCreated",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "event",
+  "name": "Page.webSocketFrameReceived",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "event",
+  "name": "Page.webSocketFrameSent",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "event",
+  "name": "Page.webSocketOpened",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "event",
+  "name": "Page.workerCreated",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "event",
+  "name": "Page.workerDestroyed",
+  "why": "upstream Juggler surface our client does not drive"
+ },
+ {
+  "kind": "event",
+  "name": "Runtime.console",
+  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
+ },
+ {
+  "kind": "event",
+  "name": "Runtime.executionContextCreated",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Runtime.executionContextDestroyed",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ },
+ {
+  "kind": "event",
+  "name": "Runtime.executionContextsCleared",
+  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
+ }
+]
