@@ -28,7 +28,7 @@ import types
 
 import pytest
 
-from _udp_gateway import END_OF_THE_COUNT, FakeStun, UdpGateway
+from _udp_gateway import FakeStun, UdpGateway  # END_OF_THE_COUNT is imported by the one test that sends it: the rows of ci/regressions.json run on the parent of 6f84a79, whose helper has no marker
 
 from invisible_core import _geo, _udp_exit
 from invisible_core._proxy import UDP_EXIT_VALUES
@@ -254,6 +254,8 @@ def test_what_fell_due_while_the_association_was_made_is_sent_once(stuns, monkey
         clock.jump(10.0)         # every round of the schedule but the last is now due
         # A pass that began before the jump may have read the old time; two whole passes after it cannot all have.
         _wait_for(lambda: clock.reads >= before_the_jump + 4, "the measurement never went round again after the jump")
+        from _udp_gateway import END_OF_THE_COUNT
+
         marker = END_OF_THE_COUNT
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
             sender.sendto(bytes([0, 0, 0, 1]) + socket.inet_aton("127.0.0.1") + struct.pack("!H", 9) + marker, gw.relay_address)

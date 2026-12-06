@@ -266,27 +266,5 @@
   "fix": "oss-invisible/core@de3e5156b06cdb99767bbd20884279c173ce78e2",
   "pr": "oss-invisible/core#385",
   "added": "2026-12-02"
- },
- {
-  "test": "tests/test_session_files.py::test_terminate_does_not_count_what_exits_within_the_grace",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the test let its quick child run 0.5 s before it wrapped the pid in psutil.Process, so on a loaded machine the child had already exited and the wrap raised NoSuchProcess; the children now block on a line from the test until both are wrapped, and the test carries the bad schedule as a case (wrapped_after_the_quick_one_would_have_exited, 25 interpreter starts between spawn and wrap). Red on the old test under the forced slow wrap (a wrap that waits 2 s): 'E psutil.NoSuchProcess: process PID not found' and '1 failed, 11 deselected'; green on the new one under the same forcing: '2 passed, 11 deselected'. Output in the sheet e72-r7-core-reaper.md, section Uscite",
-  "fix": "oss-invisible/core@46d881cf0a7f35a4a2f86d5b506eb2ecf0261329",
-  "pr": "oss-invisible/core#72",
-  "added": "2026-12-03"
- },
- {
-  "test": "tests/test_a_close_does_not_hold_the_loop.py::test_the_reaper_ends_a_process_of_the_tree_that_never_leaves_by_itself",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the stand-in engine of the stuck-close test needed two Python starts after its pipe closed before it printed BYE, while the run shortened the limit for the browser's exit to 2 s, so on a slow machine the reaper ended the engine first and the client waited 60 s for a BYE that never came (no report); the late child is now born before the pipe closes, the client waits for the engine's exit, and the test carries the slow engine as a case (engine_slower_than_the_limit_for_its_exit). Red on the old test under that forcing (the stand-in does not get to BYE before the reaper ends it): 'E       assert None' with 'where None = <_Run object>.final' and '1 failed, 17 deselected in 120.68s'; green on the new one: '2 passed, 17 deselected'. Output in the sheet e72-r7-core-stuck-close.md, section Uscite",
-  "fix": "oss-invisible/core@b73379bf2b0674c49259c857c09e4200841082f5",
-  "pr": "oss-invisible/core#72",
-  "added": "2026-12-03"
  }
 ]
