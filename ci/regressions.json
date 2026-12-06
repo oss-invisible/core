@@ -266,5 +266,16 @@
   "fix": "oss-invisible/core@de3e5156b06cdb99767bbd20884279c173ce78e2",
   "pr": "oss-invisible/core#385",
   "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_a_cluster_is_inserted_whole.py::test_a_flag_is_one_insert",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Keyboard.type inserted a character with no key one code point at a time: a flag was two compositions, which an editor such as Lexical kept with a duplicated half, where a picker or an IME commits the whole cluster once",
+  "fix": "oss-invisible/core@1cd13e3dba690b72d41f1e4d22dfbd77a25a8dac",
+  "pr": "oss-invisible/core#391",
+  "added": "2026-12-06"
  }
 ]
