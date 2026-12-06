@@ -464,9 +464,22 @@ jobs:
             git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
             git -C series checkout -q FETCH_HEAD
             python series/tools/engine.py materialize --into engine
-            test "$(git -C engine rev-parse HEAD)" = "${{ steps.seal.outputs.source }}" || {
-              echo "the series at ${{ steps.seal.outputs.series }} does not rebuild the sealed commit ${{ steps.seal.outputs.source }}"
-              exit 1; }
+            # A series with closed directories (a CLOSED.json in a folder, tools/closed.py of the series) builds the sealed commit only with their files, which
+            # this job has no source for. Then materialize compares the tree without every closed dest with UPSTREAM.json's exported_tree_open, stops on any
+            # difference and prints "<dest> not verified" (the series' rule, tools/engine.py:69-75): this checks the rebuilt tree is that one and says the
+            # sealed commit itself is not verified here. Without a closed directory the sealed commit is rebuilt whole and must be the seal's.
+            closed="$(python -c 'import json, pathlib; print(" ".join(sorted(json.loads(p.read_text(encoding="utf-8"))["dest"] for p in pathlib.Path("series").glob("**/CLOSED.json") if ".git" not in p.parts)))')"
+            if [ -z "$closed" ]; then
+              test "$(git -C engine rev-parse HEAD)" = "${{ steps.seal.outputs.source }}" || {
+                echo "the series at ${{ steps.seal.outputs.series }} does not rebuild the sealed commit ${{ steps.seal.outputs.source }}"
+                exit 1; }
+            else
+              open="$(python -c 'import json; print(json.load(open("series/UPSTREAM.json", encoding="utf-8"))["exported_tree_open"])')"
+              test "$(git -C engine rev-parse 'HEAD^{tree}')" = "$open" || {
+                echo "the series at ${{ steps.seal.outputs.series }} without its closed directories ($closed) does not rebuild its exported_tree_open $open"
+                exit 1; }
+              echo "the sealed commit ${{ steps.seal.outputs.source }} holds the closed directories $closed: the rebuilt tree is the series' tree without them (exported_tree_open $open); the sealed commit itself is not verified here"
+            fi
           else
           git init -q engine
           cd engine
