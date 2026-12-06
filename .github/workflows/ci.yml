@@ -464,9 +464,22 @@ jobs:
             git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
             git -C series checkout -q FETCH_HEAD
             python series/tools/engine.py materialize --into engine
-            test "$(git -C engine rev-parse HEAD)" = "${{ steps.seal.outputs.source }}" || {
-              echo "the series at ${{ steps.seal.outputs.series }} does not rebuild the sealed commit ${{ steps.seal.outputs.source }}"
-              exit 1; }
+            # A series with closed directories (a CLOSED.json in a folder, tools/closed.py of the series) builds the sealed commit only with their files, which
+            # this job has no source for. Then materialize compares the tree without every closed dest with UPSTREAM.json's exported_tree_open, stops on any
+            # difference and prints "<dest> not verified" (the series' rule, tools/engine.py:69-75): this checks the rebuilt tree is that one and says the
+            # sealed commit itself is not verified here. Without a closed directory the sealed commit is rebuilt whole and must be the seal's.
+            closed="$(python -c 'import json, pathlib; print(" ".join(sorted(json.loads(p.read_text(encoding="utf-8"))["dest"] for p in pathlib.Path("series").glob("**/CLOSED.json") if ".git" not in p.parts)))')"
+            if [ -z "$closed" ]; then
+              test "$(git -C engine rev-parse HEAD)" = "${{ steps.seal.outputs.source }}" || {
+                echo "the series at ${{ steps.seal.outputs.series }} does not rebuild the sealed commit ${{ steps.seal.outputs.source }}"
+                exit 1; }
+            else
+              open="$(python -c 'import json; print(json.load(open("series/UPSTREAM.json", encoding="utf-8"))["exported_tree_open"])')"
+              test "$(git -C engine rev-parse 'HEAD^{tree}')" = "$open" || {
+                echo "the series at ${{ steps.seal.outputs.series }} without its closed directories ($closed) does not rebuild its exported_tree_open $open"
+                exit 1; }
+              echo "the sealed commit ${{ steps.seal.outputs.source }} holds the closed directories $closed: the rebuilt tree is the series' tree without them (exported_tree_open $open); the sealed commit itself is not verified here"
+            fi
           else
           git init -q engine
           cd engine
@@ -480,6 +493,13 @@ jobs:
           grep -qs "^def judge_branding" scripts/stock_parity.py || {
             echo "the engine the seal pins (${{ steps.seal.outputs.source }}) predates the declared branding (P60): its gate cannot judge this set"
             exit 1; }
+      # THE LOOKANDFEEL INTEGERS THE CORE DECLARES ARE THE WINDOWS CODE OF THIS ENGINE. The test reads the engine's source tree and never skips (it is
+      # an e2e test, outside the default selection, and fails without a tree): this job has the tree, rebuilt just above at the sealed commit.
+      - name: the declared Windows LookAndFeel integers are the engine's Windows code
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -m e2e tests/test_the_look_and_feel_integers_are_the_windows_code_of_the_engine_e2e.py
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 (v4.3.0)
         with:
           path: ~/.cache/stealth-retail
@@ -674,7 +694,7 @@ jobs:
       # THE SERIES RUN THE FILE NAMES (`series_run`, written by `write-wrapper-proof` from the `release-plan` artifact of the series' candidate run) must
       # have concluded success, and its plan must name the same wrapper commit and the seal's series commit: the wrapper this core is proved with is
       # the one the candidate ran. Downloaded with the job's token; a download that fails is red, never a pass. The tag does not repeat this (it
-      # repeats the file's checks only). The one release made before the rule (firefox-70, a build run with no plan) is allowed by the script, keyed to its seal.
+      # repeats the file's checks only). A run with no plan is red.
       - name: the series run it names ran that wrapper commit
         env:
           GH_TOKEN: ${{ github.token }}

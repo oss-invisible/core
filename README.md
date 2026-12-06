@@ -59,6 +59,18 @@ the core writes that as a declaration. `compose_session_prefs(profile, preload_n
 and a second process for a Mozilla site beside it): the core writes `browser.newtab.preload` false. `None`, the default, writes nothing and
 leaves the retail's behaviour; `True` writes the retail's value; a `browser.newtab.preload` in `extra_prefs` wins over the option.
 
+## Which libraries the engine uses
+
+`invisible_libraries` (`build_launch_plan`, `get_default_stealth_prefs`, `compose_session_prefs`) tells the engine
+whether to use the libraries this project rebuilt. It is a bool, `True` by default, and anything else raises `TypeError`. The core always writes it, as the one
+pref `zoom.stealth.libraries.enabled` (`true` or `false`); the engine reads it. In this release nothing a page reads depends on it: only the engine's own gtest does.
+A `zoom.stealth.libraries.enabled` in `extra_prefs` wins over the option.
+
+The core also always writes `zoom.stealth.display.core_owned`: `true` when the browser runs on the hidden display the core started for `headless=True`
+(`virtual_display=True` in `compose_session_prefs` and `get_default_stealth_prefs`), `false` otherwise (a headed session, true headless, and `build_launch_plan`,
+which starts no display). The engine reads it to know no host input exists there and, on such a display, does not read the host pointer. It is a fact of the
+session, not a preference: a `zoom.stealth.display.core_owned` in `extra_prefs` is overwritten.
+
 ## What the fields actually mean
 
 Which surfaces a browser fingerprint is made of, what each one gives away, and why

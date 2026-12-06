@@ -130,6 +130,14 @@ DERIVED: Mapping[str, Derivation] = {
         "screen_panel",
         lambda profile: declared_maximized_ui(profile.screen.frame, profile.screen.css_avail_height),
         "the bar of a maximized window follows the scale and the height of the work area, both of the panel"),
+    P + "screen.device_width": Derivation(
+        "screen_panel",
+        lambda profile: profile.screen.device_width,
+        "the width of the whole panel in device pixels: the panel's own width"),
+    P + "screen.device_height": Derivation(
+        "screen_panel",
+        lambda profile: profile.screen.device_height,
+        "the height of the whole panel in device pixels, the work area and the taskbar: the panel's own height"),
 }
 
 #: The locale and the zone are not seed dimensions (they come from the exit), so a sample uses one value of each.

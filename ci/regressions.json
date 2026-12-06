@@ -101,5 +101,170 @@
   "fix": "oss-invisible/core@3f5d21cce6158ce50a67d0653296a5eb07f6b39e",
   "pr": "oss-invisible/core#382",
   "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_an_answer_that_comes_after_three_seconds_is_still_the_answer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the UDP measurement of a SOCKS5 proxy had a 3 s wall-clock budget of its own, so a slow host read the same proxy as unmeasured and a page saw no srflx where a fast host's page saw one",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
+  "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_the_geo_step_waits_and_its_answer_is_final",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the launch's geo step gave up on the UDP exchange at the host's 3 s and declared the proxy unmeasured instead of waiting for the final verdict",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
+  "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_context_with_a_proxy_does_not_return_before_the_verdict_is_final",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "new_context sent the context's proxy with a verdict cut at the host's 3 s instead of waiting for the final one before declaring it",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
+  "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_launch_given_a_verdict_that_is_not_final_refuses",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch could be handed a UDP verdict that was not final (or a bare pending) and declared it to the engine, where a page could see the hold",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
+  "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_two_contexts_with_one_proxy_endpoint_run_one_measurement_and_the_second_does_not_wait",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every context given the same SOCKS5 proxy endpoint measured its UDP exit again and paid the whole wait, not only the first",
+  "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
+  "pr": "oss-invisible/core#359",
+  "added": "2026-11-30"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_fontconfig_variables_of_the_host_do_not_reach_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "FONTCONFIG_FILE, FONTCONFIG_PATH, FONTCONFIG_SYSROOT, FC_LANG and FC_DEBUG of the host reached the engine, and libfontconfig reads them (the root in FcConfigCreate, the language in FcGetDefaultLangs)",
+  "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
+  "pr": "oss-invisible/core#370",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_prefs_sections.py::test_on_linux_the_bundled_fonts_are_not_activated",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Linux session did not declare gfx.bundled-fonts.activate=0, so ActivateBundledFonts scanned <GRE>/fonts into the host's fontconfig (gfxFcPlatformFontList.cpp:1763, :1945) while every face comes from the declared manifest",
+  "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
+  "pr": "oss-invisible/core#370",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_the_generic_families_and_the_ui_font_are_windows_fonts.py::test_the_default_family_is_arial_on_every_host",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the declared generics table had no -moz-default row, so the default family was the host's on Linux while Windows Firefox answers Arial (GetDefaultFontForPlatform, gfxDWriteFontList.cpp:1017-1022)",
+  "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
+  "pr": "oss-invisible/core#370",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_compose_writes_the_core_s_toolkit_variables_over_the_hosts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine's environment carried the host's XDG_CONFIG_HOME, XDG_CONFIG_DIRS, GTK_THEME, GTK_IM_MODULE and DBUS_SESSION_BUS_ADDRESS, so GTK read the host's settings.ini, themes, XCompose and session bus and values derived from them reached a page with no declaration",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_config_directories_exist_and_are_empty",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine's configuration directories were the host's (XDG_CONFIG_HOME/XDG_CONFIG_DIRS), not two empty directories the core owns",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_session_bus_is_a_path_that_does_not_exist",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine found the host's session bus, or started dbus-launch over PATH, because no bus address was declared",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_engine_is_born_with_the_toolkit_pointed_away_from_the_host",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch handed an environment carrying the host's GTK and XDG configuration started the engine with it",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_host_bus_of_another_name_is_gone_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the DBUS_ family of the host (system bus, starter type) was not filtered from the engine's environment",
+  "fix": "oss-invisible/core@a4f82350f02cd1fd1b80556634e4342cac018094",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_prefs_sections.py::test_a_persona_declares_the_windows_look_and_feel_integer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "scrollArrowStyle, caretAspectRatio, the three scroll-button actions, scrollbarButtonAutoRepeatBehavior and allowOverlayScrollbarsOverlap were not declared, so the GTK build answered each from the host's theme instead of Windows' own code",
+  "fix": "oss-invisible/core@aadbeebae738a50b3a85ec8274c385439be78f2f",
+  "pr": "oss-invisible/core#384",
+  "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_the_hidden_desktop_admits_a_low_process.py::test_the_hidden_desktop_is_labelled_low_and_carries_the_interactive_dacl",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the hidden desktop and its mandatory integrity label exist only on Windows",
+  "defect": "the core's hidden Windows desktop was created with no integrity label (Medium), so Firefox's GPU process, which runs at Low at every sandbox level of 1 or more, could not create its window there; the core lowered the sandbox levels instead (GPU 0, content 4)",
+  "fix": "oss-invisible/core@de3e5156b06cdb99767bbd20884279c173ce78e2",
+  "pr": "oss-invisible/core#385",
+  "added": "2026-12-02"
  }
 ]

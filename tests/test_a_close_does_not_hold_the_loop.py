@@ -107,6 +107,18 @@ def wait_for(name):
 
 kids = [subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]) for _ in range(2)]
 print("PIDS", os.getpid(), *[k.pid for k in kids], flush=True)
+STUCK = os.path.exists(path("stuck"))
+if STUCK:
+    # The stuck run: the sender and the child that never leaves are born BEFORE the pipe closes, so that once it closes the engine has
+    # nothing left to start (no Python start, however slow the machine) and the limit for its exit cannot fall before them.
+    sender = subprocess.Popen([sys.executable, "-c", @@SENDER@@, path("sender_started"), path("release_sender"),
+                               path("sender_marker"), "-backgroundtask", "pingsender"])
+    print("PIDS", sender.pid, flush=True)
+    wait_for("sender_started")
+    late = subprocess.Popen([sys.executable, "-c", @@HELD@@, path("late_started"), path("release_late"),
+                            path("late_marker")])
+    print("PIDS", late.pid, flush=True)
+    wait_for("late_started")
 print("Juggler listening to the pipe", flush=True)
 buffer = b""
 while True:
@@ -121,6 +133,11 @@ while True:
             os.write(w, json.dumps({"id": message["id"], "result": {}}).encode() + b"\0")
 for k in kids:
     k.kill()
+if STUCK:
+    if os.path.exists(path("slow")):
+        wait_for("never_written")        # the slow engine: it does not get to BYE by itself, only the reaper ends it
+    print("BYE", flush=True)
+    sys.exit(0)
 sender = subprocess.Popen([sys.executable, "-c", @@SENDER@@, path("sender_started"), path("release_sender"),
                            path("sender_marker"), "-backgroundtask", "pingsender"])
 print("PIDS", sender.pid, flush=True)
@@ -151,7 +168,8 @@ IDS = {}
 ROOT = os.environ["MARKER_DIR"]
 NET, TICKS = @@NET@@, @@TICKS@@
 INLINE = sys.argv[1] == "inline"
-STUCK = sys.argv[2:] == ["stuck"]
+STUCK = sys.argv[2:3] == ["stuck"]
+SLOW = sys.argv[3:] == ["slow"]
 ENGINE = @@ENGINE@@
 real = {"nt": connection._spawn_windows, "posix": connection._spawn_posix}
 spawn = real["nt" if os.name == "nt" else "posix"]
@@ -217,6 +235,17 @@ def alive(pids):
     return alive_identified(pids, IDS)
 
 
+def engine_gone(browser):
+    """The event that always happens at the end of a close: the engine's own process is not there any more."""
+    pids = pids_of(browser)[0]
+    return bool(pids) and pids[0] not in alive(pids)
+
+
+def closed_down(browser):
+    """The engine said BYE, or (the stuck run, whose engine may be ended by the reaper before it gets to say it) it is gone."""
+    return pids_of(browser)[1] or (STUCK and engine_gone(browser))
+
+
 def launch(name):
     folder = os.path.join(ROOT, name)
     os.makedirs(folder, exist_ok=True)
@@ -224,10 +253,14 @@ def launch(name):
         for held in ("exit_engine", "release_late", "release_sender"):
             if not (STUCK and held == "release_late"):
                 open(os.path.join(folder, held), "w").close()
+    if name == "a" and STUCK:             # the stand-in of the stuck run is told so by files: its late child is born before its pipe closes
+        for mark in ("stuck", "slow") if SLOW else ("stuck",):
+            open(os.path.join(folder, mark), "w").close()
     NEXT[0] = name
     token = SessionToken.mint()
     browser = instance.launch("engine", prefs={"a": True}, env=token.stamp(dict(os.environ)), ready_timeout=NET)
-    wait_for(lambda: len(pids_of(browser)[0]) >= 3)           # the engine and its two children are running
+    # the engine and its two children are running (and, in the stuck run, its sender and its late child too)
+    wait_for(lambda: len(pids_of(browser)[0]) >= (5 if name == "a" and STUCK else 3))
     return token, browser
 
 
@@ -321,7 +354,7 @@ async def main():
         setattr(owner, name, original)
     psutil.process_iter, psutil.Process.environ = real_iter, real_environ
 
-    wait_for(lambda: pids_of(a)[1])
+    wait_for(lambda: closed_down(a))
     pa = pids_of(a)[0]
     report = {
         "reaped": reaped, "scans": scans, "leader": leader, "on_the_loop": on_the_loop,
@@ -340,7 +373,7 @@ async def main():
     else:
         await b.aclose()
         await b.await_reaped(NET)
-    wait_for(lambda: pids_of(b)[1])
+    wait_for(lambda: closed_down(b))
     report["b_closed_alive"] = alive(pids_of(b)[0])
     report["b_closed_dirs"] = [d for d in (b._files.profile, b._files.tmp) if os.path.exists(d)]
     say("REPORT", report)
@@ -400,10 +433,11 @@ class _Run:
         for _, name in self.STEPS:
             self.let_go(name)                       # nothing is left held, whatever happened
         try:
-            self.proc.wait(timeout=NET)
-        except subprocess.TimeoutExpired:
-            self.proc.kill()
-            self.proc.wait()
+            self.proc.wait()                        # the client ends by itself once it has reported; a client that hangs is the hang bound's
+        finally:
+            if self.proc.poll() is None:
+                self.proc.kill()
+                self.proc.wait()
         return self.proc.returncode
 
 
@@ -440,9 +474,11 @@ def subreaped(tmp_path_factory):
     return _drive(tmp_path_factory.mktemp("subreaper"), "aclose", "subreaper")
 
 
-def _drive_stuck(tmp_path):
-    """One run in which a child of the browser (not a sender) is never let go: nothing is held but that child."""
-    run = _Run(tmp_path, "aclose", "stuck")
+def _drive_stuck(tmp_path, slow):
+    """One run in which a child of the browser (not a sender) is never let go: nothing is held but that child. `slow`: the engine is
+    one that does not get to say BYE by itself (it is ended by the reaper at the limit for its exit, as an engine slower than that
+    limit is)."""
+    run = _Run(tmp_path, "aclose", "stuck", *(["slow"] if slow else []))
     try:
         run.final = run.expect("REPORT")
     finally:
@@ -456,7 +492,9 @@ def report(run):
     return run.final
 
 
-pytestmark = pytest.mark.integration
+#: Every wait of this module is for an event that always happens; a hang is bounded by the plugin, which fails the test with its name
+#: and the stack (`NET` is only what a wait of the client gives up on after, so that it does not hold what the test holds for ever).
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(600)]
 
 
 def _seen(run, name):
@@ -531,13 +569,19 @@ def test_after_close_no_process_of_the_tree_is_alive_and_the_profile_is_gone(rep
     assert report["token_a_listed"] == 0, "the session's token still lists processes after the close"
 
 
-def test_the_reaper_ends_a_process_of_the_tree_that_never_leaves_by_itself(tmp_path):
+@pytest.mark.parametrize("slow", [False, True], ids=["engine_says_bye", "engine_slower_than_the_limit_for_its_exit"])
+def test_the_reaper_ends_a_process_of_the_tree_that_never_leaves_by_itself(tmp_path, slow):
     """A child of the browser that is not a sender and that nothing lets go: the close returns at the limit for the
     browser's exit (it does not wait for ever; the client shortens the product's limit), and the reaper ends the child. Proved by condition, not by time: `await_reaped`
     returns True (a reaper that waited for the child to leave, or for the sender's grace, would hang until the safety net), and the
     child is gone without having written the `done` that only a child that was let go writes. The deadline is the product's; the
-    test compares nothing with it."""
-    run = _drive_stuck(tmp_path)
+    test compares nothing with it.
+
+    The stand-in engine starts that child before its pipe closes, and the client waits for what always happens (the engine's own
+    process is gone), never for the `BYE` that an engine ended by the reaper does not say. `slow` is the bad schedule, forced: an
+    engine that never gets to `BYE` before the limit for its exit, as the one that needs two Python starts after its pipe closes is
+    on a slow machine. The test must hold under it."""
+    run = _drive_stuck(tmp_path, slow)
     assert run.final, run.why()
     final = run.final
     assert final["late_released"] is False, "the setup is not the one under test: the child was let go: %r" % final
