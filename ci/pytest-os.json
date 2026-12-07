@@ -1,0 +1,4 @@
+[
+  {"workflow": "wrapper-on-this-core.yml", "job": "wrapper-on-this-core", "os": "windows", "why_os": "the start-at-sign-in key is the Windows registry's Run key"},
+  {"workflow": "ci.yml", "job": "branding-is-retail", "os": "linux", "why_os": "it reads the engine's source text (widget/windows/nsLookAndFeel.cpp and others), which this job rebuilds once at the sealed commit; the text is the same for both builds, and the Windows twin of the values is the unit test of every persona (tests/test_prefs_sections.py), which runs on both"}
+]

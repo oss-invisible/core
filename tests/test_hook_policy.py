@@ -57,8 +57,15 @@ _SIBLINGS = ["invisible_core", "invisible_playwright"]
 #: backslash-n became a real newline and the module stopped parsing. Constants
 #: cost nothing and cannot be corrupted that way.
 _NO_PYTEST_NO_PIN = "pytest = false" + chr(10) + "pin = false"
-_A_BRANCH_PUSH = "refs/heads/main aaa refs/heads/main bbb" + chr(10)
+_PYTEST_NO_PIN = "pytest = true" + chr(10) + "pin = false"
+_A_BRANCH_PUSH ="refs/heads/main aaa refs/heads/main bbb" + chr(10)
 _A_RANGE_PUSH = "refs/heads/main NEW refs/heads/main OLD" + chr(10)
+
+#: A repository made with `workbench=False` has no scanner to find, and a scanner
+#: that cannot be found refuses the push. A test that is about another gate, and
+#: runs where there is no workbench, declares both scanners skipped.
+_SCANNERS_SKIPPED = {"INVISIBLE_NAME_CHECK": "skip",
+                     "INVISIBLE_DISCLOSURE_CHECK": "skip"}
 
 
 class FakeRun:
@@ -217,6 +224,29 @@ def test_red_tests_stop_the_push_and_nothing_downstream_runs(tmp_path, capsys):
     assert "TESTS FAILED" in capsys.readouterr().err
 
 
+def test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook(
+        tmp_path, capsys):
+    """A hook that is never skipped must not teach the reader to skip it: the
+    refusal names the failure to fix and says the hook is not bypassed."""
+    root = make_repo(tmp_path, block=_PYTEST_NO_PIN)
+    code, _run = run_policy(root, run=FakeRun({"pytest": 1}))
+    shown = capsys.readouterr()
+    text = shown.out + shown.err
+    assert code == 1
+    assert "no-verify" not in text, text
+    assert "never bypassed" in text, text
+
+
+def test_the_policy_source_never_suggests_bypassing_the_hook():
+    """The policy's source is read by the person whose push was just refused, so
+    it may not name the flag that skips the hook. The stub's comments follow the
+    same rule when both stubs change together."""
+    path = Path(__file__).resolve().parents[1] / "src" / "invisible_core" / "hooks.py"
+    if not path.is_file():
+        pytest.skip("not a source checkout")
+    assert "no-verify" not in path.read_text(encoding="utf-8")
+
+
 def test_pytest_false_means_no_suite_is_spawned(tmp_path):
     code, run = run_policy(make_repo(tmp_path))
     assert code == 0
@@ -334,7 +364,8 @@ def test_the_pin_gate_runs_from_the_path_the_setting_names(tmp_path):
     elsewhere.mkdir()
     (elsewhere / _PIN).write_text("", encoding="utf-8")
     (elsewhere / f"test_{_PIN}").write_text("", encoding="utf-8")
-    code, run = run_policy(root, INVISIBLE_PIN_CHECK=str(elsewhere / _PIN))
+    code, run = run_policy(root, INVISIBLE_PIN_CHECK=str(elsewhere / _PIN),
+                           **_SCANNERS_SKIPPED)
     assert code == 0
     assert run.ran(_PIN)
 
@@ -409,28 +440,93 @@ def test_pin_false_never_looks_for_a_checker(tmp_path):
     compare against, and looking would refuse for the absence of a tool that
     has no job in this repo."""
     code, run = run_policy(make_repo(tmp_path, block="pytest = false\npin = false",
-                                     workbench=False))
+                                     workbench=False), **_SCANNERS_SKIPPED)
     assert code == 0
     assert not run.ran(_PIN)
 
 
 # ------------------------------------------------------------------- the names
 
-def test_a_clone_with_no_word_list_is_told_so_and_is_not_blocked(tmp_path, capsys):
-    """The failure the first cut of this gate shipped: it refused whenever the
-    scanner was not at the workbench path, so every clone of the PUBLIC repo was
-    stopped on every push with no way to comply - the word list deliberately
-    does not exist outside the workbench. A gate red by default is one people
-    switch off, and switching this one off disarms the rest of the hook.
+_SCANNER_CASES = [
+    pytest.param("INVISIBLE_NAME_CHECK", _NAME, "forbidden-name scanner",
+                 "INVISIBLE_DISCLOSURE_CHECK", id="name"),
+    pytest.param("INVISIBLE_DISCLOSURE_CHECK", _DISCLOSURE,
+                 "internal-disclosure scanner", "INVISIBLE_NAME_CHECK",
+                 id="disclosure"),
+]
 
-    Not blocked, and not silent either: silence reads exactly like a scan that
-    ran and passed."""
+
+@pytest.mark.parametrize("variable,script,what,other", _SCANNER_CASES)
+def test_a_scanner_missing_from_the_workbench_refuses_the_push(
+        tmp_path, capsys, variable, script, what, other):
+    """The variable is unset and the workbench has no such scanner: the scan
+    cannot run, and a scan that cannot run is not a pass. It used to print a
+    notice and let the push go out, with the scan listed as skipped.
+
+    The other scanner is declared skipped so that the refusal under test is the
+    only one that can fire."""
     root = make_repo(tmp_path, block="pytest = false\npin = false", workbench=False)
-    code, _ = run_policy(root)
+    code, run = run_policy(root, **{other: "skip"})
+    assert code == 1, "a push went out with no scanner to scan it"
+    assert not run.ran(script)
+    captured = capsys.readouterr()
+    assert "push proceeding" not in captured.out
+    err = captured.err
+    looked_in = hooks.workbench_scripts(root) / script
+    assert "REFUSED" in err and f"the {what} is not reachable" in err
+    assert str(looked_in) in err, "the refusal does not say where it looked"
+    assert f"Set {variable} to the path of {script}" in err, err
+    assert "put the workbench where the walk finds it" in err, err
+    assert f"{variable}=skip states on the record" in err, err
+    assert "a skip override prints a warning" in err, "the rule is not named"
+
+
+@pytest.mark.parametrize("variable,script,what,other", _SCANNER_CASES)
+def test_a_scanner_found_in_the_workbench_runs(tmp_path, capsys, variable, script,
+                                               what, other):
+    """The found case: nothing refuses and nothing is skipped."""
+    root = make_repo(tmp_path, block="pytest = false\npin = false")
+    code, run = run_policy(root)
+    assert code == 0, capsys.readouterr().err
+    assert run.ran(f"test_{script}") and run.ran(script)
+    line = [row for row in capsys.readouterr().out.splitlines()
+            if "push proceeding" in row][0]
+    claimed, _, declared = line.partition("(SKIPPED:")
+    assert "names" in claimed and "internals" in claimed, line
+    assert "scan" not in declared, line
+
+
+@pytest.mark.parametrize("variable,script,what,other", _SCANNER_CASES)
+def test_a_scanner_the_variable_names_runs_from_there(tmp_path, variable, script,
+                                                      what, other):
+    """The variable wins over the workbench: with no workbench at all, the
+    scanner it names is the one that runs."""
+    root = make_repo(tmp_path, block="pytest = false\npin = false", workbench=False)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / script).write_text("", encoding="utf-8")
+    (elsewhere / f"test_{script}").write_text("", encoding="utf-8")
+    code, run = run_policy(root, **{variable: str(elsewhere / script), other: "skip"})
     assert code == 0
+    assert run.ran(script)
+
+
+@pytest.mark.parametrize("variable,script,what,other", _SCANNER_CASES)
+def test_skipping_a_scanner_is_a_warning_and_a_declared_skip(
+        tmp_path, capsys, variable, script, what, other):
+    """What `=skip` is for: a clone outside the workbench says, on the record,
+    that this push goes out unscanned. A warning, a declared skip, no run."""
+    root = make_repo(tmp_path, block="pytest = false\npin = false", workbench=False)
+    code, run = run_policy(root, **{variable: "skip", other: "skip"})
+    assert code == 0
+    assert not run.ran(script)
     out = capsys.readouterr().out
-    assert "no forbidden-name word list here" in out
-    assert "SKIPPED: name scan" in out
+    assert f"WARNING: {variable}=skip" in out
+    line = [row for row in out.splitlines() if "push proceeding" in row][0]
+    claimed = line.split("(SKIPPED:")[0]
+    assert "names" not in claimed and "internals" not in claimed, line
+    assert "name scan" in line.split("(SKIPPED:")[1], line
+    assert "disclosure scan" in line.split("(SKIPPED:")[1], line
 
 
 def test_a_scanner_that_was_configured_and_is_missing_is_a_refusal(tmp_path, capsys):
@@ -441,6 +537,16 @@ def test_a_scanner_that_was_configured_and_is_missing_is_a_refusal(tmp_path, cap
     assert code == 1
     err = capsys.readouterr().err
     assert "REFUSED" in err and "points at nothing" in err
+
+
+def test_a_disclosure_scanner_that_was_configured_and_is_missing_is_a_refusal(
+        tmp_path, capsys):
+    root = make_repo(tmp_path, block="pytest = false\npin = false", workbench=False)
+    code, _ = run_policy(root, INVISIBLE_NAME_CHECK="skip",
+                         INVISIBLE_DISCLOSURE_CHECK=str(tmp_path / "nowhere.py"))
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "REFUSED" in err and "INVISIBLE_DISCLOSURE_CHECK is set but points" in err
 
 
 def test_a_red_scanner_stops_an_ordinary_branch_push(tmp_path):
@@ -622,7 +728,7 @@ def test_the_summary_never_claims_a_gate_that_did_not_run(tmp_path, capsys):
     root = make_repo(tmp_path,
                      block="pytest = false\npin = false\nenglish = false",
                      workbench=False)
-    code, _ = run_policy(root)
+    code, _ = run_policy(root, **_SCANNERS_SKIPPED)
     assert code == 0
     line = [l for l in capsys.readouterr().out.splitlines() if "push proceeding" in l][0]
     # ⛔ A CLAIM LIVES BEFORE `(SKIPPED:`, AND ONLY THERE. Searching the whole
@@ -959,10 +1065,10 @@ def test_italian_prose_in_a_tracked_file_refuses_the_push(tmp_path, capsys):
     """
     root = make_repo(tmp_path, block=_NO_PYTEST_NO_PIN, workbench=False)
     _stage(root, "clean.py", _ENGLISH_CLEAN)
-    assert run_policy(root)[0] == 0, "a clean tree must pass"
+    assert run_policy(root, **_SCANNERS_SKIPPED)[0] == 0, "a clean tree must pass"
     capsys.readouterr()          # the clean run's summary is not the one under test
     _stage(root, "guilty.py", _ITALIAN)
-    code, _ = run_policy(root)
+    code, _ = run_policy(root, **_SCANNERS_SKIPPED)
     out = capsys.readouterr().out
     assert code == 1
     assert "guilty.py" in out, out
@@ -974,7 +1080,7 @@ def test_english_false_turns_the_language_gate_off_and_says_so(tmp_path, capsys)
     """Off is a declaration, and it shows up as SKIPPED, never as a claim."""
     root = make_repo(tmp_path, block=_NO_GATES_AT_ALL, workbench=False)
     _stage(root, "guilty.py", _ITALIAN)
-    code, _ = run_policy(root)
+    code, _ = run_policy(root, **_SCANNERS_SKIPPED)
     line = [row for row in capsys.readouterr().out.splitlines()
             if "push proceeding" in row][0]
     assert code == 0
@@ -1008,7 +1114,8 @@ def _lint_repo(tmp_path, lint_line: str):
 
 def _real_lint(root, **env):
     """The policy with the default runner and the interpreter running this test."""
-    return hooks.main(root=root, push_refs="", env=env, python=sys.executable)
+    return hooks.main(root=root, push_refs="", env={**_SCANNERS_SKIPPED, **env},
+                      python=sys.executable)
 
 
 def test_a_known_bad_file_is_refused_with_its_file_and_line(tmp_path, capfd):
@@ -1044,7 +1151,7 @@ def test_the_gate_selects_only_the_declared_rules(tmp_path, capfd):
 def test_a_repo_without_the_key_is_unchanged(tmp_path, capsys):
     root = make_repo(tmp_path, block=_NO_PYTEST_NO_PIN_LINT, workbench=False)
     (root / "test_bad.py").write_text(_F811, encoding="utf-8")
-    code, run = run_policy(root)
+    code, run = run_policy(root, **_SCANNERS_SKIPPED)
     line = [row for row in capsys.readouterr().out.splitlines()
             if "push proceeding" in row][0]
     assert code == 0
@@ -1071,7 +1178,7 @@ class _Recording:
 def test_missing_ruff_refuses_and_says_how_to_fix_it(tmp_path, capsys):
     root = _lint_repo(tmp_path, 'lint = "F821,F811,F601"')
     run = _Recording(probe=1)
-    code, _ = run_policy(root, run=run)
+    code, _ = run_policy(root, run=run, **_SCANNERS_SKIPPED)
     err = capsys.readouterr().err
     assert code == 1
     assert "needs ruff" in err and "dev extras" in err and "INVISIBLE_GATE_PYTHON" in err, err
@@ -1083,7 +1190,7 @@ def test_missing_ruff_refuses_and_says_how_to_fix_it(tmp_path, capsys):
 def test_the_command_is_the_one_the_ci_step_runs(tmp_path):
     root = _lint_repo(tmp_path, 'lint = "F821,F811,F601"')
     run = _Recording()
-    assert run_policy(root, run=run)[0] == 0
+    assert run_policy(root, run=run, **_SCANNERS_SKIPPED)[0] == 0
     assert run.calls[-1] == ["PY", "-m", "ruff", "check", "--select",
                              "F821,F811,F601", "--no-cache", "--output-format",
                              "concise", "."]
@@ -1093,21 +1200,60 @@ def test_ruff_failing_to_run_is_not_a_pass(tmp_path, capsys):
     """Exit 2 is ruff's own error (a bad config), not 'violations found'; either
     way the push does not go out, and the message does not claim violations."""
     root = _lint_repo(tmp_path, 'lint = "F821"')
-    code, _ = run_policy(root, run=_Recording(check=2))
+    code, _ = run_policy(root, run=_Recording(check=2), **_SCANNERS_SKIPPED)
     err = capsys.readouterr().err
     assert code == 1
     assert "did not run to a verdict" in err and "found violations" not in err
 
 
-def test_skipping_the_lint_says_so_and_never_claims_it(tmp_path, capsys):
+_NEVER_SKIPPED_GATES = [
+    ("INVISIBLE_LINT_CHECK", "lint"),
+    ("INVISIBLE_ENGLISH_CHECK", "language"),
+    ("INVISIBLE_IDENTITY_CHECK", "identity"),
+]
+
+
+@pytest.mark.parametrize("variable,gate", _NEVER_SKIPPED_GATES)
+def test_a_gate_that_lives_in_the_repository_has_no_skip_value(
+        tmp_path, capsys, variable, gate):
+    """These checks run entirely from the repository, so `skip` is refused
+    before anything else runs, and the refusal names the variable, says the value
+    is not accepted and why, and says to unset it."""
     root = _lint_repo(tmp_path, 'lint = "F821"')
-    run = _Recording(probe=1)               # would refuse, were it not skipped
-    code, _ = run_policy(root, run=run, INVISIBLE_LINT_CHECK="skip")
+    run = _Recording()
+    code, _ = run_policy(root, run=run, **{**_SCANNERS_SKIPPED, variable: "skip"})
+    err = capsys.readouterr().err
+    assert code == 1
+    assert run.calls == [], "something ran before the skip value was refused"
+    assert f"{variable}=skip is not accepted" in err, err
+    assert f"The {gate} gate cannot be switched off" in err, err
+    assert "a hook is never skipped" in err, err
+    assert f"Unset {variable}" in err, err
+
+
+def test_a_skip_value_is_refused_even_when_the_gate_is_off_in_the_config(
+        tmp_path, capsys):
+    root = make_repo(tmp_path, block=_NO_GATES_AT_ALL)
+    code, _ = run_policy(root, INVISIBLE_ENGLISH_CHECK="skip")
+    assert code == 1
+    assert "INVISIBLE_ENGLISH_CHECK=skip is not accepted" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("variable,label", [
+    ("INVISIBLE_NAME_CHECK", "name scan"),
+    ("INVISIBLE_DISCLOSURE_CHECK", "disclosure scan"),
+])
+def test_the_maintainer_only_scans_still_accept_skip_and_declare_it(
+        tmp_path, capsys, variable, label):
+    """Their word list and patterns are maintainer-only data outside every
+    repository, so a public clone cannot run them: `skip` stays, as a declared
+    warning in the summary."""
+    root = make_repo(tmp_path)
+    code, _run = run_policy(root, **{variable: "skip"})
     out = capsys.readouterr().out
-    line = [row for row in out.splitlines() if "push proceeding" in row][0]
-    assert code == 0 and run.calls == []
-    assert "lint" in line.split("(SKIPPED:")[1], line
-    assert "lint" not in line.split("(SKIPPED:")[0], line
+    assert code == 0
+    assert f"{variable}=skip" in out
+    assert label in out.split("(SKIPPED:")[1], out
 
 
 @pytest.mark.parametrize("value", ['"F811 F821"', '["--fix"]', "true", '"f811"', "3"])
@@ -1139,3 +1285,39 @@ def test_an_unknown_key_also_says_the_installed_core_may_be_older(tmp_path, caps
     assert "nothing reads" in err and "misspelt key" in err
     assert "installed invisible-core is older" in err
     assert "upgrade it" in err and "pin" in err
+
+
+def test_a_gate_the_hook_launches_translates_paths_the_way_git_does_by_default(tmp_path, monkeypatch):
+    """A shell that exports `MSYS_NO_PATHCONV=1` (or another variable of the MSYS layer of Git for Windows that turns path
+    translation off) hands it to the hook; the gates the hook launches are given the environment without them, and keep the rest.
+
+    Known-bad: drop `GIT_PATH_TRANSLATION_VARIABLES` from `outside_the_hook`: the gate then sees the variables, and on Windows its
+    clones over a `file:///C:/...` URL fail with "does not appear to be a git repository"."""
+    import json
+    import sys
+
+    assert set(hooks.GIT_PATH_TRANSLATION_VARIABLES) == {"MSYS_NO_PATHCONV", "MSYS2_ARG_CONV_EXCL", "MSYS2_ENV_CONV_EXCL"}
+    for name in hooks.GIT_PATH_TRANSLATION_VARIABLES:
+        monkeypatch.setenv(name, "1")
+    monkeypatch.setenv("INVISIBLE_UNRELATED", "kept")
+    report = tmp_path / "seen.json"
+    code = hooks._subprocess_run(
+        [sys.executable, "-c",
+         "import json, os, sys; json.dump({k: v for k, v in os.environ.items() "
+         "if k.startswith('MSYS') or k == 'INVISIBLE_UNRELATED'}, open(sys.argv[1], 'w'))", str(report)],
+        tmp_path)
+    assert code == 0
+    seen = json.loads(report.read_text(encoding="utf-8"))
+    leaked = sorted(k for k in seen if k in hooks.GIT_PATH_TRANSLATION_VARIABLES)
+    assert leaked == [], "the gate the hook launches is told to stop translating paths: %s" % leaked
+    assert seen.get("INVISIBLE_UNRELATED") == "kept", "the runner drops more than the path-translation variables"
+
+
+def test_the_policy_variables_are_every_variable_the_hook_reads():
+    """`HOOK_POLICY_VARIABLES` is what the test suite clears so that a pusher's configuration never reaches a test that runs the
+    policy on its own repository. A variable the hook starts reading and the list does not name would leak again."""
+    import re
+    source = Path(hooks.__file__).read_text(encoding="utf-8")
+    read = set(re.findall(r"""env(?:iron)?(?:\.get\(|\[)["'](INVISIBLE_[A-Z_]+)["']""", source))
+    assert read, "the pattern finds none of the variables the hook reads"
+    assert read <= set(hooks.HOOK_POLICY_VARIABLES), "the hook reads %s, which HOOK_POLICY_VARIABLES does not name" % sorted(read - set(hooks.HOOK_POLICY_VARIABLES))

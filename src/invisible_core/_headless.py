@@ -48,7 +48,7 @@ from collections.abc import Set as AbstractSet
 from typing import Optional
 
 from . import environment
-from ._owned_dirs import owned_dir, sweep_owned_dirs
+from ._owned_dirs import LOCK_NAME, owned_dir, release_owned_dir, sweep_owned_dirs
 
 
 # Inherited from WSLg / GNOME / etc. these env vars make Firefox prefer a
@@ -228,9 +228,9 @@ class _LinuxVirtualDisplay:
         # cookie from a file only this user can read, and only the browser,
         # whose environment names that file, presents it.
         #
-        # Named with this process's pid and swept at the next start, like the
-        # session's profile: a display whose owner was killed never reaches
-        # `stop()`, and its cookie directory stayed for good (B268).
+        # Held by a lock and swept at the next start, like the session's
+        # profile: a display whose owner was killed never reaches `stop()`, and
+        # its cookie directory stayed for good (B268).
         sweep_owned_dirs((XAUTH_PREFIX,))
         self._auth_dir = owned_dir(XAUTH_PREFIX)
         self._auth_file = os.path.join(self._auth_dir, "Xauthority")
@@ -430,11 +430,119 @@ class _LinuxVirtualDisplay:
                 pass
             self._auth_file = None
         if self._auth_dir is not None:
+            release_owned_dir(self._auth_dir)
+            try:
+                os.remove(os.path.join(self._auth_dir, LOCK_NAME))
+            except OSError:
+                pass
             try:
                 os.rmdir(self._auth_dir)
             except OSError:
                 pass
             self._auth_dir = None
+
+
+# Low integrity, no write-up, on the Low integrity level SID (``LW``).
+_LOW_LABEL_SDDL = "S:(ML;;NW;;;LW)"
+
+
+def _label_the_hidden_desktop(handle: int) -> None:
+    """Give a new desktop the interactive desktop's DACL and a Low label.
+
+    Chromium's alternate desktop does the same two things (``CreateAltDesktop``
+    copies the current desktop's DACL; ``alternate_desktop.cc`` lowers the
+    integrity label). Both are set on the open handle with ``SetSecurityInfo``
+    rather than through ``SECURITY_ATTRIBUTES`` at creation: the DACL is read
+    from the live desktop as a pointer into its own descriptor and the label
+    comes from a one-line SDDL, so each is one call that reports its own
+    error, with no absolute descriptor to assemble. Nothing runs on the
+    desktop before ``start()`` returns.
+
+    Any failure raises: a desktop left at the default (Medium) label breaks
+    the GPU process at every sandbox level of 1 or more, so it is never
+    ignored and never replaced by a null descriptor.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    se_window_object = 7
+    dacl_information = 0x4
+    label_information = 0x10
+    sddl_revision_1 = 1
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    pvoid = ctypes.c_void_p
+    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+    kernel32.LocalFree.argtypes = (pvoid,)
+    kernel32.LocalFree.restype = pvoid
+    user32.GetThreadDesktop.argtypes = (wintypes.DWORD,)
+    user32.GetThreadDesktop.restype = wintypes.HANDLE
+    advapi32.GetSecurityInfo.argtypes = (
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, pvoid, pvoid,
+        ctypes.POINTER(pvoid), ctypes.POINTER(pvoid), ctypes.POINTER(pvoid))
+    advapi32.GetSecurityInfo.restype = wintypes.DWORD
+    advapi32.SetSecurityInfo.argtypes = (
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, pvoid, pvoid, pvoid,
+        pvoid)
+    advapi32.SetSecurityInfo.restype = wintypes.DWORD
+    convert = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = (
+        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(pvoid), pvoid)
+    convert.restype = wintypes.BOOL
+    advapi32.GetSecurityDescriptorSacl.argtypes = (
+        pvoid, ctypes.POINTER(wintypes.BOOL), ctypes.POINTER(pvoid),
+        ctypes.POINTER(wintypes.BOOL))
+    advapi32.GetSecurityDescriptorSacl.restype = wintypes.BOOL
+
+    def fail(what: str, err: int) -> RuntimeError:
+        return RuntimeError(
+            "invisible_playwright headless=True could not secure its hidden "
+            "desktop (%s failed, WinError %d). Without the interactive "
+            "desktop's access list and a Low integrity label the browser's "
+            "GPU process cannot create its window there; run from a "
+            "logged-on session." % (what, err))
+
+    held = []  # LocalAlloc blocks, freed whatever happens below
+    try:
+        # The desktop this thread is on (WinSta0\Default in a normal logon).
+        # The handle belongs to the thread and is not closed here.
+        current = user32.GetThreadDesktop(kernel32.GetCurrentThreadId())
+        if not current:
+            raise fail("GetThreadDesktop", ctypes.get_last_error())
+        dacl, sd = pvoid(), pvoid()
+        err = advapi32.GetSecurityInfo(
+            current, se_window_object, dacl_information, None, None,
+            ctypes.byref(dacl), None, ctypes.byref(sd))
+        if err:
+            raise fail("GetSecurityInfo(DACL)", err)
+        held.append(sd)
+        err = advapi32.SetSecurityInfo(
+            handle, se_window_object, dacl_information, None, None, dacl, None)
+        if err:
+            raise fail("SetSecurityInfo(DACL)", err)
+
+        label_sd = pvoid()
+        if not convert(_LOW_LABEL_SDDL, sddl_revision_1,
+                       ctypes.byref(label_sd), None):
+            raise fail("ConvertStringSecurityDescriptorToSecurityDescriptorW",
+                       ctypes.get_last_error())
+        held.append(label_sd)
+        present, defaulted, sacl = wintypes.BOOL(), wintypes.BOOL(), pvoid()
+        if (not advapi32.GetSecurityDescriptorSacl(
+                label_sd, ctypes.byref(present), ctypes.byref(sacl),
+                ctypes.byref(defaulted)) or not present.value or not sacl):
+            raise fail("GetSecurityDescriptorSacl", ctypes.get_last_error())
+        err = advapi32.SetSecurityInfo(
+            handle, se_window_object, label_information, None, None, None,
+            sacl)
+        if err:
+            raise fail("SetSecurityInfo(label)", err)
+    finally:
+        for block in held:
+            if block:
+                kernel32.LocalFree(block)
 
 
 class _WindowsVirtualDesktop:
@@ -449,13 +557,19 @@ class _WindowsVirtualDesktop:
     the GPU is the real one; only ``SwitchDesktop`` would show it, and nothing
     here ever calls that.
 
-    Two facts about that desktop are consequences, not choices, and the prefs
-    that follow from them live in ``prefs._WIN_VIRT_DESKTOP_WORKAROUNDS``:
-    the GPU process cannot parent its compositor window across desktops under
-    the default GPU sandbox, and content processes above sandbox level 4 are
-    put on the sandbox's own window station. Both were measured on this exact
-    setup in 2026-05 (`22-patch-port-history.md` §P16, `71-bug-archive.md`
-    #18 Bug A) and are what ``virtual_display=True`` switches on.
+    The desktop is made to fit the browser's own sandbox, not to work around
+    it. At every GPU sandbox level of 1 or more the GPU process runs at Low
+    integrity and inherits the desktop its parent is on; the sandbox assumes
+    that desktop admits a Low process. A desktop made with a null security
+    descriptor has no mandatory label, which Windows reads as Medium, and a
+    Low process cannot create its compositor window there (retail 159.0
+    measured on such a desktop: the GPU process died 3 of 3 launches and
+    WebGL read null). So ``start()`` gives the desktop the access list of the
+    interactive desktop and a Low mandatory label, as Chromium does for its
+    alternate desktop (``CreateAltDesktop`` in sandbox/win/src/window.cc,
+    alternate_desktop.cc). The browser's own sandbox levels (content 9,
+    GPU 2) then apply on it unchanged, and the core writes no
+    ``security.sandbox.*`` pref.
 
     ⛔ ``SetThreadDesktop`` on the launching thread is NOT enough, and that is
     the mistake this class replaces for the second time: with ``lpDesktop``
@@ -498,6 +612,13 @@ class _WindowsVirtualDesktop:
                 "no interactive window station - a service, a scheduled task "
                 "with no logon - cannot host a headed browser; run from a "
                 "logged-on session." % err)
+        try:
+            _label_the_hidden_desktop(int(handle))
+        except BaseException:
+            user32.CloseDesktop.argtypes = (wintypes.HANDLE,)
+            user32.CloseDesktop.restype = wintypes.BOOL
+            user32.CloseDesktop(handle)
+            raise
         self._handle = int(handle)
         self._name = name
 

@@ -12,15 +12,22 @@ A row:
      "fix": "<owner>/<repo>@<40 hex>", "pr": "<owner>/<repo>#<digits>", "added": "YYYY-MM-DD",
      "replaced": {"old": "<old id>", "why": "<one line>", "pr": "<owner>/<repo>#<digits>"}}
 
-A row carries no proof of its own: the proof is the `regressions-prove` job of the pull request that adds it (see `prove` below), which
-checks out the parent of the row's fix, runs the test there and requires it to fail. The older rows of the registry (the ones already on
-main when that job began) also hold `red_on_old` (the URL of a red run, `<owner>/<repo>/actions/runs/<digits>[/job/<digits>]`) and
-`red_kind` (`test-on-base` or `defect-run`), as history: they keep them, both or neither, and `check` refuses either field in a NEW row
-(a row that main's registry does not have).
+A row carries its proof in one of three ways, and the proof is made by the `regressions-prove` job of the pull request that adds the row
+(see `prove` below), never by a person:
+  - a pytest or `tree:` row carries none: the job checks out the parent of the row's fix, runs the test there and requires it to fail.
+    `check` refuses `red_on_old` and `red_kind` in a NEW row (a row that main's registry does not have) of these two kinds. The older rows
+    (the ones already on main when that job began) hold them as history, both or neither, and keep them;
+  - a `gtest:` or `xpcshell:` row (the engine's tests run on a build, not on a parent worktree) carries `red_on_old` (the URL of a red run,
+    `<owner>/<repo>/actions/runs/<digits>[/job/<digits>]`) and `red_kind` "test-on-base": a run of the series from before the fix in
+    which the test failed. `check` requires both in a NEW row; the job checks them against the GitHub API (see `prove`);
+  - a `compile:` row carries `red_on_old` (the run URL WITH `/job/<digits>`), `red_kind` "compile-on-base" and `error` (the exact compiler
+    error line, one line): the compiler flag is the guard, the job log of the old code is the proof. `check` requires all three, in any row.
+`red_kind` is `test-on-base`, `defect-run` (history only) or `compile-on-base`.
 
 `os` and `why_os` and `replaced` are optional; `os` defaults to both, and a list narrower than both needs a non-empty `why_os`.
-A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized `[..]` allowed), `tree:<path>::<name>` (pytest in
-another tree), `gtest:<Suite>.<Name>`, `xpcshell:<path>`.
+A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized `[..]` allowed; the file may be in any folder, such as
+`tools/tests/` or `scripts/ci/`), `tree:<path>::<name>` (pytest in another tree), `gtest:<Suite>.<Name>`, `xpcshell:<path>`,
+`compile:<flag>:<what>` (a guard that is a compiler flag, such as `compile:thread-safety-analysis:StealthBundleFileCache`).
 
     ci_regressions.py check --registry R [--main-registry M] [--root DIR] [--suites FILE] [--python PY] [--tree-root DIR]
                             [--declared FILE ...]
@@ -31,13 +38,15 @@ another tree), `gtest:<Suite>.<Name>`, `xpcshell:<path>`.
         `PY -m pytest --collect-only` run from --root (a parametrized row without brackets matches its cases; when pytest aborts on ids
         it does not know, those ids are red and the run is repeated for the rest, so one problem never hides another); tree: ids are
         collected the same way in --tree-root when it is given; gtest: and xpcshell: ids (the text after the prefix) must appear as a
-        substring of at least one --declared file when any is given; when --suites is given (rows with a "tests" list of files or node
+        substring of at least one --declared file when any is given (a compile: id is declared nowhere: its flag is its guard); when --suites is given (rows with a "tests" list of files or node
         ids, like ci/required-suites.json) every pytest row must be covered by an entry of some suite: the file itself, a node id that
         is a prefix of the row (the row itself, or followed by `::` or `[`), or a directory entry ending with `/`.
 
     ci_regressions.py candidate --registry PATH[=PREFIX] [--registry ...] --junit-dir DIR --os linux|windows [--due-in OWNER/REPO=GITDIR ...]
-        every row whose `os` holds --os must have a result in the junit files under DIR (every *.xml, recursively), and every case of
-        it must have passed. A pytest id matches the node id of a case (a row without brackets also matches the cases
+        every row whose `os` holds --os must have a result in the junit files under DIR (every *.xml, recursively, and every *.json that is a gtest report: a `testsuites` list, as `GTEST_OUTPUT=json:` writes it; a failed, skipped or not run testcase is not a pass), and every case of
+        it must have passed. A `compile:` row has no junit case: the guard is the compiler flag of the build, so a due compile row is
+        printed by name ("<test>: guarded by the build (compiled with -<flag>; not counted)"), is not counted as passed, and a build that
+        failed makes the run red without this command. A pytest id matches the node id of a case (a row without brackets also matches the cases
         `<id>[...]`); a tree: id matches after the prefix is cut; `gtest:Suite.Name` and `xpcshell:path` match a testcase whose
         `<classname>.<name>` or whose `name` equals the text after the prefix. --registry PATH=PREFIX: every pytest or tree: id of
         that registry is looked up as PREFIX + id, wherever its fix is (the junit of a series that runs several trees names the files
@@ -53,17 +62,56 @@ another tree), `gtest:<Suite>.<Name>`, `xpcshell:<path>`.
         hold the fix, or holds it without it being an ancestor of HEAD (a shallow history proves an ancestry, never its absence).
         Without --due-in every row is due, as before.
 
+    ci_regressions.py ids --registry R --os linux|windows [--kind pytest]
+        prints, one per line and in the order of the registry, the `test` id of every row of R whose `os` holds --os (both when the row
+        has none) and whose id is a plain pytest node id (not `tree:`, `gtest:`, `xpcshell:` or `compile:`; the kind is the one `check`
+        reads): a CI job runs exactly those rows with pytest, so the ids come from the registry through the checker and never from a list
+        in a workflow. The registry goes through the same row reader and schema check as `check`: one that fails it is an error (the
+        problems on stderr, exit 2), never an empty list. No row for the system prints nothing on stdout and says "0 pytest rows for <os>"
+        on stderr (exit 0).
+
     ci_regressions.py prove --registry R --main-registry M --repo OWNER/REPO [--root DIR] [--python PY] [--junit OUT] [--os linux|windows]
         the proof that a new row is red on old, made by GitHub and not by a person. The rows of R whose test id is not in M (a row of a
         rename that carries `replaced.old` of M is the old row, not a new one) are the new rows. For each one whose `fix` is in OWNER/REPO
         (--root is a git clone of it): `git worktree add` a temporary tree at `<fix>^` (a sha the clone lacks is fetched; a sha that cannot be
-        found is red); copy into it, from the head, only the row's test file, the conftest.py and __init__.py files on the way to it, and
-        what the test imports from its tests/ folder (helpers, data modules, transitively); run that one id with PY from the temporary
-        tree, with PYTHONPATH=<tree>/src so the parent's code is what the test imports, and `-o addopts=`. The test must FAIL: an assertion
-        failure, or an error at collection or at import (the old code lacks the thing). A test that passes on the parent is red ("this test
+        found is red); copy into it, from the head, only the row's test file and what the test imports from its own folder (helpers, data
+        modules, transitively; "its own folder" is the folder of the test file, widened to its `tests/` folder when it sits under one:
+        `tests/`, `tools/tests/`, or `scripts/ci/` for a test that sits there), EXCEPT every file that the fix commit changes
+        (`git diff --name-only <fix>^ <fix>`) other than the row's own test file: those stay at the parent's version whatever their name or
+        folder (the code under test beside the test, a helper). A conftest.py or __init__.py is never copied from the head: the parent's own
+        is used, whether the fix changes it (then the parent's version, as for any file the fix changes) or not (then the head's later
+        version, which may import what the parent lacks, is no part of the old code; core #235). A helper the fix ADDS and the test imports,
+        or a conftest.py or __init__.py on the way to the test that the fix adds, that the parent lacks makes the row red ("the fix adds test
+        infrastructure the test needs: put the helper in its own commit before the fix"), never green by construction. A test that needs a
+        fixture which the parent's conftest does not define (pytest's "fixture 'X' not found" error) is red with its own line ("the test
+        needs fixture X, which the parent's conftest does not define: ..."): it cannot prove the defect on the old code. Run
+        that one id with PY from the root of the temporary tree as the working directory, with PYTHONPATH=<tree>/src when the tree has a
+        src/ folder, so the parent's code is what the test imports (a test computes its repository root from its own file, so the copy in
+        the parent tree reads the parent's code), and `-o addopts=`. The test must FAIL by assertion: an import, collection or setup error is no proof (core #371).
+        A test that passes on the parent is red ("this test
         does not prove the defect"), and so is one that cannot run at all (an id the file does not hold, a timeout). A row whose fix is in
-        another repository is listed as proved by that repository's pull request and is not red. Only pytest ids can be proved here; any
-        other kind is red. --os keeps only the rows whose `os` holds it (a row of the other system is not listed). One junit case per
+        another repository is listed as proved by that repository's pull request and is not red. A `tree:` id cannot be proved here and is
+        red. A `gtest:` or `xpcshell:` row is proved through the GitHub API with `gh` (on every runner; GH_TOKEN with `actions: read`), from
+        its `red_on_old` run `<owner>/<repo>/actions/runs/N[/job/M]`, and BOTH must hold: (a) a junit artifact of run N (a name that starts
+        `junitpart-` or `junit-`; listed by `gh api repos/<owner>/<repo>/actions/runs/N/artifacts`, downloaded by `gh run download N -R
+        <owner>/<repo> -n <name>`) holds a testcase of the row's id, matched as `candidate` matches it, and that testcase failed, and the
+        artifact is one OF THE SYSTEM BEING PROVED: with --os X only an artifact whose name names X proves the row (a name with the word
+        `win` or `windows` names windows, `linux` names linux, the words split at - and _: junitpart-gtest-red-on-old-win-x86_64,
+        junitpart-gtest-red-on-old-linux-x86_64); an artifact whose name names no system proves nothing; with no --os each system in the
+        row's own `os` (both when it has none) needs its own failed case in an artifact of that system, so a Linux artifact never proves
+        the Windows leg. A system without one is red with a line that says where (row, run), what (no failed case in an artifact of <os>,
+        and the artifacts read) and the fix (point red_on_old at a run whose <os> junit holds the failed case); (b) the
+        run's series commit (`series_commit` in release-plan.json of its `release-plan` artifact) does not contain the fix:
+        `git merge-base --is-ancestor <fix> <series_commit>` is false in --root (a commit the clone lacks is fetched, a shallow clone is
+        deepened). A `compile:` row is proved the same way for (b), and its job (`/job/M`, required) has a log
+        (`gh api repos/<owner>/<repo>/actions/jobs/M/logs`) that contains the row's `error` verbatim, and is a job OF THE SYSTEM BEING
+        PROVED: the system comes from the job's own `labels` (the runs-on labels in `gh api repos/<owner>/<repo>/actions/jobs/M`), never
+        from its name; the words of a label (split at non-alphanumerics) `win` or `windows` name windows, `linux` or `ubuntu` name linux
+        (`latitude-46600227913-1-win-x86_64`, `ubuntu-24.04`, `windows-latest`); with --os X the job must be of X, with no --os of one of
+        the row's `os`; labels that are empty, name no system or name both are red, with the labels read in the line. Whenever red_on_old names /job/M, `gh api
+        repos/<owner>/<repo>/actions/jobs/M` must give run_id N: a job of another run is red. What cannot be decided is red: no
+        such artifact, no matching case, a case that passed, a fix that the series commit contains, a gh or git that fails, a row without
+        its fields. --os keeps only the rows whose `os` holds it (a row of the other system is not listed). One junit case per
         proved row goes to --junit (classname `regressions-prove`, a failure when red). The temporary trees are always removed. Exit 1
         when any row is red; with no new row it prints `OK ... no new row` and exits 0.
 
@@ -91,14 +139,15 @@ import ci_skips  # noqa: E402 - the judge's reader, from this file's own folder
 
 RULE = "ci-14 regression registry"
 OSES = ("linux", "windows")
-KEYS = {"test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "pr", "added", "replaced"}
+KEYS = {"test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "error", "pr", "added", "replaced"}
 REQUIRED = ("test", "defect", "fix", "pr", "added")
-HISTORY = ("red_on_old", "red_kind")  # in the older rows only: a NEW row carries neither, the prove job is its proof
-RED_KINDS = ("test-on-base", "defect-run")
+HISTORY = ("red_on_old", "red_kind")  # a NEW pytest or tree: row carries neither (the parent-worktree proof is its proof); a NEW gtest:/xpcshell: row carries both
+RED_KINDS = ("test-on-base", "defect-run", "compile-on-base")
 _PYTEST = re.compile(r"^[\w./-]+\.py::\S+$")
 _TREE = re.compile(r"^tree:[\w./-]+\.py::\S+$")
 _GTEST = re.compile(r"^gtest:\w+\.[\w/]+$")
 _XPC = re.compile(r"^xpcshell:[\w./-]+$")
+_COMPILE = re.compile(r"^compile:[\w=+.-]+:[\w./-]+$")
 _FIX = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 _RUN = re.compile(r"^[\w.-]+/[\w.-]+/actions/runs/\d+(/job/\d+)?$")
 _PR = re.compile(r"^[\w.-]+/[\w.-]+#\d+$")
@@ -114,7 +163,7 @@ def kind_of(test: object) -> str | None:
         return None
     if _PYTEST.match(test):
         return "pytest"
-    for name, rx in (("tree", _TREE), ("gtest", _GTEST), ("xpcshell", _XPC)):
+    for name, rx in (("tree", _TREE), ("gtest", _GTEST), ("xpcshell", _XPC), ("compile", _COMPILE)):
         if rx.match(test):
             return name
     return None
@@ -139,7 +188,7 @@ def validate_row(row: object, where: str) -> list[str]:
     test = row.get("test")
     if "test" in row and kind_of(test) is None:
         out.append(_line(where, "field 'test' is not a test id (%r)" % (test,),
-                         "use tests/test_x.py::test_y, tree:<path>::<name>, gtest:<Suite>.<Name> or xpcshell:<path>"))
+                         "use tests/test_x.py::test_y, tree:<path>::<name>, gtest:<Suite>.<Name>, xpcshell:<path> or compile:<flag>:<what>"))
     if "defect" in row and not _text(row["defect"]):
         out.append(_line(where, "field 'defect' is empty or not one line", "write the defect in one line"))
     for key, rx, form in (("fix", _FIX, "<owner>/<repo>@<40 hex>"), ("red_on_old", _RUN, "<owner>/<repo>/actions/runs/<digits>[/job/<digits>]"),
@@ -149,8 +198,25 @@ def validate_row(row: object, where: str) -> list[str]:
     if "red_kind" in row and row["red_kind"] not in RED_KINDS:
         out.append(_line(where, "field 'red_kind' is %r" % (row["red_kind"],), "use one of %s" % ", ".join(RED_KINDS)))
     if ("red_on_old" in row) != ("red_kind" in row):
-        out.append(_line(where, "an old row holds red_on_old and red_kind together, and here only %s is present" % ("red_on_old" if "red_on_old" in row else "red_kind"),
+        out.append(_line(where, "a row holds red_on_old and red_kind together, and here only %s is present" % ("red_on_old" if "red_on_old" in row else "red_kind"),
                          "restore the other one as it is on main, or remove both if the row is new"))
+    if kind_of(test) == "compile":
+        missing = [k for k in ("red_on_old", "red_kind", "error") if k not in row]
+        if missing:
+            out.append(_line(where, "a compile row needs %s" % ", ".join(missing),
+                             "add them: the run URL of the red job (with /job/<digits>), red_kind \"compile-on-base\" and the exact compiler error line"))
+        if isinstance(row.get("red_on_old"), str) and _RUN.match(row["red_on_old"]) and "/job/" not in row["red_on_old"]:
+            out.append(_line(where, "field 'red_on_old' of a compile row names no job (%r)" % (row["red_on_old"],),
+                             "write <owner>/<repo>/actions/runs/<digits>/job/<digits>, the job whose log holds the error"))
+        if "red_kind" in row and row["red_kind"] in RED_KINDS and row["red_kind"] != "compile-on-base":
+            out.append(_line(where, "field 'red_kind' of a compile row is %r" % (row["red_kind"],), "use compile-on-base"))
+        if "error" in row and not _text(row["error"]):
+            out.append(_line(where, "field 'error' is empty or not one line", "write the exact compiler error line, as the job log prints it"))
+    else:
+        if "error" in row:
+            out.append(_line(where, "field 'error' is only for a compile: row", "remove it"))
+        if row.get("red_kind") == "compile-on-base":
+            out.append(_line(where, "red_kind compile-on-base is only for a compile: row", "use test-on-base or defect-run"))
     if "added" in row:
         added = row["added"]
         ok = isinstance(added, str) and bool(_DATE.match(added))
@@ -354,9 +420,22 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                 # a NEW row (not in main, and not the heir of a row of main) carries no proof of its own: the prove job is the proof
                 known = {r.get("test") for r in old_rows} | {old for old, _ in renames}
                 for r in rows:
+                    if r.get("test") in known or (isinstance(r.get("replaced"), dict) and r["replaced"].get("old") in known):
+                        continue
+                    where = "%s row (%s)" % (registry, r.get("test"))
+                    kind = kind_of(r.get("test"))
                     carried = [k for k in HISTORY if k in r]
-                    if r.get("test") not in known and carried and not (isinstance(r.get("replaced"), dict) and r["replaced"].get("old") in known):
-                        problems.append(_line("%s row (%s)" % (registry, r.get("test")), "a new row carries %s" % " and ".join(carried),
+                    if kind in ("gtest", "xpcshell"):
+                        lacking = [k for k in HISTORY if k not in r]
+                        if lacking:
+                            problems.append(_line(where, "a new %s row lacks %s" % (kind, " and ".join(lacking)),
+                                                  "add red_on_old (the URL of a run of the series before the fix whose junit holds the failed case) and "
+                                                  "red_kind \"test-on-base\": the prove job checks them against the GitHub API"))
+                        elif r["red_kind"] != "test-on-base":
+                            problems.append(_line(where, "a new %s row has red_kind %r" % (kind, r["red_kind"]),
+                                                  "use test-on-base: a new row is proved by a red run of the test on the series before its fix"))
+                    elif kind != "compile" and carried:
+                        problems.append(_line(where, "a new row carries %s" % " and ".join(carried),
                                               "remove %s: the regressions-prove job of this pull request is the proof that the test is red on the parent of its fix, "
                                               "and a hand-written URL is not" % " and ".join(carried)))
 
@@ -480,21 +559,66 @@ def parse_due_in(items: list[str]) -> dict[str, str]:
     return due
 
 
-def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[str, str] | None = None,
-              notes: list[str] | None = None) -> tuple[list[str], str]:
-    problems: list[str] = []
-    not_due = 0
-    rows: list[tuple[dict, str]] = []  # (row, the prefix of the registry it sits in)
-    for item in registries:
-        path, prefix = split_registry(item)
-        loaded, probs = load_registry(path)
-        problems.extend(probs)
-        rows.extend((r, prefix) for r in loaded or [])
-    root = Path.cwd()
+def _named_cases(test: str, cases: list[ci_skips.Case]) -> list[ci_skips.Case]:
+    """The cases that a `gtest:Suite.Name` or `xpcshell:path` id names: `<classname>.<name>` or `name` equals the text after the prefix."""
+    name = test.split(":", 1)[1]
+    return [c for c in cases if "%s.%s" % (c.classname, c.name) == name or c.name == name]
+
+
+GTEST_PASSED = "passed"
+
+
+def gtest_outcome(case: dict) -> str:
+    """The outcome of one testcase of a gtest JSON report (`GTEST_OUTPUT=json:...`): `failed` when `failures` is not empty; `skipped` for result
+    SKIPPED; `not run (disabled or filtered out)` when status is not RUN or result is SUPPRESSED or NOTRUN; `passed` for result COMPLETED (or
+    none); any other result is its own lower-case text, which is not a pass. The series judge (tools/hook_tests_judge.py) applies the same rules."""
+    if case.get("failures"):
+        return "failed"
+    result = str(case.get("result", "")).upper()
+    status = str(case.get("status", "")).upper()
+    if result == "SKIPPED":
+        return "skipped"
+    if status != "RUN" or result in ("SUPPRESSED", "NOTRUN"):
+        return "not run (disabled or filtered out)"
+    return GTEST_PASSED if result in ("COMPLETED", "") else result.lower()
+
+
+def read_gtest_report(path: Path) -> list[tuple[str, str, str]] | None:
+    """The testcases of one gtest JSON report as (suite, name, outcome) with the outcome of `gtest_outcome`; the suite is the case's `classname`,
+    else the name of its `testsuites[]` entry. None for a JSON document that is not a gtest report (no `testsuites` key, like an XML that holds
+    no testcase). Raises OSError or ValueError when the file cannot be read or is not JSON (a cut upload): the caller says it is red."""
+    report = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(report, dict) or "testsuites" not in report:
+        return None
+    suites = report["testsuites"]
+    found: list[tuple[str, str, str]] = []
+    for suite in suites if isinstance(suites, list) else []:
+        for case in suite.get("testsuite", []) if isinstance(suite, dict) else []:
+            if isinstance(case, dict):
+                found.append((str(case.get("classname") or suite.get("name", "")), str(case.get("name", "")), gtest_outcome(case)))
+    return found
+
+
+def _gtest_case(suite: str, name: str, outcome: str, source: str) -> ci_skips.Case:
+    """A junit-like Case for a gtest JSON testcase, so that the judge reads one kind of case: failed -> <failure>, any outcome that is not a
+    pass -> <skipped> unless it failed (a skipped or not run test is red as the junit path makes a skip red), the series' words kept as `outcome`."""
+    element = ET.Element("testcase", {"classname": suite, "name": name})
+    if outcome == "failed":
+        ET.SubElement(element, "failure", {"message": "gtest reported a failure"})
+    elif outcome != GTEST_PASSED:
+        ET.SubElement(element, "skipped", {"type": "gtest", "message": outcome})
+    case = ci_skips.Case(element, Path.cwd(), source)
+    case.classname = suite
+    case.outcome = outcome
+    return case
+
+
+def _read_cases(junit_dir: Path) -> tuple[list[ci_skips.Case], list[Path], list[str]]:
+    """(the testcases of every *.xml (junit) and of every *.json that is a gtest report under the folder, those files, the problems of the
+    files that cannot be read)."""
     cases: list[ci_skips.Case] = []
-    xmls = sorted(Path(junit_dir).rglob("*.xml")) if Path(junit_dir).is_dir() else []
-    if not xmls:
-        problems.append(_line(str(junit_dir), "no junit file under the folder", "the candidate must write its junit files there and not skip the step"))
+    problems: list[str] = []
+    xmls = sorted(junit_dir.rglob("*.xml")) if junit_dir.is_dir() else []
     for path in xmls:
         try:
             tree_root = ET.parse(path).getroot()
@@ -502,9 +626,39 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
             problems.append(_line(str(path), "the junit is missing or not readable (%s)" % exc, "the leg must write it whole"))
             continue
         for element in tree_root.iter("testcase"):
-            case = ci_skips.Case(element, root, str(path))
+            case = ci_skips.Case(element, Path.cwd(), str(path))
             case.classname = element.get("classname", "")
             cases.append(case)
+    files = list(xmls)
+    for path in sorted(junit_dir.rglob("*.json")) if junit_dir.is_dir() else []:
+        try:
+            found = read_gtest_report(path)
+        except (OSError, ValueError) as exc:
+            problems.append(_line(str(path), "the gtest report is missing or not readable (%s)" % exc, "the gtest leg must write its <Suite>.json whole"))
+            files.append(path)
+            continue
+        if found is None:
+            continue
+        files.append(path)
+        cases.extend(_gtest_case(suite, name, outcome, str(path)) for suite, name, outcome in found)
+    return cases, files, problems
+
+
+def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[str, str] | None = None,
+              notes: list[str] | None = None) -> tuple[list[str], str]:
+    problems: list[str] = []
+    not_due = 0
+    guarded = 0
+    rows: list[tuple[dict, str]] = []  # (row, the prefix of the registry it sits in)
+    for item in registries:
+        path, prefix = split_registry(item)
+        loaded, probs = load_registry(path)
+        problems.extend(probs)
+        rows.extend((r, prefix) for r in loaded or [])
+    cases, xmls, read_problems = _read_cases(Path(junit_dir))
+    problems.extend(read_problems)
+    if not xmls:
+        problems.append(_line(str(junit_dir), "no junit file under the folder", "the candidate must write its junit files there and not skip the step"))
     groups = ci_skips.group_by_nodeid(cases)
 
     judged = 0
@@ -524,6 +678,12 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
                 if notes is not None:
                     notes.append("%s: not due in this run: %s" % (test, why))
                 continue
+        if kind == "compile":
+            # a compiler flag is not a test: no junit case judges it; the build of each leg does, and a build that failed makes the run red anyway
+            guarded += 1
+            if notes is not None:
+                notes.append("%s: guarded by the build (compiled with -%s; not counted)" % (test, test.split(":")[1]))
+            continue
         judged += 1
         found: list[ci_skips.Case]
         if kind in ("pytest", "tree"):
@@ -532,8 +692,7 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
             if "[" not in wanted:
                 found += [c for nodeid, g in groups.items() if nodeid.startswith(wanted + "[") for c in g]
         else:
-            name = test.split(":", 1)[1]
-            found = [c for c in cases if "%s.%s" % (c.classname, c.name) == name or c.name == name]
+            found = _named_cases(test, cases)
         where = "%s (os %s)" % (test, os_name)
         if not found:
             problems.append(_line(where, "no result in this candidate", "the round that runs this test must run in the candidate and write its junit under the folder"))
@@ -544,6 +703,8 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
             problems.append(_line(where, "it did not pass in this candidate (%s, %s)" % (first.outcome, first.source),
                                   "a regression test must pass: fix the code, not the test or the registry"))
     summary = "%d regression test(s) passed for %s in %d junit file(s)" % (judged, os_name, len(xmls))
+    if guarded:
+        summary += "; %d compile row(s) guarded by the build (listed above, not counted)" % guarded
     if due_in is not None:
         summary += "; %d not due in this run (listed above, not counted)" % not_due
     return problems, summary
@@ -578,9 +739,20 @@ def _resolve_parent(root: Path, sha: str) -> tuple[str | None, str]:
     return parent.stdout.strip(), ""
 
 
-def _module_files(head: Path, test_file: str, source: str, top: str) -> set[str]:
-    """The files of the tests/ folder (`top`) that `source` imports, as paths relative to `head`. A module resolves from the repository
-    root (`tests.helpers`) or from the folder of the importing file (`helpers`); `__init__.py` files on the way come with it."""
+def _import_scope(test_file: str) -> str | None:
+    """The folder whose modules a test may bring along: the folder of the test file, widened to its `tests/` folder when it sits under
+    one (`tests/`, `tools/tests/`, also a subfolder of those). None for a test file at the repository root: its folder is the code itself."""
+    parts = Path(test_file).parent.parts
+    if not parts:
+        return None
+    if "tests" in parts:
+        return "/".join(parts[:parts.index("tests") + 1])
+    return "/".join(parts)
+
+
+def _module_files(head: Path, test_file: str, source: str, scope: str) -> set[str]:
+    """The files of the scope folder (`scope`, see `_import_scope`) that `source` imports, as paths relative to `head`. A module resolves from
+    the repository root (`tests.helpers`) or from the folder of the importing file (`helpers`); `__init__.py` files on the way come with it."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
@@ -608,23 +780,29 @@ def _module_files(head: Path, test_file: str, source: str, top: str) -> set[str]
             pkg = start.joinpath(*parts[:i])
             for cand in (pkg.with_suffix(".py"), pkg / "__init__.py"):
                 rel = cand.as_posix()
-                if rel.split("/", 1)[0] == top and (head / rel).is_file():
+                if (rel == scope or rel.startswith(scope + "/")) and (head / rel).is_file():
                     out.add(rel)
     return out
 
 
-def _files_to_copy(head: Path, test_file: str) -> list[str]:
-    """The minimal set copied from the head onto the parent: the test file, the conftest.py and __init__.py on the way to it, and what it
-    imports from its tests/ folder, transitively."""
+def _files_to_copy(head: Path, test_file: str, fixed: set[str] | frozenset[str] = frozenset(),
+                   kept: set[str] | None = None) -> list[str]:
+    """The minimal set copied from the head onto the parent: the test file and what it imports from its own folder (its `tests/` folder when
+    it sits in one), transitively. A conftest.py or __init__.py is never copied: the parent has its own, and a fixture or an import that only
+    the head's one holds is no part of the old code. A file in `fixed` (the files the fix commit changes) is never copied either, except the
+    test file itself: it stays at the parent's version, and its imports are not followed from the head's copy. When `kept` is given, the
+    files of `fixed` that the test needs are added to it: the conftest.py and __init__.py on the way to the test, and what the test (or a
+    copied helper) imports."""
     top = test_file.split("/", 1)[0]
+    scope = _import_scope(test_file)
     wanted: set[str] = {test_file}
     folder = Path(test_file).parent
     for d in [folder, *folder.parents]:
         for name in ("conftest.py", "__init__.py"):
             rel = (d / name).as_posix()
             inside = d.as_posix().split("/", 1)[0] == top
-            if (head / rel).is_file() and (inside or (d == Path(".") and name == "conftest.py")):
-                wanted.add(rel)
+            if (head / rel).is_file() and (inside or (d == Path(".") and name == "conftest.py")) and rel in fixed and kept is not None:
+                kept.add(rel)
     todo = [test_file]
     while todo:
         rel = todo.pop()
@@ -632,21 +810,58 @@ def _files_to_copy(head: Path, test_file: str) -> list[str]:
             text = (head / rel).read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        for found in _module_files(head, rel, text, top) - wanted:
+        for found in (_module_files(head, rel, text, scope) if scope else set()) - wanted:
+            if found in fixed:
+                if kept is not None:
+                    kept.add(found)
+                continue
             wanted.add(found)
             todo.append(found)
     return sorted(wanted)
 
 
-def _prove_one(row: dict, root: Path, python: str) -> tuple[bool, str]:
-    """(proved, what happened) for one row whose fix is in this repository."""
+def _fix_files(root: Path, parent: str, sha: str) -> tuple[set[str] | None, str]:
+    """(the files the fix commit changes, "") or (None, the reason). A rename counts as the old path removed and the new one added."""
+    got = _git_out(root, "diff", "--name-only", "--no-renames", "-z", parent, sha)
+    if got.returncode != 0:
+        return None, "git could not list the files that the fix %s changes: %s" % (sha[:12], got.stderr.strip()[-300:])
+    return {name for name in got.stdout.split(chr(0)) if name}, ""
+
+
+def _junit_phases(junit: Path) -> tuple[int, int]:
+    """(testcases with a <failure>, testcases with an <error>) in a pytest junit file. pytest writes <failure> for an assertion or an
+    exception raised in the call phase of a test, and <error> for a collection or import error, a setup error and a teardown error."""
+    try:
+        cases = list(ET.parse(junit).getroot().iter("testcase"))
+    except (OSError, ET.ParseError):
+        return 0, 0
+    return (sum(1 for c in cases if c.find("failure") is not None), sum(1 for c in cases if c.find("error") is not None))
+
+
+def _missing_fixture(junit: Path) -> str | None:
+    """The name X of the first "fixture 'X' not found" that pytest wrote as an error in the junit file, or None."""
+    try:
+        cases = list(ET.parse(junit).getroot().iter("testcase"))
+    except (OSError, ET.ParseError):
+        return None
+    for case in cases:
+        for err in case.findall("error"):
+            found = re.search(r"fixture '([^']+)' not found", (err.get("message") or "") + chr(10) + (err.text or ""))
+            if found:
+                return found.group(1)
+    return None
+
+
+def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
+    """(proved, what happened) for one pytest row whose fix is in this repository: its test runs on the parent of the fix."""
     test = row["test"]
     sha = row["fix"].partition("@")[2]
-    kind = kind_of(test)
-    if kind != "pytest":
-        return False, "a %s id cannot be proved here: only a pytest id can be run on the parent of its fix" % kind
     parent, why = _resolve_parent(root, sha)
     if parent is None:
+        return False, why
+    test_file = test.split("::", 1)[0]
+    fixed, why = _fix_files(root, parent, sha)
+    if fixed is None:
         return False, why
     base = Path(tempfile.mkdtemp(prefix="prove-"))
     tree = base / "tree"
@@ -656,15 +871,24 @@ def _prove_one(row: dict, root: Path, python: str) -> tuple[bool, str]:
         if made.returncode != 0:
             return False, "git could not make the worktree at the parent %s of the fix: %s" % (parent[:12], made.stderr.strip()[-300:])
         added = True
-        test_file = test.split("::", 1)[0]
-        for rel in _files_to_copy(root, test_file):
+        kept: set[str] = set()
+        copy = _files_to_copy(root, test_file, fixed - {test_file}, kept)
+        missing = sorted(rel for rel in kept if not (tree / rel).is_file())
+        if missing:
+            return False, ("the fix adds test infrastructure the test needs: put the helper in its own commit before the fix (%s)"
+                           % ", ".join(missing))
+        for rel in copy:
             dest = tree / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / rel, dest)
         env = dict(os.environ)
-        env["PYTHONPATH"] = str(tree / "src")
+        if (tree / "src").is_dir():
+            env["PYTHONPATH"] = str(tree / "src")  # the parent's code is what the test imports; a repository without src/ has no such path
+        else:
+            env.pop("PYTHONPATH", None)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-        cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree)]
+        junit = base / "parent.xml"
+        cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree), "--junit-xml", str(junit)]
         try:
             run = subprocess.run(cmd, cwd=str(tree), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                  timeout=PROVE_TIMEOUT)
@@ -673,16 +897,25 @@ def _prove_one(row: dict, root: Path, python: str) -> tuple[bool, str]:
         except OSError as exc:
             return False, "could not run %s (%s)" % (python, exc)
         tail = " | ".join([ln.strip() for ln in (run.stdout + chr(10) + run.stderr).splitlines() if ln.strip()][-2:])
-        if run.returncode == 1:
-            return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
-        if run.returncode == 2:
-            return True, "it errors at collection or import on the parent %s (the old code lacks the thing): %s" % (parent[:12], tail)
+        no_import_proof = "not a proof: the old code fails to import, it does not show the defect; test a boundary that exists on the old code"
+        if run.returncode in (1, 2):
+            failed, errored = _junit_phases(junit)
+            if failed:
+                return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
+            fixture = _missing_fixture(junit) if errored else None
+            if fixture:
+                return False, ("the test needs fixture %s, which the parent's conftest does not define: the test cannot prove the defect on the old "
+                               "code; write it with the fixtures of the parent, or put the conftest change in a commit before the fix (the parent %s: %s)"
+                               % (fixture, parent[:12], tail))
+            if errored or run.returncode == 2:
+                return False, "%s (the parent %s: %s)" % (no_import_proof, parent[:12], tail)
+            return False, "the junit file of the run on the parent %s names no failed test (pytest exit %d): %s" % (parent[:12], run.returncode, tail)
         if run.returncode == 4:
             # pytest says "found no collectors" (exit 4) for an id whose FILE does not import: ask the file alone, to tell it from an id the file lacks
             alone = subprocess.run([python, "-m", "pytest", test_file, "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree)],
                                    cwd=str(tree), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PROVE_TIMEOUT)
             if alone.returncode == 2:
-                return True, "it errors at collection or import on the parent %s (the old code lacks the thing): %s" % (parent[:12], tail)
+                return False, "%s (the parent %s: %s)" % (no_import_proof, parent[:12], tail)
         if run.returncode == 0:
             return False, "this test does not prove the defect: it passes on the parent of its fix %s (%s)" % (sha[:12], tail)
         return False, "the test did not run on the parent %s (pytest exit %d): %s" % (parent[:12], run.returncode, tail)
@@ -691,6 +924,273 @@ def _prove_one(row: dict, root: Path, python: str) -> tuple[bool, str]:
             _git_out(root, "worktree", "remove", "--force", str(tree))
         _git_out(root, "worktree", "prune")
         shutil.rmtree(base, ignore_errors=True)
+
+
+# ---- the proof of a gtest:, xpcshell: or compile: row: a red run of the series before the fix, read through the GitHub API
+
+
+def _run_cmd(argv: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+
+
+def _call(run, argv: list[str]) -> subprocess.CompletedProcess:
+    """`run(argv)` (the real one is `_run_cmd`; a test injects a fake) that never raises: a command that cannot run is exit 127."""
+    try:
+        return run(argv)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return subprocess.CompletedProcess(argv, 127, "", str(exc))
+
+
+_RUN_URL = re.compile(r"^([\w.-]+/[\w.-]+)/actions/runs/(\d+)(?:/job/(\d+))?$")
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+JUNIT_PREFIXES = ("junitpart-", "junit-")
+PLAN_ARTIFACT = "release-plan"
+
+
+def _json_values(text: str) -> list:
+    """The JSON values of `gh api --paginate` output (one document per page, concatenated)."""
+    decoder = json.JSONDecoder()
+    out: list = []
+    pos = 0
+    while True:
+        while pos < len(text) and text[pos].isspace():
+            pos += 1
+        if pos >= len(text):
+            return out
+        value, pos = decoder.raw_decode(text, pos)
+        out.append(value)
+
+
+def _artifact_names(run, repo: str, run_id: str) -> tuple[list[str] | None, str]:
+    got = _call(run, ["gh", "api", "--paginate", "repos/%s/actions/runs/%s/artifacts" % (repo, run_id)])
+    if got.returncode != 0:
+        return None, "gh could not list the artifacts of run %s (exit %d): %s" % (run_id, got.returncode, got.stderr.strip()[-200:])
+    try:
+        names = [a["name"] for page in _json_values(got.stdout) for a in page["artifacts"] if not a.get("expired")]
+    except (ValueError, KeyError, TypeError):
+        return None, "the artifact list of run %s is not the JSON that the API returns" % run_id
+    return names, ""
+
+
+def _download(run, repo: str, run_id: str, name: str, dest: Path) -> str:
+    """"" when the artifact is in `dest`, else the reason."""
+    got = _call(run, ["gh", "run", "download", run_id, "-R", repo, "-n", name, "-D", str(dest)])
+    if got.returncode != 0:
+        return "gh could not download the artifact %s of run %s (exit %d): %s" % (name, run_id, got.returncode, got.stderr.strip()[-200:])
+    return ""
+
+
+def _series_commit(run, repo: str, run_id: str, names: list[str], work: Path) -> tuple[str | None, str]:
+    """(the `series_commit` of the run's release-plan artifact, "") or (None, the reason)."""
+    if PLAN_ARTIFACT not in names:
+        return None, "run %s has no %s artifact, so the commit it built cannot be known" % (run_id, PLAN_ARTIFACT)
+    dest = work / PLAN_ARTIFACT
+    why = _download(run, repo, run_id, PLAN_ARTIFACT, dest)
+    if why:
+        return None, why
+    for path in sorted(dest.rglob("release-plan.json")):
+        try:
+            sha = json.loads(path.read_text(encoding="utf-8")).get("series_commit")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(sha, str) and _SHA.match(sha):
+            return sha, ""
+    return None, "the %s artifact of run %s holds no release-plan.json with a series_commit" % (PLAN_ARTIFACT, run_id)
+
+
+def _fix_is_absent(run, root: Path, fix: str, series: str) -> tuple[bool, str]:
+    """(True, "") when `git merge-base --is-ancestor <fix> <series>` is false in the clone at `root`; (False, why) when the run contains the
+    fix, or when that cannot be decided (a commit the clone lacks is fetched; a shallow clone is deepened, since its history proves an
+    ancestry and never its absence)."""
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return _call(run, ["git", "-C", str(root), *args])
+
+    def shallow() -> bool:
+        return git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
+
+    def ancestry() -> int:
+        return git("merge-base", "--is-ancestor", fix, series).returncode
+
+    code = ancestry()
+    if code not in (0, 1):
+        for sha in (fix, series):
+            if git("cat-file", "-e", sha + "^{commit}").returncode != 0:
+                git("fetch", "--no-tags", "--quiet", "origin", sha)
+        code = ancestry()
+    if code == 1 and shallow():
+        git("fetch", "--no-tags", "--quiet", "--unshallow", "origin")
+        code = 128 if shallow() else ancestry()
+    if code == 0:
+        return False, "the series commit %s of that run contains the fix %s, so the run is not on the old code" % (series[:12], fix[:12])
+    if code == 1:
+        return True, ""
+    return False, "it cannot be decided whether the series commit %s contains the fix %s (git exit %d)" % (series[:12], fix[:12], code)
+
+
+def _red_run(row: dict, kind: str, need_job: bool) -> tuple[re.Match | None, str]:
+    red = row.get("red_on_old")
+    m = _RUN_URL.match(red) if isinstance(red, str) else None
+    if m is None or row.get("red_kind") != kind or (need_job and m.group(3) is None):
+        form = "<owner>/<repo>/actions/runs/<digits>/job/<digits>" if need_job else "<owner>/<repo>/actions/runs/<digits>[/job/<digits>]"
+        return None, "this row is proved by a red run on the series before its fix: it needs red_on_old (%s) and red_kind %r" % (form, kind)
+    return m, ""
+
+
+def _job_belongs(run, repo: str, run_id: str, job: str) -> tuple[str, list[str]]:
+    """("", the runs-on `labels` of the job) when `gh api repos/<repo>/actions/jobs/<job>` says the job is a job of run `run_id`, else
+    (the reason, [])."""
+    got = _call(run, ["gh", "api", "repos/%s/actions/jobs/%s" % (repo, job)])
+    if got.returncode != 0:
+        return "gh could not read job %s (exit %d): %s" % (job, got.returncode, got.stderr.strip()[-200:]), []
+    try:
+        data = json.loads(got.stdout)
+        owner = data["run_id"]
+    except (ValueError, KeyError, TypeError):
+        return "the answer for job %s is not the JSON that the API returns" % job, []
+    if str(owner) != run_id:
+        return "job %s belongs to run %s, not to run %s that red_on_old names" % (job, owner, run_id), []
+    labels = data.get("labels")
+    return "", [str(x) for x in labels] if isinstance(labels, list) else []
+
+
+def _label_systems(labels: list[str]) -> set[str]:
+    """The systems that the runs-on labels of a job name: the words of a label (split at non-alphanumerics) `win` or `windows` name windows,
+    `linux` or `ubuntu` name linux (`latitude-46600227913-1-win-x86_64`, `ubuntu-24.04`, `windows-latest`)."""
+    words = {w for label in labels for w in re.split(r"[^a-z0-9]+", label.lower())}
+    return ({"windows"} if words & {"win", "windows"} else set()) | ({"linux"} if words & {"linux", "ubuntu"} else set())
+
+
+def _job_is_of(labels: list[str], job: str, run_id: str, allowed: list[str]) -> str:
+    """"" when the labels of the job name exactly one system and it is one of `allowed`, else the reason."""
+    systems = _label_systems(labels)
+    read = "labels read: [%s]" % ", ".join(labels)
+    if len(systems) != 1:
+        return ("job %s of run %s has no single system in its runs-on labels (%s names %s)"
+                % (job, run_id, read, "both systems" if systems else "no system"))
+    system = next(iter(systems))
+    if system not in allowed:
+        return "job %s of run %s is a %s job (%s), not a job of %s" % (job, run_id, system, read, " or ".join(allowed))
+    return ""
+
+
+def _artifact_os(name: str) -> str | None:
+    """The system an artifact name names (`win` or `windows` -> windows, `linux` -> linux, as words of the name split at - and _), else None:
+    an artifact that names no system proves nothing."""
+    words = set(re.split(r"[^a-z0-9]+", name.lower()))
+    if "linux" in words:
+        return "linux"
+    if words & {"win", "windows"}:
+        return "windows"
+    return None
+
+
+def _prove_test_on_base(row: dict, root: Path, run, os_name: str | None = None) -> tuple[bool, str]:
+    """A gtest: or xpcshell: row: for each system proved (--os, else each of the row's `os`) a junit artifact of that system holds a case of the
+    row's id that failed, and the run's series commit lacks the fix."""
+    m, why = _red_run(row, "test-on-base", False)
+    if m is None:
+        return False, why
+    repo, run_id = m.group(1), m.group(2)
+    fix = row["fix"].partition("@")[2]
+    if m.group(3):
+        why, _ = _job_belongs(run, repo, run_id, m.group(3))
+        if why:
+            return False, why
+    work = Path(tempfile.mkdtemp(prefix="prove-run-"))
+    try:
+        names, why = _artifact_names(run, repo, run_id)
+        if names is None:
+            return False, why
+        series, why = _series_commit(run, repo, run_id, names, work)
+        if series is None:
+            return False, why
+        absent, why = _fix_is_absent(run, root, fix, series)
+        if not absent:
+            return False, why
+        parts = [n for n in names if n.startswith(JUNIT_PREFIXES)]
+        if not parts:
+            return False, "run %s has no junit artifact (a name that starts with junitpart- or junit-)" % run_id
+        downloaded: dict[str, list[ci_skips.Case]] = {}
+        proofs: list[str] = []
+        for system in ([os_name] if os_name is not None else _oses(row)):
+            mine = [n for n in parts if _artifact_os(n) == system]
+            seen: list[ci_skips.Case] = []
+            for name in mine:
+                if name not in downloaded:
+                    why = _download(run, repo, run_id, name, work / name)
+                    if why:
+                        return False, why
+                    downloaded[name] = _read_cases(work / name)[0]
+                hits = _named_cases(row["test"], downloaded[name])
+                if any(c.failed for c in hits):
+                    proofs.append("artifact " + name)
+                    break
+                seen += hits
+            else:
+                read = ", ".join(mine) if mine else "no junit artifact names %s; the junit artifacts of run %s are %s" % (system, run_id, ", ".join(parts))
+                if seen:
+                    return False, ("no failed case in an artifact of %s in run %s: this test does not prove the defect, its case did not fail (%s) (artifacts read: %s)"
+                                   % (system, run_id, seen[0].outcome, read))
+                return False, "no failed case in an artifact of %s in run %s: no case of this id (artifacts read: %s)" % (system, run_id, read)
+        return True, "it failed in run %s (%s) on the series %s, which lacks the fix %s" % (run_id, ", ".join(proofs), series[:12], fix[:12])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _prove_compile(row: dict, root: Path, run, os_name: str | None = None) -> tuple[bool, str]:
+    """A compile: row: the job is a job of the system proved (--os, else one of the row's `os`), its log holds the row's `error` verbatim,
+    and the series commit of its run lacks the fix."""
+    m, why = _red_run(row, "compile-on-base", True)
+    if m is None:
+        return False, why
+    error = row.get("error")
+    if not _text(error):
+        return False, "a compile row needs `error`, the exact compiler error line"
+    repo, run_id, job = m.group(1), m.group(2), m.group(3)
+    fix = row["fix"].partition("@")[2]
+    why, labels = _job_belongs(run, repo, run_id, job)
+    if why:
+        return False, why
+    why = _job_is_of(labels, job, run_id, [os_name] if os_name is not None else _oses(row))
+    if why:
+        return False, why
+    work = Path(tempfile.mkdtemp(prefix="prove-run-"))
+    try:
+        names, why = _artifact_names(run, repo, run_id)
+        if names is None:
+            return False, why
+        series, why = _series_commit(run, repo, run_id, names, work)
+        if series is None:
+            return False, why
+        absent, why = _fix_is_absent(run, root, fix, series)
+        if not absent:
+            return False, why
+        log = _call(run, ["gh", "api", "repos/%s/actions/jobs/%s/logs" % (repo, job)])
+        if log.returncode != 0:
+            return False, "gh could not read the log of job %s (exit %d): %s" % (job, log.returncode, log.stderr.strip()[-200:])
+        if error not in log.stdout:
+            return False, "the log of job %s does not contain the error line %r" % (job, error)
+        return True, "the build of job %s failed with that error line on the series %s, which lacks the fix %s" % (job, series[:12], fix[:12])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _junit_hint(what: str) -> str:
+    """The end of the fix line of a gtest:/xpcshell: row: the system whose junit lacks the failed case, when `what` names it."""
+    m = re.search(r"no failed case in an artifact of (linux|windows)", what)
+    return "%s junit holds a failed case of this id" % m.group(1) if m else "junit artifact holds a failed case of this id"
+
+
+def _prove_one(row: dict, root: Path, python: str, run=_run_cmd, os_name: str | None = None) -> tuple[bool, str]:
+    """(proved, what happened) for one row whose fix is in this repository."""
+    kind = kind_of(row["test"])
+    if kind == "pytest":
+        return _prove_pytest(row, root, python)
+    if kind in ("gtest", "xpcshell"):
+        return _prove_test_on_base(row, root, run, os_name)
+    if kind == "compile":
+        return _prove_compile(row, root, run, os_name)
+    return False, "a %s id cannot be proved here: only a pytest, gtest:, xpcshell: or compile: id can" % kind
 
 
 def new_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], list[str]]:
@@ -708,8 +1208,9 @@ def new_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], l
 
 
 def prove(registry: str, main_registry: str | None, repo: str, root: Path, python: str, junit: str | None,
-          os_name: str | None = None) -> tuple[list[str], list[str]]:
-    """(the lines to print, the problems). One line per new row; the problems are the red ones."""
+          os_name: str | None = None, run=_run_cmd) -> tuple[list[str], list[str]]:
+    """(the lines to print, the problems). One line per new row; the problems are the red ones. `run(argv)` runs the `gh` and `git`
+    commands of the rows that are proved through the GitHub API."""
     rows, load_problems = load_registry(registry)
     if rows is None:
         return [], load_problems
@@ -730,14 +1231,19 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
         if fix_repo.lower() != repo.lower():
             lines.append("%s: proved by %s's pull request (its fix %s is not in %s)" % (test, fix_repo, sha[:12], repo))
             continue
-        ok, what = _prove_one(row, root, python)
+        ok, what = _prove_one(row, root, python, run, os_name)
         if ok:
             lines.append("OK %s: %s" % (test, what))
             cases.append((test, None))
         else:
-            problems.append(_line("%s row (%s)" % (registry, test), what,
-                                  "make the test fail on the code before the fix (it must hold the assertion that the fix makes true, and "
-                                  "run on its own with the files it imports from tests/), or correct the row's `fix` sha"))
+            if kind_of(test) == "pytest":
+                how = ("make the test fail on the code before the fix (it must hold the assertion that the fix makes true, and "
+                       "run on its own with the files it imports from its own folder), or correct the row's `fix` sha")
+            else:
+                how = ("point red_on_old at a run of the series from before the fix (the series_commit of its release-plan must not contain it) "
+                       "whose %s, or correct the row's `fix` sha"
+                       % ("job log holds `error`, with the job in the URL and a runs-on label that names the system proved" if kind_of(test) == "compile" else _junit_hint(what)))
+            problems.append(_line("%s row (%s)" % (registry, test), what, how))
             cases.append((test, what))
     if not fresh:
         lines.append("OK ci_regressions prove: no new row")
@@ -755,6 +1261,15 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
 
 
 # ---------------------------------------------------------------- command line
+
+
+def ids(registry: str, os_name: str, kind: str = "pytest") -> tuple[list[str] | None, list[str]]:
+    """(the ids, problems): the `test` of every row of the registry for os_name whose kind is `kind`, in order; None when the registry fails its schema."""
+    rows, problems = load_registry(registry)
+    if rows is None or problems:
+        return None, problems
+    return [r["test"] for r in rows if kind_of(r.get("test")) == kind and os_name in _oses(r)], []
+
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -782,7 +1297,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--junit", default=None)
     p.add_argument("--os", dest="os_name", default=None, choices=OSES)
+    i = sub.add_parser("ids")
+    i.add_argument("--registry", required=True)
+    i.add_argument("--os", dest="os_name", required=True, choices=OSES)
+    i.add_argument("--kind", default="pytest", choices=["pytest"])
     args = ap.parse_args(argv)
+    if args.mode == "ids":
+        found, problems = ids(args.registry, args.os_name, args.kind)
+        if found is None:
+            for line in problems:
+                print(line, file=sys.stderr)
+            return 2
+        for test in found:
+            print(test)
+        if not found:
+            print("0 %s rows for %s" % (args.kind, args.os_name), file=sys.stderr)
+        return 0
     if args.mode == "prove":
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo):
             ap.error("--repo must look like OWNER/REPO")

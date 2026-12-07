@@ -771,7 +771,9 @@ def test_the_names_of_the_old_road_are_gone_and_the_new_ones_are_exported():
     assert not hasattr(invisible_core, "ensure_intermediates")
     assert invisible_core.ensure_security_state is REAL_ENSURE
     assert invisible_core.update_security_state is ss.update_security_state
-    assert invisible_core.update_intermediates is ss.update_security_state, "the name the wrapper's CLI imports today"
+    assert not hasattr(invisible_core, "update_intermediates"), "the package exports one name for the update, `update_security_state`"
+    assert "update_intermediates" not in invisible_core.__all__
+    assert "update_security_state" in invisible_core.__all__
     assert "security-state" in download.STATE_DIRS and "intermediates" not in download.STATE_DIRS
 
 

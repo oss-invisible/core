@@ -206,6 +206,26 @@ jobs:
               sys.exit(1)
           print(f"{passed} cases passed")
           PY
+      # A LAUNCH REGISTERS NOTHING TO START AT SIGN IN, WITH THE REAL ENGINE (Windows: the Run key of the registry). The test launches the engine
+      # the seal names, from a copy of its directory no Firefox has run from (a first run), and reads HKCU\...\Run before and after; nothing
+      # but the real engine on a Windows runner can say it. One Windows part only: the answer is the same on all. A skip checked nothing.
+      - name: a launch registers nothing to start at sign-in (Windows)
+        if: matrix.part == 1 && matrix.os == 'windows'
+        timeout-minutes: 5
+        env:
+          INVPW_BINARY_PATH: ${{ env.FF }}
+        run: |
+          set -o pipefail   # or tee would swallow pytest's exit code
+          python -m pytest tests/test_a_launch_registers_nothing_to_start_at_sign_in.py -m e2e -o addopts="" -v -rs -p no:cacheprovider | tee signin-report.txt
+          python - <<'PY'
+          import pathlib, re, sys
+          text = pathlib.Path("signin-report.txt").read_text(encoding="utf-8", errors="ignore")
+          m = re.search(r"(\d+) passed", text)
+          if not m or int(m.group(1)) < 1:
+              print("the sign-in case did not pass (a skip checked nothing)", file=sys.stderr)
+              sys.exit(1)
+          print("the sign-in case passed")
+          PY
       - name: the leg ran with the pinned GeoIP database
         if: always()
         working-directory: wrapper

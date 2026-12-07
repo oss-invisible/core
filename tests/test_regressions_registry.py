@@ -403,6 +403,63 @@ def test_a_gtest_and_an_xpcshell_row_match_the_junit_names(tmp_path, capsys):
     assert len(red(out, "Suite.Bad", "Suite.Absent")) == 2
 
 
+def _gtest_json(path, cases, *, suite="Suite"):
+    """A report as `GTEST_OUTPUT=json:` writes it: `cases` is a list of (name, extra fields of the testcase)."""
+    body = [dict({"name": n, "status": "RUN", "result": "COMPLETED", "classname": suite}, **extra) for n, extra in cases]
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps({"name": "AllTests", "testsuites": [{"name": suite, "testsuite": body}]}), encoding="utf-8")
+
+
+def test_a_gtest_row_is_found_in_the_gtest_json_report_when_there_is_no_junit(tmp_path, capsys):
+    _gtest_json(tmp_path / "junit" / "gtest-reports-linux" / "Suite.json", [("Name", {})])
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 0 and out.startswith("OK ci_regressions candidate: 1 regression test(s)") and "1 junit file(s)" in out, out
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Absent")])
+    assert code == 1
+    red(out, "no result in this candidate")
+
+
+def test_a_gtest_json_testcase_with_failures_is_red_as_failed(tmp_path, capsys):
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", {"failures": [{"failure": "Expected equality"}]})])
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 1
+    red(out, "did not pass", "failed")
+
+
+@pytest.mark.parametrize("extra, said", [({"result": "SKIPPED"}, "skipped"),
+                                         ({"status": "NOTRUN", "result": "COMPLETED"}, "not run"),
+                                         ({"result": "SUPPRESSED"}, "not run"),
+                                         ({"result": "INTERRUPTED"}, "interrupted")])
+def test_a_gtest_json_testcase_that_is_skipped_or_not_run_is_red_as_a_skip_is(tmp_path, capsys, extra, said):
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", extra)])
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 1
+    red(out, "did not pass", said)
+
+
+def test_a_gtest_json_report_that_is_cut_is_red_and_a_json_that_is_not_a_report_is_not_read(tmp_path, capsys):
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", {})])
+    (tmp_path / "junit" / "other.json").write_text('{"version": 1}', encoding="utf-8")
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 0 and "1 junit file(s)" in out, out
+    (tmp_path / "junit" / "cut.json").write_text('{"testsuites": [{"na', encoding="utf-8")
+    code, out = run_candidate(tmp_path, capsys, [row("gtest:Suite.Name")])
+    assert code == 1
+    red(out, "cut.json", "not readable")
+
+
+def test_the_junit_and_the_gtest_json_of_one_candidate_are_read_together(tmp_path, capsys):
+    _junit(tmp_path / "junit" / "a.xml", [("tests.test_x", "test_y", PASS), ("Other", "Name", PASS)])
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", {})])
+    rows = [row(X), row("gtest:Suite.Name"), row("gtest:Other.Name")]
+    code, out = run_candidate(tmp_path, capsys, rows)
+    assert code == 0 and "3 regression test(s)" in out and "2 junit file(s)" in out, out
+    _gtest_json(tmp_path / "junit" / "Suite.json", [("Name", {"failures": [{"failure": "x"}]})])
+    code, out = run_candidate(tmp_path, capsys, rows)
+    assert code == 1
+    assert len(red(out, "Suite.Name")) == 1
+
+
 def test_a_registry_prefix_maps_its_rows_to_a_folder_of_the_junit(tmp_path, capsys):
     """The prefix belongs to the registry the row sits in, not to the repository of its fix: an engine fix proven by a wrapper test."""
     _junit(tmp_path / "junit" / "a.xml", [("wrapper.tests.test_x", "test_y", PASS)])
@@ -448,6 +505,83 @@ def test_a_bad_usage_exits_two(capsys):
 def test_the_real_registry_of_the_repository_is_valid():
     rows, problems = reg.load_registry(str(ROOT / "ci" / "regressions.json"))
     assert rows is not None and problems == []
+
+
+# -------------------------------------------------------------------- ids
+
+
+RED_RUN = "oss-invisible/series/actions/runs/123456"
+
+
+def _ids_registry():
+    """pytest rows for linux only, for windows only and for both (one with no os), then one row of every other kind."""
+    return [
+        row("tests/test_a.py::test_l1", os=["linux"], why_os="the test uses a unix socket"),
+        row("tests/test_a.py::test_w1", os=["windows"], why_os="the test reads the registry hive"),
+        row("tests/test_a.py::test_b1"),
+        row("tests/test_a.py::test_l2", os=["linux"], why_os="the test uses a unix socket"),
+        row("tests/test_a.py::test_w2[x-1]", os=["windows"], why_os="the test reads the registry hive"),
+        row("tests/test_a.py::test_b2", os=["linux", "windows"]),
+        row("tree:tests/test_t.py::test_t", ),
+        row("gtest:Suite.Name", red_on_old=RED_RUN, red_kind="test-on-base"),
+        row("xpcshell:dom/tests/unit/test_x.js", red_on_old=RED_RUN, red_kind="test-on-base"),
+        row("compile:thread-safety-analysis:Thing", red_on_old=RED_RUN + "/job/9", red_kind="compile-on-base", error="error: a thing"),
+    ]
+
+
+def run_ids(tmp_path, capsys, rows, os):
+    code = reg.main(["ids", "--registry", _write(tmp_path / "rows.json", rows), "--os", os])
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def test_ids_prints_the_pytest_rows_of_the_system_in_the_order_of_the_registry(tmp_path, capsys):
+    rows = _ids_registry()
+    code, out, err = run_ids(tmp_path, capsys, rows, "windows")
+    assert code == 0 and err == "", err
+    assert out.splitlines() == ["tests/test_a.py::test_w1", "tests/test_a.py::test_b1", "tests/test_a.py::test_w2[x-1]",
+                                "tests/test_a.py::test_b2"]
+    code, out, err = run_ids(tmp_path, capsys, rows, "linux")
+    assert code == 0 and err == "", err
+    assert out.splitlines() == ["tests/test_a.py::test_l1", "tests/test_a.py::test_b1", "tests/test_a.py::test_l2",
+                                "tests/test_a.py::test_b2"]
+
+
+def test_ids_counts_a_row_without_os_for_both_systems(tmp_path, capsys):
+    rows = [row("tests/test_a.py::test_b1")]
+    assert "os" not in rows[0]
+    for os in ("linux", "windows"):
+        code, out, err = run_ids(tmp_path, capsys, rows, os)
+        assert (code, out, err) == (0, "tests/test_a.py::test_b1\n", "")
+
+
+def test_ids_with_no_pytest_row_prints_nothing_says_so_on_stderr_and_exits_zero(tmp_path, capsys):
+    rows = [row("tests/test_a.py::test_l1", os=["linux"], why_os="the test uses a unix socket"), row("gtest:Suite.Name", red_on_old=RED_RUN, red_kind="test-on-base")]
+    code, out, err = run_ids(tmp_path, capsys, rows, "windows")
+    assert (code, out, err) == (0, "", "0 pytest rows for windows\n")
+    code, out, err = run_ids(tmp_path, capsys, [], "linux")
+    assert (code, out, err) == (0, "", "0 pytest rows for linux\n")
+
+
+def test_ids_of_a_registry_that_fails_its_schema_is_an_error_and_never_an_empty_list(tmp_path, capsys):
+    bad_rows = [row("tests/test_a.py::test_b1"), row("tests/test_a.py::test_b2", added="yesterday")]
+    code, out, err = run_ids(tmp_path, capsys, bad_rows, "linux")
+    assert code == 2 and out == "" and "FAIL " in err and "test_b2" in err, (code, out, err)
+    (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
+    code = reg.main(["ids", "--registry", str(tmp_path / "broken.json"), "--os", "linux"])
+    captured = capsys.readouterr()
+    assert code == 2 and captured.out == "" and "FAIL " in captured.err
+    code = reg.main(["ids", "--registry", str(tmp_path / "missing.json"), "--os", "windows"])
+    assert code == 2 and capsys.readouterr().out == ""
+
+
+def test_ids_takes_only_a_known_system_and_kind(capsys):
+    for argv in (["ids", "--registry", "r"], ["ids", "--registry", "r", "--os", "macos"],
+                 ["ids", "--registry", "r", "--os", "linux", "--kind", "gtest"]):
+        with pytest.raises(SystemExit) as exc:
+            reg.main(argv)
+        assert exc.value.code == 2
+    capsys.readouterr()
 
 
 # -------------------------------------------------------------------- the workflow

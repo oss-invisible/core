@@ -1,11 +1,11 @@
 # core-04: the cache is keyed by the seal, and cleaning touches only the engine
 
 **Rule.** An engine tree lives in a directory named by its seal. State of the machine lives elsewhere.
-- The engine lives in `engine_root()/<tag>_<upstream>_<buildid>`, computed by `cache_dir_for_seal()`. `INVISIBLE_PLAYWRIGHT_ENGINE_DIR` overrides the engine root.
-- GeoIP, fonts and the state of the machine live in `cache_root()`. `INVISIBLE_PLAYWRIGHT_CACHE_DIR` overrides it.
-- A directory of another seal is never served. A flat `<tag>` layout is never served either; it is left in place.
-- `clear_cache(tag=None, everything=False)` removes engine trees only. Without arguments it removes the active tag, never the roots and never the state directories.
-- `doctor --fix` repairs only the engine cache. It never repairs the Python environment; the install command is printed, not run. An editable install whose source is `unknown` counts as a confirmed editable and blocks the command; only `not-editable` unblocks it.
+- The engine lives in `engine_root()/<tag>_<upstream>_<buildid>`, computed by `cache_dir_for_seal()`. `INVISIBLE_PLAYWRIGHT_ENGINE_DIR` overrides the engine root. *Question:* Is the engine directory `engine_root()/<tag>_<upstream>_<buildid>` computed by `cache_dir_for_seal()`, and does `INVISIBLE_PLAYWRIGHT_ENGINE_DIR` move the engine root (file:line, test)?
+- GeoIP, fonts and the state of the machine live in `cache_root()`. `INVISIBLE_PLAYWRIGHT_CACHE_DIR` overrides it. *Question:* Do GeoIP, fonts and machine state live in `cache_root()`, and does `INVISIBLE_PLAYWRIGHT_CACHE_DIR` move it (file:line, test)?
+- A directory of another seal is never served. A flat `<tag>` layout is never served either; it is left in place. *Question:* Is a directory of another seal, or a flat `<tag>` layout, never served and the flat one left in place (test)?
+- `clear_cache(tag=None, everything=False)` removes engine trees only. Without arguments it removes the active tag, never the roots and never the state directories. *Question:* Does `clear_cache` remove engine trees only, and with no arguments only the active tag, never a root or a state directory (test)?
+- `doctor --fix` repairs only the engine cache. It never repairs the Python environment; the install command is printed, not run. An editable install whose source is `unknown` counts as a confirmed editable and blocks the command; only `not-editable` unblocks it. *Question:* Does `doctor --fix` repair only the engine cache, print the install command without running it, and treat an editable install with source `unknown` as confirmed editable (tests)?
 
 **Enforced by.** `tests/test_seal_cache.py::test_two_seals_differing_only_in_build_id_never_share_a_directory` and `::test_a_flat_tree_is_not_served` fail when two builds share a directory or a flat tree is served. `tests/test_seal_cache.py::test_clear_cache_removes_engines_only`, `::test_clear_cache_without_a_tag_spares_a_longer_tags_tree` and `::test_clear_cache_with_an_explicit_tag_spares_a_longer_tag_too` fail when cleaning removes more than the engine. `tests/test_engine_store.py::test_engines_go_to_the_store_and_state_to_the_cache`, `::test_a_name_outside_the_state_list_is_refused` and `::test_a_read_only_store_still_takes_the_state_writes` fail when engine and state share a root. `tests/test_doctor_fix.py::test_no_doctor_path_spawns_a_process`, `::test_the_doctor_module_cannot_start_a_process_at_all` and `::test_fix_reports_a_python_package_mismatch_and_never_installs_it` fail when `doctor --fix` installs anything. `tests/test_doctor_fix.py::test_fix_refuses_to_touch_an_editable_core_and_makes_no_install_call` fails when it touches an editable install.
 
@@ -14,6 +14,6 @@
 **Files.** `src/invisible_core/download.py`, `src/invisible_core/_geoip_db.py`, `src/invisible_core/_env.py`, `src/invisible_core/environment.py`.
 
 **Don't.**
-- Write GeoIP or fonts under `engine_root()`, or build cache directory names by hand.
-- Give `clear_cache` a default that deletes everything.
-- Install, upgrade or reinstall packages from `doctor`.
+- Write GeoIP or fonts under `engine_root()`, or build cache directory names by hand. *Question:* Is GeoIP or a font written under `engine_root()`, or a cache directory name built by hand (grep result)?
+- Give `clear_cache` a default that deletes everything. *Question:* Does `clear_cache` have any default that deletes everything (file:line)?
+- Install, upgrade or reinstall packages from `doctor`. *Question:* Does `doctor` install, upgrade or reinstall any package, or start any process (grep result, test)?

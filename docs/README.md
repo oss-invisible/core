@@ -1,7 +1,7 @@
 # docs
 
 Read this first; open a decision only when your change touches it. Each decision says the rule, the test that fails
-when the code breaks it, why, the files, and what not to do.
+when the code breaks it, why, the files, and what not to do. Each rule and each Don't ends with its question, answered with a proof (file:line, command or run).
 
 ## Files
 

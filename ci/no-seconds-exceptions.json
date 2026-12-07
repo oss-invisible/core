@@ -1,0 +1,2000 @@
+[
+ {
+  "file": "tests/test_a_capture_launch_sets_nothing.py",
+  "function": "Browser._visit",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_capture_launch_sets_nothing.py",
+  "function": "_run",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_capture_launch_sets_nothing.py",
+  "function": "_run",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_capture_launch_sets_nothing.py",
+  "function": "test_a_browser_that_exits_without_a_result_is_reported",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_a_capture_launch_sets_nothing.py",
+  "function": "test_a_browser_that_never_answers_times_out_and_is_photographed",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_click_is_delivered_once.py",
+  "function": "test_a_button_that_does_nothing_is_pressed_once",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_click_is_delivered_once.py",
+  "function": "test_a_button_that_hides_itself_is_pressed_once_and_the_call_SUCCEEDS",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_click_is_delivered_once.py",
+  "function": "test_a_hover_whose_target_left_during_the_travel_is_REPORTED",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_click_is_delivered_once.py",
+  "function": "test_a_point_that_was_never_the_element_still_refuses_without_pressing",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_click_is_delivered_once.py",
+  "function": "test_a_target_that_leaves_between_press_and_release_is_REPORTED_not_repeated",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_click_is_delivered_once.py",
+  "function": "test_a_toggle_is_flipped_once_and_not_back_again",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_click_is_delivered_once.py",
+  "function": "test_every_command_the_click_sends_declares_only_the_engines_fields",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_click_is_delivered_once.py",
+  "function": "test_force_makes_a_landing_elsewhere_the_request_and_not_a_miss",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_client_hello_is_recorded_whole.py",
+  "function": "_hello_from_a_real_client",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_client_hello_is_recorded_whole.py",
+  "function": "_wait",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_client_hello_is_recorded_whole.py",
+  "function": "_wait",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_client_hello_is_recorded_whole.py",
+  "function": "test_a_connection_that_sends_nothing_is_recorded_empty",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_close_does_not_hold_the_loop.py",
+  "function": "test_a_group_is_waited_for_and_ended_whole_with_nothing_listed",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_close_does_not_hold_the_loop.py",
+  "function": "test_a_group_that_has_been_seen_empty_is_never_signalled_again",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_close_does_not_hold_the_loop.py",
+  "function": "test_a_job_lists_and_ends_its_own_tree_and_only_it",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_close_does_not_hold_the_loop.py",
+  "function": "test_a_job_lists_and_ends_its_own_tree_and_only_it",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_close_does_not_hold_the_loop.py",
+  "function": "test_a_registered_token_is_listed_and_ended_from_its_tree_not_searched",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_close_does_not_hold_the_loop.py",
+  "function": "test_the_tree_of_an_engine_is_its_descendants_listed_in_one_pass",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_can_be_sent_before_the_reply_of_the_one_before.py",
+  "function": "_Browser.received",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_can_be_sent_before_the_reply_of_the_one_before.py",
+  "function": "_Browser.release",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_can_be_sent_before_the_reply_of_the_one_before.py",
+  "function": "test_a_reply_that_does_not_come_is_the_waits_timeout",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_can_be_sent_before_the_reply_of_the_one_before.py",
+  "function": "test_an_error_reply_is_raised_by_the_wait_and_not_by_the_send",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_can_be_sent_before_the_reply_of_the_one_before.py",
+  "function": "test_send_still_waits_for_its_own_reply",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_can_be_sent_before_the_reply_of_the_one_before.py",
+  "function": "test_two_commands_are_written_before_the_first_is_answered_and_each_reply_finds_its_handle",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "_Browser.release",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "_in_flight",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "_in_flight",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "_in_flight",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "test_a_command_waiting_when_the_pipe_closes_names_the_reason",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "test_a_command_waiting_when_the_pipe_closes_names_the_reason",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "test_a_command_waiting_when_the_pipe_closes_names_the_reason",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "test_the_reason_printed_just_after_the_close_still_reaches_the_waiter",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "test_the_reason_printed_just_after_the_close_still_reaches_the_waiter",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_command_in_flight_says_why_the_pipe_closed.py",
+  "function": "test_the_waiter_and_the_next_call_give_the_same_reason",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_connection_releases_its_pipe_once.py",
+  "function": "_Peer.exited",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_connection_releases_its_pipe_once.py",
+  "function": "_a_closed_connection_whose_numbers_were_given_to_another",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_connection_releases_its_pipe_once.py",
+  "function": "test_a_closed_connection_writes_nowhere_even_past_its_closed_check",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_connection_releases_its_pipe_once.py",
+  "function": "test_a_second_close_leaves_the_pipe_that_now_has_those_numbers_alone",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_connection_releases_its_pipe_once.py",
+  "function": "test_the_reader_releases_the_read_end_when_the_browser_goes_first",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_context_locale_goes_out_as_a_list.py",
+  "function": "_Connection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_frame_keeps_its_name.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_frame_that_moves_keeps_its_state.py",
+  "function": "test_a_reattach_keeps_the_frames_history",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_frame_that_moves_keeps_its_state.py",
+  "function": "test_goto_answers_when_the_page_moves_on_before_the_wait_looks",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_a_frame_that_moves_keeps_its_state.py",
+  "function": "test_goto_answers_when_the_page_moves_on_before_the_wait_looks",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_frame_that_moves_keeps_its_state.py",
+  "function": "test_networkidle_is_reached_on_the_document_that_replaced_ours",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_a_frame_that_moves_keeps_its_state.py",
+  "function": "test_networkidle_is_reached_on_the_document_that_replaced_ours",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_goto_lands_where_it_went.py",
+  "function": "_goto",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_goto_lands_where_it_went.py",
+  "function": "_goto_following",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_goto_lands_where_it_went.py",
+  "function": "test_a_goto_another_goto_stops_is_interrupted_by_it",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_goto_lands_where_it_went.py",
+  "function": "test_a_goto_another_goto_stops_is_interrupted_by_it",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_goto_lands_where_it_went.py",
+  "function": "test_a_load_before_our_commit_is_not_our_load",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_goto_lands_where_it_went.py",
+  "function": "test_a_route_that_sent_the_request_elsewhere_is_where_it_went",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_late_event_makes_no_frame.py",
+  "function": "test_a_goto_of_a_frame_that_left_says_it_is_detached",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_has_one_deadline.py",
+  "function": "_Browser._answer",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_has_one_deadline.py",
+  "function": "_Browser._run",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_has_one_deadline.py",
+  "function": "test_a_launch_past_its_timeout_is_a_timeout_and_the_browser_is_closed",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_has_one_deadline.py",
+  "function": "test_a_launch_past_its_timeout_is_a_timeout_and_the_browser_is_closed",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_has_one_deadline.py",
+  "function": "test_a_proxy_answered_inside_the_launch_timeout_is_set",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_has_one_deadline.py",
+  "function": "test_a_refused_proxy_is_a_refusal_and_the_browser_is_closed",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_has_one_deadline.py",
+  "function": "test_readiness_and_proxy_share_the_deadline",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_has_one_deadline.py",
+  "function": "test_startup_send_has_what_is_left_of_the_launch",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_leaves_no_state_behind_in_the_core.py",
+  "function": "_a_normal_launch",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_registers_nothing_to_start_at_sign_in.py",
+  "function": "_launch_and_watch",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_registers_nothing_to_start_at_sign_in.py",
+  "function": "_launch_and_watch",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_launch_registers_nothing_to_start_at_sign_in.py",
+  "function": "_launch_and_watch",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_a_marionette_message_is_framed_by_its_length.py",
+  "function": "FakeServer.close",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_marionette_message_is_framed_by_its_length.py",
+  "function": "test_a_connection_that_closes_is_an_error_not_a_hang",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_marionette_message_is_framed_by_its_length.py",
+  "function": "test_a_reply_with_an_error_is_raised_with_the_command_name",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_marionette_message_is_framed_by_its_length.py",
+  "function": "test_the_client_reads_the_hello_sends_commands_and_returns_the_value",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_a_goto_right_after_a_ready_page_is_never_interrupted_by_the_initial_document",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_a_goto_right_after_a_ready_page_is_never_interrupted_by_the_initial_document",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_a_page_closed_before_it_was_ready_ends_the_wait_at_once",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_a_page_closed_before_it_was_ready_ends_the_wait_at_once",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_a_page_closed_before_it_was_ready_ends_the_wait_at_once",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_a_page_that_was_ready_before_the_lifecycle_existed_returns_at_once",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_a_page_that_was_ready_before_the_lifecycle_existed_returns_at_once",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_a_popup_is_handed_over_after_its_own_ready_even_while_its_document_is_still_loading",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_a_popup_is_handed_over_after_its_own_ready_even_while_its_document_is_still_loading",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_the_browser_closing_ends_the_wait",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_the_page_is_not_ready_until_the_engine_says_so",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_the_wait_ends_when_page_ready_arrives_from_another_thread",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_the_wait_ends_when_page_ready_arrives_from_another_thread",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_without_the_wait_the_late_initial_document_interrupts_the_goto",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_is_handed_over_when_the_engine_says_it_is_ready.py",
+  "function": "test_without_the_wait_the_late_initial_document_interrupts_the_goto",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_made_by_launch_types_on_the_persona_s_keyboards.py",
+  "function": "_Conn.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_page_that_changes_process.py",
+  "function": "test_cleared_drops_every_world_of_the_page",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_preflight_is_not_counted_for_networkidle.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_silence_is_not_a_refusal.py",
+  "function": "test_a_refusal_is_a_protocol_error_and_not_a_timeout",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_silence_is_not_a_refusal.py",
+  "function": "test_a_reply_that_never_comes_is_a_reply_timeout_and_still_a_protocol_error",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_silence_is_not_a_refusal.py",
+  "function": "test_readiness_without_a_bound_waits_for_the_line",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "_Step.__call__",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "_finished_reaper",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "_hand_over",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "test_a_new_continuation_serves_a_step_handed_after_the_last_one_ended",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "test_a_step_handed_before_the_end_runs_on_the_reaper_not_on_the_caller",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "test_a_step_handed_to_a_finished_reaper_does_not_run_on_the_caller",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "test_a_step_that_raises_does_not_stop_the_ones_after_it",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "test_join_and_finished_cover_the_step_handed_after_the_end",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "test_steps_handed_after_the_end_run_in_the_order_of_the_hand_over",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "test_the_continuation_is_not_a_daemon",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "test_then_returns_while_the_step_is_held",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_step_handed_to_the_reaper_never_runs_on_its_caller.py",
+  "function": "test_where_no_thread_can_be_made_the_caller_runs_the_step",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_vanished_world.py",
+  "function": "test_a_read_in_the_callers_world_declared_repeatable_is_made_in_the_new_world",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_vanished_world.py",
+  "function": "test_a_world_that_never_comes_back_ends_at_the_callers_time",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_vanished_world.py",
+  "function": "test_the_action_loop_does_not_act_twice_when_the_world_goes_after_acting",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_vanished_world.py",
+  "function": "test_the_action_loop_starts_over_when_the_world_goes_during_resolution",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_vanished_world.py",
+  "function": "test_the_callers_code_in_its_world_is_sent_once",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_wait_for_a_world_ends_when_its_frame_detaches.py",
+  "function": "test_a_frame_announced_again_under_the_same_id_is_a_frame_again",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_wait_for_a_world_ends_when_its_frame_detaches.py",
+  "function": "test_a_wait_that_begins_after_the_detach_does_not_sleep",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_a_wait_for_a_world_ends_when_its_frame_detaches.py",
+  "function": "test_a_wait_that_begins_after_the_detach_does_not_sleep",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_a_wait_for_a_world_ends_when_its_frame_detaches.py",
+  "function": "test_a_wait_that_is_sleeping_ends_when_the_frame_detaches",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_a_wait_for_a_world_ends_when_its_frame_detaches.py",
+  "function": "test_a_wait_that_is_sleeping_ends_when_the_frame_detaches",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_wait_for_a_world_ends_when_its_frame_detaches.py",
+  "function": "test_a_world_that_never_comes_in_a_live_frame_still_times_out",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_wait_for_a_world_ends_when_its_frame_detaches.py",
+  "function": "test_another_frame_is_not_affected",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_wait_for_a_world_ends_when_its_frame_detaches.py",
+  "function": "test_the_retry_after_a_destroyed_world_stops_at_the_detach",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_a_wait_for_a_world_ends_when_its_frame_detaches.py",
+  "function": "test_the_retry_after_a_destroyed_world_stops_at_the_detach",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_a_window_geometry_launch_declares_what_it_sets.py",
+  "function": "PostingSession.load",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_window_geometry_launch_declares_what_it_sets.py",
+  "function": "test_a_page_that_never_posts_under_rdm_is_recorded_as_not_posted_after_the_timeout_and_keeps_no_file",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_window_geometry_launch_declares_what_it_sets.py",
+  "function": "test_a_wait_does_not_end_on_a_value_that_is_not_ready",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_window_geometry_launch_declares_what_it_sets.py",
+  "function": "test_a_wait_ends_when_the_value_has_not_moved_for_the_hold_time",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_window_geometry_launch_declares_what_it_sets.py",
+  "function": "test_a_wait_that_never_settles_says_so_instead_of_raising",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_window_geometry_launch_declares_what_it_sets.py",
+  "function": "test_the_host_gate_step_reapplies_juggler_s_sequence_then_loads_the_page_without_and_with_rdm",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_world_wait_wakes_on_its_event.py",
+  "function": "test_a_world_that_never_comes_still_times_out",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_world_wait_wakes_on_its_event.py",
+  "function": "test_the_wait_ends_on_the_creation_event",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_write_to_a_dead_engine_says_why.py",
+  "function": "_Browser.release",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_write_to_a_dead_engine_says_why.py",
+  "function": "test_a_command_written_to_a_dead_engine_names_the_exit_and_the_last_output",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_write_to_a_dead_engine_says_why.py",
+  "function": "test_a_write_that_fails_for_another_reason_is_not_swallowed",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_write_to_a_dead_engine_says_why.py",
+  "function": "test_an_einval_off_windows_is_never_a_closed_pipe",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_write_to_a_dead_engine_says_why.py",
+  "function": "test_an_einval_while_poll_still_says_running_waits_for_the_exit",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_write_to_a_dead_engine_says_why.py",
+  "function": "test_an_einval_with_the_engine_alive_and_the_reader_open_is_raised_as_it_came",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_write_to_a_dead_engine_says_why.py",
+  "function": "test_an_einval_with_the_engine_exited_is_a_closed_pipe",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_a_write_to_a_dead_engine_says_why.py",
+  "function": "test_the_command_that_could_not_be_written_is_not_left_pending",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_action_tried_once.py",
+  "function": "test_once_acts_when_the_element_is_actionable",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_an_action_tried_once.py",
+  "function": "test_once_raises_after_one_turn_with_its_reason",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_an_action_tried_once.py",
+  "function": "test_once_raises_after_one_turn_with_its_reason",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_an_action_tried_once.py",
+  "function": "test_without_once_the_loop_tries_again_until_the_timeout",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_a_dialog_after_the_mark_ends_the_wait_for_the_new_document_too",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_a_dialog_after_the_mark_ends_the_wait_for_the_next_navigation",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_a_dialog_after_the_mark_ends_the_wait_for_the_next_navigation",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_a_dialog_ends_a_lifecycle_wait_that_began_before_it",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_a_dialog_ends_a_lifecycle_wait_that_began_before_it",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_a_dialog_ends_the_call_its_session_is_waiting_on",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_a_dialog_ends_the_call_its_session_is_waiting_on",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_a_dialog_from_before_the_mark_does_not_end_the_wait",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_a_dialog_from_before_the_wait_does_not_end_it",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_an_event_outside_the_rule_ends_nothing",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_the_subscribers_have_the_event_before_the_call_wakes",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_an_event_ends_the_waits.py",
+  "function": "test_without_a_rule_a_dialog_ends_nothing_and_the_rule_comes_off",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_close_returns_when_the_browser_has_exited.py",
+  "function": "_Run.end",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_close_returns_when_the_browser_has_exited.py",
+  "function": "test_a_group_is_gone_when_only_a_sender_is_left_in_it",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_close_returns_when_the_browser_has_exited.py",
+  "function": "test_a_group_is_gone_when_only_a_sender_is_left_in_it",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_close_waits_for_the_real_exit.py",
+  "function": "_Tree.end",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_close_waits_for_the_real_exit.py",
+  "function": "_close",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_close_waits_for_the_real_exit.py",
+  "function": "test_a_timeout_given_by_the_caller_is_kept",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_concurrent_launches_measure_the_egress_once.py",
+  "function": "_Echo.__init__",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_concurrent_launches_measure_the_egress_once.py",
+  "function": "_Echo.stop",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_concurrent_launches_measure_the_egress_once.py",
+  "function": "_concurrently",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_e2e_run_ends_with_a_verdict.py",
+  "function": "_run",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo.py",
+  "function": "test_a_single_endpoint_cannot_eat_the_whole_budget",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo_budget.py",
+  "function": "test_a_fast_success_still_returns_on_the_first_endpoint",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo_budget.py",
+  "function": "test_a_later_endpoint_still_wins_inside_the_budget",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo_budget.py",
+  "function": "test_a_slow_first_endpoint_shortens_the_second_instead_of_adding_to_it",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo_budget.py",
+  "function": "test_the_budget_never_hands_a_request_a_non_positive_timeout",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo_budget.py",
+  "function": "test_the_failure_says_the_budget_ran_out_and_how_far_it_got",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo_budget.py",
+  "function": "test_the_step_stops_at_the_budget_however_many_endpoints_there_are",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo_diagnosis.py",
+  "function": "test_the_tunnel_failure_text_is_still_what_urllib3_writes",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_geo_diagnosis.py",
+  "function": "test_the_tunnel_failure_text_is_still_what_urllib3_writes",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo_ipv6_only_host.py",
+  "function": "v4_echo",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geo_ipv6_only_host.py",
+  "function": "v6_echo",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_atomic.py",
+  "function": "test_two_processes_fetching_the_same_tag_end_on_one_complete_copy",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_downloaded_once.py",
+  "function": "_World._download",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_downloaded_once.py",
+  "function": "_World._head",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_downloaded_once.py",
+  "function": "_in_threads",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_downloaded_once.py",
+  "function": "_processes",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_downloaded_once.py",
+  "function": "test_a_caller_with_a_database_does_not_wait_for_a_refresh_in_flight",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_downloaded_once.py",
+  "function": "test_a_caller_with_a_database_does_not_wait_for_a_refresh_in_flight",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_downloaded_once.py",
+  "function": "test_a_caller_with_a_database_does_not_wait_for_a_refresh_in_flight",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_downloaded_once.py",
+  "function": "test_a_caller_with_a_database_does_not_wait_for_a_refresh_in_flight",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_geoip_downloaded_once.py",
+  "function": "test_the_lock_is_released_when_the_flight_raises",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_headless.py",
+  "function": "test_a_display_does_not_outlive_a_killed_owner",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_headless.py",
+  "function": "test_a_lockfile_is_not_a_listening_server",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_init_scripts_change_one_at_a_time.py",
+  "function": "test_a_change_made_while_another_is_sent_is_not_lost",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_actions.py",
+  "function": "test_a_click_in_a_frame_asks_the_engine_to_scroll_even_when_the_point_is_inside_the_main_viewport",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_actions.py",
+  "function": "test_a_click_in_the_main_frame_still_scrolls_only_outside_the_viewport",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_actions.py",
+  "function": "test_a_picked_value_is_committed_by_the_engine",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_actions.py",
+  "function": "test_a_select_reached_through_its_label_is_the_one_both_halves_use",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_actions.py",
+  "function": "test_an_element_gone_from_the_page_is_retried_and_never_selected",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_actions.py",
+  "function": "test_select_option_hands_the_resolved_options_to_the_engine",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_client_options.py",
+  "function": "test_a_reply_that_never_comes_is_the_timeout",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_event_buffer.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_THE_STATES_OF_ONE_NAVIGATION_DO_NOT_COUNT_FOR_ANOTHER",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_NULL_navigationId_is_not_an_error",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_NULL_navigationId_is_not_an_error",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_navigation_from_BEFORE_ours_that_commits_after_it_replaced_ours",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_navigation_from_BEFORE_ours_that_commits_after_it_replaced_ours",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_navigation_that_REPLACES_ours_after_commit_closes_the_wait",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_navigation_that_started_and_never_ended_is_named_as_ours",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_plan_that_never_starts_times_out_and_says_so",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_plan_that_opens_elsewhere_ends_with_its_after",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_plan_that_opens_elsewhere_ends_with_its_after",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_planned_form_navigation_is_waited_for_until_it_commits",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_planned_form_navigation_is_waited_for_until_it_commits",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_same_document_goto_answers_after_the_engine_reports_it",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_same_document_goto_answers_after_the_engine_reports_it",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_a_same_document_navigation_ends_the_wait",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_an_aborted_navigation_RAISES_instead_of_timing_out",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_an_aborted_navigation_ends_the_wait",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_an_action_that_navigates_nowhere_does_not_wait",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_an_action_that_navigates_nowhere_does_not_wait",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_an_after_without_a_before_does_not_go_below_zero",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_an_invented_state_is_rejected_immediately",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_goto_networkidle_waits_for_ITS_OWN_document_not_the_quiet_old_one",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_goto_networkidle_waits_for_ITS_OWN_document_not_the_quiet_old_one",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_goto_until_None_returns_once_the_navigation_has_started",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_goto_until_None_returns_once_the_navigation_has_started",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_networkidle_is_born_once_and_announced_without_anyone_waiting",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_networkidle_is_never_reached_on_a_document_that_has_not_loaded",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_networkidle_unblocks_by_TIMEOUT_not_by_an_event",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_networkidle_unblocks_by_TIMEOUT_not_by_an_event",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_juggler_lifecycle.py",
+  "function": "test_the_commit_is_announced_before_the_wait_it_ends_returns",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_networkidle2.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_networkidle2.py",
+  "function": "test_the_quiet_is_counted_from_the_end_of_the_crowd",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_networkidle_on_a_reused_page.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_no_file_arms_a_gil_free_thread_dump.py",
+  "function": "test_the_command_of_the_e2e_run_loads_the_stack_watchdog_and_names_no_faulthandler_option",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_no_fixed_protocol_bounds.py",
+  "function": "_Connection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_no_limit_is_none.py",
+  "function": "test_wait_for_selector_with_a_limit_still_gives_up",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_no_limit_is_none.py",
+  "function": "test_wait_for_state_without_a_limit_waits_for_the_event",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_no_limit_is_none.py",
+  "function": "test_wait_for_state_without_a_limit_waits_for_the_event",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_no_limit_is_none.py",
+  "function": "test_wait_for_state_without_a_limit_waits_for_the_event",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_no_thread_is_started_on_the_reader.py",
+  "function": "_Engine.close",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_no_thread_is_started_on_the_reader.py",
+  "function": "_wait",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_no_thread_is_started_on_the_reader.py",
+  "function": "test_a_detached_page_has_no_check_left_and_the_clock_ends_with_the_connection",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_no_thread_is_started_on_the_reader.py",
+  "function": "test_a_load_on_the_reader_starts_no_thread_and_networkidle_still_comes",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_no_thread_is_started_on_the_reader.py",
+  "function": "test_close_leaves_no_deadline_thread_alive_and_a_stand_in_makes_none",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_no_thread_is_started_on_the_reader.py",
+  "function": "test_the_clock_exists_before_the_reader_delivers_its_first_message",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_no_thread_is_started_on_the_reader.py",
+  "function": "test_two_pages_built_at_once_share_one_clock_thread",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_no_wait_outlives_the_browser.py",
+  "function": "test_a_real_connection_tells_its_close_listeners_when_the_pipe_ends",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_pin_recovery_message.py",
+  "function": "test_a_stalled_command_is_stopped_rather_than_waited_on",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_poll_truthiness.py",
+  "function": "_poll",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_poll_truthiness.py",
+  "function": "test_the_whole_remote_object_comes_back_from_the_callers_world",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_process_guard.py",
+  "function": "test_bind_does_not_wait_out_the_whole_deadline_once_the_tree_is_stable",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_process_guard.py",
+  "function": "test_spawn_into_returns_a_running_process_not_a_suspended_one",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_process_guard.py",
+  "function": "test_the_null_guard_spawn_is_an_ordinary_spawn_and_says_so",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_repair_through_the_installer_e2e.py",
+  "function": "_run",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_repair_through_the_installer_e2e.py",
+  "function": "test_a_venv_pip_built_is_still_repaired_through_pip",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_repair_through_the_installer_e2e.py",
+  "function": "test_a_venv_uv_built_is_repaired_through_uv",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_repair_through_the_installer_e2e.py",
+  "function": "wheels",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_session_files.py",
+  "function": "test_a_child_that_outlives_the_browser_is_ended_before_the_profile_goes",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_session_files.py",
+  "function": "test_terminate_does_not_count_what_exits_within_the_grace",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_session_files_end_with_the_session.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_session_files_end_with_the_session.py",
+  "function": "test_the_caller_s_timeout_and_proxy_reach_the_core",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_browser_never_opens_its_crash_reporter.py",
+  "function": "test_an_engine_that_refuses_a_launch_leaves_no_crash_reporter",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_browser_never_opens_its_crash_reporter.py",
+  "function": "test_an_engine_that_refuses_a_launch_leaves_no_crash_reporter",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_the_browser_never_opens_its_crash_reporter.py",
+  "function": "test_an_engine_that_refuses_a_launch_leaves_no_crash_reporter",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_the_callers_world.py",
+  "function": "test_without_the_callers_world_the_caller_waits_and_is_told_why",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_capture_server_stores_the_result_and_the_wire.py",
+  "function": "_talk",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_capture_server_stores_the_result_and_the_wire.py",
+  "function": "test_a_posted_result_is_stored_under_its_label_and_ends_the_wait",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_a_document_announced_again_without_an_id_is_not_a_new_one",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_a_document_committed_before_the_reply_is_the_past",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_a_later_document_after_ours_still_closes_the_wait",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_a_wait_without_a_reply_is_decided_from_the_first_start_whenever_it_looks",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_ours_never_reported_started_is_still_decided_by_the_reply",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_ours_never_reported_started_is_still_decided_by_the_reply",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_ours_still_wins_when_it_is_the_document_that_commits",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_the_recorded_round_is_interrupted_at_once_and_names_the_page",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_the_recorded_round_is_interrupted_at_once_and_names_the_page",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_document_that_replaced_ours.py",
+  "function": "test_the_reply_is_placed_by_the_reader_not_by_the_caller",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "_lines_until",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "_read_until_ready",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "_run_engine_client",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "test_a_killed_client_leaves_no_engine_process",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "test_after_close_no_process_of_the_session_is_left",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "test_an_interrupted_client_leaves_no_engine_process",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "test_closing_one_launch_leaves_the_other_s_tree_alive",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "test_closing_one_launch_leaves_the_other_s_tree_alive_under_an_outer_job",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "test_every_launch_has_a_job_of_its_own_that_only_kills_on_close",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "test_killing_a_client_that_is_inside_a_job_ends_the_engine_tree",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_engine_is_born_in_the_job.py",
+  "function": "test_when_the_client_is_killed_every_engine_process_is_gone",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_the_install_job_waits_for_the_index.py",
+  "function": "_run_the_wait",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_the_next_navigation.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_next_navigation.py",
+  "function": "later",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_the_next_navigation.py",
+  "function": "test_a_new_document_is_waited_for_until_its_state",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_the_next_navigation.py",
+  "function": "test_a_new_document_is_waited_for_until_its_state",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_next_navigation.py",
+  "function": "test_a_same_document_navigation_ends_the_wait_at_once",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_the_next_navigation.py",
+  "function": "test_a_same_document_navigation_ends_the_wait_at_once",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_next_navigation.py",
+  "function": "test_no_navigation_is_a_timeout",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_next_navigation.py",
+  "function": "test_without_a_state_the_answer_is_the_start",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_security_state_is_generated_by_the_engine.py",
+  "function": "test_an_engine_that_hangs_is_ended_with_its_whole_tree",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_the_session_proxy_is_the_first_command.py",
+  "function": "test_a_proxy_is_the_first_command",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_session_proxy_is_the_first_command.py",
+  "function": "test_a_proxy_the_engine_refuses_closes_the_browser",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_session_proxy_is_the_first_command.py",
+  "function": "test_no_proxy_is_said_explicitly_and_first",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_session_proxy_is_the_first_command.py",
+  "function": "test_the_credentials_are_on_the_pipe_and_nowhere_else",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_udp_exit_is_measured_through_the_proxy.py",
+  "function": "_first_pipe_command",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_udp_exit_is_measured_through_the_proxy.py",
+  "function": "_geo_step_whose_discovery_waits_for_the_udp_side",
+  "kind": "deadline-arith",
+  "why": "clock-based wait: a deadline made by hand from a number, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_the_udp_exit_is_measured_through_the_proxy.py",
+  "function": "_geo_step_whose_discovery_waits_for_the_udp_side",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_the_udp_exit_is_measured_through_the_proxy.py",
+  "function": "test_a_proxy_nothing_listens_at_is_unmeasured_inside_the_budget",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_the_udp_exit_is_measured_through_the_proxy.py",
+  "function": "test_no_answer_at_all_is_unmeasured_inside_the_budget",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_user_install_e2e.py",
+  "function": "_run",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_user_install_e2e.py",
+  "function": "clean_venv",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_user_install_e2e.py",
+  "function": "test_importing_it_does_not_pull_playwright_in",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_user_install_e2e.py",
+  "function": "test_it_installs_from_the_index_with_nothing_else_present",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_user_install_e2e.py",
+  "function": "test_the_engine_it_would_download_is_named_by_the_seal",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_user_install_e2e.py",
+  "function": "test_the_packaged_seal_is_actually_in_the_wheel",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_user_install_e2e.py",
+  "function": "test_the_published_version_has_a_github_release",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_user_install_e2e.py",
+  "function": "test_the_version_the_index_serves_matches_this_checkout",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_wait_for_selector_hidden_with_no_element.py",
+  "function": "test_attached_with_no_element_still_waits",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_wait_for_selector_hidden_with_no_element.py",
+  "function": "test_detached_on_a_present_element_keeps_waiting",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_wait_for_selector_hidden_with_no_element.py",
+  "function": "test_detached_with_no_element_returns_none_in_the_first_turn",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_wait_for_selector_hidden_with_no_element.py",
+  "function": "test_hidden_on_a_present_invisible_element_returns_none_and_lets_the_handle_go",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_wait_for_selector_hidden_with_no_element.py",
+  "function": "test_hidden_on_a_present_visible_element_keeps_waiting",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_wait_for_selector_hidden_with_no_element.py",
+  "function": "test_hidden_with_no_element_returns_none_in_the_first_turn",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_wait_for_selector_hidden_with_no_element.py",
+  "function": "test_the_default_visible_still_returns_the_visible_element",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_wait_for_selector_hidden_with_no_element.py",
+  "function": "test_the_default_visible_still_waits_for_a_selector_that_matches_nothing",
+  "kind": "timeout",
+  "why": "a long fixed limit that most likely only bounds a hang, but is not one of the two shapes the check can prove (a handler or an unknown receiver is around it); to move to pytest.mark.timeout or an unhandled raising wait (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "FakeConnection.send",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "FakeConnection.send_placed",
+  "kind": "timeout-default",
+  "why": "a time limit defaulted in a test helper, to be taken from the caller or replaced by the event (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_a_replaced_value_nobody_defined_is_refused",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_a_wait_answers_with_the_document_it_ended_on",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_a_wait_that_does_not_follow_still_says_it_was_interrupted",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_a_wait_that_follows_settles_on_the_document_that_replaced_ours",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_a_wait_that_follows_settles_on_the_document_that_replaced_ours",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_goto_that_follows_answers_with_the_document_it_landed_on",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_goto_that_follows_answers_with_the_document_it_landed_on",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_the_children_hold_the_wait_until_every_one_that_started_has_the_state",
+  "kind": "elapsed-compare",
+  "why": "clock-based test: asserts an elapsed time against a number, to be rewritten on the outcome (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_the_children_hold_the_wait_until_every_one_that_started_has_the_state",
+  "kind": "sleep",
+  "why": "clock-based wait: sleeps a fixed time, to be rewritten on the event the product promises (backlog)"
+ },
+ {
+  "file": "tests/test_waits_like_a_navigation_watcher.py",
+  "function": "test_the_children_hold_the_wait_until_every_one_that_started_has_the_state",
+  "kind": "timeout",
+  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
+ }
+]

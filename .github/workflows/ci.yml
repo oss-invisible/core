@@ -117,6 +117,24 @@ jobs:
             rm -f "$d/main-regressions.json"
           fi
           python "$d/ci_regressions.py" check --registry ci/regressions.json --main-registry "$d/main-regressions.json" --root .
+      # RULE: A CRASH IS EXCUSED ONLY BY AN EXACT ENTRY OF ci/mozilla-defects.json THAT HOLDS FOR THE ENGINE UNDER TEST. The file is checked here
+      # against the Firefox version of the seal (every row well formed, every id once, every range contains the engine: a row the port left
+      # behind is red). The checker is read from origin/main, never from the branch being judged, and the step is RED when main does not have
+      # it: the same fail-closed rule as the registry step above. One leg, Linux 3.12: the check is OS-independent. Part of `gate`.
+      - name: known Mozilla defects (ci/mozilla-defects.json)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/mozdefects"
+          mkdir -p "$d"
+          if git show origin/main:scripts/ci_mozilla_defects.py > "$d/ci_mozilla_defects.py" 2>/dev/null; then
+            echo "ci_mozilla_defects.py: read from origin/main"
+          else
+            echo "FAIL scripts/ci_mozilla_defects.py is not on origin/main: the judge is read from main and from nowhere else, so this step cannot run"
+            exit 1
+          fi
+          version="$(python -c "import json; print(json.load(open('src/invisible_core/seal.json', encoding='utf-8'))['upstream_version'])")"
+          python "$d/ci_mozilla_defects.py" check --file ci/mozilla-defects.json --engine-version "$version"
       # -rs prints WHY anything skipped, so a skip is readable in the log
       # instead of being indistinguishable from a pass.
       - name: Run the suite
@@ -446,9 +464,22 @@ jobs:
             git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
             git -C series checkout -q FETCH_HEAD
             python series/tools/engine.py materialize --into engine
-            test "$(git -C engine rev-parse HEAD)" = "${{ steps.seal.outputs.source }}" || {
-              echo "the series at ${{ steps.seal.outputs.series }} does not rebuild the sealed commit ${{ steps.seal.outputs.source }}"
-              exit 1; }
+            # A series with closed directories (a CLOSED.json in a folder, tools/closed.py of the series) builds the sealed commit only with their files, which
+            # this job has no source for. Then materialize compares the tree without every closed dest with UPSTREAM.json's exported_tree_open, stops on any
+            # difference and prints "<dest> not verified" (the series' rule, tools/engine.py:69-75): this checks the rebuilt tree is that one and says the
+            # sealed commit itself is not verified here. Without a closed directory the sealed commit is rebuilt whole and must be the seal's.
+            closed="$(python -c 'import json, pathlib; print(" ".join(sorted(json.loads(p.read_text(encoding="utf-8"))["dest"] for p in pathlib.Path("series").glob("**/CLOSED.json") if ".git" not in p.parts)))')"
+            if [ -z "$closed" ]; then
+              test "$(git -C engine rev-parse HEAD)" = "${{ steps.seal.outputs.source }}" || {
+                echo "the series at ${{ steps.seal.outputs.series }} does not rebuild the sealed commit ${{ steps.seal.outputs.source }}"
+                exit 1; }
+            else
+              open="$(python -c 'import json; print(json.load(open("series/UPSTREAM.json", encoding="utf-8"))["exported_tree_open"])')"
+              test "$(git -C engine rev-parse 'HEAD^{tree}')" = "$open" || {
+                echo "the series at ${{ steps.seal.outputs.series }} without its closed directories ($closed) does not rebuild its exported_tree_open $open"
+                exit 1; }
+              echo "the sealed commit ${{ steps.seal.outputs.source }} holds the closed directories $closed: the rebuilt tree is the series' tree without them (exported_tree_open $open); the sealed commit itself is not verified here"
+            fi
           else
           git init -q engine
           cd engine
@@ -462,6 +493,13 @@ jobs:
           grep -qs "^def judge_branding" scripts/stock_parity.py || {
             echo "the engine the seal pins (${{ steps.seal.outputs.source }}) predates the declared branding (P60): its gate cannot judge this set"
             exit 1; }
+      # THE LOOKANDFEEL INTEGERS THE CORE DECLARES ARE THE WINDOWS CODE OF THIS ENGINE. The test reads the engine's source tree and never skips (it is
+      # an e2e test, outside the default selection, and fails without a tree): this job has the tree, rebuilt just above at the sealed commit.
+      - name: the declared Windows LookAndFeel integers are the engine's Windows code
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -m e2e tests/test_the_look_and_feel_integers_are_the_windows_code_of_the_engine_e2e.py
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 (v4.3.0)
         with:
           path: ~/.cache/stealth-retail
@@ -486,6 +524,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          # The whole history, as in `tests`: the default selection holds tests that read origin/main (the lists of tests/test_tests_use_no_seconds_only_outcomes.py and tests/test_every_juggler_entry_is_exercised_by_an_e2e.py)
+          # and the firewall below leaves nothing to fetch it with.
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
@@ -543,6 +585,10 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          # The whole history, as in `tests`: the default selection holds tests that read origin/main (the lists of tests/test_tests_use_no_seconds_only_outcomes.py and tests/test_every_juggler_entry_is_exercised_by_an_e2e.py)
+          # and the firewall below leaves nothing to fetch it with.
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
@@ -648,7 +694,7 @@ jobs:
       # THE SERIES RUN THE FILE NAMES (`series_run`, written by `write-wrapper-proof` from the `release-plan` artifact of the series' candidate run) must
       # have concluded success, and its plan must name the same wrapper commit and the seal's series commit: the wrapper this core is proved with is
       # the one the candidate ran. Downloaded with the job's token; a download that fails is red, never a pass. The tag does not repeat this (it
-      # repeats the file's checks only). The one release made before the rule (firefox-70, a build run with no plan) is allowed by the script, keyed to its seal.
+      # repeats the file's checks only). A run with no plan is red.
       - name: the series run it names ran that wrapper commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -758,11 +804,48 @@ jobs:
           echo "ci_regressions.py: read from origin/main"
           git show origin/main:scripts/ci_skips.py > "$d/ci_skips.py"
           python "$d/ci_regressions.py" prove --registry ci/regressions.json --main-registry "$d/main-regressions.json"             --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"
+      # RULE T33: A PULL REQUEST THAT TOUCHES THE CORE'S PRODUCT HAS A TEST THAT IS RED ON MAIN'S CODE ("every PR that touches the product has a test red on main's code",
+      # .claude/rules/test.md). A check of the server imposes it, not the author. scripts/ci_red_on_main.py decides from git alone: it runs when the change touches what the
+      # installed core is made of (wrapper_job_needed.core_change: src/, pyproject.toml, a lock file of the root), collects the test functions the pull request adds or
+      # changes under tests/ (ast), lays the pull request's version of those test files and their helpers over a worktree of main's code (the base of the pull request),
+      # runs them there and reads the junit: at least one must FAIL in the call phase. An error (collection, import, setup), an ImportError, a skip or a pass is no proof (core
+      # PR #371). When none fails, the job is red, with where, what ran and how it ended on main, the fix and the rule.
+      # EXEMPTION: the label `no-behaviour-change` (a release pull request carries it) or `new-surface` (a surface with no boundary on main), read from the event payload
+      # (github.event.pull_request.labels); no file in the branch can exempt a change. Only the pm sets either label, and the pm is the one who merges (the rule is written in the
+      # docstring of scripts/ci_red_on_main.py); the core has one account, so no repository setting protects the label. A label put on after the run needs a new push (or a reopen) to be read.
+      # The judge and everything it imports are read from origin/main, like the checker above: while main has no scripts/ci_red_on_main.py (the pull request that creates it),
+      # the step says so and accepts. A pull request only (the step says so on any other event): a merge group has no labels, and its pull request was judged here. One leg (Linux) is enough: the proof is the
+      # same on both.
+      - name: a pull request that touches the product has a test red on main's code (T33)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "a $EVENT run (a push to main, or a merge_group) has no labels of its own: its pull request was judged by this step"
+            exit 0
+          fi
+          d="$RUNNER_TEMP/t33"
+          mkdir -p "$d"
+          if ! git show origin/main:scripts/ci_red_on_main.py > "$d/ci_red_on_main.py" 2>/dev/null; then
+            echo "main has no scripts/ci_red_on_main.py yet: this pull request creates the check, so there is no judge of main's to run (tests/test_ci_red_on_main.py runs it on toy repositories)"
+            exit 0
+          fi
+          for f in ci_regressions.py ci_skips.py wrapper_job_needed.py; do
+            git show "origin/main:scripts/$f" > "$d/$f"
+          done
+          python "$d/ci_red_on_main.py" --root . --base "$BASE_SHA" --head "$HEAD_SHA" --junit "$d/red-on-main.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
         with:
           name: regressions-prove-${{ matrix.os }}
-          path: ${{ runner.temp }}/ci14-prove/prove-*.xml
+          path: |
+            ${{ runner.temp }}/ci14-prove/prove-*.xml
+            ${{ runner.temp }}/t33/red-on-main.xml
           if-no-files-found: ignore
 
   noreply-identity:
@@ -771,7 +854,7 @@ jobs:
   gate:
     needs: [noreply-identity, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core]
+            engine-born-in-the-job, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -791,6 +874,7 @@ jobs:
           echo "wheel-carries-the-tables: ${{ needs.wheel-carries-the-tables.result }}"
           echo "default-selection-stays-inside: ${{ needs.default-selection-stays-inside.result }}"
           echo "default-selection-stays-inside-windows: ${{ needs.default-selection-stays-inside-windows.result }}"
+          echo "engine-born-in-the-job: ${{ needs.engine-born-in-the-job.result }}"
           echo "wrapper-job-needed: ${{ needs.wrapper-job-needed.result }}"
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
@@ -805,6 +889,7 @@ jobs:
           test "${{ needs.wheel-carries-the-tables.result }}" = "success"
           test "${{ needs.default-selection-stays-inside.result }}" = "success"
           test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
+          test "${{ needs.engine-born-in-the-job.result }}" = "success"
           # The decision itself must have been made: without it the job below would
           # read as "not needed" and a skip would pass.
           test "${{ needs.wrapper-job-needed.result }}" = "success"
