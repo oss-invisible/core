@@ -1,29 +1,163 @@
 name: retail-window-geometry
 
-# The geometry of a maximized, then restored, main window of the official retail Firefox on a GitHub Windows
-# runner, at the display scales of captures/WINDOW_GEOMETRY_REQUEST.json set for real in Windows (scripts under
+# The geometry of the maximized main window of the official retail Firefox on a GitHub Windows runner, and what a page of it
+# reads, at the display scales of captures/WINDOW_GEOMETRY_REQUEST.json set for real in Windows (scripts under
 # scripts/retail/window_geometry/). It runs when a pull request or a push to main changes that file, and never by
 # hand or on a schedule. One job per scale, one browser at a time, one runner each: the account runs at most
 # 20 jobs at once. The raw JSON files are the artifact; they are committed by hand to a private capture
 # repository afterwards, not to this one.
 #
-# MARIONETTE EXCEPTION. This capture launches retail Firefox with -marionette, unlike retail-capture.yml (plain
-# launch), because reproducing Juggler's resize needs chrome-privileged script (and so MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1,
-# which Marionette requires for it; no other MOZ_* variable): the restored window is produced by
-# exactly the line Juggler runs (TargetRegistry.js setViewportSize: window.resizeBy). Proof that Marionette does not
-# change the frame: at every scale reached live, the maximized geometry measured here must equal invisible_core
-# WINDOW_FRAME_BY_DPR and declared_maximized_ui (measured from plain launches) exactly, or the scale is not valid (judge.py).
+# MARIONETTE EXCEPTION. This capture launches retail Firefox with -marionette, unlike retail-capture.yml (plain launch), because
+# maximizing the window, reading the chrome (the window state, the browser's rectangle) and window fullscreen need
+# chrome-privileged script (and so MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1, which Marionette requires for it; no other MOZ_* variable).
+# Proof that Marionette does not change the frame: at every scale reached live, the maximized geometry measured here must equal
+# invisible_core WINDOW_FRAME_BY_DPR and declared_maximized_ui (measured from plain launches) exactly, or the scale is not valid
+# (judge.py).
 #
-# Round 2 (the `round` of the request) adds, per scale: Juggler's whole sequence at 390x844 CSS (steps juggler and
-# juggler_rdm), at scales 1 and 1.25 a grid of restored windows and the minimum window, the maximized step at every
-# resolution Windows offers (launch m) and, at scale 1, at devPixelsPerPx 0.75 and 0.5; a scale Windows does not reach
-# (2) runs only the devPixelsPerPx launches p and q. The grid and the m launches take most of the 45 minutes.
-# Round 4 adds to every a, b, p and q launch two more calls of Juggler's sequence in a row (steps juggler2, at 414 CSS
-# wide, and juggler_back, at the content size of the maximized window), a few seconds per launch.
+# What a job measures (plan.py), per scale: the maximized step at every resolution Windows offers (launch m) and, at scale 1, at
+# devPixelsPerPx 0.75 and 0.5; at a scale Windows does not reach (2) only the devPixelsPerPx launches p and q. Round 5 adds to
+# launches a and b (p and q at a scale Windows does not reach) eleven steps (plan.ROUND5_STEPS): on the maximized window element
+# fullscreen entered by a real click (SendInput on a button whose handler calls requestFullscreen: Marionette cannot give the user
+# activation) and left by exitFullscreen, F11-style fullscreen (window.fullScreen), a same-origin and a cross-site iframe (both
+# local), the same two origins under scale(1.5) and rotate(10deg) (iframes_transformed: four frames one at a time, every mouse
+# event each saw at three points of its transformed area, about 20 seconds per compared launch) and two popups opened by a real
+# click (width and height; and with left and top), and between them `popup_second` (round 8, see below). Every step's content record carries the page's probe (screen.pixelDepth included).
+# Round 7 adds no step to the launches that are compared. The frame page (surface.html) starts with an inline script that stores
+# what the frame reads at parse time, at DOMContentLoaded, at the first and second animation frame and at load (mozInnerScreenX/Y,
+# screenX/Y, outer and inner size, devicePixelRatio, performance.now), and the frame's record answer carries it as `early`
+# (iframes_max and iframes_transformed). Each iframe step adds new iframe elements, so each frame is a new document and `parse` is
+# its first moment. The judge prints one line per frame per moment next to the settled reading and the parent's mozInnerScreen,
+# and the differences of launch a and b in them, not judged. A script of five reads per frame adds nothing measurable to a launch.
+# Round 8 takes the restored-window steps out of the plan, and so out of the judged set: the restored-window feature is dropped from
+# the product, so the capture no longer measures it (Juggler's resize in its calls, the call at the size of the maximized content,
+# the plain resize, the fullscreen and the iframes from the window Juggler left, the grid of restored windows and the minimum
+# window, the host-gate page under inRDMPane). Launch n, the maximized window on a panel tall enough for the normal UI density at
+# scale 2, goes too: the runner's display refuses panels above 1920x1080 (code -2), so it can never run there. A job still takes
+# everything about the maximized window, fullscreen from it, popups, iframes_max, iframes_transformed and the frames' early readings.
+# The red of round 7 on iframes_juggler (events.count 2 against 3 at dpr 1.5, run 46061552952) leaves with the step: the step is not
+# measured any more, and that is the only reason it leaves the verdict, not a way around the red.
+# Round 8 also gives the page the launch opens (page.html) the same first inline script as surface.html, the very first thing in its
+# head: window.__early holds what the top document reads at parse time, at DOMContentLoaded, at the first and second animation frame
+# and at load (mozInnerScreenX/Y, screenX/Y, outer and inner size, devicePixelRatio, performance.now). The maximized step records it
+# as `content.early`, and so does each popup (its page is surface.html, which already had the script). The judge prints one line per
+# moment next to the settled reading and the window's client origin, and the differences of launch a and b in them with `now` left
+# out; none of it is judged.
+# Round 8 also adds `popup_second` (plan.PRINTED_STEPS), after `popup` in launches a and b: a real click on #open opens the first
+# popup p1 (window.open with the target name p1, width and height, no left or top), p1 stays open, and a second real click opens p2
+# the same way. p2 records what `popup` records (screenX/Y, outer, inner, mozInnerScreen, dpr, its window's rects, client origin, its
+# first moments); p1's screenX/Y and window rect are recorded beside it. Firefox staggers a new window by round(22 * scale) device px
+# when another window is within round(4 * scale) of its position, so p2 is expected at (26, 26) device px at scale 1; that is not
+# assumed, the offset is recorded. The judge prints it and compares launch a and b, never red on the values; a missing record is red.
+# Round 9 adds `zoom` (plan.PRINTED_STEPS, last in launches a and b): the page zoom of the maximized window by REAL keys through SendInput,
+# the same way the clicks are sent. Ctrl+= once (Firefox's zoom steps go 100 to 110%), then Ctrl+0 and Ctrl+- once (100 to 90%), then
+# Ctrl+0 back to 100%; each moment records the page's outerWidth, outerHeight, innerWidth, innerHeight, screenX, screenY,
+# mozInnerScreenX/Y and devicePixelRatio, and the window's native rect and client origin. A moment is reached when devicePixelRatio is
+# the scale of the window times its zoom; one that is not is `{"not_possible": reason}`. The judge prints the moments and the differences
+# of launch a and b, never red on the values; a missing record is red.
+# Round 9 also adds `popup_move_resize` (plan.PRINTED_STEPS, after popup_pos in launches a and b): a popup opened by a real click
+# (window.open with the target name pm and width and height, no left or top) is resized and moved by calls on its own window, in
+# order: resizeBy(0, 0), moveBy(10, 10), moveTo(99999, 0). Each moment records the popup's innerWidth/innerHeight, outerWidth/outerHeight,
+# screenX/Y, screen.availLeft and screen.availWidth, and its window's native rect, once the page has settled: before the first call
+# (`initial`) and after each (`resized`, `moved`, `moved_to`); then the popup is closed. It runs at every scale of the request, as the
+# other steps do. Printed and compared a with b, never red on the values; a missing record is red.
+# The `drag` round adds `drag` (plan.PRINTED_STEPS, the last step of launches a and b: it leaves the page of the launch for the page of the
+# drag): a REAL drag with the OS mouse, SendInput with the real cursor and the real left button (never a synthesized event, a Marionette
+# action or a Juggler call), twice, each on a fresh load of drag.html, whose markup and handlers are those of the wrapper's twin page (a
+# draggable box that sets text/plain and effectAllowed copy, a drop box in the top document, a frame at 200,100). The page of the top site
+# is served on 127.0.0.1 and its frame (drag_frame.html) on localhost at another port, so the frame is another site and retail puts it
+# out of process (fission is retail's default: nothing in the launch names it, and there is no policies.json). The mouse goes down on the
+# middle of the box, pauses, moves in 12 steps with a pause after each, holds on the target and goes up: first into a target of the frame,
+# then into the drop box of the top document. Both documents record every dragstart, drag, dragenter, dragover, dragleave, drop and dragend
+# (type, target, element under the point, clientX/Y, screenX/Y, buttons, mozInputSource, dataTransfer.types, effectAllowed, dropEffect,
+# mozUserCancelled, isTrusted), and the step keeps every event whole in raw.json, the count of `drag` and of `dragover`, the dragend
+# point and the chrome's reading of fission and of the remote type and process of the top document and of the frame. It runs at the four
+# scales of the request. Printed and compared a with b, never red on the values; a missing record is red.
+# The `rollup` round (10) adds `rollup` (plan.PRINTED_STEPS, the last step of launches a and b, after `drag`): what retail does with each
+# press or wheel event while a popup is open, so that the product can be made to do the same. Twelve cases, each on a fresh load of
+# rollup.html (a select of six options, an input with a datalist of five options and a plain box), every input a REAL one through SendInput:
+# the select opened by a real click and then a press and release on the anchor's centre (`a_center`), on the last device pixel inside the
+# anchor (`a_edge_in`), on the first one outside it (`a_edge_out`), a right press and release on the anchor (`a_right`), a double click on
+# the anchor within GetDoubleClickTime (`a_dbl`) and a press on the plain box (`a_outside`); the datalist opened by a real click on its
+# input and, when the click did not open it or the case asks for typed text, one real letter (the record says which), then a press and
+# release on the input (`b_input`, `b_toggle`); one wheel notch (MOUSEEVENTF_WHEEL, mouseData -120) over the page with the select open
+# (`c_page`), over its anchor (`c_anchor`) and over the page with the context menu open by a real right click (`c_ctx`), with the page's
+# scrollY before and after; and a press and release on the second item of the open dropdown, from the popup's screen rectangle (`d_item`),
+# with the option the select ends on. The page records, with performance.now(), isTrusted, the target, button, buttons, detail and the
+# client and screen points of pointerdown, mousedown, pointerup, mouseup, click, dblclick, auxclick, contextmenu, focus, blur, change,
+# input, wheel and scroll; the chrome reads the state of the select's dropdown, of PopupAutoComplete and of contentAreaContextMenu 50 ms
+# after the press, 50 ms after the release and a second after it (to see a reopen), and the step records the page's
+# prefers-reduced-motion and SystemParametersInfo SPI_GETCLIENTAREAANIMATION. A case this browser did not allow is
+# `{"not_possible": reason}` for that case alone. It runs at the four scales of the request. Printed and compared a with b (the times
+# aside), never red on the values; a missing record is red.
+# The same round adds three more (plan.PRINTED_STEPS, launches a and b, after `rollup`: `popup_sizes`, then `stencil`, last), every input that
+# needs user activation a REAL one through SendInput. First, five more cases of `rollup` with the select in a frame of another site, each on
+# a fresh load of rollup_cross.html (its frame is rollup_frame.html on localhost, out of process; the frame's events come by postMessage as the
+# drag frame's do, and the record keeps whether the frame is out of process): the dropdown opened by a real click on its anchor, then a press
+# and release on the anchor's centre (`f_center`), on a point of the top document outside the frame (`f_outside`), a right press and release
+# on the anchor (`f_right`), a double click on the anchor within GetDoubleClickTime (`f_dbl`) and a press and release on the second item of
+# the open dropdown (`f_item`); the frame and the top document each record the page events of the other cases, and the chrome reads the dropdown
+# 50 ms after the press, 50 ms after the release and a second after it. Second, `popup_sizes`: the main page, loaded again, opens a popup by
+# a real click on #open with window.open(url, '', features) for the features width=500,height=400, "" (Firefox opens a tab, not a window:
+# that is the expected record, and its page is read through window.open's return value), popup, width=500, height=400,
+# width=300,height=200 and width=800,height=600, in this order; for each it records whether a window or a tab opened, what the popup read
+# at its first script (`early`), its innerWidth, innerHeight, outerWidth, outerHeight, screenX and screenY exactly 1.0 s after its page
+# reported load and again once they had settled, and, for a window, Windows' window and client rects; each popup is closed before the next.
+# Third, `stencil`: stencil.html makes the WebGL contexts 'webgl' and 'webgl2', each with the context attribute stencil false and true, and
+# records the context's stencil attribute, its renderer and vendor (the unmasked ones when WEBGL_debug_renderer_info is there) and, for
+# stencilMask(0x1ff), stencilFunc(ALWAYS, 0, 0x1ff), stencilMaskSeparate(BACK, 0x2ff), stencilFuncSeparate(BACK, ALWAYS, 0, 0x3ff),
+# stencilMask(-1) and stencilMask(0x1ffffffff), getError() right after the call, STENCIL_VALUE_MASK, STENCIL_WRITEMASK,
+# STENCIL_BACK_VALUE_MASK, STENCIL_BACK_WRITEMASK and STENCIL_BITS as numbers, and getError() after the reads, with the steps run in order on
+# one context (`cumulative`) and each on a fresh one (`isolated`); a context the browser cannot make is the value 'no webgl' or 'no webgl2'.
+# A variant or a case this browser did not allow is `{"not_possible": reason}` for that one alone. Printed and compared a with b (the times
+# aside), never red on the values; a missing record is red. They add about 90 seconds to each of the two launches that take them (the
+# `f_` cases 5 x 8 s, `popup_sizes` 7 x 6 s, `stencil` 5 s): the 30 minutes of the job and the 20 of run_scale.TIME_BUDGET_SECONDS stay.
+# The round also adds launch `f` and its step `popup_fresh` (plan.FRESH_LAUNCH, plan.FRESH_STEPS), at the first reached resolution of each
+# job (1920x1080 at the scales 1, 1.25 and 1.5, and the resolution the scale 2 reaches, as for launches a and b). Launch f runs on a FRESH profile
+# (a new empty folder: no xulstore.json) and takes `popup_fresh` BEFORE `maximized`, so before anything moves, resizes or maximizes the main
+# window; it is compared with no other launch, `popup_fresh` is printed and never red on its values, and a missing record is red. Phase
+# `fresh`: the main window as it came up (the chrome's windowState and sizemode, the main page's outerWidth, outerHeight, innerWidth and
+# innerHeight, screen.availWidth and availHeight, devicePixelRatio and visualViewport, Windows' window and client rects in device pixels and
+# Services.xulStore's width, height, screenX, screenY and sizemode of the main window, null when absent), then a popup opened by a REAL click on
+# #open with window.open(url, '', 'width=500,height=400'), read at its first script (`early`, with visualViewport.width and height among the
+# names, which surface.html and page.html share), 1.0 s after its page reported load and settled (both with visualViewport), with Windows'
+# rects of it; it is closed. Phases `control_h2` and `control_h0`: the main window is taken out of the maximized state when it is in it and
+# resized once from the chrome with window.resizeTo(1000, H), H asked from 702 and from 700 CSS px and raised by one (at most four asks, every ask
+# recorded) until the height Services.xulStore stores, in CSS px, is 2 and then 0 modulo 4; after each ask the step waits 1.5 s, so that the
+# 500 ms persistence has fired, and reads the stored width, height and sizemode, the main window's sizes and rects, and then the same popup with
+# the same reads. It adds about 25 seconds of launch and 20 seconds of step to each job.
+# Round 11 runs the scale 2 only (captures/WINDOW_GEOMETRY_REQUEST.json: dpr [2]; the judge reads the scales the request names, so one scale is no
+# red) and changes two things. The `maximized` step waits until the chrome's windowState is maximized AND the size mode attribute of the window
+# is `maximized` before it records (run 46492865463 read `normal` right after window.maximize() while the state was already maximized), and
+# records `sizemode_settled`. Every `not_possible` of `rollup`, `popup_sizes` and `popup_fresh` that is a popup that did not open now carries
+# `evidence`: the window that had the foreground, the window under the click point (class, root, root owner, whether each is the browser window),
+# the menupopups and panels that were not closed, the page's focus and the events it heard (the frame's too), and the cursor.
+# Round 12 (the four scales 1, 1.25, 1.5 and 2) follows run 46501618883, where after the `rollup` case `a_edge_in` no real click and no typed key reached any page
+# in launches a and b, although the foreground window and the window under the point were the browser, no menupopup or panel was open and the
+# page had the focus. To tell a state stuck inside Firefox from the system's button state, the evidence of a not_possible has four more reads:
+# `gui_thread` (GetGUIThreadInfo of the browser window's thread: the active, focus, capture, menu-owner and move-size windows with their
+# class, the flags raw and decoded), `buttons` (GetAsyncKeyState of the left, right and middle buttons and SM_SWAPBUTTON), `drag` (the drag
+# service's current session, from the chrome) and `parent_input` (a counter the chrome window installs once at the start of the rollup step, in
+# the capture phase, that counts pointerdown, mousedown, pointerup, mouseup, click, keydown, keyup and wheel and keeps the last 20, reset at the
+# start of each case). `a_edge_in` leaves the cases of `rollup` for a new last step, `edge_probe` (plan.PRINTED_STEPS, launches a and b, after
+# `popup_sizes` and `stencil`): the evidence on a fresh load of rollup.html before anything, the `a_edge_in` case as `rollup` records a case,
+# and a plain real left click on a button of probe.html with the evidence before it, right after it and 1 s after it. Printed and compared a
+# with b (the handles, the cursor and the times aside), never red on the values; a missing record is red.
+# Round 12 also adds a phase `fresh_popup_feature` to `popup_fresh`, right after `fresh` and before the two control phases, still on the fresh
+# profile with the main window untouched: the main window read again, then a popup opened by a real click with window.open(url, '', 'popup')
+# (the feature `popup` alone, no width and no height), read like the popup of `fresh`.
+# Round 13 (the four scales) adds two variants at the end of `popup_sizes`, `left_100_top_100` (window.open(url, '', 'left=100,top=100'), no size)
+# and `left_5000_top_5000` (left=5000,top=5000, no size: a position Firefox's clamp would move), and, for every variant, old and new, reads at the
+# 1.0 s read the popup's own browser window from the chrome (`chrome_at_1s`: windowState, the sizemode attribute, sizes and place) and Windows'
+# placement of its handle (`native_at_1s`: showCmd, rcNormalPosition, window and client rects), so that "does it stay maximized or become normal,
+# and where does it land" is answered by windowState, sizemode, showCmd and the rects. It also carries the judge change that the a/b comparison
+# judges the window state and prints the chrome's sizemode attribute and `sizemode_settled` as information, not judged.
+# The job has 30 minutes (it had 60) and run_scale.TIME_BUDGET_SECONDS is 20 minutes (it was 49): the jobs of round 7, with the
+# restored-window steps and the grid still in them, took 4 to 11 minutes, and the steps that remain are the shorter part of them.
 #
 # The `judge` job is the one verdict: it reads every artifact, prints the table, and is red when a scale is
-# missing, a launch left a process, launch a differs from launch b (p from q), the grid check of launch b differs from
-# launch a, or a scale reached live differs from what the core declares (border, screenX and the bar the density rule gives at the measured availHeight).
+# missing, a launch left a process, launch a differs from launch b (p from q) on any step, the round 5 ones included (a
+# round 5 step is a record or not possible with its reason, which the judge prints; a missing one is red), or a scale reached live
+# differs from what the core declares (border, screenX and the bar the density rule gives at the measured availHeight).
 #
 # Same trigger shape as ci.yml (tests/test_ci_runs_once_per_commit.py): pull requests through `pull_request`,
 # `push` only for main, a new push to a pull request replaces the run it supersedes.
@@ -60,7 +194,7 @@ jobs:
   capture:
     needs: request
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

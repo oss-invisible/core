@@ -1,15 +1,12 @@
-"""The plan of the window-geometry capture: which launch takes which steps, which grid points fit, how a job is ordered.
+"""The plan of the window-geometry capture: which launch takes which steps, how a job is ordered.
 
 scripts/retail/window_geometry/plan.py and run_scale.py, with no browser and no Windows call (the display and the
 measurement are replaced by fakes that record what was asked). Held here:
-  * the grid is 17 widths by 16 heights, every point of the grid check is a point of the grid, the minimum asked is 100x100;
-  * a point fits when its outer size (inner plus the frame of the window, in CSS, at the scale) is inside the work area;
-  * Juggler's height is 844 when the work area holds it plus the frame, else the largest multiple of 10 that fits, and None
-    (the step is skipped and says so) when even 200 does not;
-  * the second Juggler call (juggler2) is 414 wide at the largest height <= 896 that fits, 50 lower when that is the first
-    call's height, and is skipped when the first call does not fit;
-  * launch a takes the six core steps plus the grid and the minimum, launch b the six plus the grid check, only at the scales of
-    the grid and only at the first reached resolution; every other launch takes the six core steps;
+  * launch a and launch b take the maximized step and the eight steps of round 5 (plan.ROUND5_STEPS), at the first reached
+    resolution; every other launch takes the maximized step alone; p and q take the round 5 steps only when no display launch
+    could be made (they are then the pair that is compared);
+  * no restored-window step is in the plan or in a launch (Juggler's resize in any call, the plain resize, the grid, the minimum
+    window, the host-gate page under inRDMPane, launch n), and the code that took them is gone;
   * a job at a scale Windows reaches: a and b at the first resolution, p, m at every offered resolution (and, at scale 1,
     m at devPixelsPerPx 0.75 and 0.5); at a scale it does not reach: p and q only, no display launch, no m;
   * the every-resolution launches stop when the time budget is spent, and say so.
@@ -20,7 +17,7 @@ import json
 
 import pytest
 
-from _retail_scripts import load_window_geometry
+from _retail_scripts import ROOT, load_window_geometry
 
 pytestmark = pytest.mark.unit
 
@@ -30,77 +27,45 @@ measure = load_window_geometry("measure")
 WORK = [0, 0, 1920, 1032]
 
 
-def test_the_grid_is_the_widths_and_heights_of_the_order_and_contains_the_grid_check():
-    assert len(plan.GRID_WIDTHS) == 15 and len(plan.GRID_HEIGHTS) == 14 and len(plan.grid_points()) == 210
-    assert plan.GRID_WIDTHS == tuple(sorted(plan.GRID_WIDTHS)) and plan.GRID_HEIGHTS == tuple(sorted(plan.GRID_HEIGHTS))
-    assert plan.GRID_WIDTHS[0] == 500 and plan.GRID_WIDTHS[-1] == 1900 and plan.GRID_HEIGHTS[0] == 450 and plan.GRID_HEIGHTS[-1] == 1000
-    assert plan.GRID_CHECK_POINTS == ((500, 450), (1280, 672), (1366, 768), (1536, 816), (1900, 1000), (800, 600))
-    assert set(plan.GRID_CHECK_POINTS) <= set(plan.grid_points())
-    assert plan.MINIMUM_ASKED == (100, 100) and plan.GRID_DPRS == (1.0, 1.25) and plan.DEVPX_VALUES == (0.75, 0.5)
-
-
-def test_a_point_fits_when_its_outer_size_is_inside_the_work_area():
-    frame = [16, 16]
-    assert plan.fits(1900, 1000, frame, 1.0, WORK)  # 1916 x 1016 in 1920 x 1032
-    assert not plan.fits(1900, 1000, frame, 1.25, WORK)
-    assert not plan.fits(1905, 450, frame, 1.0, WORK) and plan.fits(1904, 450, frame, 1.0, WORK)
-    assert plan.fits(1500, 800, frame, 1.25, WORK) and not plan.fits(1536, 800, frame, 1.25, WORK)
-    assert not plan.fits(500, 1017, frame, 1.0, WORK) and plan.fits(500, 1016, frame, 1.0, WORK)
-
-
-def test_the_points_that_fit_at_each_scale_of_the_grid_are_a_subset_that_shrinks_with_the_scale():
-    def count(scale):
-        return sum(plan.fits(w, h, [16, 16], scale, WORK) for w, h in plan.grid_points())
-
-    assert count(1.0) == 210 and 0 < count(1.25) < 210 and count(1.5) < count(1.25)
-
-
-def test_juggler_s_height_is_844_when_it_fits_else_the_largest_multiple_of_ten_that_does():
-    assert plan.juggler_height(WORK, 1.0) == 844, "1032 css minus the frame holds 844"
-    assert plan.juggler_height(WORK, 1.25) == 700 and plan.juggler_height(WORK, 1.25) % 10 == 0
-    assert plan.juggler_height(WORK, 1.5) == 560
-    assert plan.juggler_height(WORK, 2.0) == 390
-    assert plan.juggler_height([0, 0, 800, 120 + 844], 1.0) == 844
-    assert plan.juggler_height([0, 0, 800, 120 + 843], 1.0) == 840
-    assert plan.juggler_height([0, 0, 800, 300], 1.0) is None, "180 css do not hold the 200 minimum: the step is skipped"
-    assert (plan.JUGGLER_WIDTH, plan.JUGGLER_HEIGHT) == (390, 844)
-
-
-@pytest.mark.parametrize("dpr,launch,first,expected", [
-    (1.0, "a", True, [*plan.CORE_STEPS, "grid", "minimum", "rdm_hostgate"]),
-    (1.25, "a", True, [*plan.CORE_STEPS, "grid", "minimum"]),
-    (1.0, "b", True, [*plan.CORE_STEPS, "grid_check", "rdm_hostgate"]),
-    (1.25, "b", True, [*plan.CORE_STEPS, "grid_check"]),
-    (1.0, "a", False, list(plan.CORE_STEPS)),
-    (1.5, "a", True, list(plan.CORE_STEPS)),
-    (1.5, "b", True, list(plan.CORE_STEPS)),
-    (2.0, "a", True, list(plan.CORE_STEPS)),
-    (1.0, "c", True, list(plan.CORE_STEPS)),
+@pytest.mark.parametrize("launch,first,expected", [
+    ("a", True, [*plan.CORE_STEPS, *plan.ROUND5_STEPS]),
+    ("b", True, [*plan.CORE_STEPS, *plan.ROUND5_STEPS]),
+    ("a", False, list(plan.CORE_STEPS)),
+    ("c", True, list(plan.CORE_STEPS)),
 ])
-def test_each_launch_takes_the_steps_of_the_plan(dpr, launch, first, expected):
-    assert plan.steps_for(dpr, launch, ["a", "b", "c"], first) == expected
+def test_each_launch_takes_the_steps_of_the_plan(launch, first, expected):
+    assert plan.steps_for(launch, ["a", "b", "c"], first) == expected
 
 
-def test_the_juggler2_height_is_the_largest_that_fits_up_to_896_and_never_the_first_calls():
-    assert plan.juggler2_height(WORK, 1.0) == 896 and plan.juggler_height(WORK, 1.0) == 844
-    assert plan.juggler2_height([0, 0, 800, 120 + 896], 1.0) == 896
-    assert plan.juggler2_height([0, 0, 800, 120 + 870], 1.0) == 870, "more than 844, fits: not rounded to the first call"
-    assert plan.juggler2_height([0, 0, 800, 120 + 844], 1.0) == 840, "the work area holds 844: the second call is 840"
-    assert plan.juggler2_height(WORK, 1.25) == 650, "700 is the first call's too: 50 less"
-    assert plan.juggler2_height(WORK, 1.5) == 510 and plan.juggler2_height(WORK, 2.0) == 340
-    for scale in (1.0, 1.25, 1.5, 2.0):
-        first, second = plan.juggler_height(WORK, scale), plan.juggler2_height(WORK, scale)
-        assert first != second and second <= 896
-    assert plan.juggler2_height([0, 0, 800, 300], 1.0) is None
-    assert (plan.JUGGLER2_WIDTH, plan.JUGGLER2_MAX_HEIGHT, plan.JUGGLER2_GAP) == (414, 896, 50)
+def test_the_steps_of_the_plan_are_the_maximized_one_and_the_sixteen_of_round_5_and_no_restored_window_step():
+    assert plan.CORE_STEPS == ("maximized",) and plan.MAXIMIZED_ONLY == ("maximized",)
+    assert plan.ROUND5_STEPS == ("fullscreen_max_in", "fullscreen_max_out", "f11_max_in", "f11_max_out", "iframes_max",
+                                 "iframes_transformed", "popup", "popup_second", "popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil", "edge_probe")
+    assert plan.COMPARED_STEPS == plan.CORE_STEPS + tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
+    assert len(set(plan.COMPARED_STEPS)) == 9
+    assert plan.RESERVED_LAUNCHES == ("p", "q", "m", "f") and plan.DEVPX_VALUES == (0.75, 0.5)
+    assert plan.derived_steps(True) == list(plan.CORE_STEPS), "p beside a display pair is not compared"
+    assert plan.derived_steps(False) == list(plan.COMPARED_STEPS), "p and q are the pair when no display launch could be made"
+    for gone in ("restored", "juggler", "juggler_rdm", "juggler2", "juggler_back", "juggler_repeat", "juggler2_repeat", "fullscreen_res_in",
+                 "fullscreen_res_out", "f11_res_in", "f11_res_out", "iframes_juggler", "grid", "minimum", "grid_check", "rdm_hostgate"):
+        assert gone not in plan.COMPARED_STEPS, gone
 
 
-def test_the_core_steps_are_the_ones_the_judge_compares_and_the_grid_steps_are_not_among_them():
-    assert plan.CORE_STEPS == ("maximized", "restored", "juggler", "juggler_rdm", "juggler2", "juggler_back")
-    assert not set(plan.GRID_STEPS) & set(plan.CORE_STEPS)
-    assert plan.RESERVED_LAUNCHES == ("p", "q", "m") and plan.HOSTGATE_DPRS == (1.0,)
-    assert plan.steps_for(1.0, "c", ["a", "b", "c"], True) == list(plan.CORE_STEPS), "only a and b take the host-gate step"
-    assert plan.steps_for(1.0, "a", ["a", "b"], False) == list(plan.CORE_STEPS)
+def test_what_took_the_restored_window_steps_is_gone_from_the_plan_the_measurement_and_the_judge():
+    judge, frame_table = load_window_geometry("judge"), load_window_geometry("frame_table")
+    for module, names in ((plan, ("GRID_DPRS", "HOSTGATE_DPRS", "GRID_WIDTHS", "GRID_HEIGHTS", "GRID_CHECK_POINTS", "MINIMUM_ASKED", "GRID_STEPS",
+                                  "JUGGLER_WIDTH", "JUGGLER_HEIGHT", "JUGGLER2_WIDTH", "juggler_height", "juggler2_height", "fits",
+                                  "grid_points", "NORMAL_DENSITY_DPRS", "NORMAL_DENSITY_PANELS", "NORMAL_DENSITY_STEPS",
+                                  "normal_density_panels", "qualifies_for_normal_density", "work_height_css", "TASKBAR_CSS")),
+                          (measure, ("JUGGLER_RESIZE", "JUGGLER_SEQUENCE", "JUGGLER_CLEAR", "RDM_ON", "RDM_OFF", "RDM_STATE", "LOAD_IN_TAB",
+                                     "RESIZE_CHROME_INNER", "CHROME_ROW", "HOSTGATE_PAGE", "capture_server")),
+                          (measure.Session, ("restored", "juggler", "juggler_call", "juggler_again", "juggler_repeat", "juggler2_repeat",
+                                             "juggler_back", "clear_juggler", "inner_row", "grid", "rdm_hostgate", "load")),
+                          (run_scale, ("normal_density_not_possible",)),
+                          (judge, ("grid_lines", "grid_problems", "hostgate_lines", "hostgate_problems", "repeat_lines", "normal_density_lines")),
+                          (frame_table, ("declared_chrome_height", "density_at"))):
+        for name in names:
+            assert not hasattr(module, name), (module.__name__, name)
 
 
 # ---------------------------------------------------------------------------- the order of a job
@@ -141,7 +106,7 @@ class Fakes:
 
 
 REQUEST = {"firefox_version": "159.0", "dpr": [1, 1.25, 1.5, 2], "launches": ["a", "b"],
-           "resolutions": [[1920, 1080], [2560, 1440]], "round": 2}
+           "resolutions": [[1920, 1080], [2560, 1440]], "round": 8}
 
 
 def meta_of(tmp_path, dpr_label):
@@ -152,13 +117,13 @@ def test_a_scale_reached_live_runs_a_and_b_then_the_derived_launch_then_m_at_eve
     fakes = Fakes(monkeypatch, tmp_path)
     assert run_scale.run(tmp_path, {}, REQUEST, 1.25, tmp_path) == 0
     assert fakes.summary() == [
-        ("a", (1920, 1080), "display", None), ("b", (1920, 1080), "display", None),
+        ("a", (1920, 1080), "display", None), ("b", (1920, 1080), "display", None), ("f", (1920, 1080), "display", None),
         ("p", (1920, 1080), "devPixelsPerPx", "1.25"),
         ("m", (1024, 768), "display", None), ("m", (1920, 1080), "display", None)]
     by_launch = {(c["launch"], c["mode"]): c["steps"] for c in fakes.calls}
-    assert by_launch[("a", "display")] == [*plan.CORE_STEPS, "grid", "minimum"], "the host-gate step is of scale 1 only"
-    assert by_launch[("b", "display")] == [*plan.CORE_STEPS, "grid_check"]
-    assert by_launch[("p", "devPixelsPerPx")] == list(plan.CORE_STEPS)
+    assert by_launch[("a", "display")] == by_launch[("b", "display")] == [*plan.CORE_STEPS, *plan.ROUND5_STEPS]
+    assert by_launch[("f", "display")] == ["popup_fresh", "maximized"], "launch f: popup_fresh first, before anything moves or maximizes the window"
+    assert by_launch[("p", "devPixelsPerPx")] == list(plan.CORE_STEPS), "p beside a display pair takes no round 5 step"
     assert all(c["steps"] == ["maximized"] for c in fakes.calls if c["launch"] == "m")
     meta = meta_of(tmp_path, "1.25")
     assert "2560x1440" in meta["skipped_resolutions"] and "resolution not set" in meta["skipped_resolutions"]["2560x1440"]
@@ -179,14 +144,15 @@ def test_the_other_scales_do_not_run_the_devpixelsperpx_m_launches(monkeypatch, 
     fakes = Fakes(monkeypatch, tmp_path)
     run_scale.run(tmp_path, {}, REQUEST, 1.5, tmp_path)
     assert not [c for c in fakes.calls if c["mode"] == "devPixelsPerPx" and c["launch"] == "m"]
-    assert {tuple(c["steps"]) for c in fakes.calls if c["launch"] in ("a", "b", "p")} == {plan.CORE_STEPS}, "no grid at 1.5"
+    assert {tuple(c["steps"]) for c in fakes.calls if c["launch"] in ("a", "b")} == {plan.CORE_STEPS + plan.ROUND5_STEPS}, "the same pair at every scale"
+    assert [c["steps"] for c in fakes.calls if c["launch"] == "p"] == [list(plan.CORE_STEPS)]
 
 
 def test_a_scale_windows_does_not_reach_runs_p_and_q_only(monkeypatch, tmp_path):
     fakes = Fakes(monkeypatch, tmp_path)
     assert run_scale.run(tmp_path, {}, REQUEST, 2.0, tmp_path) == 0
     assert fakes.summary() == [("p", (1920, 1080), "devPixelsPerPx", "2"), ("q", (1920, 1080), "devPixelsPerPx", "2")]
-    assert all(c["steps"] == list(plan.CORE_STEPS) for c in fakes.calls)
+    assert all(c["steps"] == list(plan.COMPARED_STEPS) for c in fakes.calls), "p and q are the pair: the round 5 steps too"
     meta = meta_of(tmp_path, "2")
     assert set(meta["skipped_resolutions"]) >= {"1920x1080", "1024x768", "2560x1440"} and meta["seconds"] >= 0
 
@@ -195,7 +161,7 @@ def test_the_every_resolution_launches_stop_when_the_time_budget_is_spent_and_sa
     fakes = Fakes(monkeypatch, tmp_path)
     monkeypatch.setattr(run_scale, "TIME_BUDGET_SECONDS", -1)
     run_scale.run(tmp_path, {}, REQUEST, 1.25, tmp_path)
-    assert [c["launch"] for c in fakes.calls] == ["a", "b", "p"]
+    assert [c["launch"] for c in fakes.calls] == ["a", "b", "f", "p"]
     assert meta_of(tmp_path, "1.25")["skipped_resolutions"]["1024x768"] == "time budget"
 
 
@@ -223,29 +189,47 @@ def test_the_helpers_of_the_order():
     assert run_scale.why_not({"resolution": {"ok": True}, "reason": "no"}) == "no"
 
 
-def test_scale_1_takes_the_host_gate_step_last_on_launches_a_and_b(monkeypatch, tmp_path):
-    fakes = Fakes(monkeypatch, tmp_path)
-    run_scale.run(tmp_path, {}, REQUEST, 1.0, tmp_path)
-    by_launch = {(c["launch"], c["mode"]): c["steps"] for c in fakes.calls}
-    assert by_launch[("a", "display")] == [*plan.CORE_STEPS, "grid", "minimum", "rdm_hostgate"]
-    assert by_launch[("b", "display")] == [*plan.CORE_STEPS, "grid_check", "rdm_hostgate"]
-    assert by_launch[("p", "devPixelsPerPx")] == list(plan.CORE_STEPS)
+def test_no_launch_of_any_scale_takes_a_restored_window_step(monkeypatch, tmp_path):
+    fakes = Fakes(monkeypatch, tmp_path, live=(1.0, 1.25, 1.5, 2.0))
+    for dpr in (1.0, 1.25, 1.5, 2.0):
+        run_scale.run(tmp_path, {}, REQUEST, dpr, tmp_path)
+    taken = {name for call in fakes.calls for name in call["steps"]}
+    assert taken == set(plan.CORE_STEPS + plan.ROUND5_STEPS + plan.FRESH_STEPS), sorted(taken ^ set(plan.CORE_STEPS + plan.ROUND5_STEPS + plan.FRESH_STEPS))
+    assert "n" not in {call["launch"] for call in fakes.calls}
+    assert not list(tmp_path.glob("dpr*/*/*/hostgate-*"))
 
 
-def test_the_host_gate_results_are_kept_beside_raw_json_and_in_the_meta_hashes(monkeypatch, tmp_path):
-    fakes = Fakes(monkeypatch, tmp_path)
-    original = fakes.measure
+def test_popup_second_runs_right_after_popup_in_launches_a_and_b_and_is_printed_and_not_judged():
+    assert plan.ROUND5_STEPS[plan.ROUND5_STEPS.index("popup") + 1] == "popup_second"
+    assert plan.PRINTED_STEPS == ("popup_second", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil", "edge_probe") and not set(plan.PRINTED_STEPS) & set(plan.COMPARED_STEPS)
+    assert plan.round5_of("display") == plan.ROUND5_STEPS
+    assert plan.round5_of("devPixelsPerPx") == tuple(s for s in plan.ROUND5_STEPS if s not in plan.PRINTED_STEPS)
+    assert plan.steps_for("a", ["a", "b"], True)[-8:] == ["popup_pos", "popup_move_resize", "zoom", "drag", "rollup", "popup_sizes", "stencil", "edge_probe"]
 
-    def with_files(*args, **kw):
-        raw = original(*args, **kw)
-        if args[2] == "a" and "rdm_hostgate" in kw["steps_wanted"]:
-            raw["_attachments"] = {"hostgate-rdm-false.json": b'{"a":1}', "hostgate-rdm-true.json": b'{"b":2}'}
-        return raw
 
-    monkeypatch.setattr(run_scale.measure, "measure", with_files)
-    run_scale.run(tmp_path, {}, REQUEST, 1.0, tmp_path)
-    folder = tmp_path / "dpr1" / "1920x1080" / "a"
-    assert (folder / "hostgate-rdm-false.json").read_bytes() == b'{"a":1}' and (folder / "hostgate-rdm-true.json").read_bytes() == b'{"b":2}'
-    assert "_attachments" not in json.loads((folder / "raw.json").read_text(encoding="utf-8"))
-    hashes = meta_of(tmp_path, "1")["raw_sha256"]
-    assert {"1920x1080/a/raw.json", "1920x1080/a/hostgate-rdm-false.json", "1920x1080/a/hostgate-rdm-true.json"} <= set(hashes)
+def test_zoom_is_the_last_step_of_the_main_page_and_printed_and_p_and_q_do_not_take_it():
+    assert plan.ROUND5_STEPS[-6] == "zoom", "after it only `drag`, `rollup`, `popup_sizes`, `stencil` and `edge_probe`, which leave the page of the launch: the zoom left at 100% is what no other step saw"
+    assert "zoom" not in plan.round5_of("devPixelsPerPx") and "zoom" in plan.round5_of("display")
+
+
+def test_drag_is_followed_only_by_the_steps_that_load_their_own_page_in_launches_a_and_b_printed_and_p_and_q_do_not_take_it():
+    assert plan.ROUND5_STEPS[-5] == "drag", "it leaves the page of the launch for the page of the drag; only `rollup`, `popup_sizes`, `stencil` and `edge_probe` follow"
+    assert "drag" in plan.PRINTED_STEPS and "drag" not in plan.COMPARED_STEPS
+    assert "drag" not in plan.round5_of("devPixelsPerPx") and "drag" in plan.round5_of("display")
+    assert "drag" not in plan.derived_steps(False) and "drag" not in plan.derived_steps(True)
+
+
+
+def test_rollup_runs_after_the_drag_in_launches_a_and_b_printed_and_p_and_q_do_not_take_it():
+    assert plan.ROUND5_STEPS[-4] == "rollup", "it runs after `drag`: each of its cases loads its own page"
+    assert "rollup" in plan.PRINTED_STEPS and "rollup" not in plan.COMPARED_STEPS
+    assert "rollup" not in plan.round5_of("devPixelsPerPx") and "rollup" in plan.round5_of("display")
+    assert "rollup" not in plan.derived_steps(False) and "rollup" not in plan.derived_steps(True)
+    assert plan.steps_for("a", ["a", "b"], True)[-4] == plan.steps_for("b", ["a", "b"], True)[-4] == "rollup"
+    assert "rollup" not in plan.steps_for("a", ["a", "b"], False) and "rollup" not in plan.steps_for("c", ["a", "b", "c"], True)
+
+
+def test_the_workflow_runs_one_capture_job_per_scale_so_the_rollup_adds_no_job():
+    request = json.loads((ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json").read_text(encoding="utf-8"))
+    assert request["dpr"] == [1, 1.25, 1.5, 2] and request["round"] == 13 and request["launches"] == ["a", "b"]
+    assert 1 + len(request["dpr"]) + 1 == 6, "the request job, one capture job per scale, the judge"

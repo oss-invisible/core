@@ -1,0 +1,68 @@
+<!doctype html><meta charset=utf-8><title>stencil</title>
+<!-- The `stencil` step: what a page reads of the WebGL stencil masks after it sets them. On load the page computes window.__stencil (a
+     JSON string) and sets window.__stencilReady. For 'webgl' and 'webgl2', each made with the context attribute stencil false and true
+     (`<version>_stencil_<bool>`): the context's stencil attribute, its renderer and vendor (and the unmasked ones when WEBGL_debug_renderer_info
+     is there), and for each step the getError() right after the call, the five parameters as numbers and the getError() after the reads. A
+     context that cannot be made is the value 'no webgl' or 'no webgl2'. `cumulative` runs the steps in order on one context, `isolated`
+     runs each step on a fresh one; every context is lost with WEBGL_lose_context once read. -->
+<body><script>
+window.__stencil = null;
+window.__stencilReady = false;
+(function () {
+  const errs = e => String(e && e.message || e);
+  const NAMES = ['STENCIL_VALUE_MASK', 'STENCIL_WRITEMASK', 'STENCIL_BACK_VALUE_MASK', 'STENCIL_BACK_WRITEMASK', 'STENCIL_BITS'];
+  const STEPS = [['creation', gl => {}],
+    ['stencilMask_0x1ff', gl => gl.stencilMask(0x1ff)],
+    ['stencilFunc_ALWAYS_0_0x1ff', gl => gl.stencilFunc(gl.ALWAYS, 0, 0x1ff)],
+    ['stencilMaskSeparate_BACK_0x2ff', gl => gl.stencilMaskSeparate(gl.BACK, 0x2ff)],
+    ['stencilFuncSeparate_BACK_ALWAYS_0_0x3ff', gl => gl.stencilFuncSeparate(gl.BACK, gl.ALWAYS, 0, 0x3ff)],
+    ['stencilMask_minus1', gl => gl.stencilMask(-1)],
+    ['stencilMask_0x1ffffffff', gl => gl.stencilMask(0x1ffffffff)]];
+  const read = (gl, call) => {
+    gl.getError();
+    let thrown = null;
+    try { call(gl); } catch (e) { thrown = errs(e); }
+    const o = {error: gl.getError()};
+    if (thrown) o.threw = thrown;
+    for (const n of NAMES) {
+      let v;
+      try { v = gl.getParameter(gl[n]); } catch (e) { v = errs(e); }
+      o[n] = typeof v === 'number' ? v : (v === null || v === undefined ? v : String(v));
+    }
+    o.error_after_read = gl.getError();
+    return o;
+  };
+  const make = (version, stencil) => document.createElement('canvas').getContext(version, {stencil});
+  const drop = gl => { try { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch (e) {} };
+  const ask = (gl, name) => { try { return gl.getParameter(name); } catch (e) { return errs(e); } };
+  const identity = gl => {
+    let dbg = null;
+    try { dbg = gl.getExtension('WEBGL_debug_renderer_info'); } catch (e) {}
+    return {renderer: ask(gl, gl.RENDERER), vendor: ask(gl, gl.VENDOR),
+            unmasked_renderer: dbg ? ask(gl, dbg.UNMASKED_RENDERER_WEBGL) : null, unmasked_vendor: dbg ? ask(gl, dbg.UNMASKED_VENDOR_WEBGL) : null};
+  };
+  const run = () => {
+    const R = {};
+    for (const version of ['webgl', 'webgl2']) for (const stencil of [false, true]) {
+      const probe = make(version, stencil);
+      if (!probe) { R[`${version}_stencil_${stencil}`] = 'no ' + version; continue; }
+      let attributes = null;
+      try { attributes = probe.getContextAttributes(); } catch (e) {}
+      const out = Object.assign({context_stencil: attributes ? attributes.stencil : null}, identity(probe), {cumulative: {}, isolated: {}});
+      for (const [name, call] of STEPS) out.cumulative[name] = read(probe, call);
+      drop(probe);
+      for (const [name, call] of STEPS) {
+        const gl = make(version, stencil);
+        out.isolated[name] = gl ? read(gl, call) : 'no ' + version;
+        if (gl) drop(gl);
+      }
+      R[`${version}_stencil_${stencil}`] = out;
+    }
+    return R;
+  };
+  addEventListener('load', () => {
+    try { window.__stencil = JSON.stringify(run()); } catch (e) { window.__stencil = JSON.stringify({error: errs(e)}); }
+    window.__stencilReady = true;
+  });
+})();
+</script>

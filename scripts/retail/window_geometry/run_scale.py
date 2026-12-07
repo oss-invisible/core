@@ -4,12 +4,13 @@
 
 For each resolution of the request that the display accepts at this scale (resolution set, then the scale, read
 back; a scale Windows does not reach gets no display launch at all): the first accepted resolution gets every launch
-of the request (a, b, ...; the judge compares them; plan.py says which steps each takes, the grid among them at the
-scales of plan.GRID_DPRS), every other accepted resolution gets launch "a" only. Then the display goes back to 100%
-and the derived launches run with layout.css.devPixelsPerPx = the scale: "p", and "q" too when no display launch could
-be made (so the derived path is compared with itself); in the job of scale 1 also two launches "m" with
-devPixelsPerPx 0.75 and 0.5. Last, for every resolution Windows offers: set it, then the scale, and when the scale is
-in force launch "m" and record the maximized step alone (skipped for lack of time past TIME_BUDGET_SECONDS). Layout:
+of the request (a, b, ...; the judge compares them; plan.py says which steps each takes), every other accepted resolution
+gets launch "a" only. The first accepted resolution also gets launch "f": a fresh profile whose first step, `popup_fresh`, runs
+before anything moves, resizes or maximizes the main window (plan.py). Then the display goes back to 100% and the derived launches run with layout.css.devPixelsPerPx = the
+scale: "p", and "q" too when no display launch could be made (so the derived path is compared with itself); in the job of scale 1
+also two launches "m" with devPixelsPerPx 0.75 and 0.5. Last, for every resolution Windows offers: set it, then the scale, and
+when the scale is in force launch "m" and record the maximized step alone (skipped for lack of time past TIME_BUDGET_SECONDS).
+Layout:
 
     OUT/dpr<x>/<width>x<height>/<launch>/raw.json      and      OUT/dpr<x>/meta.json
 
@@ -35,27 +36,34 @@ import plan  # noqa: E402
 import request as request_file  # noqa: E402
 import capture_request  # noqa: E402
 
-#: The job has 45 minutes (the workflow); the launches that matter run first, the every-resolution launches stop here.
-TIME_BUDGET_SECONDS = 34 * 60
+#: The job has 30 minutes (the workflow). The jobs of round 7, with the restored-window steps and the grid still in them, took 4 to
+#: 11 minutes; the launches that matter run first, the every-resolution launches stop here, leaving the minutes the setup, the
+#: last launch and the upload need.
+TIME_BUDGET_SECONDS = 20 * 60
 
 MARIONETTE_EXCEPTION = (
     "This capture launches retail Firefox with -marionette, unlike retail-capture.yml (plain launch), because "
-    "reproducing Juggler's resize needs chrome-privileged script (and so MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1, "
-    "which Marionette requires for it; no other MOZ_* variable): the restored window is produced by exactly the "
-    "line Juggler runs (TargetRegistry.js setViewportSize: window.resizeBy). Proof that Marionette does not change "
-    "the frame: at every scale reached live, the maximized geometry measured here must equal invisible_core "
-    "WINDOW_FRAME_BY_DPR and declared_maximized_ui (measured from plain launches) exactly, or the scale is not valid "
-    "(judge.py).")
+    "maximizing the window, reading the chrome (the window state, the browser's rectangle) and window fullscreen need "
+    "chrome-privileged script (and so MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1, which Marionette requires for it; no other MOZ_* "
+    "variable). Proof that Marionette does not change the frame: at every scale reached live, the maximized geometry "
+    "measured here must equal invisible_core WINDOW_FRAME_BY_DPR and declared_maximized_ui (measured from plain launches) "
+    "exactly, or the scale is not valid (judge.py).")
 COMMAND_IN_WORDS = (
     "Per scale: set each requested resolution, then the Windows display scale (DisplayConfig -3/-4), read the "
     "effective DPI back; launch retail Firefox -no-remote -profile <fresh dir> -marionette <page>; maximize the "
-    "window, move the mouse, record; run Juggler's resizeBy line; run Juggler's whole sequence at 390x844 CSS (and "
-    "again with inRDMPane); at scales 1 and 1.25 a grid of restored windows and the minimum window; at scale 1, last, "
-    "the collection page host-gate-2.html without and with inRDMPane. Every "
-    "resolution Windows offers: launch m, maximized only. Last, 100% scale and layout.css.devPixelsPerPx = the "
+    "window, move the mouse, record (with what the page read at parse, DOMContentLoaded, the first and second animation frame "
+    "and load); from the maximized window, element fullscreen by a real click and F11-style fullscreen, "
+    "a same-origin and a cross-site iframe, the same two origins under two CSS transforms, and two popups opened by a real "
+    "click, a real drag with the OS mouse from the top document into a frame of another site and "
+    "into the top document, what a real press or wheel does while a select's dropdown, a datalist's popup or the context menu is open (and "
+    "the select in a frame of another site), the popups window.open opens with nine sets of features, and the WebGL stencil masks a page "
+    "reads after it sets them; and, in a launch of its own with a fresh profile, a popup opened from the main window as it came up and "
+    "again after two resizes of it. Every resolution Windows offers: launch m, maximized only. Last, 100% scale and layout.css.devPixelsPerPx = the "
     "scale (launches p and q), and in the job of scale 1 devPixelsPerPx 0.75 and 0.5 (launch m).")
-PROOF_RULE = ("judge.py: launch a equals launch b (p equals q); at every scale reached live the maximized step "
-              "equals WINDOW_FRAME_BY_DPR and declared_maximized_ui; the grid check of launch b equals the rows of launch a.")
+PROOF_RULE = ("judge.py: launch a equals launch b (p equals q) on every step, the fullscreen, popup and iframe steps among them; "
+              "a step of round 5 is a record or not possible with its reason; at every scale reached live the "
+              "maximized step equals WINDOW_FRAME_BY_DPR and declared_maximized_ui; what the pages read in their first moments "
+              "is printed and not judged.")
 
 
 def sha256(path: Path) -> str:
@@ -102,7 +110,6 @@ def run(install_dir: Path, build: Dict[str, Any], request: Dict[str, Any], dpr: 
         raw = measure.measure(install_dir, dpr, launch, resolution, shown, build, mode, prefs, steps_wanted=steps)
         written = measure.write_raw(raw, base / folder(resolution) / (subfolder or launch))
         raws.append(written)
-        raws.extend(sorted(written.parent.glob("hostgate-*.json")))  # the host-gate results kept beside raw.json
         problems += raw["error"] is not None or raw["processes_left"] != 0
         print(f"dpr {dpr} {folder(resolution)} {subfolder or launch}: error={raw['error']} left={raw['processes_left']} "
               f"dpi_reached={shown.get('dpi_reached')} steps={sorted(raw['steps'])} t={time.monotonic() - started:.0f}s", flush=True)
@@ -122,7 +129,9 @@ def run(install_dir: Path, build: Dict[str, Any], request: Dict[str, Any], dpr: 
             accepted.append(resolution)
             first = len(accepted) == 1
             for launch in launches_for(request, first):
-                take(resolution, launch, shown, steps=plan.steps_for(dpr, launch, request["launches"], first))
+                take(resolution, launch, shown, steps=plan.steps_for(launch, request["launches"], first))
+            if first:  # launch f: a fresh profile, a popup from the window as it came up and after two resizes of it
+                take(resolution, plan.FRESH_LAUNCH, shown, steps=plan.steps_for(plan.FRESH_LAUNCH, request["launches"], first))
         else:
             skipped[folder(resolution)] = why_not(shown)
     # The derived path: 100% display scale, the scale as a preference.
@@ -131,7 +140,8 @@ def run(install_dir: Path, build: Dict[str, Any], request: Dict[str, Any], dpr: 
     derived["dpr"] = dpr
     shown_by_resolution["derived"] = derived
     for launch in derived_launches(bool(accepted)):
-        take(first_resolution, launch, derived, "devPixelsPerPx", {"layout.css.devPixelsPerPx": "%g" % dpr})
+        take(first_resolution, launch, derived, "devPixelsPerPx", {"layout.css.devPixelsPerPx": "%g" % dpr},
+             steps=plan.derived_steps(bool(accepted)))
     if float(dpr) == 1.0:
         for value in plan.DEVPX_VALUES:
             label = plan.devpx_label(value)

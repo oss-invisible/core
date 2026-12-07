@@ -1,0 +1,25 @@
+<!doctype html><meta charset=utf-8><title>rollup cross</title>
+<!-- The `rollup` round, the select in a frame of another site: the top page. It loads rollup_frame.html (a <select> of six options) from
+     the address in its `frame` parameter, which is the other server's `localhost` (another site from this page's 127.0.0.1, so the frame is
+     out of process), and records its own events as the frame does (rollup_events.js). The frame's events come by postMessage: the capture
+     asks (window.__askFrame(cmd), cmd `reset` or `record`) and reads the answer in window.__frameReply (null until it has come). -->
+<style>html,body{margin:0;padding:0;height:100%}
+#f{position:absolute;left:200px;top:20px;width:400px;height:300px;border:0}
+#top_box{position:absolute;left:700px;top:20px;width:200px;height:100px;background:#bd9}</style>
+<body><script>
+window.__frameHello = false;
+window.__frameReply = null;
+window.__askFrame = cmd => {
+  window.__frameReply = null;
+  const frame = document.getElementById('f');
+  if (frame && frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({source: 'rollup-parent', cmd: cmd}), '*');
+};
+addEventListener('message', e => {
+  let data = null;
+  try { data = JSON.parse(e.data); } catch (_) { return; }
+  if (!data || data.source !== 'rollup-frame') return;
+  if (data.kind === 'hello') window.__frameHello = true; else window.__frameReply = data;
+});
+</script><iframe id=f></iframe><div id=top_box>top</div><script src="/rollup_events.js"></script><script>
+document.getElementById('f').src = new URLSearchParams(location.search).get('frame');
+</script>
