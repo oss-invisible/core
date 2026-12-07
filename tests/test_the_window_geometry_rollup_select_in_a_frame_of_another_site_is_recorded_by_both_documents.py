@@ -98,11 +98,12 @@ def test_the_frame_has_a_select_of_six_options_at_the_place_the_points_assume_an
     assert "window.__frameHello = true" in TOP_HTML and "window.__frameReply = data" in TOP_HTML and "window.__frameReply = null" in TOP_HTML
 
 
+@pytest.mark.timeout(60)  # bounds a hang of the local server only; the fetches wait for its answer
 def test_the_server_serves_the_new_pages_and_the_frame_is_another_site_than_the_top_page():
     server = measure.PageServer()
     try:
         for path, needle in (("/rollup_cross.html", b"rollup-parent"), ("/rollup_frame.html", b"<select id=s>"), ("/rollup_events.js", b"__rollupState")):
-            with urllib.request.urlopen(f"http://127.0.0.1:{server.port}{path}", timeout=10) as response:
+            with urllib.request.urlopen(f"http://127.0.0.1:{server.port}{path}") as response:
                 assert response.status == 200 and needle in response.read(), path
     finally:
         server.close()

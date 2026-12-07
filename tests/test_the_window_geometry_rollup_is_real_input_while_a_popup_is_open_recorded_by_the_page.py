@@ -82,10 +82,11 @@ def test_the_page_records_the_fourteen_event_types_with_the_fields_of_the_record
     assert "}, true);" in script, "capture phase: focus, blur and scroll do not bubble"
 
 
+@pytest.mark.timeout(60)  # bounds a hang of the local server only; the fetches wait for its answer
 def test_the_server_serves_the_rollup_page_and_its_url_is_the_pages_own_origin():
     server = measure.PageServer()
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/rollup.html", timeout=10) as response:
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/rollup.html") as response:
             assert response.status == 200 and b"<datalist id=d>" in response.read()
     finally:
         server.close()

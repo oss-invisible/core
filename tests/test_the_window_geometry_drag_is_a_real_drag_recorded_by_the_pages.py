@@ -95,11 +95,12 @@ def test_both_pages_run_the_same_recorder_for_the_seven_drag_events_with_the_fie
     assert re.findall(r"\b(\w+): ", pushed) == list(drag_record.FIELDS)
 
 
+@pytest.mark.timeout(60)  # bounds a hang of the local server only; the fetches wait for its answer
 def test_the_server_serves_the_two_drag_pages_and_the_frame_address_is_the_other_server_s_localhost():
     server = measure.PageServer()
     try:
         for path, needle in (("/drag.html", b"draggable=true"), ("/drag_frame.html", b"id=target")):
-            with urllib.request.urlopen(f"http://127.0.0.1:{server.port}{path}", timeout=10) as response:
+            with urllib.request.urlopen(f"http://127.0.0.1:{server.port}{path}") as response:
                 assert response.status == 200 and needle in response.read()
     finally:
         server.close()

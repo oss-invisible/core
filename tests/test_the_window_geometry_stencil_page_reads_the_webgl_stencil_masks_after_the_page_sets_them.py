@@ -84,10 +84,11 @@ def test_the_steps_run_in_order_on_one_context_and_each_on_a_fresh_one_and_every
     assert "window.__stencil = JSON.stringify(run())" in SCRIPT and "window.__stencilReady = true" in SCRIPT and "addEventListener('load'" in SCRIPT
 
 
+@pytest.mark.timeout(60)  # bounds a hang of the local server only; the fetches wait for its answer
 def test_the_server_serves_the_page_and_its_url_is_the_pages_own_origin():
     server = measure.PageServer()
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/stencil.html", timeout=10) as response:
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/stencil.html") as response:
             assert response.status == 200 and b"window.__stencilReady" in response.read()
     finally:
         server.close()

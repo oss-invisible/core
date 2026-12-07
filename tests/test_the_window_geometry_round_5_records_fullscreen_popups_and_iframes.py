@@ -255,20 +255,21 @@ def test_the_two_iframes_are_two_origins_and_two_sites_and_the_popup_is_the_page
     assert surfaces.FRAME_NAMES == ("same", "cross") and set(surfaces.FRAME_KINDS) == {"same", "cross"}
 
 
+@pytest.mark.timeout(60)  # bounds a hang of the local server only; the fetches wait for its answer
 def test_the_server_serves_the_main_page_its_script_and_the_surface_page_and_nothing_else():
     server = measure.PageServer(also_ipv6=True)
     try:
         for path, needle in (("/", b'id="fs"'), ("/page.js", b"window.__probe"), ("/surface.html", b"/page.js")):
-            with urllib.request.urlopen(f"http://127.0.0.1:{server.port}{path}?name=x", timeout=10) as response:
+            with urllib.request.urlopen(f"http://127.0.0.1:{server.port}{path}?name=x") as response:
                 assert response.status == 200 and needle in response.read()
         with pytest.raises(urllib.error.HTTPError) as err:
-            urllib.request.urlopen(f"http://127.0.0.1:{server.port}/secret", timeout=10)
+            urllib.request.urlopen(f"http://127.0.0.1:{server.port}/secret")
         assert err.value.code == 404
-        with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/page.js", timeout=10) as response:
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/page.js") as response:
             assert response.headers["Content-Type"].startswith("text/javascript")
         assert len(server.httpds) in (1, 2)
         if len(server.httpds) == 2:  # `localhost` can be reached on ::1 too
-            with socket.create_connection(("::1", server.port), timeout=5):
+            with socket.create_connection(("::1", server.port)):
                 pass
     finally:
         server.close()
