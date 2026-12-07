@@ -301,12 +301,12 @@
   "added": "2026-12-06"
  },
  {
-  "test": "tests/test_the_workflows_extract_tar_with_force_local.py::test_every_tar_that_extracts_in_a_workflow_says_force_local",
+  "test": "tests/test_a_tar_in_a_workflow_is_given_no_path.py::test_a_tar_that_extracts_in_a_workflow_is_given_no_path",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "wrapper-unit-on-this-core.yml extracted the wrapper's fragments of ci/required-suites.d with tar -x -C \"$RUNNER_TEMP/fragments\": on its Windows leg GNU tar reads D:\\a\\_temp as host D and cannot open it, the same defect that made every wrapper pull request's Windows unit job red (wrapper #645's round)",
+  "defect": "wrapper-unit-on-this-core.yml extracted the wrapper's fragments of ci/required-suites.d with tar -x -C \"$RUNNER_TEMP/fragments\": on its Windows leg RUNNER_TEMP is D:\\a\\_temp and tar cannot open it as its directory, with or without --force-local, the defect that made every wrapper pull request's Windows unit job red (wrapper #645's and #646's rounds)",
   "fix": "oss-invisible/core@6c213153c42b34d4eee26842d52a229012e5c957",
   "pr": "oss-invisible/core#394",
   "added": "2026-12-08"

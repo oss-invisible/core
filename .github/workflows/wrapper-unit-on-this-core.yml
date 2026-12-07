@@ -159,8 +159,9 @@ jobs:
           FRAGMENTS=()
           if git cat-file -e "$JUDGE_REF:ci/required-suites.d" 2> /dev/null; then
             mkdir "$RUNNER_TEMP/fragments"
-            # --force-local: GNU tar reads the Windows leg's RUNNER_TEMP (D:\a\_temp) as host "D" and cannot open it (wrapper #645's round)
-            git archive "$JUDGE_REF" ci/required-suites.d | tar --force-local -x -C "$RUNNER_TEMP/fragments"
+            # tar is given no path: on the Windows leg RUNNER_TEMP is D:\a\_temp, which tar cannot open as its -C directory, with or without
+            # --force-local (the wrapper's rounds of #645 and #646: "Cannot open"); bash's cd takes it, and tar extracts from stdin where it stands.
+            git archive "$JUDGE_REF" ci/required-suites.d | (cd "$RUNNER_TEMP/fragments" && tar -x)
             mv "$RUNNER_TEMP/fragments/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
           elif grep -q -- '--main-has-no-fragments' "$RUNNER_TEMP/main/ci_verdict.py"; then
             FRAGMENTS=(--main-has-no-fragments)
