@@ -1,1 +1,10 @@
-[]
+[
+ {"node": "tests/test_a_launch_registers_nothing_to_start_at_sign_in.py", "os": "linux", "python": null, "reason": "the Run key it reads is a key of the Windows registry: Linux has no registry and nothing that starts a program at sign-in through it"},
+ {"node": "tests/test_the_engine_is_born_in_the_job.py::test_the_engine_and_every_late_child_are_born_in_its_launchs_job", "os": "linux", "python": null, "reason": "the job object is a Windows kernel object: Linux has none to be born in"},
+ {"node": "tests/test_the_engine_is_born_in_the_job.py::test_closing_one_launch_leaves_the_other_s_tree_alive", "os": "linux", "python": null, "reason": "the job object is a Windows kernel object: Linux has none to close"},
+ {"node": "tests/test_the_engine_is_born_in_the_job.py::test_when_the_client_is_killed_every_engine_process_is_gone", "os": "linux", "python": null, "reason": "the job object that kills the tree when the client dies is a Windows kernel object: Linux has none"},
+ {"node": "tests/test_the_engine_is_born_in_the_job.py::test_a_client_already_in_a_job_gets_its_engine_in_the_launch_s_job_nested", "os": "linux", "python": null, "reason": "nested job objects are Windows kernel objects: Linux has none"},
+ {"node": "tests/test_the_engine_is_born_in_the_job.py::test_killing_a_client_that_is_inside_a_job_ends_the_engine_tree", "os": "linux", "python": null, "reason": "the outer job of the client is a Windows kernel object: Linux has none"},
+ {"node": "tests/test_the_engine_is_born_in_the_job.py::test_closing_one_launch_leaves_the_other_s_tree_alive_under_an_outer_job", "os": "linux", "python": null, "reason": "the outer job is a Windows kernel object: Linux has none"},
+ {"node": "tests/test_the_engine_is_born_in_the_job.py::test_an_interrupted_client_leaves_no_engine_process", "os": "windows", "python": null, "reason": "a terminal's Ctrl+C reaches a POSIX process group; Windows delivers a console control event to a console, which this test does not model"}
+]
