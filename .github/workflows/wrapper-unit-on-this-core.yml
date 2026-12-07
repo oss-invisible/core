@@ -115,6 +115,15 @@ jobs:
       - name: the GeoIP database (made by the wrapper, same bytes every run)
         working-directory: wrapper
         run: python scripts/ci_lab_geoip.py build
+      # The wrapper's own unit job hands its tests the regression checker of the core's MAIN (rule ci-14 of the wrapper, tests/test_the_regression_registry_is_checked_in_the_pr_round.py:
+      # they fail when INVISIBLE_CORE_MAIN_CHECKER names no file). Here the core is this repository: main's checker and its sibling, read from origin/main
+      # (the checkout above fetches every branch), never from this branch, so a branch that edits its own judge does not pass itself.
+      - name: the regression checker of the core's main, for the wrapper's tests that run it
+        run: |
+          mkdir -p "$RUNNER_TEMP/core-main"
+          git show origin/main:scripts/ci_regressions.py > "$RUNNER_TEMP/core-main/ci_regressions.py"
+          git show origin/main:scripts/ci_skips.py > "$RUNNER_TEMP/core-main/ci_skips.py"
+          echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
       - name: the wrapper's unit suite (the selection of its gate), on this core
         working-directory: wrapper
         env:

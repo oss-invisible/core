@@ -277,5 +277,16 @@
   "fix": "oss-invisible/core@a807a8eb179cbe875b437d0e6a215add60a5cce1",
   "pr": "oss-invisible/core#390",
   "added": "2026-12-06"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_gets_the_regression_checker_of_the_cores_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core's job that runs the wrapper's unit suite did not set INVISIBLE_CORE_MAIN_CHECKER, which the wrapper's tests of its regression registry need since wrapper #622: every core pull request was red on those tests (core PR 391)",
+  "fix": "oss-invisible/core@8b8ba32955090765b1be5e611086943aa86d088c",
+  "pr": "oss-invisible/core#392",
+  "added": "2026-12-07"
  }
 ]
