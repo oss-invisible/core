@@ -266,5 +266,16 @@
   "fix": "oss-invisible/core@de3e5156b06cdb99767bbd20884279c173ce78e2",
   "pr": "oss-invisible/core#385",
   "added": "2026-12-02"
+ },
+ {
+  "test": "tests/test_ci_mozilla_defects.py::test_a_signature_may_name_a_set_of_phases_and_matches_only_those",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a known Mozilla defect could name one phase only, so D31 (the FSBroker thread of a -backgroundtask, which dies at its own exit while the browser is in any phase) did not match in the wrapper's oracle, which dates a core against the browser's close: run 47700941455 was red on a known defect",
+  "fix": "oss-invisible/core@a807a8eb179cbe875b437d0e6a215add60a5cce1",
+  "pr": "oss-invisible/core#390",
+  "added": "2026-12-06"
  }
 ]
