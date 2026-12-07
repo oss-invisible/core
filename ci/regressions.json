@@ -268,6 +268,28 @@
   "added": "2026-12-02"
  },
  {
+  "test": "tests/test_ci_mozilla_defects.py::test_a_signature_may_name_a_set_of_phases_and_matches_only_those",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a known Mozilla defect could name one phase only, so D31 (the FSBroker thread of a -backgroundtask, which dies at its own exit while the browser is in any phase) did not match in the wrapper's oracle, which dates a core against the browser's close: run 47700941455 was red on a known defect",
+  "fix": "oss-invisible/core@a807a8eb179cbe875b437d0e6a215add60a5cce1",
+  "pr": "oss-invisible/core#390",
+  "added": "2026-12-06"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_gets_the_regression_checker_of_the_cores_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core's job that runs the wrapper's unit suite did not set INVISIBLE_CORE_MAIN_CHECKER, which the wrapper's tests of its regression registry need since wrapper #622: every core pull request was red on those tests (core PR 391)",
+  "fix": "oss-invisible/core@8b8ba32955090765b1be5e611086943aa86d088c",
+  "pr": "oss-invisible/core#392",
+  "added": "2026-12-07"
+ },
+ {
   "test": "tests/test_a_cluster_is_inserted_whole.py::test_a_flag_is_one_insert",
   "os": [
    "linux",

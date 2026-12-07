@@ -1067,3 +1067,18 @@ def test_a_pull_request_that_declares_a_wrapper_branch_makes_the_job_needed(tmp_
         done, out = _decide(tmp_path / str(n), "pull_request", "fix/x", ["docs/other.md"], body=body)
         assert done.returncode == 0, done.stderr
         assert out == expected, (body, out)
+
+
+def test_the_wrappers_unit_suite_gets_the_regression_checker_of_the_cores_main():
+    """The wrapper's unit suite holds tests that run the core MAIN's regression checker and fail when INVISIBLE_CORE_MAIN_CHECKER names no file (the
+    wrapper's own unit job sets it). This job runs the same suite: before the suite, a step writes main's scripts/ci_regressions.py and its sibling
+    ci_skips.py from origin/main, never this branch's, and points the variable at them (core PR 391: every unit leg was red without it)."""
+    spec = yaml.safe_load((ROOT / ".github" / "workflows" / "wrapper-unit-on-this-core.yml").read_text(encoding="utf-8"))
+    steps = next(iter(spec["jobs"].values()))["steps"]
+    names = [s.get("name", "") for s in steps]
+    suite = next(i for i, n in enumerate(names) if n.startswith("the wrapper's unit suite"))
+    checker = [i for i, s in enumerate(steps) if "INVISIBLE_CORE_MAIN_CHECKER" in str(s.get("run", ""))]
+    assert len(checker) == 1 and checker[0] < suite, "no single step before the unit suite sets INVISIBLE_CORE_MAIN_CHECKER: %r" % names
+    run = steps[checker[0]]["run"]
+    assert "git show origin/main:scripts/ci_regressions.py" in run and "git show origin/main:scripts/ci_skips.py" in run, run
+    assert '>> "$GITHUB_ENV"' in run and "core-main/ci_regressions.py" in run, run

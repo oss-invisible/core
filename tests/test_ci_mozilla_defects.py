@@ -488,3 +488,21 @@ def test_ci_yml_runs_check_on_the_list_with_the_checker_of_main():
     assert _step_problems(text.replace("ci_mozilla_defects.py", "nothing.py")) != []
     assert _step_problems(text.replace("git show origin/main:scripts/ci_mozilla_defects.py", "cat scripts/ci_mozilla_defects.py")) != []
     assert _step_problems(text.replace("check --file ci/mozilla-defects.json", "check --file ci/other.json")) != []
+
+
+def test_a_signature_may_name_a_set_of_phases_and_matches_only_those():
+    """A process that ends by itself (a background task) can die at its own exit while the browser is in any phase: the wrapper's oracle dates a core
+    against the browser's close, so D31 (the FSBroker thread of a -backgroundtask) came as `run` there (playwright PR 601, run 47700941455) and as `exit`
+    in the series' gtest legs. The row names both; a phase it does not name is still a miss."""
+    both = [row(signature=sig(phase=["run", "exit"]))]
+    assert md.problems(both, V) == []
+    assert md.match(both, V, crash(phase="run"))["id"] == "D31"
+    assert md.match(both, V, crash(phase="exit"))["id"] == "D31"
+    assert md.match(both, V, crash(phase="startup")) is None
+    assert md.match([row()], V, crash(phase="run")) is None, "a row with one phase still matches that phase only"
+
+
+@pytest.mark.parametrize("phase", [[], ["run"], ["run", "run"], ["run", "bogus"], ["run", 3], "run,exit", {"run": 1}])
+def test_a_set_of_phases_is_two_or_more_distinct_known_phases(phase):
+    found = md.problems([row(signature=sig(phase=phase))], V)
+    assert found and "'phase'" in found[0]
