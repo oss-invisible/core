@@ -159,7 +159,8 @@ jobs:
           FRAGMENTS=()
           if git cat-file -e "$JUDGE_REF:ci/required-suites.d" 2> /dev/null; then
             mkdir "$RUNNER_TEMP/fragments"
-            git archive "$JUDGE_REF" ci/required-suites.d | tar -x -C "$RUNNER_TEMP/fragments"
+            # --force-local: GNU tar reads the Windows leg's RUNNER_TEMP (D:\a\_temp) as host "D" and cannot open it (wrapper #645's round)
+            git archive "$JUDGE_REF" ci/required-suites.d | tar --force-local -x -C "$RUNNER_TEMP/fragments"
             mv "$RUNNER_TEMP/fragments/ci/required-suites.d" "$RUNNER_TEMP/main/required-suites.d"
           elif grep -q -- '--main-has-no-fragments' "$RUNNER_TEMP/main/ci_verdict.py"; then
             FRAGMENTS=(--main-has-no-fragments)
