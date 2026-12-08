@@ -9,7 +9,8 @@ namespace.
 The translation is split into:
 
   * ``_BASELINE`` - global stealth policy (RFP off, WebRTC leaks blocked,
-    safebrowsing disabled, debugger detach, …) plus Windows-canonical
+    Safe Browsing as in a Firefox but for the remote check of a download,
+    debugger detach, …) plus Windows-canonical
     constants that don't depend on the Profile (system colors palette,
     WebGL extensions whitelist, speech voices, navigator identity).
   * ``translate_profile_to_prefs`` - overlays the Profile fields plus the
