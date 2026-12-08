@@ -17,9 +17,11 @@ requires-python = ">=3.11"
 # TWO LICENSES since 38.34.0, when the Juggler client moved here from the
 # three wrappers (decision D85): `juggler/injected.js` and
 # `juggler/keylayout.py` were extracted from Playwright's driver bundle,
-# which is Apache-2.0. Everything else is MIT. See THIRD_PARTY.md.
-license = "MIT AND Apache-2.0"
-license-files = ["LICENSE", "LICENSE-APACHE"]
+# which is Apache-2.0. Everything else is ours under the PolyForm Noncommercial License 1.0.0 with
+# the additional permission for commercial use at the end of LICENSE; the code released up to
+# 72.86.0, and contributed under it, keeps the MIT License (LICENSE-MIT). See THIRD_PARTY.md.
+license = "LicenseRef-PolyForm-Noncommercial-1.0.0 AND MIT AND Apache-2.0"
+license-files = ["LICENSE", "LICENSE-MIT", "LICENSE-APACHE"]
 authors = [{ name = "feder-cr", email = "85809106+feder-cr@users.noreply.github.com" }]
 keywords = [
     "firefox",
