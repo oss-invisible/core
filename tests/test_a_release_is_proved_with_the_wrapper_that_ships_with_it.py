@@ -641,7 +641,8 @@ def test_a_release_whose_tag_has_the_folder_while_main_has_not_reads_the_folder_
 
 def test_the_fragments_are_copied_by_a_step_that_is_red_when_the_archive_or_the_extract_fails():
     run = _step_running("wrapper-unit-on-this-core.yml", "wrapper-unit-on-this-core", 'ci_verdict.py" judge')["run"]
-    assert 'git archive "$JUDGE_REF" ci/required-suites.d | tar -x' in run
+    assert 'git archive "$JUDGE_REF" ci/required-suites.d | (cd "$RUNNER_TEMP/fragments" && tar -x)' in run, (
+        "tar is given no path: on Windows it cannot open D:\\a\\_temp as its directory, with or without --force-local")
     assert "|| true" not in run and "|| :" not in run, "a failed archive or extract would read as `no folder`"
     assert "set +e" not in run and "set +o pipefail" not in run
 
