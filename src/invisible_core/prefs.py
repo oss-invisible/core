@@ -834,14 +834,16 @@ _BASELINE: Dict[str, Any] = {
     # retail's; setting leaves a value of ours that can diverge when upstream
     # changes its mind.
     #
-    # Removed here: browser.safebrowsing.{malware,phishing,downloads,
-    # downloads.remote}.enabled, toolkit.telemetry.{enabled,unified},
+    # Removed here: browser.safebrowsing.{malware,phishing,downloads}.enabled,
+    # toolkit.telemetry.{enabled,unified},
     # datareporting.{healthreport.uploadEnabled,policy.dataSubmissionEnabled},
     # app.{update.enabled,normandy.enabled,shield.optoutstudies.enabled},
     # extensions.{update,systemAddon.update,getAddons.cache}.enabled,
     # browser.{discovery.enabled,ping-centre.telemetry,search.update},
     # network.{captive-portal-service,connectivity-service}.enabled,
     # dom.push.connection.enabled, network.http.speculative-parallel-limit.
+    #
+    # The one Safe Browsing switch the baseline does set is browser.safebrowsing.downloads.remote.enabled, to false: see the exception below.
     #
     # ⛔ AND THEY MUST NOT BE RE-DECLARED "to be safe" at retail's value: on the
     # Juggler path - the one the product uses - PLAYWRIGHT WRITES NO PREF AT

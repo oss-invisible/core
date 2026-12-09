@@ -310,5 +310,27 @@
   "fix": "oss-invisible/core@6c213153c42b34d4eee26842d52a229012e5c957",
   "pr": "oss-invisible/core#394",
   "added": "2026-12-08"
+ },
+ {
+  "test": "tests/test_the_prefs_module_comment_says_what_the_baseline_does_with_safe_browsing.py::test_the_module_comment_says_safe_browsing_is_on_but_for_the_remote_check_of_a_download",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the module comment of prefs.py said \"safebrowsing disabled\" while the baseline leaves Safe Browsing as Gecko has it and sets only the remote check of a download to false",
+  "fix": "oss-invisible/core@5f8cab494b6cb742a3a553fc6e452906f988441e",
+  "pr": "oss-invisible/core#396",
+  "added": "2026-12-09"
+ },
+ {
+  "test": "tests/test_the_prefs_removed_list_names_no_pref_the_baseline_sets.py::test_the_removed_list_names_no_pref_the_baseline_sets",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the \"Removed here\" list in prefs.py named browser.safebrowsing.downloads.remote.enabled among the prefs left to Gecko's default, while the baseline sets it to false in the exception below the list",
+  "fix": "oss-invisible/core@233647a8b3510aa1895d99a6521788ff55e59038",
+  "pr": "oss-invisible/core#397",
+  "added": "2026-12-09"
  }
 ]
