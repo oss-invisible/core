@@ -363,9 +363,18 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
     It ends by a refusal, the control connection closing, the end of the schedule (``budget`` seconds after it began:
     :data:`END`, nICEr's, unless a test gives a shorter one with its own ``schedule``), or the answers: ``wanted`` says which
     families the exit has (``None`` from it: not known yet, keep going), and the exchange is complete when every family a
-    server was asked for has answered, or when every one of the exit's has and the next transmission is due (the time the other
-    family's answer to the same round has to come in). Without ``wanted`` the first answer completes it. An end with at least one
-    answer is ``mapped``, whatever was missing: what is missing is the verdict's to judge."""
+    server was asked for has answered (at once), or when every family the exit has has answered and the next transmission of the
+    schedule is due. Without ``wanted`` the first answer completes it. An end with at least one answer is ``mapped``, whatever was
+    missing: what is missing is the verdict's to judge.
+
+    HOW LONG A FAMILY THE EXIT DOES NOT HAVE IS WAITED FOR (a server of that family was asked and has not answered, and the exit
+    lacks it). The transmissions are at 0, 0.1, 0.3, 0.7, 1.5, 3.1 and 6.3 s from the start (:data:`SCHEDULE`), so the wait is
+    until the NEXT transmission of the schedule, measured from the start of the exchange and not from the answer: an exit
+    that answers to the first transmission is complete at 0.1 s (the wait is under 100 ms), one that answers after the first
+    retransmission at 0.3 s (under 200 ms), after the second at 0.7 s (under 400 ms), and so on up to under 3.2 s after the
+    sixth; after the seventh transmission there is no next one and it is complete at once. When every family asked for answers
+    there is no wait at all. Until the exit is known, or while a family the exit has is silent, nothing completes it before
+    the end of the schedule (:data:`END`, 11.1 s)."""
     schedule = SCHEDULE if schedule is None else tuple(schedule)
     clock = _Budget(END if budget is None else budget)
     requested = frozenset(_family(host) for host, _port in servers)
@@ -374,9 +383,12 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
     udp: Optional[socket.socket] = None
 
     def complete(elapsed: float, sent: int) -> bool:
-        """Nothing more can be learned: every family a server was asked for has answered, or every family the exit has has
-        answered and the round those answers belong to has had its time (the next transmission is due: a family the exit lacks
-        must not appear, and its answer to the same round comes in that time). Without ``wanted`` the first answer completes."""
+        """Nothing more can be learned: every family a server was asked for has answered (at once), or every family the exit has
+        has answered and the next transmission of the schedule is due, which is ``schedule[sent]`` counted from the start of the
+        exchange: under 100 ms after the start when the answers came to the first transmission, under 200 ms after the
+        retransmission at 0.1 s, under 400 ms after the one at 0.3 s, and so on; with every transmission made there is no next
+        one and the answers complete it at once. That is how long a family the exit lacks is waited for, and the time the answer
+        of a family it has to the same round has to come in. Without ``wanted`` the first answer completes."""
         if not answers:
             return False
         if requested <= answers.keys() or wanted is None:
