@@ -1,7 +1,7 @@
 r"""No difference from retail is declared without the test that compares it (CLAUDE.md, Invariants; `.claude/rules/test.md`, "Gate e verdetto").
 
-`scripts/ci_differences_have_a_stock_test.py` reads every tracked text file for the markers of a declared difference ("residual difference",
-"known difference", "unlike retail" and the like) and asks, in the paragraph of each, for `stock-test: <path>::<name>`: a file that exists, holding that
+`scripts/ci_differences_have_a_stock_test.py` reads every tracked text file for the markers of a difference
+that is declared from retail (the words are listed in the script) and asks, in the paragraph of each, for `stock-test: <path>::<name>`: a file that exists, holding that
 test, in a round. The occurrences of today without a reference are the `debt` of `ci/differences-have-a-stock-test.json`, which may only shorten
 against `origin/main`. The script is the same text in the core, the wrapper and the series; what differs is the configuration of each.
 
@@ -33,6 +33,8 @@ WORDS = {
     "known": "known" + " " + "difference",
     "unlike": "unlike" + " " + "retail",
     "italian": "differenza" + " " + "nota",
+    "plural_capitals": "KNOWN" + " " + "DIFFERENCES",
+    "retail_does_not": "retail" + " " + "does" + " " + "not",
 }
 NO_CONFIG = object()
 
@@ -203,7 +205,7 @@ def test_undeclared_differences_and_a_workflow_name_after_unlike_retail_are_not_
 
 
 def test_a_marker_in_the_plural_or_in_italian_or_in_capitals_is_one(tmp_path):
-    text = "KNOWN DIFFERENCES from the retail.\n\nUna %s del retail.\n\n%s of the screen.\n" % (WORDS["italian"], WORDS["unlike"].capitalize())
+    text = "%s from the retail.\n\nUna %s del retail.\n\n%s of the screen.\n" % (WORDS["plural_capitals"], WORDS["italian"], WORDS["unlike"].capitalize())
     code, out = run(core_repo(tmp_path, {"docs/a.md": text}))
     assert code == 1 and out.count("is declared with no") == 3, out
 
@@ -214,7 +216,8 @@ def test_a_marker_that_wraps_onto_the_next_line_is_one(tmp_path):
 
 
 def test_retail_does_not_at_the_end_of_a_clause_is_no_claim(tmp_path):
-    code, out = run(core_repo(tmp_path, {"docs/a.md": "A record that retail does not.\n\nHere retail does not read the adapters.\n"}))
+    text = "A record that %s.\n\nHere %s read the adapters.\n" % (WORDS["retail_does_not"], WORDS["retail_does_not"])
+    code, out = run(core_repo(tmp_path, {"docs/a.md": text}))
     assert code == 1 and out.count("is declared with no") == 1 and "docs/a.md:3:" in out, out
 
 
