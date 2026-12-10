@@ -92,7 +92,7 @@ import time
 from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple, Union
 
 from ._exit import COHERENT, NO, UNMEASURED, UdpProbe, udp_verdict_of
-from ._proxy import UDP_EXIT_VALUES, ProxyEndpoint, parse_proxy
+from ._proxy import UDP_EXIT_VALUES, ProxyEndpoint, parse_proxy, road_of
 
 log = logging.getLogger(__name__)
 
@@ -467,7 +467,7 @@ def _endpoint_to_measure(proxy: Optional[Dict[str, Any]]) -> Optional[ProxyEndpo
         endpoint = parse_proxy(proxy)
     except ValueError:
         return None
-    return endpoint if endpoint is not None and endpoint.type == "socks" else None
+    return endpoint if endpoint is not None and road_of(endpoint).udp_relay else None
 
 
 class UdpVerdict:
@@ -702,9 +702,8 @@ def _command(proxy: Dict[str, Any], udp: Any) -> Optional[Dict[str, Any]]:
     endpoint = parse_proxy(proxy)
     if endpoint is None:
         return None
-    if endpoint.type == "socks":
-        endpoint = endpoint._replace(udp=udp)
-    return endpoint.as_engine_command()
+    # `as_engine_command` writes the field for a road that has a UDP relay only.
+    return endpoint._replace(udp=udp).as_engine_command()
 
 
 def context_proxy_command(proxy: Dict[str, Any], udp_stun_servers: Optional[Sequence[Any]] = None,
@@ -715,7 +714,7 @@ def context_proxy_command(proxy: Dict[str, Any], udp_stun_servers: Optional[Sequ
     the browser's ``cache`` only the first context with an endpoint waits. Call it BEFORE the command is sent. Whatever
     the caller wrote under ``udp`` is not read. ValueError for a proxy that cannot be read."""
     endpoint = parse_proxy(proxy)
-    if endpoint is None or endpoint.type != "socks":
+    if endpoint is None or not road_of(endpoint).udp_relay:
         return _command(proxy, None)
     if cache is not None:
         value = cache.final_for(proxy, udp_stun_servers)
@@ -735,7 +734,7 @@ def launch_proxy_command(proxy: Dict[str, Any], *,
     one. ``unmeasured`` when none is given (a client that composed no session): never ``coherent`` without a
     measurement. Whatever the caller wrote under ``udp`` is not read."""
     endpoint = parse_proxy(proxy)
-    if endpoint is None or endpoint.type != "socks":
+    if endpoint is None or not road_of(endpoint).udp_relay:
         return _command(proxy, None)
     if isinstance(udp_exit, UdpVerdict):
         if not udp_exit.final:

@@ -30,14 +30,13 @@ from invisible_core._geo import (
     GeoTimezoneError,
     _proxies_for,
     _proxy_is_set,
-    _road_of,
     ip_to_country,
     ip_to_coordinates,
     ip_to_timezone,
     prepare_session_geo,
 )
 
-from invisible_core._proxy import parse_proxy
+from invisible_core._proxy import parse_proxy, road_of
 
 SOCKS = {"server": "socks5://gw.example:1080", "username": "u", "password": "p"}
 HTTP = {"server": "http://gw.example:8080", "username": "u", "password": "p"}
@@ -66,7 +65,7 @@ def test_proxy_is_set(proxy, expected):
 
 def _proxies_for_server(proxy):
     endpoint = parse_proxy(proxy)
-    return _proxies_for(endpoint, _road_of(endpoint))
+    return _proxies_for(endpoint, road_of(endpoint))
 
 
 # ──────────────────────────────────────────────────────────────────────

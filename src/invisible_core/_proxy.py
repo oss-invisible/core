@@ -27,7 +27,7 @@ proxied session can still leak through.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, NamedTuple, Optional
+from typing import Any, Dict, NamedTuple, Optional, Tuple
 from urllib.parse import unquote
 
 
@@ -42,6 +42,54 @@ UDP_EXIT_VALUES = ("coherent", "no", "unmeasured")
 
 #: The port Playwright documents as the default for each scheme.
 _DEFAULT_PORT = {"http": 80, "https": 443, "socks": 1080, "socks4": 1080}
+
+
+class Road(NamedTuple):
+    """What a session's road to the internet is, for the one question the measurement asks of it: how is an echo asked."""
+
+    #: Who resolves the name of an echo: where the request goes (the system for a direct session, the proxy for HTTP and HTTPS,
+    #: which gets the name in the CONNECT). True: the echoes are asked BY NAME. False: the browser resolves it itself, and the
+    #: proxy only ever gets an address, so the echoes are asked BY LITERAL.
+    by_name: bool
+    #: The address families the road carries to a literal (``4``, ``6``). Empty for a road asked by name.
+    literal_families: "Tuple[int, ...]"
+    #: The scheme ``requests`` is given for the proxy, so that it sends what the browser sends: a literal stays a literal (a
+    #: SOCKS5 destination of type 1 or 4, never a name of type 3; ``socks5h`` and ``socks4a`` would send the name).
+    scheme: Optional[str]
+    #: Whether the road carries UDP through a relay of the proxy (SOCKS5 UDP ASSOCIATE), so whether its UDP exit is measured
+    #: (:mod:`invisible_core._udp_exit`) and declared with the proxy (``as_engine_command``). True only for SOCKS5: SOCKS4 has no
+    #: UDP, HTTP and HTTPS carry no datagram, and a direct session has no proxy to ask.
+    udp_relay: bool
+
+
+# ⛔ THE ROADS ARE DATA, NOT CASES. One row per kind of session, read by one function (:func:`road_of`), and no line of the
+# measurement compares a scheme: a new kind of proxy is a new row, and whether a road has a UDP relay is a column of it
+# (``udp_relay``), never a comparison of its type. The source is the engine: the proxy info Juggler builds for a
+# session carries only the UDP flag (``automation/juggler/src/juggler/SessionRoute.js:140`` of the series main:
+# ``udpFlagFor(proxy)``), never ``TRANSPARENT_PROXY_RESOLVES_HOST``, so the name is NOT given to a SOCKS proxy to resolve; the
+# test of the series is ``network/doh/src/juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs``. So:
+#
+#   session        who resolves the name                          how the core asks the echoes
+#   direct         the system                                     by NAME, a socket of the host
+#   http, https    the proxy (the CONNECT carries the name)       by NAME, through the proxy
+#   socks (v5)     the browser (DoH through the proxy), then a    by LITERAL, through ``socks5://`` (PySocks sends an
+#                  literal, ATYP 1 or 4                           address of type 1 or 4; no name passes the host's resolver)
+#   socks4         the browser, then an IPv4 literal only (the    by LITERAL IPv4, through ``socks4://`` (never 4a, which sends
+#                  protocol has no IPv6)                          a name), and no IPv6 literal at all
+#
+# And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and declared with the proxy.
+ROADS: "Dict[Optional[str], Road]" = {
+    None: Road(by_name=True, literal_families=(), scheme=None, udp_relay=False),
+    "http": Road(by_name=True, literal_families=(), scheme="http", udp_relay=False),
+    "https": Road(by_name=True, literal_families=(), scheme="https", udp_relay=False),
+    "socks": Road(by_name=False, literal_families=(4, 6), scheme="socks5", udp_relay=True),
+    "socks4": Road(by_name=False, literal_families=(4,), scheme="socks4", udp_relay=False),
+}
+
+
+def road_of(endpoint: Optional[ProxyEndpoint]) -> Road:
+    """The road of a session: a lookup of its proxy type (``None``: no proxy) in :data:`ROADS`."""
+    return ROADS[endpoint.type if endpoint is not None else None]
 
 
 class ProxyEndpoint(NamedTuple):
@@ -59,10 +107,6 @@ class ProxyEndpoint(NamedTuple):
     udp: Optional[str] = None
 
     @property
-    def is_socks(self) -> bool:
-        return self.type in ("socks", "socks4")
-
-    @property
     def has_credentials(self) -> bool:
         return bool(self.username or self.password)
 
@@ -78,8 +122,8 @@ class ProxyEndpoint(NamedTuple):
             params["username"] = self.username
         if self.password:
             params["password"] = self.password
-        # The measured UDP exit travels WITH the proxy, for a SOCKS5 one only; absent means `no` to the engine.
-        if self.udp is not None and self.type == "socks":
+        # The measured UDP exit travels WITH the proxy, for a road that has a UDP relay only (SOCKS5); absent means `no` to the engine.
+        if self.udp is not None and road_of(self).udp_relay:
             params["udp"] = self.udp
         return params
 
@@ -192,7 +236,7 @@ def configure_proxy(
     # from that declaration for the whole browser. A pref from this side would be a second copy of the same fact.
     #
     # Who picks the family of a request behind a proxy depends on who resolves the name, and that is the kind of session
-    # (`_geo._ROADS`): an HTTP proxy gets the name in the CONNECT and picks the family; for SOCKS the browser resolves the name
+    # (`ROADS`): an HTTP proxy gets the name in the CONNECT and picks the family; for SOCKS the browser resolves the name
     # itself (DoH through the proxy, `SessionRoute.js:140` of the series) and sends an address of the family it chose.
 
     result = dict(proxy)

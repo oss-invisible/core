@@ -43,7 +43,7 @@ from ._exit import Exit, prefix6_of
 from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
 from ._locale import SessionLocale, _decide
-from ._proxy import ProxyEndpoint, parse_proxy
+from ._proxy import ProxyEndpoint, Road, parse_proxy, road_of
 
 
 class GeoTimezoneError(RuntimeError):
@@ -280,47 +280,6 @@ _QUESTION_VERSION = {"v4": 4, "v6": 6}
 _SOCKET_FAMILY = {"seen": socket.AF_UNSPEC, "v4": socket.AF_INET, "v6": socket.AF_INET6}
 
 
-class _Road(NamedTuple):
-    """What a session's road to the internet is, for the one question the measurement asks of it: how is an echo asked."""
-
-    #: Who resolves the name of an echo: where the request goes (the system for a direct session, the proxy for HTTP and HTTPS,
-    #: which gets the name in the CONNECT). True: the echoes are asked BY NAME. False: the browser resolves it itself, and the
-    #: proxy only ever gets an address, so the echoes are asked BY LITERAL.
-    by_name: bool
-    #: The address families the road carries to a literal (``4``, ``6``). Empty for a road asked by name.
-    literal_families: "Tuple[int, ...]"
-    #: The scheme ``requests`` is given for the proxy, so that it sends what the browser sends: a literal stays a literal (a
-    #: SOCKS5 destination of type 1 or 4, never a name of type 3; ``socks5h`` and ``socks4a`` would send the name).
-    scheme: Optional[str]
-
-
-# ⛔ THE ROADS ARE DATA, NOT CASES. One row per kind of session, read by one function (:func:`_road_of`), and no line of the
-# measurement compares a scheme: a new kind of proxy is a new row. The source is the engine: the proxy info Juggler builds for a
-# session carries only the UDP flag (``automation/juggler/src/juggler/SessionRoute.js:140`` of the series main:
-# ``udpFlagFor(proxy)``), never ``TRANSPARENT_PROXY_RESOLVES_HOST``, so the name is NOT given to a SOCKS proxy to resolve; the
-# test of the series is ``network/doh/src/juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs``. So:
-#
-#   session        who resolves the name                          how the core asks the echoes
-#   direct         the system                                     by NAME, a socket of the host
-#   http, https    the proxy (the CONNECT carries the name)       by NAME, through the proxy
-#   socks (v5)     the browser (DoH through the proxy), then a    by LITERAL, through ``socks5://`` (PySocks sends an
-#                  literal, ATYP 1 or 4                           address of type 1 or 4; no name passes the host's resolver)
-#   socks4         the browser, then an IPv4 literal only (the    by LITERAL IPv4, through ``socks4://`` (never 4a, which sends
-#                  protocol has no IPv6)                          a name), and no IPv6 literal at all
-_ROADS: "Dict[Optional[str], _Road]" = {
-    None: _Road(by_name=True, literal_families=(), scheme=None),
-    "http": _Road(by_name=True, literal_families=(), scheme="http"),
-    "https": _Road(by_name=True, literal_families=(), scheme="https"),
-    "socks": _Road(by_name=False, literal_families=(4, 6), scheme="socks5"),
-    "socks4": _Road(by_name=False, literal_families=(4,), scheme="socks4"),
-}
-
-
-def _road_of(endpoint: Optional[ProxyEndpoint]) -> _Road:
-    """The road of a session: a lookup of its proxy type (``None``: no proxy) in :data:`_ROADS`."""
-    return _ROADS[endpoint.type if endpoint is not None else None]
-
-
 def _classify(exc: BaseException) -> "tuple[str, str]":
     """Name the failure class behind one failed attempt.
 
@@ -422,8 +381,8 @@ def _proxy_is_set(proxy: Optional[Dict[str, str]]) -> bool:
     return bool(server) and server.lower() != "direct://"
 
 
-def _proxies_for(endpoint: ProxyEndpoint, road: _Road) -> Dict[str, str]:
-    """The ``requests`` proxies mapping for ``endpoint``, with the scheme its road names (:data:`_ROADS`).
+def _proxies_for(endpoint: ProxyEndpoint, road: Road) -> Dict[str, str]:
+    """The ``requests`` proxies mapping for ``endpoint``, with the scheme its road names (:data:`invisible_core._proxy.ROADS`).
 
     The scheme is the one that sends what the BROWSER sends: the plain SOCKS spellings hand the proxy the address of the
     destination (the spellings that resolve at the proxy would hand it a name, which the engine's session road does not do).
@@ -545,7 +504,7 @@ def measure_exit(
     EXCHANGE: ``stun_servers=()`` opens no UDP exchange at all (no UDP ASSOCIATE reaches the proxy) and ``Exit.udp`` is ``None``;
     the addresses are measured as always. It is what a caller that only compares addresses asks for (the periodic check of a
     session, which has no use for the verdict of the relay). Which echoes are
-    asked, how, and through what, is the table of roads (:data:`_ROADS`), read by the same code for every session:
+    asked, how, and through what, is the table of roads (:data:`invisible_core._proxy.ROADS`), read by the same code for every session:
 
     * ``seen``, ``v4`` and ``v6`` are asked BY NAME when the name is resolved where the request goes (the system for a direct
       session, the proxy for HTTP and HTTPS: the name travels in the CONNECT). A name-only echo of one family (an A record
@@ -602,8 +561,8 @@ def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
     return v6 or v4
 
 
-def _question_urls(road: _Road) -> "Dict[str, Tuple[Tuple[str, ...], bool]]":
-    """The echoes the road asks: ``{question: (urls, by_literal)}`` (see :data:`_ROADS`)."""
+def _question_urls(road: Road) -> "Dict[str, Tuple[Tuple[str, ...], bool]]":
+    """The echoes the road asks: ``{question: (urls, by_literal)}`` (see :data:`invisible_core._proxy.ROADS`)."""
     if road.by_name:
         return {key: (urls, False) for key, urls in _NAME_ECHOES.items()}
     return {_FAMILY_QUESTION[family]: (_LITERAL_ECHOES[_FAMILY_QUESTION[family]], True) for family in road.literal_families}
@@ -681,11 +640,11 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
     except ValueError as exc:
         # The one reader of a proxy refuses it: nothing can be asked through it.
         return Exit(None, None, None, None, exc)
-    road = _road_of(endpoint)
+    road = road_of(endpoint)
     proxies = _proxies_for(endpoint, road) if endpoint is not None else None
     # The UDP exchange runs beside the echoes, through the same proxy: the two are independent until they are compared, so
     # a launch pays the longer of the two and not their sum. A road with no relay starts none.
-    pending = _udp_exit.start_measurement(proxy, stun_servers) if endpoint is not None and len(stun_servers) else None
+    pending = _udp_exit.start_measurement(proxy, stun_servers) if road.udp_relay and len(stun_servers) else None
 
     questions = _question_urls(road)
     answers: "Dict[str, Tuple[Optional[str], List[_Attempt]]]" = {}

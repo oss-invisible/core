@@ -1,8 +1,8 @@
 """The exit is measured by ONE function that reads a TABLE of roads, and the fact it makes has no default.
 
-The roads are data (``_geo._ROADS``): for each kind of session, who resolves the name of an echo (so whether the core asks by name or by
-literal) and which families the road carries to a literal. No line of the measurement compares a scheme: a new kind of proxy is a new
-row. The static checks below read the source of the module with ``ast``, so they fail when a case per proxy type comes back, when the
+The roads are data (``_proxy.ROADS``): for each kind of session, who resolves the name of an echo (so whether the core asks by name or by
+literal), which families the road carries to a literal, and whether it has a UDP relay. No line of the core compares a scheme or a type
+of proxy: a new kind of proxy is a new row. The static checks below read the source of the module with ``ast``, so they fail when a case per proxy type comes back, when the
 exit gets a default, or when a kind of proxy the core accepts has no row.
 """
 from __future__ import annotations
@@ -12,6 +12,7 @@ import dataclasses
 import inspect
 import socket
 import threading
+import types
 
 import pytest
 
@@ -173,32 +174,123 @@ def test_the_fact_of_the_exit_has_no_default_anywhere():
                for name in ("latitude", "longitude", "locale", "accuracy"))
 
 
-def _function_nodes(tree):
-    for node in ast.walk(tree):
+_WORDS = ("socks", "http", "https")
+
+#: The functions that may read the type of a proxy or a scheme, and why. `road_of` is the lookup in the table; `_classify` reads the
+#: TEXT of an error ("SOCKS" in the message of a missing PySocks). `parse_proxy` needs no exception: it reads text and compares no type.
+_MAY_READ_A_TYPE = {("_proxy", "road_of"), ("_geo", "_classify")}
+
+
+def _mentions_type(node):
+    return any(isinstance(sub, ast.Attribute) and sub.attr == "type" for sub in ast.walk(node))
+
+
+def _cases_per_proxy_type(module):
+    """``(function, line, what)`` of every place in ``module`` that makes a case of the type of a proxy: ``.type`` compared, used
+    with ``in`` or as the key of a table (a subscript, a dict key, a ``.get``), or a comparison with a string naming a kind of proxy.
+    Reading ``.type`` to write it (``"type": self.type``, a tuple that is a cache key) is not a case."""
+    found = []
+
+    def visit(node, function):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            yield node
+            function = node.name
+            if (module.__name__.rsplit(".", 1)[-1], function) in _MAY_READ_A_TYPE:
+                return
+        if isinstance(node, ast.Compare):
+            for operand in [node.left] + list(node.comparators):
+                if _mentions_type(operand):
+                    found.append((function, node.lineno, "a comparison of .type"))
+                for sub in ast.walk(operand):
+                    if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and any(w in sub.value.lower() for w in _WORDS):
+                        found.append((function, node.lineno, "a comparison with %r" % sub.value))
+        elif isinstance(node, ast.Subscript) and _mentions_type(node.slice):
+            found.append((function, node.lineno, ".type as the key of a table"))
+        elif isinstance(node, ast.Dict) and any(key is not None and _mentions_type(key) for key in node.keys):
+            found.append((function, node.lineno, ".type as the key of a dict"))
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("get", "pop", "startswith", "endswith"):
+            if any(_mentions_type(arg) for arg in node.args) or (
+                    node.func.attr in ("startswith", "endswith") and any(
+                        isinstance(sub, ast.Constant) and isinstance(sub.value, str) and any(w in sub.value.lower() for w in _WORDS)
+                        for arg in node.args for sub in ast.walk(arg))):
+                found.append((function, node.lineno, ".%s on a type or a kind of proxy" % node.func.attr))
+        for child in ast.iter_child_nodes(node):
+            visit(child, function)
+
+    visit(ast.parse(inspect.getsource(module)), "<module>")
+    return found
 
 
-def test_no_function_of_the_measurement_compares_a_scheme_or_a_type_of_proxy():
-    """The only reader of the type of a proxy is ``_road_of``, a lookup in the table. Anything else that mentions ``.type``, or that
-    compares something with a string naming a kind of proxy, is a case per proxy type, which the table exists to prevent."""
-    tree = ast.parse(inspect.getsource(_geo))
-    # `_road_of` is the lookup; `_classify` reads the TEXT of an error ("SOCKS" in the message of a missing PySocks), not a proxy.
-    allowed = {"_road_of", "_classify"}
-    offenders = []
-    for function in _function_nodes(tree):
-        if function.name in allowed:
-            continue
-        for node in ast.walk(function):
-            if isinstance(node, ast.Attribute) and node.attr in ("type", "scheme_of"):
-                offenders.append((function.name, node.lineno, "." + node.attr))
-            if isinstance(node, ast.Compare):
-                for operand in [node.left] + list(node.comparators):
-                    for sub in ast.walk(operand):
-                        if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and any(
-                                word in sub.value.lower() for word in ("socks", "http", "https")):
-                            offenders.append((function.name, node.lineno, repr(sub.value)))
-    assert not offenders, "a case per kind of proxy in the measurement: %r" % offenders
+@pytest.mark.parametrize("module", [_geo, _udp_exit, _proxy], ids=lambda m: m.__name__.rsplit(".", 1)[-1])
+def test_no_function_of_the_measurement_compares_a_scheme_or_a_type_of_proxy(module):
+    """The readers of the type of a proxy are the two of ``_MAY_READ_A_TYPE``; outside them a comparison, an ``in`` or a table keyed
+    by ``.type`` is a case per proxy type, which the table of roads exists to prevent (a new kind of proxy is a new row)."""
+    offenders = _cases_per_proxy_type(module)
+    assert not offenders, "a case per kind of proxy in %s (function, line, what): %r; make it a column of _proxy.ROADS" % (module.__name__, offenders)
+
+
+def test_the_check_of_the_cases_per_proxy_type_sees_one_and_lets_a_plain_read_pass():
+    """The positive beside the negative: the walk finds each form of a case, and finds nothing in a read that only writes the type."""
+    bad = """
+def a(e):
+    return e.type == 'socks'
+def b(e):
+    return e.type in ('socks', 'socks4')
+def c(e):
+    return TABLE[e.type]
+def d(e):
+    return TABLE.get(e.type)
+def f(e):
+    return e.type != 'x'
+def g(k):
+    return k == 'https'
+"""
+    good = """
+def a(e):
+    return {'type': e.type, 'host': e.host}
+def b(e):
+    return (e.type, e.host, e.port)
+"""
+    for name, text, expected in (("bad", bad, {"a", "b", "c", "d", "f", "g"}), ("good", good, set())):
+        module = types.ModuleType(name)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(inspect, "getsource", lambda _m, text=text: text)
+            found = {function for function, _, _ in _cases_per_proxy_type(module)}
+        assert found == expected, "the walk of %s saw %r, expected %r" % (name, found, expected)
+
+
+# --- the UDP relay is a column of the table -----------------------------------------------------------------------------
+
+
+class _Pending:
+    """What ``_udp_exit.PendingMeasurement`` is for a measurement that must open no socket: it only says it was started."""
+
+    started = []
+
+    def __init__(self, endpoint, servers):
+        _Pending.started.append(endpoint)
+
+    def exit_is(self, v4, v6):
+        pass
+
+    def probe(self):
+        return None
+
+
+@pytest.mark.parametrize("flag", [True, False], ids=["relay", "no-relay"])
+@pytest.mark.parametrize("key,proxy", [("http", HTTP), ("https", HTTPS), ("socks", SOCKS5), ("socks4", SOCKS4)])
+def test_a_road_with_a_udp_relay_starts_the_exchange_and_declares_the_exit_and_one_without_does_neither(monkeypatch, key, proxy, flag):
+    """Only the row of the table changes (``udp_relay`` of the kind of proxy), never the code: with a relay the UDP exchange starts and
+    the proxy command carries the measured exit; without one neither happens, whatever the type of the proxy is."""
+    monkeypatch.setitem(_proxy.ROADS, key, _proxy.ROADS[key]._replace(udp_relay=flag))
+    _Pending.started = []
+    monkeypatch.setattr(_udp_exit, "PendingMeasurement", _Pending)
+    _record(monkeypatch)
+    _measure(proxy)
+    assert bool(_Pending.started) is flag, "udp_relay=%s on the row %r, and the exchange was %s" % (
+        flag, key, "started" if _Pending.started else "not started")
+    endpoint = _proxy.parse_proxy(proxy)
+    assert ("udp" in endpoint._replace(udp="coherent").as_engine_command()) is flag, "udp_relay=%s on the row %r" % (flag, key)
+    assert (_udp_exit._endpoint_to_measure(proxy) is not None) is flag
 
 
 def test_the_old_translation_of_the_scheme_is_gone():
@@ -209,8 +301,8 @@ def test_the_old_translation_of_the_scheme_is_gone():
 
 
 def test_every_kind_of_proxy_the_core_accepts_has_a_road():
-    assert set(_geo._ROADS) == {None} | set(_proxy._PROXY_TYPES.values())
-    for road in _geo._ROADS.values():
+    assert set(_proxy.ROADS) == {None} | set(_proxy._PROXY_TYPES.values())
+    for road in _proxy.ROADS.values():
         assert road.by_name or road.literal_families, "a road is asked by name or by literal"
         assert not (road.by_name and road.literal_families)
 
