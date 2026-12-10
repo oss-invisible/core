@@ -22,8 +22,8 @@ import pytest
 import requests
 import urllib3.util.connection as u3conn
 
-from _exit_support import seen_of
-from invisible_core import _geo, _udp_exit
+from _exit_support import echoes, seen_of
+from invisible_core import _geo, _proxy, _udp_exit
 from invisible_core._geo import GeoTimezoneError, prepare_session_geo
 
 pytestmark = pytest.mark.unit
@@ -97,6 +97,61 @@ def test_ipv4_echo_down_and_ipv6_echo_up_is_refused(monkeypatch):
     msg = str(ei.value)
     assert REFUSAL in msg
     assert "proxy" in msg and "IPv4" in msg
+
+
+def test_the_refusal_names_every_ipv4_echo_of_that_measurement_that_failed_and_asks_none_again(monkeypatch):
+    """The message says what THIS measurement saw (the URL and the reason of each IPv4 echo that failed, as `_Attempt.line` writes
+    them), and it is made from the exit: no echo is asked a second time to write it."""
+    calls = _install(monkeypatch, v4=_down(), v6=EXIT6)
+    with pytest.raises(GeoTimezoneError) as ei:
+        prepare_session_geo("auto", None)
+    message = str(ei.value)
+    asked_over_ipv4 = [url for url, family, _ in calls if family == socket.AF_INET]
+    assert sorted(asked_over_ipv4) == sorted(V4_URLS), "the IPv4 echoes asked were %r" % asked_over_ipv4
+    for url in V4_URLS:
+        assert any(url in line and "connect_failed" in line for line in message.splitlines()), (
+            "the refusal does not name the failed echo %s: %r" % (url, message))
+    assert len(calls) == len(set(url for url, _, _ in calls)), "an echo was asked twice: %r" % [c[0] for c in calls]
+    assert [a.url for a in ei.value.attempts] == asked_over_ipv4, "the attempts of the error are those of the measurement"
+    assert "a browser session here uses IPv4" not in message
+
+
+def test_the_refusal_says_that_the_machine_a_session_declares_has_an_ipv4_adapter(monkeypatch):
+    """The true reason of the refusal (decision page-15), and the way out that exists."""
+    _install(monkeypatch, v4=_down(), v6=EXIT6)
+    with pytest.raises(GeoTimezoneError) as ei:
+        prepare_session_geo("auto", None)
+    message = str(ei.value)
+    assert "always has an IPv4 adapter" in message and "Use a proxy" in message, message
+
+
+_PROXY_OF_EACH_KIND = {
+    "http": {"server": "http://gw.example:8080"},
+    "https": {"server": "https://gw.example:8443"},
+    "socks": {"server": "socks5://gw.example:1080"},
+    "socks4": {"server": "socks4://gw.example:1080"},
+}
+
+
+def test_every_kind_of_proxy_of_the_table_has_a_proxy_here():
+    assert set(_PROXY_OF_EACH_KIND) == set(_proxy.ROADS) - {None}, "a kind of proxy of the table has no case in this file"
+
+
+@pytest.mark.parametrize("kind,v6", [("http", EXIT6), ("https", EXIT6), ("socks", EXIT6), ("socks4", None)])
+def test_with_a_proxy_of_any_kind_an_exit_with_no_ipv4_is_never_refused(monkeypatch, kind, v6):
+    """Through a proxy the exit is the proxy's: IPv6 and no IPv4 is a supported session, on every road of the table. SOCKS4 has no
+    IPv6 literal at all, so its exit shows no IPv6 (and so is not the IPv6-only exit either): still no refusal."""
+    echoes(monkeypatch, v6=EXIT6)
+    monkeypatch.setattr(_udp_exit, "start_measurement", lambda *a, **kw: None)
+    geo = prepare_session_geo("Europe/Rome", _PROXY_OF_EACH_KIND[kind], "it-IT")
+    assert geo.exit.v4 is None, "the exit of the test has no IPv4"
+    assert geo.exit.v6 == v6, "the IPv6 of the exit on the road of %s was %r" % (kind, geo.exit.v6)
+
+
+def test_a_direct_session_on_a_dual_stack_exit_is_not_refused(monkeypatch):
+    _install(monkeypatch, v4="203.0.113.7", v6=EXIT6)
+    geo = prepare_session_geo("Europe/Rome", None, "it-IT")
+    assert (geo.exit.v4, geo.exit.v6) == ("203.0.113.7", EXIT6)
 
 
 def test_the_refusal_is_read_from_the_exit(monkeypatch):

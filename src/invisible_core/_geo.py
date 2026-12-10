@@ -141,15 +141,14 @@ _REMEDY = {
         "network - the proxy is not routing to the internet",
         "the reply was a PRIVATE address, so the request never left the local "
         "network - something here answered on the endpoint's behalf"),
-    # Never paired with a proxy: with one, the exit is the proxy's and the host's
-    # own address family does not matter.
+    # Raised for a direct session only. The machine a session declares always has an IPv4 adapter (decision page-15), so a
+    # direct session on an exit that has no IPv4 is not supported; with a proxy it is.
     "ipv6_only_no_proxy": (
-        "an IPv6-only host without a proxy is not supported: this host reaches the "
-        "internet only over IPv6, and a browser session here uses IPv4, so it would "
-        "have no connectivity. Use a proxy, or run on a host that has IPv4",
-        "an IPv6-only host without a proxy is not supported: this host reaches the "
-        "internet only over IPv6, and a browser session here uses IPv4, so it would "
-        "have no connectivity. Use a proxy, or run on a host that has IPv4"),
+        "an exit that has IPv6 and no IPv4 is supported behind a proxy: this class "
+        "is raised for a direct session only, and never for this one",
+        "an IPv6-only host without a proxy is not supported: the machine a session "
+        "declares always has an IPv4 adapter, so a direct session needs an exit "
+        "that has IPv4. Use a proxy, or run on a network that has IPv4"),
     "no_endpoint_tried": (
         "the budget expired before a single endpoint could be contacted, so "
         "nothing below was measured - raise `budget`, or find what delayed the "
@@ -677,7 +676,7 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
         attempts = [attempt for question in said for attempt in answers[question][1]]
         total = sum(len(questions[question][0]) for question in said)
         error = _unseen(attempts, total, proxy, endpoint is not None, budget, time.monotonic() - started)
-    return Exit(seen, v4, v6, udp, error)
+    return Exit(seen, v4, v6, udp, error, tuple(answers["v4"][1]))
 
 
 def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, str]], proxied: bool, budget: float,
@@ -713,10 +712,19 @@ def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, st
 
 def refusal_of(exit: Exit, proxied: bool) -> Optional[GeoTimezoneError]:
     """The refusal a launch makes of this exit, or ``None``: a direct session whose exit has ``v6`` and no ``v4``
-    (``kind="ipv6_only_no_proxy"``). With a proxy there is none."""
+    (``kind="ipv6_only_no_proxy"``). With a proxy there is none.
+
+    The message names the IPv4 echoes of THIS measurement that failed (``exit.v4_failed``: URL, class and reason of each, as
+    :meth:`_Attempt.line` writes them); nothing is asked again."""
     if proxied or exit.v4 is not None or exit.v6 is None:
         return None
-    return GeoTimezoneError(_remedy("ipv6_only_no_proxy", False), kind="ipv6_only_no_proxy")
+    lines = [_remedy("ipv6_only_no_proxy", False)]
+    if exit.v4_failed:
+        lines.append("the IPv4 echoes asked of this exit failed (%d):" % len(exit.v4_failed))
+        lines.extend(attempt.line() for attempt in exit.v4_failed)
+    else:
+        lines.append("no IPv4 echo was asked: the budget was spent before the first one")
+    return GeoTimezoneError("\n".join(lines), kind="ipv6_only_no_proxy", attempts=exit.v4_failed)
 
 
 def _geo_record(ip: str, mmdb_path: Any) -> "Optional[Dict[str, Any]]":

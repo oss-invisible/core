@@ -6,7 +6,8 @@ network (``v6``, ``p6``), the zone, the language and the position (``seen``), th
 refusal of an IPv6-only host. A second measurement of the same exit could disagree with the first, and a page sees a
 disagreement.
 
-THE FIELDS (none has a default: a caller says what it knows, and what it does not know it says as ``None``).
+THE FIELDS (the four facts have no default: a caller says what it knows, and what it does not know it says as ``None``;
+the two diagnoses at the end, ``seen_error`` and ``v4_failed``, are not facts).
 
 ``seen``  the address a site sees: the one a dual-stack echo reports. Zone, language and position come from it.
 ``v4``    the address an echo that answers over IPv4 ONLY reports; ``None`` when the exit has no IPv4.
@@ -17,6 +18,9 @@ THE FIELDS (none has a default: a caller says what it knows, and what it does no
           periodic check of a session does, opens no exchange).
 ``seen_error``  why ``seen`` is missing (a ``GeoTimezoneError`` carrying one attempt per endpoint), else ``None``; not
           part of the comparison or the repr.
+``v4_failed``  the attempts of the IPv4 echoes that failed in THIS measurement (``_geo._Attempt``: URL, class, reason), in the order
+          they were made; empty when ``v4`` answered or none was tried. It is what the refusal of an exit with no IPv4 names, so the
+          refusal says what this measurement saw and asks nothing again; like ``seen_error`` it is not part of the comparison or the repr.
 
 ``prefix6`` and ``udp_verdict`` are DERIVED from those, never stored: a second copy is a second truth.
 """
@@ -24,7 +28,7 @@ from __future__ import annotations
 
 import ipaddress
 from dataclasses import dataclass, field
-from typing import NamedTuple, Optional
+from typing import Any, NamedTuple, Optional, Tuple
 
 #: The final values of the UDP verdict (the ``udp`` field of the proxy declaration, ``_proxy.UDP_EXIT_VALUES``).
 COHERENT = "coherent"
@@ -114,6 +118,8 @@ class Exit:
     #: What the relay carried (:class:`UdpProbe`). ``None``: the road has no relay, or no STUN server was asked (``measure_exit(proxy, ())``).
     udp: Optional[UdpProbe]
     seen_error: Optional[BaseException] = field(compare=False, repr=False)
+    #: The failed attempts of the IPv4 echoes (see the module docstring); a diagnosis, never part of the fact.
+    v4_failed: "Tuple[Any, ...]" = field(default=(), compare=False, repr=False)
 
     @property
     def prefix6(self) -> str:

@@ -34,11 +34,11 @@ EVERY session declares, proxied or not. The engine no longer reads the host's ad
 declaration gives no host candidates), so the same declaration describes a direct session too: a persona is the same
 machine with and without a proxy, and nothing about the network depends on the host under the browser.
 
-The same fact has a second face: a direct session on a host that has IPv6 and NO IPv4 route has no connectivity for the
-parts of the browser that ask A only. The core refuses that launch (``GeoTimezoneError``, ``kind="ipv6_only_no_proxy"``: "an
-IPv6-only host without a proxy is not supported"; use a proxy or a host with IPv4). The refusal is read from the same exit
-(:func:`invisible_core._geo.refusal_of`): a direct session whose exit has ``v6`` and no ``v4``. With a proxy the exit is the
-proxy's and this does not apply.
+The same fact has a second face: the machine a session declares always has an IPv4 adapter (``v4=`` above), so a direct session
+on an exit that has IPv6 and NO IPv4 is not supported. The core refuses that launch (``GeoTimezoneError``,
+``kind="ipv6_only_no_proxy"``: "an IPv6-only host without a proxy is not supported"; use a proxy or a network with IPv4), naming
+the IPv4 echoes of the measurement that failed. The refusal is read from the same exit (:func:`invisible_core._geo.refusal_of`):
+a direct session whose exit has ``v6`` and no ``v4``. With a proxy the exit is the proxy's and the session is supported.
 
 ⛔ THE DATASET IS NOT THE POPULATION OF WINDOWS PCs. It is 1.79 million WD Cloud network drives (a NAS), read by
 https://blog.benjojo.co.uk/post/picking-unused-rfc1918-ip-space (2025-06-05), the only public count of private LAN
