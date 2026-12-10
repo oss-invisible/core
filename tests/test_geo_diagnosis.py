@@ -47,7 +47,7 @@ from invisible_core import _geo, decide_session_locale
 
 @pytest.fixture(autouse=True)
 def _the_address_a_site_sees_is_the_question(monkeypatch):
-    """These tests are about the diagnosis of the failure to see an address: one question, the by-name dual-stack echo."""
+    """These tests are about the diagnosis of the failure to see an address: one question, the by-name IPv4-only echo."""
     only_seen_echoes(monkeypatch)
 
 

@@ -265,15 +265,12 @@ _NOT_ROUTABLE = tuple(ipaddress.ip_network(n) for n in (
 # ⛔ THE ECHOES ARE MODULE CONSTANTS, and they are the injectable point of the measurement: a hermetic test, or a laboratory, sets
 # them to a fake echo (a server on loopback, a documentation address) and the measurement asks that.
 #
-# BY NAME, for a direct session only (the system resolves the name; the answer is the whole text, one address). `seen` is a
-# DUAL-STACK echo: the address a site sees, whichever family the request took; it is asked only by a road whose `Road.asks_seen` is
-# true (none today: a direct session derives `seen` from the two families below, `_seen_of`, and behind a proxy no echo is asked by
-# name). `v4` is asked of echoes that have an A record and no AAAA, `v6` of echoes that have an AAAA record and no A, so the family of
-# the answer is the question (verified 2026-12-10:
-# api64.ipify.org and icanhazip.com have A and AAAA; api.ipify.org, ipv4.icanhazip.com and checkip.amazonaws.com an A only;
-# api6.ipify.org and ipv6.icanhazip.com an AAAA only).
+# BY NAME, for a direct session only (the system resolves the name; the answer is the whole text, one address). No dual-stack echo
+# is asked, on any road: `seen`, the address a site sees, is derived from the two families (`_seen_of`). `v4` is asked of echoes that
+# have an A record and no AAAA, `v6` of echoes that have an AAAA record and no A, so the family of the answer is the question
+# (verified 2026-12-10: api.ipify.org, ipv4.icanhazip.com and checkip.amazonaws.com have an A only; api6.ipify.org and
+# ipv6.icanhazip.com an AAAA only).
 _NAME_ECHOES: "Dict[str, Tuple[str, ...]]" = {
-    "seen": ("https://api64.ipify.org", "https://icanhazip.com"),
     "v4": ("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://checkip.amazonaws.com"),
     "v6": ("https://api6.ipify.org", "https://ipv6.icanhazip.com"),
 }
@@ -291,12 +288,12 @@ _LITERAL_ECHOES: "Dict[str, Tuple[str, ...]]" = {
 _IPV6_PROBE_BUDGET = 6.0
 _QUESTION_BUDGET = {"v6": _IPV6_PROBE_BUDGET}
 
-#: The question each address family is asked as, and the family each question's answer must be of (``seen`` is of either).
+#: The question each address family is asked as, and the family each question's answer must be of.
 _FAMILY_QUESTION = {4: "v4", 6: "v6"}
 _QUESTION_VERSION = {"v4": 4, "v6": 6}
-#: The family of the socket a DIRECT request is made on: ``seen`` would be left to the system (a road that asks it directly), the
-#: other two are bound to one family. Behind a proxy the family is the proxy's business and this is not read.
-_SOCKET_FAMILY = {"seen": socket.AF_UNSPEC, "v4": socket.AF_INET, "v6": socket.AF_INET6}
+#: The family of the socket a DIRECT request is made on: each question is bound to its own family. Behind a proxy the family is the
+#: proxy's business and this is not read.
+_SOCKET_FAMILY = {"v4": socket.AF_INET, "v6": socket.AF_INET6}
 
 
 def _classify(exc: BaseException) -> "tuple[str, str]":
@@ -518,7 +515,7 @@ def measure_exit(
 ) -> Exit:
     """The exit of a session as ONE fact (:class:`invisible_core._exit.Exit`), measured once, on the road the session uses.
 
-    One round, nothing kept: the echoes for ``seen``, ``v4`` and ``v6`` run side by side on threads, and the UDP exchange
+    One round, nothing kept: the echoes for ``v4`` and ``v6`` run side by side on threads, and the UDP exchange
     through the relay of a SOCKS5 proxy runs beside them (:mod:`invisible_core._udp_exit`; ``stun_servers`` are the servers it
     asks, as :func:`invisible_core._udp_exit.stun_servers` returns them, and a road with no relay ignores them). NO SERVER, NO
     EXCHANGE: ``stun_servers=()`` opens no UDP exchange at all (no UDP ASSOCIATE reaches the proxy) and ``Exit.udp`` is ``None``;
@@ -528,8 +525,7 @@ def measure_exit(
 
     * ``v4`` and ``v6`` are asked BY NAME when the name is resolved where the request goes: the system, for a direct session. A
       name-only echo of one family (an A record only, or an AAAA record only) makes the family of the answer the question. ``seen`` is
-      asked of a dual-stack echo, by name, only by a road whose ``asks_seen`` is true (none today); a direct session derives it like the
-      roads behind a proxy do (:func:`_seen_of`: IPv6 when the exit has it).
+      asked of no echo: a direct session derives it like the roads behind a proxy do (:func:`_seen_of`: IPv6 when the exit has it).
     * They are asked BY LITERAL, through the proxy, when the browser resolves the name itself and the proxy only ever sees an
       address: every proxy. For SOCKS the engine's proxy info does not ask the proxy to resolve, so the name is resolved by the
       browser's DoH through the proxy and the proxy gets an IPv4 or IPv6 address; for HTTP and HTTPS, from engine 74, the CONNECT
@@ -588,8 +584,8 @@ def measure_exit(
 
 
 def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
-    """The address a dual-stack site sees, for a road that does not ask a dual-stack echo (a direct session and every road behind a
-    proxy): the IPv6 address when there is one, else the IPv4 one. BEHIND A PROXY the browser names the FIRST address of the DoH answer
+    """The address a dual-stack site sees, on every road (a direct session and every road behind a proxy; no dual-stack echo is asked):
+    the IPv6 address when there is one, else the IPv4 one. BEHIND A PROXY the browser names the FIRST address of the DoH answer
     to the proxy, and the answer has the AAAA addresses first. Paths and lines are those of Firefox 159 as the engine 74 carries it
     (commit ``d1ec171b4c``, under ``netwerk/``), read with ``git show``, never of a working tree:
 
@@ -634,10 +630,10 @@ def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
 
 
 def _question_urls(road: Road) -> "Dict[str, Tuple[Tuple[str, ...], bool]]":
-    """The echoes the road asks: ``{question: (urls, by_literal)}`` (see :data:`invisible_core._proxy.ROADS`). The dual-stack echo
-    (``seen``) is asked only by a road whose ``asks_seen`` is true; any other derives ``seen`` (:func:`_seen_of`)."""
+    """The echoes the road asks: ``{question: (urls, by_literal)}`` (see :data:`invisible_core._proxy.ROADS`). ``seen`` is not a
+    question: every road derives it (:func:`_seen_of`)."""
     if road.by_name:
-        return {key: (urls, False) for key, urls in _NAME_ECHOES.items() if key != "seen" or road.asks_seen}
+        return {key: (urls, False) for key, urls in _NAME_ECHOES.items()}
     return {_FAMILY_QUESTION[family]: (_LITERAL_ECHOES[_FAMILY_QUESTION[family]], True) for family in road.literal_families}
 
 
@@ -666,7 +662,7 @@ def _connect_refusal(exc: BaseException, url: str) -> Optional[str]:
 
 def _ask(question: str, urls: "Tuple[str, ...]", by_literal: bool, proxies: "Optional[Dict[str, str]]",
          proxy: Optional[Dict[str, str]], timeout: float, budget: float) -> "Tuple[Optional[str], List[_Attempt]]":
-    """One question of the exit (``seen``, ``v4`` or ``v6``): the echoes in turn until one answers with an address of the
+    """One question of the exit (``v4`` or ``v6``): the echoes in turn until one answers with an address of the
     family the question is about. ``(address or None, the attempts that failed)``."""
     attempts: "List[_Attempt]" = []
     deadline = time.monotonic() + budget
@@ -683,12 +679,12 @@ def _ask(question: str, urls: "Tuple[str, ...]", by_literal: bool, proxies: "Opt
             # reach the second and third endpoint when the first goes quiet.
             slice_ = min(timeout, remaining)
             # The family of the socket is told only to a request the host makes itself and bound to one family.
-            bound = {} if proxies or _SOCKET_FAMILY[question] == socket.AF_UNSPEC else {"family": _SOCKET_FAMILY[question]}
+            bound = {} if proxies else {"family": _SOCKET_FAMILY[question]}
             resp = _http_get(url, proxies=proxies, timeout=(slice_ / 2, slice_ / 2), **bound)
             resp.raise_for_status()
             parsed = ipaddress.ip_address(_echo_address(resp.text, by_literal))   # raises ValueError if not an IP
-            wanted = _QUESTION_VERSION.get(question)
-            if wanted is not None and parsed.version != wanted:
+            wanted = _QUESTION_VERSION[question]
+            if parsed.version != wanted:
                 raise ValueError(f"the reply is an IPv{parsed.version} address, and this echo is asked for IPv{wanted}")
         except Exception as exc:  # noqa: BLE001 - try the next endpoint
             kind, detail = _classify(exc)
@@ -752,21 +748,18 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
 
     v4 = answers.get("v4", (None, []))[0]
     v6 = answers.get("v6", (None, []))[0]
-    # `seen` is asked of a dual-stack echo on a road whose `asks_seen` is true (none today) and is None when that echo fails; on any
-    # other road it is derived from the two families.
-    seen = answers["seen"][0] if "seen" in answers else _seen_of(v4, v6)
+    seen = _seen_of(v4, v6)
     udp = None   # a road with no relay, or no server asked: no exchange was made
     if pending is not None:
         pending.exit_is(v4, v6)
         udp = pending.probe()
     error = None
     if seen is None:
-        # The attempts of the questions that would have said `seen`: its own echo, or the two families of a road that derives it.
-        said = ("seen",) if "seen" in questions else tuple(questions)
-        attempts = [attempt for question in said for attempt in answers[question][1]]
-        total = sum(len(questions[question][0]) for question in said)
+        # The attempts of the two families, which are what `seen` is derived from.
+        attempts = [attempt for question in questions for attempt in answers[question][1]]
+        total = sum(len(urls) for urls, _ in questions.values())
         if endpoint is not None and all(answers[question][1] and all(a.kind == _ADDRESS_REFUSED for a in answers[question][1])
-                                        for question in said):
+                                        for question in questions):
             # Every family asked was refused a tunnel to an address: nothing falls back to a name, the launch says why.
             error = _address_refused(endpoint, proxy, attempts)
         else:

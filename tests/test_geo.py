@@ -530,7 +530,7 @@ def test_a_single_endpoint_cannot_eat_the_whole_budget(monkeypatch):
         )
     # 2. and the redundancy is real: more than one endpoint gets tried
     assert len(seen) > 1, (
-        f"tried {len(seen)} endpoint(s) of {len(_geo._NAME_ECHOES['seen'])}: the "
+        f"tried {len(seen)} endpoint(s) of {len(_geo._NAME_ECHOES['v4'])}: the "
         "budget is spent on the first and the others never come into play"
     )
 

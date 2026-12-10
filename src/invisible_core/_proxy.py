@@ -62,11 +62,6 @@ class Road(NamedTuple):
     #: (:mod:`invisible_core._udp_exit`) and declared with the proxy (``as_engine_command``). True only for SOCKS5: SOCKS4 has no
     #: UDP, HTTP and HTTPS carry no datagram, and a direct session has no proxy to ask.
     udp_relay: bool
-    #: Whether the road asks a DUAL-STACK echo, by name, for ``seen`` (the address a site sees). Only a road asked by name can, and
-    #: only where the PROXY picks the family of a request by name: no road does today (HTTP and HTTPS name the address in the CONNECT
-    #: since the engine 74, so they are asked by literal like SOCKS). On every road ``seen`` is derived from the two families
-    #: (``_geo._seen_of``: IPv6 when the exit has it), as the browser would connect.
-    asks_seen: bool
 
 
 # ⛔ THE ROADS ARE DATA, NOT CASES. One row per kind of session, read by one function (:func:`road_of`), and no line of the
@@ -97,14 +92,14 @@ class Road(NamedTuple):
 #   socks4         the browser, then an IPv4 literal only (the    by LITERAL IPv4, through ``socks4://`` (never 4a, which sends
 #                  protocol has no IPv6)                          a name), and no IPv6 literal at all
 #
-# And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and declared with the proxy, and only
-# a road whose ``asks_seen`` is true would ask a dual-stack echo for the address a site sees (none does: every road derives ``seen``).
+# And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and declared with the proxy. No road
+# asks a dual-stack echo for the address a site sees: on every road ``seen`` is derived from the two families (``_geo._seen_of``).
 ROADS: "Dict[Optional[str], Road]" = {
-    None: Road(by_name=True, literal_families=(), scheme=None, udp_relay=False, asks_seen=False),
-    "http": Road(by_name=False, literal_families=(4, 6), scheme="http", udp_relay=False, asks_seen=False),
-    "https": Road(by_name=False, literal_families=(4, 6), scheme="https", udp_relay=False, asks_seen=False),
-    "socks": Road(by_name=False, literal_families=(4, 6), scheme="socks5", udp_relay=True, asks_seen=False),
-    "socks4": Road(by_name=False, literal_families=(4,), scheme="socks4", udp_relay=False, asks_seen=False),
+    None: Road(by_name=True, literal_families=(), scheme=None, udp_relay=False),
+    "http": Road(by_name=False, literal_families=(4, 6), scheme="http", udp_relay=False),
+    "https": Road(by_name=False, literal_families=(4, 6), scheme="https", udp_relay=False),
+    "socks": Road(by_name=False, literal_families=(4, 6), scheme="socks5", udp_relay=True),
+    "socks4": Road(by_name=False, literal_families=(4,), scheme="socks4", udp_relay=False),
 }
 
 

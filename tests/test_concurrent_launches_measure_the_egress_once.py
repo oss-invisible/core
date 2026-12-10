@@ -219,7 +219,7 @@ def test_no_measurement_writes_urllib3_s_global_family(real_network, servers, mo
         assert echo.hits == 1
         # The failing path too: a refused connection on each family (the table as it is, no narrowing).
         monkeypatch.setattr(_geo, "_question_urls", original_questions)
-        monkeypatch.setattr(_geo, "_NAME_ECHOES", {"seen": ("http://127.0.0.1:9/",), "v4": ("http://127.0.0.1:9/",),
+        monkeypatch.setattr(_geo, "_NAME_ECHOES", {"v4": ("http://127.0.0.1:9/",),
                                                     "v6": ("http://[::1]:9/",)})
         with pytest.raises(GeoTimezoneError):
             seen_of(None)

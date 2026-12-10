@@ -328,7 +328,7 @@ def test_the_environment_is_not_a_way_to_name_the_servers(stuns, monkeypatch):
 @pytest.fixture
 def declared(stuns, monkeypatch):
     """A fake STUN pair that maps to `mapped_ip`, as the launch parameter takes it; the TCP exit is EXIT."""
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     return lambda mapped_ip: _addrs(stuns(mapped_ip))
 
 
@@ -364,7 +364,7 @@ def _geo_step_whose_discovery_waits_for_the_udp_side(declared, monkeypatch, *, s
 
     seen = []
     with UdpGateway(silent=True) as gw:
-        answer = echoes(monkeypatch, seen=EXIT, v4=EXIT)
+        answer = echoes(monkeypatch, v4=EXIT)
 
         def discovery(url, **kw):
             end = time.monotonic() + NET
@@ -416,9 +416,9 @@ def test_the_order_check_sees_a_measurement_that_starts_after_the_discovery(decl
 def test_a_failed_tcp_discovery_leaves_the_udp_unmeasured_but_a_refusal_is_still_no(declared, monkeypatch):
     from invisible_core import prepare_session_geo
 
-    echoes(monkeypatch, seen=None)              # no echo can connect: the exit has no address to compare the relay with
+    echoes(monkeypatch)              # no echo can connect: the exit has no address to compare the relay with
     servers = declared(EXIT)
-    echoes(monkeypatch, seen=None)
+    echoes(monkeypatch)
     with UdpGateway() as gw:
         assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers).exit.udp_verdict == "unmeasured"
     with UdpGateway(associate_reply=7) as gw:

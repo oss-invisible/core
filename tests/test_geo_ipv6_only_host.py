@@ -63,8 +63,7 @@ class _Resp:
 
 
 def _install(monkeypatch, *, v4, v6):
-    """Stub the echoes. ``v4`` and ``v6`` are the replies for the IPv4 and IPv6 echoes (the dual-stack echo answers as the IPv4
-    one does): a string answers, an exception is raised. Records (url, family asked, proxies)."""
+    """Stub the echoes. ``v4`` and ``v6`` are the replies for the IPv4 and IPv6 echoes: a string answers, an exception is raised. Records (url, family asked, proxies)."""
     calls = []
 
     def fake_get(url, **kw):
@@ -95,7 +94,6 @@ def test_each_direct_echo_is_made_over_its_own_family(monkeypatch):
     families = {url: family for url, family, _ in calls}
     assert all(families[url] == socket.AF_INET6 for url in _v6_urls() if url in families)
     assert all(families[url] == socket.AF_INET for url in _v4_urls() if url in families)
-    assert not [url for url in _geo._NAME_ECHOES["seen"] if url in families], "a direct session asks no dual-stack echo"
     assert set(families) <= _v4_urls() | _v6_urls(), "every echo of a direct session is bound to one family: %r" % sorted(families)
     assert u3conn.allowed_gai_family is original  # never touched
 
@@ -160,7 +158,7 @@ def test_every_kind_of_proxy_of_the_table_has_a_proxy_here():
 def test_with_a_proxy_of_any_kind_an_exit_with_no_ipv4_is_never_refused(monkeypatch, kind, v6):
     """Through a proxy the exit is the proxy's: IPv6 and no IPv4 is a supported session, on every road of the table. SOCKS4 has no
     IPv6 literal at all, so its exit shows no IPv6 (and so is not the IPv6-only exit either): still no refusal."""
-    echoes(monkeypatch, seen=EXIT6, v6=EXIT6)
+    echoes(monkeypatch, v6=EXIT6)
     monkeypatch.setattr(_udp_exit, "start_measurement", lambda *a, **kw: None)
     geo = prepare_session_geo("Europe/Rome", _PROXY_OF_EACH_KIND[kind], "it-IT")
     assert geo.exit.v4 is None, "the exit of the test has no IPv4"

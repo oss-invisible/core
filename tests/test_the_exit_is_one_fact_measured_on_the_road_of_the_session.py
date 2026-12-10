@@ -39,7 +39,6 @@ _REAL_HTTP_GET = _geo._http_get   # before the autouse fixture of conftest.py re
 EXIT4 = "203.0.113.7"
 OTHER4 = "198.51.100.4"
 
-NAME_SEEN = "http://echo-seen.invalid/"
 NAME4 = "http://echo4.invalid/"
 NAME6 = "http://echo6.invalid/"
 LITERAL4 = "http://203.0.113.50/cdn-cgi/trace"
@@ -52,7 +51,7 @@ def _point_the_echoes_at_the_test(monkeypatch):
     """The echoes of both versions of the module: the old names (one IPv4 echo, one IPv6-only probe) and the new table."""
     monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", (NAME4,), raising=False)
     monkeypatch.setattr(_geo, "_IPV6_ECHO_ENDPOINTS", (NAME6,), raising=False)
-    monkeypatch.setattr(_geo, "_NAME_ECHOES", {"seen": (NAME_SEEN,), "v4": (NAME4,), "v6": (NAME6,)}, raising=False)
+    monkeypatch.setattr(_geo, "_NAME_ECHOES", {"v4": (NAME4,), "v6": (NAME6,)}, raising=False)
     monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": (LITERAL4,), "v6": (LITERAL6,)}, raising=False)
 
 
@@ -90,11 +89,11 @@ def real_road(monkeypatch):
 
 
 def _stub_direct(monkeypatch):
-    """The direct echoes by stub: the dual-stack echo and the IPv6-only one say ``EXIT6``, the IPv4-only one ``EXIT4``."""
+    """The direct echoes by stub: the IPv6-only echo says ``EXIT6``, the IPv4-only one ``EXIT4``."""
     _point_the_echoes_at_the_test(monkeypatch)
 
     def fake_get(url, proxies=None, timeout=None, family=socket.AF_INET):
-        return _Resp(EXIT6 if url in (NAME_SEEN, NAME6) else EXIT4)
+        return _Resp(EXIT6 if url == NAME6 else EXIT4)
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
 
@@ -187,7 +186,7 @@ def test_an_http_proxy_session_asks_the_echoes_by_literal_and_declares_the_ipv6_
 class _Socks(socketserver.ThreadingTCPServer):
     """A SOCKS proxy without authentication, version 5 or 4. It records the destination of every CONNECT and serves HTTP itself:
     the trace of ``EXIT4`` to the IPv4 literal of the echo, the trace of ``EXIT6`` to its IPv6 literal, and the text of the
-    address to a name (``EXIT6`` for the IPv6-only and the dual-stack echoes). SOCKS5 UDP ASSOCIATE is refused (error 7).
+    address to a name (``EXIT6`` for the IPv6-only echoes). SOCKS5 UDP ASSOCIATE is refused (error 7).
 
     ``connects`` holds ``(kind, host, port)``: kind is ``"atyp1"``, ``"atyp3"``, ``"atyp4"`` (SOCKS5), ``"v4"`` (SOCKS4 with an
     address) or ``"v4a"`` (SOCKS4a, a name)."""
@@ -341,7 +340,7 @@ def test_an_exit_with_ipv6_and_a_relay_that_carries_only_ipv4_is_not_coherent(mo
     monkeypatch.setattr(_udp_exit, "END", 0.8)
 
     def fake_get(url, proxies=None, timeout=None, family=socket.AF_INET):
-        if url in (NAME_SEEN, NAME6):
+        if url == NAME6:
             return _Resp(EXIT6)
         if url == LITERAL6:
             return _Resp(TRACE6)
