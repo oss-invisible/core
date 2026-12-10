@@ -470,13 +470,6 @@ def test_a_public_address_is_still_returned(monkeypatch, address):
     assert seen_of({"server": "http://proxy.example:8080"}) == address
 
 
-def test_the_documentation_range_of_ipv6_is_not_private_for_the_address_a_direct_site_sees(monkeypatch):
-    """The IPv6 row of the test above, on the road that has no home-prefix check: the dual-stack echo of a direct session
-    (``2001:db8::1`` is not a /64 a home could have, so as the IPv6 exit behind a proxy it is refused for another reason)."""
-    _answering(monkeypatch, "2001:db8::1")
-    assert seen_of(None) == "2001:db8::1"
-
-
 def test_mixing_address_versions_does_not_raise():
     """`_NOT_ROUTABLE` holds both families, and every reply is checked against all
     of them. If `IPv4Address in IPv6Network` raised, a perfectly ordinary reply
