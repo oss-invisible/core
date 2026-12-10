@@ -209,7 +209,7 @@ RELEASE_URL_TEMPLATE = (
 # daijro/geoip-all-in-one merges IP2Location LITE + GeoLite2 + DB-IP into a
 # single mmdb (country ISO + coordinates + IANA timezone via tzfpy), rebuilt
 # weekly. GPL-3.0, so we DOWNLOAD it at runtime into the user cache (like the
-# Firefox binary) rather than bundling it into this MIT package. The `-all`
+# Firefox binary) rather than bundling it into this package. The `-all`
 # variant covers IPv4+IPv6. download.py NEVER pins a tag (daijro prunes old
 # releases, so a pinned tag eventually 404s): on every launch it resolves the
 # CURRENT latest tag from the `releases/latest/download` permalink (no GitHub
