@@ -19,6 +19,7 @@ mmdb). No real network or mmdb is touched.
 import re
 import sys
 import types
+from urllib.parse import urlsplit
 
 import pytest
 import requests
@@ -63,6 +64,12 @@ def test_proxy_is_set(proxy, expected):
     assert _proxy_is_set(proxy) is expected
 
 
+def _url_parts(url):
+    """The parts of a proxy URL, so that a test says what each one is: ``(scheme, username, password, hostname, port, path)``."""
+    parts = urlsplit(url)
+    return parts.scheme, parts.username, parts.password, parts.hostname, parts.port, parts.path
+
+
 def _proxies_for_server(proxy):
     endpoint = parse_proxy(proxy)
     return _proxies_for(endpoint, road_of(endpoint))
@@ -77,7 +84,7 @@ def test_proxies_socks5_keeps_the_address_the_browser_sends():
     (``SessionRoute.js:140``, ``udpFlagFor(proxy)`` and no ``TRANSPARENT_PROXY_RESOLVES_HOST``), so a SOCKS5 proxy only ever gets a
     literal; ``socks5h`` would send it a name the browser never sends."""
     out = _proxies_for_server(SOCKS)
-    assert out["http"] == "socks5://u:p@gw.example:1080"
+    assert _url_parts(out["http"]) == ("socks5", "u", "p", "gw.example", 1080, ""), out["http"]
     assert out["https"] == out["http"]
 
 
@@ -113,7 +120,7 @@ def test_every_proxy_scheme_is_asked_the_way_the_browser_asks_it(server, expecte
 
 @pytest.mark.unit
 def test_proxies_http_and_https_schemes():
-    assert _proxies_for_server(HTTP)["http"] == "http://u:p@gw.example:8080"
+    assert _url_parts(_proxies_for_server(HTTP)["http"]) == ("http", "u", "p", "gw.example", 8080, "")
     out = _proxies_for_server({"server": "https://gw:8443"})
     assert out["https"] == "https://gw:8443"
 
