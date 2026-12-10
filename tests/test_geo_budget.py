@@ -59,7 +59,7 @@ def _hang_all(monkeypatch, clock, *, cost: float):
     only_seen_echoes(monkeypatch)
     seen: list[float] = []
 
-    def fake_get(url, proxies=None, timeout=None):
+    def fake_get(url, proxies=None, timeout=None, family=None):
         seen.append(timeout)
         clock.now += min(_real_cost(timeout), cost)
         raise OSError("timed out")
@@ -121,7 +121,7 @@ def test_the_failure_says_the_budget_ran_out_and_how_far_it_got(
         seen_of(None, timeout=10.0, budget=10.0)
     msg = str(excinfo.value)
     assert "budget ran out" in msg
-    assert f"of {len(_geo._NAME_ECHOES['seen'])} endpoint(s)" in msg
+    assert f"of {len(_geo._NAME_ECHOES['v4'])} endpoint(s)" in msg
     # And the half a rewording cannot break: how far it got is an ATTRIBUTE,
     # not a sentence. The prose above is for a person reading a log; this is
     # what a caller should branch on.
@@ -138,7 +138,7 @@ def test_a_fast_success_still_returns_on_the_first_endpoint(monkeypatch, clock):
         def raise_for_status(self):
             pass
 
-    def fake_get(url, proxies=None, timeout=None):
+    def fake_get(url, proxies=None, timeout=None, family=None):
         calls.append(url)
         clock.now += 0.05
         return _Resp()
@@ -160,7 +160,7 @@ def test_a_later_endpoint_still_wins_inside_the_budget(monkeypatch, clock):
 
     state = {"n": 0}
 
-    def fake_get(url, proxies=None, timeout=None):
+    def fake_get(url, proxies=None, timeout=None, family=None):
         state["n"] += 1
         clock.now += 0.2
         if state["n"] == 1:

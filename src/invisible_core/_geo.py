@@ -255,7 +255,8 @@ _NOT_ROUTABLE = tuple(ipaddress.ip_network(n) for n in (
 # them to a fake echo (a server on loopback, a documentation address) and the measurement asks that.
 #
 # BY NAME (the answer is the whole text, one address). `seen` is a DUAL-STACK echo: the address a site sees, whichever family the
-# request took. `v4` is asked of echoes that have an A record and no AAAA, `v6` of echoes that have an AAAA record and no A, so
+# request took; it is asked only where the PROXY picks the family of a request (HTTP and HTTPS: `Road.asks_seen`), and a direct session
+# derives `seen` from the two families below (`_seen_of`). `v4` is asked of echoes that have an A record and no AAAA, `v6` of echoes that have an AAAA record and no A, so
 # the family of the answer is the question, and it is answered or not on the same road as the session (verified 2026-12-10:
 # api64.ipify.org and icanhazip.com have A and AAAA; api.ipify.org, ipv4.icanhazip.com and checkip.amazonaws.com an A only;
 # api6.ipify.org and ipv6.icanhazip.com an AAAA only).
@@ -274,7 +275,7 @@ _LITERAL_ECHOES: "Dict[str, Tuple[str, ...]]" = {
 #: The question each address family is asked as, and the family each question's answer must be of (``seen`` is of either).
 _FAMILY_QUESTION = {4: "v4", 6: "v6"}
 _QUESTION_VERSION = {"v4": 4, "v6": 6}
-#: The family of the socket a DIRECT request is made on: ``seen`` is left to the system (it chooses the family a site sees), the
+#: The family of the socket a DIRECT request is made on: ``seen`` would be left to the system (a road that asks it directly), the
 #: other two are bound to one family. Behind a proxy the family is the proxy's business and this is not read.
 _SOCKET_FAMILY = {"seen": socket.AF_UNSPEC, "v4": socket.AF_INET, "v6": socket.AF_INET6}
 
@@ -505,13 +506,18 @@ def measure_exit(
     session, which has no use for the verdict of the relay). Which echoes are
     asked, how, and through what, is the table of roads (:data:`invisible_core._proxy.ROADS`), read by the same code for every session:
 
-    * ``seen``, ``v4`` and ``v6`` are asked BY NAME when the name is resolved where the request goes (the system for a direct
-      session, the proxy for HTTP and HTTPS: the name travels in the CONNECT). A name-only echo of one family (an A record
-      only, or an AAAA record only) makes the family of the answer the question.
+    * ``v4`` and ``v6`` are asked BY NAME when the name is resolved where the request goes (the system for a direct session, the
+      proxy for HTTP and HTTPS: the name travels in the CONNECT). A name-only echo of one family (an A record only, or an AAAA
+      record only) makes the family of the answer the question. ``seen`` is asked of a dual-stack echo, by name, only by a road whose
+      ``asks_seen`` is true (HTTP and HTTPS: the proxy picks the family of a request, so only an echo of that name says what the
+      exit does); a direct session derives it like the SOCKS roads do (:func:`_seen_of`: IPv6 when the exit has it).
     * They are asked BY LITERAL, through the proxy, when the browser resolves the name itself and the proxy only ever sees an
       address (SOCKS5 and SOCKS4: the engine's proxy info does not ask the proxy to resolve, so the name is resolved by the
       browser's DoH through the proxy and the proxy gets an IPv4 or IPv6 address). Only the families the road carries are
       asked, and ``seen`` is not asked at all: it is derived (:func:`_seen_of`).
+
+    So the questions of a session are: direct, ``v4`` and ``v6``; HTTP and HTTPS, ``seen``, ``v4`` and ``v6``; SOCKS5, ``v4`` and
+    ``v6`` by literal; SOCKS4, ``v4`` by literal.
 
     ``timeout`` bounds ONE request; ``budget`` bounds the whole step, for each question: the remaining budget is handed to
     each request in turn, so a slow first endpoint shortens the second and the step ends within ``budget`` however many
@@ -553,9 +559,9 @@ def measure_exit(
 
 
 def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
-    """The address a dual-stack site sees, for a road that does not ask a dual-stack echo (the SOCKS roads): the IPv6 address
-    when there is one, else the IPv4 one. Firefox 159 (the engine's tag; every path is under ``netwerk/``) connects in that order
-    behind a proxy:
+    """The address a dual-stack site sees, for a road that does not ask a dual-stack echo (a direct session and the SOCKS roads): the
+    IPv6 address when there is one, else the IPv4 one. That is the order Firefox 159 connects in (the engine's tag; every path is
+    under ``netwerk/``). BEHIND A SOCKS PROXY:
 
     * The browser resolves the name itself (DoH through the proxy) and the answers are merged with the AAAA addresses FIRST:
       ``dns/TRRQuery.cpp:18-37`` (``merge_rrset``) and ``:262-269`` (the A and the AAAA are merged for ``AF_UNSPEC``).
@@ -574,18 +580,29 @@ def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
     ``:60-75``) changes only the TRR mode of the request and does not touch the order. For an exit with NO IPv6 the declared network
     makes the engine set ``network.dns.disableIPv6`` (``dom/media/webrtc/transport/nr_stealth_network.cpp:464-478``,
     ``StealthApplyDeclaredIPFamily``), so no AAAA is asked: that is the exit whose ``v6`` is ``None`` here.
-    (Paths and lines are those of the commit ``b5d7c1af40`` of the engine, read with ``git show``, not of a working tree.)
+
+    A DIRECT SESSION connects in the same order, by another path. The system resolver answers (DoH is off without a proxy, decision
+    core-19) and Happy Eyeballs v3 starts from ``DualStackPreferV6``: it moves to IPv4 only when ``NetworkConnectivityService`` has
+    seen IPv6 ``NOT_AVAILABLE`` and IPv4 ``OK`` (``protocol/http/HappyEyeballsConnectionAttempt.cpp:167-192``). Without Happy Eyeballs
+    the connection is ``protocol/http/DnsAndConnectSocket.cpp:166-186``: the primary transport takes the FIRST address of the
+    system resolver, in the order of RFC 6724 (IPv6 first on a host that has a global IPv6 address), and the backup transport
+    asks IPv4 only after 250 ms (``all.js:1197`` and ``:1229``, ``DnsAndConnectSocket.cpp:225-228`` and ``:309-310``,
+    ``base/nsSocketTransport2.cpp:2166``). An IPv6-only echo that answers therefore says "the IPv6 connectivity works", which is what
+    makes the browser connect over IPv6. (Every path and line above is that of the commit ``b5d7c1af40`` of the engine, read with
+    ``git show``, not of a working tree.)
 
     THE LIMIT, which this rule does not hide: a proxy that takes more than 250 ms to connect over IPv6 can let the IPv4 backup win,
-    and the site then sees the IPv4 address while ``seen`` says the IPv6 one. A cell of the laboratory compares what the proxy
+    and the site then sees the IPv4 address while ``seen`` says the IPv6 one (the same for a direct session whose IPv6 is slower than
+    that). A cell of the laboratory compares what the proxy
     receives (the ATYP of the destination) with ``seen``."""
     return v6 or v4
 
 
 def _question_urls(road: Road) -> "Dict[str, Tuple[Tuple[str, ...], bool]]":
-    """The echoes the road asks: ``{question: (urls, by_literal)}`` (see :data:`invisible_core._proxy.ROADS`)."""
+    """The echoes the road asks: ``{question: (urls, by_literal)}`` (see :data:`invisible_core._proxy.ROADS`). The dual-stack echo
+    (``seen``) is asked only by a road whose ``asks_seen`` is true; any other derives ``seen`` (:func:`_seen_of`)."""
     if road.by_name:
-        return {key: (urls, False) for key, urls in _NAME_ECHOES.items()}
+        return {key: (urls, False) for key, urls in _NAME_ECHOES.items() if key != "seen" or road.asks_seen}
     return {_FAMILY_QUESTION[family]: (_LITERAL_ECHOES[_FAMILY_QUESTION[family]], True) for family in road.literal_families}
 
 
@@ -683,8 +700,8 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
 
     v4 = answers.get("v4", (None, []))[0]
     v6 = answers.get("v6", (None, []))[0]
-    # `seen` is asked of a dual-stack echo on a road asked by name and is None when that echo fails; on a road asked by literal it is
-    # derived (no echo of its own exists there).
+    # `seen` is asked of a dual-stack echo on a road whose `asks_seen` is true (HTTP, HTTPS) and is None when that echo fails; on any
+    # other road it is derived from the two families.
     seen = answers["seen"][0] if "seen" in answers else _seen_of(v4, v6)
     udp = None   # a road with no relay, or no server asked: no exchange was made
     if pending is not None:
@@ -692,13 +709,12 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
         udp = pending.probe()
     error = None
     if seen is None:
-        # The attempts of the questions that would have said `seen`: its own echo, or the two families of a road that asks
-        # no dual-stack echo.
+        # The attempts of the questions that would have said `seen`: its own echo, or the two families of a road that derives it.
         said = ("seen",) if "seen" in questions else tuple(questions)
         attempts = [attempt for question in said for attempt in answers[question][1]]
         total = sum(len(questions[question][0]) for question in said)
         error = _unseen(attempts, total, proxy, endpoint is not None, budget, time.monotonic() - started)
-    return Exit(seen, v4, v6, udp, error, tuple(answers["v4"][1]))
+    return Exit(seen, v4, v6, udp, error, tuple(answers.get("v4", (None, []))[1]))
 
 
 def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, str]], proxied: bool, budget: float,

@@ -60,6 +60,11 @@ class Road(NamedTuple):
     #: (:mod:`invisible_core._udp_exit`) and declared with the proxy (``as_engine_command``). True only for SOCKS5: SOCKS4 has no
     #: UDP, HTTP and HTTPS carry no datagram, and a direct session has no proxy to ask.
     udp_relay: bool
+    #: Whether the road asks a DUAL-STACK echo for ``seen`` (the address a site sees). True where the proxy picks the family of a
+    #: request by name (HTTP and HTTPS: the name travels in the CONNECT, so only an echo of that name says what the exit does).
+    #: False where the BROWSER picks the family, which is every other road: ``seen`` is then derived from the two families
+    #: (``_geo._seen_of``: IPv6 when the exit has it), as the browser would connect. Only a road asked by name can have it.
+    asks_seen: bool
 
 
 # ⛔ THE ROADS ARE DATA, NOT CASES. One row per kind of session, read by one function (:func:`road_of`), and no line of the
@@ -70,20 +75,21 @@ class Road(NamedTuple):
 # test of the series is ``network/doh/src/juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs``. So:
 #
 #   session        who resolves the name                          how the core asks the echoes
-#   direct         the system                                     by NAME, a socket of the host
-#   http, https    the proxy (the CONNECT carries the name)       by NAME, through the proxy
+#   direct         the system                                     by NAME, a socket of the host; `seen` DERIVED, no dual-stack echo
+#   http, https    the proxy (the CONNECT carries the name)       by NAME, through the proxy; `seen` asked of a dual-stack echo
 #   socks (v5)     the browser (DoH through the proxy), then a    by LITERAL, through ``socks5://`` (PySocks sends an
 #                  literal, ATYP 1 or 4                           address of type 1 or 4; no name passes the host's resolver)
 #   socks4         the browser, then an IPv4 literal only (the    by LITERAL IPv4, through ``socks4://`` (never 4a, which sends
 #                  protocol has no IPv6)                          a name), and no IPv6 literal at all
 #
-# And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and declared with the proxy.
+# And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and declared with the proxy, and only
+# a road whose ``asks_seen`` is true (http, https) asks a dual-stack echo for the address a site sees.
 ROADS: "Dict[Optional[str], Road]" = {
-    None: Road(by_name=True, literal_families=(), scheme=None, udp_relay=False),
-    "http": Road(by_name=True, literal_families=(), scheme="http", udp_relay=False),
-    "https": Road(by_name=True, literal_families=(), scheme="https", udp_relay=False),
-    "socks": Road(by_name=False, literal_families=(4, 6), scheme="socks5", udp_relay=True),
-    "socks4": Road(by_name=False, literal_families=(4,), scheme="socks4", udp_relay=False),
+    None: Road(by_name=True, literal_families=(), scheme=None, udp_relay=False, asks_seen=False),
+    "http": Road(by_name=True, literal_families=(), scheme="http", udp_relay=False, asks_seen=True),
+    "https": Road(by_name=True, literal_families=(), scheme="https", udp_relay=False, asks_seen=True),
+    "socks": Road(by_name=False, literal_families=(4, 6), scheme="socks5", udp_relay=True, asks_seen=False),
+    "socks4": Road(by_name=False, literal_families=(4,), scheme="socks4", udp_relay=False, asks_seen=False),
 }
 
 

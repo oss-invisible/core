@@ -81,11 +81,12 @@ def test_each_direct_echo_is_made_over_its_own_family(monkeypatch):
     original = u3conn.allowed_gai_family
     calls = _install(monkeypatch, v4="203.0.113.7", v6=EXIT6)
     exit = _measure(None)
-    assert (exit.seen, exit.v4, exit.v6) == ("203.0.113.7", "203.0.113.7", EXIT6)
+    assert (exit.seen, exit.v4, exit.v6) == (EXIT6, "203.0.113.7", EXIT6), "a dual-stack exit is seen by its IPv6 address"
     families = {url: family for url, family, _ in calls}
     assert all(families[url] == socket.AF_INET6 for url in _v6_urls() if url in families)
     assert all(families[url] == socket.AF_INET for url in _v4_urls() if url in families)
-    assert all(families[url] == socket.AF_UNSPEC for url in _geo._NAME_ECHOES["seen"] if url in families)
+    assert not [url for url in _geo._NAME_ECHOES["seen"] if url in families], "a direct session asks no dual-stack echo"
+    assert set(families) <= _v4_urls() | _v6_urls(), "every echo of a direct session is bound to one family: %r" % sorted(families)
     assert u3conn.allowed_gai_family is original  # never touched
 
 
@@ -194,7 +195,10 @@ def test_an_ipv6_echo_that_does_not_answer_with_an_ipv6_address_the_engine_accep
     _install(monkeypatch, v4=_down(), v6=answer)
     with pytest.raises(GeoTimezoneError) as ei:
         seen_of(None)
-    assert ei.value.kind == "connect_failed"
+    # No address is seen, and the error carries the attempts of both families: the IPv4 echoes could not connect and the IPv6 one
+    # answered something that is no IPv6 exit. Not the refusal of an IPv6-only host.
+    assert ei.value.kind == "mixed", ei.value.kind
+    assert "connect_failed" in {a.kind for a in ei.value.attempts}, [a.kind for a in ei.value.attempts]
     assert _measure(None).v6 is None
 
 

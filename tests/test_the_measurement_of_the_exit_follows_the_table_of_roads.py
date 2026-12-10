@@ -61,12 +61,12 @@ def _measure(proxy):
 # --- the table, read by one function ----------------------------------------------------------------------------------
 
 
-def test_a_direct_session_asks_every_echo_by_name_from_the_host_and_each_family_on_its_own_socket(monkeypatch):
+def test_a_direct_session_asks_the_echo_of_each_family_by_name_from_the_host_on_its_own_socket(monkeypatch):
     calls = _record(monkeypatch)
     exit = _measure(None)
     assert (exit.seen, exit.v4, exit.v6) == (EXIT6, EXIT4, EXIT6)
     by_url = {url: (proxies, family) for url, proxies, family in calls}
-    assert set(by_url) == {u for urls in _geo._NAME_ECHOES.values() for u in urls[:1]}, "the first echo of each question answered"
+    assert set(by_url) == {u for question in ("v4", "v6") for u in _geo._NAME_ECHOES[question][:1]}, "the first echo of each family answered"
     assert all(proxies is None for proxies, _ in by_url.values())
     assert by_url[_geo._NAME_ECHOES["v4"][0]][1] == socket.AF_INET
     assert by_url[_geo._NAME_ECHOES["v6"][0]][1] == socket.AF_INET6
@@ -114,16 +114,38 @@ def test_the_address_a_dual_stack_site_sees_through_a_socks_proxy_is_the_one_the
     assert _measure(proxy).seen == expected, "the address a dual-stack site sees behind %s" % proxy["server"]
 
 
+@pytest.mark.parametrize("v6,expected", [(EXIT6, "3fff:0:1:2::abcd"), (None, "203.0.113.7")], ids=["both-families", "ipv4-only"])
+def test_a_direct_session_sees_itself_by_its_ipv6_address_when_it_has_one_and_asks_no_dual_stack_echo(monkeypatch, v6, expected):
+    """A direct request is connected as Firefox connects, IPv6 first when the exit has it, so ``seen`` is derived from the two families
+    (``_geo._seen_of``) and the dual-stack echo is not asked. The expected values are written out. The dual-stack echo answers with an
+    address that is neither, so that asking it would be seen in ``seen`` too."""
+    calls = _record(monkeypatch, v6=v6, seen="198.51.100.4")
+    exit = _measure(None)
+    asked = [url for url, _, _ in calls if url in _geo._NAME_ECHOES["seen"]]
+    assert not asked, "a direct session asked the dual-stack echo: %r" % asked
+    assert exit.seen == expected, "the address a site sees, derived from v4=%r and v6=%r" % (exit.v4, exit.v6)
+
+
+def test_an_http_session_still_asks_the_dual_stack_echo_because_the_proxy_picks_the_family(monkeypatch):
+    """The positive beside the direct session: where the proxy resolves the name, only an echo of that name says what the exit does."""
+    calls = _record(monkeypatch, seen="198.51.100.4")
+    exit = _measure(HTTP)
+    assert [url for url, _, _ in calls if url in _geo._NAME_ECHOES["seen"]], "the dual-stack echo was not asked behind an HTTP proxy"
+    assert exit.seen == "198.51.100.4", "`seen` is what the dual-stack echo said"
+
+
 def test_without_an_ipv6_answer_the_address_seen_through_socks_is_the_ipv4_one(monkeypatch):
     _record(monkeypatch, v6=None, seen=EXIT4)
     exit = _measure(SOCKS5)
     assert (exit.seen, exit.v4, exit.v6) == (EXIT4, EXIT4, None)
 
 
-def test_the_questions_of_one_measurement_run_side_by_side(monkeypatch):
-    """Direct: the dual-stack, the IPv4-only and the IPv6-only echo are all in flight at once. A barrier of three parties is passed only
-    when they are: a measurement that asked them one after the other would wait for itself (the hang bound of the plugin fails it)."""
-    gate = threading.Barrier(3)
+@pytest.mark.parametrize("proxy,parties", [(None, 2), (HTTP, 3)], ids=["direct-two-questions", "http-three-questions"])
+def test_the_questions_of_one_measurement_run_side_by_side(monkeypatch, proxy, parties):
+    """Every question of the road is in flight at once: the IPv4-only and the IPv6-only echo of a direct session, those two and the
+    dual-stack one behind an HTTP proxy. A barrier of that many parties is passed only when they are: a measurement that asked them one
+    after the other would wait for itself (the hang bound of the plugin fails it)."""
+    gate = threading.Barrier(parties)
     names = {u: a for q, a in (("seen", EXIT6), ("v4", EXIT4), ("v6", EXIT6)) for u in _geo._NAME_ECHOES[q]}
 
     def fake_get(url, proxies=None, timeout=None, family=None):
@@ -131,7 +153,7 @@ def test_the_questions_of_one_measurement_run_side_by_side(monkeypatch):
         return _Resp(names[url])
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
-    assert _measure(None).seen == EXIT6
+    assert _measure(proxy).seen == EXIT6
 
 
 @pytest.mark.timeout(120)
@@ -274,6 +296,19 @@ def b(e):
         assert found == expected, "the walk of %s saw %r, expected %r" % (name, found, expected)
 
 
+@pytest.mark.parametrize("flag", [True, False], ids=["asks-seen", "derives-seen"])
+@pytest.mark.parametrize("key,proxy", [(None, None), ("http", HTTP), ("https", HTTPS)])
+def test_a_road_that_asks_seen_asks_the_dual_stack_echo_and_one_that_does_not_derives_it(monkeypatch, key, proxy, flag):
+    """Only the row of the table changes (``asks_seen``), never the code: the dual-stack echo is asked when the row says so, and
+    otherwise ``seen`` is the one derived from the two families (IPv6 first), whatever the type of the proxy is."""
+    monkeypatch.setitem(_proxy.ROADS, key, _proxy.ROADS[key]._replace(asks_seen=flag))
+    calls = _record(monkeypatch, seen="198.51.100.4")
+    exit = _measure(proxy)
+    asked = bool([url for url, _, _ in calls if url in _geo._NAME_ECHOES["seen"]])
+    assert asked is flag, "asks_seen=%s on the row %r, and the dual-stack echo was %s" % (flag, key, "asked" if asked else "not asked")
+    assert exit.seen == ("198.51.100.4" if flag else EXIT6)
+
+
 # --- the UDP relay is a column of the table -----------------------------------------------------------------------------
 
 
@@ -321,6 +356,7 @@ def test_every_kind_of_proxy_the_core_accepts_has_a_road():
     for road in _proxy.ROADS.values():
         assert road.by_name or road.literal_families, "a road is asked by name or by literal"
         assert not (road.by_name and road.literal_families)
+        assert road.by_name or not road.asks_seen, "only a road asked by name can ask the dual-stack echo"
 
 
 def test_the_two_measurements_of_one_exit_are_gone():

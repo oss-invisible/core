@@ -176,6 +176,6 @@ def test_two_launches_without_a_proxy_ask_for_the_exit_twice(monkeypatch, tmp_pa
     monkeypatch.setattr(_geo, "_http_get", echo)
     _geo.prepare_session_geo("Asia/Tokyo", None, "auto", seed=1)
     _geo.prepare_session_geo("Asia/Tokyo", None, "auto", seed=1)
-    # one question of the exit is the address a site sees; the others (the families) are asked too, so it is that one that is counted
-    asked_seen = [url for url in asked if url in _geo._NAME_ECHOES["seen"]]
-    assert len(asked_seen) == 2, "the second launch did not ask: the exit was kept between two launches: %r" % asked
+    # a direct session asks one echo per family; it is the IPv4 one that is counted (the first that answers), once per launch
+    asked_v4 = [url for url in asked if url in _geo._NAME_ECHOES["v4"]]
+    assert len(asked_v4) == 2, "the second launch did not ask: the exit was kept between two launches: %r" % asked

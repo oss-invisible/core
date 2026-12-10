@@ -200,6 +200,7 @@ def test_no_measurement_writes_urllib3_s_global_family(real_network, servers, mo
     """The family is forced on the request's own sockets. A write to urllib3's `allowed_gai_family`, even one that is put back, is
     seen by every other connection of the process while it lasts."""
     echo = servers(delay=0.0)
+    original_questions = _geo._question_urls
     only_seen_echoes(monkeypatch, (echo.url,))
     module = sys.modules[u3conn.__name__]
     original = u3conn.allowed_gai_family
@@ -215,7 +216,8 @@ def test_no_measurement_writes_urllib3_s_global_family(real_network, servers, mo
     try:
         assert seen_of(None) == EXIT
         assert echo.hits == 1
-        # The failing path too: a refused connection, then the IPv6-only probe.
+        # The failing path too: a refused connection on each family (the table as it is, no narrowing).
+        monkeypatch.setattr(_geo, "_question_urls", original_questions)
         monkeypatch.setattr(_geo, "_NAME_ECHOES", {"seen": ("http://127.0.0.1:9/",), "v4": ("http://127.0.0.1:9/",),
                                                     "v6": ("http://[::1]:9/",)})
         with pytest.raises(GeoTimezoneError):
