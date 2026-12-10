@@ -111,3 +111,19 @@ def echoes(monkeypatch, *, seen: Any, v4: Any = None, v6: Any = None, calls: Opt
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     return fake_get
+
+
+def stub_geoip(monkeypatch, table: dict) -> None:
+    """Answer the geoip lookups of ``_geo`` by the address of the exit, with no database: ``table`` maps an address to
+    ``(IANA zone, ISO country, (latitude, longitude))``. An address that is not in it is a lookup that fails, as a database
+    that does not know it would (the zone lookup raises, the country and the point are ``None`` / an error)."""
+    def row(ip):
+        try:
+            return table[ip]
+        except KeyError:
+            raise LookupError("the geoip stub has no row for %s" % ip) from None
+
+    monkeypatch.setattr(_geo, "ensure_geoip_mmdb", lambda *a, **kw: "stub.mmdb")
+    monkeypatch.setattr(_geo, "ip_to_timezone", lambda ip, mmdb: row(ip)[0])
+    monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: row(ip)[1])
+    monkeypatch.setattr(_geo, "ip_to_coordinates", lambda ip, mmdb: row(ip)[2])
