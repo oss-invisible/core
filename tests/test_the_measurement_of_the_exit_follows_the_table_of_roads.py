@@ -39,9 +39,9 @@ class _Resp:
         pass
 
 
-def _record(monkeypatch, *, v4=EXIT4, v6=EXIT6, seen=None):
+def _record(monkeypatch, *, v4=EXIT4, v6=EXIT6, seen=EXIT6):
     """Answer every echo of the table by what it is and record ``(url, proxies, family)``; ``None`` is an echo that cannot connect."""
-    names = {u: a for q, a in (("seen", seen if seen is not None else (v6 or v4)), ("v4", v4), ("v6", v6))
+    names = {u: a for q, a in (("seen", seen), ("v4", v4), ("v6", v6))
              for u in _geo._NAME_ECHOES[q]}
     literals = {u: a for q, a in (("v4", v4), ("v6", v6)) for u in _geo._LITERAL_ECHOES[q]}
     calls = []
@@ -103,6 +103,18 @@ def test_a_socks4_session_asks_by_ipv4_literal_through_socks4_and_has_no_ipv6(mo
     assert {url for url, _, _ in calls} == set(_geo._LITERAL_ECHOES["v4"][:1]), "one IPv4 literal, and no IPv6 literal, no name"
     assert all(p == {"http": "socks4://gw.example:1080", "https": "socks4://gw.example:1080"} for _, p, _ in calls)
     assert (exit.seen, exit.v4, exit.v6) == (EXIT4, EXIT4, None)
+
+
+@pytest.mark.parametrize("proxy,v4,v6,expected", [
+    (SOCKS5, EXIT4, EXIT6, "3fff:0:1:2::abcd"),   # both families: the browser connects to the IPv6 address first
+    (SOCKS5, EXIT4, None, "203.0.113.7"),         # IPv4 only
+    (SOCKS4, EXIT4, EXIT6, "203.0.113.7"),        # the protocol has no IPv6: the IPv6 echo is not even asked
+], ids=["socks5-both-families", "socks5-ipv4-only", "socks4-both-families"])
+def test_the_address_a_dual_stack_site_sees_through_a_socks_proxy_is_the_one_the_browser_connects_to_first(monkeypatch, proxy, v4, v6, expected):
+    """``seen`` on a road asked by literal is derived, and its rule is the order Firefox connects in (``_geo._seen_of``). The expected
+    values are written out, never computed by the rule itself."""
+    _record(monkeypatch, v4=v4, v6=v6, seen=None)
+    assert _measure(proxy).seen == expected, "the address a dual-stack site sees behind %s" % proxy["server"]
 
 
 def test_without_an_ipv6_answer_the_address_seen_through_socks_is_the_ipv4_one(monkeypatch):

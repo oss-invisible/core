@@ -121,7 +121,7 @@ def test_the_ipv6_address_is_compared_after_normalisation(stuns):
 ])
 def test_the_verdict_is_derived_from_the_probe_and_the_exit(probe, v4, v6, expected):
     assert udp_verdict_of(probe, v4, v6) == expected
-    assert Exit(v6 or v4, v4, v6, probe, None).udp_verdict == expected
+    assert Exit(None, v4, v6, probe, None).udp_verdict == expected, "the verdict reads the addresses of the exit, not `seen`"
 
 
 def test_the_servers_take_ipv6_in_brackets_and_the_error_names_both_forms():

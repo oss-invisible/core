@@ -64,14 +64,14 @@ class _Reply:
         pass
 
 
-def echoes(monkeypatch, *, seen: Any = None, v4: Any = None, v6: Any = None, calls: Optional[list] = None):
+def echoes(monkeypatch, *, seen: Any, v4: Any = None, v6: Any = None, calls: Optional[list] = None):
     """Answer the echoes of the measurement by what the test says the exit is, on whatever road the session has.
 
     ``seen``, ``v4`` and ``v6`` are the addresses the echoes report (an exception is raised by the request, ``None`` is a request that
     cannot connect). A by-name echo answers the address as text, a by-literal one in the ``key=value`` form of the trace. Every request
-    is appended to ``calls`` as ``(url, proxies, family)``. ``seen`` defaults to ``v6`` or ``v4``, the address a dual-stack site sees."""
-    if seen is None:
-        seen = v6 or v4
+    is appended to ``calls`` as ``(url, proxies, family)``. ``seen`` is the address the dual-stack echo reports, given by the test and
+    never derived here (a road asked by literal asks no such echo and derives it in the product: what that rule gives is what a test of
+    it asserts, so a helper must not compute it too)."""
     by_name = {}
     for question, answer in (("seen", seen), ("v4", v4), ("v6", v6)):
         for url in _geo._NAME_ECHOES[question]:

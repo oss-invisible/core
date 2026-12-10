@@ -553,10 +553,30 @@ def measure_exit(
 
 
 def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
-    """The address a dual-stack site sees, for a road that does not ask a dual-stack echo: the IPv6 address when there is one,
-    else the IPv4 one. It is the order Firefox 159 connects in: ``TRRQuery.cpp:28-29`` (``merge_rrset`` puts the AAAA addresses
-    first) and ``:267`` (the merge of A and AAAA), and ``HappyEyeballsConnectionAttempt.cpp:183-184`` (the default preference is
-    ``DualStackPreferV6``), of the netwerk of the engine's Firefox tag."""
+    """The address a dual-stack site sees, for a road that does not ask a dual-stack echo (the SOCKS roads): the IPv6 address
+    when there is one, else the IPv4 one. Firefox 159 (the engine's tag; every path is under ``netwerk/``) connects in that order
+    behind a proxy:
+
+    * The browser resolves the name itself (DoH through the proxy) and the answers are merged with the AAAA addresses FIRST:
+      ``dns/TRRQuery.cpp:18-37`` (``merge_rrset``) and ``:262-269`` (the A and the AAAA are merged for ``AF_UNSPEC``).
+    * Nothing reorders them by default. ``network.dns.preferIPv6`` is false
+      (``modules/libpref/init/StaticPrefList.yaml:17149-17152``) and ``dns/nsHostResolver.cpp:383`` and ``:1629-1636`` sort
+      only when it is true (and then put IPv6 first, which is the same order).
+    * Happy Eyeballs is off behind a proxy (``protocol/http/nsHttpChannel.cpp:8362-8364``: ``if (mProxyInfo) return false``), so the
+      connection is the one of ``protocol/http/DnsAndConnectSocket.cpp:166-186``: the primary transport asks both families. The
+      backup transport starts after ``network.http.connection-retry-timeout`` = 250 ms (``modules/libpref/init/all.js:1197``,
+      ``DnsAndConnectSocket.cpp:309-310``) and asks IPv4 only, because ``network.http.fast-fallback-to-IPv4`` is true
+      (``all.js:1229``, ``DnsAndConnectSocket.cpp:225-228``).
+    * The primary transport takes the FIRST address of the record, in the order of the merge: ``base/nsSocketTransport2.cpp:2166``
+      (``GetNextAddr``, ``dns/nsDNSService2.cpp:167-200``).
+
+    The hook of the engine (``StealthApplySessionFlags``, ``dns/StealthSessionResolver.cpp:111-155``) does not change that order: it
+    moves the TRR mode of the request (:60-125) and, for an exit that has NO IPv6, turns the lookup into an IPv4 one (:134-141),
+    which is the exit whose ``v6`` is ``None`` here.
+
+    THE LIMIT, which this rule does not hide: a proxy that takes more than 250 ms to connect over IPv6 can let the IPv4 backup win,
+    and the site then sees the IPv4 address while ``seen`` says the IPv6 one. A cell of the laboratory compares what the proxy
+    receives (the ATYP of the destination) with ``seen``."""
     return v6 or v4
 
 

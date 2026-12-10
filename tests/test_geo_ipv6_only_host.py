@@ -140,7 +140,7 @@ def test_every_kind_of_proxy_of_the_table_has_a_proxy_here():
 def test_with_a_proxy_of_any_kind_an_exit_with_no_ipv4_is_never_refused(monkeypatch, kind, v6):
     """Through a proxy the exit is the proxy's: IPv6 and no IPv4 is a supported session, on every road of the table. SOCKS4 has no
     IPv6 literal at all, so its exit shows no IPv6 (and so is not the IPv6-only exit either): still no refusal."""
-    echoes(monkeypatch, v6=EXIT6)
+    echoes(monkeypatch, seen=EXIT6, v6=EXIT6)
     monkeypatch.setattr(_udp_exit, "start_measurement", lambda *a, **kw: None)
     geo = prepare_session_geo("Europe/Rome", _PROXY_OF_EACH_KIND[kind], "it-IT")
     assert geo.exit.v4 is None, "the exit of the test has no IPv4"
