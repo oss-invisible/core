@@ -272,6 +272,11 @@ _LITERAL_ECHOES: "Dict[str, Tuple[str, ...]]" = {
     "v6": ("https://[2606:4700:4700::1111]/cdn-cgi/trace", "https://[2606:4700:4700::1001]/cdn-cgi/trace"),
 }
 
+#: How long a question may take, whatever the budget of the step: the IPv6 echo is the one that can hang (a path that drops IPv6
+#: instead of refusing it), and nothing else waits for it but the launch. The budget of the IPv6 probe of the code before this one.
+_IPV6_PROBE_BUDGET = 6.0
+_QUESTION_BUDGET = {"v6": _IPV6_PROBE_BUDGET}
+
 #: The question each address family is asked as, and the family each question's answer must be of (``seen`` is of either).
 _FAMILY_QUESTION = {4: "v4", 6: "v6"}
 _QUESTION_VERSION = {"v4": 4, "v6": 6}
@@ -521,7 +526,11 @@ def measure_exit(
 
     ``timeout`` bounds ONE request; ``budget`` bounds the whole step, for each question: the remaining budget is handed to
     each request in turn, so a slow first endpoint shortens the second and the step ends within ``budget`` however many
-    endpoints the lists grow to. The UDP exchange has its own end and is waited for after.
+    endpoints the lists grow to. The IPv6 question has less: its deadline is ``min(budget, _IPV6_PROBE_BUDGET)`` (6 s), the other
+    questions keep the whole ``budget``. THE WORST CASE, by construction: the questions run in parallel, so with IPv6 broken the way
+    that hangs (a black hole: the path drops the packets and nothing answers) the launch is made longer by at most
+    ``_IPV6_PROBE_BUDGET``, and by nothing else; with no IPv6 (the connect fails at once) or with IPv6 that works it costs
+    nothing. The UDP exchange has its own end and is waited for after.
 
     NOTHING IS KEPT: every launch asks again, so what the exit costs is seen on each one. WITHOUT A PROXY, launches that ask at
     the SAME MOMENT wait for the one measurement in flight instead of making their own; the flight ends with the measurement
@@ -689,7 +698,8 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
 
     def run(question: str) -> None:
         urls, by_literal = questions[question]
-        answers[question] = _ask(question, urls, by_literal, proxies, proxy, timeout, budget)
+        answers[question] = _ask(question, urls, by_literal, proxies, proxy, timeout,
+                                 min(budget, _QUESTION_BUDGET.get(question, budget)))
 
     threads = [threading.Thread(target=run, args=(question,), name=f"invisible-exit-{question}", daemon=True)
                for question in questions]

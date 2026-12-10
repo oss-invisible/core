@@ -173,6 +173,34 @@ def test_a_later_endpoint_still_wins_inside_the_budget(monkeypatch, clock):
     assert state["n"] == 2
 
 
+def test_the_ipv6_question_is_given_the_budget_of_the_ipv6_probe_and_the_others_the_whole_one(monkeypatch, clock):
+    """The IPv6-only echo is the question that can hang (a path that drops IPv6 instead of refusing it), and nothing but the launch
+    waits for it: its whole budget is the one of the IPv6 probe, six seconds, whatever the budget of the step. The clock does not move,
+    so what a request is handed is exactly what is left: the first request of each question is read from the timeout it receives
+    (connect plus read), and the IPv4 one gets the whole per-request timeout (the positive)."""
+    from _exit_support import EXIT6
+    first = {}
+
+    class _Reply:
+        def __init__(self, text):
+            self.text = text
+
+        def raise_for_status(self):
+            pass
+
+    def fake_get(url, proxies=None, timeout=None, family=None):
+        question = "v6" if url in _geo._NAME_ECHOES["v6"] else "v4"
+        first.setdefault(question, sum(timeout))
+        return _Reply(EXIT6 if question == "v6" else "203.0.113.7")
+
+    monkeypatch.setattr(_geo, "_http_get", fake_get)
+    measured = _geo.measure_exit(None, (), timeout=10.0, budget=15.0)
+    assert (measured.v4, measured.v6) == ("203.0.113.7", EXIT6)
+    assert first["v4"] == 10.0, "the IPv4 question is given the whole per-request timeout, got %r" % first["v4"]
+    assert first["v6"] == 6.0, "the IPv6 question is given the budget of the IPv6 probe (6 s), got %r" % first["v6"]
+    assert _geo._IPV6_PROBE_BUDGET == 6.0
+
+
 def test_the_default_budget_is_smaller_than_trying_every_endpoint(monkeypatch):
     """A default that exceeds the old worst case would be a no-op default, and
     the fix would only work for callers who already knew to pass a budget."""
