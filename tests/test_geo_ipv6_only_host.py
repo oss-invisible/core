@@ -22,7 +22,7 @@ import pytest
 import requests
 import urllib3.util.connection as u3conn
 
-from _exit_support import echoes, seen_of
+from _exit_support import EXIT6, echoes, seen_of
 from invisible_core import _geo, _proxy, _udp_exit
 from invisible_core._geo import GeoTimezoneError, prepare_session_geo
 
@@ -33,7 +33,6 @@ _REAL_HTTP_GET = _geo._http_get   # before the autouse fixture of conftest.py re
 HTTP = {"server": "http://gw.example:8080", "username": "u", "password": "p"}
 V6_URLS = set(_geo._NAME_ECHOES["v6"])
 V4_URLS = set(_geo._NAME_ECHOES["v4"])
-EXIT6 = "3fff:0:1:2::abcd"
 REFUSAL = "an IPv6-only host without a proxy is not supported"
 
 

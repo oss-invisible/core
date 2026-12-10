@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 
+from _exit_support import EXIT6
 from _udp_gateway import FakeStun, UdpGateway
 
 from invisible_core import _udp_exit
@@ -20,7 +21,6 @@ from invisible_core._exit import COHERENT, NO, UNMEASURED, Exit, UdpProbe, udp_v
 pytestmark = pytest.mark.unit
 
 V4 = "203.0.113.7"
-V6 = "3fff:0:1:2::abcd"
 OTHER4 = "198.51.100.4"
 OTHER6 = "3fff:0:9:9::1"
 STUN6 = ("3fff::1", 3478)
@@ -41,7 +41,7 @@ def stuns():
         stun.close()
 
 
-def _two_families(stuns, mapped4=V4, mapped6=V6):
+def _two_families(stuns, mapped4=V4, mapped6=EXIT6):
     """A relay that reaches an IPv4 STUN (twice, by address) and an IPv6 one (by the documentation literal), and the list of servers."""
     v4 = [stuns(mapped4), stuns(mapped4)]
     v6 = stuns(mapped6)
@@ -56,7 +56,7 @@ def _verdict(gateway, servers, v4, v6, **kw):
 def test_an_exit_with_both_families_and_a_relay_that_carries_both_with_the_same_addresses_is_coherent(stuns):
     servers, v6_map = _two_families(stuns)
     with UdpGateway(v6_destinations=v6_map) as gw:
-        assert _verdict(gw, servers, V4, V6) == COHERENT
+        assert _verdict(gw, servers, V4, EXIT6) == COHERENT
         asked_v6 = [d for d in gw.datagrams if d[0] == STUN6[0]]
     assert asked_v6, "the IPv6 server was asked by an IPv6 literal (ATYP 4)"
 
@@ -66,7 +66,7 @@ def test_an_exit_with_ipv6_and_a_relay_that_carries_only_ipv4_is_no(stuns):
     the IPv4 exit alone said ``coherent``."""
     servers, _ = _two_families(stuns)
     with UdpGateway() as gw:     # the IPv6 destination is recorded and goes nowhere
-        assert _verdict(gw, servers, V4, V6) == NO
+        assert _verdict(gw, servers, V4, EXIT6) == NO
 
 
 def test_an_exit_with_ipv4_only_and_a_relay_that_also_shows_ipv6_is_no(stuns):
@@ -76,17 +76,17 @@ def test_an_exit_with_ipv4_only_and_a_relay_that_also_shows_ipv6_is_no(stuns):
         assert _verdict(gw, servers, V4, None) == NO
 
 
-@pytest.mark.parametrize("mapped4,mapped6", [(OTHER4, V6), (V4, OTHER6)], ids=["ipv4-differs", "ipv6-differs"])
+@pytest.mark.parametrize("mapped4,mapped6", [(OTHER4, EXIT6), (V4, OTHER6)], ids=["ipv4-differs", "ipv6-differs"])
 def test_a_family_that_leaves_from_another_address_is_no(stuns, mapped4, mapped6):
     servers, v6_map = _two_families(stuns, mapped4, mapped6)
     with UdpGateway(v6_destinations=v6_map) as gw:
-        assert _verdict(gw, servers, V4, V6) == NO
+        assert _verdict(gw, servers, V4, EXIT6) == NO
 
 
 def test_an_exit_with_ipv6_only_and_a_relay_that_carries_ipv6_only_is_coherent(stuns):
-    v6 = stuns(V6)
+    v6 = stuns(EXIT6)
     with UdpGateway(v6_destinations={STUN6: v6.address}) as gw:
-        assert _verdict(gw, [_udp_exit.server_text(STUN6)], None, V6) == COHERENT
+        assert _verdict(gw, [_udp_exit.server_text(STUN6)], None, EXIT6) == COHERENT
 
 
 def test_an_exit_with_ipv4_only_keeps_the_old_answer_over_ipv4(stuns):
@@ -98,23 +98,23 @@ def test_an_exit_with_ipv4_only_keeps_the_old_answer_over_ipv4(stuns):
 def test_the_ipv6_address_is_compared_after_normalisation(stuns):
     servers, v6_map = _two_families(stuns)
     with UdpGateway(v6_destinations=v6_map) as gw:
-        assert _verdict(gw, servers, V4, V6.upper().replace("::ABCD", ":0:0:0:ABCD")) == COHERENT
+        assert _verdict(gw, servers, V4, EXIT6.upper().replace("::ABCD", ":0:0:0:ABCD")) == COHERENT
 
 
 # --- the derivation, without a socket -------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("probe,v4,v6,expected", [
-    (None, V4, V6, None),                                                # no relay on the road: nothing is declared
-    (UdpProbe("refused"), V4, V6, NO),
-    (UdpProbe("silent"), V4, V6, UNMEASURED),
+    (None, V4, EXIT6, None),                                                # no relay on the road: nothing is declared
+    (UdpProbe("refused"), V4, EXIT6, NO),
+    (UdpProbe("silent"), V4, EXIT6, UNMEASURED),
     (UdpProbe("closed"), V4, None, UNMEASURED),
     (UdpProbe("error"), V4, None, UNMEASURED),
-    (UdpProbe("mapped", V4, V6), V4, V6, COHERENT),
-    (UdpProbe("mapped", V4, None), V4, V6, NO),                          # the relay lacks a family the exit has
-    (UdpProbe("mapped", None, V6), V4, V6, NO),
-    (UdpProbe("mapped", V4, V6), V4, None, NO),                          # the relay shows a family the exit lacks
-    (UdpProbe("mapped", V4, None), None, V6, NO),                        # the exit is IPv6-only, the relay shows IPv4
+    (UdpProbe("mapped", V4, EXIT6), V4, EXIT6, COHERENT),
+    (UdpProbe("mapped", V4, None), V4, EXIT6, NO),                          # the relay lacks a family the exit has
+    (UdpProbe("mapped", None, EXIT6), V4, EXIT6, NO),
+    (UdpProbe("mapped", V4, EXIT6), V4, None, NO),                          # the relay shows a family the exit lacks
+    (UdpProbe("mapped", V4, None), None, EXIT6, NO),                        # the exit is IPv6-only, the relay shows IPv4
     (UdpProbe("mapped", V4, None), V4, None, COHERENT),
     (UdpProbe("mapped", V4, None), None, None, UNMEASURED),              # nothing is known of the exit: nothing to compare
     (UdpProbe("mapped", None, None), V4, None, UNMEASURED),

@@ -289,10 +289,10 @@ def test_no_operator_name_or_documentation_address_is_written_in_the_module_or_i
 def test_the_servers_are_validated_and_a_bad_one_names_the_parameter():
     assert _udp_exit.stun_servers(["127.0.0.1:3478", "10.9.8.7:19302"]) == (("127.0.0.1", 3478), ("10.9.8.7", 19302))
     assert _udp_exit.stun_servers([("127.0.0.1", 3478)]) == (("127.0.0.1", 3478),)
-    assert _udp_exit.stun_servers(["[2001:db8::1]:3478"]) == (("2001:db8::1", 3478),)
-    assert _udp_exit.server_text(("2001:db8::1", 3478)) == "[2001:db8::1]:3478"
+    assert _udp_exit.stun_servers(["[3fff::1]:3478"]) == (("3fff::1", 3478),)
+    assert _udp_exit.server_text(("3fff::1", 3478)) == "[3fff::1]:3478"
     for bad in (["stun.example.org:3478"], ["127.0.0.1"], ["127.0.0.1:0"], ["::1:3478"], ["127.0.0.1:70000"],
-                ["[2001:db8::1]"], ["[2001:db8::1:3478"], ["[stun.example.org]:3478"],
+                ["[3fff::1]"], ["[3fff::1:3478"], ["[stun.example.org]:3478"],
                 [], "127.0.0.1:3478", [None]):
         with pytest.raises(ValueError, match="udp_stun_servers"):
             _udp_exit.stun_servers(bad)

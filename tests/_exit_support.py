@@ -12,6 +12,11 @@ from typing import Any, Optional
 from invisible_core import _geo, _udp_exit
 from invisible_core._exit import Exit, UdpProbe
 
+#: The IPv6 address an exit of a test is seen from, and the /64 the core declares for it. 3fff::/20 is the documentation range of
+#: RFC 9637: global unicast, so the engine accepts it as the network of a home (2001:db8::/32 it refuses). ONE constant for every test.
+EXIT6 = "3fff:0:1:2::abcd"
+PREFIX6 = "3fff:0:1:2::/64"
+
 
 def an_exit(seen: Optional[str] = "203.0.113.7", *, v4: Any = "same", v6: Optional[str] = None,
             udp: Optional[UdpProbe] = None, error: Optional[BaseException] = None) -> Exit:

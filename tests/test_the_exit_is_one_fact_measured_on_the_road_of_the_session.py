@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from _exit_support import EXIT6, PREFIX6
 from invisible_core import _geo, _udp_exit, build_launch_plan, network_to_declare, prepare_session_geo
 
 #: A hang bound only: the plugin kills a test that never ends and fails it with its name and stack.
@@ -36,8 +37,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 _REAL_HTTP_GET = _geo._http_get   # before the autouse fixture of conftest.py refuses it
 
 EXIT4 = "203.0.113.7"
-EXIT6 = "3fff:0:1:2::abcd"
-PREFIX6 = "3fff:0:1:2::/64"
 OTHER4 = "198.51.100.4"
 
 NAME_SEEN = "http://echo-seen.invalid/"

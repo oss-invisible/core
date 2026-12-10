@@ -20,7 +20,7 @@ from collections import Counter
 
 import pytest
 
-from _exit_support import an_exit
+from _exit_support import EXIT6, PREFIX6, an_exit
 from invisible_core import environment
 from invisible_core._exit import prefix6_of
 from invisible_core._fpforge import generate_profile
@@ -33,7 +33,7 @@ pytestmark = pytest.mark.unit
 #: An exit with IPv4 only, and one with both families (3fff::/20 is the documentation range of RFC 9637, a global unicast prefix
 #: the engine accepts; 2001:db8::/32 is refused by the engine and is used only where a refused prefix is wanted).
 IPV4_ONLY = an_exit("203.0.113.7")
-DUAL_STACK = an_exit("3fff:0:1:2::abcd", v4="203.0.113.7", v6="3fff:0:1:2::abcd")
+DUAL_STACK = an_exit(EXIT6, v4="203.0.113.7", v6=EXIT6)
 
 
 def declared_network(seed, exit=IPV4_ONLY):
@@ -64,11 +64,11 @@ def test_the_same_seed_and_the_same_exit_give_the_same_declaration_everywhere():
         "v4=192.168.0.110;v6=0;p6=",
     ]
     assert [declared_network(s, DUAL_STACK).env_value() for s in seeds] == [
-        "v4=172.21.22.218;v6=1;p6=3fff:0:1:2::/64",
-        "v4=192.168.2.22;v6=1;p6=3fff:0:1:2::/64",
-        "v4=192.168.1.101;v6=1;p6=3fff:0:1:2::/64",
-        "v4=192.168.2.138;v6=1;p6=3fff:0:1:2::/64",
-        "v4=192.168.0.110;v6=1;p6=3fff:0:1:2::/64",
+        "v4=172.21.22.218;v6=1;p6=" + PREFIX6,
+        "v4=192.168.2.22;v6=1;p6=" + PREFIX6,
+        "v4=192.168.1.101;v6=1;p6=" + PREFIX6,
+        "v4=192.168.2.138;v6=1;p6=" + PREFIX6,
+        "v4=192.168.0.110;v6=1;p6=" + PREFIX6,
     ]
 
 
@@ -89,9 +89,9 @@ def test_ipv6_follows_the_exit():
     (measured on retail 159 and on the stock build in one network, issue 651); the relay is not part of it."""
     assert declared_network(42).v6 is False
     on = declared_network(42, DUAL_STACK)
-    assert on.v6 is True and on.env_value().endswith(";v6=1;p6=3fff:0:1:2::/64")
+    assert on.v6 is True and on.env_value().endswith(";v6=1;p6=" + PREFIX6)
     # an exit with IPv6 and no IPv4 (a proxy with an IPv6 exit only) declares IPv6 too
-    assert declared_network(42, an_exit("3fff:0:1:2::abcd", v4=None, v6="3fff:0:1:2::abcd")).v6 is True
+    assert declared_network(42, an_exit(EXIT6, v4=None, v6=EXIT6)).v6 is True
     assert on.v4 == declared_network(42).v4, "IPv6 must not move the address"
 
 
@@ -169,8 +169,8 @@ def test_the_prefix_the_core_declares_is_one_the_engine_parser_accepts(p6, accep
 
 
 def test_a_host_address_in_the_prefix_is_reduced_to_its_64():
-    got = declared_network(42, an_exit("203.0.113.7", v6="2A01:0E0A:1F2:3450:1:2:3:4"))
-    assert got.prefix6 == "2a01:e0a:1f2:3450::/64"
+    got = declared_network(42, an_exit("203.0.113.7", v6="3FFF:0000:0001:0002:1:2:3:4"))
+    assert got.prefix6 == PREFIX6
 
 
 def test_a_prefix_is_validated_even_when_a_declaration_is_built_by_hand():

@@ -16,6 +16,7 @@ import types
 
 import pytest
 
+from _exit_support import EXIT6, PREFIX6
 from invisible_core import _exit, _geo, _proxy, _udp_exit
 from invisible_core._exit import Exit
 from invisible_core._geo import SessionGeo
@@ -24,7 +25,6 @@ from invisible_core._webrtc_network import declared_network, network_to_declare
 pytestmark = pytest.mark.unit
 
 EXIT4 = "203.0.113.7"
-EXIT6 = "3fff:0:1:2::abcd"
 SOCKS5 = {"server": "socks5://gw.example:1080"}
 SOCKS4 = {"server": "socks4://gw.example:1080"}
 HTTP = {"server": "http://gw.example:8080"}
@@ -150,7 +150,7 @@ def test_an_ipv6_the_engine_would_refuse_is_no_ipv6_exit(monkeypatch, refused):
 def test_the_prefix_and_the_verdict_are_derived_not_stored():
     assert {f.name for f in dataclasses.fields(Exit)} == {"seen", "v4", "v6", "udp", "seen_error", "v4_failed"}
     exit = Exit(EXIT6, EXIT4, EXIT6, None, None)
-    assert exit.prefix6 == "3fff:0:1:2::/64" and exit.udp_verdict is None
+    assert exit.prefix6 == PREFIX6 and exit.udp_verdict is None
     assert Exit(EXIT4, EXIT4, None, None, None).prefix6 == ""
     assert Exit(EXIT4, EXIT4, None, None, ValueError("x")) == Exit(EXIT4, EXIT4, None, None, None), "the reason is not compared"
     assert "seen_error" not in repr(Exit(None, None, None, None, ValueError("x")))
