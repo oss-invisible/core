@@ -14,14 +14,13 @@ dynamic = ["version"]
 description = "Pure config for a stealth Firefox profile: seed -> fingerprint -> prefs, engine download, proxy, geo, and the Juggler client the wrappers drive it with. Zero Playwright."
 readme = "README.md"
 requires-python = ">=3.11"
-# TWO LICENSES since 38.34.0, when the Juggler client moved here from the
-# three wrappers (decision D85): `juggler/injected.js` and
-# `juggler/keylayout.py` were extracted from Playwright's driver bundle,
-# which is Apache-2.0. Everything else is ours under the PolyForm Noncommercial License 1.0.0 with
-# the additional permission for commercial use at the end of LICENSE; the code released up to
-# 72.86.0, and contributed under it, keeps the MIT License (LICENSE-MIT). See THIRD_PARTY.md.
-license = "LicenseRef-PolyForm-Noncommercial-1.0.0 AND MIT AND Apache-2.0"
-license-files = ["LICENSE", "LICENSE-MIT", "LICENSE-APACHE"]
+# TWO LICENSES: `juggler/injected.js` and `juggler/keylayout.py` were
+# extracted from Playwright's driver bundle, which is Apache-2.0 (decision
+# D85). Everything else is ours under the PolyForm Noncommercial License 1.0.0
+# with the additional permission for commercial use at the end of LICENSE.
+# See THIRD_PARTY.md.
+license = "LicenseRef-PolyForm-Noncommercial-1.0.0 AND Apache-2.0"
+license-files = ["LICENSE", "LICENSE-APACHE"]
 authors = [{ name = "feder-cr", email = "85809106+feder-cr@users.noreply.github.com" }]
 keywords = [
     "firefox",
@@ -32,9 +31,9 @@ keywords = [
     "automation",
     "privacy",
 ]
-# No `License :: OSI Approved :: MIT License` classifier: PEP 639 says the
+# No `License :: OSI Approved` classifier: PEP 639 says the
 # License-Expression field above is the declaration, and a build tool must not
-# add the classifier beside it.
+# add a classifier beside it.
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
