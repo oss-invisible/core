@@ -121,7 +121,7 @@ def _a_normal_launch(spawn_to, tmp_path, engine_tree, servers, proxy):
     fake = spawn_to[0] = _Browser()
     browser = instance.launch("firefox", prefs=dict(composed.prefs), profile_dir=str(tmp_path / "profile"),
                               proxy=proxy, headless=True, ready_timeout=10.0, udp_stun_servers=servers,
-                              udp_exit=geo.exit.udp_verdict)
+                              udp_exit=geo.exit.udp_verdict, exit=geo.exit)
     try:
         Keyboard(types.SimpleNamespace(), "S", None, layout="00000410")
     except Exception:  # noqa: BLE001 - the keyboard needs a client to type; building it is what matters
@@ -131,7 +131,9 @@ def _a_normal_launch(spawn_to, tmp_path, engine_tree, servers, proxy):
         fake_browser = types.SimpleNamespace(
             ENGINE_OPTIONS=instance.Browser.ENGINE_OPTIONS, udp_stun_servers=servers,
             context_send=lambda method, params, **kw: sent.append((method, params)))
-        instance.Browser.apply_context_options(fake_browser, "ctx-1", {"proxy": proxy})
+        # (the zone and the language an exit decides are written, so that this stays about what the core KEEPS)
+        instance.Browser.apply_context_options(
+            fake_browser, "ctx-1", {"proxy": proxy, "timezoneId": "Asia/Tokyo", "locale": "ja-JP"})
     browser.close()
     return fake
 

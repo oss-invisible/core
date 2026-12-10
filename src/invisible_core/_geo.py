@@ -1100,23 +1100,41 @@ def prepare_session_geo(
     ``udp_stun_servers`` is where a SOCKS5 proxy's UDP exit is measured from: a list of ``"ip:port"`` IPv4
     literals and ``"[ipv6]:port"`` IPv6 literals, ``None`` for the public defaults
     (:data:`invisible_core._udp_exit.DEFAULT_STUN_SERVERS`). A name or
-    a bad port raises ``ValueError`` naming the parameter, with or without a proxy. It is a parameter of the Python
-    launch alone: it goes nowhere near the browser's environment, argv, prefs or pipe.
+    a bad port raises ``ValueError`` naming the parameter, with or without a proxy. The Python process measures with it, and the
+    launch writes the same list to the pref the engine reads its servers from, ``stealthfox.network.exit_stun_servers``
+    (``prefs.py``); the browser's environment, argv and pipe never carry it.
 
     ``SessionGeo.exit.udp_verdict`` is always FINAL: this call waits for the UDP exchange, which has no deadline of its own (it ends
     by an answer, a refusal, the control connection closing or the end of nICEr's schedule, 11.1 s:
     :mod:`invisible_core._udp_exit`), so what a page sees of the proxy never depends on the host's speed.
     """
     stun_servers = _udp_exit.stun_servers(udp_stun_servers)
-    tz = (timezone or "").strip()
     proxy_set = _proxy_is_set(proxy)
 
     # ⛔ ONE MEASUREMENT OF THE EXIT, WITH A PROXY OR WITHOUT ONE, reused by the zone, the language, the position, the declared
     # network and the proxy's UDP declaration. The session's geography is the EXIT's, and without a proxy the exit is the
-    # host's public address, never its operating system (the owner's decision of 2026-10-17, 28-valori-dell-host.md A16). A
-    # failure to see an address is kept, not raised: an explicit zone does not need the address, and the "auto" branch below
-    # raises with it. What is refused is a host that cannot work (`refusal_of`).
+    # host's public address, never its operating system (the owner's decision of 2026-10-17, 28-valori-dell-host.md A16).
+    # What follows the measurement is :func:`session_geo_of`, the same function a context with a proxy of its own uses.
     exit = measure_exit(proxy if proxy_set else None, stun_servers)
+    return session_geo_of(exit, timezone, proxy, locale, seed=seed)
+
+
+def session_geo_of(
+    exit: Exit, timezone: str, proxy: Optional[Dict[str, str]], locale: Optional[str] = "auto",
+    *, seed: Optional[int] = None,
+) -> SessionGeo:
+    """Everything :func:`prepare_session_geo` decides AFTER it has measured the exit: the refusal of a host that cannot work
+    (:func:`refusal_of`), the timezone, the position and the language, all from the ONE ``exit`` it is given. It asks the
+    network nothing (the geoip database is the one file it may fetch): the launch measures the exit of the session, and a
+    context with a proxy of its own measures the exit of THAT proxy, and both read it with this function, so a page sees
+    the zone, the language and the position of the road it is behind, never those of another.
+
+    ``timezone``, ``proxy``, ``locale`` and ``seed`` are what :func:`prepare_session_geo` documents. ``proxy`` is the proxy
+    ``exit`` was measured through (``None``: the host's own road): it tells a failure which advice to give, and the language
+    where it may not look. An explicit zone does not need the address, so a failure to see one is kept and the zone wins; the
+    ``"auto"`` branch raises with it (:class:`GeoTimezoneError`)."""
+    tz = (timezone or "").strip()
+    proxy_set = _proxy_is_set(proxy)
     refusal = refusal_of(exit, proxy_set)
     if refusal is not None:
         raise refusal  # no route for the browser: not a geo gap an explicit zone covers

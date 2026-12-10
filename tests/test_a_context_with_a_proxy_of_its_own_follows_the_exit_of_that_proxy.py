@@ -1,0 +1,277 @@
+"""A page in a context with a proxy of its own sees the exit of THAT proxy: its IPv6, its zone, its language and its position.
+
+The known-bad input: a context given a proxy of its own (``Browser.setContextProxy``) kept the IPv6, the zone, the language and the
+position of the LAUNCH. The core measured the UDP verdict of that proxy and nothing else, so a page in the context saw the address of
+the proxy it went out by and the zone of another exit: two truths about one network, which a site compares. And the declared network
+travelled with no ``v6`` at all, which the engine reads as an exit without IPv6, whatever the proxy had.
+
+The rule now, one fact for the whole context (:class:`invisible_core._exit.Exit`, measured once per endpoint per browser):
+
+* ``Browser.setContextProxy`` always carries ``v6``: true when the exit of THAT proxy has IPv6, false when it has none;
+* the zone, the language and the position of the context, when the caller wrote none, are decided from that exit by the function the
+  launch decides them with (``session_geo_of``), and what the caller wrote wins;
+* a context whose exit could not be seen, and that needs it for a zone or a language, is refused with the cause, never given the
+  launch's;
+* the exit of an endpoint is measured once per browser, whatever the kind of the proxy, and the proxy of the launch is already known.
+
+The measurement of the exit is the seam (``_geo.measure_exit``) and the geoip lookups are made up: nothing here asks a network. Every
+command goes through the engine's closed world (``_closed_world.check_command``), so a field the mirror does not declare is refused as
+the engine would refuse it. Nothing new is imported when this module loads: it is collected on the code before the change.
+"""
+from __future__ import annotations
+
+import pytest
+
+from _exit_support import EXIT6, an_exit, stub_geoip
+
+from invisible_core import _geo
+
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
+
+ROME = "203.0.113.7"
+TOKYO = "198.51.100.4"
+GEOIP = {ROME: ("Europe/Rome", "IT", (41.9, 12.5)), TOKYO: ("Asia/Tokyo", "JP", (35.7, 139.7))}
+SEED = 20261210
+
+HTTP_ROME = {"server": "http://192.0.2.1:8080"}
+HTTP_TOKYO = {"server": "http://192.0.2.2:8080"}
+SOCKS_ROME = {"server": "socks5://192.0.2.3:1080"}
+
+
+class _Conn:
+    """The pipe of a browser: records every command after the engine's closed world has checked it."""
+
+    def __init__(self):
+        self.sent = []
+        self._contexts = 0
+
+    def send(self, command, params=None, timeout=None):
+        from _closed_world import check_command
+        check_command(command, params)
+        self.sent.append((command, dict(params or {})))
+        if command == "Browser.createBrowserContext":
+            self._contexts += 1
+            return {"browserContextId": "ctx-%d" % self._contexts}
+        return {}
+
+    def startup_send(self, command, params=None):
+        pass
+
+    def add_listener(self, listener):
+        pass
+
+    def add_close_listener(self, listener):
+        pass
+
+    def close(self):
+        pass
+
+    def of(self, command, context="ctx-1"):
+        """The params of every ``command`` sent about ``context``."""
+        return [p for c, p in self.sent if c == command and p.get("browserContextId") == context]
+
+
+def _browser():
+    from invisible_core.juggler.instance import Browser
+    conn = _Conn()
+    return Browser(conn, "70.0", session_seed=SEED), conn
+
+
+def _exits(monkeypatch, exits, calls=None):
+    """``_geo.measure_exit`` answers the exit of the proxy by its server; every call is appended to ``calls``."""
+    def fake(proxy=None, stun_servers=(), **kw):
+        key = proxy["server"] if proxy else None
+        if calls is not None:
+            calls.append(key)
+        return exits[key]
+
+    monkeypatch.setattr(_geo, "measure_exit", fake)
+
+
+@pytest.fixture(autouse=True)
+def _geoip(monkeypatch):
+    stub_geoip(monkeypatch, GEOIP)
+
+
+# (a) the declared network is the context's own ----------------------------------------------------------------------
+@pytest.mark.parametrize("proxy", [HTTP_ROME, SOCKS_ROME], ids=["http", "socks5"])
+@pytest.mark.parametrize("exit_v6", [EXIT6, None], ids=["exit-with-ipv6", "exit-without-ipv6"])
+def test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv6(monkeypatch, proxy, exit_v6):
+    _exits(monkeypatch, {proxy["server"]: an_exit(ROME, v6=exit_v6)})
+    browser, conn = _browser()
+    browser.new_context({"proxy": proxy, "timezoneId": "Europe/Rome", "locale": "it-IT"})
+    (params,) = conn.of("Browser.setContextProxy")
+    assert params.get("v6") is (exit_v6 is not None), "v6 of the declared network is not the exit's: %r" % (params,)
+
+
+def test_two_contexts_behind_two_exits_declare_each_its_own_ipv6(monkeypatch):
+    _exits(monkeypatch, {HTTP_ROME["server"]: an_exit(ROME, v6=EXIT6), HTTP_TOKYO["server"]: an_exit(TOKYO)})
+    browser, conn = _browser()
+    browser.new_context({"proxy": HTTP_ROME})
+    browser.new_context({"proxy": HTTP_TOKYO})
+    assert conn.of("Browser.setContextProxy", "ctx-1")[0].get("v6") is True
+    assert conn.of("Browser.setContextProxy", "ctx-2")[0].get("v6") is False
+
+
+# (b) the zone, the language and the position are the exit's -----------------------------------------------------------
+def _what_the_launch_decides(monkeypatch, proxy, exit):
+    """The zone, the language and the position the LAUNCH decides for this exit (``prepare_session_geo``, which the context must
+    agree with when given the same exit)."""
+    _exits(monkeypatch, {proxy["server"]: exit})
+    return _geo.prepare_session_geo("auto", proxy, "auto", seed=SEED)
+
+
+def test_the_zone_language_and_position_of_a_context_are_those_of_the_exit_of_its_proxy(monkeypatch):
+    tokyo = an_exit(TOKYO)
+    launch = _what_the_launch_decides(monkeypatch, HTTP_TOKYO, tokyo)
+    assert launch.timezone == "Asia/Tokyo" and launch.geolocation_override() is not None
+    _exits(monkeypatch, {HTTP_TOKYO["server"]: tokyo})
+    browser, conn = _browser()
+    browser.new_context({"proxy": HTTP_TOKYO})
+    assert [p["timezoneId"] for p in conn.of("Browser.setTimezoneOverride")] == [launch.timezone]
+    assert [p["locale"] for p in conn.of("Browser.setLocaleOverride")] == [launch.locale.accept_languages]
+    assert [p["geolocation"] for p in conn.of("Browser.setGeolocationOverride")] == [launch.geolocation_override()]
+
+
+def test_two_contexts_behind_two_exits_have_two_zones(monkeypatch):
+    _exits(monkeypatch, {HTTP_ROME["server"]: an_exit(ROME), HTTP_TOKYO["server"]: an_exit(TOKYO)})
+    browser, conn = _browser()
+    browser.new_context({"proxy": HTTP_ROME})
+    browser.new_context({"proxy": HTTP_TOKYO})
+    assert conn.of("Browser.setTimezoneOverride", "ctx-1")[0]["timezoneId"] == "Europe/Rome"
+    assert conn.of("Browser.setTimezoneOverride", "ctx-2")[0]["timezoneId"] == "Asia/Tokyo"
+
+
+def test_what_the_caller_wrote_for_the_context_wins(monkeypatch):
+    from invisible_core import SessionLocale
+    _exits(monkeypatch, {HTTP_TOKYO["server"]: an_exit(TOKYO)})
+    browser, conn = _browser()
+    written = {"latitude": 40.7, "longitude": -74.0, "accuracy": 50.0}
+    browser.new_context({"proxy": HTTP_TOKYO, "timezoneId": "America/New_York", "locale": "de-DE", "geolocation": written})
+    assert [p["timezoneId"] for p in conn.of("Browser.setTimezoneOverride")] == ["America/New_York"]
+    assert [p["locale"] for p in conn.of("Browser.setLocaleOverride")] == [SessionLocale.of("de-DE").accept_languages]
+    assert [p["geolocation"] for p in conn.of("Browser.setGeolocationOverride")] == [written]
+    # the zone and the language written, the position not: that one is the exit's
+    browser.new_context({"proxy": HTTP_TOKYO, "timezoneId": "America/New_York", "locale": "de-DE"})
+    (position,) = [p["geolocation"] for p in conn.of("Browser.setGeolocationOverride", "ctx-2")]
+    assert position != written and abs(position["latitude"] - 35.7) < 0.5 and abs(position["longitude"] - 139.7) < 0.5
+
+
+def test_what_the_caller_did_not_write_is_the_exits_even_when_it_wrote_the_rest(monkeypatch):
+    launch = _what_the_launch_decides(monkeypatch, HTTP_TOKYO, an_exit(TOKYO))
+    _exits(monkeypatch, {HTTP_TOKYO["server"]: an_exit(TOKYO)})
+    browser, conn = _browser()
+    browser.new_context({"proxy": HTTP_TOKYO, "timezoneId": "America/New_York"})
+    assert [p["timezoneId"] for p in conn.of("Browser.setTimezoneOverride")] == ["America/New_York"]
+    assert [p["locale"] for p in conn.of("Browser.setLocaleOverride")] == [launch.locale.accept_languages]
+    assert [p["geolocation"] for p in conn.of("Browser.setGeolocationOverride")] == [launch.geolocation_override()]
+
+
+def test_a_context_whose_exit_cannot_be_seen_is_refused_with_the_cause_and_is_not_given_the_launchs(monkeypatch):
+    from invisible_core.juggler.instance import EngineError
+    unseen = an_exit(None, error=ConnectionError("no route to the echo through the proxy"))
+    _exits(monkeypatch, {HTTP_ROME["server"]: unseen})
+    browser, conn = _browser()
+    with pytest.raises(EngineError, match="no route to the echo through the proxy"):
+        browser.new_context({"proxy": HTTP_ROME})
+    assert conn.of("Browser.setContextProxy") == [] and conn.of("Browser.setTimezoneOverride") == []
+    # written by the caller, the zone and the language need no exit: the context goes on, and declares an exit with no IPv6
+    browser.new_context({"proxy": HTTP_ROME, "timezoneId": "Europe/Rome", "locale": "it-IT"})
+    assert conn.of("Browser.setContextProxy", "ctx-2")[0].get("v6") is False
+    assert conn.of("Browser.setTimezoneOverride", "ctx-2")[0]["timezoneId"] == "Europe/Rome"
+
+
+# (c) one measurement per endpoint per browser ---------------------------------------------------------------------------
+def test_an_endpoint_is_measured_once_per_browser_whatever_the_kind_of_the_proxy(monkeypatch):
+    calls = []
+    other = {"server": "http://192.0.2.9:8080", "username": "u", "password": "p"}
+    same_other = dict(other)
+    different_credentials = dict(other, password="q")
+    _exits(monkeypatch, {p["server"]: an_exit(ROME) for p in (HTTP_ROME, SOCKS_ROME, other)}, calls)
+    browser, conn = _browser()
+    for proxy in (HTTP_ROME, HTTP_ROME, SOCKS_ROME, other, same_other, different_credentials):
+        browser.new_context({"proxy": proxy})
+    assert calls == [HTTP_ROME["server"], SOCKS_ROME["server"], other["server"], other["server"]]
+    again, _ = _browser()
+    again.new_context({"proxy": HTTP_ROME})
+    assert calls[-1] == HTTP_ROME["server"] and len(calls) == 5, "a new browser kept nothing of the first one's exits"
+    # a context with no proxy of its own measures nothing and is given nothing of an exit
+    plain, plain_conn = _browser()
+    plain.new_context({"timezoneId": "America/New_York"})
+    assert len(calls) == 5, "a context with no proxy of its own measured an exit"
+    assert [p["timezoneId"] for p in plain_conn.of("Browser.setTimezoneOverride")] == ["America/New_York"]
+    assert plain_conn.of("Browser.setContextProxy") == [] and plain_conn.of("Browser.setLocaleOverride") == []
+    assert plain_conn.of("Browser.setGeolocationOverride") == []
+
+
+def _launch(monkeypatch, proxy, exit):
+    """`instance.launch` against a fake pipe. It hands the browser the exit of its proxy when the launch has the way to
+    (``exit=``); on the code before that, only the verdict (``udp_exit``), and what the test asserts about the context is then what
+    fails."""
+    import inspect
+
+    from invisible_core.juggler import instance
+    conn = _Conn()
+
+    class _Files:
+        profile = "profile"
+        env = {}
+
+        def remove(self):
+            pass
+
+    monkeypatch.setattr(instance.connection, "launch", lambda executable, profile, **kw: conn)
+    monkeypatch.setattr(instance, "SessionFiles", lambda *a, **k: _Files())
+    monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
+    monkeypatch.setattr(instance, "read_version", lambda executable: "70.0")
+    kept = {"exit": exit} if "exit" in inspect.signature(instance.launch).parameters else {}
+    browser = instance.launch("firefox", prefs={}, profile_dir="p", proxy=proxy, udp_exit="no", **kept)
+    return browser, conn
+
+
+def test_the_proxy_of_the_launch_is_not_measured_again_for_its_context(monkeypatch):
+    calls = []
+    _exits(monkeypatch, {HTTP_ROME["server"]: an_exit(ROME, v6=EXIT6)}, calls)
+    browser, conn = _launch(monkeypatch, HTTP_ROME, an_exit(ROME, v6=EXIT6))
+    browser.new_context({"proxy": dict(HTTP_ROME), "timezoneId": "Europe/Rome", "locale": "it-IT"})
+    assert calls == [], "the exit the launch measured for its proxy was measured again for a context given the same proxy"
+    assert conn.of("Browser.setContextProxy")[0].get("v6") is True, "the context did not take the exit the launch measured"
+
+
+# the same function as the launch ---------------------------------------------------------------------------------------
+@pytest.mark.parametrize("timezone, locale", [("auto", "auto"), ("America/New_York", "de-DE")])
+def test_session_geo_of_is_what_the_launch_decides_after_it_measured(monkeypatch, timezone, locale):
+    from invisible_core._geo import session_geo_of
+    exit = an_exit(TOKYO)
+    _exits(monkeypatch, {HTTP_TOKYO["server"]: exit})
+    assert session_geo_of(exit, timezone, HTTP_TOKYO, locale, seed=SEED) == _geo.prepare_session_geo(
+        timezone, HTTP_TOKYO, locale, seed=SEED)
+
+
+def test_session_geo_of_asks_no_network_for_the_exit(monkeypatch):
+    from invisible_core._geo import session_geo_of
+
+    def refuse(*a, **kw):
+        raise AssertionError("the exit is measured by whoever calls session_geo_of, never by it")
+
+    monkeypatch.setattr(_geo, "measure_exit", refuse)
+    assert session_geo_of(an_exit(TOKYO), "auto", HTTP_TOKYO, "auto", seed=SEED).timezone == "Asia/Tokyo"
+
+
+# the pure command -----------------------------------------------------------------------------------------------------------
+def test_the_command_of_a_context_proxy_is_pure_and_always_says_v6(monkeypatch):
+    from invisible_core import _udp_exit
+    from invisible_core._exit import UdpProbe
+
+    def refuse(*a, **kw):
+        raise AssertionError("the command is built from the exit and asks the network nothing")
+
+    monkeypatch.setattr(_geo, "measure_exit", refuse)
+    http = _udp_exit.context_proxy_command({"server": "http://u:p@192.0.2.1:8080"}, an_exit(ROME, v6=EXIT6))
+    assert http == {"type": "http", "host": "192.0.2.1", "port": 8080, "bypass": [], "username": "u", "password": "p", "v6": True}
+    socks = _udp_exit.context_proxy_command(
+        {"server": "socks5://192.0.2.3:1080"}, an_exit(ROME, udp=UdpProbe("mapped", ROME, None)))
+    assert socks["udp"] == "coherent" and socks["v6"] is False
+    assert _udp_exit.context_proxy_command({"server": "socks5://192.0.2.3:1080"}, an_exit(ROME))["udp"] == "unmeasured"
+    launch = _udp_exit.launch_proxy_command({"server": "socks5://192.0.2.3:1080"}, udp_exit="coherent")
+    assert "v6" not in launch, "Browser.setBrowserProxy declares no v6: the engine is a closed world"

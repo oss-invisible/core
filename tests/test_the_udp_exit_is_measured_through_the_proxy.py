@@ -44,6 +44,9 @@ def measure_udp_exit(proxy, exit_ip, **kw):
 
 EXIT = "203.0.113.7"
 OTHER = "198.51.100.4"
+#: What a context with a proxy of its own is given besides the proxy: the zone and the language, written by the caller, so that
+#: these tests stay about the UDP verdict (the zone an exit decides is the subject of another file).
+OWN = {"timezoneId": "Europe/Rome", "locale": "it-IT"}
 #: A short schedule and budget, the same shape as the real ones (0, 500, 1000 ms in 3 s).
 FAST = dict(schedule=(0.0, 0.15, 0.3), budget=1.2)
 
@@ -234,7 +237,10 @@ def test_a_proxy_that_is_not_socks5_is_not_measured_and_has_no_field(stuns, sche
 def test_the_pipe_command_of_a_proxy_that_was_not_measured_has_no_udp_field():
     for server in ("http://10.0.0.1:8080", "https://10.0.0.1:8080", "socks4://10.0.0.1:1080"):
         assert "udp" not in _udp_exit.launch_proxy_command({"server": server})
-        assert "udp" not in _udp_exit.context_proxy_command({"server": server, "udp": "coherent"})
+        from _exit_support import an_exit
+        from invisible_core._exit import UdpProbe
+        assert "udp" not in _udp_exit.context_proxy_command(
+            {"server": server, "udp": "coherent"}, an_exit(EXIT, udp=UdpProbe("mapped", EXIT, None)))
 
 
 # (7) the credentials ---------------------------------------------------------------------------
@@ -517,7 +523,7 @@ def test_a_context_proxy_written_with_udp_coherent_carries_the_measure_not_the_c
     fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(OTHER),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
-        Browser.apply_context_options(fake, "ctx-1", {"proxy": dict(gw.proxy, udp="coherent")})
+        Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=dict(gw.proxy, udp="coherent")))
     (method, params), = [x for x in sent if x[0] == "Browser.setContextProxy"]
     assert params["udp"] == "no"
 
@@ -530,7 +536,7 @@ def test_a_context_proxy_of_the_core_client_is_measured_before_it_is_sent(declar
     fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(EXIT),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
-        Browser.apply_context_options(fake, "ctx-1", {"proxy": gw.proxy})
+        Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=gw.proxy))
     (method, params), = [s for s in sent if s[0] == "Browser.setContextProxy"]
     assert params["udp"] == "coherent" and params["browserContextId"] == "ctx-1"
     assert params["type"] == "socks"
@@ -544,27 +550,27 @@ def test_the_core_client_keeps_the_launch_servers_for_its_contexts():
 
 
 def test_a_proxy_is_measured_every_time_the_bare_measurement_is_asked(declared):
-    """The measurement itself keeps nothing (a browser's `UdpExitCache` does): two calls are two associations."""
+    """The measurement itself keeps nothing (a browser's `ExitCache` does): two calls are two associations."""
     servers = declared(EXIT)
     with UdpGateway() as gw:
-        first = _udp_exit.measure_proxy_udp(gw.proxy, servers)
+        first = _udp_exit.context_exit(gw.proxy, servers)
         assert gw.associates == 1
-        second = _udp_exit.measure_proxy_udp(dict(gw.proxy), servers)
-        assert first == second == "coherent"
+        second = _udp_exit.context_exit(dict(gw.proxy), servers)
+        assert first.udp_verdict == second.udp_verdict == "coherent"
         assert gw.associates == 2, "the second context measured again: the core remembers no verdict"
 
 
 def test_two_contexts_with_one_proxy_make_one_measurement_through_the_core_client(declared):
-    """A browser keeps the final verdict of an endpoint for its own life: the second context reuses it."""
+    """A browser keeps the exit of an endpoint for its own life: the second context reuses it."""
     import types
     from invisible_core.juggler.instance import Browser
     sent = []
     fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(EXIT),
-                                 udp_exit_cache=_udp_exit.UdpExitCache(),
+                                 exit_cache=_udp_exit.ExitCache(),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
-        Browser.apply_context_options(fake, "ctx-1", {"proxy": gw.proxy})
-        Browser.apply_context_options(fake, "ctx-2", {"proxy": gw.proxy})
+        Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=gw.proxy))
+        Browser.apply_context_options(fake, "ctx-2", dict(OWN, proxy=gw.proxy))
         assert gw.associates == 1
     assert [p["udp"] for m, p in sent if m == "Browser.setContextProxy"] == ["coherent", "coherent"]
 
