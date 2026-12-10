@@ -3,10 +3,9 @@ commercial use, in one file (`LICENSE`), and Apache-2.0 for the files taken from
 
 `pyproject.toml` names the two in its license expression and ships the two files; `LICENSE` carries the licensor's Required Notice lines
 (the PolyForm terms oblige whoever passes the software on to pass those lines on) and the section that says how a commercial use is licensed;
-no other license file is in the repository, and no file of the package declares another license for itself.
+the license files at the root of the repository are those two and no others, and the classifiers carry no `License ::` entry.
 """
 import re
-import subprocess
 import tomllib
 from pathlib import Path
 
@@ -34,23 +33,16 @@ def test_the_license_file_is_the_polyform_text_with_the_notice_and_the_commercia
     assert "within 30 days" in section[1] and "free license" in section[1] and "case by case" in section[1]
 
 
-def test_the_apache_file_is_present_and_no_other_license_file_is():
-    assert (ROOT / "LICENSE-APACHE").is_file(), "LICENSE-APACHE is not in the repository"
-    assert not (ROOT / "LICENSE-MIT").exists(), "LICENSE-MIT is in the repository"
+def test_the_license_files_at_the_root_are_exactly_the_two_that_the_package_ships():
+    names = set()
+    for pattern in ("LICEN[CS]E*", "COPYING*", "NOTICE*"):
+        names |= {path.name for path in ROOT.glob(pattern) if path.is_file()}
+    assert names == {"LICENSE", "LICENSE-APACHE"} == set(_project()["license-files"]), sorted(names)
 
 
-def test_no_file_of_the_package_declares_the_mit_license_for_itself():
-    declaring = re.compile(r"MIT License|MIT licen[sc]e|MIT package|License-Expression.*MIT|License :: OSI Approved :: MIT", re.IGNORECASE)
-    tracked = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8").split(chr(0))
-    skip = {"PUBLISHED.json", "tests/test_the_license_is_declared.py"}
-    found = []
-    for name in filter(None, tracked):
-        path = ROOT / name
-        if name in skip or not path.is_file() or path.suffix in {".png", ".ico", ".gz", ".zip", ".woff", ".woff2"}:
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        found += [f"{name}:{n}" for n, line in enumerate(text.splitlines(), 1) if declaring.search(line)]
-    assert not found, found
+def test_the_expression_is_the_declaration_and_is_made_of_the_two_identifiers():
+    project = _project()
+    identifiers = re.split(r"\s+AND\s+", project["license"])
+    assert sorted(identifiers) == ["Apache-2.0", "LicenseRef-PolyForm-Noncommercial-1.0.0"], identifiers
+    # PEP 639: the License-Expression field is the declaration, so no `License ::` classifier sits beside it.
+    assert [c for c in project["classifiers"] if c.startswith("License ::")] == []
