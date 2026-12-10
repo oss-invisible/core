@@ -6,11 +6,11 @@ declares the network in one environment variable, ``STEALTHFOX_WEBRTC_NETWORK``,
 (design: ``invisible_WebRTC/notes/declared-interfaces-design.md``):
 
 * ``v4``: one private address, drawn from the seed with the frequencies of a measured population of home LANs;
-* ``v6``: ``1`` only when the proxy's exit has IPv6 AND the relay is proven to carry an IPv6 destination. Nothing proves the
-  second today, so it is ``0``.
+* ``v6``: ``1`` when the EXIT of the session has IPv6 on the road the session uses (``exit.v6``: an IPv6-only echo answered), and
+  ``p6`` is the /64 of the address that echo saw. It does not depend on the UDP verdict.
 
-The same seed gives the same declaration on every machine and with or without a proxy: the engine no longer reads the host's
-adapters, so a session without a proxy declares the same machine (IPv6 stays 0, a declared residual difference).
+The same seed and the same exit give the same declaration on every machine and with or without a proxy: the engine no longer
+reads the host's adapters, so a session without a proxy declares the same machine.
 """
 from __future__ import annotations
 
@@ -20,12 +20,30 @@ from collections import Counter
 
 import pytest
 
+from _exit_support import EXIT6, PREFIX6, an_exit
 from invisible_core import environment
 from invisible_core._fpforge import generate_profile
-from invisible_core._webrtc_network import (DATASET, DeclaredNetwork, declared_network, network_to_declare)
+from invisible_core._webrtc_network import DATASET, DeclaredNetwork, network_to_declare
+from invisible_core._webrtc_network import declared_network as _declared_network
 from invisible_core.launch import build_launch_env
 
 pytestmark = pytest.mark.unit
+
+#: An exit with IPv4 only, and one with both families (3fff::/20 is the documentation range of RFC 9637, a global unicast prefix
+#: the engine accepts; 2001:db8::/32 is refused by the engine and is used only where a refused prefix is wanted).
+#: They are made when a test asks (``an_exit`` imports ``invisible_core._exit``, which the code before the change lacks), so that the
+#: file is collected on that code.
+def _ipv4_only():
+    return an_exit("203.0.113.7")
+
+
+def _dual_stack():
+    return an_exit(EXIT6, v4="203.0.113.7", v6=EXIT6)
+
+
+def declared_network(seed, exit=None):
+    """The product's function with the exit most of these tests want (the product's has NO default)."""
+    return _declared_network(seed, _ipv4_only() if exit is None else exit)
 
 _FORM = re.compile(r"^v4=(\d+\.\d+\.\d+\.\d+);v6=([01]);p6=(.*)$")
 
@@ -39,14 +57,23 @@ def test_the_declaration_has_the_form_the_engine_reads():
     assert m.group(3) == "", "no IPv6, no prefix"
 
 
-def test_the_same_seed_gives_the_same_declaration_everywhere():
-    """Pinned values: same seed, same bytes on every machine (the draw is a pure function of the seed)."""
-    assert [declared_network(s).env_value() for s in (0, 1, 42, 2**31 - 1, 123456789)] == [
+def test_the_same_seed_and_the_same_exit_give_the_same_declaration_everywhere():
+    """Pinned values: same seed and same exit, same bytes on every machine (the draw is a pure function of the seed; the exit
+    adds the one bit and the /64). RENAMED (was "the same seed"): the declaration is a function of the seed AND of the exit."""
+    seeds = (0, 1, 42, 2**31 - 1, 123456789)
+    assert [declared_network(s).env_value() for s in seeds] == [
         "v4=172.21.22.218;v6=0;p6=",
         "v4=192.168.2.22;v6=0;p6=",
         "v4=192.168.1.101;v6=0;p6=",
         "v4=192.168.2.138;v6=0;p6=",
         "v4=192.168.0.110;v6=0;p6=",
+    ]
+    assert [declared_network(s, _dual_stack()).env_value() for s in seeds] == [
+        "v4=172.21.22.218;v6=1;p6=" + PREFIX6,
+        "v4=192.168.2.22;v6=1;p6=" + PREFIX6,
+        "v4=192.168.1.101;v6=1;p6=" + PREFIX6,
+        "v4=192.168.2.138;v6=1;p6=" + PREFIX6,
+        "v4=192.168.0.110;v6=1;p6=" + PREFIX6,
     ]
 
 
@@ -61,20 +88,35 @@ def test_a_host_address_is_never_the_network_or_the_gateway_or_the_broadcast():
         assert 2 <= last <= 254, (seed, last)
 
 
-def test_ipv6_needs_the_exit_and_the_relay_both():
-    """Nothing in the core proves a relay for IPv6, so the answer is 0 until both are said."""
+def test_ipv6_follows_the_exit():
+    """CHANGED (was "needs the exit and the relay both", and 0 for every session): ``v6`` is ``exit.v6 is not None``, and the
+    prefix is the /64 of the address the echo saw. A retail Firefox on a dual-stack network goes over IPv6 and a site sees it
+    (measured on retail 159 and on the stock build in one network, issue 651); the relay is not part of it."""
     assert declared_network(42).v6 is False
-    assert declared_network(42, exit_ipv6=True).v6 is False
-    assert declared_network(42, relay_ipv6=True).v6 is False
-    on = declared_network(42, exit_ipv6=True, relay_ipv6=True)
-    assert on.v6 is True and on.env_value().endswith(";v6=1;p6=")
-    # With IPv6 the declaration also names the /64 of the exit: the home host address sits in the same /64 as the srflx
-    # (no NAT66). The caller says it; nothing is measured here. Ignored while v6 is 0.
-    prefix = "2a01:e0a:1f2:3450::/64"
-    with_prefix = declared_network(42, exit_ipv6=True, relay_ipv6=True, exit_prefix6=prefix)
-    assert with_prefix.env_value().endswith(";v6=1;p6=" + prefix)
-    assert declared_network(42, exit_prefix6=prefix).env_value().endswith(";v6=0;p6=")
+    on = declared_network(42, _dual_stack())
+    assert on.v6 is True and on.env_value().endswith(";v6=1;p6=" + PREFIX6)
+    # an exit with IPv6 and no IPv4 (a proxy with an IPv6 exit only) declares IPv6 too
+    assert declared_network(42, an_exit(EXIT6, v4=None, v6=EXIT6)).v6 is True
     assert on.v4 == declared_network(42).v4, "IPv6 must not move the address"
+
+
+def test_the_udp_verdict_does_not_decide_ipv6():
+    """IPv6 for DNS and HTTP is the browser's whatever the relay carries: the same exit with a relay that carries nothing
+    declares the same IPv6."""
+    from invisible_core._exit import UdpProbe
+
+    dual = _dual_stack()
+    relayless = dual.__class__(dual.seen, dual.v4, dual.v6, UdpProbe("refused"), None)
+    assert relayless.udp_verdict == "no"
+    assert declared_network(42, relayless).env_value() == declared_network(42, dual).env_value()
+
+
+def test_the_exit_has_no_default():
+    """A declaration is made on a measured exit: ``network_to_declare(42)`` is a ``TypeError``, not a quiet ``v6=0``."""
+    with pytest.raises(TypeError):
+        _declared_network(42)
+    with pytest.raises(TypeError):
+        network_to_declare(42)
 
 
 # Copied from the engine (the declared-network feature of the series), at engine commit e403bd08bb:
@@ -120,19 +162,22 @@ def test_the_model_of_the_engine_parser_agrees_with_its_gtest():
 def test_the_prefix_the_core_declares_is_one_the_engine_parser_accepts(p6, accepted):
     """The engine rejects a malformed or non-global p6 and, with it, the whole declaration (the IPv4 host address too). So the
     core must refuse what the engine refuses, at the source, and what it emits must be what the engine accepts."""
+    from invisible_core._exit import prefix6_of      # here, not at the top: the file is collected on the code before the change
     if not accepted:
         with pytest.raises(ValueError):
-            declared_network(42, exit_ipv6=True, relay_ipv6=True, exit_prefix6=p6)
+            declared_network(42, an_exit("203.0.113.7", v6=p6))
+        with pytest.raises(ValueError):
+            prefix6_of(p6)
         return
-    text = declared_network(42, exit_ipv6=True, relay_ipv6=True, exit_prefix6=p6).env_value()
+    text = declared_network(42, an_exit("203.0.113.7", v6=p6)).env_value()
     emitted = text.rsplit(";p6=", 1)[1]
     assert _engine_accepts(emitted), text
     assert emitted == "2a01:e0a:1f2:3450::/64", "one canonical form: the /64 network, written with its length"
 
 
 def test_a_host_address_in_the_prefix_is_reduced_to_its_64():
-    got = declared_network(42, exit_ipv6=True, relay_ipv6=True, exit_prefix6="2A01:0E0A:1F2:3450:1:2:3:4/64")
-    assert got.prefix6 == "2a01:e0a:1f2:3450::/64"
+    got = declared_network(42, an_exit("203.0.113.7", v6="3FFF:0000:0001:0002:1:2:3:4"))
+    assert got.prefix6 == PREFIX6
 
 
 def test_a_prefix_is_validated_even_when_a_declaration_is_built_by_hand():
@@ -170,7 +215,8 @@ def test_every_session_declares_the_network_with_or_without_a_proxy():
     import inspect
 
     assert "proxied" not in inspect.signature(network_to_declare).parameters
-    assert network_to_declare(42) == declared_network(42).env_value()
+    assert network_to_declare(42, _ipv4_only()) == declared_network(42).env_value()
+    assert network_to_declare(42, _dual_stack()) == declared_network(42, _dual_stack()).env_value()
 
 
 def test_the_core_own_direct_launch_declares_the_network(monkeypatch, tmp_path):
@@ -178,11 +224,12 @@ def test_the_core_own_direct_launch_declares_the_network(monkeypatch, tmp_path):
     from invisible_core import _geo, build_launch_plan
     from invisible_core._geo import SessionGeo
 
-    monkeypatch.setattr(_geo, "prepare_session_geo",
-                        lambda tz, proxy, locale, **_kw: SessionGeo("America/New_York", "203.0.113.7"))
-    monkeypatch.delenv("STEALTHFOX_WEBRTC_NETWORK", raising=False)
-    plan = build_launch_plan(42, profile_dir=tmp_path, binary_path="firefox", timezone="America/New_York")
-    assert plan.env["STEALTHFOX_WEBRTC_NETWORK"] == network_to_declare(42)
+    for exit in (_ipv4_only(), _dual_stack()):
+        monkeypatch.setattr(_geo, "prepare_session_geo",
+                            lambda tz, proxy, locale, _exit=exit, **_kw: SessionGeo("America/New_York", _exit))
+        monkeypatch.delenv("STEALTHFOX_WEBRTC_NETWORK", raising=False)
+        plan = build_launch_plan(42, profile_dir=tmp_path, binary_path="firefox", timezone="America/New_York")
+        assert plan.env["STEALTHFOX_WEBRTC_NETWORK"] == network_to_declare(42, exit)
 
 
 def test_the_declaration_travels_in_the_environment_variable_the_registry_names():
@@ -220,7 +267,7 @@ def test_the_address_is_declared_once_and_no_pref_repeats_it():
 
 
 def test_ipv6_is_one_fact_and_the_core_writes_no_pref_for_it(monkeypatch, tmp_path):
-    """IPv6 is ONE fact for the whole browser: ``v6=0`` means no IPv6 for DNS, HTTP and ICE alike. The ENGINE derives
+    """IPv6 is ONE fact for the whole browser: ``v6=0`` means no IPv6 for DNS, HTTP and ICE alike (and ``v6=1`` is the exit's, never a constant). The ENGINE derives
     ``network.dns.disableIPv6`` from this same declaration, so the declaration is the single source and the core writes NO
     pref (nor any launch-plan key) that mentions ``disableIPv6``. Pinned for the proxied and the direct session, in the
     prefs the core composes, in the user.js the plan writes, in its argv and environment, and in every pref key the
@@ -238,7 +285,7 @@ def test_ipv6_is_one_fact_and_the_core_writes_no_pref_for_it(monkeypatch, tmp_pa
         extra = {}
         configure_proxy(proxy, extra)
         keys |= set(extra)
-    monkeypatch.setattr(_geo, "prepare_session_geo", lambda tz, proxy, locale, **_kw: SessionGeo("America/New_York", "203.0.113.7"))
+    monkeypatch.setattr(_geo, "prepare_session_geo", lambda tz, proxy, locale, **_kw: SessionGeo("America/New_York", _ipv4_only()))
     plan = build_launch_plan(42, profile_dir=tmp_path, binary_path="firefox", timezone="America/New_York")
     assert [k for k in keys if "disableipv6" in k.lower()] == []
     assert not [k for k, v in plan.env.items() if "disableipv6" in (k + v).lower()], plan.env
