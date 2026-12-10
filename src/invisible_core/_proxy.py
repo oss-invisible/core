@@ -252,9 +252,11 @@ def configure_proxy(
     if parse_proxy(proxy) is None:
         return None
 
-    # ⛔ NO IPv6 PREF IS WRITTEN HERE. The IPv6 of a session is the `v6` bit of the declared network (`_webrtc_network`), which
-    # follows the exit measured on the road of the session (`_geo.measure_exit`); the ENGINE derives `network.dns.disableIPv6`
-    # from that declaration for the whole browser. A pref from this side would be a second copy of the same fact.
+    # ⛔ NO IPv6 PREF IS WRITTEN HERE. The IPv6 of a session is the `v6` bit of the exit measured on the road of the session
+    # (`_geo.measure_exit`), and the ENGINE reads it per context (`netwerk/base/StealthExitFamily.cpp`): the declaration of the
+    # launch (`_webrtc_network`) for a context with no proxy of its own, `Browser.setContextProxy` `v6` for one with a proxy of
+    # its own. There is no `network.dns.disableIPv6` and the core writes no pref for it: a pref from this side would be a second
+    # copy of the same fact.
     #
     # Who picks the family of a request behind a proxy is the browser, for every kind of proxy (`ROADS`): it resolves the name
     # itself (DoH through the proxy, `SessionRoute.js:140` of the series) and the proxy is sent an address of the family it chose,

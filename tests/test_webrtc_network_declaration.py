@@ -257,9 +257,9 @@ def test_the_address_is_declared_once_and_no_pref_repeats_it():
 
 
 def test_ipv6_is_one_fact_and_the_core_writes_no_pref_for_it(monkeypatch, tmp_path):
-    """IPv6 is ONE fact for the whole browser: ``v6=0`` means no IPv6 for DNS, HTTP and ICE alike (and ``v6=1`` is the exit's, never a constant). The ENGINE derives
-    ``network.dns.disableIPv6`` from this same declaration, so the declaration is the single source and the core writes NO
-    pref (nor any launch-plan key) that mentions ``disableIPv6``. Pinned for the proxied and the direct session, in the
+    """IPv6 is ONE fact for the whole browser: ``v6=0`` means no IPv6 for DNS, HTTP and ICE alike (and ``v6=1`` is the exit's, never a constant). The ENGINE reads the
+    fact per context (``StealthExitFamily.cpp``: this declaration, or ``setContextProxy.v6`` for a context with a proxy of its own),
+    so there is no ``network.dns.disableIPv6`` and the core writes NO pref (nor any launch-plan key) that mentions ``disableIPv6``. Pinned for the proxied and the direct session, in the
     prefs the core composes, in the user.js the plan writes, in its argv and environment, and in every pref key the
     source spells."""
     import pathlib

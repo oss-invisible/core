@@ -99,7 +99,7 @@ def _stub_direct(monkeypatch):
     monkeypatch.setattr(_geo, "_http_get", fake_get)
 
 
-def test_a_direct_launch_on_a_dual_stack_host_declares_ipv6_and_the_prefix_of_the_exit(monkeypatch, tmp_path):
+def test_a_direct_launch_on_a_dual_stack_host_declares_ipv6(monkeypatch, tmp_path):
     _stub_direct(monkeypatch)
     plan = build_launch_plan(42, profile_dir=tmp_path, binary_path="firefox", timezone="America/New_York", locale="en-US")
     assert plan.env["STEALTHFOX_WEBRTC_NETWORK"].endswith(";v6=1"), plan.env["STEALTHFOX_WEBRTC_NETWORK"]

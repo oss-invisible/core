@@ -20,8 +20,9 @@ own is told to the engine with ``Browser.setContextProxy`` (``v6``: whether the 
 IPv6 IS ONE FACT FOR THE WHOLE BROWSER, AND IT IS THE EXIT'S. ``v6=1`` means the exit of the session has IPv6 on the road the
 session uses: an echo that answers over IPv6 only answered, measured once with the rest of the exit
 (:class:`invisible_core._exit.Exit`, :func:`invisible_core._geo.measure_exit`). It does not depend on the UDP verdict: IPv6 for
-DNS and HTTP is the browser's, WebRTC follows. The ENGINE derives ``network.dns.disableIPv6`` from this same declaration, so
-the core writes NO pref for it: the declaration is the single source (a test pins that no pref or launch-plan key of the core
+DNS and HTTP is the browser's, WebRTC follows. The ENGINE reads the fact per context (``netwerk/base/StealthExitFamily.cpp``):
+this declaration for a context with no proxy of its own, ``Browser.setContextProxy`` ``v6`` for one with a proxy of its own. There
+is no ``network.dns.disableIPv6``, so the core writes NO pref for it (a test pins that no pref or launch-plan key of the core
 mentions ``disableIPv6``). A retail Firefox on a dual-stack network goes over IPv6 and a site sees the family of the request,
 so a persona declared without IPv6 behind a dual-stack exit is a difference a page can read; following the exit is consistent
 by construction, with a proxy and without one.
