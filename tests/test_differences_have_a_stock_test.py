@@ -67,7 +67,7 @@ def entry(file: str, marker: str = WORDS["residual"], nth: int = 1) -> dict:
 
 
 def git(repo: Path, *args: str) -> None:
-    done = subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], capture_output=True, text=True)
+    done = subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=85809106+feder-cr@users.noreply.github.com", *args], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
 
 
@@ -191,7 +191,7 @@ def test_a_test_that_no_round_runs_is_red_until_a_round_runs_it(tmp_path):
 
 
 def test_a_decorated_test_is_left_out_of_a_round_by_its_mark(tmp_path):
-    slow = "import pytest\n\n\n@pytest.mark.slow\ndef test_the_difference_is_measured():\n    pass\n"
+    slow = "\n".join(["import pytest", "", "", "@pytest.mark.slow", "def test_the_difference_is_measured():", "    pass", ""])
     repo = core_repo(tmp_path, {"docs/a.md": declared("x.", "stock-test: tests/test_stock.py::test_the_difference_is_measured"), "tests/test_stock.py": slow})
     code, out = run(repo)
     assert code == 1 and "is in no round" in out, out
