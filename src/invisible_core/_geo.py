@@ -541,7 +541,10 @@ def measure_exit(
 
     One round, nothing kept: the echoes for ``seen``, ``v4`` and ``v6`` run side by side on threads, and the UDP exchange
     through the relay of a SOCKS5 proxy runs beside them (:mod:`invisible_core._udp_exit`; ``stun_servers`` are the servers it
-    asks, as :func:`invisible_core._udp_exit.stun_servers` returns them, and a road with no relay ignores them). Which echoes are
+    asks, as :func:`invisible_core._udp_exit.stun_servers` returns them, and a road with no relay ignores them). NO SERVER, NO
+    EXCHANGE: ``stun_servers=()`` opens no UDP exchange at all (no UDP ASSOCIATE reaches the proxy) and ``Exit.udp`` is ``None``;
+    the addresses are measured as always. It is what a caller that only compares addresses asks for (the periodic check of a
+    session, which has no use for the verdict of the relay). Which echoes are
     asked, how, and through what, is the table of roads (:data:`_ROADS`), read by the same code for every session:
 
     * ``seen``, ``v4`` and ``v6`` are asked BY NAME when the name is resolved where the request goes (the system for a direct
@@ -682,7 +685,7 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
     proxies = _proxies_for(endpoint, road) if endpoint is not None else None
     # The UDP exchange runs beside the echoes, through the same proxy: the two are independent until they are compared, so
     # a launch pays the longer of the two and not their sum. A road with no relay starts none.
-    pending = _udp_exit.start_measurement(proxy, stun_servers) if endpoint is not None else None
+    pending = _udp_exit.start_measurement(proxy, stun_servers) if endpoint is not None and len(stun_servers) else None
 
     questions = _question_urls(road)
     answers: "Dict[str, Tuple[Optional[str], List[_Attempt]]]" = {}
@@ -703,7 +706,7 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
     # `seen` is asked of a dual-stack echo on a road asked by name and is None when that echo fails; on a road asked by literal it is
     # derived (no echo of its own exists there).
     seen = answers["seen"][0] if "seen" in answers else _seen_of(v4, v6)
-    udp = None
+    udp = None   # a road with no relay, or no server asked: no exchange was made
     if pending is not None:
         pending.exit_is(v4, v6)
         udp = pending.probe()

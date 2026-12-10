@@ -12,7 +12,9 @@ THE FIELDS (none has a default: a caller says what it knows, and what it does no
 ``v4``    the address an echo that answers over IPv4 ONLY reports; ``None`` when the exit has no IPv4.
 ``v6``    the address an echo that answers over IPv6 ONLY reports, when it is a global unicast address the engine accepts
           as the network of a home (:func:`prefix6_of`); ``None`` when the exit has no IPv6 or the answer is not one.
-``udp``   what the relay of a SOCKS5 proxy carried, per family (:class:`UdpProbe`); ``None`` when the road has no UDP relay.
+``udp``   what the relay of a SOCKS5 proxy carried, per family (:class:`UdpProbe`); ``None`` when the road has no UDP relay, or when
+          no STUN server was asked (``measure_exit(proxy, ())``: the measurement that only compares addresses, as the
+          periodic check of a session does, opens no exchange).
 ``seen_error``  why ``seen`` is missing (a ``GeoTimezoneError`` carrying one attempt per endpoint), else ``None``; not
           part of the comparison or the repr.
 
@@ -109,6 +111,7 @@ class Exit:
     seen: Optional[str]
     v4: Optional[str]
     v6: Optional[str]
+    #: What the relay carried (:class:`UdpProbe`). ``None``: the road has no relay, or no STUN server was asked (``measure_exit(proxy, ())``).
     udp: Optional[UdpProbe]
     seen_error: Optional[BaseException] = field(compare=False, repr=False)
 
