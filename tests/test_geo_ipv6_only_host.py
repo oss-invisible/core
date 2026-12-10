@@ -42,6 +42,15 @@ def _v4_urls():
     return set(_geo._NAME_ECHOES["v4"])
 
 
+def _literal_v6_urls():
+    """The IPv6 echoes asked by literal, which every road behind a proxy asks."""
+    return set(_geo._LITERAL_ECHOES["v6"])
+
+
+def _literals():
+    return {url for urls in _geo._LITERAL_ECHOES.values() for url in urls}
+
+
 REFUSAL = "an IPv6-only host without a proxy is not supported"
 
 
@@ -60,10 +69,11 @@ def _install(monkeypatch, *, v4, v6):
 
     def fake_get(url, **kw):
         calls.append((url, kw.get("family", socket.AF_UNSPEC), kw.get("proxies")))
-        reply = v6 if url in _v6_urls() else v4
+        reply = v6 if url in _v6_urls() | _literal_v6_urls() else v4
         if isinstance(reply, BaseException):
             raise reply
-        return _Resp(reply)
+        # a literal echo answers in the lines of the trace (`ip=`), a name echo with the address alone
+        return _Resp("fl=1\nip=%s\nts=0\n" % reply if url in _literals() and reply.strip() else reply)
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     return calls
@@ -203,14 +213,15 @@ def test_an_ipv6_echo_that_does_not_answer_with_an_ipv6_address_the_engine_accep
 
 
 def test_with_a_proxy_every_echo_goes_through_it_and_nothing_is_refused(monkeypatch):
-    """CHANGED (was "no IPv6 probe"): the IPv6-only echo is asked through the proxy too, by name (an HTTP proxy resolves it),
-    because the exit of a proxied session is the proxy's. Nothing is refused for the host's own family. On a road asked by name `seen`
-    comes only from the dual-stack echo: when that one fails it is None."""
+    """CHANGED (was "no IPv6 probe"): the IPv6 echo is asked through the proxy too, by literal (the engine 74 names the address in the
+    CONNECT, ``netwerk/protocol/http/StealthConnectTarget.cpp`` of ``d1ec171b4c``), because the exit of a proxied session is the proxy's.
+    Nothing is refused for the host's own family. Behind a proxy `seen` is derived from the families that answered (the IPv6 address
+    first, as the browser connects), so with no IPv4 it is the IPv6 one."""
     calls = _install(monkeypatch, v4=_down(), v6=EXIT6)
     exit = _measure(HTTP)
-    assert (exit.seen, exit.v4, exit.v6) == (None, None, EXIT6)
+    assert (exit.seen, exit.v4, exit.v6) == (EXIT6, None, EXIT6)
     assert _geo.refusal_of(exit, proxied=True) is None
-    assert any(c[0] in _v6_urls() for c in calls)
+    assert any(c[0] in _literal_v6_urls() for c in calls)
     assert all(c[2] for c in calls)                 # every request went through the proxy
 
 

@@ -10,7 +10,7 @@ resolution of a name to the browser for SOCKS: ``SessionRoute.js:140`` of the se
 ``TRANSPARENT_PROXY_RESOLVES_HOST``):
 
     direct         the host's resolver           echoes by NAME, from the host
-    http, https    the proxy                     echoes by NAME, through the proxy
+    http, https    the browser, then a literal   echoes by LITERAL, through the proxy (engine 74: the CONNECT names the address)
     socks5         the browser, then a literal   echoes by LITERAL (ATYP 1 or 4), never a name (ATYP 3)
     socks4         the browser, then a literal   echoes by IPv4 LITERAL, never a name (4a), and no IPv6 at all
 
@@ -122,7 +122,7 @@ def test_the_zone_is_the_one_of_the_address_a_dual_stack_site_sees(monkeypatch):
     assert geo.timezone == "Asia/Tokyo"
 
 
-# --- HTTP: the name goes to the proxy --------------------------------------------------------------------------------
+# --- HTTP: the address goes to the proxy -----------------------------------------------------------------------------
 
 
 def _http_reply(body: str) -> bytes:
@@ -131,8 +131,8 @@ def _http_reply(body: str) -> bytes:
 
 
 class _HttpProxy(ThreadingHTTPServer):
-    """An HTTP proxy for plain ``http://`` URLs: it records the request target (an absolute URL, so the NAME the client sent)
-    and answers by name: ``EXIT6`` for the IPv6-only and the dual-stack echoes, ``EXIT4`` for the IPv4-only one."""
+    """An HTTP proxy for plain ``http://`` URLs: it records the request target (an absolute URL, so the host the client sent) and
+    answers by literal, in the form of the trace: ``EXIT6`` for the IPv6 literal, ``EXIT4`` for the IPv4 one."""
 
     daemon_threads = True
 
@@ -142,7 +142,7 @@ class _HttpProxy(ThreadingHTTPServer):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
                 outer.targets.append(self.path)
-                body = EXIT6 if ("echo6" in self.path or "echo-seen" in self.path) else EXIT4
+                body = TRACE6 if "[3fff::50]" in self.path else TRACE4
                 data = body.encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
@@ -167,14 +167,17 @@ class _HttpProxy(ThreadingHTTPServer):
         self._thread.join()
 
 
-def test_an_http_proxy_session_asks_the_echoes_by_name_and_declares_the_ipv6_that_answers(real_road):
+def test_an_http_proxy_session_asks_the_echoes_by_literal_and_declares_the_ipv6_that_answers(real_road):
+    """CHANGED (was: the proxy receives the NAMES of the echoes): the engine 74 names the address the browser resolved in the CONNECT
+    (``netwerk/protocol/http/StealthConnectTarget.cpp`` of ``d1ec171b4c``), so the core asks the echoes by literal."""
     proxy = _HttpProxy()
     try:
         geo = prepare_session_geo("America/New_York", {"server": proxy.endpoint}, "en-US")
         targets = list(proxy.targets)
     finally:
         proxy.close()
-    assert NAME6 in targets and NAME4 in targets, "the proxy receives the NAMES of the echoes, never an address: %r" % targets
+    assert LITERAL4 in targets and LITERAL6 in targets, "the proxy receives the ADDRESSES of the echoes: %r" % targets
+    assert not [t for t in targets if "echo" in t], "a name of an echo reached the proxy: %r" % targets
     assert _declaration(geo).endswith(";v6=1"), _declaration(geo)
 
 

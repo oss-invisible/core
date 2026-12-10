@@ -9,9 +9,9 @@ disagreement.
 THE FIELDS (the four facts have no default: a caller says what it knows, and what it does not know it says as ``None``;
 the two diagnoses at the end, ``seen_error`` and ``v4_failed``, are not facts).
 
-``seen``  the address a site sees. Behind an HTTP or HTTPS proxy it is the one a dual-stack echo reports (the proxy picks the family of
-          a request by name); on every other road it is derived from the two families, IPv6 when the exit has it, as the browser connects
-          (``_geo._seen_of``: a direct session and SOCKS). Zone, language and position come from it.
+``seen``  the address a site sees: derived from the two families, IPv6 when the exit has it, as the browser connects
+          (``_geo._seen_of``: a direct session and every proxy); a road whose ``asks_seen`` is true (none today) would ask a dual-stack
+          echo instead. Zone, language and position come from it.
 ``v4``    the address an echo that answers over IPv4 ONLY reports; ``None`` when the exit has no IPv4.
 ``v6``    the address an echo that answers over IPv6 ONLY reports, when it is a global unicast address the core accepts
           as the network of a home (:func:`prefix6_of`); ``None`` when the exit has no IPv6 or the answer is not one.

@@ -42,7 +42,7 @@ import time
 import pytest
 import requests
 
-from _exit_support import only_seen_echoes, seen_of
+from _exit_support import only_seen_echoes, only_v4_literal_echoes, seen_of
 from invisible_core import _geo, decide_session_locale
 
 @pytest.fixture(autouse=True)
@@ -418,6 +418,16 @@ def _answering(monkeypatch, text: str) -> list:
     return calls
 
 
+def _answering_through_a_proxy(monkeypatch, address: str) -> list:
+    """The exit of a session behind a proxy says ``address``. Every road behind a proxy asks by literal (engine 74: the CONNECT names
+    the address), so the echo of the family of ``address`` answers in the form of the trace and the other family is not asked."""
+    wanted = ipaddress.ip_address(address).version
+    literals = _geo._LITERAL_ECHOES
+    monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": literals["v4"] if wanted == 4 else (),
+                                                  "v6": literals["v6"] if wanted == 6 else ()})
+    return _answering(monkeypatch, "fl=1\nip=%s\nts=0\n" % address)
+
+
 @pytest.mark.parametrize("address", [
     "10.8.0.4", "192.168.1.10", "172.16.0.9", "127.0.0.1", "169.254.10.1",
     # RFC 6598, which a carrier-grade NAT hands out. Not covered by
@@ -435,15 +445,14 @@ def test_a_private_address_is_refused_as_an_egress_ip(monkeypatch, address):
     then died in the geoip lookup with "not present in the geoip database" -
     which blames the database for a proxy that was not proxying.
     """
-    _answering(monkeypatch, address)
+    _answering_through_a_proxy(monkeypatch, address)
     with pytest.raises(_geo.GeoTimezoneError) as excinfo:
         seen_of({"server": "http://proxy.example:8080"})
     assert excinfo.value.kind == "not_routing"
     assert address in str(excinfo.value)
 
 
-@pytest.mark.parametrize("address", ["203.0.113.7", "198.51.100.4", "192.0.2.55",
-                                     "203.0.113.200", "2001:db8::1"])
+@pytest.mark.parametrize("address", ["203.0.113.7", "198.51.100.4", "192.0.2.55", "203.0.113.200"])
 def test_a_public_address_is_still_returned(monkeypatch, address):
     """The case that must NOT fire, and it is the reason `is_private` is unusable.
 
@@ -457,8 +466,15 @@ def test_a_public_address_is_still_returned(monkeypatch, address):
     refused it, correctly. The documentation ranges exercise the same branch,
     since none of them is in `_NOT_ROUTABLE`.
     """
-    _answering(monkeypatch, address)
+    _answering_through_a_proxy(monkeypatch, address)
     assert seen_of({"server": "http://proxy.example:8080"}) == address
+
+
+def test_the_documentation_range_of_ipv6_is_not_private_for_the_address_a_direct_site_sees(monkeypatch):
+    """The IPv6 row of the test above, on the road that has no home-prefix check: the dual-stack echo of a direct session
+    (``2001:db8::1`` is not a /64 a home could have, so as the IPv6 exit behind a proxy it is refused for another reason)."""
+    _answering(monkeypatch, "2001:db8::1")
+    assert seen_of(None) == "2001:db8::1"
 
 
 def test_mixing_address_versions_does_not_raise():
@@ -511,7 +527,7 @@ def test_the_message_lists_every_endpoint_not_just_the_last(monkeypatch):
         _http_error(503),
         requests.exceptions.ReadTimeout("Read timed out. (read timeout=5)"),
     ]
-    only_seen_echoes(monkeypatch, ECHOES)
+    only_v4_literal_echoes(monkeypatch, ECHOES)       # through a proxy the echoes are literals (engine 74)
     seen: list = []
 
     def fake_get(url, proxies=None, timeout=None, family=None):
@@ -591,7 +607,7 @@ def test_a_database_failure_does_not_look_like_a_proxy_failure(monkeypatch):
     """
     from invisible_core import _geo as download
 
-    _answering(monkeypatch, "203.0.113.7")
+    _answering_through_a_proxy(monkeypatch, "203.0.113.7")
     monkeypatch.setattr(download, "ensure_geoip_mmdb", lambda *a, **k: (_ for _ in ()).throw(
         OSError("disk full while writing the mmdb")))
 

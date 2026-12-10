@@ -149,6 +149,14 @@ _REMEDY = {
         "an IPv6-only host without a proxy is not supported: the machine a session "
         "declares always has an IPv4 adapter, so a direct session needs an exit "
         "that has IPv4. Use a proxy, or run on a network that has IPv4"),
+    # Raised for a road asked by literal behind an HTTP or HTTPS proxy (engine 74: the CONNECT names the address the browser resolved,
+    # `StealthConnectTarget.cpp` of `d1ec171b4c`), when the proxy answers a 4xx other than 407 to the CONNECT of every address asked.
+    # The name of the class does not start with `proxy_`: it is made by `_ask` from what `_classify` called `proxy_rejected`, and
+    # it is the one class that says WHY the engine's tunnel cannot be made.
+    "connect_address_refused": (
+        "the proxy refuses a CONNECT to an IP address, and the engine sends the CONNECT to the address it resolved (DoH through "
+        "the proxy), never to the name: use a proxy that accepts CONNECT to IP addresses",
+        "something on this network refused a tunnel to an IP address, so a transparent proxy is intercepting the request"),
     "no_endpoint_tried": (
         "the budget expired before a single endpoint could be contacted, so "
         "nothing below was measured - raise `budget`, or find what delayed the "
@@ -219,6 +227,9 @@ def _remedy(kind: str, proxied: bool) -> str:
 # other two are the DNS tokens and the SOCKS marker in `_classify`.
 _TUNNEL_STATUS = re.compile(r"Tunnel connection failed:\s*(\d{3})")
 
+#: The class of a proxy that answered a 4xx (not the 407) to the CONNECT to an address (`_ask` makes it, `refusal_of` raises it).
+_ADDRESS_REFUSED = "connect_address_refused"
+
 # The tokens that mean "a name did not resolve". THREE spellings, because the
 # HTTP and the SOCKS paths through urllib3 do not agree, measured 2026-09-02:
 # an HTTP proxy with a bad hostname produces `NameResolutionError` in the text,
@@ -254,10 +265,11 @@ _NOT_ROUTABLE = tuple(ipaddress.ip_network(n) for n in (
 # ⛔ THE ECHOES ARE MODULE CONSTANTS, and they are the injectable point of the measurement: a hermetic test, or a laboratory, sets
 # them to a fake echo (a server on loopback, a documentation address) and the measurement asks that.
 #
-# BY NAME (the answer is the whole text, one address). `seen` is a DUAL-STACK echo: the address a site sees, whichever family the
-# request took; it is asked only where the PROXY picks the family of a request (HTTP and HTTPS: `Road.asks_seen`), and a direct session
-# derives `seen` from the two families below (`_seen_of`). `v4` is asked of echoes that have an A record and no AAAA, `v6` of echoes that have an AAAA record and no A, so
-# the family of the answer is the question, and it is answered or not on the same road as the session (verified 2026-12-10:
+# BY NAME, for a direct session only (the system resolves the name; the answer is the whole text, one address). `seen` is a
+# DUAL-STACK echo: the address a site sees, whichever family the request took; it is asked only by a road whose `Road.asks_seen` is
+# true (none today: a direct session derives `seen` from the two families below, `_seen_of`, and behind a proxy no echo is asked by
+# name). `v4` is asked of echoes that have an A record and no AAAA, `v6` of echoes that have an AAAA record and no A, so the family of
+# the answer is the question (verified 2026-12-10:
 # api64.ipify.org and icanhazip.com have A and AAAA; api.ipify.org, ipv4.icanhazip.com and checkip.amazonaws.com an A only;
 # api6.ipify.org and ipv6.icanhazip.com an AAAA only).
 _NAME_ECHOES: "Dict[str, Tuple[str, ...]]" = {
@@ -265,8 +277,10 @@ _NAME_ECHOES: "Dict[str, Tuple[str, ...]]" = {
     "v4": ("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://checkip.amazonaws.com"),
     "v6": ("https://api6.ipify.org", "https://ipv6.icanhazip.com"),
 }
-# BY LITERAL (an address in the URL, so no name is resolved by anything on the way): the answer is lines of ``key=value`` and
-# the address is the ``ip=`` line, from an endpoint whose certificate is valid for the address. Two addresses of each family.
+# BY LITERAL, behind every proxy (an address in the URL, so no name is resolved by anything on the way, and the proxy is sent an
+# address: ``CONNECT 1.1.1.1:443`` and ``CONNECT [2606:4700:4700::1111]:443`` for an HTTP or HTTPS proxy, a destination of type 1
+# or 4 for SOCKS): the answer is lines of ``key=value`` and the address is the ``ip=`` line, from an endpoint whose certificate is
+# valid for the address. Two addresses of each family.
 _LITERAL_ECHOES: "Dict[str, Tuple[str, ...]]" = {
     "v4": ("https://1.1.1.1/cdn-cgi/trace", "https://1.0.0.1/cdn-cgi/trace"),
     "v6": ("https://[2606:4700:4700::1111]/cdn-cgi/trace", "https://[2606:4700:4700::1001]/cdn-cgi/trace"),
@@ -390,8 +404,9 @@ def _proxies_for(endpoint: ProxyEndpoint, road: Road) -> Dict[str, str]:
     """The ``requests`` proxies mapping for ``endpoint``, with the scheme its road names (:data:`invisible_core._proxy.ROADS`).
 
     The scheme is the one that sends what the BROWSER sends: the plain SOCKS spellings hand the proxy the address of the
-    destination (the spellings that resolve at the proxy would hand it a name, which the engine's session road does not do).
-    HTTP and HTTPS pass the name in the CONNECT. The endpoint is what :func:`invisible_core._proxy.parse_proxy` read, the one reader of
+    destination (the spellings that resolve at the proxy would hand it a name, which the engine's session road does not do), and
+    an HTTP or HTTPS proxy is given a URL whose host is an address, so ``requests`` writes ``CONNECT <address>:443``, as the
+    engine's tunnel does (``netwerk/protocol/http/nsHttpConnection.cpp:2069`` of commit ``d1ec171b4c``). The endpoint is what :func:`invisible_core._proxy.parse_proxy` read, the one reader of
     what the caller wrote, so the measurement and the browser cannot disagree on the host, the port or the credentials.
     Credentials are URL-encoded."""
     host = f"[{endpoint.host}]" if ":" in endpoint.host else endpoint.host
@@ -511,18 +526,23 @@ def measure_exit(
     session, which has no use for the verdict of the relay). Which echoes are
     asked, how, and through what, is the table of roads (:data:`invisible_core._proxy.ROADS`), read by the same code for every session:
 
-    * ``v4`` and ``v6`` are asked BY NAME when the name is resolved where the request goes (the system for a direct session, the
-      proxy for HTTP and HTTPS: the name travels in the CONNECT). A name-only echo of one family (an A record only, or an AAAA
-      record only) makes the family of the answer the question. ``seen`` is asked of a dual-stack echo, by name, only by a road whose
-      ``asks_seen`` is true (HTTP and HTTPS: the proxy picks the family of a request, so only an echo of that name says what the
-      exit does); a direct session derives it like the SOCKS roads do (:func:`_seen_of`: IPv6 when the exit has it).
+    * ``v4`` and ``v6`` are asked BY NAME when the name is resolved where the request goes: the system, for a direct session. A
+      name-only echo of one family (an A record only, or an AAAA record only) makes the family of the answer the question. ``seen`` is
+      asked of a dual-stack echo, by name, only by a road whose ``asks_seen`` is true (none today); a direct session derives it like the
+      roads behind a proxy do (:func:`_seen_of`: IPv6 when the exit has it).
     * They are asked BY LITERAL, through the proxy, when the browser resolves the name itself and the proxy only ever sees an
-      address (SOCKS5 and SOCKS4: the engine's proxy info does not ask the proxy to resolve, so the name is resolved by the
-      browser's DoH through the proxy and the proxy gets an IPv4 or IPv6 address). Only the families the road carries are
-      asked, and ``seen`` is not asked at all: it is derived (:func:`_seen_of`).
+      address: every proxy. For SOCKS the engine's proxy info does not ask the proxy to resolve, so the name is resolved by the
+      browser's DoH through the proxy and the proxy gets an IPv4 or IPv6 address; for HTTP and HTTPS, from engine 74, the CONNECT
+      names the address the browser resolved the same way (``netwerk/protocol/http/StealthConnectTarget.cpp`` of commit
+      ``d1ec171b4c``), so the proxy is sent ``CONNECT 1.1.1.1:443`` and ``CONNECT [2606:4700:4700::1111]:443``. Only the families the
+      road carries are asked, and ``seen`` is not asked at all: it is derived (:func:`_seen_of`).
+    * A proxy that answers a 4xx other than 407 to the CONNECT of every address asked, so that no echo answers, is a proxy the
+      engine's tunnel cannot use: the measurement keeps it as ``Exit.seen_error`` of kind ``connect_address_refused``, and
+      :func:`refusal_of` makes the launch refuse it. A proxy that refuses only one family leaves that family absent (``v4`` or
+      ``v6`` is ``None``), as the browser would see it. Nothing falls back to a name.
 
-    So the questions of a session are: direct, ``v4`` and ``v6``; HTTP and HTTPS, ``seen``, ``v4`` and ``v6``; SOCKS5, ``v4`` and
-    ``v6`` by literal; SOCKS4, ``v4`` by literal.
+    So the questions of a session are: direct, ``v4`` and ``v6`` by name; HTTP, HTTPS and SOCKS5, ``v4`` and ``v6`` by literal;
+    SOCKS4, ``v4`` by literal. ``seen`` is derived on every road.
 
     ``timeout`` bounds ONE request; ``budget`` bounds the whole step, for each question: the remaining budget is handed to
     each request in turn, so a slow first endpoint shortens the second and the step ends within ``budget`` however many
@@ -568,27 +588,33 @@ def measure_exit(
 
 
 def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
-    """The address a dual-stack site sees, for a road that does not ask a dual-stack echo (a direct session and the SOCKS roads): the
-    IPv6 address when there is one, else the IPv4 one. That is the order Firefox 159 connects in (the engine's tag; every path is
-    under ``netwerk/``). BEHIND A SOCKS PROXY:
+    """The address a dual-stack site sees, for a road that does not ask a dual-stack echo (a direct session and every road behind a
+    proxy): the IPv6 address when there is one, else the IPv4 one. BEHIND A PROXY the browser names the FIRST address of the DoH answer
+    to the proxy, and the answer has the AAAA addresses first. Paths and lines are those of Firefox 159 as the engine 74 carries it
+    (commit ``d1ec171b4c``, under ``netwerk/``), read with ``git show``, never of a working tree:
 
     * The browser resolves the name itself (DoH through the proxy) and the answers are merged with the AAAA addresses FIRST:
-      ``dns/TRRQuery.cpp:18-37`` (``merge_rrset``) and ``:262-269`` (the A and the AAAA are merged for ``AF_UNSPEC``).
+      ``dns/TRRQuery.cpp:19-37`` (``merge_rrset``) and ``:260-268`` (the A and the AAAA are merged for ``AF_UNSPEC``).
     * Nothing reorders them by default. ``network.dns.preferIPv6`` is false
-      (``modules/libpref/init/StaticPrefList.yaml:17149-17152``) and ``dns/nsHostResolver.cpp:383`` and ``:1629-1636`` sort
-      only when it is true (and then put IPv6 first, which is the same order).
-    * Happy Eyeballs is off behind a proxy (``protocol/http/nsHttpChannel.cpp:8362-8364``: ``if (mProxyInfo) return false``), so the
-      connection is the one of ``protocol/http/DnsAndConnectSocket.cpp:166-186``: the primary transport asks both families. The
-      backup transport starts after ``network.http.connection-retry-timeout`` = 250 ms (``modules/libpref/init/all.js:1197``,
-      ``DnsAndConnectSocket.cpp:309-310``) and asks IPv4 only, because ``network.http.fast-fallback-to-IPv4`` is true
-      (``all.js:1229``, ``DnsAndConnectSocket.cpp:225-228``).
-    * The primary transport takes the FIRST address of the record, in the order of the merge: ``base/nsSocketTransport2.cpp:2166``
-      (``GetNextAddr``, ``dns/nsDNSService2.cpp:167-200``).
+      (``modules/libpref/init/StaticPrefList.yaml:17149-17152``) and ``dns/nsHostResolver.cpp:383`` and ``:1629`` sort only when it
+      is true (and then put IPv6 first, which is the same order).
+    * The proxy is sent that first address and no other. For HTTP and HTTPS the lookup is the engine's
+      (``protocol/http/StealthConnectTarget.cpp:127-158``, ``OnLookupComplete``): ``GetNextAddrAsString`` at ``:136`` takes the first
+      address of the record and the CONNECT of the three tunnels names it (``nsHttpConnection.cpp:2069``, ``Http2StreamTunnel.cpp:312``,
+      ``Http3StreamTunnel.cpp:588``); a refused tunnel does not try the next address. For SOCKS the socket transport takes the first
+      address of the record, ``base/nsSocketTransport2.cpp:2166`` (``GetNextAddr``).
+    * Happy Eyeballs is off behind a proxy (``protocol/http/nsHttpChannel.cpp:8362-8364``: ``if (mProxyInfo) return false``). The
+      connection that races two families (``protocol/http/DnsAndConnectSocket.cpp:166-186``; the backup transport starts after
+      ``network.http.connection-retry-timeout`` = 250 ms, ``modules/libpref/init/all.js:1197``, ``DnsAndConnectSocket.cpp:309-310``,
+      and asks IPv4 only because ``network.http.fast-fallback-to-IPv4`` is true, ``all.js:1229``, ``DnsAndConnectSocket.cpp:225-228``)
+      is the one to the proxy, whose address is not the exit's.
 
-    The hook of the engine (``StealthApplySessionFlags``, ``dns/StealthSessionResolver.cpp:122-126``, through ``:99-120`` and
-    ``:60-75``) changes only the TRR mode of the request and does not touch the order. For an exit with NO IPv6 the declared network
-    makes the engine set ``network.dns.disableIPv6`` (``dom/media/webrtc/transport/nr_stealth_network.cpp:464-478``,
-    ``StealthApplyDeclaredIPFamily``), so no AAAA is asked: that is the exit whose ``v6`` is ``None`` here.
+    FOR AN EXIT WITH NO IPv6 the lookup asks only A: the declared network says whether the context's exit has IPv6
+    (``netwerk/base/StealthExitFamily.cpp:39-64``, ``StealthExitHasIPv6`` and ``StealthContextHasIPv6``) and the hook of every lookup
+    turns the family of a standard lookup into IPv4 when it has not (``netwerk/dns/StealthSessionResolver.cpp:134-156``,
+    ``StealthLookupFamily`` and ``StealthApplySessionFlags``, called from ``netwerk/dns/nsHostResolver.cpp:453`` and ``:894``; commit
+    ``8f889933d8``). No AAAA is asked, and that is the exit whose ``v6`` is ``None`` here. There is no pref for it: ``network.dns.disableIPv6``
+    is not written, and the engine no longer derives it.
 
     A DIRECT SESSION connects in the same order, by another path. The system resolver answers (DoH is off without a proxy, decision
     core-19) and Happy Eyeballs v3 starts from ``DualStackPreferV6``: it moves to IPv4 only when ``NetworkConnectivityService`` has
@@ -597,13 +623,13 @@ def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
     system resolver, in the order of RFC 6724 (IPv6 first on a host that has a global IPv6 address), and the backup transport
     asks IPv4 only after 250 ms (``all.js:1197`` and ``:1229``, ``DnsAndConnectSocket.cpp:225-228`` and ``:309-310``,
     ``base/nsSocketTransport2.cpp:2166``). An IPv6-only echo that answers therefore says "the IPv6 connectivity works", which is what
-    makes the browser connect over IPv6. (Every path and line above is that of the commit ``b5d7c1af40`` of the engine, read with
-    ``git show``, not of a working tree.)
+    makes the browser connect over IPv6. (The paths and lines of this paragraph are those of the commit ``b5d7c1af40`` of the engine,
+    read with ``git show``, not of a working tree.)
 
-    THE LIMIT, which this rule does not hide: a proxy that takes more than 250 ms to connect over IPv6 can let the IPv4 backup win,
-    and the site then sees the IPv4 address while ``seen`` says the IPv6 one (the same for a direct session whose IPv6 is slower than
-    that). A cell of the laboratory compares what the proxy
-    receives (the ATYP of the destination) with ``seen``."""
+    THE LIMIT, which this rule does not hide, is the one of the SOCKS roads and of a direct session: the transport of a SOCKS proxy that
+    takes more than 250 ms to connect over IPv6 (or a direct IPv6 slower than that) can let the IPv4 backup win, and the site then sees the
+    IPv4 address while ``seen`` says the IPv6 one. A cell of the laboratory compares what the proxy receives (the ATYP of the
+    destination) with ``seen``. An HTTP or HTTPS proxy has no such limit: its CONNECT is made once, to the first address."""
     return v6 or v4
 
 
@@ -625,6 +651,17 @@ def _echo_address(text: str, by_literal: bool) -> str:
         if name.strip() == "ip":
             return value.strip()
     raise ValueError("the reply has no ip= line")
+
+
+def _connect_refusal(exc: BaseException, url: str) -> Optional[str]:
+    """What the proxy said, when ``exc`` is the proxy answering a 4xx OTHER THAN 407 to the CONNECT of an echo asked by literal
+    (``proxy answered 403 to CONNECT 1.1.1.1:443``), else ``None``. A 407 never gets here (it is ``proxy_auth``, the credentials) and a 5xx
+    is the proxy failing: neither says that the proxy will not tunnel to an address."""
+    status = _TUNNEL_STATUS.search(f"{type(exc).__name__}: {exc}")
+    if status is None or not 400 <= int(status.group(1)) < 500:
+        return None
+    target = urlsplit(url)      # the netloc keeps the brackets of an IPv6 literal, as the CONNECT writes it
+    return f"proxy answered {status.group(1)} to CONNECT {target.netloc if target.port else target.netloc + ':443'}"
 
 
 def _ask(question: str, urls: "Tuple[str, ...]", by_literal: bool, proxies: "Optional[Dict[str, str]]",
@@ -655,6 +692,11 @@ def _ask(question: str, urls: "Tuple[str, ...]", by_literal: bool, proxies: "Opt
                 raise ValueError(f"the reply is an IPv{parsed.version} address, and this echo is asked for IPv{wanted}")
         except Exception as exc:  # noqa: BLE001 - try the next endpoint
             kind, detail = _classify(exc)
+            # Behind a proxy a literal is asked so that the proxy is sent an address, as the engine's tunnel sends it: a proxy
+            # that answers a 4xx to that CONNECT does not accept an address, which is not the failure `proxy_rejected` says.
+            refusal = _connect_refusal(exc, url) if by_literal and proxies and kind == "proxy_rejected" else None
+            if refusal is not None:
+                kind, detail = _ADDRESS_REFUSED, refusal
             attempts.append(_Attempt(url, time.monotonic() - started, kind, _without_credentials(detail, proxy)))
             continue
 
@@ -710,7 +752,7 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
 
     v4 = answers.get("v4", (None, []))[0]
     v6 = answers.get("v6", (None, []))[0]
-    # `seen` is asked of a dual-stack echo on a road whose `asks_seen` is true (HTTP, HTTPS) and is None when that echo fails; on any
+    # `seen` is asked of a dual-stack echo on a road whose `asks_seen` is true (none today) and is None when that echo fails; on any
     # other road it is derived from the two families.
     seen = answers["seen"][0] if "seen" in answers else _seen_of(v4, v6)
     udp = None   # a road with no relay, or no server asked: no exchange was made
@@ -723,8 +765,28 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
         said = ("seen",) if "seen" in questions else tuple(questions)
         attempts = [attempt for question in said for attempt in answers[question][1]]
         total = sum(len(questions[question][0]) for question in said)
-        error = _unseen(attempts, total, proxy, endpoint is not None, budget, time.monotonic() - started)
+        if endpoint is not None and all(answers[question][1] and all(a.kind == _ADDRESS_REFUSED for a in answers[question][1])
+                                        for question in said):
+            # Every family asked was refused a tunnel to an address: nothing falls back to a name, the launch says why.
+            error = _address_refused(endpoint, proxy, attempts)
+        else:
+            error = _unseen(attempts, total, proxy, endpoint is not None, budget, time.monotonic() - started)
     return Exit(seen, v4, v6, udp, error, tuple(answers.get("v4", (None, []))[1]))
+
+
+def _address_refused(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], attempts: "List[_Attempt]") -> GeoTimezoneError:
+    """The error of a proxy that refused the CONNECT to an address, for every family asked (``kind="connect_address_refused"``):
+    the proxy (as ``type://host:port``, never its credentials), what it answered to which address, why that matters, and what to do."""
+    host = f"[{endpoint.host}]" if ":" in endpoint.host else endpoint.host
+    lines = [
+        f"the proxy {endpoint.type}://{host}:{endpoint.port} refuses a CONNECT to an IP address ({attempts[0].detail})",
+        "why: the engine resolves the name of a site by DoH through the proxy and sends the CONNECT to that address, never to the "
+        "name, so a browser behind this proxy cannot connect to any site",
+        f"what to do: {_remedy(_ADDRESS_REFUSED, True)}",
+    ]
+    lines.extend(a.line() for a in attempts)
+    message = "\n".join(lines)
+    return GeoTimezoneError(_without_credentials(message, proxy), kind="connect_address_refused", attempts=tuple(attempts))
 
 
 def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, str]], proxied: bool, budget: float,
@@ -759,12 +821,20 @@ def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, st
 
 
 def refusal_of(exit: Exit, proxied: bool) -> Optional[GeoTimezoneError]:
-    """The refusal a launch makes of this exit, or ``None``: a direct session whose exit has ``v6`` and no ``v4``
-    (``kind="ipv6_only_no_proxy"``). With a proxy there is none.
+    """The refusal a launch makes of this exit, or ``None``. Two shapes, which a launch and a context with a proxy of its own both
+    raise, whatever zone was asked for (an explicit zone does not save a browser that cannot connect):
+
+    * a direct session whose exit has ``v6`` and no ``v4`` (``kind="ipv6_only_no_proxy"``);
+    * a session behind a proxy that refused the CONNECT to an address for every family asked (``kind="connect_address_refused"``,
+      kept by the measurement as ``exit.seen_error``): from engine 74 the CONNECT names the address the browser resolved, so such a
+      proxy cannot carry the session, and nothing is asked again by name.
 
     The message names the IPv4 echoes of THIS measurement that failed (``exit.v4_failed``: URL, class and reason of each, as
     :meth:`_Attempt.line` writes them); nothing is asked again."""
-    if proxied or exit.v4 is not None or exit.v6 is None:
+    if proxied:
+        error = exit.seen_error
+        return error if isinstance(error, GeoTimezoneError) and error.kind == _ADDRESS_REFUSED else None
+    if exit.v4 is not None or exit.v6 is None:
         return None
     lines = [_remedy("ipv6_only_no_proxy", False)]
     if exit.v4_failed:

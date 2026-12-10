@@ -73,12 +73,15 @@ def test_a_direct_session_asks_the_echo_of_each_family_by_name_from_the_host_on_
 
 
 @pytest.mark.parametrize("proxy", [HTTP, HTTPS], ids=["http", "https"])
-def test_an_http_session_asks_every_echo_by_name_through_the_proxy(monkeypatch, proxy):
+def test_an_http_session_asks_by_literal_through_the_proxy_and_never_by_name(monkeypatch, proxy):
+    """CHANGED (was: every echo by name, the proxy resolving it): the engine 74 makes the browser resolve the name by DoH through the
+    proxy and the CONNECT names the address (``netwerk/protocol/http/StealthConnectTarget.cpp`` of ``d1ec171b4c``), so the core asks the
+    echoes the same way as it does behind SOCKS, and ``seen`` is derived (the IPv6 address first)."""
     calls = _record(monkeypatch)
     exit = _measure(proxy)
     assert (exit.seen, exit.v4, exit.v6) == (EXIT6, EXIT4, EXIT6)
     urls = {url for url, _, _ in calls}
-    assert urls <= {u for echoes in _geo._NAME_ECHOES.values() for u in echoes}, "only names: the proxy resolves them"
+    assert urls <= {u for echoes in _geo._LITERAL_ECHOES.values() for u in echoes}, "only literals: no name reaches the proxy"
     scheme = proxy["server"].split("://")[0]
     assert all(p == {"http": "%s://gw.example:%s" % (scheme, proxy["server"].rsplit(":", 1)[1]),
                      "https": "%s://gw.example:%s" % (scheme, proxy["server"].rsplit(":", 1)[1])} for _, p, _ in calls)
@@ -126,12 +129,15 @@ def test_a_direct_session_sees_itself_by_its_ipv6_address_when_it_has_one_and_as
     assert exit.seen == expected, "the address a site sees, derived from v4=%r and v6=%r" % (exit.v4, exit.v6)
 
 
-def test_an_http_session_still_asks_the_dual_stack_echo_because_the_proxy_picks_the_family(monkeypatch):
-    """The positive beside the direct session: where the proxy resolves the name, only an echo of that name says what the exit does."""
+@pytest.mark.parametrize("proxy", [HTTP, HTTPS], ids=["http", "https"])
+def test_an_http_session_asks_no_dual_stack_echo_because_the_proxy_is_sent_the_address(monkeypatch, proxy):
+    """Beside the direct session: behind HTTP and HTTPS the CONNECT names the address the browser resolved (engine 74), so no echo of a
+    name is asked and ``seen`` is derived from the two families. The dual-stack echo answers with an address that is neither, so that
+    asking it would be seen in ``seen`` too."""
     calls = _record(monkeypatch, seen="198.51.100.4")
-    exit = _measure(HTTP)
-    assert [url for url, _, _ in calls if url in _geo._NAME_ECHOES["seen"]], "the dual-stack echo was not asked behind an HTTP proxy"
-    assert exit.seen == "198.51.100.4", "`seen` is what the dual-stack echo said"
+    exit = _measure(proxy)
+    assert not [url for url, _, _ in calls if url in _geo._NAME_ECHOES["seen"]], "the dual-stack echo was asked behind an HTTP proxy"
+    assert exit.seen == EXIT6, "`seen` is derived from the two families, IPv6 first"
 
 
 def test_without_an_ipv6_answer_the_address_seen_through_socks_is_the_ipv4_one(monkeypatch):
@@ -140,11 +146,11 @@ def test_without_an_ipv6_answer_the_address_seen_through_socks_is_the_ipv4_one(m
     assert (exit.seen, exit.v4, exit.v6) == (EXIT4, EXIT4, None)
 
 
-@pytest.mark.parametrize("proxy,parties", [(None, 2), (HTTP, 3)], ids=["direct-two-questions", "http-three-questions"])
+@pytest.mark.parametrize("proxy,parties", [(None, 2)], ids=["direct-two-questions"])
 def test_the_questions_of_one_measurement_run_side_by_side(monkeypatch, proxy, parties):
-    """Every question of the road is in flight at once: the IPv4-only and the IPv6-only echo of a direct session, those two and the
-    dual-stack one behind an HTTP proxy. A barrier of that many parties is passed only when they are: a measurement that asked them one
-    after the other would wait for itself (the hang bound of the plugin fails it)."""
+    """Every question of the road is in flight at once: the IPv4-only and the IPv6-only echo of a direct session. A barrier of that
+    many parties is passed only when they are: a measurement that asked them one after the other would wait for itself (the hang
+    bound of the plugin fails it). Behind a proxy the questions are by literal and the test below does the same for every proxy."""
     gate = threading.Barrier(parties)
     names = {u: a for q, a in (("seen", EXIT6), ("v4", EXIT4), ("v6", EXIT6)) for u in _geo._NAME_ECHOES[q]}
 
@@ -157,7 +163,10 @@ def test_the_questions_of_one_measurement_run_side_by_side(monkeypatch, proxy, p
 
 
 @pytest.mark.timeout(120)
-def test_the_questions_are_not_asked_one_after_the_other_even_with_a_proxy(monkeypatch):
+@pytest.mark.parametrize("proxy", [SOCKS5, HTTP, HTTPS], ids=["socks5", "http", "https"])
+def test_the_questions_are_not_asked_one_after_the_other_even_with_a_proxy(monkeypatch, proxy):
+    """Behind every proxy the two questions are by literal (the engine 74 names the address in the CONNECT of HTTP and HTTPS as SOCKS
+    does), and a barrier of two parties is passed only when they are in flight at once."""
     gate = threading.Barrier(2)
 
     def fake_get(url, proxies=None, timeout=None, family=None):
@@ -165,7 +174,7 @@ def test_the_questions_are_not_asked_one_after_the_other_even_with_a_proxy(monke
         return _Resp("fl=1\nip=%s\nts=0\n" % (EXIT6 if url in _geo._LITERAL_ECHOES["v6"] else EXIT4))
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
-    assert _measure(SOCKS5).seen == EXIT6
+    assert _measure(proxy).seen == EXIT6
 
 
 @pytest.mark.parametrize("refused", ["2001:db8::1", "2001:0:53aa::1", "2002:c000:204::1", "fd12:3456:789a::1", "fe80::1"])
@@ -297,10 +306,11 @@ def b(e):
 
 
 @pytest.mark.parametrize("flag", [True, False], ids=["asks-seen", "derives-seen"])
-@pytest.mark.parametrize("key,proxy", [(None, None), ("http", HTTP), ("https", HTTPS)])
-def test_a_road_that_asks_seen_asks_the_dual_stack_echo_and_one_that_does_not_derives_it(monkeypatch, key, proxy, flag):
+def test_a_road_that_asks_seen_asks_the_dual_stack_echo_and_one_that_does_not_derives_it(monkeypatch, flag):
     """Only the row of the table changes (``asks_seen``), never the code: the dual-stack echo is asked when the row says so, and
-    otherwise ``seen`` is the one derived from the two families (IPv6 first), whatever the type of the proxy is."""
+    otherwise ``seen`` is the one derived from the two families (IPv6 first). Only a road asked by name can ask it (today the direct
+    row), because a road asked by literal has no echo of a name to ask."""
+    key, proxy = None, None
     monkeypatch.setitem(_proxy.ROADS, key, _proxy.ROADS[key]._replace(asks_seen=flag))
     calls = _record(monkeypatch, seen="198.51.100.4")
     exit = _measure(proxy)

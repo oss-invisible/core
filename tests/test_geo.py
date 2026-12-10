@@ -25,7 +25,7 @@ import pytest
 import requests
 import requests.adapters
 
-from _exit_support import an_exit, fake_measure_exit, only_seen_echoes, seen_of
+from _exit_support import an_exit, fake_measure_exit, only_seen_echoes, only_v4_literal_echoes, seen_of
 from invisible_core import _geo
 from invisible_core._geo import (
     GeoTimezoneError,
@@ -108,7 +108,7 @@ def test_proxies_socks4_keeps_the_address_the_browser_sends():
 def test_every_proxy_scheme_is_asked_the_way_the_browser_asks_it(server, expected, remote_dns):
     """The mapping built for each scheme, read back through the library that consumes it (no network: building the pool
     manager opens no socket). CHANGED: a SOCKS scheme is one whose ``rdns`` is OFF (a literal reaches the proxy as a literal,
-    a name is never sent to it: the name is the browser's to resolve); an HTTP proxy gets the name in the CONNECT. The
+    a name is never sent to it: the name is the browser's to resolve); an HTTP proxy gets the address in the CONNECT (engine 74). The
     ``socks4a`` and ``socks5h`` spellings are not accepted by the proxy reader at all, so they have no row."""
     out = _proxies_for_server({"server": server})
     assert out == {"http": expected, "https": expected}
@@ -163,12 +163,14 @@ class _FakeResp:
 
 @pytest.mark.unit
 def test_the_address_seen_first_endpoint_wins(monkeypatch):
-    only_seen_echoes(monkeypatch)
+    """CHANGED (was the by-name dual-stack echo through an HTTP proxy): behind an HTTP proxy the echoes are asked by literal, because
+    the engine 74 names the address in the CONNECT (``netwerk/protocol/http/StealthConnectTarget.cpp`` of ``d1ec171b4c``)."""
+    only_v4_literal_echoes(monkeypatch)
     calls = []
 
     def fake_get(url, **kw):
         calls.append(url)
-        return _FakeResp("203.0.113.7\n")
+        return _FakeResp("fl=1\nip=203.0.113.7\nts=0\n")
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     assert seen_of(HTTP) == "203.0.113.7"
@@ -177,8 +179,8 @@ def test_the_address_seen_first_endpoint_wins(monkeypatch):
 
 @pytest.mark.unit
 def test_the_address_seen_falls_through_to_next_on_error(monkeypatch):
-    only_seen_echoes(monkeypatch)
-    seq = iter([_FakeResp("junk-not-an-ip"), _FakeResp("198.51.100.42")])
+    only_v4_literal_echoes(monkeypatch)
+    seq = iter([_FakeResp("junk-not-an-ip"), _FakeResp("fl=1\nip=198.51.100.42\nts=0\n")])
 
     def fake_get(url, **kw):
         return next(seq)

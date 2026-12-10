@@ -50,7 +50,7 @@ def fake_measure_exit(result: Any, calls: Optional[list] = None):
 
 def only_seen_echoes(monkeypatch, urls=None) -> tuple:
     """Narrow the by-name echoes to the ONE question a road asks to learn the address a site sees: the dual-stack echo for a road whose
-    ``asks_seen`` is true (HTTP, HTTPS), the IPv4-only echo for a direct session (which derives ``seen`` from the families, and asks no
+    ``asks_seen`` is true (none today), the IPv4-only echo for a direct session (which derives ``seen`` from the families, and asks no
     dual-stack echo). ``urls`` replaces the list of that question; a road asked by literal is left as it is. The measurement then asks
     one question per session, and the test is about the address a site sees. Returns ``urls``, or the dual-stack list of the module."""
     original = _geo._question_urls
@@ -64,6 +64,14 @@ def only_seen_echoes(monkeypatch, urls=None) -> tuple:
 
     monkeypatch.setattr(_geo, "_question_urls", narrowed)
     return chosen if chosen is not None else _geo._NAME_ECHOES["seen"]
+
+
+def only_v4_literal_echoes(monkeypatch, urls=None) -> tuple:
+    """Narrow the by-literal echoes (every road behind a proxy asks them) to the IPv4 ones (``urls``, or the module's own), with no IPv6
+    echo: the measurement behind a proxy then asks one question, the exit's IPv4 address, and ``seen`` is that address."""
+    urls = tuple(urls) if urls is not None else _geo._LITERAL_ECHOES["v4"]
+    monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": urls, "v6": ()})
+    return urls
 
 
 def seen_of(proxy=None, **kw) -> str:
