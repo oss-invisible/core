@@ -61,3 +61,18 @@ def test_an_ipv4_address_gets_the_pick_it_always_had():
     for i in range(1, 300):
         ip = "203.0.113.%d" % (i % 255 + 1) if i < 255 else "198.51.100.%d" % (i % 255 + 1)
         assert _country_build(COUNTRY, ip) == _old_pick(COUNTRY, ip), ip
+
+
+def test_the_identity_of_the_exit_and_the_pick_of_the_build_use_the_same_function():
+    """One place for the rule: ``Exit.seen_identity`` is ``network_identity(seen)``, and the pick of the build hashes that same
+    identity (so two exits in one /64 have one identity and one build)."""
+    from invisible_core import _locale
+    from invisible_core._exit import Exit, network_identity
+
+    a, b = _two_addresses_of_one_prefix_the_whole_address_splits()
+    first, second = Exit(a, None, a, None, None), Exit(b, None, b, None, None)
+    assert first.seen_identity == second.seen_identity == "3fff:0:1:2::/64" == network_identity(a)
+    assert Exit("203.0.113.7", "203.0.113.7", None, None, None).seen_identity == "203.0.113.7"
+    assert Exit(None, None, None, None, None).seen_identity is None
+    assert _locale.network_identity is network_identity, "the language keeps no copy of the rule"
+    assert not hasattr(_locale, "_network_identity")

@@ -52,6 +52,17 @@ def prefix6_of(text: str) -> str:
     return "%s/64" % network.network_address
 
 
+def network_identity(address: str) -> str:
+    """The stable identity of the network an exit address belongs to: the IPv4 address as it is, and for an IPv6 address its /64
+    (``<prefix>::/64``). The low 64 bits of an IPv6 address are a temporary identifier (RFC 4941) or the rotation of a proxy
+    inside its prefix, so whoever keys a choice on the exit (the language build, the check of the exit) keys it on this, and a
+    session that comes back from the same network is the same. The ONE place of the rule."""
+    parsed = ipaddress.ip_address(address.strip())
+    if parsed.version == 6:
+        return "%s/64" % ipaddress.IPv6Network((parsed, 64), strict=False).network_address
+    return parsed.compressed
+
+
 class UdpProbe(NamedTuple):
     """What the UDP exchange through a relay saw, before it is compared with the exit.
 
@@ -105,6 +116,11 @@ class Exit:
     def prefix6(self) -> str:
         """The /64 of ``v6`` in the form the engine reads (``<prefix>::/64``); empty without IPv6."""
         return prefix6_of(self.v6) if self.v6 else ""
+
+    @property
+    def seen_identity(self) -> Optional[str]:
+        """:func:`network_identity` of ``seen``; ``None`` without ``seen``."""
+        return network_identity(self.seen) if self.seen is not None else None
 
     @property
     def udp_verdict(self) -> Optional[str]:

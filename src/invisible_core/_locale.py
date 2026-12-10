@@ -28,6 +28,7 @@ import ipaddress
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
+from ._exit import network_identity
 from ._floats import exact_sum
 
 #: What "no language asked" means. A requested value of None or "" lands here,
@@ -356,18 +357,8 @@ _COUNTRY_FIREFOX_BUILDS = {
 }
 
 
-def _network_identity(egress_ip: str) -> str:
-    """The identity of the network an exit address belongs to, the ONE input of the build pick: the IPv4 address as it is, and for
-    an IPv6 address its /64 (``<prefix>::/64``). The low 64 bits of an IPv6 address are a temporary identifier (RFC 4941) or the
-    rotation of a proxy inside its prefix, and a session that comes back from the same network must not change language."""
-    address = ipaddress.ip_address(egress_ip.strip())
-    if address.version == 6:
-        return "%s/64" % ipaddress.IPv6Network((address, 64), strict=False).network_address
-    return address.compressed
-
-
 def _country_build(country: str, egress_ip: str) -> str:
-    """The build a session in ``country`` runs, picked by the identity of its exit network (:func:`_network_identity`).
+    """The build a session in ``country`` runs, picked by the identity of its exit network (:func:`invisible_core._exit.network_identity`).
 
     The network plays the part of a seed, owner's decision (2026-10-06): the same
     network always gets the same build, so a session does not change language
@@ -379,7 +370,7 @@ def _country_build(country: str, egress_ip: str) -> str:
     shares = _COUNTRY_FIREFOX_BUILDS.get(country)
     if not shares:
         return DEFAULT_LOCALE
-    ip = _network_identity(egress_ip)
+    ip = network_identity(egress_ip)
     digest = int.from_bytes(hashlib.sha256(ip.encode("ascii")).digest()[:8], "big")
     point = digest / 2 ** 64 * exact_sum(weight for _, weight in shares)
     for build, weight in shares:
