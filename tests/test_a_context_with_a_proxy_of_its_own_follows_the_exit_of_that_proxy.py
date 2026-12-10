@@ -10,8 +10,9 @@ The rule now, one fact for the whole context (:class:`invisible_core._exit.Exit`
 * ``Browser.setContextProxy`` always carries ``v6``: true when the exit of THAT proxy has IPv6, false when it has none;
 * the zone, the language and the position of the context, when the caller wrote none, are decided from that exit by the function the
   launch decides them with (``session_geo_of``), and what the caller wrote wins;
-* a context whose exit could not be seen, and that needs it for a zone or a language, is refused with the cause, never given the
-  launch's;
+* a context whose exit could not be seen is decided as the launch decides it (``session_geo_of``, through ``own_proxy_context``):
+  a zone that is "auto" or absent is refused with the cause and never given the launch's, a zone written needs no address, and a
+  language that is "auto" or absent with none is the fallback the launch announces;
 * the exit of an endpoint is measured once per browser, whatever the kind of the proxy, and the proxy of the launch is already known.
 
 The measurement of the exit is the seam (``_geo.measure_exit``) and the geoip lookups are made up: nothing here asks a network. Every
@@ -169,7 +170,7 @@ def test_what_the_caller_did_not_write_is_the_exits_even_when_it_wrote_the_rest(
 
 def test_a_context_whose_exit_cannot_be_seen_is_refused_with_the_cause_and_is_not_given_the_launchs(monkeypatch):
     from invisible_core.juggler.instance import EngineError
-    unseen = an_exit(None, error=ConnectionError("no route to the echo through the proxy"))
+    unseen = an_exit(None, error=_geo.GeoTimezoneError("no route to the echo through the proxy"))
     _exits(monkeypatch, {HTTP_ROME["server"]: unseen})
     browser, conn = _browser()
     with pytest.raises(EngineError, match="no route to the echo through the proxy"):
@@ -179,6 +180,24 @@ def test_a_context_whose_exit_cannot_be_seen_is_refused_with_the_cause_and_is_no
     browser.new_context({"proxy": HTTP_ROME, "timezoneId": "Europe/Rome", "locale": "it-IT"})
     assert conn.of("Browser.setContextProxy", "ctx-2")[0].get("v6") is False
     assert conn.of("Browser.setTimezoneOverride", "ctx-2")[0]["timezoneId"] == "Europe/Rome"
+
+
+def test_a_language_auto_on_an_exit_nobody_saw_with_a_zone_written_follows_the_launch(monkeypatch):
+    """The cases of the border are the launch's (``session_geo_of``): a zone written with a language "auto" on an exit that could not be
+    seen is not refused (the launch is not), and the language is the fallback the launch announces. The rule of the context used to
+    refuse it by a second rule of its own; the rule now is that the same function as the launch decides every border case."""
+    unseen = an_exit(None, error=_geo.GeoTimezoneError("no route to the echo through the proxy"))
+    launch = _geo.session_geo_of(unseen, "Europe/Rome", HTTP_ROME, "auto", seed=SEED)
+    _exits(monkeypatch, {HTTP_ROME["server"]: unseen})
+    browser, conn = _browser()
+    browser.new_context({"proxy": HTTP_ROME, "timezoneId": "Europe/Rome", "locale": "auto"})
+    assert [p["timezoneId"] for p in conn.of("Browser.setTimezoneOverride")] == ["Europe/Rome"]
+    assert [p["locale"] for p in conn.of("Browser.setLocaleOverride")] == [launch.locale.accept_languages]
+    assert conn.of("Browser.setGeolocationOverride") == []
+    # a zone "auto" still needs the address: the launch refuses it and so does the context
+    from invisible_core.juggler.instance import EngineError
+    with pytest.raises(EngineError, match="no route to the echo through the proxy"):
+        browser.new_context({"proxy": HTTP_ROME, "timezoneId": "auto", "locale": "it-IT"})
 
 
 # (c) one measurement per endpoint per browser ---------------------------------------------------------------------------
@@ -275,3 +294,58 @@ def test_the_command_of_a_context_proxy_is_pure_and_always_says_v6(monkeypatch):
     assert _udp_exit.context_proxy_command({"server": "socks5://192.0.2.3:1080"}, an_exit(ROME))["udp"] == "unmeasured"
     launch = _udp_exit.launch_proxy_command({"server": "socks5://192.0.2.3:1080"}, udp_exit="coherent")
     assert "v6" not in launch, "Browser.setBrowserProxy declares no v6: the engine is a closed world"
+
+
+# one function for the context, whoever calls it ------------------------------------------------------------------------------
+def test_the_juggler_client_calls_own_proxy_context_and_decides_no_zone_or_language_itself():
+    """``own_proxy_context`` is the ONE function of the core for a context with a proxy of its own: ``instance.py`` calls it and says its
+    refusals, and holds no logic of its own for the zone, the language or the position of that context (the wrapper had a copy of its own
+    and a second copy diverges). Known bad: the logic back in ``instance.py`` (a call of ``session_geo_of`` or ``context_exit``,
+    a ``_written`` rule, an assignment of ``timezoneId``, ``locale`` or ``geolocation`` into the options)."""
+    import ast
+    import inspect
+
+    from invisible_core.juggler import instance
+    tree = ast.parse(inspect.getsource(instance))
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    names |= {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    names |= {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names}
+    assert "own_proxy_context" in names, "instance.py does not call the one function of the core for a context with a proxy of its own"
+    own = {"session_geo_of", "context_exit", "context_proxy_command", "geolocation_override", "SessionGeo", "_written"}
+    assert not own & names, "instance.py has logic of its own for the context with a proxy: %s" % sorted(own & names)
+    stored = [n.slice.value for n in ast.walk(tree) if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)
+              and isinstance(n.slice, ast.Constant) and n.slice.value in ("timezoneId", "locale", "geolocation")]
+    assert not stored, "instance.py writes %s into the options of a context itself" % stored
+
+
+def test_own_proxy_context_returns_the_command_and_a_copy_of_the_options_with_the_exit_of_that_proxy(monkeypatch):
+    from invisible_core._udp_exit import own_proxy_context
+    _exits(monkeypatch, {HTTP_TOKYO["server"]: an_exit(TOKYO, v6=EXIT6)})
+    options = {"proxy": HTTP_TOKYO, "timezoneId": "auto", "locale": "", "viewport": {"width": 800, "height": 600}}
+    command, decided = own_proxy_context(options, None, None, SEED)
+    assert command["v6"] is True and "browserContextId" not in command
+    assert (decided["timezoneId"], decided["viewport"]) == ("Asia/Tokyo", {"width": 800, "height": 600})
+    assert decided["locale"] is not None and decided["geolocation"]["latitude"] and decided is not options
+    assert options == {"proxy": HTTP_TOKYO, "timezoneId": "auto", "locale": "", "viewport": {"width": 800, "height": 600}}, \
+        "the options of the caller were changed"
+    written = {"proxy": HTTP_TOKYO, "timezoneId": "Europe/Rome", "locale": "it-IT", "geolocation": {"latitude": 1.0, "longitude": 2.0}}
+    assert own_proxy_context(written, None, None, SEED)[1] == written, "what the caller wrote did not win"
+
+
+def test_own_proxy_context_follows_the_launch_on_the_border_cases_and_says_its_refusals_by_exception(monkeypatch):
+    from invisible_core._geo import GeoTimezoneError, session_geo_of
+    from invisible_core._udp_exit import own_proxy_context
+    unseen = an_exit(None, error=GeoTimezoneError("no route to the echo through the proxy"))
+    _exits(monkeypatch, {HTTP_ROME["server"]: unseen})
+    # zone written, language "auto", exit not seen: the language is the fallback the launch announces, no refusal
+    command, decided = own_proxy_context({"proxy": HTTP_ROME, "timezoneId": "Europe/Rome", "locale": "auto"}, None, None, SEED)
+    launch = session_geo_of(unseen, "Europe/Rome", HTTP_ROME, "auto", seed=SEED)
+    assert decided["locale"] == launch.locale and "geolocation" not in decided and command["v6"] is False
+    # zone "auto" without an address: GeoTimezoneError with the cause, as at the launch
+    with pytest.raises(GeoTimezoneError, match="no route to the echo through the proxy"):
+        own_proxy_context({"proxy": HTTP_ROME, "locale": "it-IT"}, None, None, SEED)
+    # a proxy nobody can read, a list of STUN servers that is not one: ValueError, before any network
+    with pytest.raises(ValueError):
+        own_proxy_context({"proxy": {"server": "ftp://192.0.2.1:21"}}, None, None, SEED)
+    with pytest.raises(ValueError):
+        own_proxy_context({"proxy": HTTP_ROME}, ["not-an-address"], None, SEED)

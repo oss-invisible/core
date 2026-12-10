@@ -91,7 +91,7 @@ import socket
 import struct
 import threading
 import time
-from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
 
 from ._exit import UNMEASURED, Exit, UdpProbe, udp_verdict_of
 from ._proxy import UDP_EXIT_VALUES, ProxyEndpoint, parse_proxy, road_of
@@ -732,6 +732,49 @@ def context_proxy_command(proxy: Dict[str, Any], exit: Exit) -> Dict[str, Any]:
     command = endpoint._replace(udp=udp).as_engine_command()
     command["v6"] = exit.v6 is not None
     return command
+
+
+def _written(value: Any) -> bool:
+    """Whether the caller wrote a value for a context option: anything but absent, empty or ``"auto"`` (which asks for the
+    exit's own). The ONE rule of "written by the caller" for a context with a proxy of its own."""
+    return not (value in (None, "") or (isinstance(value, str) and value.strip().lower() == "auto"))
+
+
+def own_proxy_context(options: Mapping[str, Any], udp_stun_servers: Optional[Sequence[Any]],
+                      cache: Optional[ExitCache], seed: Optional[int]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """For a context given a proxy of its own (``options["proxy"]``): ``(the params of Browser.setContextProxy without the
+    context id, a COPY of the options with the exit's facts)``. It is the ONE function of the core for that context, and every
+    adapter (the Juggler client, the Playwright wrapper) calls it and translates its exceptions.
+
+    The exit of THAT proxy is measured once per endpoint per browser (:func:`context_exit`, through ``cache``; it waits for the
+    UDP exchange, so the engine is never told a proxy without its verdict) and :func:`context_proxy_command` turns it into the
+    command, ``v6`` and ``udp`` included. The ``timezoneId``, the ``locale`` and the ``geolocation`` the caller did not write
+    (absent, empty or ``"auto"``: :func:`_written`) are the exit's, decided by the function the launch decides them with
+    (:func:`invisible_core._geo.session_geo_of`), so the edge cases are the launch's and are not decided twice: a zone asked
+    as ``"auto"`` with no address to read it from is a :class:`invisible_core._geo.GeoTimezoneError`, a zone written needs no
+    address and a language asked as ``"auto"`` with none is the fallback the launch announces. What the caller wrote is
+    untouched and wins; nothing is borrowed from the launch's own exit. ``options`` is never changed.
+
+    ``ValueError`` for a proxy that cannot be read or names no server and for a bad ``udp_stun_servers`` (before any network);
+    :class:`invisible_core._geo.GeoTimezoneError` for an exit the browser cannot go out by (a proxy that refuses the CONNECT to
+    an address) and for a zone asked of an exit that cannot be resolved."""
+    from ._geo import session_geo_of
+    proxy = options["proxy"]
+    exit = context_exit(proxy, udp_stun_servers, cache)
+    command = context_proxy_command(proxy, exit)
+    decided = dict(options)
+    zone, language = decided.get("timezoneId"), decided.get("locale")
+    geo = session_geo_of(exit, zone if _written(zone) else "auto", proxy,
+                         language if _written(language) else "auto", seed=seed)
+    if not _written(zone):
+        decided["timezoneId"] = geo.timezone
+    if not _written(language):
+        decided["locale"] = geo.locale
+    if not decided.get("geolocation"):
+        position = geo.geolocation_override()
+        if position is not None:
+            decided["geolocation"] = position
+    return command, decided
 
 
 def launch_proxy_command(proxy: Dict[str, Any], *,

@@ -38,10 +38,10 @@ from typing import Any, Callable, Dict, List, Optional, Union
 
 from invisible_core import SessionLocale, parse_proxy
 from invisible_core._exit import Exit
-from invisible_core._geo import GeoTimezoneError, session_geo_of
+from invisible_core._geo import GeoTimezoneError
 from invisible_core._offloop import off_the_loop
 from invisible_core._udp_exit import (
-    ExitCache, UdpVerdict, context_exit, context_proxy_command, launch_proxy_command)
+    ExitCache, UdpVerdict, launch_proxy_command, own_proxy_context)
 
 from invisible_core.juggler import connection
 from invisible_core import write_user_js
@@ -246,52 +246,20 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         raise
 
 
-def _written(value: Any) -> bool:
-    """Whether the caller wrote a value for a context option: anything but absent, empty or ``"auto"`` (which asks for the
-    exit's own)."""
-    return not (value in (None, "") or (isinstance(value, str) and value.strip().lower() == "auto"))
-
-
 def _own_proxy_exit(options: Dict, udp_stun_servers: Optional[List[str]], cache: Optional[ExitCache],
                     seed: Optional[int]) -> tuple:
     """For a context given a proxy of its own: ``(the params of Browser.setContextProxy, the options with the exit's facts)``.
 
-    The exit of THAT proxy is measured once per endpoint per browser (:func:`context_exit`, waiting for its UDP exchange: the
-    engine is never told a proxy without its verdict), and the zone, the language and the position the caller did not write are
-    the exit's, decided by the function the launch decides them with (:func:`session_geo_of`). The options handed back are a
-    copy: what the caller wrote is untouched and wins. A context whose exit cannot be seen, and that needs it for a zone or a
-    language it was not given, is refused (`EngineError`, with the cause), as a launch is: nothing is invented, and the
-    launch's zone is not borrowed."""
-    proxy = options["proxy"]
+    The whole decision is :func:`invisible_core._udp_exit.own_proxy_context`, the one function of the core for that context; this
+    only says its refusals as an `EngineError`, with the cause. A context whose exit cannot be seen and that needs it for a zone
+    it was not given is refused as a launch is, and nothing is invented or borrowed from the launch's own exit."""
     try:
-        exit = context_exit(proxy, udp_stun_servers, cache)
-        command = context_proxy_command(proxy, exit)
+        return own_proxy_context(options, udp_stun_servers, cache, seed)
     except ValueError as exc:
         raise EngineError("the context proxy cannot be applied: %s" % exc)
-    options = dict(options)
-    zone, language = options.get("timezoneId"), options.get("locale")
-    needs_exit = not _written(zone) or not _written(language)
-    if exit.seen is None and needs_exit:
-        raise EngineError(
-            "the context proxy cannot be applied: the exit of its proxy could not be seen, and this context was given no "
-            "%s, which the exit decides. Nothing is borrowed from the launch's own exit. Give the context its own "
-            "timezoneId and locale, or fix the proxy.%s"
-            % ("timezone" if not _written(zone) else "locale",
-               "\n%s" % exit.seen_error if exit.seen_error is not None else ""))
-    try:
-        geo = session_geo_of(exit, zone if _written(zone) else "auto", proxy,
-                             language if _written(language) else "auto", seed=seed)
     except GeoTimezoneError as exc:
-        raise EngineError("the context proxy cannot be applied: the zone of its exit could not be resolved: %s" % exc)
-    if not _written(zone):
-        options["timezoneId"] = geo.timezone
-    if not _written(language):
-        options["locale"] = geo.locale
-    if not options.get("geolocation"):
-        position = geo.geolocation_override()
-        if position is not None:
-            options["geolocation"] = position
-    return command, options
+        raise EngineError("the context proxy cannot be applied: the exit of its proxy is refused or its zone cannot be "
+                          "resolved: %s" % exc)
 
 
 # ── browser ─────────────────────────────────────────────────────────────────
