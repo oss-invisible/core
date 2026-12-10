@@ -22,7 +22,6 @@ import pytest
 
 from _exit_support import EXIT6, PREFIX6, an_exit
 from invisible_core import environment
-from invisible_core._exit import prefix6_of
 from invisible_core._fpforge import generate_profile
 from invisible_core._webrtc_network import DATASET, DeclaredNetwork, network_to_declare
 from invisible_core._webrtc_network import declared_network as _declared_network
@@ -32,13 +31,19 @@ pytestmark = pytest.mark.unit
 
 #: An exit with IPv4 only, and one with both families (3fff::/20 is the documentation range of RFC 9637, a global unicast prefix
 #: the engine accepts; 2001:db8::/32 is refused by the engine and is used only where a refused prefix is wanted).
-IPV4_ONLY = an_exit("203.0.113.7")
-DUAL_STACK = an_exit(EXIT6, v4="203.0.113.7", v6=EXIT6)
+#: They are made when a test asks (``an_exit`` imports ``invisible_core._exit``, which the code before the change lacks), so that the
+#: file is collected on that code.
+def _ipv4_only():
+    return an_exit("203.0.113.7")
 
 
-def declared_network(seed, exit=IPV4_ONLY):
+def _dual_stack():
+    return an_exit(EXIT6, v4="203.0.113.7", v6=EXIT6)
+
+
+def declared_network(seed, exit=None):
     """The product's function with the exit most of these tests want (the product's has NO default)."""
-    return _declared_network(seed, exit)
+    return _declared_network(seed, _ipv4_only() if exit is None else exit)
 
 _FORM = re.compile(r"^v4=(\d+\.\d+\.\d+\.\d+);v6=([01]);p6=(.*)$")
 
@@ -63,7 +68,7 @@ def test_the_same_seed_and_the_same_exit_give_the_same_declaration_everywhere():
         "v4=192.168.2.138;v6=0;p6=",
         "v4=192.168.0.110;v6=0;p6=",
     ]
-    assert [declared_network(s, DUAL_STACK).env_value() for s in seeds] == [
+    assert [declared_network(s, _dual_stack()).env_value() for s in seeds] == [
         "v4=172.21.22.218;v6=1;p6=" + PREFIX6,
         "v4=192.168.2.22;v6=1;p6=" + PREFIX6,
         "v4=192.168.1.101;v6=1;p6=" + PREFIX6,
@@ -88,7 +93,7 @@ def test_ipv6_follows_the_exit():
     prefix is the /64 of the address the echo saw. A retail Firefox on a dual-stack network goes over IPv6 and a site sees it
     (measured on retail 159 and on the stock build in one network, issue 651); the relay is not part of it."""
     assert declared_network(42).v6 is False
-    on = declared_network(42, DUAL_STACK)
+    on = declared_network(42, _dual_stack())
     assert on.v6 is True and on.env_value().endswith(";v6=1;p6=" + PREFIX6)
     # an exit with IPv6 and no IPv4 (a proxy with an IPv6 exit only) declares IPv6 too
     assert declared_network(42, an_exit(EXIT6, v4=None, v6=EXIT6)).v6 is True
@@ -100,9 +105,10 @@ def test_the_udp_verdict_does_not_decide_ipv6():
     declares the same IPv6."""
     from invisible_core._exit import UdpProbe
 
-    relayless = DUAL_STACK.__class__(DUAL_STACK.seen, DUAL_STACK.v4, DUAL_STACK.v6, UdpProbe("refused"), None)
+    dual = _dual_stack()
+    relayless = dual.__class__(dual.seen, dual.v4, dual.v6, UdpProbe("refused"), None)
     assert relayless.udp_verdict == "no"
-    assert declared_network(42, relayless).env_value() == declared_network(42, DUAL_STACK).env_value()
+    assert declared_network(42, relayless).env_value() == declared_network(42, dual).env_value()
 
 
 def test_the_exit_has_no_default():
@@ -156,6 +162,7 @@ def test_the_model_of_the_engine_parser_agrees_with_its_gtest():
 def test_the_prefix_the_core_declares_is_one_the_engine_parser_accepts(p6, accepted):
     """The engine rejects a malformed or non-global p6 and, with it, the whole declaration (the IPv4 host address too). So the
     core must refuse what the engine refuses, at the source, and what it emits must be what the engine accepts."""
+    from invisible_core._exit import prefix6_of      # here, not at the top: the file is collected on the code before the change
     if not accepted:
         with pytest.raises(ValueError):
             declared_network(42, an_exit("203.0.113.7", v6=p6))
@@ -208,8 +215,8 @@ def test_every_session_declares_the_network_with_or_without_a_proxy():
     import inspect
 
     assert "proxied" not in inspect.signature(network_to_declare).parameters
-    assert network_to_declare(42, IPV4_ONLY) == declared_network(42).env_value()
-    assert network_to_declare(42, DUAL_STACK) == declared_network(42, DUAL_STACK).env_value()
+    assert network_to_declare(42, _ipv4_only()) == declared_network(42).env_value()
+    assert network_to_declare(42, _dual_stack()) == declared_network(42, _dual_stack()).env_value()
 
 
 def test_the_core_own_direct_launch_declares_the_network(monkeypatch, tmp_path):
@@ -217,7 +224,7 @@ def test_the_core_own_direct_launch_declares_the_network(monkeypatch, tmp_path):
     from invisible_core import _geo, build_launch_plan
     from invisible_core._geo import SessionGeo
 
-    for exit in (IPV4_ONLY, DUAL_STACK):
+    for exit in (_ipv4_only(), _dual_stack()):
         monkeypatch.setattr(_geo, "prepare_session_geo",
                             lambda tz, proxy, locale, _exit=exit, **_kw: SessionGeo("America/New_York", _exit))
         monkeypatch.delenv("STEALTHFOX_WEBRTC_NETWORK", raising=False)
@@ -278,7 +285,7 @@ def test_ipv6_is_one_fact_and_the_core_writes_no_pref_for_it(monkeypatch, tmp_pa
         extra = {}
         configure_proxy(proxy, extra)
         keys |= set(extra)
-    monkeypatch.setattr(_geo, "prepare_session_geo", lambda tz, proxy, locale, **_kw: SessionGeo("America/New_York", IPV4_ONLY))
+    monkeypatch.setattr(_geo, "prepare_session_geo", lambda tz, proxy, locale, **_kw: SessionGeo("America/New_York", _ipv4_only()))
     plan = build_launch_plan(42, profile_dir=tmp_path, binary_path="firefox", timezone="America/New_York")
     assert [k for k in keys if "disableipv6" in k.lower()] == []
     assert not [k for k, v in plan.env.items() if "disableipv6" in (k + v).lower()], plan.env

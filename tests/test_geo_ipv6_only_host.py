@@ -31,8 +31,17 @@ pytestmark = pytest.mark.unit
 _REAL_HTTP_GET = _geo._http_get   # before the autouse fixture of conftest.py refuses it
 
 HTTP = {"server": "http://gw.example:8080", "username": "u", "password": "p"}
-V6_URLS = set(_geo._NAME_ECHOES["v6"])
-V4_URLS = set(_geo._NAME_ECHOES["v4"])
+
+
+def _v6_urls():
+    """The IPv6-only echoes of the table, read when a test runs (the table is the one of the code under test)."""
+    return set(_geo._NAME_ECHOES["v6"])
+
+
+def _v4_urls():
+    return set(_geo._NAME_ECHOES["v4"])
+
+
 REFUSAL = "an IPv6-only host without a proxy is not supported"
 
 
@@ -51,7 +60,7 @@ def _install(monkeypatch, *, v4, v6):
 
     def fake_get(url, **kw):
         calls.append((url, kw.get("family", socket.AF_UNSPEC), kw.get("proxies")))
-        reply = v6 if url in V6_URLS else v4
+        reply = v6 if url in _v6_urls() else v4
         if isinstance(reply, BaseException):
             raise reply
         return _Resp(reply)
@@ -74,8 +83,8 @@ def test_each_direct_echo_is_made_over_its_own_family(monkeypatch):
     exit = _measure(None)
     assert (exit.seen, exit.v4, exit.v6) == ("203.0.113.7", "203.0.113.7", EXIT6)
     families = {url: family for url, family, _ in calls}
-    assert all(families[url] == socket.AF_INET6 for url in V6_URLS if url in families)
-    assert all(families[url] == socket.AF_INET for url in V4_URLS if url in families)
+    assert all(families[url] == socket.AF_INET6 for url in _v6_urls() if url in families)
+    assert all(families[url] == socket.AF_INET for url in _v4_urls() if url in families)
     assert all(families[url] == socket.AF_UNSPEC for url in _geo._NAME_ECHOES["seen"] if url in families)
     assert u3conn.allowed_gai_family is original  # never touched
 
@@ -106,8 +115,8 @@ def test_the_refusal_names_every_ipv4_echo_of_that_measurement_that_failed_and_a
         prepare_session_geo("auto", None)
     message = str(ei.value)
     asked_over_ipv4 = [url for url, family, _ in calls if family == socket.AF_INET]
-    assert sorted(asked_over_ipv4) == sorted(V4_URLS), "the IPv4 echoes asked were %r" % asked_over_ipv4
-    for url in V4_URLS:
+    assert sorted(asked_over_ipv4) == sorted(_v4_urls()), "the IPv4 echoes asked were %r" % asked_over_ipv4
+    for url in _v4_urls():
         assert any(url in line and "connect_failed" in line for line in message.splitlines()), (
             "the refusal does not name the failed echo %s: %r" % (url, message))
     assert len(calls) == len(set(url for url, _, _ in calls)), "an echo was asked twice: %r" % [c[0] for c in calls]
@@ -197,7 +206,7 @@ def test_with_a_proxy_every_echo_goes_through_it_and_nothing_is_refused(monkeypa
     exit = _measure(HTTP)
     assert (exit.seen, exit.v4, exit.v6) == (None, None, EXIT6)
     assert _geo.refusal_of(exit, proxied=True) is None
-    assert any(c[0] in V6_URLS for c in calls)
+    assert any(c[0] in _v6_urls() for c in calls)
     assert all(c[2] for c in calls)                 # every request went through the proxy
 
 

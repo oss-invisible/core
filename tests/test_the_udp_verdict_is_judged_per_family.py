@@ -16,9 +16,12 @@ from _exit_support import EXIT6
 from _udp_gateway import FakeStun, UdpGateway
 
 from invisible_core import _udp_exit
-from invisible_core._exit import COHERENT, NO, UNMEASURED, Exit, UdpProbe, udp_verdict_of
 
 pytestmark = pytest.mark.unit
+
+#: The final values of the verdict, as the engine reads them in the ``udp`` field. Written out here (not imported from
+#: ``invisible_core._exit``, which the code before the change lacks) so that the file is collected on that code.
+COHERENT, NO, UNMEASURED = "coherent", "no", "unmeasured"
 
 V4 = "203.0.113.7"
 OTHER4 = "198.51.100.4"
@@ -106,20 +109,23 @@ def test_the_ipv6_address_is_compared_after_normalisation(stuns):
 
 @pytest.mark.parametrize("probe,v4,v6,expected", [
     (None, V4, EXIT6, None),                                                # no relay on the road: nothing is declared
-    (UdpProbe("refused"), V4, EXIT6, NO),
-    (UdpProbe("silent"), V4, EXIT6, UNMEASURED),
-    (UdpProbe("closed"), V4, None, UNMEASURED),
-    (UdpProbe("error"), V4, None, UNMEASURED),
-    (UdpProbe("mapped", V4, EXIT6), V4, EXIT6, COHERENT),
-    (UdpProbe("mapped", V4, None), V4, EXIT6, NO),                          # the relay lacks a family the exit has
-    (UdpProbe("mapped", None, EXIT6), V4, EXIT6, NO),
-    (UdpProbe("mapped", V4, EXIT6), V4, None, NO),                          # the relay shows a family the exit lacks
-    (UdpProbe("mapped", V4, None), None, EXIT6, NO),                        # the exit is IPv6-only, the relay shows IPv4
-    (UdpProbe("mapped", V4, None), V4, None, COHERENT),
-    (UdpProbe("mapped", V4, None), None, None, UNMEASURED),              # nothing is known of the exit: nothing to compare
-    (UdpProbe("mapped", None, None), V4, None, UNMEASURED),
+    (("refused",), V4, EXIT6, NO),
+    (("silent",), V4, EXIT6, UNMEASURED),
+    (("closed",), V4, None, UNMEASURED),
+    (("error",), V4, None, UNMEASURED),
+    (("mapped", V4, EXIT6), V4, EXIT6, COHERENT),
+    (("mapped", V4, None), V4, EXIT6, NO),                          # the relay lacks a family the exit has
+    (("mapped", None, EXIT6), V4, EXIT6, NO),
+    (("mapped", V4, EXIT6), V4, None, NO),                          # the relay shows a family the exit lacks
+    (("mapped", V4, None), None, EXIT6, NO),                        # the exit is IPv6-only, the relay shows IPv4
+    (("mapped", V4, None), V4, None, COHERENT),
+    (("mapped", V4, None), None, None, UNMEASURED),              # nothing is known of the exit: nothing to compare
+    (("mapped", None, None), V4, None, UNMEASURED),
 ])
 def test_the_verdict_is_derived_from_the_probe_and_the_exit(probe, v4, v6, expected):
+    """``probe`` is the arguments of a ``UdpProbe`` (``None``: no relay); the class is imported here, where it is used."""
+    from invisible_core._exit import Exit, UdpProbe, udp_verdict_of
+    probe = UdpProbe(*probe) if probe is not None else None
     assert udp_verdict_of(probe, v4, v6) == expected
     assert Exit(None, v4, v6, probe, None).udp_verdict == expected, "the verdict reads the addresses of the exit, not `seen`"
 

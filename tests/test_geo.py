@@ -29,7 +29,6 @@ from _exit_support import an_exit, fake_measure_exit, only_seen_echoes, seen_of
 from invisible_core import _geo
 from invisible_core._geo import (
     GeoTimezoneError,
-    _proxies_for,
     _proxy_is_set,
     ip_to_country,
     ip_to_coordinates,
@@ -37,7 +36,7 @@ from invisible_core._geo import (
     prepare_session_geo,
 )
 
-from invisible_core._proxy import parse_proxy, road_of
+from invisible_core._proxy import parse_proxy
 
 SOCKS = {"server": "socks5://gw.example:1080", "username": "u", "password": "p"}
 HTTP = {"server": "http://gw.example:8080", "username": "u", "password": "p"}
@@ -71,6 +70,8 @@ def _url_parts(url):
 
 
 def _proxies_for_server(proxy):
+    from invisible_core._geo import _proxies_for      # here, not at the top: the file is collected on the code before the change
+    from invisible_core._proxy import road_of
     endpoint = parse_proxy(proxy)
     return _proxies_for(endpoint, road_of(endpoint))
 

@@ -17,10 +17,7 @@ import types
 import pytest
 
 from _exit_support import EXIT6, PREFIX6
-from invisible_core import _exit, _geo, _proxy, _udp_exit
-from invisible_core._exit import Exit
-from invisible_core._geo import SessionGeo
-from invisible_core._webrtc_network import declared_network, network_to_declare
+from invisible_core import _geo, _proxy, _udp_exit
 
 pytestmark = pytest.mark.unit
 
@@ -160,6 +157,7 @@ def test_an_ipv6_the_engine_would_refuse_is_no_ipv6_exit(monkeypatch, refused):
 
 
 def test_the_prefix_and_the_verdict_are_derived_not_stored():
+    from invisible_core._exit import Exit      # here, not at the top: the file is collected on the code before the change
     assert {f.name for f in dataclasses.fields(Exit)} == {"seen", "v4", "v6", "udp", "seen_error", "v4_failed"}
     exit = Exit(EXIT6, EXIT4, EXIT6, None, None)
     assert exit.prefix6 == PREFIX6 and exit.udp_verdict is None
@@ -177,6 +175,9 @@ def test_the_prefix_and_the_verdict_are_derived_not_stored():
 
 
 def test_the_fact_of_the_exit_has_no_default_anywhere():
+    from invisible_core._exit import Exit
+    from invisible_core._geo import SessionGeo
+    from invisible_core._webrtc_network import declared_network, network_to_declare
     assert all(f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING
                for f in dataclasses.fields(Exit) if f.name not in ("seen_error", "v4_failed")), "a field of the exit has a default"
     assert [f.name for f in dataclasses.fields(Exit)][-2:] == ["seen_error", "v4_failed"], "the diagnoses come after the facts"
@@ -323,6 +324,7 @@ def test_every_kind_of_proxy_the_core_accepts_has_a_road():
 
 
 def test_the_two_measurements_of_one_exit_are_gone():
+    from invisible_core import _exit
     assert not hasattr(_geo, "discover_egress_ip") and not hasattr(_geo, "_measure_egress_ip")
     assert not hasattr(_udp_exit, "judge")
     assert hasattr(_geo, "measure_exit") and hasattr(_exit, "udp_verdict_of")

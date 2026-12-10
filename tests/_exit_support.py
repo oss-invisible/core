@@ -4,13 +4,19 @@
 about the measurement itself replaces it with :func:`fake_measure_exit`, which answers an address (or a failure) of the
 test's choosing; a test about the measurement stubs ``_geo._http_get`` and, when it only cares about the address a site
 sees, narrows the echoes with :func:`only_seen_echoes` and reads it with :func:`seen_of`.
+
+Nothing the change of the exit added is imported when this module loads (``invisible_core._exit``): it is imported inside the helper
+that uses it, so that a test file that uses this module is collected on the code before the change, and a test that needs the new
+API fails by itself there (the judge of ``scripts/ci_red_on_main.py`` runs the files of a change on main's code).
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from invisible_core import _geo, _udp_exit
-from invisible_core._exit import Exit, UdpProbe
+
+if TYPE_CHECKING:  # annotations only (``from __future__ import annotations``): nothing is imported at run time
+    from invisible_core._exit import Exit, UdpProbe
 
 #: The IPv6 address an exit of a test is seen from, and the /64 the core declares for it. 3fff::/20 is the documentation range of
 #: RFC 9637: global unicast, so the engine accepts it as the network of a home (2001:db8::/32 it refuses). ONE constant for every test.
@@ -21,6 +27,7 @@ PREFIX6 = "3fff:0:1:2::/64"
 def an_exit(seen: Optional[str] = "203.0.113.7", *, v4: Any = "same", v6: Optional[str] = None,
             udp: Optional[UdpProbe] = None, error: Optional[BaseException] = None) -> Exit:
     """An exit by hand. ``v4`` is ``seen`` unless said otherwise (an IPv4-only exit sees itself by its IPv4 address)."""
+    from invisible_core._exit import Exit
     if v4 == "same":
         v4 = seen if seen is not None and ":" not in seen else None
     return Exit(seen, v4, v6, udp, error)
@@ -30,6 +37,7 @@ def fake_measure_exit(result: Any, calls: Optional[list] = None):
     """A replacement for ``_geo.measure_exit``: ``result`` is an :class:`Exit`, an address, or an exception (the failure to see an
     address, as the measurement carries it). Every call is appended to ``calls`` as ``(proxy, kwargs)``."""
     def fake(proxy=None, stun_servers=(), **kw):
+        from invisible_core._exit import Exit
         if calls is not None:
             calls.append((proxy, kw))
         if isinstance(result, Exit):
