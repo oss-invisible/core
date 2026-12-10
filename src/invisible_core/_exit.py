@@ -25,12 +25,16 @@ the two diagnoses at the end, ``seen_error`` and ``v4_failed``, are not facts).
           refusal says what this measurement saw and asks nothing again; like ``seen_error`` it is not part of the comparison or the repr.
 
 ``prefix6`` and ``udp_verdict`` are DERIVED from those, never stored: a second copy is a second truth.
+
+THE WIRE FORM (:meth:`Exit.to_wire`, :meth:`Exit.from_wire`): the four facts as a plain dict of strings and ``None`` (JSON-safe), so
+the exit the launch measured can be handed whole to the browser that is served and kept there as the exit of the launch's proxy.
+The two diagnoses do not travel. ``from_wire`` accepts exactly that form and refuses any other with ``ValueError``: it never guesses.
 """
 from __future__ import annotations
 
 import ipaddress
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple, Optional, Tuple
+from typing import Any, Mapping, NamedTuple, Optional, Tuple
 
 #: The final values of the UDP verdict (the ``udp`` field of the proxy declaration, ``_proxy.UDP_EXIT_VALUES``).
 COHERENT = "coherent"
@@ -70,6 +74,10 @@ def network_identity(address: str) -> str:
     if parsed.version == 6:
         return "%s/64" % ipaddress.IPv6Network((parsed, 64), strict=False).network_address
     return parsed.compressed
+
+
+#: The outcomes of a UDP exchange (:class:`UdpProbe`).
+UDP_OUTCOMES = ("mapped", "refused", "silent", "closed", "error")
 
 
 class UdpProbe(NamedTuple):
@@ -138,3 +146,51 @@ class Exit:
     def udp_verdict(self) -> Optional[str]:
         """``coherent``, ``no``, ``unmeasured``, or ``None`` when the road has no UDP relay (:func:`udp_verdict_of`)."""
         return udp_verdict_of(self.udp, self.v4, self.v6)
+
+    def to_wire(self) -> "dict[str, Any]":
+        """The four facts as a plain dict: ``seen``, ``v4``, ``v6`` (an address or ``None``) and ``udp`` (``{"outcome", "v4", "v6"}``
+        or ``None``). ``seen_error`` and ``v4_failed`` are diagnoses of this measurement and do not travel."""
+        udp = None if self.udp is None else {"outcome": self.udp.outcome, "v4": self.udp.v4, "v6": self.udp.v6}
+        return {"seen": self.seen, "v4": self.v4, "v6": self.v6, "udp": udp}
+
+    @classmethod
+    def from_wire(cls, data: Mapping[str, Any]) -> "Exit":
+        """The :class:`Exit` that :meth:`to_wire` wrote, with no diagnosis (``seen_error`` is ``None``, ``v4_failed`` empty). Any other
+        form is a ``ValueError``: a missing or an extra key, an ``outcome`` that is not one of :data:`UDP_OUTCOMES`, an address that is
+        not an IP address (or is of the other family for ``v4`` and ``v6``), a value that is not a string. Nothing is guessed."""
+        if not isinstance(data, Mapping):
+            raise ValueError("the wire form of an exit is a mapping, not %s" % type(data).__name__)
+        _keys(data, ("seen", "v4", "v6", "udp"), "exit")
+        udp = data["udp"]
+        probe = None
+        if udp is not None:
+            if not isinstance(udp, Mapping):
+                raise ValueError("the udp of an exit on the wire is a mapping or None, not %s" % type(udp).__name__)
+            _keys(udp, ("outcome", "v4", "v6"), "udp")
+            if udp["outcome"] not in UDP_OUTCOMES:
+                raise ValueError("the udp outcome %r on the wire is none of %s" % (udp["outcome"], ", ".join(UDP_OUTCOMES)))
+            probe = UdpProbe(udp["outcome"], _address(udp["v4"], 4, "udp v4"), _address(udp["v6"], 6, "udp v6"))
+        return cls(_address(data["seen"], None, "seen"), _address(data["v4"], 4, "v4"), _address(data["v6"], 6, "v6"), probe, None)
+
+
+def _keys(data: Mapping[str, Any], expected: "Tuple[str, ...]", what: str) -> None:
+    """``data`` has exactly the keys ``expected``."""
+    missing = [k for k in expected if k not in data]
+    extra = sorted(str(k) for k in data if k not in expected)
+    if missing or extra:
+        raise ValueError("the wire form of %s has keys %s: missing %s, unexpected %s" % (what, sorted(map(str, data)), missing, extra))
+
+
+def _address(value: Any, version: Optional[int], what: str) -> Optional[str]:
+    """``value`` when it is an IP address as text (of ``version`` when one is given), ``None`` when it is ``None``; else ValueError."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("%s on the wire is an address as text or None, not %s" % (what, type(value).__name__))
+    try:
+        parsed = ipaddress.ip_address(value)
+    except ValueError:
+        raise ValueError("%s on the wire is not an IP address: %r" % (what, value)) from None
+    if version is not None and parsed.version != version:
+        raise ValueError("%s on the wire is not an IPv%d address: %r" % (what, version, value))
+    return value
