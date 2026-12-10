@@ -570,9 +570,11 @@ def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
     * The primary transport takes the FIRST address of the record, in the order of the merge: ``base/nsSocketTransport2.cpp:2166``
       (``GetNextAddr``, ``dns/nsDNSService2.cpp:167-200``).
 
-    The hook of the engine (``StealthApplySessionFlags``, ``dns/StealthSessionResolver.cpp:111-155``) does not change that order: it
-    moves the TRR mode of the request (:60-125) and, for an exit that has NO IPv6, turns the lookup into an IPv4 one (:134-141),
-    which is the exit whose ``v6`` is ``None`` here.
+    The hook of the engine (``StealthApplySessionFlags``, ``dns/StealthSessionResolver.cpp:122-126``, through ``:99-120`` and
+    ``:60-75``) changes only the TRR mode of the request and does not touch the order. For an exit with NO IPv6 the declared network
+    makes the engine set ``network.dns.disableIPv6`` (``dom/media/webrtc/transport/nr_stealth_network.cpp:464-478``,
+    ``StealthApplyDeclaredIPFamily``), so no AAAA is asked: that is the exit whose ``v6`` is ``None`` here.
+    (Paths and lines are those of the commit ``b5d7c1af40`` of the engine, read with ``git show``, not of a working tree.)
 
     THE LIMIT, which this rule does not hide: a proxy that takes more than 250 ms to connect over IPv6 can let the IPv4 backup win,
     and the site then sees the IPv4 address while ``seen`` says the IPv6 one. A cell of the laboratory compares what the proxy
