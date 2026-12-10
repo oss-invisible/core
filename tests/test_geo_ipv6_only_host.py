@@ -137,11 +137,11 @@ def test_an_ipv6_echo_that_does_not_answer_with_an_ipv6_address_the_engine_accep
 
 def test_with_a_proxy_every_echo_goes_through_it_and_nothing_is_refused(monkeypatch):
     """CHANGED (was "no IPv6 probe"): the IPv6-only echo is asked through the proxy too, by name (an HTTP proxy resolves it),
-    because the exit of a proxied session is the proxy's. Nothing is refused for the host's own family, and when only the IPv6
-    echo answers the address seen is that one (Firefox goes by IPv6 first)."""
+    because the exit of a proxied session is the proxy's. Nothing is refused for the host's own family. On a road asked by name `seen`
+    comes only from the dual-stack echo: when that one fails it is None."""
     calls = _install(monkeypatch, v4=_down(), v6=EXIT6)
     exit = _measure(HTTP)
-    assert (exit.seen, exit.v4, exit.v6) == (EXIT6, None, EXIT6)
+    assert (exit.seen, exit.v4, exit.v6) == (None, None, EXIT6)
     assert _geo.refusal_of(exit, proxied=True) is None
     assert any(c[0] in V6_URLS for c in calls)
     assert all(c[2] for c in calls)                 # every request went through the proxy

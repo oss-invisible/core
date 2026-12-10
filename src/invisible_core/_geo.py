@@ -700,7 +700,9 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
 
     v4 = answers.get("v4", (None, []))[0]
     v6 = answers.get("v6", (None, []))[0]
-    seen = answers.get("seen", (None, []))[0] or _seen_of(v4, v6)
+    # `seen` is asked of a dual-stack echo on a road asked by name and is None when that echo fails; on a road asked by literal it is
+    # derived (no echo of its own exists there).
+    seen = answers["seen"][0] if "seen" in answers else _seen_of(v4, v6)
     udp = None
     if pending is not None:
         pending.exit_is(v4, v6)
@@ -748,9 +750,8 @@ def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, st
 
 
 def refusal_of(exit: Exit, proxied: bool) -> Optional[GeoTimezoneError]:
-    """The refusal a launch makes of this exit, or ``None``. A direct session on a host that has IPv6 and NO IPv4 route has no
-    connectivity for the parts of the browser that ask A only (``kind="ipv6_only_no_proxy"``): its exit has ``v6`` and no
-    ``v4``. With a proxy the exit is the proxy's and the host's own address family does not matter."""
+    """The refusal a launch makes of this exit, or ``None``: a direct session whose exit has ``v6`` and no ``v4``
+    (``kind="ipv6_only_no_proxy"``). With a proxy there is none."""
     if proxied or exit.v4 is not None or exit.v6 is None:
         return None
     return GeoTimezoneError(_remedy("ipv6_only_no_proxy", False), kind="ipv6_only_no_proxy")

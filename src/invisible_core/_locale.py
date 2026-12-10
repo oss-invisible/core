@@ -356,12 +356,22 @@ _COUNTRY_FIREFOX_BUILDS = {
 }
 
 
-def _country_build(country: str, egress_ip: str) -> str:
-    """The build a session in ``country`` runs, picked by its egress IP.
+def _network_identity(egress_ip: str) -> str:
+    """The identity of the network an exit address belongs to, the ONE input of the build pick: the IPv4 address as it is, and for
+    an IPv6 address its /64 (``<prefix>::/64``). The low 64 bits of an IPv6 address are a temporary identifier (RFC 4941) or the
+    rotation of a proxy inside its prefix, and a session that comes back from the same network must not change language."""
+    address = ipaddress.ip_address(egress_ip.strip())
+    if address.version == 6:
+        return "%s/64" % ipaddress.IPv6Network((address, 64), strict=False).network_address
+    return address.compressed
 
-    The IP plays the part of a seed, owner's decision (2026-10-06): the same
-    address always gets the same build, so a session does not change language
-    between two launches behind the same exit, and different addresses of a
+
+def _country_build(country: str, egress_ip: str) -> str:
+    """The build a session in ``country`` runs, picked by the identity of its exit network (:func:`_network_identity`).
+
+    The network plays the part of a seed, owner's decision (2026-10-06): the same
+    network always gets the same build, so a session does not change language
+    between two launches behind the same exit, and different networks of a
     country spread over its builds in the measured proportions. NOT the
     persona seed: the language is a fact of the place the session comes from,
     and nothing else may move it.
@@ -369,7 +379,7 @@ def _country_build(country: str, egress_ip: str) -> str:
     shares = _COUNTRY_FIREFOX_BUILDS.get(country)
     if not shares:
         return DEFAULT_LOCALE
-    ip = ipaddress.ip_address(egress_ip.strip()).compressed
+    ip = _network_identity(egress_ip)
     digest = int.from_bytes(hashlib.sha256(ip.encode("ascii")).digest()[:8], "big")
     point = digest / 2 ** 64 * exact_sum(weight for _, weight in shares)
     for build, weight in shares:
