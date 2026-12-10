@@ -1,0 +1,112 @@
+"""The exit of a session, as ONE fact: the addresses a site sees it from, and what the UDP relay of its proxy carries.
+
+ONE FACT, MEASURED ONCE. The exit of a session is one question with one answer, measured by
+:func:`invisible_core._geo.measure_exit` on the road the session will really use, and every consumer reads it: the declared
+network (``v6``, ``p6``), the zone, the language and the position (``seen``), the proxy declaration (the UDP verdict) and the
+refusal of an IPv6-only host. A second measurement of the same exit could disagree with the first, and a page sees a
+disagreement.
+
+THE FIELDS (none has a default: a caller says what it knows, and what it does not know it says as ``None``).
+
+``seen``  the address a site sees: the one a dual-stack echo reports. Zone, language and position come from it.
+``v4``    the address an echo that answers over IPv4 ONLY reports; ``None`` when the exit has no IPv4.
+``v6``    the address an echo that answers over IPv6 ONLY reports, when it is a global unicast address the engine accepts
+          as the network of a home (:func:`prefix6_of`); ``None`` when the exit has no IPv6 or the answer is not one.
+``udp``   what the relay of a SOCKS5 proxy carried, per family (:class:`UdpProbe`); ``None`` when the road has no UDP relay.
+``seen_error``  why ``seen`` is missing (a ``GeoTimezoneError`` carrying one attempt per endpoint), else ``None``; not
+          part of the comparison or the repr.
+
+``prefix6`` and ``udp_verdict`` are DERIVED from those, never stored: a second copy is a second truth.
+"""
+from __future__ import annotations
+
+import ipaddress
+from dataclasses import dataclass, field
+from typing import NamedTuple, Optional
+
+#: The final values of the UDP verdict (the ``udp`` field of the proxy declaration, ``_proxy.UDP_EXIT_VALUES``).
+COHERENT = "coherent"
+NO = "no"
+UNMEASURED = "unmeasured"
+
+#: What the engine's ``PrefixOf`` (nr_stealth_network.cpp) refuses inside global unicast space.
+_NOT_A_HOME_PREFIX = tuple(ipaddress.IPv6Network(n) for n in ("2001::/32", "2002::/16", "2001:db8::/32"))
+_GLOBAL_UNICAST = ipaddress.IPv6Network("2000::/3")
+
+
+def prefix6_of(text: str) -> str:
+    """The /64 named by ``text`` in the form the engine parses (``<prefix>::/64``), or a ``ValueError``.
+
+    The validator of the engine's declared network (``nr_stealth_network.cpp``, ``PrefixOf``): a global unicast IPv6 address
+    that is not Teredo, 6to4 or of the documentation range. What it accepts is what the core may call an IPv6 exit and may
+    declare as ``p6``."""
+    address, slash, length = text.partition("/")
+    if "%" in address or (slash and length != "64"):
+        raise ValueError("the exit prefix %r is not an IPv6 address or a /64 of one" % (text,))
+    try:
+        network = ipaddress.IPv6Network((ipaddress.IPv6Address(address), 64), strict=False)
+    except ValueError:
+        raise ValueError("the exit prefix %r is not an IPv6 address or a /64 of one" % (text,)) from None
+    if not network.subnet_of(_GLOBAL_UNICAST) or any(network.overlaps(n) for n in _NOT_A_HOME_PREFIX):
+        raise ValueError("the exit prefix %r is not a global unicast /64 a home could have (the engine refuses it)" % (text,))
+    return "%s/64" % network.network_address
+
+
+class UdpProbe(NamedTuple):
+    """What the UDP exchange through a relay saw, before it is compared with the exit.
+
+    ``outcome``: ``mapped`` (at least one response; ``v4`` and ``v6`` are the mapped address of each family that answered,
+    ``None`` for a family that did not), ``refused`` (ASSOCIATE or the method refused), ``silent`` (the end of the schedule
+    came with no response), ``closed`` (the proxy closed the control connection: the association is over) or ``error``."""
+
+    outcome: str
+    v4: Optional[str] = None
+    v6: Optional[str] = None
+
+
+def _same(seen: Optional[str], expected: Optional[str]) -> bool:
+    """Whether what the relay reported for one family is what the exit has for it: both absent, or the same address after
+    normalisation. An address that is there on one side only is a difference."""
+    if seen is None or expected is None:
+        return seen is None and expected is None
+    try:
+        return ipaddress.ip_address(seen.strip()) == ipaddress.ip_address(expected.strip())
+    except ValueError:
+        return False
+
+
+def udp_verdict_of(udp: Optional[UdpProbe], v4: Optional[str], v6: Optional[str]) -> Optional[str]:
+    """What a probe means for an exit with ``v4`` and ``v6``: ``coherent`` ONLY when the relay carries every family the exit
+    has with the same address, carries none the exit lacks, and carries at least one; ``no`` for a refusal or any other
+    address; ``unmeasured`` for a silence, a closed connection or an error (the engine acts on ``coherent`` alone, so
+    ``unmeasured`` is ``no`` to it and the value stays for the report); ``None`` when the road has no relay."""
+    if udp is None:
+        return None
+    if udp.outcome == "refused":
+        return NO
+    if udp.outcome != "mapped" or (udp.v4 is None and udp.v6 is None):
+        return UNMEASURED
+    if v4 is None and v6 is None:
+        return UNMEASURED     # the exit is not known: nothing to compare with
+    return COHERENT if _same(udp.v4, v4) and _same(udp.v6, v6) else NO
+
+
+@dataclass(frozen=True)
+class Exit:
+    """Where a session leaves from, measured on its own road. See the module docstring."""
+
+    seen: Optional[str]
+    v4: Optional[str]
+    v6: Optional[str]
+    udp: Optional[UdpProbe]
+    seen_error: Optional[BaseException] = field(compare=False, repr=False)
+
+    @property
+    def prefix6(self) -> str:
+        """The /64 of ``v6`` in the form the engine reads (``<prefix>::/64``); empty without IPv6."""
+        return prefix6_of(self.v6) if self.v6 else ""
+
+    @property
+    def udp_verdict(self) -> Optional[str]:
+        """``coherent``, ``no``, ``unmeasured``, or ``None`` when the road has no UDP relay (:func:`udp_verdict_of`)."""
+        return udp_verdict_of(self.udp, self.v4, self.v6)

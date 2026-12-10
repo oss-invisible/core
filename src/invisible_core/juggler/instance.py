@@ -149,7 +149,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
     is measured from, for the session's proxy and for every context proxy it is later given. It is a parameter of
     this Python call alone: nothing of it reaches the browser's environment, argv, prefs or pipe.
 
-    `udp_exit` is the FINAL verdict the launch's geo step measured for `proxy` (`SessionGeo.udp_exit`: `coherent`, `no`,
+    `udp_exit` is the FINAL verdict the launch's geo step measured for `proxy` (`SessionGeo.exit.udp_verdict`: `coherent`, `no`,
     `unmeasured`), or a `UdpVerdict` that is final; it is what `Browser.setBrowserProxy` declares as `udp`. A verdict that
     is not final refuses the launch (`EngineError`, before the browser starts): the proxy goes to the engine once, with its
     verdict, never with a promise of one. A launch that composed no session passes none, and the proxy is declared

@@ -1,18 +1,15 @@
 """A direct session on a host that only has IPv6 is refused, with a reason.
 
-The persona declares ``v6=0`` for every session, so the engine asks A records only
-and the browser has no IPv4 route to use on such a host: it would have no
-connectivity at all. The core says so at launch instead of handing back a browser
-that loads nothing.
+The session declares the IPv6 of its exit (``v6=1`` when an IPv6-only echo answers), and the persona asks A records only for the
+parts of the browser that follow the declaration of IPv4: on a host with IPv6 and NO IPv4 route there is no connectivity at all.
+The core says so at launch instead of handing back a browser that loads nothing. The refusal is read from the one measured
+fact, the exit: a direct session whose exit has ``v6`` and no ``v4`` (:func:`invisible_core._geo.refusal_of`).
 
-The direct egress echo is therefore made over IPv4 ONLY (the persona is IPv4-only,
-and an echo over IPv6 would hand back an address the session never uses). When that
-echo cannot connect and an IPv6-only echo can, the host is IPv6-only.
+The direct echoes are made on sockets of their own family: the IPv4-only echoes bound to ``0.0.0.0``, the IPv6-only ones to ``::``,
+the dual-stack one to neither (the system chooses, as it does for a browser).
 
-The family is forced on the request's own sockets (a session whose adapter binds
-``0.0.0.0``, or ``::`` for the IPv6 probe) and never on urllib3's global
-``allowed_gai_family``. Most tests here stub ``_geo._http_get`` and read the family
-asked for; the last group opens real sockets on loopback, to prove that the binding
+The family is forced on the request's own sockets and never on urllib3's global ``allowed_gai_family``. Most tests here stub
+``_geo._http_get`` and read the family asked for; the last group opens real sockets on loopback, to prove that the binding
 is what keeps a request on its family.
 """
 from __future__ import annotations
@@ -25,15 +22,18 @@ import pytest
 import requests
 import urllib3.util.connection as u3conn
 
-from invisible_core import _geo
-from invisible_core._geo import GeoTimezoneError, discover_egress_ip, prepare_session_geo
+from _exit_support import seen_of
+from invisible_core import _geo, _udp_exit
+from invisible_core._geo import GeoTimezoneError, prepare_session_geo
 
 pytestmark = pytest.mark.unit
 
 _REAL_HTTP_GET = _geo._http_get   # before the autouse fixture of conftest.py refuses it
 
 HTTP = {"server": "http://gw.example:8080", "username": "u", "password": "p"}
-V6_URLS = {"https://api6.ipify.org", "https://ipv6.icanhazip.com"}
+V6_URLS = set(_geo._NAME_ECHOES["v6"])
+V4_URLS = set(_geo._NAME_ECHOES["v4"])
+EXIT6 = "3fff:0:1:2::abcd"
 REFUSAL = "an IPv6-only host without a proxy is not supported"
 
 
@@ -46,12 +46,12 @@ class _Resp:
 
 
 def _install(monkeypatch, *, v4, v6):
-    """Stub the echo. ``v4`` and ``v6`` are the replies for the IPv4 and IPv6 echoes:
-    a string answers, an exception is raised. Records (url, family asked, proxies)."""
+    """Stub the echoes. ``v4`` and ``v6`` are the replies for the IPv4 and IPv6 echoes (the dual-stack echo answers as the IPv4
+    one does): a string answers, an exception is raised. Records (url, family asked, proxies)."""
     calls = []
 
     def fake_get(url, **kw):
-        calls.append((url, kw.get("family", socket.AF_INET), kw.get("proxies")))
+        calls.append((url, kw.get("family", socket.AF_UNSPEC), kw.get("proxies")))
         reply = v6 if url in V6_URLS else v4
         if isinstance(reply, BaseException):
             raise reply
@@ -65,11 +65,19 @@ def _down():
     return requests.exceptions.ConnectionError("Network is unreachable")
 
 
-def test_direct_echo_is_made_over_ipv4_only(monkeypatch):
+def _measure(proxy=None):
+    return _geo.measure_exit(proxy, _udp_exit.stun_servers(None))
+
+
+def test_each_direct_echo_is_made_over_its_own_family(monkeypatch):
     original = u3conn.allowed_gai_family
-    calls = _install(monkeypatch, v4="203.0.113.7", v6=_down())
-    assert discover_egress_ip(None) == "203.0.113.7"
-    assert [c[1] for c in calls] == [socket.AF_INET]
+    calls = _install(monkeypatch, v4="203.0.113.7", v6=EXIT6)
+    exit = _measure(None)
+    assert (exit.seen, exit.v4, exit.v6) == ("203.0.113.7", "203.0.113.7", EXIT6)
+    families = {url: family for url, family, _ in calls}
+    assert all(families[url] == socket.AF_INET6 for url in V6_URLS if url in families)
+    assert all(families[url] == socket.AF_INET for url in V4_URLS if url in families)
+    assert all(families[url] == socket.AF_UNSPEC for url in _geo._NAME_ECHOES["seen"] if url in families)
     assert u3conn.allowed_gai_family is original  # never touched
 
 
@@ -77,62 +85,72 @@ def test_the_global_family_is_not_touched_when_the_echo_raises(monkeypatch):
     original = u3conn.allowed_gai_family
     _install(monkeypatch, v4=_down(), v6=_down())
     with pytest.raises(GeoTimezoneError):
-        discover_egress_ip(None)
+        seen_of(None)
     assert u3conn.allowed_gai_family is original
 
 
 def test_ipv4_echo_down_and_ipv6_echo_up_is_refused(monkeypatch):
-    calls = _install(monkeypatch, v4=_down(), v6="2001:db8::1")
+    _install(monkeypatch, v4=_down(), v6=EXIT6)
     with pytest.raises(GeoTimezoneError) as ei:
-        discover_egress_ip(None)
+        prepare_session_geo("auto", None)
     assert ei.value.kind == "ipv6_only_no_proxy"
     msg = str(ei.value)
     assert REFUSAL in msg
     assert "proxy" in msg and "IPv4" in msg
-    # The probe is made over IPv6, and only after the IPv4 echoes failed.
-    assert calls[-1][0] in V6_URLS and calls[-1][1] == socket.AF_INET6
-    assert all(c[0] not in V6_URLS for c in calls[:len(_geo._IP_ECHO_ENDPOINTS)])
+
+
+def test_the_refusal_is_read_from_the_exit(monkeypatch):
+    _install(monkeypatch, v4=_down(), v6=EXIT6)
+    exit = _measure(None)
+    assert (exit.v4, exit.v6) == (None, EXIT6)
+    assert _geo.refusal_of(exit, proxied=False).kind == "ipv6_only_no_proxy"
+    assert _geo.refusal_of(exit, proxied=True) is None
 
 
 def test_both_echoes_down_keeps_todays_failure(monkeypatch):
     _install(monkeypatch, v4=_down(), v6=_down())
     with pytest.raises(GeoTimezoneError) as ei:
-        discover_egress_ip(None)
+        seen_of(None)
     assert ei.value.kind == "connect_failed"
     assert REFUSAL not in str(ei.value)
 
 
-def test_a_bad_ipv4_answer_is_not_an_ipv6_only_host(monkeypatch):
-    """The IPv4 echo CONNECTED and said something wrong: not a routing fact."""
-    _install(monkeypatch, v4="<html>captive portal</html>", v6="2001:db8::1")
+def test_a_bad_ipv4_answer_with_ipv6_up_is_an_exit_with_no_ipv4(monkeypatch):
+    """The IPv4 echo CONNECTED and said something wrong while the IPv6-only echo answers: the exit has IPv6 and no IPv4, and
+    the direct session is refused as the IPv6-only host it is (the rule is the exit's, not the kind of the failure of the IPv4
+    echo: ``Exit`` carries no such kind)."""
+    _install(monkeypatch, v4="<html>captive portal</html>", v6=EXIT6)
     with pytest.raises(GeoTimezoneError) as ei:
-        discover_egress_ip(None)
-    assert ei.value.kind == "endpoint_not_an_ip"
+        prepare_session_geo("auto", None)
+    assert ei.value.kind == "ipv6_only_no_proxy"
 
 
-@pytest.mark.parametrize("answer", ["203.0.113.9", "not an address", ""])
-def test_an_ipv6_echo_that_does_not_answer_with_an_ipv6_address_proves_nothing(
+@pytest.mark.parametrize("answer", ["203.0.113.9", "not an address", "", "2001:db8::1"])
+def test_an_ipv6_echo_that_does_not_answer_with_an_ipv6_address_the_engine_accepts_proves_nothing(
         monkeypatch, answer):
     _install(monkeypatch, v4=_down(), v6=answer)
     with pytest.raises(GeoTimezoneError) as ei:
-        discover_egress_ip(None)
+        seen_of(None)
     assert ei.value.kind == "connect_failed"
+    assert _measure(None).v6 is None
 
 
-def test_with_a_proxy_nothing_is_forced_and_nothing_is_diagnosed(monkeypatch):
-    calls = _install(monkeypatch, v4=_down(), v6="2001:db8::1")
-    with pytest.raises(GeoTimezoneError) as ei:
-        discover_egress_ip(HTTP)
-    assert ei.value.kind == "connect_failed"
-    assert REFUSAL not in str(ei.value)
-    assert all(c[0] not in V6_URLS for c in calls)  # no IPv6 probe
+def test_with_a_proxy_every_echo_goes_through_it_and_nothing_is_refused(monkeypatch):
+    """CHANGED (was "no IPv6 probe"): the IPv6-only echo is asked through the proxy too, by name (an HTTP proxy resolves it),
+    because the exit of a proxied session is the proxy's. Nothing is refused for the host's own family, and when only the IPv6
+    echo answers the address seen is that one (Firefox goes by IPv6 first)."""
+    calls = _install(monkeypatch, v4=_down(), v6=EXIT6)
+    exit = _measure(HTTP)
+    assert (exit.seen, exit.v4, exit.v6) == (EXIT6, None, EXIT6)
+    assert _geo.refusal_of(exit, proxied=True) is None
+    assert any(c[0] in V6_URLS for c in calls)
     assert all(c[2] for c in calls)                 # every request went through the proxy
 
 
 def test_launch_geo_refuses_even_with_an_explicit_zone_and_locale(monkeypatch):
     """Connectivity is not a geo question: an explicit zone does not make a browser
     with no route usable, so the refusal is not the swallowed discovery failure."""
-    _install(monkeypatch, v4=_down(), v6="2001:db8::1")
+    _install(monkeypatch, v4=_down(), v6=EXIT6)
     with pytest.raises(GeoTimezoneError) as ei:
         prepare_session_geo("Europe/Rome", None, "it-IT")
     assert ei.value.kind == "ipv6_only_no_proxy"
@@ -141,13 +159,13 @@ def test_launch_geo_refuses_even_with_an_explicit_zone_and_locale(monkeypatch):
 def test_launch_geo_with_a_proxy_is_not_refused_for_the_host_family(monkeypatch):
     _install(monkeypatch, v4="203.0.113.7", v6=_down())
     geo = prepare_session_geo("Europe/Rome", HTTP, "it-IT")
-    assert geo.egress_ip == "203.0.113.7"
+    assert geo.exit.seen == "203.0.113.7"
 
 
 def test_launch_geo_both_echoes_down_and_an_explicit_zone_still_goes_on(monkeypatch):
     _install(monkeypatch, v4=_down(), v6=_down())
     geo = prepare_session_geo("Europe/Rome", None, "it-IT")
-    assert geo.timezone == "Europe/Rome" and geo.egress_ip is None
+    assert geo.timezone == "Europe/Rome" and geo.exit.seen is None
 
 
 # --- the binding itself: real sockets, on loopback only --------------------------------------------------------------

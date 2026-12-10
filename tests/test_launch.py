@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from _exit_support import an_exit
 from invisible_core import compose_session_prefs, generate_profile
 from invisible_core.launch import write_user_js, build_launch_env, build_launch_plan
 
@@ -30,7 +31,7 @@ def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
         # The language is the geo decision's: build_launch_plan hands it what
         # the caller asked for and keeps no "auto" branch of its own.
         asked.append(locale)
-        return SessionGeo("America/New_York", "198.51.100.4",
+        return SessionGeo("America/New_York", an_exit("198.51.100.4"),
                           locale=decide_session_locale("en-US"))
 
     monkeypatch.setattr(_dl, "ensure_binary", lambda ver=None: "/fake/firefox")
@@ -85,6 +86,7 @@ def test_write_user_js_refuses_a_type_firefox_has_no_pref_for(tmp_path):
     """`None` came out as `null`, which Firefox cannot parse - and a parse
     error drops every line after it. Refused at its birth, naming the pref."""
     import pytest
+
     with pytest.raises(TypeError, match="'some.pref'"):
         write_user_js(tmp_path / "p", {"ok": 1, "some.pref": None})
 

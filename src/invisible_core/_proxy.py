@@ -187,26 +187,13 @@ def configure_proxy(
     if parse_proxy(proxy) is None:
         return None
 
-    # ⛔ `network.dns.disableIPv6 = True` WAS TRIED HERE AND REMOVED: IT IS INERT
-    # BEHIND A PROXY, and a patch that moves no measurement is not a patch.
+    # ⛔ NO IPv6 PREF IS WRITTEN HERE. The IPv6 of a session is the `v6` bit of the declared network (`_webrtc_network`), which
+    # follows the exit measured on the road of the session (`_geo.measure_exit`); the ENGINE derives `network.dns.disableIPv6`
+    # from that declaration for the whole browser. A pref from this side would be a second copy of the same fact.
     #
-    # The idea was to make the profile IPv4-only throughout, but HTTP could
-    # still leave over IPv6 - measured 2026-08-25 on a dual-stack residential
-    # peer: we declared `73.209.132.45` while the same page reached an echo
-    # service on `2603:300a:92e:8600:...`.
-    #
-    # The pref changes nothing, and the counterfactual proves it: applied and
-    # READ BACK from the browser's profile (`network.dns.disableIPv6 true`), the
-    # echo still came out on the same IPv6. The reason is `socks_remote_dns`:
-    # Firefox hands the proxy the NAME, not an address, so it is the proxy that
-    # resolves and picks the family. Firefox's resolver is never consulted at
-    # all, and the same holds for an HTTP proxy, where the name travels inside
-    # the CONNECT.
-    #
-    # Worth knowing: **the address family behind a proxy is not ours to decide.**
-    # If the peer has IPv6 and the site is dual-stack, we leave over IPv6 while
-    # WebRTC announces an IPv4. The IPv6 of the session is the `v6` bit of the
-    # declared network (`_webrtc_network`), not a switch from this side.
+    # Who picks the family of a request behind a proxy depends on who resolves the name, and that is the kind of session
+    # (`_geo._ROADS`): an HTTP proxy gets the name in the CONNECT and picks the family; for SOCKS the browser resolves the name
+    # itself (DoH through the proxy, `SessionRoute.js:140` of the series) and sends an address of the family it chose.
 
     result = dict(proxy)
 

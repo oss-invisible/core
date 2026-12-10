@@ -42,7 +42,14 @@ import time
 import pytest
 import requests
 
+from _exit_support import only_seen_echoes, seen_of
 from invisible_core import _geo, decide_session_locale
+
+@pytest.fixture(autouse=True)
+def _the_address_a_site_sees_is_the_question(monkeypatch):
+    """These tests are about the diagnosis of the failure to see an address: one question, the by-name dual-stack echo."""
+    only_seen_echoes(monkeypatch)
+
 
 pytestmark = pytest.mark.unit
 
@@ -208,7 +215,7 @@ def test_the_direct_message_does_not_send_the_reader_to_a_proxy(monkeypatch):
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     with pytest.raises(_geo.GeoTimezoneError) as excinfo:
-        _geo.discover_egress_ip(None)
+        seen_of(None)
 
     text = str(excinfo.value)
     assert "no proxy set" in text
@@ -227,7 +234,7 @@ def test_the_same_failure_through_a_proxy_does_say_proxy(monkeypatch):
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     with pytest.raises(_geo.GeoTimezoneError) as excinfo:
-        _geo.discover_egress_ip({"server": "http://proxy.example:8080"})
+        seen_of({"server": "http://proxy.example:8080"})
 
     text = str(excinfo.value)
     assert "through the proxy" in text
@@ -254,14 +261,14 @@ def _kinds_classify_returns() -> set:
 
 
 def _kinds_assigned_in_discovery() -> set:
-    """String literals assigned to a local named `kind` in _measure_egress_ip.
+    """String literals assigned to a local named `kind` in `_unseen`.
 
-    `discover_egress_ip` raises with `kind=kind`, a VARIABLE, so a walk that only
+    `_unseen` builds its error with `kind=kind`, a VARIABLE, so a walk that only
     reads literal keywords sees nothing at the single most important raise in the
     module. This reads where that variable gets its literal values instead.
     """
     found = set()
-    tree = ast.parse(inspect.getsource(_geo._measure_egress_ip))
+    tree = ast.parse(inspect.getsource(_geo._unseen))
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assign):
             continue
@@ -305,14 +312,14 @@ def test_the_walk_can_see_every_place_a_class_is_chosen():
     """Guards the two tests below against passing vacuously.
 
     Every non-literal `kind=` in the module must be the one in
-    `discover_egress_ip`, whose literals are harvested separately. A new one
+    `_unseen`, whose literals are harvested separately. A new one
     anywhere else means the walk is blind to it, and this test says so instead of
     quietly reporting that everything has a remedy.
     """
     literals, opaque = _literal_kind_keywords()
     assert literals, "no literal kind= found at all; the walk is broken"
     source = inspect.getsource(_geo).split("\n")
-    discovery = inspect.getsource(_geo._measure_egress_ip)
+    discovery = inspect.getsource(_geo._unseen)
     for lineno in opaque:
         line = source[lineno - 1] if 0 < lineno <= len(source) else ""
         assert line.strip() in discovery, (
@@ -430,7 +437,7 @@ def test_a_private_address_is_refused_as_an_egress_ip(monkeypatch, address):
     """
     _answering(monkeypatch, address)
     with pytest.raises(_geo.GeoTimezoneError) as excinfo:
-        _geo.discover_egress_ip({"server": "http://proxy.example:8080"})
+        seen_of({"server": "http://proxy.example:8080"})
     assert excinfo.value.kind == "not_routing"
     assert address in str(excinfo.value)
 
@@ -451,13 +458,13 @@ def test_a_public_address_is_still_returned(monkeypatch, address):
     since none of them is in `_NOT_ROUTABLE`.
     """
     _answering(monkeypatch, address)
-    assert _geo.discover_egress_ip({"server": "http://proxy.example:8080"}) == address
+    assert seen_of({"server": "http://proxy.example:8080"}) == address
 
 
 def test_mixing_address_versions_does_not_raise():
     """`_NOT_ROUTABLE` holds both families, and every reply is checked against all
     of them. If `IPv4Address in IPv6Network` raised, a perfectly ordinary reply
-    would leave `discover_egress_ip` as something that is not a GeoTimezoneError.
+    would leave `measure_exit` as something that is not a GeoTimezoneError.
     """
     for address in ("203.0.113.7", "2001:db8::1", "10.0.0.1", "fd00::1"):
         parsed = ipaddress.ip_address(address)
@@ -490,6 +497,9 @@ def test_the_obvious_one_line_version_of_this_check_would_be_wrong():
 # What the message says, rather than what it contains.
 # --------------------------------------------------------------------------
 
+ECHOES = ("https://echo-a.invalid", "https://echo-b.invalid", "https://echo-c.invalid")
+
+
 def test_the_message_lists_every_endpoint_not_just_the_last(monkeypatch):
     """The defect this whole file exists for.
 
@@ -501,6 +511,7 @@ def test_the_message_lists_every_endpoint_not_just_the_last(monkeypatch):
         _http_error(503),
         requests.exceptions.ReadTimeout("Read timed out. (read timeout=5)"),
     ]
+    only_seen_echoes(monkeypatch, ECHOES)
     seen: list = []
 
     def fake_get(url, proxies=None, timeout=None):
@@ -511,7 +522,7 @@ def test_the_message_lists_every_endpoint_not_just_the_last(monkeypatch):
     monkeypatch.setattr(_geo, "_http_get", fake_get)
 
     with pytest.raises(_geo.GeoTimezoneError) as excinfo:
-        _geo.discover_egress_ip({"server": "http://proxy.example:8080"})
+        seen_of({"server": "http://proxy.example:8080"})
 
     error = excinfo.value
     assert error.kind == "mixed", "three different faults are not one verdict"
@@ -522,7 +533,7 @@ def test_the_message_lists_every_endpoint_not_just_the_last(monkeypatch):
     # The 407 is the actionable one and it failed FIRST, which is exactly the
     # position the old message discarded.
     assert "407" in text
-    for endpoint in _geo._IP_ECHO_ENDPOINTS:
+    for endpoint in ECHOES:
         assert endpoint in text
 
 
@@ -534,12 +545,12 @@ def test_the_message_says_whether_a_proxy_was_even_in_the_path(monkeypatch):
     monkeypatch.setattr(_geo, "_http_get", fake_get)
 
     with pytest.raises(_geo.GeoTimezoneError) as direct:
-        _geo.discover_egress_ip(None)
+        seen_of(None)
     assert "no proxy set" in str(direct.value)
     assert "the proxy accepted" not in str(direct.value)
 
     with pytest.raises(_geo.GeoTimezoneError) as proxied:
-        _geo.discover_egress_ip({"server": "http://proxy.example:8080"})
+        seen_of({"server": "http://proxy.example:8080"})
     assert "through the proxy" in str(proxied.value)
     assert "the proxy accepted the connection" in str(proxied.value)
 
@@ -556,7 +567,7 @@ def test_a_budget_that_expires_before_anything_runs_says_so(monkeypatch):
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     with pytest.raises(_geo.GeoTimezoneError) as excinfo:
-        _geo.discover_egress_ip(None, budget=0.0)
+        seen_of(None, budget=0.0)
 
     error = excinfo.value
     assert error.kind == "no_endpoint_tried"
@@ -790,9 +801,10 @@ def test_the_proxy_credentials_never_reach_the_diagnosis(monkeypatch):
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     with pytest.raises(_geo.GeoTimezoneError) as excinfo:
-        _geo.discover_egress_ip(proxy)
+        seen_of(proxy)
     text = str(excinfo.value)
     assert "the cause is late" in text, text
     for secret in ("s3cr@t pw", "s3cr%40t%20pw", "alice:"):
         assert secret not in text, f"{secret!r} reached the diagnosis: {text}"
-    assert "socks5h://***@proxy.example:1080" in text, text
+    # CHANGED (was ``socks5h://``): the scheme of the road of a SOCKS5 session is ``socks5`` (the browser sends a literal).
+    assert "socks5://***@proxy.example:1080" in text, text

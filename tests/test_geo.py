@@ -24,17 +24,20 @@ import pytest
 import requests
 import requests.adapters
 
+from _exit_support import an_exit, fake_measure_exit, only_seen_echoes, seen_of
 from invisible_core import _geo
 from invisible_core._geo import (
     GeoTimezoneError,
-    _proxies_for_requests,
+    _proxies_for,
     _proxy_is_set,
-    discover_egress_ip,
+    _road_of,
     ip_to_country,
     ip_to_coordinates,
     ip_to_timezone,
     prepare_session_geo,
 )
+
+from invisible_core._proxy import parse_proxy
 
 SOCKS = {"server": "socks5://gw.example:1080", "username": "u", "password": "p"}
 HTTP = {"server": "http://gw.example:8080", "username": "u", "password": "p"}
@@ -61,39 +64,46 @@ def test_proxy_is_set(proxy, expected):
     assert _proxy_is_set(proxy) is expected
 
 
+def _proxies_for_server(proxy):
+    endpoint = parse_proxy(proxy)
+    return _proxies_for(endpoint, _road_of(endpoint))
+
+
 # ──────────────────────────────────────────────────────────────────────
-#  _proxies_for_requests - scheme + credential translation
+#  _proxies_for - scheme + credential translation, by the road of the session
 # ──────────────────────────────────────────────────────────────────────
 @pytest.mark.unit
-def test_proxies_socks5_uses_socks5h_remote_dns():
-    out = _proxies_for_requests(SOCKS)
-    assert out["http"] == "socks5h://u:p@gw.example:1080"
+def test_proxies_socks5_keeps_the_address_the_browser_sends():
+    """CHANGED (was ``socks5h``): the engine's proxy info leaves the resolution of a name to the browser
+    (``SessionRoute.js:140``, ``udpFlagFor(proxy)`` and no ``TRANSPARENT_PROXY_RESOLVES_HOST``), so a SOCKS5 proxy only ever gets a
+    literal; ``socks5h`` would send it a name the browser never sends."""
+    out = _proxies_for_server(SOCKS)
+    assert out["http"] == "socks5://u:p@gw.example:1080"
     assert out["https"] == out["http"]
 
 
 @pytest.mark.unit
-def test_proxies_socks4_uses_socks4a_remote_dns():
-    """``socks4`` in requests/urllib3 resolves the target name on THIS host (rdns False): the echo hostnames would go to the
-    host's resolver before the browser exists. ``socks4a`` hands the name to the proxy."""
-    out = _proxies_for_requests({"server": "socks4://gw:1080"})
-    assert out["http"] == "socks4a://gw:1080"
+def test_proxies_socks4_keeps_the_address_the_browser_sends():
+    """CHANGED (was ``socks4a``): SOCKS4 gets an IPv4 literal from the browser, never a name (``SessionRoute.js:140``)."""
+    out = _proxies_for_server({"server": "socks4://gw:1080"})
+    assert out["http"] == "socks4://gw:1080"
     assert out["https"] == out["http"]
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("server,expected,remote_dns", [
-    ("socks4://gw:1080", "socks4a://gw:1080", True),
-    ("socks4a://gw:1080", "socks4a://gw:1080", True),
-    ("socks5://gw:1080", "socks5h://gw:1080", True),
-    ("socks5h://gw:1080", "socks5h://gw:1080", True),
-    ("socks://gw:1080", "socks5h://gw:1080", True),
+    ("socks4://gw:1080", "socks4://gw:1080", False),
+    ("socks5://gw:1080", "socks5://gw:1080", False),
+    ("socks://gw:1080", "socks5://gw:1080", False),
     ("http://gw:8080", "http://gw:8080", None),
     ("https://gw:8443", "https://gw:8443", None),
 ])
-def test_every_proxy_scheme_resolves_the_target_name_at_the_proxy(server, expected, remote_dns):
+def test_every_proxy_scheme_is_asked_the_way_the_browser_asks_it(server, expected, remote_dns):
     """The mapping built for each scheme, read back through the library that consumes it (no network: building the pool
-    manager opens no socket). A SOCKS scheme must be one whose ``rdns`` is on; an HTTP proxy gets the name in CONNECT."""
-    out = _proxies_for_requests({"server": server})
+    manager opens no socket). CHANGED: a SOCKS scheme is one whose ``rdns`` is OFF (a literal reaches the proxy as a literal,
+    a name is never sent to it: the name is the browser's to resolve); an HTTP proxy gets the name in the CONNECT. The
+    ``socks4a`` and ``socks5h`` spellings are not accepted by the proxy reader at all, so they have no row."""
+    out = _proxies_for_server({"server": server})
     assert out == {"http": expected, "https": expected}
     manager = requests.adapters.HTTPAdapter().proxy_manager_for(out["http"])
     if remote_dns is None:
@@ -104,20 +114,20 @@ def test_every_proxy_scheme_resolves_the_target_name_at_the_proxy(server, expect
 
 @pytest.mark.unit
 def test_proxies_http_and_https_schemes():
-    assert _proxies_for_requests(HTTP)["http"] == "http://u:p@gw.example:8080"
-    out = _proxies_for_requests({"server": "https://gw:8443"})
+    assert _proxies_for_server(HTTP)["http"] == "http://u:p@gw.example:8080"
+    out = _proxies_for_server({"server": "https://gw:8443"})
     assert out["https"] == "https://gw:8443"
 
 
 @pytest.mark.unit
 def test_proxies_no_scheme_defaults_to_http():
-    out = _proxies_for_requests({"server": "gw.example:3128"})
+    out = _proxies_for_server({"server": "gw.example:3128"})
     assert out["http"] == "http://gw.example:3128"
 
 
 @pytest.mark.unit
 def test_proxies_credentials_are_url_encoded():
-    out = _proxies_for_requests(
+    out = _proxies_for_server(
         {"server": "socks5://gw:1080", "username": "user@x", "password": "p:w/d"}
     )
     # '@', ':' and '/' in creds must be percent-encoded so they don't break
@@ -127,12 +137,12 @@ def test_proxies_credentials_are_url_encoded():
 
 @pytest.mark.unit
 def test_proxies_no_credentials_has_no_auth_prefix():
-    out = _proxies_for_requests({"server": "socks5://gw:1080"})
-    assert out["http"] == "socks5h://gw:1080"
+    out = _proxies_for_server({"server": "socks5://gw:1080"})
+    assert out["http"] == "socks5://gw:1080"
 
 
 # ──────────────────────────────────────────────────────────────────────
-#  discover_egress_ip - mocked requests
+#  measure_exit - the address a site sees, mocked requests
 # ──────────────────────────────────────────────────────────────────────
 class _FakeResp:
     def __init__(self, text, status=200):
@@ -145,7 +155,8 @@ class _FakeResp:
 
 
 @pytest.mark.unit
-def test_discover_egress_ip_first_endpoint_wins(monkeypatch):
+def test_the_address_seen_first_endpoint_wins(monkeypatch):
+    only_seen_echoes(monkeypatch)
     calls = []
 
     def fake_get(url, **kw):
@@ -153,34 +164,36 @@ def test_discover_egress_ip_first_endpoint_wins(monkeypatch):
         return _FakeResp("203.0.113.7\n")
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
-    assert discover_egress_ip(SOCKS) == "203.0.113.7"
+    assert seen_of(HTTP) == "203.0.113.7"
     assert len(calls) == 1  # stopped at the first success
 
 
 @pytest.mark.unit
-def test_discover_egress_ip_falls_through_to_next_on_error(monkeypatch):
+def test_the_address_seen_falls_through_to_next_on_error(monkeypatch):
+    only_seen_echoes(monkeypatch)
     seq = iter([_FakeResp("junk-not-an-ip"), _FakeResp("198.51.100.42")])
 
     def fake_get(url, **kw):
         return next(seq)
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
-    assert discover_egress_ip(HTTP) == "198.51.100.42"
+    assert seen_of(HTTP) == "198.51.100.42"
 
 
 @pytest.mark.unit
-def test_discover_egress_ip_all_fail_raises(monkeypatch):
+def test_the_address_seen_all_fail_raises(monkeypatch):
     def fake_get(url, **kw):
         raise OSError("connection refused")
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     with pytest.raises(GeoTimezoneError):
-        discover_egress_ip(SOCKS)
+        seen_of(SOCKS)
 
 
 @pytest.mark.unit
-def test_discover_egress_ip_no_proxy_is_direct(monkeypatch):
+def test_the_address_seen_no_proxy_is_direct(monkeypatch):
     # proxy=None → direct request, requests.get must get proxies=None.
+    only_seen_echoes(monkeypatch)
     seen = {}
 
     def fake_get(url, **kw):
@@ -188,7 +201,7 @@ def test_discover_egress_ip_no_proxy_is_direct(monkeypatch):
         return _FakeResp("192.0.2.55")
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
-    assert discover_egress_ip(None) == "192.0.2.55"
+    assert seen_of(None) == "192.0.2.55"
     assert seen["proxies"] is None
 
 
@@ -316,12 +329,12 @@ def stub_egress(monkeypatch):
     """Make egress resolution deterministic + offline; record if it ran."""
     state = {"called": False}
 
-    def fake_discover(proxy=None, **kw):
+    def fake_measure(proxy=None, stun_servers=(), **kw):
         state["called"] = True
         state["proxy_arg"] = proxy
-        return "203.0.113.7"
+        return an_exit("203.0.113.7")
 
-    monkeypatch.setattr(_geo, "discover_egress_ip", fake_discover)
+    monkeypatch.setattr(_geo, "measure_exit", fake_measure)
     monkeypatch.setattr(_geo, "ip_to_timezone", lambda ip, mmdb: "America/New_York")
     # ensure_geoip_mmdb is a name of _geo, where the launch reads it
     import invisible_core._geo as dl
@@ -377,10 +390,7 @@ def test_resolve_no_proxy_failure_raises_instead_of_using_the_host_zone(monkeypa
     # "auto" is the zone of the egress. Until 47.41.0 a failure without a proxy
     # returned "" (the host's zone) in silence, which on a server kept in UTC
     # contradicts its own address; it raises now, as behind a proxy.
-    def boom(proxy=None, **kw):
-        raise GeoTimezoneError("offline")
-
-    monkeypatch.setattr(_geo, "discover_egress_ip", boom)
+    monkeypatch.setattr(_geo, "measure_exit", fake_measure_exit(GeoTimezoneError("offline")))
     with pytest.raises(GeoTimezoneError):
         prepare_session_geo("auto", None)
     with pytest.raises(GeoTimezoneError):
@@ -390,10 +400,7 @@ def test_resolve_no_proxy_failure_raises_instead_of_using_the_host_zone(monkeypa
 @pytest.mark.unit
 def test_resolve_proxy_failure_raises(monkeypatch):
     # With a proxy set, a failure must raise - never a silent host-TZ fallback.
-    def boom(proxy=None, **kw):
-        raise GeoTimezoneError("no egress")
-
-    monkeypatch.setattr(_geo, "discover_egress_ip", boom)
+    monkeypatch.setattr(_geo, "measure_exit", fake_measure_exit(GeoTimezoneError("no egress")))
     with pytest.raises(GeoTimezoneError):
         prepare_session_geo("auto", SOCKS)
     with pytest.raises(GeoTimezoneError):
@@ -408,7 +415,7 @@ def test_resolve_proxy_failure_raises(monkeypatch):
 def test_prepare_geo_egress_present_behind_proxy(stub_egress):
     geo = prepare_session_geo("auto", SOCKS)
     assert geo.timezone == "America/New_York"
-    assert geo.egress_ip == "203.0.113.7"  # discovered once
+    assert geo.exit.seen == "203.0.113.7"  # measured once
     assert stub_egress["proxy_arg"] == SOCKS
 
 
@@ -417,7 +424,7 @@ def test_prepare_geo_egress_present_even_with_explicit_tz(stub_egress):
     # explicit IANA zone still needs the egress for the language and position.
     geo = prepare_session_geo("Asia/Tokyo", SOCKS)
     assert geo.timezone == "Asia/Tokyo"
-    assert geo.egress_ip == "203.0.113.7"
+    assert geo.exit.seen == "203.0.113.7"
     assert stub_egress["called"] is True
 
 
@@ -430,7 +437,7 @@ def test_prepare_geo_carries_the_exit_without_proxy(stub_egress):
     """
     geo = prepare_session_geo("auto", None)
     assert geo.timezone == "America/New_York"
-    assert geo.egress_ip == "203.0.113.7"
+    assert geo.exit.seen == "203.0.113.7"
 
 
 # ---------------------------------------------------------------------------
@@ -490,6 +497,7 @@ def test_a_single_endpoint_cannot_eat_the_whole_budget(monkeypatch):
     """
     from invisible_core import _geo
 
+    only_seen_echoes(monkeypatch)
     seen = []
 
     def _get(url, **kw):
@@ -499,7 +507,7 @@ def test_a_single_endpoint_cannot_eat_the_whole_budget(monkeypatch):
     monkeypatch.setattr(_geo, "_http_get", _get)
 
     with pytest.raises(_geo.GeoTimezoneError):
-        _geo.discover_egress_ip(None, timeout=10.0, budget=15.0)
+        seen_of(None, timeout=10.0, budget=15.0)
 
     assert seen, "no endpoint was tried at all"
     # 1. every call receives a pair, not a scalar
@@ -513,23 +521,23 @@ def test_a_single_endpoint_cannot_eat_the_whole_budget(monkeypatch):
         )
     # 2. and the redundancy is real: more than one endpoint gets tried
     assert len(seen) > 1, (
-        f"tried {len(seen)} endpoint(s) of {len(_geo._IP_ECHO_ENDPOINTS)}: the "
+        f"tried {len(seen)} endpoint(s) of {len(_geo._NAME_ECHOES['seen'])}: the "
         "budget is spent on the first and the others never come into play"
     )
 
 
 def _count_probes(monkeypatch):
-    """Makes discovery deterministic and COUNTS how many times it is called."""
+    """Makes the measurement of the exit deterministic and COUNTS how many times it is called."""
     import invisible_core._geo as dl
     from invisible_core import _geo
 
     count = {"n": 0}
 
-    def fake(proxy=None, **kw):
+    def fake(proxy=None, stun_servers=(), **kw):
         count["n"] += 1
-        return "203.0.113.7"
+        return an_exit("203.0.113.7")
 
-    monkeypatch.setattr(_geo, "discover_egress_ip", fake)
+    monkeypatch.setattr(_geo, "measure_exit", fake)
     monkeypatch.setattr(_geo, "ip_to_timezone", lambda ip, mmdb: "America/New_York")
     monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: "GB")
     monkeypatch.setattr(_geo, "ip_to_coordinates", lambda ip, mmdb: (1.0, 2.0))
@@ -574,7 +582,7 @@ def test_behind_a_proxy_a_failed_discovery_does_NOT_fall_to_the_direct_address(m
     This is the risk in the other half of the fix: the "auto" language (since
     36.x `decide_session_locale`, before it `resolve_session_locale`) reuses
     what it receives instead of rediscovering it, and the shorter form -
-    `ip = egress_ip or discover_egress_ip(None)` - would have dropped the case
+    `ip = egress_ip or measure_exit(None).seen` - would have dropped the case
     "proxy alive, discovery failed" onto the DIRECT address. The session would
     have declared the home country's language and the proxy country's timezone:
     a contradiction between two fields, which is worse than falling back to
@@ -626,13 +634,13 @@ def test_without_a_proxy_a_failed_discovery_does_not_fail_an_explicit_zone(monke
     tolerance it always had behind a proxy - and "auto" still raises."""
     count = {"n": 0}
 
-    def boom(proxy=None, **kw):
+    def boom(proxy=None, stun_servers=(), **kw):
         count["n"] += 1
-        raise GeoTimezoneError("offline")
+        return an_exit(None, v4=None, error=GeoTimezoneError("offline"))
 
-    monkeypatch.setattr(_geo, "discover_egress_ip", boom)
+    monkeypatch.setattr(_geo, "measure_exit", boom)
     geo = _geo.prepare_session_geo("Asia/Tokyo", None, "en-US", seed=42)
-    assert geo.timezone == "Asia/Tokyo" and geo.egress_ip is None
+    assert geo.timezone == "Asia/Tokyo" and geo.exit.seen is None
     assert (geo.latitude, geo.longitude, geo.accuracy) == (None, None, None)
     assert count["n"] == 1, "a failure is not retried by the language decision"
     with pytest.raises(GeoTimezoneError):

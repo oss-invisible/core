@@ -23,6 +23,7 @@ import re
 
 import pytest
 
+from _exit_support import an_exit
 import invisible_core._geo as _geo
 import invisible_core.download as _dl
 from invisible_core import get_default_stealth_prefs
@@ -72,7 +73,7 @@ def no_network(monkeypatch):
     # tag (no network), so the direct path really declares LOCALE.
     monkeypatch.setattr(_geo, "prepare_session_geo",
                         lambda tz, proxy, locale="auto", **_kw: SessionGeo(
-                            TZ, "198.51.100.4", locale=decide_session_locale(locale)))
+                            TZ, an_exit("198.51.100.4"), locale=decide_session_locale(locale)))
 
 
 #: What the two paths are ALLOWED to differ by, and why. Asserted as an exact
