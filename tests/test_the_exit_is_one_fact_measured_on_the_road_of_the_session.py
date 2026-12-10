@@ -3,7 +3,7 @@
 A browser on a dual-stack network goes over IPv6, like a retail Firefox there, and a site can see which family a request came by
 (the first submission of a challenge page is refused when the family is not the one the site expects). The core used to declare
 ``v6=0`` for every session, so the engine switched IPv6 off for the whole browser. Now ``v6`` is the exit's: an echo that answers
-over IPv6 only answered, on the road the session uses, and ``p6`` is the /64 of the address that echo saw.
+over IPv6 only answered, on the road the session uses. The declaration carries the bit only: the engine observes the address.
 
 The roads differ in who resolves the name of an echo, and the core asks the way the browser asks (the engine's proxy info leaves the
 resolution of a name to the browser for SOCKS: ``SessionRoute.js:140`` of the series main carries ``udpFlagFor(proxy)`` and never
@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from _exit_support import EXIT6, PREFIX6
+from _exit_support import EXIT6
 from invisible_core import _geo, _udp_exit, build_launch_plan, network_to_declare, prepare_session_geo
 
 #: A hang bound only: the plugin kills a test that never ends and fails it with its name and stack.
@@ -102,7 +102,7 @@ def _stub_direct(monkeypatch):
 def test_a_direct_launch_on_a_dual_stack_host_declares_ipv6_and_the_prefix_of_the_exit(monkeypatch, tmp_path):
     _stub_direct(monkeypatch)
     plan = build_launch_plan(42, profile_dir=tmp_path, binary_path="firefox", timezone="America/New_York", locale="en-US")
-    assert plan.env["STEALTHFOX_WEBRTC_NETWORK"].endswith(";v6=1;p6=" + PREFIX6), plan.env["STEALTHFOX_WEBRTC_NETWORK"]
+    assert plan.env["STEALTHFOX_WEBRTC_NETWORK"].endswith(";v6=1"), plan.env["STEALTHFOX_WEBRTC_NETWORK"]
 
 
 # --- the zone follows the address a site sees -------------------------------------------------------------------------
@@ -175,7 +175,7 @@ def test_an_http_proxy_session_asks_the_echoes_by_name_and_declares_the_ipv6_tha
     finally:
         proxy.close()
     assert NAME6 in targets and NAME4 in targets, "the proxy receives the NAMES of the echoes, never an address: %r" % targets
-    assert _declaration(geo).endswith(";v6=1;p6=" + PREFIX6), _declaration(geo)
+    assert _declaration(geo).endswith(";v6=1"), _declaration(geo)
 
 
 # --- SOCKS5: no name reaches the proxy; the IPv6 echo is asked as an IPv6 literal -----------------------------------------
@@ -305,7 +305,7 @@ def test_a_socks5_session_sends_no_name_to_the_proxy_and_asks_the_ipv6_echo_as_a
     assert not [c for c in connects if c[0] == "atyp3"], "a NAME reached the proxy (ATYP 3), the browser never sends one: %r" % connects
     assert ("atyp4", "3fff::50", 80) in connects, "the IPv6 echo is asked as an IPv6 literal (ATYP 4): %r" % connects
     assert ("atyp1", "203.0.113.50", 80) in connects, "the IPv4 echo is asked as an IPv4 literal (ATYP 1): %r" % connects
-    assert _declaration(geo).endswith(";v6=1;p6=" + PREFIX6), _declaration(geo)
+    assert _declaration(geo).endswith(";v6=1"), _declaration(geo)
 
 
 def test_a_socks4_session_sends_no_name_and_no_ipv6_literal_and_declares_no_ipv6(real_road):
@@ -313,7 +313,7 @@ def test_a_socks4_session_sends_no_name_and_no_ipv6_literal_and_declares_no_ipv6
     assert not [c for c in connects if c[0] == "v4a"], "a NAME reached the proxy (SOCKS4a), the browser never sends one: %r" % connects
     assert ("v4", "203.0.113.50", 80) in connects, "the IPv4 echo is asked as an IPv4 literal: %r" % connects
     assert not [c for c in connects if ":" in c[1]], "an IPv6 literal was asked of a protocol that has no IPv6: %r" % connects
-    assert _declaration(geo).endswith(";v6=0;p6="), _declaration(geo)
+    assert _declaration(geo).endswith(";v6=0"), _declaration(geo)
 
 
 # --- UDP, per family -------------------------------------------------------------------------------------------------

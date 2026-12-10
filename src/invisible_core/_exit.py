@@ -2,7 +2,7 @@
 
 ONE FACT, MEASURED ONCE. The exit of a session is one question with one answer, measured by
 :func:`invisible_core._geo.measure_exit` on the road the session will really use, and every consumer reads it: the declared
-network (``v6``, ``p6``), the zone, the language and the position (``seen``), the proxy declaration (the UDP verdict) and the
+network (``v6``), the zone, the language and the position (``seen``), the proxy declaration (the UDP verdict) and the
 refusal of an IPv6-only host. A second measurement of the same exit could disagree with the first, and a page sees a
 disagreement.
 
@@ -13,7 +13,7 @@ the two diagnoses at the end, ``seen_error`` and ``v4_failed``, are not facts).
           a request by name); on every other road it is derived from the two families, IPv6 when the exit has it, as the browser connects
           (``_geo._seen_of``: a direct session and SOCKS). Zone, language and position come from it.
 ``v4``    the address an echo that answers over IPv4 ONLY reports; ``None`` when the exit has no IPv4.
-``v6``    the address an echo that answers over IPv6 ONLY reports, when it is a global unicast address the engine accepts
+``v6``    the address an echo that answers over IPv6 ONLY reports, when it is a global unicast address the core accepts
           as the network of a home (:func:`prefix6_of`); ``None`` when the exit has no IPv6 or the answer is not one.
 ``udp``   what the relay of a SOCKS5 proxy carried, per family (:class:`UdpProbe`); ``None`` when the road has no UDP relay, or when
           no STUN server was asked (``measure_exit(proxy, ())``: the measurement that only compares addresses, as the
@@ -37,17 +37,18 @@ COHERENT = "coherent"
 NO = "no"
 UNMEASURED = "unmeasured"
 
-#: What the engine's ``PrefixOf`` (nr_stealth_network.cpp) refuses inside global unicast space.
+#: What the core does not call the network of a home inside global unicast space: Teredo, 6to4 and the documentation range.
 _NOT_A_HOME_PREFIX = tuple(ipaddress.IPv6Network(n) for n in ("2001::/32", "2002::/16", "2001:db8::/32"))
 _GLOBAL_UNICAST = ipaddress.IPv6Network("2000::/3")
 
 
 def prefix6_of(text: str) -> str:
-    """The /64 named by ``text`` in the form the engine parses (``<prefix>::/64``), or a ``ValueError``.
+    """The /64 named by ``text`` in the form ``<prefix>::/64``, or a ``ValueError``.
 
-    The validator of the engine's declared network (``nr_stealth_network.cpp``, ``PrefixOf``): a global unicast IPv6 address
-    that is not Teredo, 6to4 or of the documentation range. What it accepts is what the core may call an IPv6 exit and may
-    declare as ``p6``."""
+    The core's definition of an IPv6 exit a home has: a global unicast IPv6 address that is not Teredo, 6to4 or of the
+    documentation range. What it accepts is what the core may call an IPv6 exit (``Exit.v6``, the ``v6`` bit of the declared
+    network); the /64 it returns is the identity of the exit's network that the wrapper's check of the exit compares
+    (:func:`network_identity`). The engine takes no prefix from the core: it observes its own IPv6 address."""
     address, slash, length = text.partition("/")
     if "%" in address or (slash and length != "64"):
         raise ValueError("the exit prefix %r is not an IPv6 address or a /64 of one" % (text,))
@@ -56,7 +57,7 @@ def prefix6_of(text: str) -> str:
     except ValueError:
         raise ValueError("the exit prefix %r is not an IPv6 address or a /64 of one" % (text,)) from None
     if not network.subnet_of(_GLOBAL_UNICAST) or any(network.overlaps(n) for n in _NOT_A_HOME_PREFIX):
-        raise ValueError("the exit prefix %r is not a global unicast /64 a home could have (the engine refuses it)" % (text,))
+        raise ValueError("the exit prefix %r is not a global unicast /64 a home could have" % (text,))
     return "%s/64" % network.network_address
 
 
@@ -125,7 +126,7 @@ class Exit:
 
     @property
     def prefix6(self) -> str:
-        """The /64 of ``v6`` in the form the engine reads (``<prefix>::/64``); empty without IPv6."""
+        """The /64 of ``v6`` in the form ``<prefix>::/64``, the identity of the exit's IPv6 network; empty without IPv6."""
         return prefix6_of(self.v6) if self.v6 else ""
 
     @property

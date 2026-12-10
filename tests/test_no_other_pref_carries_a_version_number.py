@@ -40,6 +40,9 @@ ALLOWED = {
         "a scale ratio such as '1.25', not a version",
     "network.trr.bootstrapAddr":
         "an IPv4 address, the bootstrap of the declared DNS provider",
+    "stealthfox.network.exit_stun_servers":
+        "the STUN servers the engine observes the exit's IPv6 address from, `ip:port` literals "
+        "(141.101.90.1:3478), the list of the core's own UDP measurement",
     "stealthfox.humanize.maxTime":
         "a duration in seconds (the humanize cap, for example '1.5')",
     "zoom.stealth.fonts.manifest":

@@ -5,11 +5,17 @@ every address it found. A page cannot read those addresses (the host candidates 
 the names and reads their ranks, so the number of adapters and the presence of IPv6 described the machine under the
 browser, not the persona: three names on a PC with Hyper-V, one in a container. A retail Firefox on a given Windows machine
 shows what THAT machine has; a persona must show what its declared machine has, on every host. The declaration is one
-environment variable, ``STEALTHFOX_WEBRTC_NETWORK``, ``v4=<private address>;v6=<0|1>;p6=<the exit's /64 as <prefix>::/64, empty
-without IPv6>``, read by the engine at the three points where it asked the host (design:
-``invisible_WebRTC/notes/declared-interfaces-design.md``). The engine reads it (``nr_stealth_network.cpp``): a missing or
-malformed variable, or a ``p6`` it refuses, gives NO host candidate at all, IPv4 included, so what the core writes must be
-exactly what that parser accepts (:class:`DeclaredNetwork` validates ``p6`` for that reason).
+environment variable, ``STEALTHFOX_WEBRTC_NETWORK``, ``v4=<private address>;v6=<0|1>``, EXACTLY two fields, read by the engine at
+the three points where it asked the host (design: ``invisible_WebRTC/notes/declared-interfaces-design.md``). The engine reads
+it (``nr_stealth_network.cpp``): a missing or malformed variable, a ``p6`` or a third field included, gives NO host candidate at
+all, IPv4 included, so what the core writes must be exactly what that parser accepts: no field beyond these two.
+
+THE IPv6 ADDRESS OF THE HOST IS NOT DECLARED. With ``v6=1`` the engine puts a placeholder in the interface list and replaces it
+with the address it OBSERVES: a STUN binding on the exit of the PeerConnection (``StealthExitStun.cpp``), from the servers the core
+writes in the pref ``stealthfox.network.exit_stun_servers`` (:data:`invisible_core.prefs.EXIT_STUN_SERVERS_PREF`, the list of the UDP
+measurement, :mod:`invisible_core._udp_exit`). A home host's temporary IPv6 address IS the address of its exit, so what the
+engine observes is what a retail Windows PC has, and the core draws nothing for it. The exit of a context that has a proxy of its
+own is told to the engine with ``Browser.setContextProxy`` (``v6``: whether the exit of that context has IPv6, ``Exit.v6``).
 
 IPv6 IS ONE FACT FOR THE WHOLE BROWSER, AND IT IS THE EXIT'S. ``v6=1`` means the exit of the session has IPv6 on the road the
 session uses: an echo that answers over IPv6 only answered, measured once with the rest of the exit
@@ -26,9 +32,7 @@ WHAT IS DECLARED.
   of home LANs (:data:`DATASET`). It is invisible to a page that has no camera or microphone permission (the host
   candidates are mDNS names, the srflx ``raddr`` is ``0.0.0.0``, and ``getStats`` shows no resolved address); with the
   permission granted Firefox stops obfuscating and the address is what the page reads, so it is drawn like a real one.
-* ``v6``: ``1`` when ``exit.v6`` is there, ``0`` otherwise.
-* ``p6``: the /64 of the address the echo SAW (``exit.prefix6``), never of an adapter of the host: a home host sits in the same
-  /64 as the address the NAT-less IPv6 path shows.
+* ``v6``: ``1`` when ``exit.v6`` is there, ``0`` otherwise. Nothing else: no prefix, no address.
 
 EVERY session declares, proxied or not. The engine no longer reads the host's adapters at all (a build without the
 declaration gives no host candidates), so the same declaration describes a direct session too: a persona is the same
@@ -69,25 +73,14 @@ _TAG = "webrtc-network"
 
 @dataclass(frozen=True)
 class DeclaredNetwork:
-    """One adapter with one private IPv4 address and, or not, a global IPv6 address."""
+    """One adapter with one private IPv4 address and, or not, a global IPv6 address (the bit; the address is the engine's to observe)."""
 
     v4: str
     v6: bool
-    #: The /64 of the exit's IPv6, empty without IPv6. A home host sits in the same /64 as the srflx the NAT-less IPv6 path
-    #: shows, so the engine builds its IPv6 host address from it. Said by the caller as an IPv6 address (or ``<address>/64``)
-    #: in global unicast space; it is stored in the one form the engine parser reads, ``<prefix>::/64``
-    #: (``2a01:e0a:1f2:3450::/64``). Not the bare four groups (``2a01:e0a:1f2:3450``): ``inet_pton`` refuses them and the
-    #: engine drops the whole declaration, the IPv4 address with it. Documentation (2001:db8::/32), Teredo (2001::/32), 6to4
-    #: (2002::/16), link-local, unique-local and any length but 64 are refused here for the same reason: a ``ValueError``.
-    prefix6: str = ""
-
-    def __post_init__(self) -> None:
-        if self.prefix6:
-            object.__setattr__(self, "prefix6", prefix6_of(self.prefix6))
 
     def env_value(self) -> str:
-        """The value of ``STEALTHFOX_WEBRTC_NETWORK``."""
-        return "v4=%s;v6=%d;p6=%s" % (self.v4, 1 if self.v6 else 0, self.prefix6)
+        """The value of ``STEALTHFOX_WEBRTC_NETWORK``: exactly ``v4=<address>;v6=<0|1>``."""
+        return "v4=%s;v6=%d" % (self.v4, 1 if self.v6 else 0)
 
 
 def _weighted(rng: random.Random, weights) -> object:
@@ -123,11 +116,15 @@ def _address(rng: random.Random) -> str:
 
 def declared_network(seed: int, exit: Exit) -> DeclaredNetwork:
     """The network of the persona ``seed`` names, on the exit the session measured. A pure function of both: ``v6`` is
-    ``exit.v6 is not None`` and ``p6`` is ``exit.prefix6``. The exit has no default: a caller that has not measured one has
+    ``exit.v6 is not None``. The exit has no default: a caller that has not measured one has
     not got a declaration to make."""
     rng = random.Random(sub_seed(seed, _TAG))
     v6 = exit.v6 is not None
-    return DeclaredNetwork(v4=_address(rng), v6=v6, prefix6=exit.prefix6 if v6 else "")
+    if v6:
+        # The bit is 1 only for an address the core calls an IPv6 exit (the measurement already keeps others out of ``Exit.v6``;
+        # an exit made by hand with one the validator refuses is refused here, a ``ValueError``, not declared).
+        prefix6_of(exit.v6)
+    return DeclaredNetwork(v4=_address(rng), v6=v6)
 
 
 def network_to_declare(seed: int, exit: Exit) -> str:
