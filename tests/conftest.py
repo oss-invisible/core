@@ -251,11 +251,11 @@ def _no_egress_discovery(monkeypatch, request):
     real code does: an explicit zone goes on without a position, "auto" raises.
 
     The refusal sits on `_geo`'s OWN seam to the network (`_geo._http_get`),
-    not on `discover_egress_ip`: the tests of discovery itself stub
+    not on `measure_exit`: the tests of the measurement itself stub
     `_geo._http_get` and must still reach the real function, and every
     other module's `requests` - the downloads, which `responses` mocks one
     layer lower - is left alone. A test that wants an exit stubs
-    `_geo.discover_egress_ip` or `_geo._http_get`, which overrides this;
+    `_geo.measure_exit` or `_geo._http_get`, which overrides this;
     an `e2e` test gets the network.
 
     The core keeps no exit between two calls; a request still in flight
@@ -269,7 +269,7 @@ def _no_egress_discovery(monkeypatch, request):
     def refuse(*a, **kw):
         raise _ExitNotAskedInTests(
             "a hermetic test asked the network for its exit address; "
-            "monkeypatch invisible_core._geo.discover_egress_ip to give it one")
+            "monkeypatch invisible_core._geo.measure_exit to give it one")
 
     monkeypatch.setattr(_geo, "_http_get", refuse)
     monkeypatch.setattr(_geo, "_egress_flight", None)

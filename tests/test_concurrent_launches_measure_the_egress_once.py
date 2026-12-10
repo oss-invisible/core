@@ -19,8 +19,9 @@ import pytest
 import requests
 import urllib3.util.connection as u3conn
 
+from _exit_support import only_seen_echoes, seen_of
 from invisible_core import _geo
-from invisible_core._geo import GeoTimezoneError, discover_egress_ip
+from invisible_core._geo import GeoTimezoneError
 
 pytestmark = pytest.mark.unit
 
@@ -119,9 +120,9 @@ def _concurrently(calls):
 
 def test_four_concurrent_launches_measure_the_egress_once(real_network, servers, monkeypatch):
     echo = servers()
-    monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", (echo.url,))
+    only_seen_echoes(monkeypatch, (echo.url,))
 
-    results, errors, seconds = _concurrently([lambda: discover_egress_ip(None)] * 4)
+    results, errors, seconds = _concurrently([lambda: seen_of(None)] * 4)
 
     assert errors == [None] * 4
     assert results == [EXIT] * 4
@@ -133,25 +134,25 @@ def test_four_concurrent_launches_measure_the_egress_once(real_network, servers,
 def test_two_launches_one_after_the_other_ask_the_network_twice(real_network, servers, monkeypatch):
     """Nothing is kept: the flight ends with the request, and the next launch asks again (and sees a changed exit)."""
     echo = servers(delay=0.0)
-    monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", (echo.url,))
+    only_seen_echoes(monkeypatch, (echo.url,))
 
-    assert discover_egress_ip(None) == EXIT
+    assert seen_of(None) == EXIT
     assert echo.hits == 1
 
-    assert discover_egress_ip(None) == EXIT
+    assert seen_of(None) == EXIT
     assert echo.hits == 2, "a launch after the first answered from memory"
 
     echo.reply = "198.51.100.9"
-    assert discover_egress_ip(None) == "198.51.100.9"
+    assert seen_of(None) == "198.51.100.9"
     assert echo.hits == 3
     assert _geo._egress_flight is None, "the flight outlived its request"
 
 
 def test_a_failure_is_not_kept_and_every_waiter_gets_it(real_network, servers, monkeypatch):
     echo = servers(delay=0.5, status=500)
-    monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", (echo.url,))
+    only_seen_echoes(monkeypatch, (echo.url,))
 
-    _, errors, _ = _concurrently([lambda: discover_egress_ip(None)] * 3)
+    _, errors, _ = _concurrently([lambda: seen_of(None)] * 3)
 
     assert all(isinstance(e, GeoTimezoneError) for e in errors), errors
     assert echo.hits == 1, "each launch repeated the measurement that was failing"
@@ -159,7 +160,7 @@ def test_a_failure_is_not_kept_and_every_waiter_gets_it(real_network, servers, m
 
     echo.status = 200
     echo.delay = 0.0
-    assert discover_egress_ip(None) == EXIT   # the failure was not kept
+    assert seen_of(None) == EXIT   # the failure was not kept
     assert echo.hits == 2
 
 
@@ -168,11 +169,11 @@ def test_requests_through_two_proxies_do_not_wait_for_each_other(real_network, s
     # The endpoint is a name no resolver knows: only the proxy can answer it.
     proxy_a = servers(reply="203.0.113.1", delay=1.5)
     proxy_b = servers(reply="203.0.113.2", delay=1.5)
-    monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", ("http://echo.invalid/",))
+    only_seen_echoes(monkeypatch, ("http://echo.invalid/",))
 
     results, errors, seconds = _concurrently([
-        lambda: discover_egress_ip({"server": f"http://127.0.0.1:{proxy_a.server_address[1]}"}),
-        lambda: discover_egress_ip({"server": f"http://127.0.0.1:{proxy_b.server_address[1]}"}),
+        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_a.server_address[1]}"}),
+        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_b.server_address[1]}"}),
     ])
 
     assert errors == [None, None]
@@ -186,20 +187,21 @@ def test_a_proxied_answer_is_not_kept_and_does_not_feed_a_direct_launch(real_net
     direct = servers(reply="198.51.100.9", delay=0.0)
     via_proxy = {"server": f"http://127.0.0.1:{proxy.server_address[1]}"}
 
-    monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", ("http://echo.invalid/",))
-    assert discover_egress_ip(via_proxy) == "203.0.113.1"
-    assert discover_egress_ip(via_proxy) == "203.0.113.1"
+    only_seen_echoes(monkeypatch, ("http://echo.invalid/",))
+    assert seen_of(via_proxy) == "203.0.113.1"
+    assert seen_of(via_proxy) == "203.0.113.1"
     assert proxy.hits == 2, "a request through a proxy was answered from what was kept"
 
-    monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", (direct.url,))
-    assert discover_egress_ip(None) == "198.51.100.9"   # the proxy's exit is not the host's
+    only_seen_echoes(monkeypatch, (direct.url,))
+    assert seen_of(None) == "198.51.100.9"   # the proxy's exit is not the host's
 
 
 def test_no_measurement_writes_urllib3_s_global_family(real_network, servers, monkeypatch):
     """The family is forced on the request's own sockets. A write to urllib3's `allowed_gai_family`, even one that is put back, is
     seen by every other connection of the process while it lasts."""
     echo = servers(delay=0.0)
-    monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", (echo.url,))
+    original_questions = _geo._question_urls
+    only_seen_echoes(monkeypatch, (echo.url,))
     module = sys.modules[u3conn.__name__]
     original = u3conn.allowed_gai_family
     writes = []
@@ -212,13 +214,14 @@ def test_no_measurement_writes_urllib3_s_global_family(real_network, servers, mo
 
     module.__class__ = _Spy
     try:
-        assert discover_egress_ip(None) == EXIT
+        assert seen_of(None) == EXIT
         assert echo.hits == 1
-        # The failing path too: a refused connection, then the IPv6-only probe.
-        monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", ("http://127.0.0.1:9/",))
-        monkeypatch.setattr(_geo, "_IPV6_ECHO_ENDPOINTS", ("http://[::1]:9/",))
+        # The failing path too: a refused connection on each family (the table as it is, no narrowing).
+        monkeypatch.setattr(_geo, "_question_urls", original_questions)
+        monkeypatch.setattr(_geo, "_NAME_ECHOES", {"seen": ("http://127.0.0.1:9/",), "v4": ("http://127.0.0.1:9/",),
+                                                    "v6": ("http://[::1]:9/",)})
         with pytest.raises(GeoTimezoneError):
-            discover_egress_ip(None)
+            seen_of(None)
     finally:
         module.__class__ = type(module).__mro__[1]
     assert writes == []
@@ -228,7 +231,7 @@ def test_no_measurement_writes_urllib3_s_global_family(real_network, servers, mo
 def test_a_failed_bind_is_not_reported_as_a_dns_failure(real_network, monkeypatch):
     """A name that resolves to both families, IPv4 refused and the IPv6 address last: the bound IPv4 socket cannot even try that address,
     and the last error urllib3 met is a `gaierror` of the bind. It must reach the diagnosis as a connection failure, not as 'this host has
-    no working DNS' (and the IPv6-only detection depends on the kind being `connect_failed`)."""
+    no working DNS' (the kind is `connect_failed` for the IPv4-only echo, which is bound to IPv4)."""
     import socket
 
     real = socket.getaddrinfo
@@ -240,8 +243,6 @@ def test_a_failed_bind_is_not_reported_as_a_dns_failure(real_network, monkeypatc
         return real(host, port, *a, **kw)
 
     monkeypatch.setattr(socket, "getaddrinfo", both)
-    monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", ("http://echo.invalid:9/",))
-    monkeypatch.setattr(_geo, "_IPV6_ECHO_ENDPOINTS", ())
-    with pytest.raises(GeoTimezoneError) as err:
-        discover_egress_ip(None)
-    assert err.value.kind == "connect_failed", err.value
+    answer, attempts = _geo._ask("v4", ("http://echo.invalid:9/",), False, None, None, 10.0, 15.0)
+    assert answer is None
+    assert [a.kind for a in attempts] == ["connect_failed"], attempts

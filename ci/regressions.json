@@ -332,5 +332,16 @@
   "fix": "oss-invisible/core@233647a8b3510aa1895d99a6521788ff55e59038",
   "pr": "oss-invisible/core#397",
   "added": "2026-12-09"
+ },
+ {
+  "test": "tests/test_a_direct_session_on_a_dual_stack_exit_declares_ipv6_to_the_engine.py::test_a_direct_session_on_a_dual_stack_exit_declares_ipv6_and_the_prefix_of_the_exit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every session declared v6=0, so the engine switched IPv6 off for the whole browser: on a dual-stack network a page went out over IPv4 only where stock Firefox connects over IPv6 first, while an HTTP/3 request of the same visit still reached an IPv6 peer through the hint of an HTTPS record (oss-invisible/playwright#651); the declared network now follows the exit measured once on the road of the session",
+  "fix": "oss-invisible/core@61bc6c407b93bcfdbbedf8180d924ea90e745f76",
+  "pr": "oss-invisible/core#400",
+  "added": "2026-12-10"
  }
 ]

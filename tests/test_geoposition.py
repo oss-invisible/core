@@ -10,6 +10,7 @@ import math
 
 import pytest
 
+from _exit_support import an_exit, fake_measure_exit
 from invisible_core import _geo
 from invisible_core._geo import SessionGeo
 from invisible_core._geoposition import (ACCURACY_MAX_M, ACCURACY_MIN_M, DeclaredPosition, declared_position,
@@ -102,7 +103,7 @@ def test_the_command_params_are_exactly_latitude_longitude_accuracy():
     p = declared_position(42, *BASE)
     assert isinstance(p, DeclaredPosition)
     assert set(p.as_override()) == {"latitude", "longitude", "accuracy"}
-    geo = SessionGeo("Europe/Rome", "203.0.113.7", p.latitude, p.longitude, None, p.accuracy)
+    geo = SessionGeo("Europe/Rome", an_exit("203.0.113.7"), p.latitude, p.longitude, None, p.accuracy)
     assert geo.geolocation_override() == p.as_override()
     assert set(geo.geolocation_override()) == {"latitude", "longitude", "accuracy"}
 
@@ -121,7 +122,7 @@ PINNED_LAT, PINNED_LON, PINNED_ACC = 44.991972, 9.005186, 2866.0
 @pytest.fixture
 def exit_at_base(monkeypatch):
     import invisible_core._geo as dl
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: "203.0.113.7")
+    monkeypatch.setattr(_geo, "measure_exit", fake_measure_exit("203.0.113.7"))
     monkeypatch.setattr(_geo, "ip_to_timezone", lambda ip, mmdb: "Europe/Rome")
     monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: "IT")
     monkeypatch.setattr(_geo, "ip_to_coordinates", lambda ip, mmdb: BASE)
@@ -170,7 +171,7 @@ def test_the_launch_plan_carries_the_override_of_its_seed(monkeypatch, tmp_path)
     def fake_geo(tz, proxy, locale="auto", *, seed=None, udp_stun_servers=None):
         seen["seed"] = seed
         p = declared_position(seed, *BASE)
-        return SessionGeo("Europe/Rome", "203.0.113.7", p.latitude, p.longitude, None, p.accuracy)
+        return SessionGeo("Europe/Rome", an_exit("203.0.113.7"), p.latitude, p.longitude, None, p.accuracy)
 
     monkeypatch.setattr(_geo, "prepare_session_geo", fake_geo)
     plan = build_launch_plan(42, profile_dir=tmp_path, binary_path="firefox", timezone="Europe/Rome")
@@ -186,7 +187,7 @@ def test_the_public_config_path_hands_its_seed_to_the_geo_step(monkeypatch):
 
     def fake_geo(tz, proxy, locale="auto", *, seed=None, udp_stun_servers=None):
         seen["seed"] = seed
-        return SessionGeo("Europe/Rome", "203.0.113.7")
+        return SessionGeo("Europe/Rome", an_exit("203.0.113.7"))
 
     monkeypatch.setattr(config, "prepare_session_geo", fake_geo)
     config.get_default_stealth_prefs(seed=7, timezone="Europe/Rome", locale="it-IT")

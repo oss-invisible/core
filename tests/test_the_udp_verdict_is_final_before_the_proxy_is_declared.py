@@ -28,6 +28,7 @@ import types
 
 import pytest
 
+from _exit_support import echoes
 from _udp_gateway import FakeStun, UdpGateway  # END_OF_THE_COUNT is imported by the one test that sends it: the rows of ci/regressions.json run on the parent of 6f84a79, whose helper has no marker
 
 from invisible_core import _geo, _udp_exit
@@ -166,12 +167,12 @@ def test_an_answer_that_comes_after_three_seconds_is_still_the_answer(stuns, mon
     release = threading.Event()
     with UdpGateway(hold=release) as gw:
         measurement = _udp_exit.start_measurement(gw.proxy, stuns(EXIT))
-        verdict = measurement.verdict_for(EXIT)
+        verdict = measurement.verdict_for(EXIT, None)
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
         _let_the_loop_see(clock, 4.0, lambda: verdict.final)
         assert not verdict.final, "the measurement ended (%r) when the clock passed three seconds, with its answer on the way" % verdict.value
         release.set()
-        assert measurement.result(EXIT) == "coherent"
+        assert measurement.result(EXIT, None) == "coherent"
 
 
 def test_the_same_slow_answer_through_another_exit_is_no_and_not_unmeasured(stuns, monkeypatch):
@@ -179,12 +180,12 @@ def test_the_same_slow_answer_through_another_exit_is_no_and_not_unmeasured(stun
     release = threading.Event()
     with UdpGateway(hold=release) as gw:
         measurement = _udp_exit.start_measurement(gw.proxy, stuns(OTHER))
-        verdict = measurement.verdict_for(EXIT)
+        verdict = measurement.verdict_for(EXIT, None)
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
         _let_the_loop_see(clock, 4.0, lambda: verdict.final)
         assert not verdict.final, "the measurement ended (%r) when the clock passed three seconds, with its answer on the way" % verdict.value
         release.set()
-        assert measurement.result(EXIT) == "no"
+        assert measurement.result(EXIT, None) == "no"
 
 
 # (2) what ends it ------------------------------------------------------------------------------------------------
@@ -193,7 +194,7 @@ def test_no_answer_at_all_ends_by_nicers_schedule_and_not_before(stuns, monkeypa
     clock = _frozen_host(monkeypatch)
     with UdpGateway(silent=True) as gw:
         measurement = _udp_exit.start_measurement(gw.proxy, stuns(EXIT))
-        verdict = measurement.verdict_for(EXIT)
+        verdict = measurement.verdict_for(EXIT, None)
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
         _let_the_loop_see(clock, _udp_exit.END - 1.0, lambda: verdict.final)
         assert not verdict.final, "ended (%r) a second before the end of nICEr's schedule" % verdict.value
@@ -217,7 +218,7 @@ def test_the_control_connection_closing_ends_it_at_once(stuns, monkeypatch):
     ends is ended by the closing of the connection and not by the schedule."""
     _frozen_host(monkeypatch)
     with UdpGateway(close_after_associate=True) as gw:
-        verdict = _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT)
+        verdict = _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT, None)
         assert verdict.wait() == "unmeasured"
 
 
@@ -225,14 +226,14 @@ def test_a_refusal_ends_it_at_once_as_no(stuns, monkeypatch):
     """The clock is stopped and never moves: the verdict is ended by the refusal and not by the schedule."""
     _frozen_host(monkeypatch)
     with UdpGateway(associate_reply=7) as gw:
-        assert _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT).wait() == "no"
+        assert _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT, None).wait() == "no"
 
 
 def test_an_answer_ends_it_at_once_whatever_is_left_of_the_schedule(stuns, monkeypatch):
     """The clock is stopped and never moves: the whole schedule is left, and the verdict is ended by the answer."""
     _frozen_host(monkeypatch)
     with UdpGateway() as gw:
-        assert _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT).wait() == "coherent"
+        assert _udp_exit.start_measurement(gw.proxy, stuns(EXIT)).verdict_for(EXIT, None).wait() == "coherent"
 
 
 def test_what_fell_due_while_the_association_was_made_is_sent_once(stuns, monkeypatch):
@@ -247,7 +248,7 @@ def test_what_fell_due_while_the_association_was_made_is_sent_once(stuns, monkey
     clock = _frozen_host(monkeypatch)
     release = threading.Event()
     with UdpGateway(hold=release) as gw:
-        verdict = _udp_exit.start_measurement(gw.proxy, stuns(EXIT, count=2)).verdict_for(EXIT)
+        verdict = _udp_exit.start_measurement(gw.proxy, stuns(EXIT, count=2)).verdict_for(EXIT, None)
         _wait_for(lambda: len(gw.datagrams) >= 2, "the first round (two servers) never arrived")
         first = len(gw.datagrams)
         before_the_jump = clock.reads
@@ -275,7 +276,7 @@ def test_a_measurement_that_dies_still_ends_its_verdict(monkeypatch):
 
     monkeypatch.setattr(_udp_exit, "probe_udp_exit", boom)
     measurement = _udp_exit.start_measurement({"server": "socks5://127.0.0.1:9"}, ["127.0.0.1:9"])
-    assert measurement.verdict_for(EXIT).wait() == "unmeasured"
+    assert measurement.verdict_for(EXIT, None).wait() == "unmeasured"
 
 
 # (3) the verdict object ------------------------------------------------------------------------------------------
@@ -303,7 +304,7 @@ def test_there_is_no_value_for_a_verdict_still_running():
 def test_a_context_with_a_proxy_does_not_return_before_the_verdict_is_final(stuns, monkeypatch):
     """RED ON THE OLD CODE: past the old three seconds the context was declared ``unmeasured`` while the answer was still on
     its way. Now `new_context` does not return, and sends no proxy, until the verdict is final; then it declares it."""
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, seen=EXIT, v4=EXIT)
     clock = _frozen_host(monkeypatch)
     release = threading.Event()
     browser, conn = _browser(stuns(EXIT))
@@ -323,7 +324,7 @@ def test_a_context_with_a_proxy_does_not_return_before_the_verdict_is_final(stun
 
 @pytest.mark.parametrize("mapped, declared", [(EXIT, "coherent"), (OTHER, "no")])
 def test_a_context_proxy_carries_a_final_value_and_nothing_else_is_sent(stuns, monkeypatch, mapped, declared):
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, seen=EXIT, v4=EXIT)
     browser, conn = _browser(stuns(mapped))
     with UdpGateway() as gw:
         browser.new_context({"proxy": gw.proxy})
@@ -335,7 +336,7 @@ def test_a_context_proxy_carries_a_final_value_and_nothing_else_is_sent(stuns, m
 
 def test_a_context_proxy_that_cannot_be_measured_is_declared_unmeasured_not_held(monkeypatch):
     """The conftest answers an `error` for a proxy that is not on loopback: the verdict is final at once, as unmeasured."""
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, seen=EXIT, v4=EXIT)
     browser, conn = _browser(None)
     browser.new_context({"proxy": {"server": "socks5://192.0.2.1:1080"}})
     (command, params), = conn.proxy_commands()
@@ -404,7 +405,7 @@ def test_a_launch_given_a_final_verdict_declares_it(monkeypatch):
 
 def test_the_geo_step_waits_and_its_answer_is_final(stuns, monkeypatch):
     from invisible_core import prepare_session_geo
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, seen=EXIT, v4=EXIT)
     clock = _frozen_host(monkeypatch)
     release = threading.Event()
     with UdpGateway(hold=release) as gw:
@@ -414,13 +415,13 @@ def test_the_geo_step_waits_and_its_answer_is_final(stuns, monkeypatch):
         assert thread.is_alive(), "the geo step returned before the verdict was final: %r" % (box,)
         release.set()
         thread.join()
-    assert box["value"].udp_exit == "coherent"
+    assert box["value"].exit.udp_verdict == "coherent"
 
 
 # (6) the browser keeps the final verdict of an endpoint, for its own life -----------------------------------------
 def test_two_contexts_with_one_proxy_endpoint_run_one_measurement_and_the_second_does_not_wait(stuns, monkeypatch):
     """RED ON THE OLD CODE: every context measured again."""
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, seen=EXIT, v4=EXIT)
     browser, conn = _browser(stuns(EXIT))
     with UdpGateway() as gw:
         browser.new_context({"proxy": gw.proxy})
@@ -465,7 +466,7 @@ class _WatchedFlight:
 
 
 def test_contexts_made_at_the_same_time_with_one_endpoint_share_the_one_measurement(stuns, monkeypatch):
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, seen=EXIT, v4=EXIT)
     release = threading.Event()
     browser, conn = _browser(stuns(EXIT))
     flights = browser.udp_exit_cache._flights = _WatchedFlights()
@@ -484,7 +485,7 @@ def test_contexts_made_at_the_same_time_with_one_endpoint_share_the_one_measurem
 
 
 def test_another_endpoint_is_measured_again(stuns, monkeypatch):
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, seen=EXIT, v4=EXIT)
     browser, conn = _browser(stuns(EXIT))
     with UdpGateway() as first, UdpGateway() as second:
         browser.new_context({"proxy": first.proxy})
@@ -506,7 +507,7 @@ def test_the_same_host_with_other_credentials_is_another_endpoint(stuns):
 
 
 def test_a_new_browser_measures_again(stuns, monkeypatch):
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, seen=EXIT, v4=EXIT)
     servers = stuns(EXIT)
     with UdpGateway() as gw:
         first, _ = _browser(servers)
@@ -519,21 +520,18 @@ def test_a_new_browser_measures_again(stuns, monkeypatch):
 
 def test_a_verdict_that_compared_no_tcp_exit_is_not_kept(stuns, monkeypatch):
     """`unmeasured` because the TCP exit could not be found says nothing of the proxy's UDP: the next context tries again."""
-    def no_exit(proxy=None, **kw):
-        raise OSError("no route")
-
-    monkeypatch.setattr(_geo, "discover_egress_ip", no_exit)
+    echoes(monkeypatch, seen=None)              # no echo can connect: the exit has no address to compare the relay with
     browser, conn = _browser(stuns(EXIT))
     with UdpGateway() as gw:
         browser.new_context({"proxy": gw.proxy})
-        monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+        echoes(monkeypatch, seen=EXIT, v4=EXIT)
         browser.new_context({"proxy": gw.proxy})
         assert gw.associates == 2
     assert [p["udp"] for c, p in conn.proxy_commands()] == ["unmeasured", "coherent"]
 
 
 def test_a_launch_that_measured_a_proxy_spares_its_first_context_the_wait(stuns, monkeypatch):
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, seen=EXIT, v4=EXIT)
     with UdpGateway() as gw:
         browser, captured = _launch(monkeypatch, gw.proxy, "coherent", stuns(EXIT))
         assert captured["proxy"]["udp"] == "coherent"

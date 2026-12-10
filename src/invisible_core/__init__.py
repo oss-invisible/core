@@ -36,10 +36,11 @@ from ._security_state import ensure_security_state, update_security_state
 from ._geo import (
     GeoTimezoneError,
     SessionGeo,
-    discover_egress_ip,
     ip_to_timezone,
+    measure_exit,
     prepare_session_geo,
 )
+from ._exit import Exit
 from ._locale import SessionLocale, decide_session_locale
 from ._cookies import persona_cookies
 from ._headless import DESKTOP_ENV, make_virtual_display
@@ -123,12 +124,13 @@ __all__ = [
     # geo / timezone / language: ONE decision, read by every consumer
     "prepare_session_geo",
     "SessionGeo",
+    "Exit",
+    "measure_exit",
     "SessionLocale",
     "decide_session_locale",
     # the cookies a persona already has, as data (the consumer hands them to
     # its own driver)
     "persona_cookies",
-    "discover_egress_ip",
     "ip_to_timezone",
     "GeoTimezoneError",
     # proxy + headless helpers
