@@ -10,7 +10,7 @@ declares the network in one environment variable, ``STEALTHFOX_WEBRTC_NETWORK``,
   second today, so it is ``0``.
 
 The same seed gives the same declaration on every machine and with or without a proxy: the engine no longer reads the host's
-adapters, so a session without a proxy declares the same machine (IPv6 stays 0, a declared residual difference).
+adapters, so a session without a proxy declares the same machine (IPv6 stays 0, a declared residual difference from retail).
 """
 from __future__ import annotations
 
