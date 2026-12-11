@@ -11,6 +11,13 @@
       "why": "A window fully covered by another one is not hidden here and is hidden in a retail with the occlusion tracker on; no test compares the two on a covered window."
     },
     {
+      "file": "docs/decisions/page-09-window-and-screen-are-declared-at-one-scale.md",
+      "marker": "residual difference",
+      "nth": 1,
+      "closes": "74: da assegnare (occlusione, page-09)",
+      "why": "The question of the same bullet calls the covered-window case \"the only declared occlusion difference\" (the bare form); it is the difference of the entry above, and the same comparison against a retail with the occlusion tracker on closes both."
+    },
+    {
       "file": "docs/decisions/page-15-the-network-of-the-machine-is-declared-by-the-core.md",
       "marker": "difference from retail",
       "nth": 1,
@@ -23,6 +30,13 @@
       "nth": 1,
       "closes": "74: E1/E4, #651",
       "why": "The same difference as the decision page-15 (v6=0 on a dual-stack network); it closes with the dual-stack comparison against retail."
+    },
+    {
+      "file": "src/invisible_core/juggler/injected.py",
+      "marker": "residual difference",
+      "nth": 1,
+      "closes": "74: da assegnare (page.content(), divergenza da Playwright)",
+      "why": "The docstring of `content()` calls shadow-root serialisation a deliberate divergence from upstream Playwright, the client and not the engine; no test compares what `page.content()` returns with what a retail Firefox serialises for the same page, so the paragraph has no reference yet."
     },
     {
       "file": "tests/test_webrtc_network_declaration.py",

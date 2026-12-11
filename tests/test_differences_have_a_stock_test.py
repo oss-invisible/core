@@ -14,6 +14,10 @@ with the words of each written apart. The test itself must be in a round on Linu
 The words of negation, of the past and of hypothesis (no, not, never, nothing, without, was, were, would) take a sentence away only next to the
 marker; the exception files named in the configuration are read by their structure, never by their description. The cases are at the end.
 
+The bare form: residual, known, declared, intentional, deliberate or remaining, then at most two words, then difference, deviation or divergence, with no
+retail or stock in the sentence, is a marker of its own, and the rules that take a sentence away apply to it. The three texts that bought the rule (the case
+#651, kept in `_the_texts_of_651.py`) are each reported with it.
+
 The sentences are written here in pieces (`WORDS`, `OCCURRENCES`), because this file is scanned like every other.
 """
 from __future__ import annotations
@@ -26,6 +30,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _the_texts_of_651 import COMMIT as COMMIT_OF_651, TEXTS as TEXTS_OF_651, sha256_of, text_of
 
 pytestmark = pytest.mark.unit
 
@@ -41,6 +46,7 @@ WORDS = {
     "plural_capitals": "KNOWN" + " " + "DIFFERENCES",
 }
 MARKER = WORDS["marker"]
+BARE = "residual" + " " + "difference"
 RULE = "docs/decisions/core-20-a-difference-from-retail-cites-its-stock-test.md"
 NO_CONFIG = object()
 
@@ -233,11 +239,9 @@ OCCURRENCES = (
     ("a", "difference", "of", "ours", "from", "retail", "159"),
 )
 NOT_OCCURRENCES = (
-    ("the", "declared", "differences", "of", "the", "A/B", "between", "our", "release", "and", "our", "candidate"),
     ("stock", "does", "not", "read", "the", "adapters"),
     ("retail", "does", "not", "read", "them"),
     ("it", "behaves", "like", "stock"),
-    ("a", "known", "difference.", "Retail", "shows", "IPv6"),
     ("every", "difference", "from", "retail", "is", "a", "leak"),
     ("a", "test", "fails", "when", "the", "lists", "differ", "from", "retail"),
     ("no", "difference", "from", "retail", "is", "declared"),
@@ -258,7 +262,7 @@ def test_a_sentence_that_names_retail_or_stock_as_what_the_browser_differs_from_
         assert "docs/n%d.md:1:" % i in out, (i, out)
 
 
-def test_a_declared_difference_between_two_builds_of_ours_or_a_statement_about_stock_is_no_occurrence(tmp_path):
+def test_a_statement_about_retail_or_stock_that_says_no_difference_is_no_occurrence(tmp_path):
     code, out = run(core_repo(tmp_path, sentences(NOT_OCCURRENCES)))
     assert code == 0 and "0 occurrences" in out, out
 
@@ -474,6 +478,72 @@ def test_a_negation_before_a_line_break_and_a_comment_leader_still_reaches_the_m
     assert code == 0 and "0 occurrences" in out, out
 
 
+# ------------------------------------------------------------------------------------------------------------------ the bare form
+BARE_OCCURRENCES = (    # an adjective and a difference, with no retail or stock named: a declared gap all the same
+    ("a", "declared", "residual", "difference"),
+    ("DECLARED", "RESIDUAL", "DIFFERENCE"),
+    ("a", "known", "difference.", "Retail", "shows", "IPv6"),       # retail is in the next sentence: the bare form needs none
+    ("the", "declared", "differences", "of", "the", "A/B", "between", "our", "release", "and", "our", "candidate"),
+    ("an", "intentional", "deviation", "of", "the", "screen"),
+    ("a", "deliberate", "divergence"),
+    ("the", "remaining", "differences", "are", "small"),
+    ("a", "known", "and", "intentional", "difference"),             # two words between
+)
+BARE_NOT_OCCURRENCES = (
+    ("a", "known", "but", "very", "small", "difference"),           # three words between
+    ("the", "undeclared", "differences", "are", "refused"),
+    ("a", "non-residual", "difference"),
+    ("a", "known,", "tiny", "difference"),                          # a comma breaks it
+    ("no", "known", "difference", "is", "left"),
+    ("it", "is", "not", "a", "declared", "difference"),
+    ("it", "was", "a", "deliberate", "difference"),
+    ("when", "a", "known", "difference", "is", "found", "the", "check", "fails"),
+    ("RED,", "a", "declared", "difference"),
+    ("every", "intentional", "deviation", "needs", "a", "test"),
+    ("the", "phrase", '"a', "known", 'difference"', "is", "the", "bare", "form"),
+)
+
+
+def test_the_bare_form_is_an_occurrence_with_a_marker_of_its_own(tmp_path):
+    code, out = run(core_repo(tmp_path, sentences(BARE_OCCURRENCES)))
+    assert code == 1 and out.count('"%s" is declared with no' % BARE) == len(BARE_OCCURRENCES), out
+    for i in range(len(BARE_OCCURRENCES)):
+        assert "docs/n%d.md:1:" % i in out, (i, out)
+
+
+def test_what_takes_a_sentence_away_takes_the_bare_form_away(tmp_path):
+    code, out = run(core_repo(tmp_path, sentences(BARE_NOT_OCCURRENCES)))
+    assert code == 0 and "0 occurrences" in out, out
+
+
+def test_a_raise_and_a_why_part_say_no_bare_difference(tmp_path):
+    said = " ".join(("a", "declared", "difference"))
+    files = {"src/a.py": 'def f():\n    raise ValueError("%s is refused")\n' % said,
+             "docs/decisions/a.md": "**Why.** %s is what the test compares.\n" % said.capitalize()}
+    code, out = run(core_repo(tmp_path / "taken", files))
+    assert code == 0 and "0 occurrences" in out, out
+    code, out = run(core_repo(tmp_path / "rule", {"docs/decisions/b.md": "**Rule.**\n\n- %s.\n" % said.capitalize()}))
+    assert code == 1 and "docs/decisions/b.md:3:" in out, out
+
+
+def test_the_bare_form_is_green_with_a_reference_in_its_paragraph_or_in_the_debt(tmp_path):
+    said = " ".join(("a", "known", "deviation"))
+    ref = "stock-test: tests/test_stock.py::test_the_difference_is_measured"
+    code, out = run(core_repo(tmp_path / "ref", {"docs/a.md": "It is %s. %s\n" % (said, ref), "tests/test_stock.py": THE_TEST}))
+    assert code == 0 and "1 occurrences (1 with a reference" in out, out
+    code, out = run(core_repo(tmp_path / "debt", {"docs/a.md": "It is %s.\n" % said}, debt=[entry("docs/a.md", BARE)]))
+    assert code == 0 and "1 in the debt" in out, out
+
+
+def test_a_sentence_that_names_retail_keeps_its_marker_and_the_bare_form_counts_only_where_no_other_does(tmp_path):
+    named = declared("it is only IPv4.")
+    both = named + "\n" + " ".join(("Later,", "a", "deliberate", "divergence.")) + "\n"
+    code, out = run(core_repo(tmp_path, {"docs/a.md": both}, debt=[entry("docs/a.md", MARKER, 1), entry("docs/a.md", BARE, 1)]))
+    assert code == 0 and "2 in the debt" in out and "2 occurrences" in out, out
+    code, out = run(core_repo(tmp_path / "named", {"docs/a.md": named}))
+    assert code == 1 and out.count('"%s" is declared with no' % MARKER) == 1 and BARE not in out, out
+
+
 # ------------------------------------------------------------------------------------------------------------------ the exception files
 EXCEPTIONS = "ci/exceptions.json"
 LISTED = [{"file": EXCEPTIONS, "list": "exceptions"}]
@@ -534,7 +604,30 @@ def test_a_listed_file_that_is_missing_or_not_json_or_has_no_list_cannot_be_chec
     assert code == 2 and "is not a list of {file, list}" in out, out
 
 
-PINNED_SHA256 = "4708ea1823c10b4068c0e58a31956e579f0593c84b6e21e5f6e13fc08c6d1c53"
+# ------------------------------------------------------------------------------------------------------------------ the case #651
+def test_the_texts_kept_for_the_case_651_are_the_bytes_that_were_written():
+    assert COMMIT_OF_651 == "e6898b8f34722d19ff1b73eedee8cf5ae468dbdb"
+    assert [item["path"].rpartition("/")[2] for item in TEXTS_OF_651] == [
+        "page-15-the-network-of-the-machine-is-declared-by-the-core.md", "_webrtc_network.py", "test_webrtc_network_declaration.py"]
+    for item in TEXTS_OF_651:
+        assert sha256_of(item) == item["sha256"], item["path"]
+        assert len(text_of(item).split("\n")) == item["last"] - item["first"] + 1, item["path"]
+
+
+def test_the_three_texts_of_the_case_651_are_each_reported_with_no_reference(tmp_path):
+    """The three paragraphs of core 72.86.0 that said "only IPv4" as a declared gap and named no test against retail: the check reads each of them."""
+    files = {}
+    for item in TEXTS_OF_651:
+        paragraph = text_of(item)
+        files[item["path"]] = '"""A module.\n\n%s\n"""\n' % paragraph if item["path"].endswith(".py") else paragraph + "\n"
+    code, out = run(core_repo(tmp_path, files))
+    assert code == 1, out
+    for item in TEXTS_OF_651:
+        assert any(line.startswith(item["path"] + ":") and "is declared with no `stock-test:` reference" in line for line in out.splitlines()), (item["path"], out)
+    assert "3 occurrences (0 with a reference" in out, out
+
+
+PINNED_SHA256 = "0ca5c974c4f1db395f3bab52c0cde42aa0563b078d408a2586d5f72841e71bb4"
 
 
 def test_the_script_of_this_repository_is_the_pinned_copy_of_the_reference():
