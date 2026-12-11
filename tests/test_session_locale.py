@@ -16,6 +16,7 @@ import pathlib
 import pytest
 
 import invisible_core
+from _exit_support import an_exit, fake_measure_exit
 from invisible_core import _geo
 from invisible_core._fpforge import generate_profile
 from invisible_core._locale import SessionLocale, decide_session_locale
@@ -30,7 +31,7 @@ def _no_network(monkeypatch):
     """Any discovery is a failure of the test: these cases must not ask."""
     def refuse(*a, **kw):
         raise AssertionError("the network was asked")
-    monkeypatch.setattr(_geo, "discover_egress_ip", refuse)
+    monkeypatch.setattr(_geo, "measure_exit", refuse)
 
 
 def _ip_picking(country, build):
@@ -51,16 +52,16 @@ def _egress_country_is(monkeypatch, country, *, ip="203.0.113.7"):
 
     asked = {"discover": 0, "locale": 0}
 
-    def discover(proxy=None, **kw):
+    def discover(proxy=None, stun_servers=(), **kw):
         asked["discover"] += 1
-        return ip
+        return an_exit(ip)
 
     def to_country(got_ip, mmdb):
         asked["locale"] += 1
         assert got_ip == ip
         return country
 
-    monkeypatch.setattr(_geo, "discover_egress_ip", discover)
+    monkeypatch.setattr(_geo, "measure_exit", discover)
     monkeypatch.setattr(_geo, "ip_to_country", to_country)
     monkeypatch.setattr(_geo, "ip_to_timezone", lambda ip, mmdb: "Australia/Sydney")
     monkeypatch.setattr(_geo, "ip_to_coordinates", lambda ip, mmdb: (-33.8, 151.2))
@@ -89,7 +90,7 @@ def test_an_australian_egress_is_one_language_end_to_end(monkeypatch):
     """The real path: egress -> geo decision -> prefs, with no tag in between."""
     ip = _ip_picking("AU", "en-US")
     _egress_country_is(monkeypatch, "AU", ip=ip)
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: ip)
+    monkeypatch.setattr(_geo, "measure_exit", fake_measure_exit(ip))
     geo = _geo.prepare_session_geo("auto", SOCKS, "auto")
     assert geo.locale.primary == "en-US"
     assert geo.locale.accept_languages == "en-US, en"
@@ -188,7 +189,7 @@ def test_a_context_locale_is_decided_without_the_network(monkeypatch):
     the HOST's address and giving the home country's language."""
     def _no_network(*_a, **_k):
         raise AssertionError("a context locale must not discover anything")
-    monkeypatch.setattr(_geo, "discover_egress_ip", _no_network)
+    monkeypatch.setattr(_geo, "measure_exit", _no_network)
     with pytest.raises(ValueError, match="auto"):
         SessionLocale.of("auto")
     for tag in ("de-DE", "en-AU", "fr", "pt_BR", "zh-CN"):
@@ -238,11 +239,11 @@ def test_a_failed_discovery_is_not_asked_again_and_the_launch_says_why(monkeypat
     once: nothing retries the same question in the same launch."""
     count = {"n": 0}
 
-    def boom(proxy=None, **kw):
+    def boom(proxy=None, stun_servers=(), **kw):
         count["n"] += 1
-        raise _geo.GeoTimezoneError("offline for the test")
+        return an_exit(None, v4=None, error=_geo.GeoTimezoneError("offline for the test"))
 
-    monkeypatch.setattr(_geo, "discover_egress_ip", boom)
+    monkeypatch.setattr(_geo, "measure_exit", boom)
     with pytest.raises(_geo.GeoTimezoneError, match="offline for the test"):
         _geo.prepare_session_geo("auto", None)
     assert count["n"] == 1

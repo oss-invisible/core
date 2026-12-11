@@ -414,7 +414,7 @@ def build_launch_plan(
     ).prefs
     pdir = Path(profile_dir)
     write_user_js(pdir, prefs, engine=binary, engine_argv=engine_argv)
-    env = build_launch_env(prefs, network_declared=network_to_declare(seed))
+    env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit))
     argv = [binary, "-no-remote", "-profile", str(pdir)]
     argv += list(extra_args or [])
     if url:

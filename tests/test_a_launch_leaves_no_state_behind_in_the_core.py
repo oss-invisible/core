@@ -121,7 +121,7 @@ def _a_normal_launch(spawn_to, tmp_path, engine_tree, servers, proxy):
     fake = spawn_to[0] = _Browser()
     browser = instance.launch("firefox", prefs=dict(composed.prefs), profile_dir=str(tmp_path / "profile"),
                               proxy=proxy, headless=True, ready_timeout=10.0, udp_stun_servers=servers,
-                              udp_exit=geo.udp_exit)
+                              udp_exit=geo.exit.udp_verdict)
     try:
         Keyboard(types.SimpleNamespace(), "S", None, layout="00000410")
     except Exception:  # noqa: BLE001 - the keyboard needs a client to type; building it is what matters
@@ -176,4 +176,6 @@ def test_two_launches_without_a_proxy_ask_for_the_exit_twice(monkeypatch, tmp_pa
     monkeypatch.setattr(_geo, "_http_get", echo)
     _geo.prepare_session_geo("Asia/Tokyo", None, "auto", seed=1)
     _geo.prepare_session_geo("Asia/Tokyo", None, "auto", seed=1)
-    assert len(asked) == 2, "the second launch did not ask: the exit was kept between two launches: %r" % asked
+    # a direct session asks one echo per family; it is the IPv4 one that is counted (the first that answers), once per launch
+    asked_v4 = [url for url in asked if url in _geo._NAME_ECHOES["v4"]]
+    assert len(asked_v4) == 2, "the second launch did not ask: the exit was kept between two launches: %r" % asked

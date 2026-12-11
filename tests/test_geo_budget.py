@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import pytest
 
+from _exit_support import an_exit, fake_measure_exit, only_seen_echoes, seen_of
 from invisible_core import _geo, decide_session_locale
 
 pytestmark = pytest.mark.unit
@@ -54,10 +55,11 @@ def _real_cost(timeout):
 
 
 def _hang_all(monkeypatch, clock, *, cost: float):
-    """Every endpoint burns its full allowed timeout, then fails."""
+    """Every endpoint burns its full allowed timeout, then fails. The address a site sees is the one question asked."""
+    only_seen_echoes(monkeypatch)
     seen: list[float] = []
 
-    def fake_get(url, proxies=None, timeout=None):
+    def fake_get(url, proxies=None, timeout=None, family=None):
         seen.append(timeout)
         clock.now += min(_real_cost(timeout), cost)
         raise OSError("timed out")
@@ -77,7 +79,7 @@ def test_the_step_stops_at_the_budget_however_many_endpoints_there_are(
     """
     seen = _hang_all(monkeypatch, clock, cost=99.0)
     with pytest.raises(_geo.GeoTimezoneError):
-        _geo.discover_egress_ip(timeout=10.0, budget=15.0)
+        seen_of(None, timeout=10.0, budget=15.0)
     spent = sum(_real_cost(t) for t in seen)
     assert spent <= 15.0 + 1e-9, f"spent {spent}s against a 15s budget"
     assert clock.now - 1000.0 <= 15.0 + 1e-9
@@ -89,7 +91,7 @@ def test_a_slow_first_endpoint_shortens_the_second_instead_of_adding_to_it(
     """This is what makes it a budget and not just a smaller timeout."""
     seen = _hang_all(monkeypatch, clock, cost=99.0)
     with pytest.raises(_geo.GeoTimezoneError):
-        _geo.discover_egress_ip(timeout=10.0, budget=12.0)
+        seen_of(None, timeout=10.0, budget=12.0)
     assert sum(seen[0]) == 10.0, "the first request should get the full timeout"
     assert sum(seen[1]) == pytest.approx(2.0), (
         f"the second should get only the remaining budget, got {seen[1]}"
@@ -104,7 +106,7 @@ def test_the_budget_never_hands_a_request_a_non_positive_timeout(
     the loop stops instead."""
     seen = _hang_all(monkeypatch, clock, cost=99.0)
     with pytest.raises(_geo.GeoTimezoneError):
-        _geo.discover_egress_ip(timeout=10.0, budget=10.0)
+        seen_of(None, timeout=10.0, budget=10.0)
     assert all(sum(t) > 0 for t in seen), seen
     assert len(seen) == 1, "the budget was spent by the first request"
 
@@ -116,10 +118,10 @@ def test_the_failure_says_the_budget_ran_out_and_how_far_it_got(
     proxy is broken or the deadline is simply too tight for it."""
     _hang_all(monkeypatch, clock, cost=99.0)
     with pytest.raises(_geo.GeoTimezoneError) as excinfo:
-        _geo.discover_egress_ip(timeout=10.0, budget=10.0)
+        seen_of(None, timeout=10.0, budget=10.0)
     msg = str(excinfo.value)
     assert "budget ran out" in msg
-    assert f"of {len(_geo._IP_ECHO_ENDPOINTS)} endpoint(s)" in msg
+    assert f"of {len(_geo._NAME_ECHOES['v4'])} endpoint(s)" in msg
     # And the half a rewording cannot break: how far it got is an ATTRIBUTE,
     # not a sentence. The prose above is for a person reading a log; this is
     # what a caller should branch on.
@@ -136,13 +138,14 @@ def test_a_fast_success_still_returns_on_the_first_endpoint(monkeypatch, clock):
         def raise_for_status(self):
             pass
 
-    def fake_get(url, proxies=None, timeout=None):
+    def fake_get(url, proxies=None, timeout=None, family=None):
         calls.append(url)
         clock.now += 0.05
         return _Resp()
 
+    only_seen_echoes(monkeypatch)
     monkeypatch.setattr(_geo, "_http_get", fake_get)
-    assert _geo.discover_egress_ip(timeout=10.0, budget=15.0) == "203.0.113.7"
+    assert seen_of(None, timeout=10.0, budget=15.0) == "203.0.113.7"
     assert len(calls) == 1, "a success must not keep trying the other endpoints"
 
 
@@ -157,16 +160,49 @@ def test_a_later_endpoint_still_wins_inside_the_budget(monkeypatch, clock):
 
     state = {"n": 0}
 
-    def fake_get(url, proxies=None, timeout=None):
+    def fake_get(url, proxies=None, timeout=None, family=None):
         state["n"] += 1
         clock.now += 0.2
         if state["n"] == 1:
             raise OSError("connection refused")
         return _Resp()
 
+    only_seen_echoes(monkeypatch)
     monkeypatch.setattr(_geo, "_http_get", fake_get)
-    assert _geo.discover_egress_ip(timeout=10.0, budget=15.0) == "198.51.100.9"
+    assert seen_of(None, timeout=10.0, budget=15.0) == "198.51.100.9"
     assert state["n"] == 2
+
+
+def test_the_ipv6_question_is_given_the_budget_of_the_ipv6_probe_and_the_others_the_whole_one(monkeypatch, clock):
+    """The IPv6-only echo is the question that can hang (a path that drops IPv6 instead of refusing it), and nothing but the launch
+    waits for it: its whole budget is the one of the IPv6 probe, whatever the budget of the step. The clock does not move, so what a
+    request is handed is exactly what is left: the first request of each question is read from the timeout it receives (connect plus
+    read), and the IPv4 one gets the whole per-request timeout, the default of ``measure_exit`` (the positive). The step has its
+    defaults, and the budget of the step is larger than the one of the IPv6 probe."""
+    import inspect
+
+    from _exit_support import EXIT6
+    first = {}
+
+    class _Reply:
+        def __init__(self, text):
+            self.text = text
+
+        def raise_for_status(self):
+            pass
+
+    def fake_get(url, proxies=None, timeout=None, family=None):
+        question = "v6" if url in _geo._NAME_ECHOES["v6"] else "v4"
+        first.setdefault(question, sum(timeout))
+        return _Reply(EXIT6 if question == "v6" else "203.0.113.7")
+
+    monkeypatch.setattr(_geo, "_http_get", fake_get)
+    measured = _geo.measure_exit(None, ())
+    assert (measured.v4, measured.v6) == ("203.0.113.7", EXIT6)
+    assert first["v6"] == 6.0, "the IPv6 question is given the budget of the IPv6 probe, got %r" % first["v6"]
+    assert _geo._IPV6_PROBE_BUDGET == 6.0
+    default_timeout = inspect.signature(_geo.measure_exit).parameters["timeout"].default
+    assert first["v4"] == default_timeout, "the IPv4 question is given the whole per-request timeout, got %r" % first["v4"]
 
 
 def test_the_default_budget_is_smaller_than_trying_every_endpoint(monkeypatch):
@@ -174,12 +210,13 @@ def test_the_default_budget_is_smaller_than_trying_every_endpoint(monkeypatch):
     the fix would only work for callers who already knew to pass a budget."""
     import inspect
 
-    sig = inspect.signature(_geo.discover_egress_ip)
+    sig = inspect.signature(_geo.measure_exit)
     budget = sig.parameters["budget"].default
     timeout = sig.parameters["timeout"].default
-    assert budget < timeout * len(_geo._IP_ECHO_ENDPOINTS), (
+    most = max(len(urls) for urls in _geo._NAME_ECHOES.values())
+    assert budget < timeout * most, (
         f"default budget {budget}s does not bound the {timeout}s x "
-        f"{len(_geo._IP_ECHO_ENDPOINTS)} worst case it exists to cap"
+        f"{most} worst case it exists to cap"
     )
 
 
@@ -198,10 +235,7 @@ def test_a_failed_locale_lookup_says_so_instead_of_returning_en_US_quietly(
     work today, on a field a caller can set explicitly. Only the silence is
     fixed.
     """
-    def boom(*a, **kw):
-        raise RuntimeError("geoip unavailable")
-
-    monkeypatch.setattr(_geo, "discover_egress_ip", boom)
+    monkeypatch.setattr(_geo, "measure_exit", fake_measure_exit(RuntimeError("geoip unavailable")))
     got = decide_session_locale("auto")
     assert got.primary == "en-US", "the fallback outcome must not change"
 

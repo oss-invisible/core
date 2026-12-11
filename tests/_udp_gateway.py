@@ -17,7 +17,10 @@ What a test can make the gateway do:
                        reached the proxy at;
 * ``hold``             a ``threading.Event``: the relay receives and records a datagram but forwards it (and so
                        answers it) only once the event is set: a slow proxy, a slow host;
-* ``close_after_associate``  the gateway closes the control connection right after granting the association.
+* ``close_after_associate``  the gateway closes the control connection right after granting the association;
+* ``v6_destinations``  a map from a destination the client names by IPv6 literal (ATYP 4, a documentation address) to the
+                       (host, port) of a ``FakeStun`` on 127.0.0.1 that answers for it; a datagram to any other IPv6 destination is
+                       recorded and goes nowhere (a relay that cannot reach it). Without the map nothing is forwarded over IPv6.
 
 Everything it saw is kept: ``associates``, ``datagrams`` (destination, payload, as the relay received
 them), ``credentials_seen``, and ``control_open_during_udp`` (was the TCP control connection still
@@ -55,7 +58,8 @@ def _recv_exact(s: socket.socket, n: int) -> bytes:
 class FakeStun:
     """A UDP STUN server on loopback that answers every Binding request with
     ``mapped_ip``. ``wrong_txid`` answers with a transaction id that is not the
-    request's; ``mode`` is ``xor`` (XOR-MAPPED-ADDRESS) or ``plain`` (MAPPED-ADDRESS)."""
+    request's; ``mode`` is ``xor`` (XOR-MAPPED-ADDRESS) or ``plain`` (MAPPED-ADDRESS). ``mapped_ip`` may be an IPv6
+    address: the answer then carries family 2 and 16 address bytes."""
 
     def __init__(self, mapped_ip: str, mapped_port: int = 40000, *, mode: str = "xor",
                  wrong_txid: bool = False, answer: bool = True):
@@ -81,13 +85,16 @@ class FakeStun:
             txid = data[8:20]
             if self.wrong_txid:
                 txid = bytes(b ^ 0xFF for b in txid)
-            ip = socket.inet_aton(self.mapped_ip)
+            v6 = ":" in self.mapped_ip
+            ip = socket.inet_pton(socket.AF_INET6 if v6 else socket.AF_INET, self.mapped_ip)
+            family = b"\x00\x02" if v6 else b"\x00\x01"
             if self.mode == "xor":
-                attr = (struct.pack("!HH", 0x0020, 8) + b"\x00\x01"
+                key = _MAGIC + txid if v6 else _MAGIC   # the XOR key of an IPv6 address is the cookie and the transaction id
+                attr = (struct.pack("!HH", 0x0020, 4 + len(ip)) + family
                         + struct.pack("!H", self.mapped_port ^ 0x2112)
-                        + bytes(a ^ b for a, b in zip(ip, _MAGIC)))
+                        + bytes(a ^ b for a, b in zip(ip, key)))
             else:
-                attr = (struct.pack("!HH", 0x0001, 8) + b"\x00\x01"
+                attr = (struct.pack("!HH", 0x0001, 4 + len(ip)) + family
                         + struct.pack("!H", self.mapped_port) + ip)
             reply = b"\x01\x01" + struct.pack("!H", len(attr)) + _MAGIC + txid + attr
             try:
@@ -108,8 +115,10 @@ class UdpGateway:
     def __init__(self, *, associate_reply: int = 0, drop_first: int = 0, silent: bool = False,
                  user: Optional[str] = None, password: Optional[str] = None,
                  unspecified_bnd: bool = False, hold: Optional[threading.Event] = None,
-                 close_after_associate: bool = False):
+                 close_after_associate: bool = False,
+                 v6_destinations: Optional[Dict[Tuple[str, int], Tuple[str, int]]] = None):
         self.hold, self.close_after_associate = hold, close_after_associate
+        self.v6_destinations = dict(v6_destinations or {})
         self.associate_reply, self.drop_first, self.silent = associate_reply, drop_first, silent
         self.user, self.password = user, password
         self.unspecified_bnd = unspecified_bnd
@@ -247,6 +256,8 @@ class UdpGateway:
         out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         out.bind(("127.0.0.1", 0))
         client: List[Optional[Tuple[str, int]]] = [None]
+        # where an answer came from -> the IPv6 literal the client named for it (its reply is framed with that address)
+        named_by: Dict[Tuple[str, int], Tuple[str, int]] = {}
         bnd = "0.0.0.0" if self.unspecified_bnd else "127.0.0.1"
         self.relay_address = relay.getsockname()
         self._control_open = True
@@ -265,29 +276,38 @@ class UdpGateway:
                     d, peer = relay.recvfrom(65536)
                 except OSError:
                     return
-                if len(d) < 10 or d[0:3] != b"\x00\x00\x00" or d[3] != 1:
+                if len(d) < 10 or d[0:3] != b"\x00\x00\x00" or d[3] not in (1, 4):
                     continue
-                if d[10:] == END_OF_THE_COUNT:
-                    # A test's own marker: logged, and it is neither the client (the replies go to the product) nor forwarded.
-                    self.datagrams.append((socket.inet_ntoa(d[4:8]), struct.unpack("!H", d[8:10])[0], d[10:]))
-                    continue
+                if d[3] == 4:
+                    if len(d) < 22:
+                        continue
+                    host, dport, payload = socket.inet_ntop(socket.AF_INET6, d[4:20]), struct.unpack("!H", d[20:22])[0], d[22:]
+                    target = self.v6_destinations.get((host, dport))
+                else:
+                    host, dport, payload = socket.inet_ntoa(d[4:8]), struct.unpack("!H", d[8:10])[0], d[10:]
+                    target = (host, dport)
+                    if payload == END_OF_THE_COUNT:
+                        # A test's own marker: logged, and it is neither the client (the replies go to the product) nor forwarded.
+                        self.datagrams.append((host, dport, payload))
+                        continue
                 self.control_open_during_udp.append(self._control_open)
                 client[0] = peer
-                host, dport = socket.inet_ntoa(d[4:8]), struct.unpack("!H", d[8:10])[0]
                 with self._read:
-                    self.datagrams.append((host, dport, d[10:]))
+                    self.datagrams.append((host, dport, payload))
                     self._read.notify_all()
                 seen = self._per_destination.get((host, dport), 0) + 1
                 self._per_destination[(host, dport)] = seen
-                if self.silent or seen <= self.drop_first:
+                if self.silent or seen <= self.drop_first or target is None:
                     continue
+                if d[3] == 4:
+                    named_by[target] = (host, dport)
                 if self.hold is not None:
                     # Recorded now, forwarded when the event is set (a thread each: the relay goes on receiving).
-                    threading.Thread(target=self._forward_when_released, args=(out, d[10:], (host, dport)),
+                    threading.Thread(target=self._forward_when_released, args=(out, payload, target),
                                      daemon=True).start()
                     continue
                 try:
-                    out.sendto(d[10:], (host, dport))
+                    out.sendto(payload, target)
                 except OSError:
                     pass
 
@@ -299,7 +319,11 @@ class UdpGateway:
                     return
                 if client[0] is None:
                     continue
-                hdr = b"\x00\x00\x00\x01" + socket.inet_aton(src[0]) + struct.pack("!H", src[1])
+                named = named_by.get((src[0], src[1]))
+                if named is not None:
+                    hdr = b"\x00\x00\x00\x04" + socket.inet_pton(socket.AF_INET6, named[0]) + struct.pack("!H", named[1])
+                else:
+                    hdr = b"\x00\x00\x00\x01" + socket.inet_aton(src[0]) + struct.pack("!H", src[1])
                 try:
                     relay.sendto(hdr + d, client[0])
                 except OSError:

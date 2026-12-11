@@ -10,6 +10,7 @@ import pathlib
 
 import pytest
 
+from _exit_support import an_exit
 from invisible_core import environment
 from invisible_core._fpforge import generate_profile
 from invisible_core._geo import SessionGeo
@@ -44,10 +45,10 @@ def test_the_launch_environment_carries_only_the_network_declaration():
 
 
 def test_session_geo_declares_no_srflx():
-    geo = SessionGeo("America/New_York", "203.0.113.7")
+    geo = SessionGeo("America/New_York", an_exit("203.0.113.7"))
     assert not hasattr(geo, "srflx_to_declare")
     assert not hasattr(geo, "srflx_suppressed")
-    assert geo.egress_ip == "203.0.113.7"  # still the fact timezone and locale come from
+    assert geo.exit.seen == "203.0.113.7"  # still the fact timezone and locale come from
 
 
 def test_the_registry_has_no_name_for_the_old_road():
