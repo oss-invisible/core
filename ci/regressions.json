@@ -354,5 +354,16 @@
   "fix": "oss-invisible/core@3718f5db21194f17b4262b59e6973ddc1b96a47f",
   "pr": "oss-invisible/core#405",
   "added": "2026-12-11"
+ },
+ {
+  "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows GPU pool slot of probability 0.086524 declared the WebGL bucket \"Radeon HD 3200 Graphics\" over renoir_21925, which Firefox 159 shows as \"Radeon R9 200 Series\" because its ANGLE renderer string carries the device id; the bucket test modelled SanitizeRenderer on the bare adapter name",
+  "fix": "oss-invisible/core@fbd7222988dfaf6895014a0ff27ddd1725f5f987",
+  "pr": "oss-invisible/core#403",
+  "added": "2026-12-10"
  }
 ]
