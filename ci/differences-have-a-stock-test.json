@@ -1,0 +1,42 @@
+{
+  "rule": "docs/decisions/core-20-a-difference-from-retail-cites-its-stock-test.md",
+  "kind": "core",
+  "selection_from": "tests/test_every_pytest_selection_runs_on_linux_and_windows.py",
+  "debt": [
+    {
+      "file": "docs/decisions/page-09-window-and-screen-are-declared-at-one-scale.md",
+      "marker": "difference from retail",
+      "nth": 1,
+      "closes": "74: da assegnare (occlusione, page-09)",
+      "why": "A window fully covered by another one is not hidden here and is hidden in a retail with the occlusion tracker on; no test compares the two on a covered window."
+    },
+    {
+      "file": "docs/decisions/page-09-window-and-screen-are-declared-at-one-scale.md",
+      "marker": "residual difference",
+      "nth": 1,
+      "closes": "74: da assegnare (occlusione, page-09)",
+      "why": "The question of the same bullet calls the covered-window case \"the only declared occlusion difference\" (the bare form); it is the difference of the entry above, and the same comparison against a retail with the occlusion tracker on closes both."
+    },
+    {
+      "file": "docs/decisions/page-15-the-network-of-the-machine-is-declared-by-the-core.md",
+      "marker": "difference from retail",
+      "nth": 1,
+      "closes": "74: E1/E4, #651",
+      "why": "With v6=0 a dual-stack session shows only IPv4 where retail shows IPv6 too; no round compares the two on a dual-stack network (the lab of #651)."
+    },
+    {
+      "file": "src/invisible_core/_webrtc_network.py",
+      "marker": "difference from retail",
+      "nth": 1,
+      "closes": "74: E1/E4, #651",
+      "why": "The same difference as the decision page-15 (v6=0 on a dual-stack network); it closes with the dual-stack comparison against retail."
+    },
+    {
+      "file": "tests/test_webrtc_network_declaration.py",
+      "marker": "difference from retail",
+      "nth": 1,
+      "closes": "74: E1/E4, #651",
+      "why": "The same difference as the decision page-15 (IPv6 stays 0); this test pins the declaration, and the comparison against retail on a dual-stack network is the one the 74 writes."
+    }
+  ]
+}

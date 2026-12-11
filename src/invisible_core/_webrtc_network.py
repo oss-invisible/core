@@ -31,7 +31,7 @@ EVERY session declares, proxied or not. The engine no longer reads the host's ad
 declaration gives no host candidates), so the same declaration describes a direct session too: a persona is the same
 machine with and without a proxy, and nothing about the network depends on the host under the browser.
 
-DECLARED RESIDUAL DIFFERENCE. ``v6`` is ``0`` for every session today, so a direct session on a dual-stack network
+DECLARED RESIDUAL DIFFERENCE FROM RETAIL. ``v6`` is ``0`` for every session today, so a direct session on a dual-stack network
 declares only IPv4: the shape of a home without IPv6, which is about half of the users (Google measured 50.1% over IPv6 on
 2026-03-28, https://pulse.internetsociety.org/blog/18-years-later-ipv6-reaches-majority). A retail Firefox on the same
 dual-stack machine would also show an IPv6 host and an IPv6 srflx. ``v6`` becomes 1 only when the EXIT (proxy or direct) has
