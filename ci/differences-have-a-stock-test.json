@@ -32,13 +32,6 @@
       "why": "The same difference as the decision page-15 (v6=0 on a dual-stack network); it closes with the dual-stack comparison against retail."
     },
     {
-      "file": "src/invisible_core/juggler/injected.py",
-      "marker": "residual difference",
-      "nth": 1,
-      "closes": "74: da assegnare (page.content(), divergenza da Playwright)",
-      "why": "The docstring of `content()` calls shadow-root serialisation a deliberate divergence from upstream Playwright, the client and not the engine; no test compares what `page.content()` returns with what a retail Firefox serialises for the same page, so the paragraph has no reference yet."
-    },
-    {
       "file": "tests/test_webrtc_network_declaration.py",
       "marker": "difference from retail",
       "nth": 1,
