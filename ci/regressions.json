@@ -354,5 +354,16 @@
   "fix": "oss-invisible/core@3718f5db21194f17b4262b59e6973ddc1b96a47f",
   "pr": "oss-invisible/core#405",
   "added": "2026-12-11"
+ },
+ {
+  "test": "tests/test_regressions_node.py::test_a_node_test_that_fails_by_assertion_on_the_parent_of_its_fix_is_proved",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a node test (.mjs) added by a fix could not be registered: the parent-worktree proof copied only the test file and the Python modules it imports, so the .mjs test was missing on the parent",
+  "fix": "oss-invisible/core@d62019779cd69146edbe487bf21d41807256a7eb",
+  "pr": "oss-invisible/core#406",
+  "added": "2026-12-11"
  }
 ]
