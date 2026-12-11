@@ -34,6 +34,7 @@ when the code breaks it, why, the files, and what not to do. Each rule and each 
 | [core-17](decisions/core-17-keyboard-click-and-drag-persona-and-path-from-the-seed.md) | Keyboard, click and drag come from a persona and a path generated from the seed. |
 | [core-18](decisions/core-18-input-goes-through-the-engine-and-the-bundle-leaves-the-page-alone.md) | Input and mutations go through the engine, and the bundle leaves the page alone. |
 | [core-19](decisions/core-19-names-resolved-by-doh-through-the-proxy.md) | Behind a proxy, names are resolved by the DoH of Firefox through the proxy. |
+| [core-20](decisions/core-20-a-difference-from-retail-cites-its-stock-test.md) | A written gap with retail or stock needs the test that compares it. |
 
 ## What a page reads
 
