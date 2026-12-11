@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/nimbus/lib/ExperimentStore.sys.mjs",
+  "git_blob_sha1": "4c18aee900449f8d8a954ac25483906296b8776a",
+  "sha256": "7a73ad2739f003bcbb48768865b8673f4f734110c2a623db0b0dcc7476dc11ec",
+  "size": 19489
+}

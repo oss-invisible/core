@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/nimbus/lib/Migrations.sys.mjs",
+  "git_blob_sha1": "5946bf6498deec48f5d47fde3dd61a4e60d9cbba",
+  "sha256": "e95f6b8b66a27990cad45baad52201b50f235a19b2148177aa42a28df628d636",
+  "size": 21822
+}

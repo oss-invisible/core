@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/profile/ProfilesDatastoreService.sys.mjs",
+  "git_blob_sha1": "7455c33b2ed234a8c87c4a369bc8b5c1ae71d5a7",
+  "sha256": "06e107fc7a9c61130f13847870783a0c2e505b50cd328a0594fdcaac9eac96d8",
+  "size": 17358
+}

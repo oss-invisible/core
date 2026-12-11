@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "browser/app/profile/firefox.js",
+  "git_blob_sha1": "0f4b2915ad211349c424d1db2bd91c38f140782f",
+  "sha256": "20b84f366cfc6e379339acf4e26e0c6bf1f0034738c7490e93e40b5c6775c356",
+  "size": 190713
+}

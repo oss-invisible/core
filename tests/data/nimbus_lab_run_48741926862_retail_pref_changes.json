@@ -1,0 +1,307 @@
+{
+  "run_id": "48741926862",
+  "excerpt_folder": "2026-12-11-lab-run-48741926862",
+  "lab": "dual-stack Windows lab, three runners (dualstack-windows-1..3), ours (engine) and retail Firefox 159 release cells, mozlog per process",
+  "pattern": "nsHttpHandler::PrefsChanged \\[pref=network\\.http\\.(happy_eyeballs_enabled|dictionaries\\.enable)\\]|HappyEyeballsConnectionAttempt ctor ",
+  "date": "2026-12-11",
+  "prefs": {
+    "network.http.happy_eyeballs_enabled": [
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.1104.moz.log.child-9.moz_log.gz",
+        "line": 25,
+        "text": "2026-12-11 08:08:13.398000 UTC - [Child 1104: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.1104.moz.log.child-9.moz_log.gz:25: 2026-12-11 08:08:13.398000 UTC - [Child 1104: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "6cd340719d33544f05a0415aec6f4433efbb6215d8bf2470c137dc5fef94657d"
+      },
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.1428.moz.log.child-2.moz_log.gz",
+        "line": 35,
+        "text": "2026-12-11 08:08:13.398000 UTC - [Socket 1428: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.1428.moz.log.child-2.moz_log.gz:35: 2026-12-11 08:08:13.398000 UTC - [Socket 1428: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "14686e9f7077808e18a9397dd7a78e3c34302f7b564ad66d0859408351738801"
+      },
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.7896.moz.log.child-11.moz_log.gz",
+        "line": 13,
+        "text": "2026-12-11 08:08:13.398000 UTC - [Child 7896: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.7896.moz.log.child-11.moz_log.gz:13: 2026-12-11 08:08:13.398000 UTC - [Child 7896: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "41bfb4375be78905a92e970d1e1d78fb4b4d2ee6e8e01b5a329dd67ca83554fe"
+      },
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.9812.moz.log.child-5.moz_log.gz",
+        "line": 57,
+        "text": "2026-12-11 08:08:13.398000 UTC - [Child 9812: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.9812.moz.log.child-5.moz_log.gz:57: 2026-12-11 08:08:13.398000 UTC - [Child 9812: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "2093743681e571268c256873937716a2da05af351f27b073584ec228653526a4"
+      },
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-main.7768.moz.log.moz_log.gz",
+        "line": 42941,
+        "text": "2026-12-11 08:08:13.398000 UTC - [Parent 7768: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-main.7768.moz.log.moz_log.gz:42941: 2026-12-11 08:08:13.398000 UTC - [Parent 7768: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "3232970e9b43cb1e9292a1a0e30c9103e9740d2a84863e65323c9a678a89a86f"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.3868.moz.log.child-5.moz_log.gz",
+        "line": 57,
+        "text": "2026-12-11 08:08:33.336000 UTC - [Child 3868: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.3868.moz.log.child-5.moz_log.gz:57: 2026-12-11 08:08:33.336000 UTC - [Child 3868: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "db319b39a80d3bc0a127d83aaf498fbb95685f51d50ecf5beea43481e62c9927"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.4492.moz.log.child-11.moz_log.gz",
+        "line": 270,
+        "text": "2026-12-11 08:08:33.336000 UTC - [Child 4492: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.4492.moz.log.child-11.moz_log.gz:270: 2026-12-11 08:08:33.336000 UTC - [Child 4492: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "e4b50eedaeb43db7d41cfef7dba3ab1567e7be94ec8efb3b970e71bc829bc34c"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.7172.moz.log.child-2.moz_log.gz",
+        "line": 35,
+        "text": "2026-12-11 08:08:33.336000 UTC - [Socket 7172: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.7172.moz.log.child-2.moz_log.gz:35: 2026-12-11 08:08:33.336000 UTC - [Socket 7172: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "5fd90b22dfa8bca8ea79cf3557c36defe9cf6311de7aa7135fcf10f50061bd3f"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.744.moz.log.child-8.moz_log.gz",
+        "line": 13,
+        "text": "2026-12-11 08:08:33.336000 UTC - [Child 744: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.744.moz.log.child-8.moz_log.gz:13: 2026-12-11 08:08:33.336000 UTC - [Child 744: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "8323d038c9ca2982d149aaec83ef8ca5879c49809ae2410e24e389dc9e13faa0"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-main.8944.moz.log.moz_log.gz",
+        "line": 19598,
+        "text": "2026-12-11 08:08:33.336000 UTC - [Parent 8944: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-main.8944.moz.log.moz_log.gz:19598: 2026-12-11 08:08:33.336000 UTC - [Parent 8944: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "60b55bddc6cee4a6f3df919c665b272217910c4663e7b774ec76d5af8498c162"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.10204.moz.log.child-8.moz_log.gz",
+        "line": 13,
+        "text": "2026-12-11 08:08:38.691000 UTC - [Child 10204: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.10204.moz.log.child-8.moz_log.gz:13: 2026-12-11 08:08:38.691000 UTC - [Child 10204: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "c10e1cd531a7a73b2d2d9fef0b740078601f238ae8ce6519b9e8811ca498ee9b"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.4376.moz.log.child-11.moz_log.gz",
+        "line": 51,
+        "text": "2026-12-11 08:08:38.691000 UTC - [Child 4376: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.4376.moz.log.child-11.moz_log.gz:51: 2026-12-11 08:08:38.691000 UTC - [Child 4376: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "233271dd42452018a01622b1c58113451d196496da07bb58e7ea0130a299bcec"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.708.moz.log.child-5.moz_log.gz",
+        "line": 57,
+        "text": "2026-12-11 08:08:38.691000 UTC - [Child 708: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.708.moz.log.child-5.moz_log.gz:57: 2026-12-11 08:08:38.691000 UTC - [Child 708: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "1f9f815812689503b32642cedd12f221049b28f2f61a0a18c063626c756c83b5"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.9444.moz.log.child-2.moz_log.gz",
+        "line": 35,
+        "text": "2026-12-11 08:08:38.691000 UTC - [Socket 9444: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.9444.moz.log.child-2.moz_log.gz:35: 2026-12-11 08:08:38.691000 UTC - [Socket 9444: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "eae434ba966baeb9e813545add38ec2f739c4391436192d2b62cc1c8d81683a0"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-main.9460.moz.log.moz_log.gz",
+        "line": 15845,
+        "text": "2026-12-11 08:08:38.691000 UTC - [Parent 9460: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-main.9460.moz.log.moz_log.gz:15845: 2026-12-11 08:08:38.691000 UTC - [Parent 9460: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "4772952dee0cbf8524a8ddc1f78ea80b4be5a783b2b3adcf9a3f179b245006fa"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.10084.moz.log.child-11.moz_log.gz",
+        "line": 68,
+        "text": "2026-12-11 08:08:29.021000 UTC - [Child 10084: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.10084.moz.log.child-11.moz_log.gz:68: 2026-12-11 08:08:29.021000 UTC - [Child 10084: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "0edce931662f1138f25222afad65a10dd99a8c01bdd23c931156a39eb0b45b79"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.2536.moz.log.child-8.moz_log.gz",
+        "line": 13,
+        "text": "2026-12-11 08:08:29.016000 UTC - [Child 2536: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.2536.moz.log.child-8.moz_log.gz:13: 2026-12-11 08:08:29.016000 UTC - [Child 2536: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "3aaeffb18414152dfaedba8cd4fb7e2fa99ae4c3b14f9d32b0300e54e5d46b73"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.4876.moz.log.child-2.moz_log.gz",
+        "line": 35,
+        "text": "2026-12-11 08:08:29.016000 UTC - [Socket 4876: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.4876.moz.log.child-2.moz_log.gz:35: 2026-12-11 08:08:29.016000 UTC - [Socket 4876: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "e3b62a9cdffdcd725fb01b94effcfbc605dc6a098564892851713cb285d80a23"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.8948.moz.log.child-5.moz_log.gz",
+        "line": 57,
+        "text": "2026-12-11 08:08:29.016000 UTC - [Child 8948: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.8948.moz.log.child-5.moz_log.gz:57: 2026-12-11 08:08:29.016000 UTC - [Child 8948: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "76929645957264bdab0c677a261d8b9ab457cef2e56c223bbb9514f0c3d4ea7f"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-main.9016.moz.log.moz_log.gz",
+        "line": 14753,
+        "text": "2026-12-11 08:08:29.016000 UTC - [Parent 9016: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-main.9016.moz.log.moz_log.gz:14753: 2026-12-11 08:08:29.016000 UTC - [Parent 9016: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.happy_eyeballs_enabled]",
+        "source_gz_sha256": "0b79d212610b9a5de38d740ebe77a17f4abbb573b736e14555274f997d70377d"
+      }
+    ],
+    "network.http.dictionaries.enable": [
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.1104.moz.log.child-9.moz_log.gz",
+        "line": 11,
+        "text": "2026-12-11 08:08:13.325000 UTC - [Child 1104: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.1104.moz.log.child-9.moz_log.gz:11: 2026-12-11 08:08:13.325000 UTC - [Child 1104: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "6cd340719d33544f05a0415aec6f4433efbb6215d8bf2470c137dc5fef94657d"
+      },
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.1428.moz.log.child-2.moz_log.gz",
+        "line": 34,
+        "text": "2026-12-11 08:08:13.325000 UTC - [Socket 1428: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.1428.moz.log.child-2.moz_log.gz:34: 2026-12-11 08:08:13.325000 UTC - [Socket 1428: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "14686e9f7077808e18a9397dd7a78e3c34302f7b564ad66d0859408351738801"
+      },
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.7896.moz.log.child-11.moz_log.gz",
+        "line": 12,
+        "text": "2026-12-11 08:08:13.325000 UTC - [Child 7896: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.7896.moz.log.child-11.moz_log.gz:12: 2026-12-11 08:08:13.325000 UTC - [Child 7896: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "41bfb4375be78905a92e970d1e1d78fb4b4d2ee6e8e01b5a329dd67ca83554fe"
+      },
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.9048.moz.log.child-8.moz_log.gz",
+        "line": 268,
+        "text": "2026-12-11 08:08:13.325000 UTC - [Child 9048: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.9048.moz.log.child-8.moz_log.gz:268: 2026-12-11 08:08:13.325000 UTC - [Child 9048: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "366f4d83525e0bee97baec3f6b6fd4e2d87b1bd422a5edeb037d659ad81efc90"
+      },
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.9812.moz.log.child-5.moz_log.gz",
+        "line": 56,
+        "text": "2026-12-11 08:08:13.325000 UTC - [Child 9812: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-child.9812.moz.log.child-5.moz_log.gz:56: 2026-12-11 08:08:13.325000 UTC - [Child 9812: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "2093743681e571268c256873937716a2da05af351f27b073584ec228653526a4"
+      },
+      {
+        "file": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-main.7768.moz.log.moz_log.gz",
+        "line": 40104,
+        "text": "2026-12-11 08:08:13.325000 UTC - [Parent 7768: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-1-48741926862-1/dualstack-report/dualstack-matrix-windows-1of3.mozlog/mozlog-retail-cli46_standard.-main.7768.moz.log.moz_log.gz:40104: 2026-12-11 08:08:13.325000 UTC - [Parent 7768: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "3232970e9b43cb1e9292a1a0e30c9103e9740d2a84863e65323c9a678a89a86f"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.3868.moz.log.child-5.moz_log.gz",
+        "line": 56,
+        "text": "2026-12-11 08:08:33.221000 UTC - [Child 3868: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.3868.moz.log.child-5.moz_log.gz:56: 2026-12-11 08:08:33.221000 UTC - [Child 3868: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "db319b39a80d3bc0a127d83aaf498fbb95685f51d50ecf5beea43481e62c9927"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.4492.moz.log.child-11.moz_log.gz",
+        "line": 189,
+        "text": "2026-12-11 08:08:33.219000 UTC - [Child 4492: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.4492.moz.log.child-11.moz_log.gz:189: 2026-12-11 08:08:33.219000 UTC - [Child 4492: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "e4b50eedaeb43db7d41cfef7dba3ab1567e7be94ec8efb3b970e71bc829bc34c"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.7172.moz.log.child-2.moz_log.gz",
+        "line": 34,
+        "text": "2026-12-11 08:08:33.221000 UTC - [Socket 7172: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.7172.moz.log.child-2.moz_log.gz:34: 2026-12-11 08:08:33.221000 UTC - [Socket 7172: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "5fd90b22dfa8bca8ea79cf3557c36defe9cf6311de7aa7135fcf10f50061bd3f"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.744.moz.log.child-8.moz_log.gz",
+        "line": 12,
+        "text": "2026-12-11 08:08:33.219000 UTC - [Child 744: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-child.744.moz.log.child-8.moz_log.gz:12: 2026-12-11 08:08:33.219000 UTC - [Child 744: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "8323d038c9ca2982d149aaec83ef8ca5879c49809ae2410e24e389dc9e13faa0"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-main.8944.moz.log.moz_log.gz",
+        "line": 17670,
+        "text": "2026-12-11 08:08:33.219000 UTC - [Parent 8944: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-cli46_standard.-main.8944.moz.log.moz_log.gz:17670: 2026-12-11 08:08:33.219000 UTC - [Parent 8944: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "60b55bddc6cee4a6f3df919c665b272217910c4663e7b774ec76d5af8498c162"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.10204.moz.log.child-8.moz_log.gz",
+        "line": 12,
+        "text": "2026-12-11 08:08:38.593000 UTC - [Child 10204: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.10204.moz.log.child-8.moz_log.gz:12: 2026-12-11 08:08:38.593000 UTC - [Child 10204: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "c10e1cd531a7a73b2d2d9fef0b740078601f238ae8ce6519b9e8811ca498ee9b"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.4376.moz.log.child-11.moz_log.gz",
+        "line": 50,
+        "text": "2026-12-11 08:08:38.672000 UTC - [Child 4376: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.4376.moz.log.child-11.moz_log.gz:50: 2026-12-11 08:08:38.672000 UTC - [Child 4376: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "233271dd42452018a01622b1c58113451d196496da07bb58e7ea0130a299bcec"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.708.moz.log.child-5.moz_log.gz",
+        "line": 56,
+        "text": "2026-12-11 08:08:38.593000 UTC - [Child 708: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.708.moz.log.child-5.moz_log.gz:56: 2026-12-11 08:08:38.593000 UTC - [Child 708: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "1f9f815812689503b32642cedd12f221049b28f2f61a0a18c063626c756c83b5"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.9444.moz.log.child-2.moz_log.gz",
+        "line": 34,
+        "text": "2026-12-11 08:08:38.593000 UTC - [Socket 9444: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-child.9444.moz.log.child-2.moz_log.gz:34: 2026-12-11 08:08:38.593000 UTC - [Socket 9444: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "eae434ba966baeb9e813545add38ec2f739c4391436192d2b62cc1c8d81683a0"
+      },
+      {
+        "file": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-main.9460.moz.log.moz_log.gz",
+        "line": 15326,
+        "text": "2026-12-11 08:08:38.593000 UTC - [Parent 9460: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-2-48741926862-1/dualstack-report/dualstack-matrix-windows-2of3.mozlog/mozlog-retail-clipx_socks4-v6_standard.-main.9460.moz.log.moz_log.gz:15326: 2026-12-11 08:08:38.593000 UTC - [Parent 9460: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "4772952dee0cbf8524a8ddc1f78ea80b4be5a783b2b3adcf9a3f179b245006fa"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.10084.moz.log.child-11.moz_log.gz",
+        "line": 11,
+        "text": "2026-12-11 08:08:28.855000 UTC - [Child 10084: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.10084.moz.log.child-11.moz_log.gz:11: 2026-12-11 08:08:28.855000 UTC - [Child 10084: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "0edce931662f1138f25222afad65a10dd99a8c01bdd23c931156a39eb0b45b79"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.2536.moz.log.child-8.moz_log.gz",
+        "line": 12,
+        "text": "2026-12-11 08:08:28.855000 UTC - [Child 2536: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.2536.moz.log.child-8.moz_log.gz:12: 2026-12-11 08:08:28.855000 UTC - [Child 2536: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "3aaeffb18414152dfaedba8cd4fb7e2fa99ae4c3b14f9d32b0300e54e5d46b73"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.3116.moz.log.child-10.moz_log.gz",
+        "line": 190,
+        "text": "2026-12-11 08:08:28.855000 UTC - [Child 3116: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.3116.moz.log.child-10.moz_log.gz:190: 2026-12-11 08:08:28.855000 UTC - [Child 3116: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "87016ff4e903284e08727125a6eaf015499bf7234f67355bc63e3e48ffaf81d1"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.4876.moz.log.child-2.moz_log.gz",
+        "line": 34,
+        "text": "2026-12-11 08:08:28.855000 UTC - [Socket 4876: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.4876.moz.log.child-2.moz_log.gz:34: 2026-12-11 08:08:28.855000 UTC - [Socket 4876: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "e3b62a9cdffdcd725fb01b94effcfbc605dc6a098564892851713cb285d80a23"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.8948.moz.log.child-5.moz_log.gz",
+        "line": 56,
+        "text": "2026-12-11 08:08:28.855000 UTC - [Child 8948: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-child.8948.moz.log.child-5.moz_log.gz:56: 2026-12-11 08:08:28.855000 UTC - [Child 8948: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "76929645957264bdab0c677a261d8b9ab457cef2e56c223bbb9514f0c3d4ea7f"
+      },
+      {
+        "file": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-main.9016.moz.log.moz_log.gz",
+        "line": 12404,
+        "text": "2026-12-11 08:08:28.855000 UTC - [Parent 9016: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "excerpt_line": "dualstack-windows-3-48741926862-1/dualstack-report/dualstack-matrix-windows-3of3.mozlog/mozlog-retail-cli46_standard.-main.9016.moz.log.moz_log.gz:12404: 2026-12-11 08:08:28.855000 UTC - [Parent 9016: Main Thread]: D/nsHttp nsHttpHandler::PrefsChanged [pref=network.http.dictionaries.enable]",
+        "source_gz_sha256": "0b79d212610b9a5de38d740ebe77a17f4abbb573b736e14555274f997d70377d"
+      }
+    ]
+  }
+}

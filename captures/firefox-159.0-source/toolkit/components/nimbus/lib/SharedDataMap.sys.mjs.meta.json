@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/nimbus/lib/SharedDataMap.sys.mjs",
+  "git_blob_sha1": "fd480f787cdab1862d335b908d31e497c8ed4d3e",
+  "sha256": "15373622e6ee3f388183059f8491b2b35b68e982fed501644041e407a8e4de66",
+  "size": 7345
+}

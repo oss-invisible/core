@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/nimbus/lib/Enrollments.sys.mjs",
+  "git_blob_sha1": "9ffb427470e9ab62c56e68014d6fe9a736ed0e90",
+  "sha256": "8b295d165a605ea955158e5b39f1c9d77ecb9a8581ce56337c1d15bfaa0d5e0e",
+  "size": 25249
+}

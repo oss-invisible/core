@@ -17,6 +17,7 @@ from what the generator prints.
 from __future__ import annotations
 
 import copy
+import gzip
 import hashlib
 import importlib.util
 import json
@@ -25,6 +26,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from invisible_core import _retail
 
@@ -57,6 +59,8 @@ rules = gen.nimbus        # scripts/retail/nimbus_rollouts.py: the selection
 targeting = rules.nt      # scripts/retail/nimbus_targeting.py: the evaluator
 
 VERSION = json.loads(SEAL.read_text(encoding="utf-8"))["upstream_version"]
+FEATURE_MANIFEST = yaml.safe_load(
+    gzip.decompress((ROOT / "captures" / f"firefox-{VERSION}-source" / "toolkit/components/nimbus/FeatureManifest.yaml.gz").read_bytes()))
 
 
 @pytest.fixture(scope="module")
@@ -81,7 +85,8 @@ def table():
 def test_the_pinned_extract_is_the_bytes_the_registry_names_and_says_where_the_changeset_was_read(extract):
     registry = json.loads((ROOT / "captures" / "pinned.json").read_text(encoding="utf-8"))["entries"]
     entry = next(e for e in registry if e.get("generator") == "scripts/retail/gen_tables.py:nimbus_rollouts")
-    assert entry["sources"] == [{"record": f"nimbus/{EXTRACT.name}", "sha256": hashlib.sha256(EXTRACT.read_bytes()).hexdigest()}]
+    assert entry["sources"][0] == {"record": f"nimbus/{EXTRACT.name}", "sha256": hashlib.sha256(EXTRACT.read_bytes()).hexdigest()}
+    assert [s["record"] for s in entry["sources"]] == gen.GENERATORS["nimbus_rollouts"][2], "the pinned files of the Firefox source follow the record"
     source = extract["source"]
     assert extract["format"] == "nimbus-extract/1" and extract["firefox_version"] == VERSION
     assert source["sha256"] == RECORD_SHA256 and source["size"] == RECORD_SIZE and source["file"] == RECORD_NAME
@@ -103,18 +108,21 @@ def test_the_pinned_extract_is_not_rewritten_by_a_checkout():
 
 
 def test_the_committed_table_is_what_the_generator_writes_from_the_extract():
-    assert DATA.read_bytes() == gen.nimbus_rollouts(gen.NIMBUS_EXTRACT)
+    assert DATA.read_bytes() == gen.nimbus_rollouts(gen.GENERATORS["nimbus_rollouts"][2])
     assert gen.NIMBUS_EXTRACT == [f"nimbus/{EXTRACT.name}"]
+    assert gen.GENERATORS["nimbus_rollouts"][2] == gen.NIMBUS_EXTRACT + gen.NIMBUS_FIREFOX_SOURCES
 
 
-def test_the_extract_is_what_the_extract_script_writes_from_a_changeset(tmp_path):
+def test_the_extract_is_what_the_extract_script_writes_from_a_changeset():
     """The script makes the extract with the selection of the generator: a changeset of two records gives one selected
     (whole) and one excluded with its reason, with the sha256 and size of the changeset it was read from."""
     spec = importlib.util.spec_from_file_location("retail_extract_nimbus_record", ROOT / "scripts" / "retail" / "extract_nimbus_record.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
 
-    keep, drop = _recipe(slug="kept"), _recipe(slug="dropped", isEnrollmentPaused=True)
+    feature = sorted(FEATURE_MANIFEST)[0]  # a feature of the manifest of this Firefox: the selection checks it
+    own = dict(featureIds=[feature], branches=[{"slug": "b", "ratio": 1, "features": [{"featureId": feature, "value": {}}]}])
+    keep, drop = _recipe(slug="kept", **own), _recipe(slug="dropped", isEnrollmentPaused=True, **own)
     raw = json.dumps({"changes": [drop, keep]}).encode()
     meta = {"url": "https://example.test/changeset", "bucket": "main", "collection": "c", "changeset_timestamp": 1,
             "collection_last_modified": 2, "read_date": "2026-01-02", "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw)}
@@ -132,7 +140,7 @@ def test_the_version_is_the_seals_and_no_script_types_one(table):
     import inspect
 
     texts = {name: (ROOT / "scripts" / "retail" / name).read_text(encoding="utf-8")
-             for name in ("nimbus_rollouts.py", "nimbus_targeting.py")}
+             for name in ("nimbus_rollouts.py", "nimbus_targeting.py", "nimbus_firefox.py", "nimbus_prefs.py")}
     texts["gen_tables.py:nimbus_rollouts"] = inspect.getsource(gen.nimbus_rollouts)  # the file names other releases' captures
     for name, text in texts.items():
         assert VERSION not in text, f"{name} types the engine's version"
@@ -140,7 +148,7 @@ def test_the_version_is_the_seals_and_no_script_types_one(table):
 
 def test_no_script_lists_a_slug_of_the_record(extract):
     slugs = {c["slug"] for c in extract["selected"]} | {e["slug"] for e in extract["excluded"]}
-    for name in ("gen_tables.py", "nimbus_rollouts.py", "nimbus_targeting.py"):
+    for name in ("gen_tables.py", "nimbus_rollouts.py", "nimbus_targeting.py", "nimbus_firefox.py", "nimbus_prefs.py"):
         text = (ROOT / "scripts" / "retail" / name).read_text(encoding="utf-8")
         assert not [s for s in slugs if s in text], f"{name} names a slug of the record"
 
@@ -242,7 +250,8 @@ def test_the_labs_opt_ins_and_the_locale_lists_are_not_selected(kept):
 _REASON_SHAPES = [
     r"deleted", r"not a rollout", r"app is '[^']*', not firefox_desktop", r"channel is '[^']*', not release",
     r"no bucket configuration", r"bucket is \d+ of \d+, not 100%", r"paused", r"Firefox Labs opt-in", r"has an end date",
-    r"locales are restricted", r"has \d+ branches, not one", r"targeting form not known: .+",
+    r"locales are restricted", r"has \d+ branches, not one", rf"feature not in Firefox {re.escape(VERSION)}: \w+",
+    r"targeting form not known: .+",
     r"targeting is false for a release user on Windows: .+",
 ]
 
@@ -257,6 +266,8 @@ def test_every_excluded_reason_has_a_shape_the_rules_write(table):
             assert count != total
         if why.startswith("channel is "):
             assert not why.startswith("channel is 'release'") and not why.startswith("channel is ''")
+        if why.startswith("feature not in Firefox "):
+            assert why.rsplit(": ", 1)[1] not in FEATURE_MANIFEST, f"{why}: the manifest has it"
         kinds.add(" ".join(why.split(" ")[:2]))
     assert len(kinds) >= 8, "the extract exercises the rules"
 
@@ -278,6 +289,9 @@ def test_the_features_two_selected_rollouts_share_are_listed(table):
 
 
 # --------------------------------------------------------------------------- synthetic recipes, one per rule
+
+#: The feature manifest the synthetic recipes are judged against: the one feature they set, which does not allow co-enrollment.
+SYNTHETIC_MANIFEST = {"someFeature": {"description": "a feature", "variables": {"on": {"type": "boolean"}}}}
 
 BASE = {
     "slug": "synthetic",
@@ -303,7 +317,7 @@ def _recipe(**changes):
 
 
 def _decide(**changes):
-    selected, excluded = rules.select([_recipe(**changes)], VERSION)
+    selected, excluded = rules.select([_recipe(**changes)], VERSION, SYNTHETIC_MANIFEST)
     return selected, excluded
 
 

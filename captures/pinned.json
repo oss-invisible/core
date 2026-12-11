@@ -1353,7 +1353,7 @@
       "repos": [
         "core"
       ],
-      "what": "The Nimbus rollouts every Windows release user of the engine's Firefox version is enrolled in (slug, branch, feature values, whole recipe), with the recipes left out and why",
+      "what": "The Nimbus rollouts every Windows release user of the engine's Firefox version is enrolled in (slug, branch, feature values, whole recipe, the prefs each stores as setPrefs with their original values), with the recipes left out and why; the migration prefs of a returning profile, the schema of the shared datastore and the shape of the two stores",
       "targets": [
         {
           "file": "src/invisible_core/data/retail/nimbus_rollouts.json",
@@ -1366,11 +1366,55 @@
       "sources": [
         {
           "record": "nimbus/nimbus-desktop-experiments.extract.20261211.json",
-          "sha256": "a9bc884d416072d164f92085f65e3d46aee2c5c8b08e17716dc7d243ebaf3b40"
+          "sha256": "9766610b1ccdd26e0d47b57205faf962def4b6c71c013f290d19f5df2d5f7aa5"
+        },
+        {
+          "record": "firefox-159.0-source/toolkit/components/nimbus/FeatureManifest.yaml.gz",
+          "sha256": "1cfe8f589c8f05421fceb61fe45d826cf2db2cb02b4beb7c2a1bab14dfe78a81"
+        },
+        {
+          "record": "firefox-159.0-source/modules/libpref/init/StaticPrefList.yaml.gz",
+          "sha256": "bb6efbc36672dc9a429f3af65302e80eace12424b70f3264b3c790970ff648d0"
+        },
+        {
+          "record": "firefox-159.0-source/modules/libpref/init/all.js.gz",
+          "sha256": "455ad24b3c3dbbbebcf32ee00cccbaf93b8413f1009669ba98cf70f6843def9c"
+        },
+        {
+          "record": "firefox-159.0-source/browser/app/profile/firefox.js.gz",
+          "sha256": "3ec7e0cbe23a5a0c05c1b097f3d71562acc99acd9cc5e1281ac8c55bbcf906f5"
+        },
+        {
+          "record": "firefox-159.0-source/toolkit/profile/ProfilesDatastoreService.sys.mjs.gz",
+          "sha256": "b40b7e82a6f5efc1dce7061154bccf3e3b8bf9ab7093be19b744003aa0272376"
+        },
+        {
+          "record": "firefox-159.0-source/toolkit/components/nimbus/lib/Migrations.sys.mjs.gz",
+          "sha256": "a9ef1b6aec7d427b1bd7678551922c0f00bb0c2c78b2e2f4ab6e1a9a523df0dc"
+        },
+        {
+          "record": "firefox-159.0-source/toolkit/components/nimbus/lib/Enrollments.sys.mjs.gz",
+          "sha256": "fbc21d812ebf2f855e860705855162a574a99b8f1b058657588e29a718f7e74e"
+        },
+        {
+          "record": "firefox-159.0-source/toolkit/components/nimbus/lib/ExperimentManager.sys.mjs.gz",
+          "sha256": "a26ac613884821c95bce98771bf07aff597b94aebb55910bb45f4be450a4f5d8"
+        },
+        {
+          "record": "firefox-159.0-source/toolkit/components/nimbus/lib/ExperimentStore.sys.mjs.gz",
+          "sha256": "e926aea6956596ca0a93f32283bba8aef5df6a8bd88a9df29abe88725a145f47"
+        },
+        {
+          "record": "firefox-159.0-source/toolkit/components/nimbus/lib/SharedDataMap.sys.mjs.gz",
+          "sha256": "131927b6b402c5e3b57a4a6338c758310af212a79cb469136e383c406c28296a"
+        },
+        {
+          "record": "firefox-159.0-source/toolkit/modules/PrefUtils.sys.mjs.gz",
+          "sha256": "be90471540c29e4747d52d2945ef41ef2f86d499e260a084f65a3cfd204eae68"
         }
       ],
       "read_by": "not read by the core yet: a later change writes these rollouts into the profile",
-      "host_needed": "none: an extract of a record of Remote Settings read over HTTPS (url, read date, sha256 and size of the whole changeset, and the command that writes the extract again, are in the extract; the whole changeset is not in the repository)"
+      "host_needed": "none: an extract of a record of Remote Settings read over HTTPS (url, read date, sha256 and size of the whole changeset, and the command that writes the extract again, are in the extract; the whole changeset is not in the repository) and files of the Firefox source read at the release tag (tag, commit and git blob beside each)"
     }
   ]
 }

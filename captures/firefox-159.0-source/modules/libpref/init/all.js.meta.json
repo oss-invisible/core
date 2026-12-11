@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "modules/libpref/init/all.js",
+  "git_blob_sha1": "26753001966ab944c524b4ede79d58afe3b4f4de",
+  "sha256": "c917e43e4faa3731fdb091bf779b78bb730f336649e6137c5f82be0c2f0c313f",
+  "size": 205367
+}

@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/modules/PrefUtils.sys.mjs",
+  "git_blob_sha1": "0fdc479e2f7afd097a775b7776618a7988e0fd84",
+  "sha256": "df297abaf521d69baded3da896ead5cf85dd53c4bb449d85ec7baa30513ee00a",
+  "size": 4634
+}

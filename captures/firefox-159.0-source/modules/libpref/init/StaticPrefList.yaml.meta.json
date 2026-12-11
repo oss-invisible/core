@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "modules/libpref/init/StaticPrefList.yaml",
+  "git_blob_sha1": "80be46d83cc04eb081ce58b4e322c8da15143c1c",
+  "sha256": "d52399cc74e28bb91ec40cc83b57834ce6127452635a8d2a3e3e60a7af2fe330",
+  "size": 640490
+}

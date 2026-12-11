@@ -22,7 +22,9 @@ from typing import Any, Callable, Dict, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import capture_format as cf  # noqa: E402
+import nimbus_firefox as ff_nimbus  # noqa: E402
 import nimbus_rollouts as nimbus  # noqa: E402
+import pin_firefox_source as pinned_source  # noqa: E402
 
 DATA_DIR = cf.REPO / "src" / "invisible_core" / "data" / "retail"
 GENERATOR_FILE = "scripts/retail/gen_tables.py"
@@ -43,6 +45,11 @@ FF159_WIN11 = [
 #: The whole changeset is not in the repository. It is not a capture of a page: it has no items.json.
 NIMBUS_EXTRACT = ["nimbus/nimbus-desktop-experiments.extract.20261211.json"]
 NIMBUS_EXTRACT_FORMAT = "nimbus-extract/1"
+
+#: The files of the Firefox source of the engine's release that the same table is read from, pinned exactly as at the
+#: release tag (captures/firefox-<version>-source/<path>.gz, with the git blob sha1 and the sha256 beside each).
+NIMBUS_FIREFOX_SOURCE_VERSION = "159.0"
+NIMBUS_FIREFOX_SOURCES = [f"firefox-{NIMBUS_FIREFOX_SOURCE_VERSION}-source/{p}.gz" for p in ff_nimbus.SOURCE_PATHS]
 
 #: The one place the core holds the Firefox version of its engine.
 SEAL_FILE = cf.REPO / "src" / "invisible_core" / "seal.json"
@@ -192,28 +199,44 @@ def storage_quota(sources: List[str]) -> bytes:
     return _dumps("storage_quota", sources, {"quota_bytes": quota, "quota_mb": quota >> 20})
 
 
-def nimbus_selection(records: List[Dict[str, Any]], version: str):
-    """(selected, excluded) of Remote Settings records for Firefox `version`: the one selection the extract of the record
-    is written with (extract_nimbus_record.py) and the generator checks it against."""
-    return nimbus.select(records, version)
+def nimbus_selection(records: List[Dict[str, Any]], version: str, src: Any = None):
+    """(selected, excluded) of Remote Settings records for Firefox `version`, judged against the feature manifest of its
+    pinned source (`src`, opened when not given): the one selection the extract of the record is written with
+    (extract_nimbus_record.py) and the generator checks it against."""
+    return nimbus.select(records, version, (src or ff_nimbus.Source(version)).manifest)
 
 
 def nimbus_rollouts(sources: List[str]) -> bytes:
     """The Nimbus rollouts every Windows release user of the engine's Firefox version is enrolled in, from the extract of
-    the pinned record (nimbus_rollouts.select holds the rules). The version is the sealed engine's (seal.json), never typed
+    the pinned record (nimbus_rollouts.select holds the rules) and the pinned Firefox source of that release (nimbus_firefox
+    holds what is read from it): what each rollout stores as `setPrefs`, the migration prefs of a returning profile, the
+    schema of the datastore and the shape of the two stores. The version is the sealed engine's (seal.json), never typed
     here. The extract names the version it was selected for, and the selection is made again on its records: they must all
-    be selected, and no excluded slug may be among them."""
-    if sources != NIMBUS_EXTRACT:
-        raise SystemExit(f"one extract of the pinned record is read, not {sources}")
-    extract = json.loads((cf.CAPTURES / sources[0]).read_text(encoding="utf-8"))
+    be selected. Each source file is checked against its own metadata."""
+    version = json.loads(SEAL_FILE.read_text(encoding="utf-8"))["upstream_version"]
+    if sources != NIMBUS_EXTRACT + NIMBUS_FIREFOX_SOURCES:
+        raise SystemExit(f"the sources are the extract of the pinned record and the pinned files of the source, not {sources}")
+    if version != NIMBUS_FIREFOX_SOURCE_VERSION:
+        raise SystemExit(f"the engine is Firefox {version} and the pinned source is {NIMBUS_FIREFOX_SOURCE_VERSION}")
+    path = cf.CAPTURES / sources[0]
+    extract = json.loads(path.read_text(encoding="utf-8"))
     if extract.get("format") != NIMBUS_EXTRACT_FORMAT:
         raise SystemExit(f"{sources[0]}: not a {NIMBUS_EXTRACT_FORMAT}")
-    version = json.loads(SEAL_FILE.read_text(encoding="utf-8"))["upstream_version"]
     if extract["firefox_version"] != version:
         raise SystemExit(f"{sources[0]} was selected for Firefox {extract['firefox_version']}, the engine is {version}: "
                          f"run scripts/retail/extract_nimbus_record.py again")
     source = extract["source"]
-    selected, excluded = nimbus_selection(extract["selected"], version)
+    src = ff_nimbus.Source(version)  # refuses a file whose content is not what its metadata names
+    metas = [json.loads((pinned_source.source_dir(version) / f"{p}.meta.json").read_text(encoding="utf-8"))
+             for p in ff_nimbus.SOURCE_PATHS]
+    first = metas[0]
+    if {(m["tag"], m["commit"]) for m in metas} != {(first["tag"], first["commit"])}:
+        raise SystemExit("the pinned files of the source are not all of one tag and one commit")
+    if first["tag"] != f"FIREFOX_{version.replace('.', '_')}_RELEASE":
+        raise SystemExit(f"the pinned source is of {first['tag']}, not of the release {version}")
+    files = [{"path": m["path"], "git_blob_sha1": m["git_blob_sha1"], "sha256": m["sha256"]} for m in metas]
+    ff_nimbus.check_the_source_says_what_this_module_reads(src)
+    selected, excluded = nimbus_selection(extract["selected"], version, src)
     if len(selected) != len(extract["selected"]) or excluded:
         raise SystemExit(f"{sources[0]}: records of `selected` that the selection leaves out: {[e['slug'] for e in excluded]}; "
                          f"run scripts/retail/extract_nimbus_record.py again")
@@ -223,6 +246,15 @@ def nimbus_rollouts(sources: List[str]) -> bytes:
         raise SystemExit(f"{sources[0]}: `selected` and `excluded` are not the {source['record_count']} records once each")
     if [e["slug"] for e in excluded] != sorted(e["slug"] for e in excluded) or not all(e["reason"] for e in excluded):
         raise SystemExit(f"{sources[0]}: `excluded` is not ordered by slug, or a reason is empty")
+    for rollout in selected:
+        rollout["set_prefs"] = ff_nimbus.set_prefs(src, rollout["branch"])
+    by_pref: Dict[str, List[str]] = {}
+    for rollout in selected:
+        for entry in rollout["set_prefs"]:
+            by_pref.setdefault(entry["name"], []).append(rollout["slug"])
+    shared = {n: s for n, s in by_pref.items() if len(s) > 1}
+    if shared:
+        raise SystemExit(f"two selected rollouts set one pref (the second would store the first's value as the original): {shared}")
     by_feature: Dict[str, List[str]] = {}
     for rollout in selected:
         for feature in rollout["feature_ids"]:
@@ -231,11 +263,15 @@ def nimbus_rollouts(sources: List[str]) -> bytes:
         "firefox_version": version,
         "channel": nimbus.CHANNEL,
         "os": "windows",
-        "record": {"file": sources[0], "sha256": cf.sha256_file(cf.CAPTURES / sources[0]), "url": source["url"],
-                   "read_date": source["read_date"], "full_record_sha256": source["sha256"], "full_record_size": source["size"]},
+        "record": {"file": sources[0], "sha256": cf.sha256_file(path), "url": source["url"], "read_date": source["read_date"],
+                   "full_record_sha256": source["sha256"], "full_record_size": source["size"]},
+        "firefox_source": {"tag": first["tag"], "commit": first["commit"], "files": files},
         "selected": selected,
         "feature_overlaps": {f: s for f, s in sorted(by_feature.items()) if len(s) > 1},
         "excluded": excluded,
+        "migrations": ff_nimbus.migration_prefs(src),
+        "schema": ff_nimbus.datastore_schema(src),
+        "stores": ff_nimbus.store_shapes(src),
     })
 
 
@@ -260,7 +296,7 @@ GENERATORS: Dict[str, Any] = {
     "system_fonts": (system_fonts, "system_fonts.json", FF159_WIN11),
     "voices": (voices, "voices.json", FF159_WIN11),
     "storage_quota": (storage_quota, "storage_quota.json", FF159_WIN11),
-    "nimbus_rollouts": (nimbus_rollouts, "nimbus_rollouts.json", NIMBUS_EXTRACT),
+    "nimbus_rollouts": (nimbus_rollouts, "nimbus_rollouts.json", NIMBUS_EXTRACT + NIMBUS_FIREFOX_SOURCES),
 }
 
 

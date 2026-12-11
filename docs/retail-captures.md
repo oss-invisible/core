@@ -135,21 +135,27 @@ python scripts/retail/gen_tables.py            write every table
 python scripts/retail/gen_tables.py --check    fail when a committed table is not what the captures give
 ```
 
-The N01 table is read from an extract of a pinned Remote Settings record, not from a capture of a page:
-`captures/nimbus/nimbus-desktop-experiments.extract.<date>.json` holds the records the selection keeps (each whole and
-unchanged), the slug and the reason of every other record, and where the whole changeset was read (url, timestamps, read
-date, its sha256 and size) with the command that writes the extract again; the extract's sha256 is in the registry.
-The whole changeset is not in the repository: `scripts/retail/extract_nimbus_record.py --record <changeset> --meta
-<its .meta.json>` makes the extract from it with the selection of the generator, and the version is the sealed engine's
-(`seal.json`).
+The N01 table is read from an extract of a pinned Remote Settings record and from files of the Firefox source, not from a
+capture of a page: `captures/nimbus/nimbus-desktop-experiments.extract.<date>.json` holds the records the selection keeps
+(each whole and unchanged), the slug and the reason of every other record, and where the whole changeset was read (url,
+timestamps, read date, its sha256 and size) with the command that writes the extract again; its sha256 is in the registry.
+The whole changeset is not in the repository: `scripts/retail/extract_nimbus_record.py --record <changeset> --meta <its
+.meta.json>` makes the extract from it with the selection of the generator. The other source is
+`captures/firefox-<version>-source/<path>.gz`, the files of the engine's release exactly as at its tag
+(`scripts/retail/pin_firefox_source.py`; the tag, the commit, the git blob sha1 and the sha256 beside each, recomputed by a
+test). The version is the sealed engine's (`seal.json`).
 `scripts/retail/nimbus_rollouts.py` holds the selection (a rollout, `firefox_desktop`, release or no channel field,
-100% bucket, not paused, no Labs opt-in, no end date, no locale list, one branch, and a targeting that
-`scripts/retail/nimbus_targeting.py` decides TRUE for every Windows release user of that version). Every other
-record is in `excluded` with its reason, and a targeting the evaluator cannot decide says which part
-(`targeting form not known: <part>`): being unsure is exclusion. The generator makes the selection again on the records of
-`selected` and refuses an extract whose records are not all selected. To refresh it, save the changeset again outside the
-repository, run the extract script (it writes the extract of the new read date), pin the extract in the registry and run
-the generator.
+100% bucket, not paused, no Labs opt-in, no end date, no locale list, one branch, a targeting that
+`scripts/retail/nimbus_targeting.py` decides TRUE for every Windows release user of that version, and every feature in the
+feature manifest of that Firefox). Every other record is in `excluded` with its reason, and a targeting the evaluator
+cannot decide says which part (`targeting form not known: <part>`): being unsure is exclusion. Two selected rollouts of a
+feature that does not allow co-enrollment make the generator refuse. `scripts/retail/nimbus_firefox.py` reads from the pinned
+source what each rollout stores as `setPrefs` (the pref, its branch, and the value it had before: on the default branch, the
+value of a release build on Windows, which `nimbus_prefs.py` reads from `StaticPrefList.yaml`, `all.js` and `firefox.js`
+and refuses to guess), the migration prefs of a returning profile, the schema and pragmas of the shared datastore and the
+shape of the two stores. The generator makes the selection again on the records of the extract's `selected` and refuses an
+extract whose records are not all selected. To refresh the record, save the changeset again outside the repository, run the
+extract script (it writes the extract of the new read date), pin the extract in the registry and run the generator.
 
 A generator holds no retail value: it chooses an order and a spelling (it unescapes a CSS identifier, it
 turns bytes into megabytes). When two

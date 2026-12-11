@@ -567,72 +567,6 @@
           "features": [
             {
               "enabled": true,
-              "featureId": "nimbusStore",
-              "value": {
-                "dbEnabled": true,
-                "dbSyncEnabled": true
-              }
-            }
-          ],
-          "firefoxLabsTitle": null,
-          "ratio": 1,
-          "slug": "control"
-        }
-      ],
-      "bucketConfig": {
-        "count": 10000,
-        "namespace": "firefox-desktop-nimbusStore-release-no_targeting-rollout-group_id-2",
-        "randomizationUnit": "group_id",
-        "start": 0,
-        "total": 10000
-      },
-      "channel": "release",
-      "endDate": null,
-      "enrollmentEndDate": null,
-      "featureIds": [
-        "nimbusStore"
-      ],
-      "featureValidationOptOut": false,
-      "firefoxLabsDescription": "",
-      "firefoxLabsDescriptionLinks": null,
-      "firefoxLabsGroup": "",
-      "firefoxLabsTitle": "",
-      "id": "enable-nimbus-unenrollment-synchronization",
-      "isEnrollmentPaused": false,
-      "isFirefoxLabsOptIn": false,
-      "isRollout": true,
-      "last_modified": 1756145549677,
-      "locales": null,
-      "localizations": null,
-      "outcomes": [],
-      "probeSets": [],
-      "proposedDuration": 28,
-      "proposedEnrollment": 7,
-      "publishedDate": "2025-08-25T18:12:17.989439Z",
-      "referenceBranch": "control",
-      "requiresRestart": false,
-      "schemaVersion": "1.12.0",
-      "slug": "enable-nimbus-unenrollment-synchronization",
-      "startDate": null,
-      "targeting": "(browserSettings.update.channel == \"release\") && (version|versionCompare('142.!') >= 0)",
-      "userFacingDescription": "Switch to using the shared SQL datastore for Nimbus data store.",
-      "userFacingName": "Enable Nimbus Unenrollment Synchronization"
-    },
-    {
-      "appId": "firefox-desktop",
-      "appName": "firefox_desktop",
-      "application": "firefox-desktop",
-      "arguments": {},
-      "branches": [
-        {
-          "feature": {
-            "enabled": false,
-            "featureId": "this-is-included-for-desktop-pre-95-support",
-            "value": {}
-          },
-          "features": [
-            {
-              "enabled": true,
               "featureId": "fxaClientAssociation",
               "value": {
                 "pingEnabled": true
@@ -1015,84 +949,6 @@
       "targeting": "(browserSettings.update.channel == \"release\") && (version|versionCompare('133.!') >= 0)",
       "userFacingDescription": "We're switching to a new endpoint for the services supplying sponsored content and top sites to the new tab. This is a controlled rollout for 133 on the Release channel to that new endpoint.",
       "userFacingName": "Unified API for spocs and top sites - controlled rollout for release 133+"
-    },
-    {
-      "appId": "firefox-desktop",
-      "appName": "firefox_desktop",
-      "application": "firefox-desktop",
-      "arguments": {},
-      "branches": [
-        {
-          "feature": {
-            "enabled": false,
-            "featureId": "this-is-included-for-desktop-pre-95-support",
-            "value": {}
-          },
-          "features": [
-            {
-              "enabled": true,
-              "featureId": "newtabPublisherFavicons",
-              "value": {
-                "enabled": true
-              }
-            },
-            {
-              "enabled": true,
-              "featureId": "newtabRefinedCardsLayout",
-              "value": {
-                "enabled": true
-              }
-            }
-          ],
-          "firefoxLabsTitle": null,
-          "ratio": 1,
-          "slug": "updated"
-        }
-      ],
-      "bucketConfig": {
-        "count": 10000,
-        "namespace": "firefox-desktop-newtabPublisherFavicons-newtabRefinedCardsLayout-release-no_targeting-rollout-group_id-1",
-        "randomizationUnit": "group_id",
-        "start": 0,
-        "total": 10000
-      },
-      "channel": "release",
-      "endDate": null,
-      "enrollmentEndDate": null,
-      "featureIds": [
-        "newtabPublisherFavicons",
-        "newtabRefinedCardsLayout"
-      ],
-      "featureValidationOptOut": false,
-      "firefoxLabsDescription": null,
-      "firefoxLabsDescriptionLinks": null,
-      "firefoxLabsGroup": null,
-      "firefoxLabsTitle": null,
-      "id": "visual-card-updates",
-      "isEnrollmentPaused": false,
-      "isFirefoxLabsOptIn": false,
-      "isRollout": true,
-      "last_modified": 1753117695559,
-      "locales": null,
-      "localizations": null,
-      "outcomes": [
-        {
-          "priority": "primary",
-          "slug": "newtab_do_no_harm"
-        }
-      ],
-      "probeSets": [],
-      "proposedDuration": 28,
-      "proposedEnrollment": 7,
-      "publishedDate": "2025-07-21T17:02:13.810345Z",
-      "referenceBranch": "updated",
-      "requiresRestart": false,
-      "schemaVersion": "1.12.0",
-      "slug": "visual-card-updates",
-      "startDate": null,
-      "targeting": "(browserSettings.update.channel == \"release\") && (version|versionCompare('140.0.4') >= 0)",
-      "userFacingDescription": "Visual updates to the New Tab recommended stories and sponsored cards.",
-      "userFacingName": "Visual Card updates"
     }
   ],
   "excluded": [
@@ -1503,6 +1359,10 @@
     {
       "slug": "enable-happy-eyeballs-on-beta-rollout",
       "reason": "bucket is 7500 of 10000, not 100%"
+    },
+    {
+      "slug": "enable-nimbus-unenrollment-synchronization",
+      "reason": "feature not in Firefox 159.0: nimbusStore"
     },
     {
       "slug": "enable-nimbus-unenrollment-synchronization-beta",
@@ -2303,6 +2163,10 @@
     {
       "slug": "viewpoint-desktop-2025-h2-rolling",
       "reason": "locales are restricted"
+    },
+    {
+      "slug": "visual-card-updates",
+      "reason": "feature not in Firefox 159.0: newtabRefinedCardsLayout"
     },
     {
       "slug": "vpn-mvp-beta-rollout-in-wave-1-countries",

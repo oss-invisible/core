@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/nimbus/FeatureManifest.yaml",
+  "git_blob_sha1": "24369230934ab11a9f3bced38e7b2ae1dbbf21d6",
+  "sha256": "0f364b5c10bd62c241e1f394a0f24f7368cb018aa851d8ec0e4185e1833fcc2a",
+  "size": 239073
+}
