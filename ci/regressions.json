@@ -343,5 +343,38 @@
   "fix": "oss-invisible/core@61bc6c407b93bcfdbbedf8180d924ea90e745f76",
   "pr": "oss-invisible/core#400",
   "added": "2026-12-10"
+ },
+ {
+  "test": "tests/test_regressions_registry.py::test_a_valid_rename_is_judged_by_the_heirs_result",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ci_regressions.py candidate judged every row of main's registry by its name in main's registry alone, so a regression row that a branch renames or moves (a row with replaced, which check accepts) had no result in the candidate and the named hook tests judge of the series was red by construction",
+  "fix": "oss-invisible/core@a35a08ceb06c1784e7b289eca24f9c501438ae6d",
+  "pr": "oss-invisible/core#404",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "tests/test_differences_have_a_stock_test.py::test_the_three_texts_of_the_case_651_are_each_reported_with_no_reference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the difference check counted a gap written as declared, known or residual (with a difference, a deviation or a divergence after it) only when its sentence also named retail or stock, so the three paragraphs of the case #651 (the decision page-15, _webrtc_network.py and test_webrtc_network_declaration.py of core 72.86.0, each saying that a dual-stack session shows only IPv4) were not reported and shipped with no test against a retail on a dual-stack network",
+  "fix": "oss-invisible/core@3718f5db21194f17b4262b59e6973ddc1b96a47f",
+  "pr": "oss-invisible/core#405",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows GPU pool slot of probability 0.086524 declared the WebGL bucket \"Radeon HD 3200 Graphics\" over renoir_21925, which Firefox 159 shows as \"Radeon R9 200 Series\" because its ANGLE renderer string carries the device id; the bucket test modelled SanitizeRenderer on the bare adapter name",
+  "fix": "oss-invisible/core@fbd7222988dfaf6895014a0ff27ddd1725f5f987",
+  "pr": "oss-invisible/core#403",
+  "added": "2026-12-10"
  }
 ]
