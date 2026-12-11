@@ -2,7 +2,7 @@
   "format": "pinned-tables/1",
   "about": "One entry per value of the core that is pinned to retail Firefox (or Windows). See docs/retail-captures.md.",
   "statuses": {
-    "generated": "a script regenerates the table from the captures named in `sources`; the committed bytes are what it writes",
+    "generated": "a script regenerates the table from the captures (or the extract of the pinned record) named in `sources`; the committed bytes are what it writes",
     "by-hand": "typed in the code; `measurement` names the capture file that bears on it (or says it is missing); `host_needed` names the host a new capture needs",
     "none-page": "no page can read it; `produced_today` says how it is produced",
     "pending": "no entry is pending: every table of _fpforge is generated, by-hand or none-page",
@@ -1346,6 +1346,31 @@
       ],
       "status": "elsewhere",
       "repo": "series"
+    },
+    {
+      "id": "N01",
+      "m5": null,
+      "repos": [
+        "core"
+      ],
+      "what": "The Nimbus rollouts every Windows release user of the engine's Firefox version is enrolled in (slug, branch, feature values, whole recipe), with the recipes left out and why",
+      "targets": [
+        {
+          "file": "src/invisible_core/data/retail/nimbus_rollouts.json",
+          "symbol": "$"
+        }
+      ],
+      "status": "generated",
+      "generator": "scripts/retail/gen_tables.py:nimbus_rollouts",
+      "output": "src/invisible_core/data/retail/nimbus_rollouts.json",
+      "sources": [
+        {
+          "record": "nimbus/nimbus-desktop-experiments.extract.20261211.json",
+          "sha256": "a9bc884d416072d164f92085f65e3d46aee2c5c8b08e17716dc7d243ebaf3b40"
+        }
+      ],
+      "read_by": "not read by the core yet: a later change writes these rollouts into the profile",
+      "host_needed": "none: an extract of a record of Remote Settings read over HTTPS (url, read date, sha256 and size of the whole changeset, and the command that writes the extract again, are in the extract; the whole changeset is not in the repository)"
     }
   ]
 }

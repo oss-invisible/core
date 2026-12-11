@@ -1,0 +1,2336 @@
+{
+  "format": "nimbus-extract/1",
+  "source": {
+    "url": "https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/nimbus-desktop-experiments/changeset",
+    "bucket": "main",
+    "collection": "nimbus-desktop-experiments",
+    "changeset_timestamp": 1796944295782,
+    "collection_last_modified": 1796944296645,
+    "read_date": "2026-12-11",
+    "file": "nimbus-desktop-experiments.changeset.20261211.json",
+    "sha256": "fd98ec0aff69d053903f497856cd18e02274efc53a2ade46730335d1a97c7101",
+    "size": 1148631,
+    "record_count": 321,
+    "command": "python scripts/retail/extract_nimbus_record.py --record nimbus-desktop-experiments.changeset.20261211.json --meta nimbus-desktop-experiments.changeset.20261211.meta.json"
+  },
+  "firefox_version": "159.0",
+  "selected": [
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "featureId": "compressionDictionaries",
+              "value": {
+                "enableDictionaries": true
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "control"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-compressionDictionaries-aurora-beta-release-no_targeting-rollout-group_id-1",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "compressionDictionaries"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": "",
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": "",
+      "firefoxLabsTitle": "",
+      "id": "compression-dictionaries-rollout-153-release",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1784729306657,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [
+        {
+          "priority": "primary",
+          "slug": "networking_performance"
+        },
+        {
+          "priority": "secondary",
+          "slug": "networking"
+        }
+      ],
+      "proposedDuration": 180,
+      "proposedEnrollment": 7,
+      "publishedDate": "2026-07-22T14:08:18.439723Z",
+      "referenceBranch": "control",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "compression-dictionaries-rollout-153-release",
+      "startDate": null,
+      "targeting": "(browserSettings.update.channel in [\"aurora\", \"beta\", \"release\"]) && (version|versionCompare('153.!') >= 0)",
+      "userFacingDescription": "Rollout for Compression Dictionary support so we can safely disable without having to push a dot release for users without remote settings on (Enterprise, some distros, individuals)",
+      "userFacingName": "Compression Dictionaries Rollout - 153 release"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "featureId": "fxms-message",
+              "value": {
+                "messages": [
+                  {
+                    "content": {
+                      "backdrop": "transparent",
+                      "disableHistoryUpdates": true,
+                      "id": "IP_PROTECTION_HOLIDAY_PROMO_TOOLBAR_BUTTON_LOAD",
+                      "screens": [
+                        {
+                          "anchors": [
+                            {
+                              "no_open_on_anchor": true,
+                              "panel_position": {
+                                "anchor_attachment": "bottomcenter",
+                                "callout_attachment": "topright"
+                              },
+                              "selector": "#ipprotection-button"
+                            }
+                          ],
+                          "content": {
+                            "above_button_content": [
+                              {
+                                "text": {
+                                  "fontSize": "0.8125em",
+                                  "marginBlock": "-4px 0",
+                                  "string_id": "ipprotection-holiday-promo-description",
+                                  "textAlign": "start"
+                                },
+                                "type": "text"
+                              }
+                            ],
+                            "logo": {
+                              "height": "175px",
+                              "imageURL": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/ms-images/20260528155708--vpn-summer-promo--a8f1dc68-22d8-48c6-8749-2e218756a995.svg",
+                              "width": "320px"
+                            },
+                            "padding": 16,
+                            "position": "callout",
+                            "primary_button": {
+                              "action": {
+                                "data": {
+                                  "panel_id": "PanelUI-ipprotection",
+                                  "widget_id": "ipprotection-button"
+                                },
+                                "dismiss": true,
+                                "type": "OPEN_PANEL"
+                              },
+                              "label": {
+                                "fontSize": "0.8125em",
+                                "lineHeight": "24px",
+                                "paddingBlock": "3px",
+                                "paddingInline": "14px",
+                                "string_id": "ipprotection-holiday-promo-primary-button"
+                              }
+                            },
+                            "secondary_button": {
+                              "action": {
+                                "dismiss": true
+                              },
+                              "label": {
+                                "fontSize": "0.8125em",
+                                "lineHeight": "24px",
+                                "paddingBlock": "3px",
+                                "paddingInline": "14px",
+                                "string_id": "ipprotection-holiday-promo-secondary-button"
+                              }
+                            },
+                            "title": {
+                              "fontSize": "0.8125em",
+                              "marginInline": "0 25px",
+                              "string_id": "ipprotection-holiday-promo-title-1"
+                            },
+                            "width": "352px"
+                          },
+                          "id": "IP_PROTECTION_HOLIDAY_PROMO_TOOLBAR_BUTTON_LOAD"
+                        }
+                      ],
+                      "template": "multistage",
+                      "transitions": false
+                    },
+                    "frequency": {
+                      "lifetime": 1
+                    },
+                    "groups": [
+                      "cfr"
+                    ],
+                    "id": "IP_PROTECTION_HOLIDAY_PROMO_TOOLBAR_BUTTON_LOAD",
+                    "priority": 1,
+                    "provider": "onboarding",
+                    "skip_in_tests": "it's not tested in automation",
+                    "targeting": "'browser.ipProtection.enabled' | preferenceValue && !hasActiveEnterprisePolicies && isFxAEnabled && isFxASignedIn && 'browser.ipProtection.userEnableCount' | preferenceValue > 0 && 'browser.ipProtection.hasUpgraded' | preferenceValue == false && !activeNotifications && firefoxVersion >= 160",
+                    "template": "feature_callout",
+                    "trigger": {
+                      "id": "ipProtectionReady"
+                    },
+                    "weight": 100
+                  },
+                  {
+                    "content": {
+                      "backdrop": "transparent",
+                      "disableHistoryUpdates": true,
+                      "id": "IP_PROTECTION_HOLIDAY_PROMO_WHATS_NEW_PAGE",
+                      "screens": [
+                        {
+                          "anchors": [
+                            {
+                              "no_open_on_anchor": true,
+                              "panel_position": {
+                                "anchor_attachment": "bottomcenter",
+                                "callout_attachment": "topright"
+                              },
+                              "selector": "#ipprotection-button"
+                            }
+                          ],
+                          "content": {
+                            "above_button_content": [
+                              {
+                                "text": {
+                                  "fontSize": "0.8125em",
+                                  "marginBlock": "-4px 0",
+                                  "string_id": "ipprotection-holiday-promo-description",
+                                  "textAlign": "start"
+                                },
+                                "type": "text"
+                              }
+                            ],
+                            "logo": {
+                              "height": "175px",
+                              "imageURL": "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/ms-images/20260528155708--vpn-summer-promo--a8f1dc68-22d8-48c6-8749-2e218756a995.svg",
+                              "width": "320px"
+                            },
+                            "padding": 16,
+                            "position": "callout",
+                            "primary_button": {
+                              "action": {
+                                "data": {
+                                  "panel_id": "PanelUI-ipprotection",
+                                  "widget_id": "ipprotection-button"
+                                },
+                                "dismiss": true,
+                                "type": "OPEN_PANEL"
+                              },
+                              "label": {
+                                "fontSize": "0.8125em",
+                                "lineHeight": "24px",
+                                "paddingBlock": "3px",
+                                "paddingInline": "14px",
+                                "string_id": "ipprotection-holiday-promo-primary-button"
+                              }
+                            },
+                            "secondary_button": {
+                              "action": {
+                                "dismiss": true
+                              },
+                              "label": {
+                                "fontSize": "0.8125em",
+                                "lineHeight": "24px",
+                                "paddingBlock": "3px",
+                                "paddingInline": "14px",
+                                "string_id": "ipprotection-holiday-promo-secondary-button"
+                              }
+                            },
+                            "title": {
+                              "fontSize": "0.8125em",
+                              "marginInline": "0 25px",
+                              "string_id": "ipprotection-holiday-promo-title-1"
+                            },
+                            "width": "352px"
+                          },
+                          "id": "IP_PROTECTION_HOLIDAY_PROMO_WHATS_NEW_PAGE"
+                        }
+                      ],
+                      "template": "multistage",
+                      "transitions": false
+                    },
+                    "groups": [],
+                    "id": "IP_PROTECTION_HOLIDAY_PROMO_WHATS_NEW_PAGE",
+                    "priority": 1,
+                    "provider": "onboarding",
+                    "skip_in_tests": "it's not tested in automation",
+                    "targeting": "'browser.uitour.treatment.wnp-160-show-callout'|preferenceValue",
+                    "template": "feature_callout",
+                    "trigger": {
+                      "id": "preferenceObserver",
+                      "params": [
+                        "browser.uitour.treatment.wnp-160-show-callout"
+                      ]
+                    },
+                    "weight": 100
+                  }
+                ],
+                "template": "multi"
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "control"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-fxms-message-release-no_targeting-rollout-group_id-4",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "fxms-message"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": null,
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": null,
+      "firefoxLabsTitle": null,
+      "id": "desktop-vpn-holiday-promo-202627-updated",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1794322952763,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [],
+      "proposedDuration": 28,
+      "proposedEnrollment": 7,
+      "publishedDate": "2026-11-10T15:02:23.356420Z",
+      "referenceBranch": "control",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "desktop-vpn-holiday-promo-202627-updated",
+      "startDate": null,
+      "targeting": "(browserSettings.update.channel in [\"release\"]) && ((experiment.slug in activeRollouts) || ((version|versionCompare('152.!') >= 0)))",
+      "userFacingDescription": "Provide unlimited bandwidth to users of the Firefox VPN feature from November 10th 2026 - January 31st 2027. We would like to send two CFRs to alert users this change will happen, and when the change will end.",
+      "userFacingName": "Desktop VPN Holiday Promo 2026/27 Updated"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "application": "firefox-desktop",
+      "arguments": {},
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "enabled": true,
+              "featureId": "glean",
+              "value": {
+                "gleanMetricConfiguration": {
+                  "pings_enabled": {
+                    "spoc": false
+                  }
+                }
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "control"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-glean-beta-nightly-release-no_targeting-rollout-group_id-2",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "glean"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": "",
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": "",
+      "firefoxLabsTitle": "",
+      "id": "disable-legacy-spoc-ping-by-default",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1774280346960,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [
+        {
+          "priority": "primary",
+          "slug": "newtab_do_no_harm"
+        }
+      ],
+      "probeSets": [],
+      "proposedDuration": 28,
+      "proposedEnrollment": 7,
+      "publishedDate": "2026-03-16T17:00:18.703334Z",
+      "referenceBranch": "control",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "disable-legacy-spoc-ping-by-default",
+      "startDate": "2026-03-16",
+      "targeting": "(browserSettings.update.channel in [\"beta\", \"nightly\", \"release\"]) && (version|versionCompare('137.!') >= 0)",
+      "userFacingDescription": "Disables a legacy Glean ping that is no longer being used or actively monitored for changes.",
+      "userFacingName": "Disable legacy spoc ping by default"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "application": "firefox-desktop",
+      "arguments": {},
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "enabled": true,
+              "featureId": "glean",
+              "value": {
+                "gleanMetricConfiguration": {
+                  "pings_enabled": {
+                    "top-sites": false
+                  }
+                }
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "control"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-glean-beta-nightly-release-no_targeting-rollout-group_id-3",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "glean"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": "",
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": "",
+      "firefoxLabsTitle": "",
+      "id": "disable-legacy-top-sites-ping-by-default",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1775573757631,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [
+        {
+          "priority": "primary",
+          "slug": "newtab_do_no_harm"
+        }
+      ],
+      "probeSets": [],
+      "proposedDuration": 28,
+      "proposedEnrollment": 7,
+      "publishedDate": "2026-03-23T20:24:03.345611Z",
+      "referenceBranch": "control",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "disable-legacy-top-sites-ping-by-default",
+      "startDate": "2026-03-23",
+      "targeting": "(browserSettings.update.channel in [\"beta\", \"nightly\", \"release\"]) && (version|versionCompare('137.!') >= 0)",
+      "userFacingDescription": "Disables a legacy Glean ping that is no longer being used or actively monitored for changes.",
+      "userFacingName": "Disable legacy top-sites ping by default"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "featureId": "glean",
+              "value": {
+                "gleanMetricConfiguration": {
+                  "metrics_enabled": {
+                    "networking.local_network_access_connection": false
+                  },
+                  "pings_enabled": {
+                    "local-network-access": false
+                  }
+                }
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "control"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-glean-release-no_targeting-rollout-group_id-5",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "glean"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": null,
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": null,
+      "firefoxLabsTitle": null,
+      "id": "disable-local-network-access-ping-for-desktop-release-below-v160",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1793628334228,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [],
+      "proposedDuration": 28,
+      "proposedEnrollment": 7,
+      "publishedDate": "2026-11-02T14:04:36.738369Z",
+      "referenceBranch": "control",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "disable-local-network-access-ping-for-desktop-release-below-v160",
+      "startDate": null,
+      "targeting": "(browserSettings.update.channel in [\"release\"]) && (version|versionCompare('159.4.0') <= 0) && ((experiment.slug in activeRollouts) || ((version|versionCompare('147.!') >= 0)))",
+      "userFacingDescription": "This rollout disables the local-network-access ping (https://dictionary.telemetry.mozilla.org/apps/firefox_desktop/pings/local-network-access) for release users, causing any data collected and stored to be dropped. The data is being dropped because it is only being sent in nightly and beta, but since it isn't sent on release the data just accumulates since the metric recording and ping submission do not share the same gating on the channel.",
+      "userFacingName": "Disable Local Network Access Ping for Desktop Release below v160"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "application": "firefox-desktop",
+      "arguments": {},
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "enabled": true,
+              "featureId": "nimbusStore",
+              "value": {
+                "dbEnabled": true,
+                "dbSyncEnabled": true
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "control"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-nimbusStore-release-no_targeting-rollout-group_id-2",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "release",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "nimbusStore"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": "",
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": "",
+      "firefoxLabsTitle": "",
+      "id": "enable-nimbus-unenrollment-synchronization",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1756145549677,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [],
+      "probeSets": [],
+      "proposedDuration": 28,
+      "proposedEnrollment": 7,
+      "publishedDate": "2025-08-25T18:12:17.989439Z",
+      "referenceBranch": "control",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "enable-nimbus-unenrollment-synchronization",
+      "startDate": null,
+      "targeting": "(browserSettings.update.channel == \"release\") && (version|versionCompare('142.!') >= 0)",
+      "userFacingDescription": "Switch to using the shared SQL datastore for Nimbus data store.",
+      "userFacingName": "Enable Nimbus Unenrollment Synchronization"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "application": "firefox-desktop",
+      "arguments": {},
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "enabled": true,
+              "featureId": "fxaClientAssociation",
+              "value": {
+                "pingEnabled": true
+              }
+            }
+          ],
+          "ratio": 1,
+          "slug": "control"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-fxaClientAssociation-no_targeting-rollout-1",
+        "randomizationUnit": "normandy_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "fxaClientAssociation"
+      ],
+      "featureValidationOptOut": false,
+      "id": "fx-accounts-ping-release-rollout-2",
+      "isEnrollmentPaused": false,
+      "isRollout": true,
+      "last_modified": 1725552064776,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [],
+      "probeSets": [],
+      "proposedDuration": 7,
+      "proposedEnrollment": 7,
+      "publishedDate": "2024-09-05T16:00:53.052470Z",
+      "referenceBranch": "control",
+      "schemaVersion": "1.12.0",
+      "slug": "fx-accounts-ping-release-rollout-2",
+      "startDate": null,
+      "targeting": "(version|versionCompare('130.!') >= 0)",
+      "userFacingDescription": "Enable sending the Fx Accounts ping.",
+      "userFacingName": "Fx Accounts Ping (release rollout 2)"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "featureId": "networkingConnections",
+              "value": {
+                "happyEyeballsEnabled": true
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "rollout"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-networkingConnections-release-no_targeting-rollout-group_id-2",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "networkingConnections"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": "",
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": "",
+      "firefoxLabsTitle": "",
+      "id": "happy-eyeballs-release-rollout",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1795184828477,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [
+        {
+          "priority": "primary",
+          "slug": "networking"
+        },
+        {
+          "priority": "primary",
+          "slug": "networking_performance"
+        }
+      ],
+      "proposedDuration": 28,
+      "proposedEnrollment": 7,
+      "publishedDate": "2026-09-28T16:27:54.938902Z",
+      "referenceBranch": "rollout",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "happy-eyeballs-release-rollout",
+      "startDate": "2026-09-28",
+      "targeting": "(browserSettings.update.channel in [\"release\"]) && (version|versionCompare('157.!') >= 0)",
+      "userFacingDescription": "We\u2019d like to roll out Firefox\u2019s new HTTP connection-establishment algorithm, Happy Eyeballs v3, to users on the Release channel. It aims to reduce connection latency, particularly for hosts that support both IPv4 and IPv6 or multiple HTTP versions. We plan to roll it out gradually.",
+      "userFacingName": "Happy Eyeballs release rollout"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "featureId": "newtabTrainhop",
+              "value": {
+                "payload": {
+                  "bias_weight": 0,
+                  "bmark_weight": 0,
+                  "click_bonus": 20,
+                  "ctr_weight": 954,
+                  "daily_weight": 0,
+                  "enabled": true,
+                  "eta": 10,
+                  "features": [
+                    "thom",
+                    "rece",
+                    "freq",
+                    "bmark",
+                    "ctr"
+                  ],
+                  "force_log": true,
+                  "frec_weight": 0,
+                  "freq_weight": 200,
+                  "hour_weight": 0,
+                  "min_exp_clicks": 10,
+                  "min_exp_impressions": 1000,
+                  "negative_prior": 1000,
+                  "open_weight": 0,
+                  "positive_prior": 1,
+                  "rece_weight": 466,
+                  "refre_weight": 0,
+                  "sticky_numimps": 0,
+                  "telem": false,
+                  "thom_weight": 181,
+                  "unid_weight": 0
+                },
+                "type": "smartShortcuts"
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "bmark_learning"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-newtabTrainhop-release-no_targeting-rollout-group_id-10",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "newtabTrainhop"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": "",
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": "",
+      "firefoxLabsTitle": "",
+      "id": "smart-shortcuts-rv3",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1788378792476,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [
+        {
+          "priority": "primary",
+          "slug": "newtab_do_no_harm"
+        },
+        {
+          "priority": "primary",
+          "slug": "pocket_newtab"
+        },
+        {
+          "priority": "secondary",
+          "slug": "sponsored_tiles"
+        }
+      ],
+      "proposedDuration": 90,
+      "proposedEnrollment": 7,
+      "publishedDate": "2026-09-02T19:53:03.293036Z",
+      "referenceBranch": "bmark_learning",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "smart-shortcuts-rv3",
+      "startDate": null,
+      "targeting": "(browserSettings.update.channel in [\"release\"]) && ((experiment.slug in activeRollouts) || ((version|versionCompare('151.!') >= 0)))",
+      "userFacingDescription": "Uses shortcut interactions on newtab page to improve shortcut ranking.",
+      "userFacingName": "smart shortcuts RV3"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "featureId": "fxms-message",
+              "value": {
+                "messages": [
+                  {
+                    "frequency": {
+                      "lifetime": 1
+                    },
+                    "groups": [
+                      "cfr"
+                    ],
+                    "id": "INFOBAR_LAUNCH_ON_LOGIN",
+                    "priority": 1,
+                    "targeting": "source == 'newtab' && 'browser.startup.windowsLaunchOnLogin.disableLaunchOnLoginPrompt'|preferenceValue == false && 'browser.startup.windowsLaunchOnLogin.enabled'|preferenceValue == true && isDefaultBrowser && !activeNotifications && !launchOnLoginEnabled",
+                    "trigger": {
+                      "id": "defaultBrowserCheck"
+                    }
+                  },
+                  {
+                    "frequency": {
+                      "lifetime": 1
+                    },
+                    "groups": [
+                      "cfr"
+                    ],
+                    "id": "INFOBAR_LAUNCH_ON_LOGIN_FINAL",
+                    "priority": 1,
+                    "targeting": "source == 'newtab' && 'browser.startup.windowsLaunchOnLogin.disableLaunchOnLoginPrompt'|preferenceValue == false && 'browser.startup.windowsLaunchOnLogin.enabled'|preferenceValue == true && isDefaultBrowser && !activeNotifications && messageImpressions.INFOBAR_LAUNCH_ON_LOGIN[messageImpressions.INFOBAR_LAUNCH_ON_LOGIN | length - 1] && messageImpressions.INFOBAR_LAUNCH_ON_LOGIN[messageImpressions.INFOBAR_LAUNCH_ON_LOGIN | length - 1] < currentDate|date - 1209600000 && !launchOnLoginEnabled",
+                    "trigger": {
+                      "id": "defaultBrowserCheck"
+                    }
+                  }
+                ],
+                "template": "multi"
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "treatment"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-fxms-message-aurora-beta-nightly-release-no_targeting-rollout-group_id-1",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "fxms-message"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": "",
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": "",
+      "firefoxLabsTitle": "",
+      "id": "suppress-legacy-launch-on-login-infobars",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1786732254084,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [],
+      "proposedDuration": 365,
+      "proposedEnrollment": 365,
+      "publishedDate": "2026-08-14T18:30:05.754554Z",
+      "referenceBranch": "treatment",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "suppress-legacy-launch-on-login-infobars",
+      "startDate": null,
+      "targeting": "(browserSettings.update.channel in [\"aurora\", \"beta\", \"nightly\", \"release\"]) && (version|versionCompare('152.!') >= 0)",
+      "userFacingDescription": "Suppress the launch on login infobar messages added in 2023/2024 which have been replaced by other messages.",
+      "userFacingName": "Suppress legacy launch-on-login infobars"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "application": "firefox-desktop",
+      "arguments": {},
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "enabled": true,
+              "featureId": "newtabUnifiedAds",
+              "value": {
+                "unifiedAdsSpocsEnabled": true,
+                "unifiedAdsTilesEnabled": true
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "control"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-newtabUnifiedAds-release-no_targeting-rollout-1",
+        "randomizationUnit": "normandy_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "release",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "newtabUnifiedAds"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": null,
+      "firefoxLabsGroup": null,
+      "firefoxLabsTitle": null,
+      "id": "unified-api-for-spocs-and-top-sites-controlled-rollout-for-release-133",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1738685186179,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [
+        {
+          "priority": "primary",
+          "slug": "newtab_do_no_harm"
+        },
+        {
+          "priority": "primary",
+          "slug": "sponsored_tiles"
+        }
+      ],
+      "probeSets": [],
+      "proposedDuration": 28,
+      "proposedEnrollment": 7,
+      "publishedDate": "2024-12-12T14:40:02.102383Z",
+      "referenceBranch": "control",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "unified-api-for-spocs-and-top-sites-controlled-rollout-for-release-133",
+      "startDate": "2024-12-12",
+      "targeting": "(browserSettings.update.channel == \"release\") && (version|versionCompare('133.!') >= 0)",
+      "userFacingDescription": "We're switching to a new endpoint for the services supplying sponsored content and top sites to the new tab. This is a controlled rollout for 133 on the Release channel to that new endpoint.",
+      "userFacingName": "Unified API for spocs and top sites - controlled rollout for release 133+"
+    },
+    {
+      "appId": "firefox-desktop",
+      "appName": "firefox_desktop",
+      "application": "firefox-desktop",
+      "arguments": {},
+      "branches": [
+        {
+          "feature": {
+            "enabled": false,
+            "featureId": "this-is-included-for-desktop-pre-95-support",
+            "value": {}
+          },
+          "features": [
+            {
+              "enabled": true,
+              "featureId": "newtabPublisherFavicons",
+              "value": {
+                "enabled": true
+              }
+            },
+            {
+              "enabled": true,
+              "featureId": "newtabRefinedCardsLayout",
+              "value": {
+                "enabled": true
+              }
+            }
+          ],
+          "firefoxLabsTitle": null,
+          "ratio": 1,
+          "slug": "updated"
+        }
+      ],
+      "bucketConfig": {
+        "count": 10000,
+        "namespace": "firefox-desktop-newtabPublisherFavicons-newtabRefinedCardsLayout-release-no_targeting-rollout-group_id-1",
+        "randomizationUnit": "group_id",
+        "start": 0,
+        "total": 10000
+      },
+      "channel": "release",
+      "endDate": null,
+      "enrollmentEndDate": null,
+      "featureIds": [
+        "newtabPublisherFavicons",
+        "newtabRefinedCardsLayout"
+      ],
+      "featureValidationOptOut": false,
+      "firefoxLabsDescription": null,
+      "firefoxLabsDescriptionLinks": null,
+      "firefoxLabsGroup": null,
+      "firefoxLabsTitle": null,
+      "id": "visual-card-updates",
+      "isEnrollmentPaused": false,
+      "isFirefoxLabsOptIn": false,
+      "isRollout": true,
+      "last_modified": 1753117695559,
+      "locales": null,
+      "localizations": null,
+      "outcomes": [
+        {
+          "priority": "primary",
+          "slug": "newtab_do_no_harm"
+        }
+      ],
+      "probeSets": [],
+      "proposedDuration": 28,
+      "proposedEnrollment": 7,
+      "publishedDate": "2025-07-21T17:02:13.810345Z",
+      "referenceBranch": "updated",
+      "requiresRestart": false,
+      "schemaVersion": "1.12.0",
+      "slug": "visual-card-updates",
+      "startDate": null,
+      "targeting": "(browserSettings.update.channel == \"release\") && (version|versionCompare('140.0.4') >= 0)",
+      "userFacingDescription": "Visual updates to the New Tab recommended stories and sponsored cards.",
+      "userFacingName": "Visual Card updates"
+    }
+  ],
+  "excluded": [
+    {
+      "slug": "10-shortcuts-per-row-france-rollout-corrected-placments",
+      "reason": "targeting form not known: region in ['FR']"
+    },
+    {
+      "slug": "10-shortcuts-per-row-v2-row",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "48hr-os-notification-for-resurrected-users-enrollment-rollout-v2",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "4th-tile-rollout",
+      "reason": "bucket is 100 of 10000, not 100%"
+    },
+    {
+      "slug": "account-adoption-callout-for-bookmarks-global-rollout-2026-v2",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "account-adoption-callout-passwords-global-rollout-2026-v2",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "ad-blocker-user-survey-france-gen",
+      "reason": "bucket is 500 of 10000, not 100%"
+    },
+    {
+      "slug": "ad-blocker-user-survey-france-no-blr",
+      "reason": "bucket is 500 of 10000, not 100%"
+    },
+    {
+      "slug": "ad-blocker-user-survey-germany-gen",
+      "reason": "bucket is 500 of 10000, not 100%"
+    },
+    {
+      "slug": "ad-blocker-user-survey-germany-no-blr",
+      "reason": "bucket is 500 of 10000, not 100%"
+    },
+    {
+      "slug": "ad-blocker-user-survey-us-blr",
+      "reason": "bucket is 50 of 10000, not 100%"
+    },
+    {
+      "slug": "ad-blocker-user-survey-us-gen",
+      "reason": "bucket is 300 of 10000, not 100%"
+    },
+    {
+      "slug": "ad-blocker-user-survey-us-noblr",
+      "reason": "bucket is 500 of 10000, not 100%"
+    },
+    {
+      "slug": "add-animated-kit-image-behind-the-set-default-button-in-windows-settings",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "add-set-to-default-entrypoint-to-firefox-macos-app-menu",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "address-autofill-desktop-pref-nightly-rollout",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "address-autofill-desktop-pref-release-rollout",
+      "reason": "targeting form not known: region in ['CA', 'US']"
+    },
+    {
+      "slug": "addresses-storage-migration-beta-rollout-min-version-161-copy",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "addresses-storage-migration-nightly-rollout-min-version-161",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"nightly\"]"
+    },
+    {
+      "slug": "addresses-storage-migration-release-rollout-min-version-161",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "ads-request-stats-rollout-enabled",
+      "reason": "bucket is 100 of 10000, not 100%"
+    },
+    {
+      "slug": "ads-request-stats-rollout-nightly",
+      "reason": "bucket is 2000 of 10000, not 100%"
+    },
+    {
+      "slug": "auto-trigger-pin-to-taskbar-existing-users-on-win11",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "autofill-cvv-desktop-support",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"nightly\"]"
+    },
+    {
+      "slug": "autofill-cvv-desktop-support-beta",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "autofill-cvv-desktop-support-release",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "autofill-record-removal-beta",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "autofill-record-removal-nightly",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"nightly\"]"
+    },
+    {
+      "slug": "autofill-suppress-unrecognized-autocomplete-2",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\", \"nightly\"]"
+    },
+    {
+      "slug": "autofill-suppress-unrecognized-autocomplete-release",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "backgroundupdate-enable-unelevated-installations-rollout-3",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "backgroundupdate-enable-unelevated-installations-rollout-3-nightly",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "backgroundupdate-enable-unelevated-installations-rollout-3-release",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "beta-error-pages-rollout-search-cta-for-dnsnotfound",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "black-friday-sync-message",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "bounce-tracking-protection-on-by-default",
+      "reason": "bucket is 200 of 10000, not 100%"
+    },
+    {
+      "slug": "built-in-vpn-beta-rollout-to-countries-with-mozilla-vpn-all-locales",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "built-in-vpn-beta-rollout-to-countries-with-mozilla-vpn-wave-1",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "built-in-vpn-beta-rollout-to-countries-without-mozilla-vpn-all-locales",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "built-in-vpn-beta-rollout-to-japan",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "built-in-vpn-beta-rollout-to-ro",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "cc-storage-migration-beta-min-version-160-windows-users-only",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "churned-new-profiles-day-2-resurrection-finish-setup-treatment-b-relaunch",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "client-side-sampling-of-performance-metrics-fixed",
+      "reason": "bucket is 9000 of 10000, not 100%"
+    },
+    {
+      "slug": "closed-browser-web-notifications-delivery-beta",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "closed-browser-web-notifications-delivery-nightly",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "compression-dictionaries-rollout-control-rollout",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "content-and-widgets-in-poland",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "context-id-rotation-every-3-days",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "credit-card-migration-drop-undecryptable-rollout-min-version-163-all-channels",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "credit-card-storage-migration-beta-rollout-min-version-161",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "credit-card-storage-migration-nightly-rollout-min-version-161",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"nightly\"]"
+    },
+    {
+      "slug": "credit-card-storage-migration-release-rollout-min-version-160-windows-users-only",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "credit-card-storage-migration-release-rollout-min-version-161-maclinux",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "custom-widgets-callout-nightly",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "de-billboard-ad-rollout-2026",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "default-launch-on-login-all-install-types-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "default-new-users-to-launch-firefox-when-windows-starts-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-australia-beta-rollout",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-australia-nightly-rollout",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-australia-release-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-austria-beta-rollout",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-austria-nightly-rollout",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-austria-release-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-beta-beta-rollout",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-brazil-beta-rollout",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-brazil-nightly-rollout",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-brazil-release-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-holdback-uk-beta",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-holdback-uk-nightly",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-india-beta-rollout",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-india-nightly-rollout",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-india-release-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-italy-beta-rollout",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-italy-nightly-rollout",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-italy-release-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-japan-beta-rollout",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-japan-nightly-rollout",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-japan-release-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-poland-nightly-rollout",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-poland-release-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-spain-beta-rollout",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-spain-nightly-rollout",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-address-autofill-spain-release-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-switzerland-nightly-rollout",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\", \"nightly\"]"
+    },
+    {
+      "slug": "desktop-address-autofill-switzerland-release-rollout-treatment-a-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-address-autofill-uk-release-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-beta-show-relay-to-13501-logged-out-users-copy",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "desktop-credit-card-autofill-global-enablement-rollout-beta",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "desktop-credit-card-autofill-global-enablement-rollout-nightly",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "desktop-credit-card-autofill-global-enablement-rollout-release",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "desktop-nightly-show-relay-to-13501-logged-out-users",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "desktop-release-rollout-show-relay-to-all-browsers-next-sign-up-modal-cta",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "disable-enrollment-status-telemetry-for-firefox-desktop-via-nimbustelemetry-copy",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('142.*') <= 0"
+    },
+    {
+      "slug": "disable-safebrowsing-v5-for-desktop-release-154-155",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('155.*') <= 0"
+    },
+    {
+      "slug": "discovery-cfrs-for-built-in-vpn-with-site-inclusions-152-160-v2",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "discovery-cfrs-for-built-in-vpn-with-site-inclusions-v2",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "dtls-12-rollout-rollback-for-webrtc-control-rollout-esr140",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"esr\"]"
+    },
+    {
+      "slug": "ecn-ce-marking-and-abe-performance-validation",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "editcontext-desktop-nightly-rollout",
+      "reason": "bucket is 5000 of 10000, not 100%"
+    },
+    {
+      "slug": "email-pin-tab-taskbar-tab-prompts-treatment-b-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "enable-happy-eyeballs-on-beta-rollout",
+      "reason": "bucket is 7500 of 10000, not 100%"
+    },
+    {
+      "slug": "enable-nimbus-unenrollment-synchronization-beta",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "enable-ohttp-for-mars-communications-on-beta",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "enable-ohttp-for-mars-communications-on-release",
+      "reason": "targeting form not known: newtabAddonVersion|versionCompare('149.1.20260121.51415') >= 0"
+    },
+    {
+      "slug": "encrypted-client-hello-fallback-mechanism",
+      "reason": "bucket is 0 of 10000, not 100%"
+    },
+    {
+      "slug": "enforce-crlite-results-and-limit-use-of-ocsp-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "enhanced-new-tab-search",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "enhanced-new-tab-search-logos-expanded",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "error-pages-experiment-search-cta-dnsnotfound-v2",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "error-pages-rollout-search-cta-for-dnsnotfound-v2",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "es-billboard-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "fetch-streaming-upload-beta",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "fetch-streaming-upload-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "finish-setup-checklist-rollout-2610-v2",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "fire-button-in-classic-window",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "fire-button-in-classic-window-nightlybeta",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "firefox-labs-custom-widgets-foxfooding-nightly",
+      "reason": "Firefox Labs opt-in"
+    },
+    {
+      "slug": "firefox-labs-jpeg-xl",
+      "reason": "paused"
+    },
+    {
+      "slug": "firefox-labs-jpeg-xl-beta",
+      "reason": "paused"
+    },
+    {
+      "slug": "firefox-labs-jpeg-xl-deved",
+      "reason": "paused"
+    },
+    {
+      "slug": "firefox-labs-jpeg-xl-release",
+      "reason": "paused"
+    },
+    {
+      "slug": "firefox-labs-resource-monitor-nightly",
+      "reason": "Firefox Labs opt-in"
+    },
+    {
+      "slug": "firefox-labs-streamlined-tab-context-menu-nightly",
+      "reason": "Firefox Labs opt-in"
+    },
+    {
+      "slug": "firefox-labs-streamlined-tab-context-menu-nightly-non-en-locales",
+      "reason": "Firefox Labs opt-in"
+    },
+    {
+      "slug": "firefox-labs-urlbar-ime-search",
+      "reason": "Firefox Labs opt-in"
+    },
+    {
+      "slug": "firefox-referral-rollout-155",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "firefox-vpn-desktop-to-android-callout",
+      "reason": "targeting form not known: isFxAEnabled"
+    },
+    {
+      "slug": "first-run-onboarding-refresh-rollout-v2",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "form-auto-fill-field-detection-germany",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "form-auto-fill-field-detection-improvements-release",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "form-auto-fill-field-detection-improvements-release-v2",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "form-auto-fill-field-detection-new-markets-release",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "form-auto-fill-field-detection-us",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "form-autofill-market-expansion",
+      "reason": "bucket is 3300 of 10000, not 100%"
+    },
+    {
+      "slug": "highlight-to-search-pilot",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "hnt-content-market-widget-experiment-targeting-de-de-only",
+      "reason": "bucket is 1500 of 10000, not 100%"
+    },
+    {
+      "slug": "hnt-content-market-widget-experiment-targeting-en-us-only",
+      "reason": "bucket is 1500 of 10000, not 100%"
+    },
+    {
+      "slug": "hnt-first-48-onboarding-cards",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "hnt-privacy-widget-for-non-content-markets-beta",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "hnt-privacy-widget-for-non-content-markets-release-rollout",
+      "reason": "bucket is 2500 of 10000, not 100%"
+    },
+    {
+      "slug": "hnt-wattle-3w-ncm-pre-june-9",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('151.0.3') <= 0"
+    },
+    {
+      "slug": "hnt-wattle-3w-rollout-june-10-labs-users",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('150.*') <= 0"
+    },
+    {
+      "slug": "hnt-wattle-3wcm-de-engagers-rollout-jul-22",
+      "reason": "targeting form not known: newtabAddonVersion|versionCompare('153.3.20260605.21338') >= 0"
+    },
+    {
+      "slug": "hnt-wattle-3wcm-de-engagers-rollout-pre-151-june-12",
+      "reason": "targeting form not known: newtabAddonVersion|versionCompare('153.1.20260528.133333') <= 0"
+    },
+    {
+      "slug": "hnt-wattle-3wcm-us-engagers-rollout-jul-22",
+      "reason": "targeting form not known: newtabAddonVersion|versionCompare('153.3.20260605.21338') >= 0"
+    },
+    {
+      "slug": "hnt-wattle-cm-canada-widgets-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-de-4-widgets-engagers-rollout-jul-16-th",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-de-4-widgets-engagers-rollout-jul-23",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-eu-4-non-english-widgets-rollout-jul-16-th-fr-engagers",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-eu-4-non-english-widgets-rollout-jul-16-th-no-fr",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-eu-4-widgets-rollout-jul-23",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-eu-english-widgets-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-india-4-widgets-rollout-jul-16-th",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-non-eu-4-widgets-rollout-jul-23",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-poland-potd-widget-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-potd-widget-rollout-v2-fr-engagers",
+      "reason": "bucket is 0 of 10000, not 100%"
+    },
+    {
+      "slug": "hnt-wattle-cm-potd-widget-rollout-v2-no-fr",
+      "reason": "bucket is 0 of 10000, not 100%"
+    },
+    {
+      "slug": "hnt-wattle-cm-us-4-widgets-engagers-rollout-jul-23",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-us-engagers-widgets-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-cm-widgets-usnon-engagers-settings-only-rollout-v1",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "hnt-wattle-ncm-eu-4-widgets-rollout-jul-16-th",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-ncm-eu-4-widgets-rollout-jul-23",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-ncm-non-eu-4-widgets-rollout-jul-23",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-ncm-non-eu-english-widgets-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-ncm-non-eu-english-widgets-rollout-jul-16-th",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-ncm-non-eu-non-english-widgets-rollout-jul-16th-v2",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-ncm-poland-potd-widget-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-ncm-potd-widget-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-wattle-ncm-potd-widget-rollout-v2",
+      "reason": "bucket is 0 of 10000, not 100%"
+    },
+    {
+      "slug": "hnt-weather-opt-in-nightly-and-beta",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-weather-opt-in-release-ending-with-150",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-weather-with-location-selector-non-eu-expansion-asian-language-family",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-weather-with-location-selector-non-eu-expansion-romance-and-germanic-lang",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "hnt-widgets-solitaire-and-horoscopes-ncm",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "hnt-widgets-travel-cm",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "improved-mailto-handling-with-os-integration-treatment-a-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "improved-notifications-prompt",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "launch-at-login-existing-users-beta",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "launch-at-login-infobar-existing-user-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "launch-at-login-infobar-existing-user-wrapup",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "launch-at-login-infobar-new-user-rollout",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "launch-at-login-infobar-outro",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "launch-at-login-infobar-segment-a",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "launch-at-login-infobar-segment-b",
+      "reason": "bucket is 2500 of 10000, not 100%"
+    },
+    {
+      "slug": "launch-at-login-infobar-segment-c",
+      "reason": "bucket is 2500 of 10000, not 100%"
+    },
+    {
+      "slug": "local-network-access-146-beta",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "local-network-access-rollout-151-all-users-10",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('152.4.0') <= 0"
+    },
+    {
+      "slug": "long-term-holdback-2026-growth-desktop",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "measure-trusted-types-readiness",
+      "reason": "bucket is 1000 of 10000, not 100%"
+    },
+    {
+      "slug": "measure-trusted-types-readiness-nightly-test-measurement-enabled-rollout",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"nightly\"]"
+    },
+    {
+      "slug": "message-rollout-make-firefox-home-your-homepage",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "multiple-profile-switching-rollout-feature-only",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('150.*') <= 0"
+    },
+    {
+      "slug": "multiple-profile-switching-rollout-messages-with-kit",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "new-tab-articles-telemetry-enhancements",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "new-tab-automated-personalization-rollout-v3",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "new-tab-content-ping-rest-of-world-rollout",
+      "reason": "targeting form not known: region in ['US']"
+    },
+    {
+      "slug": "new-tab-contextual-ad-updates-v2-release",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "new-tab-high-performing-widget-in-first-content-position",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "new-user-search-education",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "nova-os-notification-third-message-fx156-and-below",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "nova-os-notification-third-message-fx157-and-above",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "ohttp-merino-content-recs-rollout",
+      "reason": "targeting form not known: region in ['US']"
+    },
+    {
+      "slug": "ohttp-merino-content-recs-rollout-betanightlyesr",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"aurora\", \"beta\", \"esr\", \"nightly\"]"
+    },
+    {
+      "slug": "ohttp-merino-content-recs-rollout-ca",
+      "reason": "targeting form not known: region in ['CA']"
+    },
+    {
+      "slug": "personalized-taskbar-tabs-spotlight",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "pin-frequently-used-websites-promo-rollout-day-3-users-all-locales-kit",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "pocket-disablement-for-firefox-11525-esr-3",
+      "reason": "channel is 'esr', not release"
+    },
+    {
+      "slug": "pocket-disablement-for-firefox-12812-esr-3",
+      "reason": "channel is 'esr', not release"
+    },
+    {
+      "slug": "ppop-macos-onboarding-refresh",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "private-window-visual-refresh-design-change-only",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "product-insight-telemetry-via-server-knobs-rollout-release",
+      "reason": "targeting form not known: locale in ['en-US']"
+    },
+    {
+      "slug": "refactor-new-tab-telemetry-rollout-betanightlyesr-v2",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\", \"esr\", \"nightly\"]"
+    },
+    {
+      "slug": "refactor-new-tab-telemetry-v2",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('147.4.0') <= 0"
+    },
+    {
+      "slug": "relay-integration-into-firefox-118-release-for-all-fxa-and-autofill-users",
+      "reason": "has an end date"
+    },
+    {
+      "slug": "relay-integration-into-firefox-beta-for-all-fxa-users",
+      "reason": "channel is 'beta', not release"
+    },
+    {
+      "slug": "relay-integration-into-firefox-nightly-for-all-fxa-users",
+      "reason": "channel is 'nightly', not release"
+    },
+    {
+      "slug": "relay-integration-into-firefox-release-for-all-fxa-users",
+      "reason": "has an end date"
+    },
+    {
+      "slug": "relevant-sponsored-shortcut-large-rollout",
+      "reason": "bucket is 200 of 10000, not 100%"
+    },
+    {
+      "slug": "relevant-sponsored-shortcut-medium-rollout",
+      "reason": "bucket is 200 of 10000, not 100%"
+    },
+    {
+      "slug": "relevant-sponsored-shortcut-small-rollout",
+      "reason": "bucket is 200 of 10000, not 100%"
+    },
+    {
+      "slug": "relevant-sponsored-stories-on-nightly",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "rollout-high-performing-top-picks",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "rollout-newtab-layout-delivery-mechanism",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sample-uptakeremotecontent-events-glean-feature-esr-release",
+      "reason": "bucket is 3 of 10000, not 100%"
+    },
+    {
+      "slug": "sample-uptakeremotecontent-events-glean-feature-nightly-beta",
+      "reason": "bucket is 1000 of 10000, not 100%"
+    },
+    {
+      "slug": "scout-chatbot-rollout",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "search-and-suggest-holdback-h2-2026",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "search-widget-l",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "sections-in-austria-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-belgium-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-canada-147-149-legacy",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-en-europe",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "sections-in-france-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-germany-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-global-spanish",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "sections-in-ie-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-india-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-italy-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-spain-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-switzerland-rollout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-in-the-uk-147-149-legacy",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-off-for-us-clients-below-147",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('146.*') <= 0"
+    },
+    {
+      "slug": "sections-rollout-us-beta-and-nightly-legacy",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-rollout-us-beta-and-nightly-v2",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sections-rollout-us-beta-channel",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "semantic-history-search-beta-v4-contextual",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "semantic-history-search-v4",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "set-to-default-message-copy-experiment",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "set-up-your-email-web-app-welcome-back-spotlight-95-5-rollout",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "share-button",
+      "reason": "bucket is 1000 of 10000, not 100%"
+    },
+    {
+      "slug": "share-button-en-gb-en-ca",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "show-blocked-trackers-release-phased-rollout",
+      "reason": "bucket is 1000 of 10000, not 100%"
+    },
+    {
+      "slug": "show-blocked-trackers-rollout-nightlybeta",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\", \"nightly\"]"
+    },
+    {
+      "slug": "sidebar-customization-message-day-3-users-all-locales-sticky-targeting",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "smart-window-agent-watch-v0",
+      "reason": "bucket is 2500 of 10000, not 100%"
+    },
+    {
+      "slug": "smart-window-agent-watch-v1-feature-callout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "smart-window-agent-watch-v1-feature-callout-uk",
+      "reason": "bucket is 5000 of 10000, not 100%"
+    },
+    {
+      "slug": "smart-window-beta-configs-smart-page",
+      "reason": "targeting is false for a release user on Windows: browserSettings.update.channel in [\"beta\"]"
+    },
+    {
+      "slug": "smart-window-guest-nightly",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "smart-window-guest-release-161",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "smart-window-guests",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "smart-window-idi-recruitment-survey",
+      "reason": "bucket is 1000 of 10000, not 100%"
+    },
+    {
+      "slug": "smart-window-organize-tabs-callout-v2-en-fr",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "smart-window-promotion-november-switcher-icon",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "smart-window-settings",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('160.!') >= 0"
+    },
+    {
+      "slug": "smart-window-settings-uk",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('160.!') >= 0"
+    },
+    {
+      "slug": "smart-window-smart-page-v0-feature-callout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "smart-window-whats-new",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "smart-window-whats-new-feedback",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "smart-window-whats-new-history-images",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "smart-window-whats-new-select-text",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "smartwindow-microsurvey-round-2-us",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "smartwindow-microsurvey-usfrance",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "split-view-onboarding-rollout-nova-style",
+      "reason": "targeting form not known: experiment.slug in activeRollouts"
+    },
+    {
+      "slug": "spoc-positions-and-placements-max-version-rollout",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('142.*') <= 0"
+    },
+    {
+      "slug": "sponsored-content-client-rollout-v2",
+      "reason": "bucket is 500 of 10000, not 100%"
+    },
+    {
+      "slug": "spurious-client_id-regeneration-mitigation",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "store-new-tab-content-interactions-locally",
+      "reason": "targeting form not known: newtabAddonVersion|versionCompare('145.1.20251009.134757') >= 0"
+    },
+    {
+      "slug": "store-new-tab-content-interactions-locally-ca",
+      "reason": "targeting form not known: newtabAddonVersion|versionCompare('145.1.20251009.134757') >= 0"
+    },
+    {
+      "slug": "submit-enrollment-status-telemetry-changes-only",
+      "reason": "bucket is 5000 of 10000, not 100%"
+    },
+    {
+      "slug": "sw-organize-tabs-callout",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "sync-promo-on-bookmark-password-and-payment-method-save",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "tab-notes-firefox-labs-149",
+      "reason": "Firefox Labs opt-in"
+    },
+    {
+      "slug": "tab-notes-firefox-labs-149-nightly",
+      "reason": "Firefox Labs opt-in"
+    },
+    {
+      "slug": "tab-notes-firefox-labs-betadev-edition",
+      "reason": "Firefox Labs opt-in"
+    },
+    {
+      "slug": "taskbar-tabs-discovery-expanded-impressions-pin-cta-global-rollout-new-visuals",
+      "reason": "targeting form not known: os.windowsVersion >= 10"
+    },
+    {
+      "slug": "temporal-suggestions",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "tou-experience-0-rollout-non-us",
+      "reason": "targeting form not known: (\n    !newtabSettings.isDefault\n    ||\n    !'browser.newtabpage.enabled'|preferenceValue\n)\n\n    ||\n    !homePageSettings.isDefault\n    ||\n    \n(\n    (\n        'browser.newtabpage.activity-stream.feeds.system.topsites'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.feeds.topsites'|preferenceValue\n    )\n    ||\n    !'browser.newtabpage.activity-stream.showSponsoredTopSites'|preferenceValue\n)\n\n    ||\n    \n(\n    (\n        'browser.newtabpage.activity-stream.feeds.system.topstories'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.feeds.section.topstories'|preferenceValue\n    )\n    ||\n    (\n        'browser.newtabpage.activity-stream.system.showSponsored'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.showSponsored'|preferenceValue\n    )\n)\n\n    ||\n    'browser.urlbar.suggest.quicksuggest.sponsored'|preferenceIsUserSet && !'browser.urlbar.suggest.quicksuggest.sponsored'|preferenceValue"
+    },
+    {
+      "slug": "tou-experience-0-rollout-us",
+      "reason": "targeting form not known: (\n    !newtabSettings.isDefault\n    ||\n    !'browser.newtabpage.enabled'|preferenceValue\n)\n\n    ||\n    !homePageSettings.isDefault\n    ||\n    \n(\n    (\n        'browser.newtabpage.activity-stream.feeds.system.topsites'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.feeds.topsites'|preferenceValue\n    )\n    ||\n    !'browser.newtabpage.activity-stream.showSponsoredTopSites'|preferenceValue\n)\n\n    ||\n    \n(\n    (\n        'browser.newtabpage.activity-stream.feeds.system.topstories'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.feeds.section.topstories'|preferenceValue\n    )\n    ||\n    (\n        'browser.newtabpage.activity-stream.system.showSponsored'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.showSponsored'|preferenceValue\n    )\n)\n\n    ||\n    'browser.urlbar.suggest.quicksuggest.sponsored'|preferenceIsUserSet && !'browser.urlbar.suggest.quicksuggest.sponsored'|preferenceValue"
+    },
+    {
+      "slug": "tou-experience-1-rollout",
+      "reason": "targeting form not known: (\n    !newtabSettings.isDefault\n    ||\n    !'browser.newtabpage.enabled'|preferenceValue\n)\n\n    ||\n    !homePageSettings.isDefault\n    ||\n    \n(\n    (\n        'browser.newtabpage.activity-stream.feeds.system.topsites'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.feeds.topsites'|preferenceValue\n    )\n    ||\n    !'browser.newtabpage.activity-stream.showSponsoredTopSites'|preferenceValue\n)\n\n    ||\n    \n(\n    (\n        'browser.newtabpage.activity-stream.feeds.system.topstories'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.feeds.section.topstories'|preferenceValue\n    )\n    ||\n    (\n        'browser.newtabpage.activity-stream.system.showSponsored'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.showSponsored'|preferenceValue\n    )\n)\n\n    ||\n    'browser.urlbar.suggest.quicksuggest.sponsored'|preferenceIsUserSet && !'browser.urlbar.suggest.quicksuggest.sponsored'|preferenceValue"
+    },
+    {
+      "slug": "tou-experience-2-rollout-v2",
+      "reason": "targeting form not known: (\n    !newtabSettings.isDefault\n    ||\n    !'browser.newtabpage.enabled'|preferenceValue\n)\n\n    ||\n    !homePageSettings.isDefault\n    ||\n    \n(\n    (\n        'browser.newtabpage.activity-stream.feeds.system.topsites'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.feeds.topsites'|preferenceValue\n    )\n    ||\n    !'browser.newtabpage.activity-stream.showSponsoredTopSites'|preferenceValue\n)\n\n    ||\n    \n(\n    (\n        'browser.newtabpage.activity-stream.feeds.system.topstories'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.feeds.section.topstories'|preferenceValue\n    )\n    ||\n    (\n        'browser.newtabpage.activity-stream.system.showSponsored'|preferenceValue\n        &&\n        !'browser.newtabpage.activity-stream.showSponsored'|preferenceValue\n    )\n)\n\n    ||\n    'browser.urlbar.suggest.quicksuggest.sponsored'|preferenceIsUserSet && !'browser.urlbar.suggest.quicksuggest.sponsored'|preferenceValue"
+    },
+    {
+      "slug": "tracker-blocking-in-onboarding",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "tracker-blocking-in-onboarding-control-microsurvey",
+      "reason": "bucket is 1000 of 10000, not 100%"
+    },
+    {
+      "slug": "tracker-blocking-in-onboarding-treatment-a-microsurvey",
+      "reason": "bucket is 1000 of 10000, not 100%"
+    },
+    {
+      "slug": "tracker-blocking-in-onboarding-treatment-b-microsurvey",
+      "reason": "bucket is 1000 of 10000, not 100%"
+    },
+    {
+      "slug": "uk-billboard-rollout-2026-v2",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "upgraded-sidebar-rollout-without-messaging-145-156",
+      "reason": "targeting is false for a release user on Windows: version|versionCompare('156.4.0') <= 0"
+    },
+    {
+      "slug": "urlbar-search-action-pill-suggestion-for-backup-and-sync",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "us-billboard-rollout-nov-2026",
+      "reason": "targeting form not known: region in ['US']"
+    },
+    {
+      "slug": "vertical-tabs-promo-rollout-day-3-profiles-all-locales-2026",
+      "reason": "targeting form not known: 'sidebar.revamp'|preferenceValue"
+    },
+    {
+      "slug": "viewpoint-desktop-2025-h2-rolling",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "vpn-mvp-beta-rollout-in-wave-1-countries",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "welcome-back-onboarding-a-mvp",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "welcome-back-onboarding-b-macos-linux-windows-background-updates-disabled",
+      "reason": "not a rollout"
+    },
+    {
+      "slug": "win10-eos-hnt-mobile-rollout-v3",
+      "reason": "locales are restricted"
+    },
+    {
+      "slug": "wind-down-old-contile-metrics",
+      "reason": "targeting form not known: newtabAddonVersion|versionCompare('158.1.20260920.214645') >= 0"
+    },
+    {
+      "slug": "windows-10-end-of-support-infobar-global-rollout-v2",
+      "reason": "targeting form not known: os.windowsVersion >= 10"
+    },
+    {
+      "slug": "wrexham-repack-enable-widget-for-pre-existing-clients",
+      "reason": "locales are restricted"
+    }
+  ]
+}

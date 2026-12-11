@@ -58,8 +58,8 @@ def check(capture_dir: Path, registry: Path = REGISTRY) -> List[Dict[str, Any]]:
     results: List[Dict[str, Any]] = []
     try:
         for entry in entries:
-            if entry["status"] != "generated":
-                continue
+            if entry["status"] != "generated" or not all("capture" in s for s in entry["sources"]):
+                continue  # a table read from a pinned record (not a capture of a page) has nothing to regenerate here
             name = entry["generator"].split(":", 1)[1]
             fn, _out, sources = gen.GENERATORS[name]
             result: Dict[str, Any] = {"id": entry["id"], "table": name, "output": entry["output"],

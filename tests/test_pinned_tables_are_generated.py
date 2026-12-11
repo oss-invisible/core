@@ -84,7 +84,11 @@ def test_the_registry_covers_every_row_of_the_inventory(registry, entries):
     assert registry["format"] == "pinned-tables/1"
     ids = [e["id"] for e in entries]
     assert len(ids) == len(set(ids)), "an entry id is used twice"
-    assert {e["m5"] for e in entries} == set(ROWS), "a row of the inventory has no entry, or an entry names no row"
+    assert {e["m5"] for e in entries if e["m5"] is not None} == set(ROWS), (
+        "a row of the inventory has no entry, or an entry names no row")
+    for e in entries:  # the only entries with no row of the inventory are tables read from a pinned record
+        if e["m5"] is None:
+            assert e["status"] == "generated" and all("record" in s for s in e["sources"]), e["id"]
     for e in entries:
         assert e["status"] in STATUSES, e["id"]
         assert e["what"] and e["targets"], e["id"]
@@ -165,7 +169,7 @@ def test_a_capture_is_well_formed(rel, entries):
 def test_the_registry_knows_the_sha256_of_every_capture(entries):
     pinned = {}
     for e in _by_status(entries, "generated"):
-        for s in e["sources"]:
+        for s in (s for s in e["sources"] if "capture" in s):
             assert pinned.setdefault(s["capture"], s["items_sha256"]) == s["items_sha256"], s["capture"]
     for rel in _capture_dirs():
         assert rel in pinned, f"{rel} is in captures/ and no generated table uses it"
@@ -195,10 +199,15 @@ def test_a_generated_table_is_what_its_generator_writes(name, entries):
     fn, out_name, sources = gen.GENERATORS[name]
     entry = next(e for e in _generated(entries) if e["generator"] == f"scripts/retail/gen_tables.py:{name}")
     assert entry["output"] == f"src/invisible_core/data/retail/{out_name}"
-    assert [s["capture"] for s in entry["sources"]] == sources
+    assert [s.get("capture") or s["record"] for s in entry["sources"]] == sources
+    for s in (s for s in entry["sources"] if "record" in s):  # a pinned record is named with the sha256 of its bytes
+        assert cf.sha256_file(ROOT / "captures" / s["record"]) == s["sha256"], f"{s['record']} changed"
     assert (ROOT / entry["output"]).read_bytes() == fn(sources), (
         f"{entry['output']} is not what the captures give: run `python scripts/retail/gen_tables.py`")
     stem = Path(out_name).stem
+    if entry["m5"] is None:  # a table of a pinned record: no code of the core reads it yet, and the entry says so
+        assert entry["read_by"], entry["id"]
+        return
     readers = [t for t in entry["targets"] if t["file"].endswith(".py")]
     assert readers, f"{entry['id']}: no code reads {out_name}"
     reading = [t["file"] for t in readers if f'"{stem}"' in (ROOT / t["file"]).read_text(encoding="utf-8")]
@@ -225,7 +234,11 @@ def test_every_item_a_reader_needs_survives_the_rule(entries):
 
 
 def test_a_generator_reads_only_the_items_it_declares(monkeypatch):
+    assert set(gen.GENERATORS) - set(gen.READS) == {"nimbus_rollouts"}, (
+        "a generator of captures declares the items it reads; only the one of the pinned record reads none")
     for name, (fn, _out, sources) in gen.GENERATORS.items():
+        if name not in gen.READS:
+            continue
         seen = set()
 
         class Tracking(dict):

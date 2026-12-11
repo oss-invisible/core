@@ -128,11 +128,28 @@ the module that needs it loads through `invisible_core._retail.table(name)`:
 | R32 system fonts (shell font, form-control font, monospace size) | `system_fonts.json` | `_fpforge/profile.py` (`FONT_UI_*`, `FONT_DIALOG_FAMILY`, `FONT_MONOSPACE_SIZE`) |
 | R36 en-US voices | `voices.json` | `_fpforge/profile.py` (`VOICES`, and the en-US rows of `VOICES_IT`) |
 | R37 storage quota | `storage_quota.json` | `_fpforge/_sampler.py` (every cell of the storage table) |
+| N01 Nimbus rollouts of every Windows release user | `nimbus_rollouts.json` | not read by the core yet (see below) |
 
 ```
 python scripts/retail/gen_tables.py            write every table
 python scripts/retail/gen_tables.py --check    fail when a committed table is not what the captures give
 ```
+
+The N01 table is read from an extract of a pinned Remote Settings record, not from a capture of a page:
+`captures/nimbus/nimbus-desktop-experiments.extract.<date>.json` holds the records the selection keeps (each whole and
+unchanged), the slug and the reason of every other record, and where the whole changeset was read (url, timestamps, read
+date, its sha256 and size) with the command that writes the extract again; the extract's sha256 is in the registry.
+The whole changeset is not in the repository: `scripts/retail/extract_nimbus_record.py --record <changeset> --meta
+<its .meta.json>` makes the extract from it with the selection of the generator, and the version is the sealed engine's
+(`seal.json`).
+`scripts/retail/nimbus_rollouts.py` holds the selection (a rollout, `firefox_desktop`, release or no channel field,
+100% bucket, not paused, no Labs opt-in, no end date, no locale list, one branch, and a targeting that
+`scripts/retail/nimbus_targeting.py` decides TRUE for every Windows release user of that version). Every other
+record is in `excluded` with its reason, and a targeting the evaluator cannot decide says which part
+(`targeting form not known: <part>`): being unsure is exclusion. The generator makes the selection again on the records of
+`selected` and refuses an extract whose records are not all selected. To refresh it, save the changeset again outside the
+repository, run the extract script (it writes the extract of the new read date), pin the extract in the registry and run
+the generator.
 
 A generator holds no retail value: it chooses an order and a spelling (it unescapes a CSS identifier, it
 turns bytes into megabytes). When two

@@ -22,6 +22,7 @@ from typing import Any, Callable, Dict, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import capture_format as cf  # noqa: E402
+import nimbus_rollouts as nimbus  # noqa: E402
 
 DATA_DIR = cf.REPO / "src" / "invisible_core" / "data" / "retail"
 GENERATOR_FILE = "scripts/retail/gen_tables.py"
@@ -34,6 +35,17 @@ FF159_WIN11 = [
     "firefox-159.0/windows-11-desktop/2026-10-31-dpr1.75",
     "firefox-159.0/windows-11-desktop/2026-10-31-dpr2",
 ]
+
+
+#: The extract of the pinned Remote Settings record the Nimbus rollouts are read from (relative to captures/): the
+#: records the selection keeps, whole, and the slug and reason of every other one, with where the whole changeset was read
+#: (url, timestamps, sha256, size) and the command that writes the extract again (scripts/retail/extract_nimbus_record.py).
+#: The whole changeset is not in the repository. It is not a capture of a page: it has no items.json.
+NIMBUS_EXTRACT = ["nimbus/nimbus-desktop-experiments.extract.20261211.json"]
+NIMBUS_EXTRACT_FORMAT = "nimbus-extract/1"
+
+#: The one place the core holds the Firefox version of its engine.
+SEAL_FILE = cf.REPO / "src" / "invisible_core" / "seal.json"
 
 
 def _dumps(name: str, sources: List[str], body: Dict[str, Any]) -> bytes:
@@ -180,6 +192,53 @@ def storage_quota(sources: List[str]) -> bytes:
     return _dumps("storage_quota", sources, {"quota_bytes": quota, "quota_mb": quota >> 20})
 
 
+def nimbus_selection(records: List[Dict[str, Any]], version: str):
+    """(selected, excluded) of Remote Settings records for Firefox `version`: the one selection the extract of the record
+    is written with (extract_nimbus_record.py) and the generator checks it against."""
+    return nimbus.select(records, version)
+
+
+def nimbus_rollouts(sources: List[str]) -> bytes:
+    """The Nimbus rollouts every Windows release user of the engine's Firefox version is enrolled in, from the extract of
+    the pinned record (nimbus_rollouts.select holds the rules). The version is the sealed engine's (seal.json), never typed
+    here. The extract names the version it was selected for, and the selection is made again on its records: they must all
+    be selected, and no excluded slug may be among them."""
+    if sources != NIMBUS_EXTRACT:
+        raise SystemExit(f"one extract of the pinned record is read, not {sources}")
+    extract = json.loads((cf.CAPTURES / sources[0]).read_text(encoding="utf-8"))
+    if extract.get("format") != NIMBUS_EXTRACT_FORMAT:
+        raise SystemExit(f"{sources[0]}: not a {NIMBUS_EXTRACT_FORMAT}")
+    version = json.loads(SEAL_FILE.read_text(encoding="utf-8"))["upstream_version"]
+    if extract["firefox_version"] != version:
+        raise SystemExit(f"{sources[0]} was selected for Firefox {extract['firefox_version']}, the engine is {version}: "
+                         f"run scripts/retail/extract_nimbus_record.py again")
+    source = extract["source"]
+    selected, excluded = nimbus_selection(extract["selected"], version)
+    if len(selected) != len(extract["selected"]) or excluded:
+        raise SystemExit(f"{sources[0]}: records of `selected` that the selection leaves out: {[e['slug'] for e in excluded]}; "
+                         f"run scripts/retail/extract_nimbus_record.py again")
+    excluded = extract["excluded"]
+    slugs = [r["slug"] for r in selected] + [e["slug"] for e in excluded]
+    if len(slugs) != source["record_count"] or len(set(slugs)) != len(slugs):
+        raise SystemExit(f"{sources[0]}: `selected` and `excluded` are not the {source['record_count']} records once each")
+    if [e["slug"] for e in excluded] != sorted(e["slug"] for e in excluded) or not all(e["reason"] for e in excluded):
+        raise SystemExit(f"{sources[0]}: `excluded` is not ordered by slug, or a reason is empty")
+    by_feature: Dict[str, List[str]] = {}
+    for rollout in selected:
+        for feature in rollout["feature_ids"]:
+            by_feature.setdefault(feature, []).append(rollout["slug"])
+    return _dumps("nimbus_rollouts", sources, {
+        "firefox_version": version,
+        "channel": nimbus.CHANNEL,
+        "os": "windows",
+        "record": {"file": sources[0], "sha256": cf.sha256_file(cf.CAPTURES / sources[0]), "url": source["url"],
+                   "read_date": source["read_date"], "full_record_sha256": source["sha256"], "full_record_size": source["size"]},
+        "selected": selected,
+        "feature_overlaps": {f: s for f, s in sorted(by_feature.items()) if len(s) > 1},
+        "excluded": excluded,
+    })
+
+
 #: The items of a capture each generator reads. Nothing else of a capture is needed by code; an item that
 #: is neither here nor cited by a by-hand entry is replaced by the importer (capture_format.KEEP).
 READS: Dict[str, List[str]] = {
@@ -201,6 +260,7 @@ GENERATORS: Dict[str, Any] = {
     "system_fonts": (system_fonts, "system_fonts.json", FF159_WIN11),
     "voices": (voices, "voices.json", FF159_WIN11),
     "storage_quota": (storage_quota, "storage_quota.json", FF159_WIN11),
+    "nimbus_rollouts": (nimbus_rollouts, "nimbus_rollouts.json", NIMBUS_EXTRACT),
 }
 
 
