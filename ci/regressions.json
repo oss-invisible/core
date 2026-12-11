@@ -343,5 +343,16 @@
   "fix": "oss-invisible/core@a35a08ceb06c1784e7b289eca24f9c501438ae6d",
   "pr": "oss-invisible/core#404",
   "added": "2026-12-11"
+ },
+ {
+  "test": "tests/test_differences_have_a_stock_test.py::test_the_three_texts_of_the_case_651_are_each_reported_with_no_reference",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the difference check counted a gap written as declared, known or residual (with a difference, a deviation or a divergence after it) only when its sentence also named retail or stock, so the three paragraphs of the case #651 (the decision page-15, _webrtc_network.py and test_webrtc_network_declaration.py of core 72.86.0, each saying that a dual-stack session shows only IPv4) were not reported and shipped with no test against a retail on a dual-stack network",
+  "fix": "oss-invisible/core@3718f5db21194f17b4262b59e6973ddc1b96a47f",
+  "pr": "oss-invisible/core#405",
+  "added": "2026-12-11"
  }
 ]
