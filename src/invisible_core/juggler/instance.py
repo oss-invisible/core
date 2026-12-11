@@ -45,6 +45,7 @@ from invisible_core._udp_exit import (
 
 from invisible_core.juggler import connection
 from invisible_core import write_user_js
+from invisible_core._nimbus_profile import write_nimbus_profile
 from invisible_core.juggler import PageActs, SessionFiles, read_version
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.deadline import Deadline
@@ -195,6 +196,10 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         from .keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
         layout = browser_prefs.pop(KEYBOARD_LAYOUT_PREF, None) or profiles_pref(
             browser_prefs.get("intl.accept_languages") or "")
+        # ⛔ A NEW PROFILE IS A RETURNING RELEASE USER'S, and it is made BEFORE `user.js` is written: the Nimbus stores of the
+        # rollouts every release user has (`_nimbus_profile`), from which Firefox applies their prefs itself at startup. Nothing
+        # is written for a profile that has a `prefs.js`, and no pref of a rollout goes through `user.js`.
+        write_nimbus_profile(files.profile, session_seed)
         write_user_js(files.profile, browser_prefs, engine=executable, engine_argv=engine_argv)
         # ⛔ PARSED BEFORE THE BROWSER STARTS, so a proxy we cannot express
         # refuses the launch instead of leaving a process running without one.

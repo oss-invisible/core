@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from . import _engine_env
 from . import environment
 from ._headless import DESKTOP_ENV
+from ._nimbus_profile import write_nimbus_profile
 from ._webrtc_network import network_to_declare
 
 
@@ -415,6 +416,10 @@ def build_launch_plan(
         virtual_display=False,
     ).prefs
     pdir = Path(profile_dir)
+    # ⛔ A NEW PROFILE IS A RETURNING RELEASE USER'S: the Nimbus stores of the rollouts every release user has are written
+    # BEFORE `user.js` (`_nimbus_profile`), and Firefox applies the rollouts' prefs itself at startup. A profile with a
+    # `prefs.js` is left as it is; no pref of a rollout is written by the core.
+    write_nimbus_profile(pdir, seed)
     write_user_js(pdir, prefs, engine=binary, engine_argv=engine_argv)
     env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit))
     argv = [binary, "-no-remote", "-profile", str(pdir)]

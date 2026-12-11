@@ -373,6 +373,7 @@ def _launch(monkeypatch, proxy, udp_exit, servers=None, captured=None, exit=None
     monkeypatch.setattr(instance.connection, "launch", fake_connection_launch)
     monkeypatch.setattr(instance, "SessionFiles", lambda *a, **k: _Files())
     monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
+    monkeypatch.setattr(instance, "write_nimbus_profile", lambda *a, **k: None)  # this profile is a name, not a directory
     monkeypatch.setattr(instance, "read_version", lambda executable: "70.0")
     kept = {} if exit is None else {"exit": exit}
     browser = instance.launch("firefox", prefs={}, profile_dir="p", proxy=proxy, udp_exit=udp_exit,

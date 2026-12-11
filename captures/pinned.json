@@ -1358,6 +1358,10 @@
         {
           "file": "src/invisible_core/data/retail/nimbus_rollouts.json",
           "symbol": "$"
+        },
+        {
+          "file": "src/invisible_core/_nimbus_profile.py",
+          "symbol": "write_nimbus_profile (reads the table with _retail.table)"
         }
       ],
       "status": "generated",
@@ -1413,7 +1417,7 @@
           "sha256": "be90471540c29e4747d52d2945ef41ef2f86d499e260a084f65a3cfd204eae68"
         }
       ],
-      "read_by": "not read by the core yet: a later change writes these rollouts into the profile",
+      "read_by": "src/invisible_core/_nimbus_profile.py writes the table's rollouts, the migration prefs and the schema into a new profile (launch.py build_launch_plan and juggler/instance.py launch)",
       "host_needed": "none: an extract of a record of Remote Settings read over HTTPS (url, read date, sha256 and size of the whole changeset, and the command that writes the extract again, are in the extract; the whole changeset is not in the repository) and files of the Firefox source read at the release tag (tag, commit and git blob beside each)"
     }
   ]

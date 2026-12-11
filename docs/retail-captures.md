@@ -128,7 +128,7 @@ the module that needs it loads through `invisible_core._retail.table(name)`:
 | R32 system fonts (shell font, form-control font, monospace size) | `system_fonts.json` | `_fpforge/profile.py` (`FONT_UI_*`, `FONT_DIALOG_FAMILY`, `FONT_MONOSPACE_SIZE`) |
 | R36 en-US voices | `voices.json` | `_fpforge/profile.py` (`VOICES`, and the en-US rows of `VOICES_IT`) |
 | R37 storage quota | `storage_quota.json` | `_fpforge/_sampler.py` (every cell of the storage table) |
-| N01 Nimbus rollouts of every Windows release user | `nimbus_rollouts.json` | not read by the core yet (see below) |
+| N01 Nimbus rollouts of every Windows release user | `nimbus_rollouts.json` | `_nimbus_profile.py` (the stores of a new profile) |
 
 ```
 python scripts/retail/gen_tables.py            write every table
@@ -153,9 +153,11 @@ feature that does not allow co-enrollment make the generator refuse. `scripts/re
 source what each rollout stores as `setPrefs` (the pref, its branch, and the value it had before: on the default branch, the
 value of a release build on Windows, which `nimbus_prefs.py` reads from `StaticPrefList.yaml`, `all.js` and `firefox.js`
 and refuses to guess), the migration prefs of a returning profile, the schema and pragmas of the shared datastore and the
-shape of the two stores. The generator makes the selection again on the records of the extract's `selected` and refuses an
-extract whose records are not all selected. To refresh the record, save the changeset again outside the repository, run the
-extract script (it writes the extract of the new read date), pin the extract in the registry and run the generator.
+shape of the two stores. The core writes them into a NEW profile before the first start (`_nimbus_profile.py`), and Firefox
+applies the rollouts' prefs itself from them. The generator makes the selection again on the records of the extract's
+`selected` and refuses an extract whose records are not all selected. To refresh the record, save the changeset again
+outside the repository, run the extract script (it writes the extract of the new read date), pin the extract in the
+registry and run the generator.
 
 A generator holds no retail value: it chooses an order and a spelling (it unescapes a CSS identifier, it
 turns bytes into megabytes). When two
