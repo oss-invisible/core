@@ -1,7 +1,7 @@
-"""A direct session whose exit has IPv6 declares IPv6 to the engine, with the /64 of the exit; one whose exit has none declares none.
+"""A direct session whose exit has IPv6 declares IPv6 to the engine (``v6=1``); one whose exit has none declares none (``v6=0``).
 
 The boundary is the environment variable the launch composes for the engine, ``STEALTHFOX_WEBRTC_NETWORK``
-(``v4=<private address>;v6=<0|1>;p6=<prefix>``), as ``build_launch_plan`` returns it, and the one place the network is faked is
+(``v4=<private address>;v6=<0|1>``, exactly two fields), as ``build_launch_plan`` returns it, and the one place the network is faked is
 ``invisible_core._geo._http_get``, the request of every echo of the exit. Until the declaration followed the exit, ``v6`` was ``0``
 for every session: the engine switched IPv6 off for the whole browser, on a network where a retail Firefox connects over IPv6 first,
 and a site that reads the family of a request saw the one it did not expect.
@@ -24,7 +24,6 @@ pytestmark = pytest.mark.unit
 
 EXIT4 = "203.0.113.7"
 EXIT6 = "3fff:0:1:2::abcd"
-PREFIX6 = "3fff:0:1:2::/64"
 
 
 class _Reply:
@@ -56,11 +55,11 @@ def _declared_network(tmp_path) -> str:
 def test_a_direct_session_on_a_dual_stack_exit_declares_ipv6_and_the_prefix_of_the_exit(monkeypatch, tmp_path):
     _the_exit_answers(monkeypatch, over_ipv6=True)
     declared = _declared_network(tmp_path)
-    assert declared.endswith(";v6=1;p6=" + PREFIX6), "the exit has IPv6 (%s) and the session declared %r" % (EXIT6, declared)
+    assert declared.endswith(";v6=1"), "the exit has IPv6 (%s) and the session declared %r" % (EXIT6, declared)
 
 
 def test_a_direct_session_on_an_exit_with_no_ipv6_declares_none(monkeypatch, tmp_path):
     """The positive beside the negative: the declaration follows the exit, it is not a constant."""
     _the_exit_answers(monkeypatch, over_ipv6=False)
     declared = _declared_network(tmp_path)
-    assert declared.endswith(";v6=0;p6="), "the exit has no IPv6 and the session declared %r" % declared
+    assert declared.endswith(";v6=0"), "the exit has no IPv6 and the session declared %r" % declared

@@ -337,8 +337,9 @@ def build_launch_plan(
     # Whether the engine uses the libraries this project rebuilt: True (the default) or False, written as the one pref
     # `zoom.stealth.libraries.enabled`. A non-bool is refused before anything is resolved.
     invisible_libraries: bool = True,
-    # Where a SOCKS5 proxy's UDP exit is measured from (`"ip:port"` IPv4 literals; None = the two public defaults).
-    # Python only: nothing of it reaches the browser. (This path takes no proxy; the keyword is validated all the same.)
+    # Where the exit is measured from (`"ip:port"` IPv4 and `"[ipv6]:port"` IPv6 literals; None = the public defaults). The same
+    # list is written as the pref `stealthfox.network.exit_stun_servers`, where the engine observes the IPv6 address of the exit
+    # from. (This path takes no proxy, so the list does not measure a relay here; the keyword is validated all the same.)
     udp_stun_servers: Optional[List[str]] = None,
     # The engine's launch line WITHOUT the profile (`[binary, ...]`; the core appends `-profile <work profile>`). Used only when the core must GENERATE the security state
     # (a changed engine and no cached generation for it); None is invisible's own launch line, `[binary, -headless, -no-remote]`.
@@ -408,6 +409,7 @@ def build_launch_plan(
         proxy=proxy, survive_hard_kill=True,
         show_cursor=show_cursor,
         invisible_libraries=invisible_libraries,
+        udp_stun_servers=udp_stun_servers,
         # This path starts no display of its own (`build_launch_env` below gets no `display_env`): the browser opens on
         # the host's, so the core's display is not the one in use.
         virtual_display=False,

@@ -19,7 +19,7 @@ import pytest
 import requests
 import urllib3.util.connection as u3conn
 
-from _exit_support import only_seen_echoes, seen_of
+from _exit_support import only_seen_echoes, only_v4_literal_echoes, seen_of
 from invisible_core import _geo
 from invisible_core._geo import GeoTimezoneError
 
@@ -166,10 +166,11 @@ def test_a_failure_is_not_kept_and_every_waiter_gets_it(real_network, servers, m
 
 def test_requests_through_two_proxies_do_not_wait_for_each_other(real_network, servers, monkeypatch):
     # A plain-HTTP echo URL through an HTTP proxy is an absolute-URI GET sent to the proxy, so the fake echo server IS the proxy.
-    # The endpoint is a name no resolver knows: only the proxy can answer it.
-    proxy_a = servers(reply="203.0.113.1", delay=1.5)
-    proxy_b = servers(reply="203.0.113.2", delay=1.5)
-    only_seen_echoes(monkeypatch, ("http://echo.invalid/",))
+    # CHANGED (was a name no resolver knows): behind a proxy the echoes are literals (engine 74 names the address in the CONNECT), a
+    # documentation address that only the proxy can answer, in the form of the trace.
+    proxy_a = servers(reply="fl=1\nip=203.0.113.1\nts=0\n", delay=1.5)
+    proxy_b = servers(reply="fl=1\nip=203.0.113.2\nts=0\n", delay=1.5)
+    only_v4_literal_echoes(monkeypatch, ("http://203.0.113.50/",))
 
     results, errors, seconds = _concurrently([
         lambda: seen_of({"server": f"http://127.0.0.1:{proxy_a.server_address[1]}"}),
@@ -183,11 +184,11 @@ def test_requests_through_two_proxies_do_not_wait_for_each_other(real_network, s
 
 
 def test_a_proxied_answer_is_not_kept_and_does_not_feed_a_direct_launch(real_network, servers, monkeypatch):
-    proxy = servers(reply="203.0.113.1", delay=0.0)
+    proxy = servers(reply="fl=1\nip=203.0.113.1\nts=0\n", delay=0.0)
     direct = servers(reply="198.51.100.9", delay=0.0)
     via_proxy = {"server": f"http://127.0.0.1:{proxy.server_address[1]}"}
 
-    only_seen_echoes(monkeypatch, ("http://echo.invalid/",))
+    only_v4_literal_echoes(monkeypatch, ("http://203.0.113.50/",))
     assert seen_of(via_proxy) == "203.0.113.1"
     assert seen_of(via_proxy) == "203.0.113.1"
     assert proxy.hits == 2, "a request through a proxy was answered from what was kept"
@@ -218,7 +219,7 @@ def test_no_measurement_writes_urllib3_s_global_family(real_network, servers, mo
         assert echo.hits == 1
         # The failing path too: a refused connection on each family (the table as it is, no narrowing).
         monkeypatch.setattr(_geo, "_question_urls", original_questions)
-        monkeypatch.setattr(_geo, "_NAME_ECHOES", {"seen": ("http://127.0.0.1:9/",), "v4": ("http://127.0.0.1:9/",),
+        monkeypatch.setattr(_geo, "_NAME_ECHOES", {"v4": ("http://127.0.0.1:9/",),
                                                     "v6": ("http://[::1]:9/",)})
         with pytest.raises(GeoTimezoneError):
             seen_of(None)

@@ -26,7 +26,7 @@ import sys
 # win32's build data and raised ModuleNotFoundError.
 import zoneinfo
 from pathlib import Path
-from typing import Any, Dict, NamedTuple, Optional
+from typing import Any, Dict, NamedTuple, Optional, Sequence
 
 from .constants import (
     APPVERSION_OVERRIDE, OSCPU_OVERRIDE, PLATFORM_OVERRIDE, USER_AGENT,
@@ -38,6 +38,7 @@ from ._locale import SessionLocale
 from ._retail import table as _retail_table
 from ._webgl_personas import choose_gfx_device, gfx_device_for, persona_for, render_noise_seed
 from ._proxy import configure_proxy
+from ._udp_exit import server_text, stun_servers
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -2181,6 +2182,20 @@ def invisible_libraries_prefs(invisible_libraries: Any) -> Dict[str, Any]:
 #: written, and it is plain assignment, so a caller's `extra_prefs` cannot override it.
 DISPLAY_CORE_OWNED_PREF = "zoom.stealth.display.core_owned"
 
+#: The STUN servers the engine observes the IPv6 address of the exit from (``StealthExitStun.cpp``): ``ip:port`` entries
+#: separated by commas, an IPv6 literal between brackets (``[2606:4700:49::]:3478``); the engine uses the IPv6 literals and
+#: ignores the IPv4 ones, and an empty list is no binding. The core writes it at every launch from the SAME list as its UDP
+#: measurement of the exit (:func:`exit_stun_servers_pref`), so there is ONE list and ONE place that turns it into text.
+EXIT_STUN_SERVERS_PREF = "stealthfox.network.exit_stun_servers"
+
+
+def exit_stun_servers_pref(udp_stun_servers: Optional[Sequence[str]] = None) -> str:
+    """The value of :data:`EXIT_STUN_SERVERS_PREF` for ``udp_stun_servers``: the list the UDP measurement asks
+    (:func:`invisible_core._udp_exit.stun_servers`: ``None`` is :data:`invisible_core._udp_exit.DEFAULT_STUN_SERVERS`, a name,
+    an unbracketed IPv6 literal, a bad port or an empty list is a ``ValueError`` naming ``udp_stun_servers``), each server in
+    its text form, joined with commas. The one place that computes it."""
+    return ",".join(server_text(server) for server in stun_servers(udp_stun_servers))
+
 
 def compose_session_prefs(
     profile: Profile,
@@ -2195,6 +2210,7 @@ def compose_session_prefs(
     survive_hard_kill: bool = False,
     preload_newtab: Optional[bool] = None,
     invisible_libraries: bool = DEFAULT_INVISIBLE_LIBRARIES,
+    udp_stun_servers: Optional[Sequence[str]] = None,
 ) -> ComposedPrefs:
     """Every pref a session runs with, in one place.
 
@@ -2211,9 +2227,16 @@ def compose_session_prefs(
     What each caller still owns is DELIVERY, which is the part that genuinely
     differs: the direct-launch path writes a `user.js`, the Playwright path
     passes a dict to `firefox_user_prefs=`.
+
+    `udp_stun_servers` (`"ip:port"` IPv4 and `"[ipv6]:port"` IPv6 literals; None = the defaults of the UDP measurement) is
+    the list the core measures the exit of a SOCKS5 proxy from, and the same list is written as the pref
+    `stealthfox.network.exit_stun_servers`, which is where the engine observes the IPv6 address of the exit from. It is
+    keyword-only and None is the convention of every other `udp_stun_servers` of the core, so a caller that does not name
+    one gets the defaults it already measures with.
     """
     # Refused before anything is composed, so a wrong type never reaches the geo or the profile.
     libraries = invisible_libraries_prefs(invisible_libraries)
+    exit_stun_servers = exit_stun_servers_pref(udp_stun_servers)
     prefs = translate_profile_to_prefs(
         profile,
         locale=locale,
@@ -2309,6 +2332,9 @@ def compose_session_prefs(
     # assignment, not `setdefault`, and after the caller's overlay: this is a fact about the session, so `extra_prefs`
     # cannot change it.
     prefs[DISPLAY_CORE_OWNED_PREF] = bool(virtual_display)
+    # ALWAYS WRITTEN, plain assignment, like the pref above: the list is a fact of the session, the one the core measures the
+    # exit with, and an `extra_prefs` entry must not make the engine observe the exit from other servers than the core asked.
+    prefs[EXIT_STUN_SERVERS_PREF] = exit_stun_servers
     if survive_hard_kill:
         # A persistent profile can be hard-killed - a manager Stop, or a kill
         # mid-startup on a rapid relaunch. Keep Firefox from counting that as a

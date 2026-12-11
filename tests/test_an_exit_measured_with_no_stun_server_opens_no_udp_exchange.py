@@ -23,7 +23,7 @@ V4 = "203.0.113.7"
 
 
 def test_no_server_asked_no_association_and_the_addresses_are_measured(monkeypatch):
-    echoes(monkeypatch, seen=V4, v4=V4)
+    echoes(monkeypatch, v4=V4)
     with UdpGateway() as gw:
         measured = _geo.measure_exit(gw.proxy, ())
         associates = gw.associates
@@ -33,7 +33,7 @@ def test_no_server_asked_no_association_and_the_addresses_are_measured(monkeypat
 
 
 def test_the_list_of_the_session_opens_the_exchange_on_the_same_gateway(monkeypatch):
-    echoes(monkeypatch, seen=V4, v4=V4)
+    echoes(monkeypatch, v4=V4)
     stun = FakeStun(V4)
     try:
         with UdpGateway() as gw:

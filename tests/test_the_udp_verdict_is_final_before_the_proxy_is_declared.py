@@ -57,6 +57,14 @@ def stuns():
         s.close()
 
 
+@pytest.fixture(autouse=True)
+def _geoip_of_the_exits(monkeypatch):
+    """A context with a proxy of its own takes its zone, language and position from the exit of that proxy, so the geoip lookups
+    know the two exits of this file (the zone and the point are made up; nothing here is about them)."""
+    from _exit_support import stub_geoip
+    stub_geoip(monkeypatch, {EXIT: ("Europe/Rome", "IT", (41.9, 12.5)), OTHER: ("Asia/Tokyo", "JP", (35.7, 139.7))})
+
+
 def _slow_host(monkeypatch):
     """The module's clock, movable: ``jump(seconds)`` is that much time passing on the host."""
     offset = [0.0]
@@ -304,7 +312,7 @@ def test_there_is_no_value_for_a_verdict_still_running():
 def test_a_context_with_a_proxy_does_not_return_before_the_verdict_is_final(stuns, monkeypatch):
     """RED ON THE OLD CODE: past the old three seconds the context was declared ``unmeasured`` while the answer was still on
     its way. Now `new_context` does not return, and sends no proxy, until the verdict is final; then it declares it."""
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     clock = _frozen_host(monkeypatch)
     release = threading.Event()
     browser, conn = _browser(stuns(EXIT))
@@ -324,7 +332,7 @@ def test_a_context_with_a_proxy_does_not_return_before_the_verdict_is_final(stun
 
 @pytest.mark.parametrize("mapped, declared", [(EXIT, "coherent"), (OTHER, "no")])
 def test_a_context_proxy_carries_a_final_value_and_nothing_else_is_sent(stuns, monkeypatch, mapped, declared):
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     browser, conn = _browser(stuns(mapped))
     with UdpGateway() as gw:
         browser.new_context({"proxy": gw.proxy})
@@ -336,7 +344,7 @@ def test_a_context_proxy_carries_a_final_value_and_nothing_else_is_sent(stuns, m
 
 def test_a_context_proxy_that_cannot_be_measured_is_declared_unmeasured_not_held(monkeypatch):
     """The conftest answers an `error` for a proxy that is not on loopback: the verdict is final at once, as unmeasured."""
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     browser, conn = _browser(None)
     browser.new_context({"proxy": {"server": "socks5://192.0.2.1:1080"}})
     (command, params), = conn.proxy_commands()
@@ -344,7 +352,7 @@ def test_a_context_proxy_that_cannot_be_measured_is_declared_unmeasured_not_held
 
 
 # (5) a launch is handed a final verdict ---------------------------------------------------------------------------
-def _launch(monkeypatch, proxy, udp_exit, servers=None, captured=None):
+def _launch(monkeypatch, proxy, udp_exit, servers=None, captured=None, exit=None):
     """`instance.launch` against a fake connection: returns (Browser, the connection's `launch` keywords)."""
     from invisible_core.juggler import instance
     conn = _Conn()
@@ -366,8 +374,9 @@ def _launch(monkeypatch, proxy, udp_exit, servers=None, captured=None):
     monkeypatch.setattr(instance, "SessionFiles", lambda *a, **k: _Files())
     monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
     monkeypatch.setattr(instance, "read_version", lambda executable: "70.0")
+    kept = {} if exit is None else {"exit": exit}
     browser = instance.launch("firefox", prefs={}, profile_dir="p", proxy=proxy, udp_exit=udp_exit,
-                              udp_stun_servers=servers)
+                              udp_stun_servers=servers, **kept)
     return browser, captured
 
 
@@ -405,7 +414,7 @@ def test_a_launch_given_a_final_verdict_declares_it(monkeypatch):
 
 def test_the_geo_step_waits_and_its_answer_is_final(stuns, monkeypatch):
     from invisible_core import prepare_session_geo
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     clock = _frozen_host(monkeypatch)
     release = threading.Event()
     with UdpGateway(hold=release) as gw:
@@ -421,7 +430,7 @@ def test_the_geo_step_waits_and_its_answer_is_final(stuns, monkeypatch):
 # (6) the browser keeps the final verdict of an endpoint, for its own life -----------------------------------------
 def test_two_contexts_with_one_proxy_endpoint_run_one_measurement_and_the_second_does_not_wait(stuns, monkeypatch):
     """RED ON THE OLD CODE: every context measured again."""
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     browser, conn = _browser(stuns(EXIT))
     with UdpGateway() as gw:
         browser.new_context({"proxy": gw.proxy})
@@ -466,10 +475,10 @@ class _WatchedFlight:
 
 
 def test_contexts_made_at_the_same_time_with_one_endpoint_share_the_one_measurement(stuns, monkeypatch):
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     release = threading.Event()
     browser, conn = _browser(stuns(EXIT))
-    flights = browser.udp_exit_cache._flights = _WatchedFlights()
+    flights = browser.exit_cache._flights = _WatchedFlights()
     with UdpGateway(hold=release) as gw:
         runs = [_in_a_thread(lambda: browser.new_context({"proxy": gw.proxy})) for _ in range(3)]
         _wait_for(lambda: gw.datagrams, "the measurement never asked")
@@ -485,7 +494,7 @@ def test_contexts_made_at_the_same_time_with_one_endpoint_share_the_one_measurem
 
 
 def test_another_endpoint_is_measured_again(stuns, monkeypatch):
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     browser, conn = _browser(stuns(EXIT))
     with UdpGateway() as first, UdpGateway() as second:
         browser.new_context({"proxy": first.proxy})
@@ -494,20 +503,33 @@ def test_another_endpoint_is_measured_again(stuns, monkeypatch):
         assert (first.associates, second.associates) == (1, 1)
 
 
-def test_the_same_host_with_other_credentials_is_another_endpoint(stuns):
-    one = _udp_exit.UdpExitCache.key({"server": "socks5://127.0.0.1:1080", "username": "u", "password": "p1"})
-    again = _udp_exit.UdpExitCache.key({"server": "socks5://127.0.0.1:1080", "username": "u", "password": "p1"})
-    other = _udp_exit.UdpExitCache.key({"server": "socks5://127.0.0.1:1080", "username": "u", "password": "p2"})
+def test_the_same_host_with_other_credentials_is_another_endpoint():
+    from _exit_support import an_exit
+    one = _udp_exit.ExitCache.key({"server": "socks5://127.0.0.1:1080", "username": "u", "password": "p1"})
+    again = _udp_exit.ExitCache.key({"server": "socks5://127.0.0.1:1080", "username": "u", "password": "p1"})
+    other = _udp_exit.ExitCache.key({"server": "socks5://127.0.0.1:1080", "username": "u", "password": "p2"})
     assert one == again and one != other
-    assert _udp_exit.UdpExitCache.key({"server": "http://127.0.0.1:8080"}) is None
-    cache = _udp_exit.UdpExitCache()
-    cache.remember({"server": "socks5://127.0.0.1:1080", "username": "u", "password": "p1"}, "coherent")
+    assert _udp_exit.ExitCache.key({"server": "http://127.0.0.1:8080"}) is not None, "every kind of proxy has an exit"
+    assert _udp_exit.ExitCache.key({"server": "direct://"}) is None
+    cache = _udp_exit.ExitCache()
+    cache.remember({"server": "socks5://127.0.0.1:1080", "username": "u", "password": "p1"}, an_exit(EXIT))
     for text in (repr(one), repr(cache), str(cache)):
         assert "p1" not in text and "p2" not in text, "a credential is in what a log could print"
 
 
+def test_the_cache_keeps_an_exit_that_saw_an_address_and_only_that():
+    from _exit_support import an_exit
+    cache = _udp_exit.ExitCache()
+    proxy = {"server": "http://127.0.0.1:8080"}
+    unseen = an_exit(None, error=ConnectionError("no route"))
+    cache.remember(proxy, unseen)
+    assert cache.exit_for(proxy, lambda: an_exit(EXIT)).seen == EXIT, "an exit that saw nothing was kept"
+    cache.remember(proxy, an_exit(OTHER))
+    assert cache.exit_for(proxy, lambda: pytest.fail("measured again")).seen == EXIT, "the first conclusive exit stands"
+
+
 def test_a_new_browser_measures_again(stuns, monkeypatch):
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     servers = stuns(EXIT)
     with UdpGateway() as gw:
         first, _ = _browser(servers)
@@ -520,21 +542,26 @@ def test_a_new_browser_measures_again(stuns, monkeypatch):
 
 def test_a_verdict_that_compared_no_tcp_exit_is_not_kept(stuns, monkeypatch):
     """`unmeasured` because the TCP exit could not be found says nothing of the proxy's UDP: the next context tries again."""
-    echoes(monkeypatch, seen=None)              # no echo can connect: the exit has no address to compare the relay with
+    echoes(monkeypatch)              # no echo can connect: the exit has no address to compare the relay with
     browser, conn = _browser(stuns(EXIT))
+    # (the zone and the language the exit would decide are written by the caller: an exit nobody could see decides nothing)
+    own = {"timezoneId": "Europe/Rome", "locale": "it-IT"}
     with UdpGateway() as gw:
-        browser.new_context({"proxy": gw.proxy})
-        echoes(monkeypatch, seen=EXIT, v4=EXIT)
-        browser.new_context({"proxy": gw.proxy})
+        browser.new_context(dict(own, proxy=gw.proxy))
+        echoes(monkeypatch, v4=EXIT)
+        browser.new_context(dict(own, proxy=gw.proxy))
         assert gw.associates == 2
     assert [p["udp"] for c, p in conn.proxy_commands()] == ["unmeasured", "coherent"]
 
 
 def test_a_launch_that_measured_a_proxy_spares_its_first_context_the_wait(stuns, monkeypatch):
-    echoes(monkeypatch, seen=EXIT, v4=EXIT)
+    echoes(monkeypatch, v4=EXIT)
     with UdpGateway() as gw:
-        browser, captured = _launch(monkeypatch, gw.proxy, "coherent", stuns(EXIT))
-        assert captured["proxy"]["udp"] == "coherent"
+        from _exit_support import an_exit
+        from invisible_core._exit import UdpProbe
+        measured = an_exit(EXIT, udp=UdpProbe("mapped", EXIT, None))
+        browser, captured = _launch(monkeypatch, gw.proxy, None, stuns(EXIT), exit=measured)
+        assert captured["proxy"]["udp"] == "coherent", "the verdict of the launch's exit is the one declared"
         browser.new_context({"proxy": gw.proxy})
         assert gw.associates == 0, "the launch's verdict was measured again for its own proxy"
     assert [p["udp"] for c, p in browser.conn.proxy_commands()] == ["coherent"]

@@ -49,21 +49,28 @@ def fake_measure_exit(result: Any, calls: Optional[list] = None):
 
 
 def only_seen_echoes(monkeypatch, urls=None) -> tuple:
-    """Narrow the by-name echoes to the ONE question a road asks to learn the address a site sees: the dual-stack echo for a road whose
-    ``asks_seen`` is true (HTTP, HTTPS), the IPv4-only echo for a direct session (which derives ``seen`` from the families, and asks no
-    dual-stack echo). ``urls`` replaces the list of that question; a road asked by literal is left as it is. The measurement then asks
-    one question per session, and the test is about the address a site sees. Returns ``urls``, or the dual-stack list of the module."""
+    """Narrow the by-name echoes to the ONE question a test needs to learn the address a site sees: the IPv4-only echo of a direct
+    session (which derives ``seen`` from the families). ``urls`` replaces the list of that question; a road asked by literal is left as
+    it is. The measurement then asks one question per session, and the test is about the address a site sees. Returns ``urls``, or the
+    IPv4-only list of the module."""
     original = _geo._question_urls
     chosen = tuple(urls) if urls is not None else None
 
     def narrowed(road):
         if not road.by_name:
             return original(road)
-        question = "seen" if road.asks_seen else "v4"
-        return {question: (chosen if chosen is not None else _geo._NAME_ECHOES[question], False)}
+        return {"v4": (chosen if chosen is not None else _geo._NAME_ECHOES["v4"], False)}
 
     monkeypatch.setattr(_geo, "_question_urls", narrowed)
-    return chosen if chosen is not None else _geo._NAME_ECHOES["seen"]
+    return chosen if chosen is not None else _geo._NAME_ECHOES["v4"]
+
+
+def only_v4_literal_echoes(monkeypatch, urls=None) -> tuple:
+    """Narrow the by-literal echoes (every road behind a proxy asks them) to the IPv4 ones (``urls``, or the module's own), with no IPv6
+    echo: the measurement behind a proxy then asks one question, the exit's IPv4 address, and ``seen`` is that address."""
+    urls = tuple(urls) if urls is not None else _geo._LITERAL_ECHOES["v4"]
+    monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": urls, "v6": ()})
+    return urls
 
 
 def seen_of(proxy=None, **kw) -> str:
@@ -82,16 +89,15 @@ class _Reply:
         pass
 
 
-def echoes(monkeypatch, *, seen: Any, v4: Any = None, v6: Any = None, calls: Optional[list] = None):
+def echoes(monkeypatch, *, v4: Any = None, v6: Any = None, calls: Optional[list] = None):
     """Answer the echoes of the measurement by what the test says the exit is, on whatever road the session has.
 
-    ``seen``, ``v4`` and ``v6`` are the addresses the echoes report (an exception is raised by the request, ``None`` is a request that
-    cannot connect). A by-name echo answers the address as text, a by-literal one in the ``key=value`` form of the trace. Every request
-    is appended to ``calls`` as ``(url, proxies, family)``. ``seen`` is the address the dual-stack echo reports, given by the test and
-    never derived here (a road asked by literal asks no such echo and derives it in the product: what that rule gives is what a test of
-    it asserts, so a helper must not compute it too)."""
+    ``v4`` and ``v6`` are the addresses the echoes report (an exception is raised by the request, ``None`` is a request that cannot
+    connect). A by-name echo answers the address as text, a by-literal one in the ``key=value`` form of the trace. Every request is
+    appended to ``calls`` as ``(url, proxies, family)``. ``seen`` is derived by the product from the two families: what that rule gives
+    is what a test of it asserts, so a helper must not compute it too."""
     by_name = {}
-    for question, answer in (("seen", seen), ("v4", v4), ("v6", v6)):
+    for question, answer in (("v4", v4), ("v6", v6)):
         for url in _geo._NAME_ECHOES[question]:
             by_name[url] = answer
     by_literal = {}
@@ -111,3 +117,19 @@ def echoes(monkeypatch, *, seen: Any, v4: Any = None, v6: Any = None, calls: Opt
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     return fake_get
+
+
+def stub_geoip(monkeypatch, table: dict) -> None:
+    """Answer the geoip lookups of ``_geo`` by the address of the exit, with no database: ``table`` maps an address to
+    ``(IANA zone, ISO country, (latitude, longitude))``. An address that is not in it is a lookup that fails, as a database
+    that does not know it would (the zone lookup raises, the country and the point are ``None`` / an error)."""
+    def row(ip):
+        try:
+            return table[ip]
+        except KeyError:
+            raise LookupError("the geoip stub has no row for %s" % ip) from None
+
+    monkeypatch.setattr(_geo, "ensure_geoip_mmdb", lambda *a, **kw: "stub.mmdb")
+    monkeypatch.setattr(_geo, "ip_to_timezone", lambda ip, mmdb: row(ip)[0])
+    monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: row(ip)[1])
+    monkeypatch.setattr(_geo, "ip_to_coordinates", lambda ip, mmdb: row(ip)[2])

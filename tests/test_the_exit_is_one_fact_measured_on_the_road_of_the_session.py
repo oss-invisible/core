@@ -3,14 +3,14 @@
 A browser on a dual-stack network goes over IPv6, like a retail Firefox there, and a site can see which family a request came by
 (the first submission of a challenge page is refused when the family is not the one the site expects). The core used to declare
 ``v6=0`` for every session, so the engine switched IPv6 off for the whole browser. Now ``v6`` is the exit's: an echo that answers
-over IPv6 only answered, on the road the session uses, and ``p6`` is the /64 of the address that echo saw.
+over IPv6 only answered, on the road the session uses. The declaration carries the bit only: the engine observes the address.
 
 The roads differ in who resolves the name of an echo, and the core asks the way the browser asks (the engine's proxy info leaves the
 resolution of a name to the browser for SOCKS: ``SessionRoute.js:140`` of the series main carries ``udpFlagFor(proxy)`` and never
 ``TRANSPARENT_PROXY_RESOLVES_HOST``):
 
     direct         the host's resolver           echoes by NAME, from the host
-    http, https    the proxy                     echoes by NAME, through the proxy
+    http, https    the browser, then a literal   echoes by LITERAL, through the proxy (engine 74: the CONNECT names the address)
     socks5         the browser, then a literal   echoes by LITERAL (ATYP 1 or 4), never a name (ATYP 3)
     socks4         the browser, then a literal   echoes by IPv4 LITERAL, never a name (4a), and no IPv6 at all
 
@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from _exit_support import EXIT6, PREFIX6
+from _exit_support import EXIT6
 from invisible_core import _geo, _udp_exit, build_launch_plan, network_to_declare, prepare_session_geo
 
 #: A hang bound only: the plugin kills a test that never ends and fails it with its name and stack.
@@ -39,7 +39,6 @@ _REAL_HTTP_GET = _geo._http_get   # before the autouse fixture of conftest.py re
 EXIT4 = "203.0.113.7"
 OTHER4 = "198.51.100.4"
 
-NAME_SEEN = "http://echo-seen.invalid/"
 NAME4 = "http://echo4.invalid/"
 NAME6 = "http://echo6.invalid/"
 LITERAL4 = "http://203.0.113.50/cdn-cgi/trace"
@@ -52,7 +51,7 @@ def _point_the_echoes_at_the_test(monkeypatch):
     """The echoes of both versions of the module: the old names (one IPv4 echo, one IPv6-only probe) and the new table."""
     monkeypatch.setattr(_geo, "_IP_ECHO_ENDPOINTS", (NAME4,), raising=False)
     monkeypatch.setattr(_geo, "_IPV6_ECHO_ENDPOINTS", (NAME6,), raising=False)
-    monkeypatch.setattr(_geo, "_NAME_ECHOES", {"seen": (NAME_SEEN,), "v4": (NAME4,), "v6": (NAME6,)}, raising=False)
+    monkeypatch.setattr(_geo, "_NAME_ECHOES", {"v4": (NAME4,), "v6": (NAME6,)}, raising=False)
     monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": (LITERAL4,), "v6": (LITERAL6,)}, raising=False)
 
 
@@ -90,19 +89,19 @@ def real_road(monkeypatch):
 
 
 def _stub_direct(monkeypatch):
-    """The direct echoes by stub: the dual-stack echo and the IPv6-only one say ``EXIT6``, the IPv4-only one ``EXIT4``."""
+    """The direct echoes by stub: the IPv6-only echo says ``EXIT6``, the IPv4-only one ``EXIT4``."""
     _point_the_echoes_at_the_test(monkeypatch)
 
     def fake_get(url, proxies=None, timeout=None, family=socket.AF_INET):
-        return _Resp(EXIT6 if url in (NAME_SEEN, NAME6) else EXIT4)
+        return _Resp(EXIT6 if url == NAME6 else EXIT4)
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
 
 
-def test_a_direct_launch_on_a_dual_stack_host_declares_ipv6_and_the_prefix_of_the_exit(monkeypatch, tmp_path):
+def test_a_direct_launch_on_a_dual_stack_host_declares_ipv6(monkeypatch, tmp_path):
     _stub_direct(monkeypatch)
     plan = build_launch_plan(42, profile_dir=tmp_path, binary_path="firefox", timezone="America/New_York", locale="en-US")
-    assert plan.env["STEALTHFOX_WEBRTC_NETWORK"].endswith(";v6=1;p6=" + PREFIX6), plan.env["STEALTHFOX_WEBRTC_NETWORK"]
+    assert plan.env["STEALTHFOX_WEBRTC_NETWORK"].endswith(";v6=1"), plan.env["STEALTHFOX_WEBRTC_NETWORK"]
 
 
 # --- the zone follows the address a site sees -------------------------------------------------------------------------
@@ -122,7 +121,7 @@ def test_the_zone_is_the_one_of_the_address_a_dual_stack_site_sees(monkeypatch):
     assert geo.timezone == "Asia/Tokyo"
 
 
-# --- HTTP: the name goes to the proxy --------------------------------------------------------------------------------
+# --- HTTP: the address goes to the proxy -----------------------------------------------------------------------------
 
 
 def _http_reply(body: str) -> bytes:
@@ -131,8 +130,8 @@ def _http_reply(body: str) -> bytes:
 
 
 class _HttpProxy(ThreadingHTTPServer):
-    """An HTTP proxy for plain ``http://`` URLs: it records the request target (an absolute URL, so the NAME the client sent)
-    and answers by name: ``EXIT6`` for the IPv6-only and the dual-stack echoes, ``EXIT4`` for the IPv4-only one."""
+    """An HTTP proxy for plain ``http://`` URLs: it records the request target (an absolute URL, so the host the client sent) and
+    answers by literal, in the form of the trace: ``EXIT6`` for the IPv6 literal, ``EXIT4`` for the IPv4 one."""
 
     daemon_threads = True
 
@@ -142,7 +141,7 @@ class _HttpProxy(ThreadingHTTPServer):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
                 outer.targets.append(self.path)
-                body = EXIT6 if ("echo6" in self.path or "echo-seen" in self.path) else EXIT4
+                body = TRACE6 if "[3fff::50]" in self.path else TRACE4
                 data = body.encode()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
@@ -167,15 +166,18 @@ class _HttpProxy(ThreadingHTTPServer):
         self._thread.join()
 
 
-def test_an_http_proxy_session_asks_the_echoes_by_name_and_declares_the_ipv6_that_answers(real_road):
+def test_an_http_proxy_session_asks_the_echoes_by_literal_and_declares_the_ipv6_that_answers(real_road):
+    """CHANGED (was: the proxy receives the NAMES of the echoes): the engine 74 names the address the browser resolved in the CONNECT
+    (``netwerk/protocol/http/StealthConnectTarget.cpp`` of ``d1ec171b4c``), so the core asks the echoes by literal."""
     proxy = _HttpProxy()
     try:
         geo = prepare_session_geo("America/New_York", {"server": proxy.endpoint}, "en-US")
         targets = list(proxy.targets)
     finally:
         proxy.close()
-    assert NAME6 in targets and NAME4 in targets, "the proxy receives the NAMES of the echoes, never an address: %r" % targets
-    assert _declaration(geo).endswith(";v6=1;p6=" + PREFIX6), _declaration(geo)
+    assert LITERAL4 in targets and LITERAL6 in targets, "the proxy receives the ADDRESSES of the echoes: %r" % targets
+    assert not [t for t in targets if "echo" in t], "a name of an echo reached the proxy: %r" % targets
+    assert _declaration(geo).endswith(";v6=1"), _declaration(geo)
 
 
 # --- SOCKS5: no name reaches the proxy; the IPv6 echo is asked as an IPv6 literal -----------------------------------------
@@ -184,7 +186,7 @@ def test_an_http_proxy_session_asks_the_echoes_by_name_and_declares_the_ipv6_tha
 class _Socks(socketserver.ThreadingTCPServer):
     """A SOCKS proxy without authentication, version 5 or 4. It records the destination of every CONNECT and serves HTTP itself:
     the trace of ``EXIT4`` to the IPv4 literal of the echo, the trace of ``EXIT6`` to its IPv6 literal, and the text of the
-    address to a name (``EXIT6`` for the IPv6-only and the dual-stack echoes). SOCKS5 UDP ASSOCIATE is refused (error 7).
+    address to a name (``EXIT6`` for the IPv6-only echoes). SOCKS5 UDP ASSOCIATE is refused (error 7).
 
     ``connects`` holds ``(kind, host, port)``: kind is ``"atyp1"``, ``"atyp3"``, ``"atyp4"`` (SOCKS5), ``"v4"`` (SOCKS4 with an
     address) or ``"v4a"`` (SOCKS4a, a name)."""
@@ -305,7 +307,7 @@ def test_a_socks5_session_sends_no_name_to_the_proxy_and_asks_the_ipv6_echo_as_a
     assert not [c for c in connects if c[0] == "atyp3"], "a NAME reached the proxy (ATYP 3), the browser never sends one: %r" % connects
     assert ("atyp4", "3fff::50", 80) in connects, "the IPv6 echo is asked as an IPv6 literal (ATYP 4): %r" % connects
     assert ("atyp1", "203.0.113.50", 80) in connects, "the IPv4 echo is asked as an IPv4 literal (ATYP 1): %r" % connects
-    assert _declaration(geo).endswith(";v6=1;p6=" + PREFIX6), _declaration(geo)
+    assert _declaration(geo).endswith(";v6=1"), _declaration(geo)
 
 
 def test_a_socks4_session_sends_no_name_and_no_ipv6_literal_and_declares_no_ipv6(real_road):
@@ -313,7 +315,7 @@ def test_a_socks4_session_sends_no_name_and_no_ipv6_literal_and_declares_no_ipv6
     assert not [c for c in connects if c[0] == "v4a"], "a NAME reached the proxy (SOCKS4a), the browser never sends one: %r" % connects
     assert ("v4", "203.0.113.50", 80) in connects, "the IPv4 echo is asked as an IPv4 literal: %r" % connects
     assert not [c for c in connects if ":" in c[1]], "an IPv6 literal was asked of a protocol that has no IPv6: %r" % connects
-    assert _declaration(geo).endswith(";v6=0;p6="), _declaration(geo)
+    assert _declaration(geo).endswith(";v6=0"), _declaration(geo)
 
 
 # --- UDP, per family -------------------------------------------------------------------------------------------------
@@ -338,7 +340,7 @@ def test_an_exit_with_ipv6_and_a_relay_that_carries_only_ipv4_is_not_coherent(mo
     monkeypatch.setattr(_udp_exit, "END", 0.8)
 
     def fake_get(url, proxies=None, timeout=None, family=socket.AF_INET):
-        if url in (NAME_SEEN, NAME6):
+        if url == NAME6:
             return _Resp(EXIT6)
         if url == LITERAL6:
             return _Resp(TRACE6)
