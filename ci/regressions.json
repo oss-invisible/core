@@ -332,5 +332,16 @@
   "fix": "oss-invisible/core@233647a8b3510aa1895d99a6521788ff55e59038",
   "pr": "oss-invisible/core#397",
   "added": "2026-12-09"
+ },
+ {
+  "test": "tests/test_every_xvfb_run_keeps_its_server_when_the_last_client_leaves.py::test_every_xvfb_run_of_the_workflows_has_noreset_in_its_server_arguments",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the two xvfb-run of wrapper-on-this-core.yml started Xvfb without -noreset, the same class that gave the wrapper \"Error: cannot open display: :99\" (run 48680630126, job 149630503456; cause proved by the e2e-hunt run 48692536402); they now pass -noreset in -s and a static test refuses an xvfb-run without it",
+  "fix": "oss-invisible/core@456ba8e08b65a083e4cb0263e9009556d59805fb",
+  "pr": "oss-invisible/core#401",
+  "added": "2026-12-11"
  }
 ]
