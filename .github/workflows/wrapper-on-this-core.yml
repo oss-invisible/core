@@ -168,7 +168,10 @@ jobs:
                --os "${{ matrix.os }}" --part "${{ matrix.part }}" --parts "${{ matrix.parts }}" --procs 4
                --junit-dir "$RUNNER_TEMP/wrapper-on-this-core-junit")
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a "${RUN[@]}"
+            # Every xvfb-run in the workflows passes -noreset in -s (-s replaces xvfb-run's default "-screen 0 1280x1024x24", so the geometry is repeated). Without it
+            # Xvfb regenerates when its last client leaves and also closes a client already accepted that has not finished its connection setup: that browser
+            # reads the end of the connection and prints only "Error: cannot open display: :99" (wrapper e2e run 48680630126, job 149630503456; oss-invisible/playwright#661).
+            xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}"
           else
             "${RUN[@]}"
           fi
@@ -192,7 +195,7 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then
             CASES="$CASES or test_an_interrupted_client_leaves_no_engine_process"
             WANT=3
-            RUN=(xvfb-run -a "${RUN[@]}")
+            RUN=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}")
           fi
           "${RUN[@]}" -k "$CASES" | tee tree-report.txt
           WANT="$WANT" python - <<'PY'
