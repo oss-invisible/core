@@ -56,36 +56,26 @@ _HUNT_COUNTER = itertools.count(1)
 HUNT_PRELOAD = pathlib.Path(__file__).parent / "gates" / "hunt_preload.js"
 
 
+def _hunt_record(hunt_dir: pathlib.Path, record: dict) -> None:
+    with open(hunt_dir / "walltimes.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(record) + "\n")
+
+
 def _run_gate_hunt(hunt_dir: pathlib.Path, bundle: pathlib.Path):
+    # A plain call that raises on expiry, as in run_gate. A run that timed out
+    # is a `start` record with no `end`, and a marks file with no `exit code=`.
     hunt_dir.mkdir(parents=True, exist_ok=True)
     marks = hunt_dir / ("marks-%d-%d.txt" % (os.getpid(), next(_HUNT_COUNTER)))
     env = dict(os.environ, HUNT_MARKS=str(marks))
+    print("HUNT node gate marks=%s" % marks)
+    _hunt_record(hunt_dir, {"event": "start", "marks": str(marks)})
     started = time.monotonic()
-    try:
-        done = subprocess.run([NODE, "-r", str(HUNT_PRELOAD), str(GATE), str(bundle)],
-                              capture_output=True, text=True, timeout=120, env=env)
-    except subprocess.TimeoutExpired as exc:
-        wall = time.monotonic() - started
-        with open(hunt_dir / "walltimes.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps({"marks": str(marks), "wall": wall, "timed_out": True}) + "\n")
-        with open(hunt_dir / "TIMEOUT.txt", "a", encoding="utf-8") as f:
-            f.write("%s\n" % marks)
-        print("HUNT node gate TIMEOUT after %.1fs; marks file %s:" % (wall, marks))
-        try:
-            print(marks.read_text(encoding="utf-8", errors="replace"))
-        except OSError as e:
-            print("(marks file unreadable: %s)" % e)
-        for name in ("stdout", "stderr"):
-            part = getattr(exc, name, None)
-            if isinstance(part, bytes):
-                part = part.decode("utf-8", errors="replace")
-            print("HUNT partial %s: %r" % (name, part))
-        raise
+    done = subprocess.run([NODE, "-r", str(HUNT_PRELOAD), str(GATE), str(bundle)],
+                          capture_output=True, text=True, timeout=120, env=env)
     wall = time.monotonic() - started
-    with open(hunt_dir / "walltimes.jsonl", "a", encoding="utf-8") as f:
-        f.write(json.dumps({"marks": str(marks), "wall": wall, "timed_out": False,
-                            "rc": done.returncode}) + "\n")
-    print("HUNT node gate %.1fs rc=%s marks=%s" % (wall, done.returncode, marks))
+    _hunt_record(hunt_dir, {"event": "end", "marks": str(marks), "wall": wall,
+                            "rc": done.returncode})
+    print("HUNT node gate %.1fs rc=%s" % (wall, done.returncode))
     return done
 
 

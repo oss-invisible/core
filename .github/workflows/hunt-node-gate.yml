@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: hunt-node-gate-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   GITHUB_TOKEN: ${{ github.token }}
   STEALTHFOX_SECURITY_STATE: ${{ github.workspace }}/ci/security-state
@@ -27,6 +31,7 @@ jobs:
       TMP: 'D:\a\_temp'
     strategy:
       fail-fast: false
+      max-parallel: 7
       matrix:
         index: [1, 2, 3, 4, 5, 6, 7]
     steps:
@@ -74,9 +79,23 @@ jobs:
           import json, os, pathlib, sys
           out = pathlib.Path(os.environ["HUNT_NODE_GATE_DIR"])
           bad = []
-          t = out / "TIMEOUT.txt"
-          if t.exists():
-              bad += ["suite (a): " + l for l in t.read_text().split() if l]
+          # suite (a): a `start` record with no `end` is a run that did not end
+          # (its marks file has no `exit code=` line).
+          wt = out / "walltimes.jsonl"
+          if wt.exists():
+              started, ended = {}, set()
+              for line in wt.read_text().splitlines():
+                  r = json.loads(line)
+                  if r["event"] == "start":
+                      started[r["marks"]] = r
+                  else:
+                      ended.add(r["marks"])
+              for m in started:
+                  if m not in ended:
+                      bad.append("suite (a): start without end: " + m)
+          for m in out.glob("marks-*.txt"):
+              if "exit code=" not in m.read_text(errors="replace"):
+                  bad.append("suite (a): no exit code line: %s" % m)
           jl = out / "loop" / "loop.jsonl"
           if jl.exists():
               for line in jl.read_text().splitlines():
