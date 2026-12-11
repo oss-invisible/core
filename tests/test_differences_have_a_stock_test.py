@@ -1,15 +1,17 @@
-r"""No difference from retail is declared without the test that compares it (CLAUDE.md, Invariants; `.claude/rules/test.md`, "Gate e verdetto").
+r"""The static check for a gap with retail or stock that is written down: it needs the test that compares it.
 
-`scripts/ci_differences_have_a_stock_test.py` reads every tracked text file for the markers of a difference
-that is declared from retail (the words are listed in the script) and asks, in the paragraph of each, for `stock-test: <path>::<name>`: a file that exists, holding that
-test, in a round. The occurrences of today without a reference are the `debt` of `ci/differences-have-a-stock-test.json`, which may only shorten
-against `origin/main`. The script is the same text in the core, the wrapper and the series; what differs is the configuration of each.
+`scripts/ci_differences_have_a_stock_test.py` reads every tracked text file for the sentences that say the browser is not as retail or stock is (the forms
+are listed in the script) and asks, in the paragraph of each, for `stock-test: <path>::<name>`: a file that exists, holding that test, in a round. The
+rule it prints is the decision named by the `rule` of `ci/differences-have-a-stock-test.json`. The occurrences of today without a reference are the `debt`
+of that file, which may only shorten against `origin/main`. The script is the same text in the core, the wrapper and the series; what differs is the
+configuration of each.
 
-This file runs the script on this repository (green), and on small repositories made here, one fault each: the declaration with no reference, with
-a reference to a file or a test that is not there, or to a test no round runs; a debt entry that main does not have; a stale entry; the same checks
-for a code comment, for a JSON object and for the two other kinds. The test itself must be in a round on Linux and on Windows.
+This file runs the script on this repository (green), and on small repositories made here, one fault each: the sentence with no reference, with a
+reference to a file or a test that is not there, or to a test no round runs; a debt entry that main does not have; a stale entry; a rule file that is not
+there; the same checks for a code comment, for a JSON object and for the two other kinds. Which sentences are occurrences and which are not is tested
+with the words of each written apart. The test itself must be in a round on Linux and on Windows.
 
-The markers are written here in pieces (`WORDS`), because this file is scanned like every other.
+The sentences are written here in pieces (`WORDS`, `OCCURRENCES`), because this file is scanned like every other.
 """
 from __future__ import annotations
 
@@ -29,13 +31,14 @@ SCRIPT = ROOT / "scripts" / "ci_differences_have_a_stock_test.py"
 CONFIG = "ci/differences-have-a-stock-test.json"
 SELECTION = "tests/test_every_pytest_selection_runs_on_linux_and_windows.py"
 WORDS = {
-    "residual": "residual" + " " + "difference",
     "known": "known" + " " + "difference",
+    "marker": "difference" + " " + "from" + " " + "retail",
     "unlike": "unlike" + " " + "retail",
     "italian": "differenza" + " " + "nota",
     "plural_capitals": "KNOWN" + " " + "DIFFERENCES",
-    "retail_does_not": "retail" + " " + "does" + " " + "not",
 }
+MARKER = WORDS["marker"]
+RULE = "docs/decisions/core-20-a-difference-from-retail-cites-its-stock-test.md"
 NO_CONFIG = object()
 
 WORKFLOW = """name: ci
@@ -59,10 +62,10 @@ PYPROJECT = """[tool.pytest.ini_options]
 addopts = "-m 'not slow and not e2e'"
 """
 THE_TEST = "def test_the_difference_is_measured():\n    assert True\n"
-CORE_CONFIG = {"kind": "core", "selection_from": SELECTION, "debt": []}
+CORE_CONFIG = {"kind": "core", "selection_from": SELECTION, "rule": RULE, "debt": []}
 
 
-def entry(file: str, marker: str = WORDS["residual"], nth: int = 1) -> dict:
+def entry(file: str, marker: str = MARKER, nth: int = 1) -> dict:
     return {"file": file, "marker": marker, "nth": nth, "closes": "74: a line", "why": "the test is not written yet"}
 
 
@@ -76,7 +79,7 @@ def make_repo(tmp_path: Path, files: dict, config: dict, main=NO_CONFIG, with_co
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     git(repo, "init", "-q")
-    base = {"README.txt": "nothing here\n"}
+    base = {"README.txt": "nothing here\n", RULE: "the rule\n"}
     if with_core_files:
         for name in ("tests/test_every_pytest_selection_runs_on_linux_and_windows.py", "tests/test_ci_windows_temp_is_on_d.py"):
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
@@ -85,6 +88,7 @@ def make_repo(tmp_path: Path, files: dict, config: dict, main=NO_CONFIG, with_co
         (repo / CONFIG).parent.mkdir(parents=True, exist_ok=True)
         (repo / CONFIG).write_text(json.dumps(dict(config, debt=main)), encoding="utf-8")
     for name, text in base.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text(text, encoding="utf-8")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "--no-verify", "-m", "main")
@@ -142,9 +146,9 @@ def test_a_declared_difference_with_no_reference_is_red(tmp_path):
     repo = core_repo(tmp_path, {"docs/a.md": declared("it is only IPv4.")})
     code, out = run(repo)
     assert code == 1, out
-    assert "docs/a.md:1:" in out and WORDS["known"] in out
-    assert "Fix: write the test that measures the difference against retail or stock" in out and "stock-test: <path>::<name>" in out
-    assert "Rule: CLAUDE.md, Invariants" in out
+    assert "docs/a.md:1:" in out and MARKER in out
+    assert "Fix: write the test that measures" in out and "stock-test: <path>::<name>" in out
+    assert out.count("Rule: " + RULE) == out.count("Fix: ") and RULE in out
 
 
 def test_a_reference_to_a_test_that_exists_in_a_round_is_green(tmp_path):
@@ -211,21 +215,83 @@ def test_a_marker_in_the_plural_or_in_italian_or_in_capitals_is_one(tmp_path):
 
 
 def test_a_marker_that_wraps_onto_the_next_line_is_one(tmp_path):
-    code, out = run(core_repo(tmp_path, {"src/a.py": "# the known\n# difference is IPv4 only.\nX = 1\n"}))
+    code, out = run(core_repo(tmp_path, {"src/a.py": "# the known\n# difference from retail is IPv4 only.\nX = 1\n"}))
     assert code == 1 and "src/a.py:1:" in out, out
 
 
-def test_retail_does_not_at_the_end_of_a_clause_is_no_claim(tmp_path):
-    text = "A record that %s.\n\nHere %s read the adapters.\n" % (WORDS["retail_does_not"], WORDS["retail_does_not"])
-    code, out = run(core_repo(tmp_path, {"docs/a.md": text}))
-    assert code == 1 and out.count("is declared with no") == 1 and "docs/a.md:3:" in out, out
+OCCURRENCES = (
+    ("A", "difference", "from", "retail"),
+    ("ours", "differs", "from", "Firefox", "stock"),
+    ("unlike", "the", "retail", "it", "has", "none"),
+    ("una", "differenza", "dal", "retail"),
+    ("diverso", "dallo", "stock"),
+    ("a", "known", "difference", "of", "the", "screen", "against", "the", "retail"),
+    ("a", "retail", "browser", "shows", "IPv6", "and", "that", "is", "a", "known", "difference"),
+    ("a", "difference", "of", "ours", "from", "retail", "159"),
+)
+NOT_OCCURRENCES = (
+    ("the", "declared", "differences", "of", "the", "A/B", "between", "our", "release", "and", "our", "candidate"),
+    ("stock", "does", "not", "read", "the", "adapters"),
+    ("retail", "does", "not", "read", "them"),
+    ("it", "behaves", "like", "stock"),
+    ("a", "known", "difference.", "Retail", "shows", "IPv6"),
+    ("every", "difference", "from", "retail", "is", "a", "leak"),
+    ("a", "test", "fails", "when", "the", "lists", "differ", "from", "retail"),
+    ("no", "difference", "from", "retail", "is", "declared"),
+    ("RED,", "ours", "differs", "from", "stock"),
+    ("this", "differs", "from", "stock", "Playwright"),
+)
+
+
+def sentences(groups) -> dict:
+    """One file for each group of words: the words of a sentence, written apart so that this file holds none of them as text."""
+    return {"docs/n%d.md" % i: " ".join(words) + ".\n" for i, words in enumerate(groups)}
+
+
+def test_a_sentence_that_names_retail_or_stock_as_what_the_browser_differs_from_is_an_occurrence(tmp_path):
+    code, out = run(core_repo(tmp_path, sentences(OCCURRENCES)))
+    assert code == 1 and out.count("is declared with no") == len(OCCURRENCES), out
+    for i in range(len(OCCURRENCES)):
+        assert "docs/n%d.md:1:" % i in out, (i, out)
+
+
+def test_a_declared_difference_between_two_builds_of_ours_or_a_statement_about_stock_is_no_occurrence(tmp_path):
+    code, out = run(core_repo(tmp_path, sentences(NOT_OCCURRENCES)))
+    assert code == 0 and "0 occurrences" in out, out
+
+
+def test_a_debt_entry_cannot_name_a_marker_that_is_no_longer_one(tmp_path):
+    old = entry("docs/a.md", "declared" + " " + "difference")
+    code, out = run(core_repo(tmp_path, {"docs/a.md": "nothing here.\n"}, debt=[old]))
+    assert code == 1 and "is not one of the markers" in out, out
+
+
+def test_the_rule_file_defines_the_form_and_is_not_scanned(tmp_path):
+    code, out = run(core_repo(tmp_path, {RULE: declared("the rule.")}))
+    assert code == 0 and "0 occurrences" in out, out
+
+
+def test_a_rule_file_that_is_not_there_cannot_be_checked(tmp_path):
+    repo = core_repo(tmp_path, {"docs/a.md": declared("x.")})
+    (repo / RULE).unlink()
+    code, out = run(repo)
+    assert code == 2 and "the check cannot run" in out and RULE in out and "is not a file of this repository" in out, out
+
+
+def test_a_configuration_with_no_rule_cannot_be_checked(tmp_path):
+    repo = core_repo(tmp_path, {"docs/a.md": declared("x.")})
+    config = json.loads((repo / CONFIG).read_text(encoding="utf-8"))
+    del config["rule"]
+    (repo / CONFIG).write_text(json.dumps(config), encoding="utf-8")
+    code, out = run(repo)
+    assert code == 2 and "has no `rule`" in out, out
 
 
 # ------------------------------------------------------------------------------------------------------------------ the paragraph of code and of JSON
 def test_the_paragraph_of_a_code_comment_is_its_comment_block(tmp_path):
     ref = "# stock-test: tests/test_stock.py::test_the_difference_is_measured\n"
-    block = "# A %s: the screen.\n%sX = 1\n" % (WORDS["known"], ref)
-    apart = "# A %s: the screen.\n\n%sX = 1\n" % (WORDS["known"], ref)
+    block = "# A %s from retail: the screen.\n%sX = 1\n" % (WORDS["known"], ref)
+    apart = "# A %s from retail: the screen.\n\n%sX = 1\n" % (WORDS["known"], ref)
     files = {"tests/test_stock.py": THE_TEST}
     code, out = run(core_repo(tmp_path / "block", dict(files, **{"src/a.py": block})))
     assert code == 0, out
@@ -235,8 +301,8 @@ def test_the_paragraph_of_a_code_comment_is_its_comment_block(tmp_path):
 
 def test_the_paragraph_of_a_docstring_is_its_text_up_to_the_blank_line(tmp_path):
     ref = "stock-test: tests/test_stock.py::test_the_difference_is_measured"
-    inside = 'def f():\n    """A %s here.\n    %s\n\n    Other text.\n    """\n' % (WORDS["known"], ref)
-    after = 'def f():\n    """A %s here.\n\n    %s\n    """\n' % (WORDS["known"], ref)
+    inside = 'def f():\n    """A %s from retail here.\n    %s\n\n    Other text.\n    """\n' % (WORDS["known"], ref)
+    after = 'def f():\n    """A %s from retail here.\n\n    %s\n    """\n' % (WORDS["known"], ref)
     files = {"tests/test_stock.py": THE_TEST}
     code, out = run(core_repo(tmp_path / "inside", dict(files, **{"src/a.py": inside})))
     assert code == 0, out
@@ -246,9 +312,9 @@ def test_the_paragraph_of_a_docstring_is_its_text_up_to_the_blank_line(tmp_path)
 
 def test_the_paragraph_of_a_json_string_is_its_object(tmp_path):
     ref = "stock-test: tests/test_stock.py::test_the_difference_is_measured"
-    same = json.dumps([{"id": 1, "note": "a %s. %s" % (WORDS["known"], ref)}, {"id": 2}], indent=1)
-    field = json.dumps([{"id": 1, "note": "a %s." % WORDS["known"], "stock_test": ref.split(": ")[1]}], indent=1)
-    other = json.dumps([{"id": 1, "note": "a %s." % WORDS["known"]}, {"id": 2, "note": ref}], indent=1)
+    same = json.dumps([{"id": 1, "note": "a %s from retail. %s" % (WORDS["known"], ref)}, {"id": 2}], indent=1)
+    field = json.dumps([{"id": 1, "note": "a %s from retail." % WORDS["known"], "stock_test": ref.split(": ")[1]}], indent=1)
+    other = json.dumps([{"id": 1, "note": "a %s from retail." % WORDS["known"]}, {"id": 2, "note": ref}], indent=1)
     files = {"tests/test_stock.py": THE_TEST}
     for label, body, green in (("same", same, True), ("field", field, True), ("other", other, False)):
         code, out = run(core_repo(tmp_path / label, dict(files, **{"ci/x.json": body})))
@@ -258,21 +324,21 @@ def test_the_paragraph_of_a_json_string_is_its_object(tmp_path):
 # ------------------------------------------------------------------------------------------------------------------ the debt
 def test_an_occurrence_in_the_debt_is_green_and_one_out_of_it_is_red(tmp_path):
     files = {"docs/a.md": declared("x."), "docs/b.md": declared("y.")}
-    code, out = run(core_repo(tmp_path / "all", files, debt=[entry("docs/a.md", WORDS["known"]), entry("docs/b.md", WORDS["known"])]))
+    code, out = run(core_repo(tmp_path / "all", files, debt=[entry("docs/a.md", MARKER), entry("docs/b.md", MARKER)]))
     assert code == 0 and "2 in the debt" in out, out
-    code, out = run(core_repo(tmp_path / "one", files, debt=[entry("docs/a.md", WORDS["known"])]))
+    code, out = run(core_repo(tmp_path / "one", files, debt=[entry("docs/a.md", MARKER)]))
     assert code == 1 and "docs/b.md:1:" in out and "not in the debt" in out, out
 
 
 def test_the_debt_is_the_base_while_main_has_no_configuration(tmp_path):
-    repo = core_repo(tmp_path, {"docs/a.md": declared("x.")}, debt=[entry("docs/a.md", WORDS["known"])], main=NO_CONFIG)
+    repo = core_repo(tmp_path, {"docs/a.md": declared("x.")}, debt=[entry("docs/a.md", MARKER)], main=NO_CONFIG)
     code, out = run(repo)
     assert code == 0 and "main has no debt yet" in out, out
 
 
 def test_a_debt_entry_that_main_does_not_have_is_red(tmp_path):
     files = {"docs/a.md": declared("x."), "docs/b.md": declared("y.")}
-    both = [entry("docs/a.md", WORDS["known"]), entry("docs/b.md", WORDS["known"])]
+    both = [entry("docs/a.md", MARKER), entry("docs/b.md", MARKER)]
     code, out = run(core_repo(tmp_path / "grows", files, debt=both, main=both[:1]))
     assert code == 1 and "the debt grows" in out and "docs/b.md" in out and "ci/differences-have-a-stock-test.json:" in out, out
     code, out = run(core_repo(tmp_path / "same", files, debt=both, main=both))
@@ -282,27 +348,27 @@ def test_a_debt_entry_that_main_does_not_have_is_red(tmp_path):
 
 
 def test_a_stale_debt_entry_is_red(tmp_path):
-    ghost = entry("docs/gone.md", WORDS["known"])
-    code, out = run(core_repo(tmp_path / "gone", {"docs/a.md": declared("x.")}, debt=[entry("docs/a.md", WORDS["known"]), ghost], main=[entry("docs/a.md", WORDS["known"]), ghost]))
+    ghost = entry("docs/gone.md", MARKER)
+    code, out = run(core_repo(tmp_path / "gone", {"docs/a.md": declared("x.")}, debt=[entry("docs/a.md", MARKER), ghost], main=[entry("docs/a.md", MARKER), ghost]))
     assert code == 1 and "stale debt entry" in out and "docs/gone.md" in out, out
     ref = "stock-test: tests/test_stock.py::test_the_difference_is_measured"
     done = {"docs/a.md": declared("x.", ref), "tests/test_stock.py": THE_TEST}
-    code, out = run(core_repo(tmp_path / "done", done, debt=[entry("docs/a.md", WORDS["known"])], main=[entry("docs/a.md", WORDS["known"])]))
+    code, out = run(core_repo(tmp_path / "done", done, debt=[entry("docs/a.md", MARKER)], main=[entry("docs/a.md", MARKER)]))
     assert code == 1 and "stale debt entry" in out, out
 
 
 def test_a_debt_entry_is_found_by_its_nth_occurrence_and_not_by_its_line(tmp_path):
     two = {"docs/a.md": declared("one.") + "\n" + declared("two.")}
-    code, out = run(core_repo(tmp_path / "second", two, debt=[entry("docs/a.md", WORDS["known"], 2)]))
+    code, out = run(core_repo(tmp_path / "second", two, debt=[entry("docs/a.md", MARKER, 2)]))
     assert code == 1 and "docs/a.md:1:" in out and "docs/a.md:4:" not in out, out
     shifted = {"docs/a.md": "A new first line.\n\n" + declared("one.") + "\n" + declared("two.")}
-    both = [entry("docs/a.md", WORDS["known"], 1), entry("docs/a.md", WORDS["known"], 2)]
+    both = [entry("docs/a.md", MARKER, 1), entry("docs/a.md", MARKER, 2)]
     code, out = run(core_repo(tmp_path / "shifted", shifted, debt=both))
     assert code == 0, out
 
 
 def test_a_malformed_debt_entry_is_red(tmp_path):
-    bad = dict(entry("docs/a.md", WORDS["known"]), closes="somewhere")
+    bad = dict(entry("docs/a.md", MARKER), closes="somewhere")
     code, out = run(core_repo(tmp_path, {"docs/a.md": declared("x.")}, debt=[bad]))
     assert code == 1 and "`closes` of a debt entry" in out, out
 
@@ -334,7 +400,7 @@ def test_a_core_whose_rounds_cannot_be_read_cannot_be_checked(tmp_path):
 def test_the_wrapper_kind_reads_the_rows_of_the_lists_of_suites(tmp_path):
     ref = "stock-test: tests/test_stock.py::test_the_difference_is_measured"
     rows = [{"id": "w.unit", "os": ["linux", "windows"], "tests": ["tests/test_stock.py"]}]
-    config = {"kind": "wrapper", "lists": ["ci/required-suites.json"], "debt": []}
+    config = {"kind": "wrapper", "lists": ["ci/required-suites.json"], "rule": RULE, "debt": []}
     files = {"docs/a.md": declared("x.", ref), "tests/test_stock.py": THE_TEST, "ci/required-suites.json": json.dumps(rows)}
     code, out = run(make_repo(tmp_path / "in", files, config))
     assert code == 0, out
@@ -349,7 +415,7 @@ def test_the_wrapper_kind_reads_the_rows_of_the_lists_of_suites(tmp_path):
 def test_the_series_kind_reads_the_prefixes_of_pytest_and_the_suites_of_gtest(tmp_path):
     config = {"kind": "series", "gtest_suites": "tools/gtest-suites.json",
               "python": [{"prefix": "tools/tests/", "workflow": ".github/workflows/checks.yml", "runs": "python -m pytest -q tools/tests", "systems": ["linux"]}],
-              "debt": []}
+              "rule": RULE, "debt": []}
     workflow = "jobs:\n  rules:\n    steps:\n      - run: python -m pytest -q tools/tests\n"
     cpp = "TEST(StealthNetwork, DeclaresOnlyIpv4) {\n}\n"
     files = {".github/workflows/checks.yml": workflow, "tools/tests/test_stock.py": THE_TEST, "src/t.cpp": cpp,
