@@ -334,6 +334,17 @@
   "added": "2026-12-09"
  },
  {
+  "test": "tests/test_regressions_registry.py::test_a_valid_rename_is_judged_by_the_heirs_result",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ci_regressions.py candidate judged every row of main's registry by its name in main's registry alone, so a regression row that a branch renames or moves (a row with replaced, which check accepts) had no result in the candidate and the named hook tests judge of the series was red by construction",
+  "fix": "oss-invisible/core@a35a08ceb06c1784e7b289eca24f9c501438ae6d",
+  "pr": "oss-invisible/core#404",
+  "added": "2026-12-11"
+ },
+ {
   "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
   "os": [
    "linux",

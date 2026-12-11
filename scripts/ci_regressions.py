@@ -43,6 +43,7 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
         is a prefix of the row (the row itself, or followed by `::` or `[`), or a directory entry ending with `/`.
 
     ci_regressions.py candidate --registry PATH[=PREFIX] [--registry ...] --junit-dir DIR --os linux|windows [--due-in OWNER/REPO=GITDIR ...]
+                                [--renames MAIN=BRANCH ...]
         every row whose `os` holds --os must have a result in the junit files under DIR (every *.xml, recursively, and every *.json that is a gtest report: a `testsuites` list, as `GTEST_OUTPUT=json:` writes it; a failed, skipped or not run testcase is not a pass), and every case of
         it must have passed. A `compile:` row has no junit case: the guard is the compiler flag of the build, so a due compile row is
         printed by name ("<test>: guarded by the build (compiled with -<flag>; not counted)"), is not counted as passed, and a build that
@@ -61,6 +62,16 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
         not exist in its repository (a typo, a lost commit); the clone is shallow (`git rev-parse --is-shallow-repository`) and does not
         hold the fix, or holds it without it being an ancestor of HEAD (a shallow history proves an ancestry, never its absence).
         Without --due-in every row is due, as before.
+
+        --renames MAIN=BRANCH (repeatable) gives, for a --registry of main, the registry of the branch for the same repository; MAIN is
+        exactly the PATH (no prefix) of one of the --registry, and a MAIN that is none of them is a usage error (exit 2), as is a repeated
+        MAIN. A row X of main that the branch renamed is judged by the result of its heir Y: the row of BRANCH whose `replaced.old` is X,
+        with every other field equal to X (`check`'s own rule, `heir_of`, applied here again: the candidate does not trust the checks job)
+        and a well formed `replaced`. The result of Y is looked up with the prefix of the registry of X, and Y must have one and pass,
+        exactly as X would ("no result in this candidate for <Y>, the heir of <X>" when it has none). A row that replaces X and changed
+        another field is no heir: X is judged by itself, so it has no result and is red, and the line says why the heir was refused. A
+        row of BRANCH that renames no row of main changes nothing in the judgment. A BRANCH that is missing or not a valid registry is
+        red, never "no rename".
 
     ci_regressions.py ids --registry R --os linux|windows [--kind pytest]
         prints, one per line and in the order of the registry, the `test` id of every row of R whose `os` holds --os (both when the row
@@ -373,6 +384,23 @@ def _suite_covers(entry: str, test: str) -> bool:
     return test.startswith(entry + "::") or test.startswith(entry + "[")
 
 
+def heir_of(old: dict, rows: list[dict]) -> tuple[dict | None, str | None]:
+    """The heir of the row `old` (a row of main) among `rows` (the registry of a branch): the first row whose `replaced.old` is the test of
+    `old`. (None, None): no row replaces it. (heir, None): the heir is valid, every field but `test` and `replaced` equal to `old`.
+    (heir, reason): a row replaces it and is refused, because it also changed other fields (reason says which). One rule for `check` and
+    `candidate`."""
+    test = old.get("test")
+    heir = next((r for r in rows if isinstance(r.get("replaced"), dict) and r["replaced"].get("old") == test), None)
+    if heir is None:
+        return None, None
+    a = {k: v for k, v in old.items() if k not in ("test", "replaced")}
+    b = {k: v for k, v in heir.items() if k not in ("test", "replaced")}
+    if a != b:
+        changed = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+        return heir, "the row that replaces %s also changed %s" % (test, ", ".join(changed))
+    return heir, None
+
+
 def check(registry: str, main_registry: str | None, root: Path, suites: str | None, python: str, tree_root: Path | None,
           declared: list[str]) -> tuple[list[str], str]:
     rows, problems = load_registry(registry)
@@ -403,17 +431,13 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                             problems.append(_line("%s row (%s)" % (registry, test), "a row of main changed (%s)" % ", ".join(changed),
                                                   "the registry only grows: restore the fields; a replaced test is a new row with 'replaced'"))
                         continue
-                    heir = next((r for r in rows if isinstance(r.get("replaced"), dict) and r["replaced"].get("old") == test), None)
+                    heir, refused = heir_of(old, rows)
                     if heir is None:
                         problems.append(_line("%s" % registry, "the row of %s is lost against main" % test,
                                               "put the row back; a test that was renamed or replaced keeps its row with 'replaced'"))
                         continue
-                    a = {k: v for k, v in old.items() if k not in ("test", "replaced")}
-                    b = {k: v for k, v in heir.items() if k not in ("test", "replaced")}
-                    if a != b:
-                        changed = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
-                        problems.append(_line("%s row (%s)" % (registry, heir["test"]),
-                                              "the row that replaces %s also changed %s" % (test, ", ".join(changed)),
+                    if refused is not None:
+                        problems.append(_line("%s row (%s)" % (registry, heir["test"]), refused,
                                               "a replacement changes only 'test' and 'replaced'"))
                         continue
                     renames.append((test, heir["test"]))
@@ -519,6 +543,20 @@ def split_registry(item: str) -> tuple[str, str]:
 
 def _git(gitdir: str, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", gitdir, *args], capture_output=True, text=True, timeout=120)
+
+
+def parse_renames(items: list[str], main_paths: list[str]) -> dict[str, str]:
+    """`MAIN=BRANCH` items -> {MAIN: BRANCH}; MAIN is exactly the path (no prefix) of one of the --registry of main, once."""
+    out: dict[str, str] = {}
+    for item in items:
+        cuts = [i for i, ch in enumerate(item) if ch == "="]
+        found = next(((item[:i], item[i + 1:]) for i in cuts if item[:i] in main_paths and item[i + 1:]), None)
+        if found is None:
+            raise ValueError("--renames %r must look like MAIN=BRANCH, MAIN being the path of one of the --registry and BRANCH a path" % item)
+        if found[0] in out:
+            raise ValueError("--renames names %r twice" % found[0])
+        out[found[0]] = found[1]
+    return out
 
 
 def due_state(fix: str, due_in: dict[str, str]) -> tuple[bool | None, str]:
@@ -644,17 +682,39 @@ def _read_cases(junit_dir: Path) -> tuple[list[ci_skips.Case], list[Path], list[
     return cases, files, problems
 
 
+def _valid_heir(old: dict, branch_rows: list[dict]) -> tuple[dict | None, str | None]:
+    """(heir, None) when the branch's registry holds a valid heir of the row `old` of main, (None, reason) when a row replaces it and is
+    refused, (None, None) when none does. `check`'s rule (heir_of), then the schema of the heir (its `replaced` well formed)."""
+    if any(r.get("test") == old.get("test") for r in branch_rows):
+        return None, None  # the row is still in the branch: it is judged by itself
+    heir, refused = heir_of(old, branch_rows)
+    if heir is None or heir["test"] == old.get("test"):
+        return None, None
+    if refused is None:
+        schema = validate_row(heir, str(heir.get("test")))
+        if schema:
+            refused = "the row that replaces %s is malformed (%s)" % (old.get("test"), schema[0].split(". Fix: ")[0].split(": ", 1)[-1])
+    return (None, refused) if refused else (heir, None)
+
+
 def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[str, str] | None = None,
-              notes: list[str] | None = None) -> tuple[list[str], str]:
+              notes: list[str] | None = None, renames: dict[str, str] | None = None) -> tuple[list[str], str]:
     problems: list[str] = []
     not_due = 0
     guarded = 0
-    rows: list[tuple[dict, str]] = []  # (row, the prefix of the registry it sits in)
+    rows: list[tuple[dict, str, str]] = []  # (row, the prefix of the registry it sits in, its path)
     for item in registries:
         path, prefix = split_registry(item)
         loaded, probs = load_registry(path)
         problems.extend(probs)
-        rows.extend((r, prefix) for r in loaded or [])
+        rows.extend((r, prefix, path) for r in loaded or [])
+    branch: dict[str, list[dict]] = {}  # path of a registry of main -> the rows of the registry of the branch
+    for main_path, branch_path in (renames or {}).items():
+        loaded, probs = load_registry(branch_path, "branch registry")
+        problems.extend(probs)
+        if loaded is None:
+            continue  # the branch's registry cannot be read: the line above is red, and no row is taken as renamed
+        branch[main_path] = loaded
     cases, xmls, read_problems = _read_cases(Path(junit_dir))
     problems.extend(read_problems)
     if not xmls:
@@ -662,7 +722,7 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
     groups = ci_skips.group_by_nodeid(cases)
 
     judged = 0
-    for row, prefix in rows:
+    for row, prefix, reg_path in rows:
         test = row.get("test")
         kind = kind_of(test)
         if kind is None or os_name not in _oses(row):
@@ -685,6 +745,18 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
                 notes.append("%s: guarded by the build (compiled with -%s; not counted)" % (test, test.split(":")[1]))
             continue
         judged += 1
+        where = "%s (os %s)" % (test, os_name)
+        heir, refused = _valid_heir(row, branch[reg_path]) if reg_path in branch else (None, None)
+        by = ""  # what the result is "of", when it is the heir's
+        if heir is not None:
+            by = "%s, the heir of %s" % (heir["test"], test)
+            if notes is not None:
+                notes.append("%s: judged by its heir %s" % (test, heir["test"]))
+            test, kind = heir["test"], kind_of(heir["test"])
+            if kind == "compile":
+                problems.append(_line(where, "its heir %s is a compiler flag, which no junit case judges" % test,
+                                      "a replacement keeps the kind of the test"))
+                continue
         found: list[ci_skips.Case]
         if kind in ("pytest", "tree"):
             wanted = prefix + _split(test)
@@ -693,14 +765,16 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
                 found += [c for nodeid, g in groups.items() if nodeid.startswith(wanted + "[") for c in g]
         else:
             found = _named_cases(test, cases)
-        where = "%s (os %s)" % (test, os_name)
         if not found:
-            problems.append(_line(where, "no result in this candidate", "the round that runs this test must run in the candidate and write its junit under the folder"))
+            what = "no result in this candidate" + (" for %s" % by if by else "")
+            if refused is not None:
+                what += "; the row of the branch that replaces it is refused: " + refused
+            problems.append(_line(where, what, "the round that runs this test must run in the candidate and write its junit under the folder"))
             continue
         bad = [c for c in found if not c.passed or c.rerun]
         if bad:
             first = bad[0]
-            problems.append(_line(where, "it did not pass in this candidate (%s, %s)" % (first.outcome, first.source),
+            problems.append(_line(where, "it did not pass in this candidate (%s, %s%s)" % (first.outcome, first.source, "; the result of %s" % by if by else ""),
                                   "a regression test must pass: fix the code, not the test or the registry"))
     summary = "%d regression test(s) passed for %s in %d junit file(s)" % (judged, os_name, len(xmls))
     if guarded:
@@ -1287,6 +1361,8 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--registry", action="append", required=True, help="PATH or PATH=PREFIX")
     k.add_argument("--junit-dir", required=True)
     k.add_argument("--os", dest="os_name", required=True, choices=OSES)
+    k.add_argument("--renames", action="append", default=[], metavar="MAIN=BRANCH",
+                   help="the registry of the branch for a --registry PATH of main (repeatable): a row of main renamed there is judged by its heir")
     k.add_argument("--due-in", action="append", default=None, metavar="OWNER/REPO=GITDIR",
                    help="the checkout of the commit this run uses for that repository (repeatable); a row whose fix it does not contain is not due")
     p = sub.add_parser("prove")
@@ -1332,8 +1408,12 @@ def main(argv: list[str] | None = None) -> int:
             due_in = parse_due_in(args.due_in) if args.due_in is not None else None
         except ValueError as exc:
             ap.error(str(exc))
+        try:
+            renames = parse_renames(args.renames, [split_registry(item)[0] for item in args.registry])
+        except ValueError as exc:
+            ap.error(str(exc))
         notes: list[str] = []
-        problems, summary = candidate(args.registry, args.junit_dir, args.os_name, due_in, notes)
+        problems, summary = candidate(args.registry, args.junit_dir, args.os_name, due_in, notes, renames)
         for line in notes:
             print(line)
         ok = "OK ci_regressions candidate: %s" % summary
