@@ -452,3 +452,79 @@ def test_a_node_row_whose_fix_is_in_another_repository_is_listed_and_is_not_red(
     code, out = run_prove(repo, capsys, [row("node:" + TREE_PATH, c["fix"], repo="oss-invisible/playwright")])
     assert code == 0, out
     assert "proved by oss-invisible/playwright's pull request" in out
+
+
+# ------------------------------------------------- the form "series": juggler/ is the union of every <folder>/src/juggler/
+
+DATA = "network/doh/src/juggler/Data.js"
+DISK_TEST = """\
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { VALUE } from '../Thing.mjs';
+
+const JUGGLER_ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+test('the data file of another folder is read and the value is two', () => {
+  assert.match(fs.readFileSync(path.join(JUGGLER_ROOT, 'Data.js'), 'utf8'), /marker-of-the-doh-folder/);
+  assert.equal(VALUE, 2);
+});
+"""
+
+
+def series_repo(tmp_path, extra=()):
+    """c1: Thing.mjs (VALUE = 1) in automation/juggler and Data.js in network/doh. c2: the fix. c3: a test that reads Data.js from disk."""
+    repo = tmp_path / "toy"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    put(repo, SRC + "/Thing.mjs", THING_OLD)
+    put(repo, DATA, "// marker-of-the-doh-folder\n")
+    for rel, text in extra:
+        put(repo, rel, text)
+    c1 = commit(repo, "the defect")
+    put(repo, SRC + "/Thing.mjs", THING_NEW)
+    c2 = commit(repo, "the fix")
+    put(repo, SRC + "/tests/disk.test.mjs", DISK_TEST)
+    commit(repo, "the test")
+    return repo, c1, c2
+
+
+def test_a_node_test_that_reads_a_file_of_another_series_folder_from_disk_is_proved(tmp_path, capsys):
+    repo, c1, c2 = series_repo(tmp_path)
+    code, out = run_prove(repo, capsys, [row("node:juggler/tests/disk.test.mjs", c2)])
+    assert code == 0, out
+    assert "it fails by assertion on the parent %s (as required)" % c1[:12] in out
+    assert len(worktrees(repo)) == 1, "the temporary worktree is removed"
+
+
+def test_a_path_of_juggler_in_two_folders_of_the_parent_is_red(tmp_path, capsys):
+    repo, c1, c2 = series_repo(tmp_path, extra=[("storage/src/juggler/Data.js", "// the other copy\n")])
+    code, out = run_prove(repo, capsys, [row("node:juggler/tests/disk.test.mjs", c2)])
+    assert code == 1
+    (line,) = out_lines(out)
+    assert "juggler/Data.js" in line and DATA in line and "storage/src/juggler/Data.js" in line
+    assert "one file per path" in line
+    assert len(worktrees(repo)) == 1, "the temporary worktree is removed"
+
+
+def test_a_node_row_of_a_series_outside_juggler_is_red_in_check_and_in_prove(tmp_path, capsys):
+    repo = tmp_path / "toy"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    put(repo, "automation/x/src/other/Thing.mjs", THING_OLD)
+    put(repo, "automation/x/src/other/tests/x.test.mjs", TESTS)
+    c1 = commit(repo, "the defect")
+    put(repo, "automation/x/src/other/Thing.mjs", THING_NEW)
+    c2 = commit(repo, "the fix")
+    rows = [row("node:other/tests/x.test.mjs", c2)]
+    code, out = run_check(tmp_path, capsys, rows, repo)
+    assert code == 1
+    (check_line,) = out_lines(out)
+    assert "juggler/" in check_line and "automation/x/src/other/tests/x.test.mjs" in check_line
+    code, out = run_prove(repo, capsys, rows)
+    assert code == 1
+    (prove_line,) = out_lines(out)
+    assert "the file of the test cannot be run: " in prove_line and "only under juggler/" in prove_line
+    assert check_line.partition("its file ")[2].partition(". Fix: ")[0] == prove_line.partition("cannot be run: ")[2].partition(". Fix: ")[0]

@@ -39,9 +39,11 @@ one test in it; without a title every test of the file counts).
         id is no longer collected - only pytest ids and tree: ids can be checked for that, the other kinds are accepted); when M does
         not exist (the file is not on main yet) the check says so in its OK line and skips this; a `node:` row must have `os` exactly
         ["linux"] and a `why_os` (the node junit of a candidate exists for Linux only), and its file must resolve under --root: the tree path
-        itself, or else the one file `<root>/**/src/<tree path>` (a patch series keeps a tree path under `<folder>/src/`, so
-        `juggler/tests/x.test.mjs` is `automation/juggler/src/juggler/tests/x.test.mjs`); no file or several is red, and the title is not
-        checked (it cannot be collected without running the test); every pytest id is collected by ONE
+        itself (the form "tree"), or else the one file `<folder>/src/<tree path>` (the form "series": a patch series keeps a tree path under
+        `<folder>/src/`, so `juggler/tests/x.test.mjs` is `automation/juggler/src/juggler/tests/x.test.mjs`; the `src` folders are the first
+        one called `src` on every path, with .git and node_modules skipped). No file or several is red. In the form "series" the tree path must
+        start with `juggler/`: a series runs its node tests only under juggler/, so a row outside it would never have a result and is red.
+        The title is not checked (it cannot be collected without running the test); every pytest id is collected by ONE
         `PY -m pytest --collect-only` run from --root (a parametrized row without brackets matches its cases; when pytest aborts on ids
         it does not know, those ids are red and the run is repeated for the rest, so one problem never hides another); tree: ids are
         collected the same way in --tree-root when it is given; gtest: and xpcshell: ids (the text after the prefix) must appear as a
@@ -111,13 +113,20 @@ one test in it; without a title every test of the file counts).
         A test that passes on the parent is red ("this test
         does not prove the defect"), and so is one that cannot run at all (an id the file does not hold, a timeout). A row whose fix is in
         another repository is listed as proved by that repository's pull request and is not red. A `tree:` id cannot be proved here and is
-        red. A `node:` row is proved on the same parent worktree: the file of the row (resolved in the head as `check` does) is copied into it
-        from the head, with the ES modules it imports by a relative specifier (`from './x.mjs'`, `import './x.mjs'`, `import('./x.mjs')`)
-        inside its own folder (widened to its `tests/` folder), transitively, and never a file that the fix commit changes other than the
-        test file (a helper the fix adds is red, as for pytest). `node --test --test-reporter=junit` runs it from the root of the tree
-        (`node` on the PATH; none is red), with `--test-name-pattern` set to the exact title when the row has one. It is proved only when at
+        red. A `node:` row in the form "tree" is proved on the same parent worktree: the file of the row (resolved in the head as `check` does) is copied
+        into it from the head, with the ES modules it imports by a relative specifier (`from './x.mjs'`, `import './x.mjs'`,
+        `import('./x.mjs')`) inside its own folder (widened to its `tests/` folder), transitively, and never a file that the fix commit
+        changes other than the test file (a helper the fix adds is red, as for pytest). A `node:` row in the form "series" is proved in the
+        tree that the series runs its node tests in, where `juggler/` is the union of every `<folder>/src/juggler/` (a test may read from
+        disk a file that sits in the `src` of another folder). That tree is built apart from the worktree: `juggler/` of the parent, one
+        file per path. A path held by two or more folders is red, whatever the folders, with the path and every folder in the line (the
+        tree has one file per path); the head is checked the same way. The test file and its ES modules come from the head, resolved by tree
+        path in the union of the head, and are written over the parent's version; a file that the fix commit changes is not copied
+        (its series path is mapped to the tree path), and a helper the fix adds is red against the union of the parent. `node --test
+        --test-reporter=junit` runs it from the root of the tree (the root of the union for the form "series", with the tree path as the
+        argument; `node` on the PATH; none is red), with `--test-name-pattern` set to the exact title when the row has one. It is proved only when at
         least one testcase FAILED BY ASSERTION (its failure holds `ERR_ASSERTION` or `AssertionError`). Every test passing is red ("this test
-        does not prove the defect"); any other failure (a module not found, a ReferenceError, a timeout, no testcase) is red with "no proof"
+        does not prove the defect"); any other failure (a module not found, a ReferenceError, a missing file, a timeout, no testcase) is red with "no proof"
         and the first lines of the failure. A `gtest:` or `xpcshell:` row is proved through the GitHub API with `gh` (on every runner; GH_TOKEN with `actions: read`), from
         its `red_on_old` run `<owner>/<repo>/actions/runs/N[/job/M]`, and BOTH must hold: (a) a junit artifact of run N (a name that starts
         `junitpart-` or `junit-`; listed by `gh api repos/<owner>/<repo>/actions/runs/N/artifacts`, downloaded by `gh run download N -R
@@ -209,18 +218,31 @@ def node_title(test: str) -> str | None:
     return test.partition("#")[2] or None
 
 
-def resolve_node_file(root: Path, path: str) -> tuple[str | None, str]:
-    """(the file of a node: row as a path relative to `root`, "") or (None, what was found). The tree path itself when it is a file under
-    `root`; otherwise the one file `<root>/**/src/<path>` (a patch series keeps a tree path under `<folder>/src/`). .git and node_modules
-    are not searched."""
-    if (root / path).is_file():
-        return path, ""
+def _series_src_dirs(root: Path) -> list[str]:
+    """The `src` folders of a patch series under `root`, as sorted paths relative to `root`: on every path the first folder called `src`. The
+    search does not go below a `src` it found (a Rust crate has other `src/` folders further down) and skips .git and node_modules."""
     found: list[str] = []
     for here, dirs, _files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in (".git", "node_modules")]
-        if os.path.basename(here) == "src" and (Path(here) / path).is_file():
-            found.append((Path(here) / path).relative_to(root).as_posix())
+        if "src" in dirs:
+            dirs.remove("src")
+            found.append((Path(here) / "src").relative_to(root).as_posix())
+    return sorted(found)
+
+
+def resolve_node_file(root: Path, path: str) -> tuple[str | None, str]:
+    """(the file of a node: row as a path relative to `root`, "") or (None, what was found). The tree path itself when it is a file under
+    `root` (the form "tree"); otherwise the one file `<folder>/src/<path>` (the form "series": a patch series keeps a tree path under
+    `<folder>/src/`, the `src` folders being those of `_series_src_dirs`). A series runs its node tests only under juggler/, so in the form
+    "series" a path whose first segment is not `juggler` is no result either."""
+    if (root / path).is_file():
+        return path, ""
+    found = [src + "/" + path for src in _series_src_dirs(root) if (root / src / path).is_file()]
     if len(found) == 1:
+        if path.split("/", 1)[0] != "juggler":
+            return None, ("%s is a file of a series (%s), and a series runs its node tests only under juggler/ (checks.yml of the series, "
+                          "job `tree`: `for f in juggler/tests/*.test.mjs`), so a node: row outside juggler/ would never have a result"
+                          % (path, found[0]))
         return found[0], ""
     if not found:
         return None, "%s is not a file of the checkout, and no file <folder>/src/%s is" % (path, path)
@@ -1080,32 +1102,34 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
 _NODE_IMPORT = re.compile(r"""\b(?:from|import)\s*\(?\s*['"](\.\.?/[^'"\n]+)['"]""")
 
 
-def _node_imports(head: Path, rel: str, scope: str) -> set[str]:
+def _node_imports(head: Path, rel: str, scope: str, files: dict[str, str] | None = None) -> set[str]:
     """The files of the scope folder that the ES module `rel` imports by a relative specifier (`from './x.mjs'`, `import './x.mjs'`,
-    `import('./x.mjs')`), as paths relative to `head`."""
+    `import('./x.mjs')`), as paths relative to `head`. With `files` (tree path -> file of `head`, see `_juggler_files`) `rel` and the result are
+    tree paths, and a module is the file `files` holds for its path."""
     try:
-        text = (head / rel).read_text(encoding="utf-8", errors="replace")
-    except OSError:
+        text = (head / (files[rel] if files is not None else rel)).read_text(encoding="utf-8", errors="replace")
+    except (OSError, KeyError):
         return set()
     out: set[str] = set()
     for spec in _NODE_IMPORT.findall(text):
         found = posixpath.normpath(posixpath.join(posixpath.dirname(rel), spec))
-        if (found == scope or found.startswith(scope + "/")) and (head / found).is_file():
+        if (found == scope or found.startswith(scope + "/")) and (found in files if files is not None else (head / found).is_file()):
             out.add(found)
     return out
 
 
 def _node_files_to_copy(head: Path, test_file: str, fixed: set[str] | frozenset[str] = frozenset(),
-                        kept: set[str] | None = None) -> list[str]:
+                        kept: set[str] | None = None, files: dict[str, str] | None = None) -> list[str]:
     """What is copied from the head onto the parent for a node: row: the test file and the ES modules it imports from its own folder (its
     `tests/` folder when it sits in one), transitively, as `_files_to_copy` does for a pytest row. A file in `fixed` (the files the fix commit
-    changes) is never copied, and its imports are not followed; the ones that the test needs are added to `kept`."""
+    changes) is never copied, and its imports are not followed; the ones that the test needs are added to `kept`. With `files` the paths
+    (`test_file`, `fixed`, `kept` and the result) are tree paths, see `_node_imports`."""
     scope = _import_scope(test_file)
     wanted: set[str] = {test_file}
     todo = [test_file]
     while todo and scope:
         rel = todo.pop()
-        for found in _node_imports(head, rel, scope) - wanted:
+        for found in _node_imports(head, rel, scope, files) - wanted:
             if found in fixed:
                 if kept is not None:
                     kept.add(found)
@@ -1113,6 +1137,58 @@ def _node_files_to_copy(head: Path, test_file: str, fixed: set[str] | frozenset[
             wanted.add(found)
             todo.append(found)
     return sorted(wanted)
+
+
+def _juggler_files(top: Path) -> dict[str, list[str]]:
+    """{tree path: the `src` folders of `top` that hold it} for every file under `<folder>/src/juggler/` of `top`: the tree path of
+    `automation/juggler/src/juggler/tests/x.mjs` is `juggler/tests/x.mjs`, and the file of a tree path in `src` folder S is `S/<tree path>`.
+    The materialized tree is the union of these folders, with one file per path."""
+    out: dict[str, list[str]] = {}
+    for src in _series_src_dirs(top):
+        for here, dirs, names in os.walk(top / src / "juggler"):
+            dirs[:] = [d for d in dirs if d not in (".git", "node_modules")]
+            for name in names:
+                out.setdefault((Path(here) / name).relative_to(top / src).as_posix(), []).append(src)
+    return out
+
+
+def _double_paths(files: dict[str, list[str]], where: str) -> str | None:
+    """The reason when a tree path is held by more than one `src` folder in `where` ("the parent", "the head"), else None."""
+    double = {path: srcs for path, srcs in sorted(files.items()) if len(srcs) > 1}
+    if not double:
+        return None
+    return ("%s holds %d path(s) of juggler/ in more than one folder (%s): the materialized tree has one file per path, so each path "
+            "must be in one folder" % (where, len(double), "; ".join("%s: %s" % (p, ", ".join(s + "/" + p for s in srcs)) for p, srcs in double.items())))
+
+
+def _node_union(root: Path, tree: Path, union: Path, test_path: str, fixed: set[str]) -> str | None:
+    """Make in `union` the tree the series runs its node tests in, from the parent worktree `tree` and the head `root`; None, or why it
+    cannot be made. `juggler/` is the union of every `<folder>/src/juggler/` of the parent; the test file and the ES modules it imports
+    (tree path `test_path`, scope see `_import_scope`) come from the head, resolved by tree path in the union of the head, and never a file
+    of `fixed` (the series paths of the files the fix commit changes) other than the test file."""
+    parent_files = _juggler_files(tree)
+    head_files = _juggler_files(root)
+    for files, where in ((parent_files, "the parent of the fix"), (head_files, "the head")):
+        why = _double_paths(files, where)
+        if why:
+            return why
+    for path, (src,) in parent_files.items():
+        (union / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tree / src / path, union / path)
+    srcs = {s for files in (parent_files, head_files) for held in files.values() for s in held}
+    fixed_paths = {f[len(s) + 1:] for f in fixed for s in srcs if f.startswith(s + "/juggler/")}
+    head_of = {path: held[0] + "/" + path for path, held in head_files.items()}
+    kept: set[str] = set()
+    copy = _node_files_to_copy(root, test_path, fixed_paths - {test_path}, kept, head_of)
+    missing = sorted(path for path in kept if not (union / path).is_file())
+    if missing:
+        return "the fix adds test infrastructure the test needs: put the helper in its own commit before the fix (%s)" % ", ".join(missing)
+    for path in copy:
+        if path not in head_of:
+            return "the file of the test cannot be run: %s is no file of the head under <folder>/src/juggler/" % path
+        (union / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / head_of[path], union / path)
+    return None
 
 
 def _run_tree(cmd: list[str], cwd: Path, env: dict, timeout: int) -> subprocess.CompletedProcess:
@@ -1141,7 +1217,8 @@ def _first_lines(text: str, n: int = 2) -> str:
 
 def _prove_node(row: dict, root: Path) -> tuple[bool, str]:
     """(proved, what happened) for one node: row whose fix is in this repository: its test file runs with `node --test` on the parent of the fix
-    and at least one testcase must FAIL BY ASSERTION."""
+    and at least one testcase must FAIL BY ASSERTION. A row in the form "tree" runs in the parent worktree; a row in the form "series" (see
+    `resolve_node_file`) runs from the root of `_node_union`, the tree the series runs its node tests in."""
     test = row["test"]
     sha = row["fix"].partition("@")[2]
     node = shutil.which("node")
@@ -1164,6 +1241,13 @@ def _prove_node(row: dict, root: Path) -> tuple[bool, str]:
         if made.returncode != 0:
             return False, "git could not make the worktree at the parent %s of the fix: %s" % (parent[:12], made.stderr.strip()[-300:])
         added = True
+        if test_file != node_path(test):
+            union = base / "union"
+            union.mkdir()
+            why = _node_union(root, tree, union, node_path(test), fixed)
+            if why is not None:
+                return False, why
+            return _run_node(node, test, union, node_path(test), parent, sha, base)
         kept: set[str] = set()
         copy = _node_files_to_copy(root, test_file, fixed - {test_file}, kept)
         missing = sorted(rel for rel in kept if not (tree / rel).is_file())
@@ -1174,46 +1258,51 @@ def _prove_node(row: dict, root: Path) -> tuple[bool, str]:
             dest = tree / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / rel, dest)
-        junit = base / "parent.xml"
-        # the tap reporter to stdout is only for the words of a file that fails to load: the junit holds "test failed" for it
-        cmd = [node, "--test", "--test-reporter=junit", "--test-reporter-destination=%s" % junit, "--test-reporter=tap", "--test-reporter-destination=stdout"]
-        title = node_title(test)
-        if title is not None:
-            cmd.append("--test-name-pattern=^%s$" % re.escape(title))
-        cmd.append(test_file)
-        try:
-            run = _run_tree(cmd, tree, dict(os.environ), PROVE_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            return False, "no proof: the test did not finish in %d seconds on the parent %s" % (PROVE_TIMEOUT, parent[:12])
-        except OSError as exc:
-            return False, "no proof: could not run %s (%s)" % (node, exc)
-        tail = _first_lines(run.stderr + chr(10) + run.stdout)
-        try:
-            cases = list(ET.parse(junit).getroot().iter("testcase"))
-        except (OSError, ET.ParseError):
-            return False, "no proof: node wrote no junit file on the parent %s (exit %s): %s" % (parent[:12], run.returncode, tail)
-        failures: list[str] = []  # the text of every failure or error of every testcase
-        for case in cases:
-            for el in [*case.findall("failure"), *case.findall("error")]:
-                failures.append((el.get("message") or "") + chr(10) + (el.text or ""))
-        for text in failures:
-            if "ERR_ASSERTION" in text or "AssertionError" in text:
-                return True, "it fails by assertion on the parent %s (as required): %s" % (parent[:12], _first_lines(text, 1))
-        if failures:
-            loading = [ln[2:].strip() for ln in run.stdout.splitlines() if ln.startswith("# ") and re.search(r"Error|Cannot", ln)]
-            return False, ("no proof: the test fails on the parent %s, but not by assertion: %s%s"
-                           % (parent[:12], _first_lines(failures[0], 1), " (%s)" % loading[0][:300] if loading else ""))
-        # when no test matches, node writes one passed case named by the file itself (its path as given, with the separators of the system):
-        # it is no test that ran
-        ran = [c for c in cases if c.find("skipped") is None and (c.get("name") or "").replace("\\", "/") not in (test_file, posixpath.basename(test_file))]
-        if run.returncode == 0 and ran:
-            return False, "this test does not prove the defect: it passes on the parent of its fix %s (%d testcase(s) passed)" % (sha[:12], len(ran))
-        return False, "no proof: no testcase ran on the parent %s (exit %s, %d testcase(s) in the junit): %s" % (parent[:12], run.returncode, len(cases), tail)
+        return _run_node(node, test, tree, test_file, parent, sha, base)
     finally:
         if added:
             _git_out(root, "worktree", "remove", "--force", str(tree))
         _git_out(root, "worktree", "prune")
         shutil.rmtree(base, ignore_errors=True)
+
+
+def _run_node(node: str, test: str, cwd: Path, test_file: str, parent: str, sha: str, base: Path) -> tuple[bool, str]:
+    """(proved, what happened): `node --test` on `test_file` (a path under `cwd`, which is the working directory) and the judgment of its junit."""
+    junit = base / "parent.xml"
+    # the tap reporter to stdout is only for the words of a file that fails to load: the junit holds "test failed" for it
+    cmd = [node, "--test", "--test-reporter=junit", "--test-reporter-destination=%s" % junit, "--test-reporter=tap", "--test-reporter-destination=stdout"]
+    title = node_title(test)
+    if title is not None:
+        cmd.append("--test-name-pattern=^%s$" % re.escape(title))
+    cmd.append(test_file)
+    try:
+        run = _run_tree(cmd, cwd, dict(os.environ), PROVE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return False, "no proof: the test did not finish in %d seconds on the parent %s" % (PROVE_TIMEOUT, parent[:12])
+    except OSError as exc:
+        return False, "no proof: could not run %s (%s)" % (node, exc)
+    tail = _first_lines(run.stderr + chr(10) + run.stdout)
+    try:
+        cases = list(ET.parse(junit).getroot().iter("testcase"))
+    except (OSError, ET.ParseError):
+        return False, "no proof: node wrote no junit file on the parent %s (exit %s): %s" % (parent[:12], run.returncode, tail)
+    failures: list[str] = []  # the text of every failure or error of every testcase
+    for case in cases:
+        for el in [*case.findall("failure"), *case.findall("error")]:
+            failures.append((el.get("message") or "") + chr(10) + (el.text or ""))
+    for text in failures:
+        if "ERR_ASSERTION" in text or "AssertionError" in text:
+            return True, "it fails by assertion on the parent %s (as required): %s" % (parent[:12], _first_lines(text, 1))
+    if failures:
+        loading = [ln[2:].strip() for ln in run.stdout.splitlines() if ln.startswith("# ") and re.search(r"Error|Cannot", ln)]
+        return False, ("no proof: the test fails on the parent %s, but not by assertion: %s%s"
+                       % (parent[:12], _first_lines(failures[0], 1), " (%s)" % loading[0][:300] if loading else ""))
+    # when no test matches, node writes one passed case named by the file itself (its path as given, with the separators of the system):
+    # it is no test that ran
+    ran = [c for c in cases if c.find("skipped") is None and (c.get("name") or "").replace("\\", "/") not in (test_file, posixpath.basename(test_file))]
+    if run.returncode == 0 and ran:
+        return False, "this test does not prove the defect: it passes on the parent of its fix %s (%d testcase(s) passed)" % (sha[:12], len(ran))
+    return False, "no proof: no testcase ran on the parent %s (exit %s, %d testcase(s) in the junit): %s" % (parent[:12], run.returncode, len(cases), tail)
 
 
 # ---- the proof of a gtest:, xpcshell: or compile: row: a red run of the series before the fix, read through the GitHub API
