@@ -11,6 +11,9 @@ reference to a file or a test that is not there, or to a test no round runs; a d
 there; the same checks for a code comment, for a JSON object and for the two other kinds. Which sentences are occurrences and which are not is tested
 with the words of each written apart. The test itself must be in a round on Linux and on Windows.
 
+The words of negation, of the past and of hypothesis (no, not, never, nothing, without, was, were, would) take a sentence away only next to the
+marker; the exception files named in the configuration are read by their structure, never by their description. The cases are at the end.
+
 The sentences are written here in pieces (`WORDS`, `OCCURRENCES`), because this file is scanned like every other.
 """
 from __future__ import annotations
@@ -102,9 +105,9 @@ def make_repo(tmp_path: Path, files: dict, config: dict, main=NO_CONFIG, with_co
     return repo
 
 
-def core_repo(tmp_path: Path, files: dict, debt=(), main=NO_CONFIG, workflow: str = WORKFLOW) -> Path:
+def core_repo(tmp_path: Path, files: dict, debt=(), main=NO_CONFIG, workflow: str = WORKFLOW, **config) -> Path:
     files = {".github/workflows/ci.yml": workflow, "pyproject.toml": PYPROJECT, **files}
-    return make_repo(tmp_path, files, dict(CORE_CONFIG, debt=list(debt)), main=main, with_core_files=True)
+    return make_repo(tmp_path, files, dict(CORE_CONFIG, debt=list(debt), **config), main=main, with_core_files=True)
 
 
 def run(repo: Path) -> tuple[int, str]:
@@ -435,3 +438,97 @@ def test_the_series_kind_reads_the_prefixes_of_pytest_and_the_suites_of_gtest(tm
     files[".github/workflows/checks.yml"] = "jobs:\n  rules:\n    steps:\n      # python -m pytest -q tools/tests\n      - run: echo nothing\n"
     code, out = run(make_repo(tmp_path / "workflow", files, config))
     assert code == 1 and "tools/tests/test_stock.py::test_the_difference_is_measured" in out and "is in no round" in out, out
+
+
+# ------------------------------------------------------------------------------------------------------------------ a negation next to the marker
+NEGATION_APART = (      # the negation does not stand next to the marker: the sentence is a difference
+    ("with", "a", "matrix", "moved", "and", "a", "rect", "not", "moved,", "the", "readings", "and", "the", "lazy", "loads", "differ", "from", "stock's"),
+    ("it", "is", "not", "a", "very", "big", "visible", "difference", "from", "retail"),
+    ("nothing", "here,", "a", "difference", "from", "retail"),
+)
+NEGATION_NEXT = (       # the word stands next to the marker, or a condition word is in the clause: no difference is declared
+    ("no", "difference", "from", "retail"),
+    ("it", "does", "not", "differ", "from", "retail"),
+    ("it", "was", "the", "only", "divergence", "from", "stock"),
+    ("declaring", "it", "would", "be", "a", "divergence", "from", "retail"),
+    ("nothing", "says", "it", "differs", "from", "retail"),
+    ("when", "the", "lists", "are", "one", "two", "three", "four", "five", "and", "they", "differ", "from", "retail"),
+)
+
+
+def test_a_negation_that_does_not_stand_next_to_the_marker_leaves_the_sentence_a_difference(tmp_path):
+    code, out = run(core_repo(tmp_path, sentences(NEGATION_APART)))
+    assert code == 1 and out.count("is declared with no") == len(NEGATION_APART), out
+    for i in range(len(NEGATION_APART)):
+        assert "docs/n%d.md:1:" % i in out, (i, out)
+
+
+def test_a_negation_a_past_or_a_hypothesis_next_to_the_marker_takes_the_claim_away(tmp_path):
+    code, out = run(core_repo(tmp_path, sentences(NEGATION_NEXT)))
+    assert code == 0 and "0 occurrences" in out, out
+
+
+def test_a_negation_before_a_line_break_and_a_comment_leader_still_reaches_the_marker(tmp_path):
+    comment = "# it does not\n# " + " ".join(("differ", "from", "retail")) + "\nX = 1\n"
+    code, out = run(core_repo(tmp_path, {"src/a.py": comment}))
+    assert code == 0 and "0 occurrences" in out, out
+
+
+# ------------------------------------------------------------------------------------------------------------------ the exception files
+EXCEPTIONS = "ci/exceptions.json"
+LISTED = [{"file": EXCEPTIONS, "list": "exceptions"}]
+STOCK_FILE = "tests/test_stock.py"
+GOOD_REFERENCE = STOCK_FILE + "::test_the_difference_is_measured"
+
+
+def exceptions_repo(tmp_path: Path, body, **config) -> Path:
+    """A repository whose configuration lists EXCEPTIONS (its text: `body`, a JSON value or a string) and that holds the test STOCK_FILE."""
+    text = body if isinstance(body, str) else json.dumps(body, indent=1)
+    return core_repo(tmp_path, {EXCEPTIONS: text, STOCK_FILE: THE_TEST}, **dict({"exception_files": LISTED}, **config))
+
+
+def test_an_empty_list_of_an_exception_file_requires_nothing_and_is_no_debt(tmp_path):
+    code, out = run(exceptions_repo(tmp_path, {"exceptions": []}))
+    assert code == 0 and "0 occurrences" in out and "0 in the debt" in out, out
+
+
+def test_an_entry_of_an_exception_file_with_a_good_stock_test_is_green(tmp_path):
+    code, out = run(exceptions_repo(tmp_path, {"exceptions": [{"what": "x", "stock_test": GOOD_REFERENCE}]}))
+    assert code == 0 and "0 in the debt" in out, out
+
+
+def test_an_entry_of_an_exception_file_without_a_stock_test_is_red_and_never_debt(tmp_path):
+    body = {"exceptions": [{"what": "x", "stock_test": GOOD_REFERENCE}, {"what": "y"}]}
+    code, out = run(exceptions_repo(tmp_path, body))
+    assert code == 1 and "has no `stock_test`" in out and EXCEPTIONS + ":7:" in out and "0 in the debt" in out, out
+    assert "Fix: add \"stock_test\"" in out and "Rule: " in out, out
+
+
+def test_an_entry_of_an_exception_file_with_a_bad_reference_is_red(tmp_path):
+    for label, reference, said in (("file", "%s/test_nowhere.py::test_x" % STOCK_FILE.rpartition("/")[0], "does not exist"),
+                                   ("test", STOCK_FILE + "::test_another_one", "does not hold the test test_another_one"),
+                                   ("shape", "no-double-colon", "is not written <path>::<name>")):
+        code, out = run(exceptions_repo(tmp_path / label, {"exceptions": [{"stock_test": reference}]}))
+        assert code == 1 and said in out and EXCEPTIONS + ":3:" in out, (label, out)
+
+
+def test_a_marker_in_the_description_of_a_listed_file_is_no_occurrence(tmp_path):
+    body = {"_provenance": declared("what it lists."), "exceptions": []}
+    code, out = run(exceptions_repo(tmp_path / "listed", body))
+    assert code == 0 and "0 occurrences" in out, out
+    code, out = run(core_repo(tmp_path / "unlisted", {EXCEPTIONS: json.dumps(body)}))
+    assert code == 1 and EXCEPTIONS + ":1:" in out and "is declared with no" in out, out
+
+
+def test_a_listed_file_that_is_missing_or_not_json_or_has_no_list_cannot_be_checked(tmp_path):
+    repo = exceptions_repo(tmp_path / "missing", {"exceptions": []})
+    (repo / EXCEPTIONS).unlink()
+    code, out = run(repo)
+    assert code == 2 and "the check cannot run" in out and "is not a file of this repository" in out and RULE in out, out
+    code, out = run(exceptions_repo(tmp_path / "text", "[not json"))
+    assert code == 2 and "the check cannot run" in out and "is not JSON" in out, out
+    for label, body in (("object", {"exceptions": {}}), ("absent", {"other": []}), ("array", [])):
+        code, out = run(exceptions_repo(tmp_path / label, body))
+        assert code == 2 and "the check cannot run" in out and "is not a list" in out, (label, out)
+    code, out = run(exceptions_repo(tmp_path / "shape", {"exceptions": []}, exception_files=[{"file": EXCEPTIONS}]))
+    assert code == 2 and "is not a list of {file, list}" in out, out
