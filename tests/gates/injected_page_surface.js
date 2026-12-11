@@ -19,6 +19,7 @@
 //
 // Usage: node injected_page_surface.js <path to injected.js>
 'use strict';
+globalThis.__huntMark && globalThis.__huntMark('script_start');
 const fs = require('fs');
 
 const bundlePath = process.argv[2];
@@ -27,6 +28,7 @@ if (!bundlePath) {
   process.exit(2);
 }
 const source = fs.readFileSync(bundlePath, 'utf8');
+globalThis.__huntMark && globalThis.__huntMark('bundle_read');
 
 const touches = [];
 const record = (kind, detail) => touches.push(Object.assign({ kind }, detail));
@@ -238,14 +240,17 @@ const moduleObject = { exports: {} };
 const names = ['module', 'globalThis', 'window', 'document', ...Object.keys(DOM_GLOBALS)];
 const values = [moduleObject, win, win, doc, ...Object.values(DOM_GLOBALS)];
 const exported = new Function(...names, source + '\nreturn module.exports;')(...values);
+globalThis.__huntMark && globalThis.__huntMark('bundle_function_built');
 
 const phases = [];
 function phase(name, fn) {
+  globalThis.__huntMark && globalThis.__huntMark('phase_begin:' + name);
   const from = touches.length;
   let error = null;
   let value;
   try { value = fn(); } catch (e) { error = (e && e.message) || String(e); }
   phases.push({ name, error, touches: touches.slice(from) });
+  globalThis.__huntMark && globalThis.__huntMark('phase_end:' + name);
   return value;
 }
 
@@ -290,4 +295,6 @@ for (const p of phases) {
     counts,
   });
 }
+globalThis.__huntMark && globalThis.__huntMark('before_console_log');
 console.log(JSON.stringify(out, null, 1));
+globalThis.__huntMark && globalThis.__huntMark('after_console_log');

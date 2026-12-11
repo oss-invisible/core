@@ -26,10 +26,13 @@ documents what the harness can and cannot model.
 """
 from __future__ import annotations
 
+import itertools
 import json
+import os
 import pathlib
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -48,11 +51,53 @@ NODE = shutil.which("node")
 PHASES = ("construction", "check_hit_target", "page_replaces_documentElement")
 
 
+#: HUNT ONLY (branch hunt/node-gate-timeout): one marks file per call.
+_HUNT_COUNTER = itertools.count(1)
+HUNT_PRELOAD = pathlib.Path(__file__).parent / "gates" / "hunt_preload.js"
+
+
+def _run_gate_hunt(hunt_dir: pathlib.Path, bundle: pathlib.Path):
+    hunt_dir.mkdir(parents=True, exist_ok=True)
+    marks = hunt_dir / ("marks-%d-%d.txt" % (os.getpid(), next(_HUNT_COUNTER)))
+    env = dict(os.environ, HUNT_MARKS=str(marks))
+    started = time.monotonic()
+    try:
+        done = subprocess.run([NODE, "-r", str(HUNT_PRELOAD), str(GATE), str(bundle)],
+                              capture_output=True, text=True, timeout=120, env=env)
+    except subprocess.TimeoutExpired as exc:
+        wall = time.monotonic() - started
+        with open(hunt_dir / "walltimes.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"marks": str(marks), "wall": wall, "timed_out": True}) + "\n")
+        with open(hunt_dir / "TIMEOUT.txt", "a", encoding="utf-8") as f:
+            f.write("%s\n" % marks)
+        print("HUNT node gate TIMEOUT after %.1fs; marks file %s:" % (wall, marks))
+        try:
+            print(marks.read_text(encoding="utf-8", errors="replace"))
+        except OSError as e:
+            print("(marks file unreadable: %s)" % e)
+        for name in ("stdout", "stderr"):
+            part = getattr(exc, name, None)
+            if isinstance(part, bytes):
+                part = part.decode("utf-8", errors="replace")
+            print("HUNT partial %s: %r" % (name, part))
+        raise
+    wall = time.monotonic() - started
+    with open(hunt_dir / "walltimes.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps({"marks": str(marks), "wall": wall, "timed_out": False,
+                            "rc": done.returncode}) + "\n")
+    print("HUNT node gate %.1fs rc=%s marks=%s" % (wall, done.returncode, marks))
+    return done
+
+
 def run_gate(bundle: pathlib.Path) -> dict:
     assert NODE, ("node is not on PATH, and this gate cannot run without it. "
                   "It is not optional: see the note in this module.")
-    done = subprocess.run([NODE, str(GATE), str(bundle)],
-                          capture_output=True, text=True, timeout=120)
+    hunt_dir = os.environ.get("HUNT_NODE_GATE_DIR")
+    if hunt_dir:
+        done = _run_gate_hunt(pathlib.Path(hunt_dir), bundle)
+    else:
+        done = subprocess.run([NODE, str(GATE), str(bundle)],
+                              capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, (
         "the gate did not run: %s\n%s" % (done.returncode, done.stderr[-3000:]))
     return {p["name"]: p for p in json.loads(done.stdout)["phases"]}
