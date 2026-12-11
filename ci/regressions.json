@@ -343,5 +343,16 @@
   "fix": "oss-invisible/core@61bc6c407b93bcfdbbedf8180d924ea90e745f76",
   "pr": "oss-invisible/core#400",
   "added": "2026-12-10"
+ },
+ {
+  "test": "tests/test_a_launch_into_a_new_profile_writes_the_nimbus_stores.py::test_a_launch_into_a_new_profile_writes_the_experiment_store_of_every_selected_rollout",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a new profile had no Nimbus state of a returning release user, so the prefs of the rollouts network.http.happy_eyeballs_enabled and network.http.dictionaries.enable arrived from the network in the middle of a session instead of at startup from the profile (oss-invisible/playwright#651)",
+  "fix": "oss-invisible/core@adf6c1ddb47cf21efefcf4566d559d7a76feb7ae",
+  "pr": "oss-invisible/core#407",
+  "added": "2026-12-11"
  }
 ]
