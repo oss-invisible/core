@@ -490,6 +490,82 @@ def test_a_candidate_reads_several_registries(tmp_path, capsys):
     red(out, "test_q")
 
 
+# -------------------------------------------------------------------- candidate --renames (a row of main renamed by the branch is judged by its heir)
+
+Y = "tests/test_x.py::test_renamed"
+W = "tests/test_x.py::test_new_on_the_branch"
+REPLACED = {"old": X, "why": "the test got a better name", "pr": "oss-invisible/core#13"}
+
+
+def run_renames(tmp_path, main_rows, branch_rows, results, *, extra=None):
+    """`candidate --renames` as the workflow calls it: a sub-process, the registries and the junit written in tmp_path."""
+    import os
+    import subprocess
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    _write(tmp_path / "main.json", main_rows)
+    if branch_rows is not None:
+        _write(tmp_path / "branch.json", branch_rows)
+    _junit(tmp_path / "junit" / "a.xml", [("tests.test_x", name, outcome) for name, outcome in results])
+    argv = [sys.executable, str(SCRIPT), "candidate", "--registry", str(tmp_path / "main.json"), "--junit-dir", str(tmp_path / "junit"),
+            "--os", "linux", *(extra if extra is not None else ["--renames", "%s=%s" % (tmp_path / "main.json", tmp_path / "branch.json")])]
+    done = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    return done.returncode, done.stdout
+
+
+def test_a_valid_rename_is_judged_by_the_heirs_result(tmp_path):
+    code, out = run_renames(tmp_path, [row(X)], [row(Y, replaced=REPLACED)], [("test_renamed", PASS)])
+    assert code == 0, out
+    assert "OK ci_regressions candidate: 1 regression test(s) passed for linux" in out
+    assert "%s: judged by its heir %s" % (X, Y) in out
+    code, out = run_renames(tmp_path / "failed", [row(X)], [row(Y, replaced=REPLACED)], [("test_renamed", FAIL)])
+    assert code == 1 and "it did not pass in this candidate" in out and "the result of %s, the heir of %s" % (Y, X) in out, out
+    red(out)
+
+
+def test_a_rename_that_changes_another_field_is_red(tmp_path):
+    changed = row(Y, defect="another defect", replaced=REPLACED)
+    code, out = run_renames(tmp_path, [row(X)], [changed], [("test_renamed", PASS)])
+    assert code == 1, out
+    lines = red(out, "no result in this candidate", "is refused: the row that replaces %s also changed defect" % X)
+    assert len(lines) == 1 and lines[0].startswith("FAIL %s (os linux)" % X) and "OK ci_regressions" not in out
+    code, out = run_renames(tmp_path / "again", [row(X)], [row(Y, replaced={"old": X, "why": "x"})], [("test_renamed", PASS)])
+    assert code == 1 and "no result in this candidate" in out and "OK ci_regressions" not in out, out
+
+
+def test_a_rename_without_the_result_of_the_heir_is_red(tmp_path):
+    code, out = run_renames(tmp_path, [row(X)], [row(Y, replaced=REPLACED)], [("test_other", PASS)])
+    assert code == 1, out
+    lines = red(out, "no result in this candidate for %s, the heir of %s" % (Y, X))
+    assert len(lines) == 1 and "OK ci_regressions" not in out
+    # the result of the old id does not stand in for the heir's: the old test is gone
+    code, out = run_renames(tmp_path / "old", [row(X)], [row(Y, replaced=REPLACED)], [("test_y", PASS)])
+    assert code == 1, out
+    red(out, "no result in this candidate for %s, the heir of %s" % (Y, X))
+
+
+def test_a_renames_with_a_row_that_renames_nothing_does_not_touch_the_others(tmp_path):
+    new_row = row(W)  # a row of the branch that no row of main is renamed to
+    code, out = run_renames(tmp_path, [row(X)], [row(X), new_row], [("test_y", PASS)])
+    assert code == 0 and "OK ci_regressions candidate: 1 regression test(s) passed for linux" in out, out
+    code, out = run_renames(tmp_path / "red", [row(X)], [row(X), new_row], [("test_new_on_the_branch", PASS)])
+    assert code == 1, out
+    lines = red(out, "no result in this candidate")
+    assert len(lines) == 1 and lines[0].startswith("FAIL %s (os linux)" % X), out
+    code, out = run_renames(tmp_path / "plain", [row(X)], None, [("test_y", PASS)], extra=[])
+    assert code == 0, out
+
+
+def test_renames_names_a_registry_of_main_and_a_branch_registry_that_can_be_read(tmp_path):
+    code, out = run_renames(tmp_path, [row(X)], [row(Y, replaced=REPLACED)], [("test_renamed", PASS)],
+                            extra=["--renames", "%s=%s" % (tmp_path / "other.json", tmp_path / "branch.json")])
+    assert code == 2 and "OK ci_regressions" not in out, out
+    # a branch registry that is missing is red: it is never read as "no rename"
+    code, out = run_renames(tmp_path / "missing", [row(X)], None, [("test_y", PASS)],
+                            extra=["--renames", "%s=%s" % (tmp_path / "missing" / "main.json", tmp_path / "missing" / "nothing.json")])
+    assert code == 1 and "OK ci_regressions" not in out, out
+    red(out, "branch registry")
+
+
 # -------------------------------------------------------------------- usage
 
 
