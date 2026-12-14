@@ -46,8 +46,8 @@ SERIES_COMMIT_71 = "6f09ecfbd218413d0bae815aab37cdc3a57fce8e"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
 # What THIS tree's ci/wrapper-proof.json and _version.py hold: on the release branch, the wrapper release that pins this core and the final
 # candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
-THIS_TREE_WRAPPER = "8d7e3bbcb07942ff1179fa2ffb2b03e8004289ac"
-THIS_TREE_RUN = 48417027834
+THIS_TREE_WRAPPER = "0f5a6ae3b0f55bab314810c436d12fce215dac7e"
+THIS_TREE_RUN = 49174639260
 THIS_TREE_VERSION = "74.88.0"
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
