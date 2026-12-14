@@ -367,6 +367,17 @@
   "added": "2026-12-11"
  },
  {
+  "test": "tests/test_regressions_node.py::test_a_node_test_that_fails_by_assertion_on_the_parent_of_its_fix_is_proved",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a node test (.mjs) added by a fix could not be registered: the parent-worktree proof copied only the test file and the Python modules it imports, so the .mjs test was missing on the parent",
+  "fix": "oss-invisible/core@d62019779cd69146edbe487bf21d41807256a7eb",
+  "pr": "oss-invisible/core#406",
+  "added": "2026-12-11"
+ },
+ {
   "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
   "os": [
    "linux",
@@ -387,5 +398,27 @@
   "fix": "oss-invisible/core@456ba8e08b65a083e4cb0263e9009556d59805fb",
   "pr": "oss-invisible/core#401",
   "added": "2026-12-11"
+ },
+ {
+  "test": "tests/test_the_dns_prefetch_of_the_channel_runs_behind_a_proxy.py::test_the_launch_does_not_turn_the_dns_prefetch_off",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core declared network.dns.disablePrefetch and network.dns.disablePrefetchFromHTTPS true (a remedy for speculative connections they do not control) and left network.dns.prefetch_via_proxy false, so behind a proxy the channel's DNS prefetch never ran and a page read the resolution of a new name before domainLookupStart (dns about 0, a long gap) where retail connected directly reads it as the DNS phase",
+  "fix": "oss-invisible/core@e038986a4067da25ea8b3e3a4afe335e492cefed",
+  "pr": "oss-invisible/core#407",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_the_dns_prefetch_of_the_channel_runs_behind_a_proxy.py::test_the_launch_keeps_the_prefetch_and_the_connection_in_one_set_of_attributes_behind_a_proxy",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core left privacy.partition.network_state.connection_with_proxy false, so behind a proxy the connection took the origin attributes of the regular principal and the prefetch those of the network state: two cache records and two DoH questions per type for one name, and connections not partitioned by top-level site (a fetch from a second top-level site reused the first site's connection and read connect 0) where retail connected directly opens one per site",
+  "fix": "oss-invisible/core@e038986a4067da25ea8b3e3a4afe335e492cefed",
+  "pr": "oss-invisible/core#407",
+  "added": "2026-12-14"
  }
 ]
