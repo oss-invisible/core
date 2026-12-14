@@ -2,7 +2,7 @@
 
 Two files were extracted from Microsoft Playwright's driver bundle and are
 redistributed under the Apache License 2.0 (`LICENSE-APACHE`). Everything else
-is under the PolyForm Noncommercial License 1.0.0 with an additional permission for commercial use (`LICENSE`); the releases up to 72.86.0 and the code contributed under them keep the MIT License (`LICENSE-MIT`).
+is under the PolyForm Noncommercial License 1.0.0 with an additional permission for commercial use (`LICENSE`).
 
 | file | what it is |
 |---|---|
