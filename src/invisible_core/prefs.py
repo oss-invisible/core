@@ -768,15 +768,36 @@ _BASELINE: Dict[str, Any] = {
     # JA3/JA4 measure, and one missing HTTPS RR is a discovery path retail has
     # and we do not.
 
-    # Speculative connections STAY off, and the reason is a different one: under
-    # load they produce an early cancellation of the channel
-    # (NS_BINDING_FAILED). That is a remedy for an observed failure, not a
-    # fingerprint defence - and it has not been re-measured, so it is not touched.
-    # ⛔ `network.predictor.enabled` sat here as the switch for it and has no
-    # reader in the pinned engine (tests/test_pref_types.py): the predictor is
-    # gone from Firefox 151, so the line looked like this remedy and was not.
-    "network.dns.disablePrefetch":                        True,
-    "network.dns.disablePrefetchFromHTTPS":               True,
+    # === DNS times of a request behind a proxy: the prefetch of the channel stays on ===
+    # The DNS times a page reads for a request to a new name (Resource and
+    # Navigation Timing: `domainLookupStart`, `domainLookupEnd`) are born in the
+    # channel's DNS prefetch: `nsHttpChannel::MaybeStartDNSPrefetch` starts an
+    # `nsDNSPrefetch` that stamps the start and the end of the lookup, and
+    # `nsHttpChannel::OnStopRequest` copies them when the lookup ended before
+    # `connectStart`. That is how a retail Firefox connected directly gets them.
+    #
+    # `network.dns.prefetch_via_proxy`: Mozilla turns that prefetch off as soon
+    # as a proxy answers (`nsProtocolProxyService::MaybeDisableDNSPrefetch`)
+    # unless this pref is true. The core models a user at the exit of the proxy,
+    # who resolves the names; with it true the lookups of the prefetch go by DNS
+    # over HTTPS through the proxy of the context, like every other lookup of the
+    # session, and never to the system resolver.
+    #
+    # `privacy.partition.network_state.connection_with_proxy`: behind a proxy
+    # Mozilla gives the connection the origin attributes of the regular principal
+    # and the prefetch those of the network state (`nsHttpChannel::BeginConnect`
+    # against `MaybeStartDNSPrefetch`): two cache records for one name, so two DoH
+    # questions per type, and connections that are not partitioned by top-level
+    # site. With it true both use the network-state attributes: one record, one
+    # question per type, connections partitioned by top-level site, as on retail
+    # connected directly (where `privacy.partition.network_state` is on).
+    #
+    # `network.dns.disablePrefetch` and `network.dns.disablePrefetchFromHTTPS`
+    # stay at the engine default (false, as retail): they switch off this DNS
+    # prefetch and do not control speculative connections, so they are no remedy
+    # for those and must not be declared again.
+    "network.dns.prefetch_via_proxy":                     True,
+    "privacy.partition.network_state.connection_with_proxy": True,
 
     # === Fission: every site in a content process of its own ===
     # A page is held by one content process per fragment root: the top, and every
