@@ -1,9 +1,9 @@
 """The license of the package is declared in one way everywhere: the PolyForm Noncommercial License 1.0.0 with the additional permission for
-commercial use, the MIT License for what was released under it, Apache-2.0 for the files taken from Playwright.
+commercial use, in one file (`LICENSE`), and Apache-2.0 for the files taken from Playwright (`LICENSE-APACHE`).
 
-`pyproject.toml` names the three in its license expression and ships the three files; `LICENSE` carries the licensor's Required Notice lines
+`pyproject.toml` names the two in its license expression and ships the two files; `LICENSE` carries the licensor's Required Notice lines
 (the PolyForm terms oblige whoever passes the software on to pass those lines on) and the section that says how a commercial use is licensed;
-`LICENSE-MIT` says up to which release the MIT License applies.
+the license files at the root of the repository are those two and no others, and the classifiers carry no `License ::` entry.
 """
 import re
 import tomllib
@@ -16,10 +16,10 @@ def _project():
     return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
 
 
-def test_the_license_expression_names_the_three_licenses_and_ships_their_files():
+def test_the_license_expression_names_the_two_licenses_and_ships_their_files():
     project = _project()
-    assert project["license"] == "LicenseRef-PolyForm-Noncommercial-1.0.0 AND MIT AND Apache-2.0"
-    assert project["license-files"] == ["LICENSE", "LICENSE-MIT", "LICENSE-APACHE"]
+    assert project["license"] == "LicenseRef-PolyForm-Noncommercial-1.0.0 AND Apache-2.0"
+    assert project["license-files"] == ["LICENSE", "LICENSE-APACHE"]
     assert all((ROOT / name).is_file() for name in project["license-files"])
 
 
@@ -33,7 +33,16 @@ def test_the_license_file_is_the_polyform_text_with_the_notice_and_the_commercia
     assert "within 30 days" in section[1] and "free license" in section[1] and "case by case" in section[1]
 
 
-def test_the_mit_file_says_up_to_which_release_it_applies():
-    assert (ROOT / "LICENSE-MIT").is_file(), "LICENSE-MIT is not in the repository"
-    text = (ROOT / "LICENSE-MIT").read_text(encoding="utf-8")
-    assert re.search(r"up to and including \d+\.\d+\.\d+ were released under the MIT License", text) and "MIT License\n\nCopyright (c)" in text
+def test_the_license_files_at_the_root_are_exactly_the_two_that_the_package_ships():
+    names = set()
+    for pattern in ("LICEN[CS]E*", "COPYING*", "NOTICE*"):
+        names |= {path.name for path in ROOT.glob(pattern) if path.is_file()}
+    assert names == {"LICENSE", "LICENSE-APACHE"} == set(_project()["license-files"]), sorted(names)
+
+
+def test_the_expression_is_the_declaration_and_is_made_of_the_two_identifiers():
+    project = _project()
+    identifiers = re.split(r"\s+AND\s+", project["license"])
+    assert sorted(identifiers) == ["Apache-2.0", "LicenseRef-PolyForm-Noncommercial-1.0.0"], identifiers
+    # PEP 639: the License-Expression field is the declaration, so no `License ::` classifier sits beside it.
+    assert [c for c in project["classifiers"] if c.startswith("License ::")] == []

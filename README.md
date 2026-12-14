@@ -95,7 +95,7 @@ package generates:
 
 ## License
 
-PolyForm Noncommercial 1.0.0 - see [LICENSE](LICENSE). Personal use, research and other noncommercial use are free. For a commercial use, write first to the contact address in SECURITY.md (https://github.com/oss-invisible/playwright/blob/main/SECURITY.md): if no terms are asked within 30 days, that message is a free license for the use it describes (the section "Additional permission: commercial use" of LICENSE). Releases up to 72.86.0 keep the MIT License ([LICENSE-MIT](LICENSE-MIT)). The files taken from Playwright keep the Apache-2.0 License ([LICENSE-APACHE](LICENSE-APACHE), [THIRD_PARTY.md](THIRD_PARTY.md)).
+PolyForm Noncommercial 1.0.0 - see [LICENSE](LICENSE). Personal use, research and other noncommercial use are free. For a commercial use, write first to the contact address in SECURITY.md (https://github.com/oss-invisible/playwright/blob/main/SECURITY.md): if no terms are asked within 30 days, that message is a free license for the use it describes (the section "Additional permission: commercial use" of LICENSE). The files taken from Playwright keep the Apache-2.0 License ([LICENSE-APACHE](LICENSE-APACHE), [THIRD_PARTY.md](THIRD_PARTY.md)).
 
 ---
 
