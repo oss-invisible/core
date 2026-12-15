@@ -64,8 +64,8 @@ def get_default_stealth_prefs(
 
     Args:
         seed: Integer seed for the Bayesian fingerprint sampler. Same seed
-            produces the same fingerprint. ``None`` generates a fresh
-            random int31 (matches ``InvisiblePlaywright`` default).
+            produces the same fingerprint. ``None`` chooses a fresh int31
+            whose machine has no wrong value (``session_seed.new_seed``).
         pin: Optional dict forcing specific fingerprint fields while the
             rest stays seed-derived. See ``docs/pinning.md``.
         locale: ``"auto"`` (the default), a BCP-47 tag (e.g. ``"en-US"``)
@@ -156,7 +156,7 @@ def get_default_stealth_prefs(
     """
     # Refused before the seed, the profile or the network are touched.
     invisible_libraries_prefs(invisible_libraries)
-    resolved_seed = resolve_session_seed(seed)
+    resolved_seed = resolve_session_seed(seed, pin=pin)
     # No `fixed_gpu_class=`: it used to be passed here as
     # `forced_gpu_class(resolved_seed)`, which restated what `generate_profile`
     # already derives from the persona it chooses. Passing it made this a second
