@@ -772,5 +772,38 @@
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
   "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive[no-assets]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a published plan judged against a seal that lists no archive (assets missing, empty or not a map) had nothing to compare the release's bytes with; the check must refuse it with one problem that names it",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#409",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive[empty-assets]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a published plan judged against a seal that lists no archive (assets missing, empty or not a map) had nothing to compare the release's bytes with; the check must refuse it with one problem that names it",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#409",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive[assets-not-a-map]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a published plan judged against a seal that lists no archive (assets missing, empty or not a map) had nothing to compare the release's bytes with; the check must refuse it with one problem that names it",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#409",
+  "added": "2026-12-15"
  }
 ]

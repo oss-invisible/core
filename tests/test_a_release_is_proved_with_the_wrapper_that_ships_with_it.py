@@ -1043,6 +1043,15 @@ def test_a_published_plan_may_list_more_archives_than_the_seal_and_only_the_seal
     assert _problems(_gate_run(), _published_plan(assets={**ASSETS, "firefox-extra.zip": "e" * 64})) == []
 
 
+@pytest.mark.parametrize("seal", [
+    pytest.param({k: v for k, v in SEAL.items() if k != "assets"}, id="no-assets"),
+    pytest.param({**SEAL, "assets": {}}, id="empty-assets"),
+    pytest.param({**SEAL, "assets": SEALED_NAMES}, id="assets-not-a-map"),
+])
+def test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive(seal):
+    _exactly_one(_problems(_gate_run(), _published_plan(), seal=seal), "the seal lists no archive")
+
+
 @pytest.mark.parametrize("path", [pytest.param(".github/workflows/published-gate.yml", id="the-published-gate"),
                                   pytest.param(".github/workflows/anything.yml", id="another-workflow")])
 def test_a_candidate_plan_is_refused_from_any_workflow_but_release_with_one_problem(path):
