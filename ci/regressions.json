@@ -429,7 +429,7 @@
   ],
   "defect": "any workflow that uploads an artifact named release-plan with kind candidate proved a core; only release.yml makes a candidate",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -440,7 +440,7 @@
   ],
   "defect": "any workflow that uploads an artifact named release-plan with kind candidate proved a core; only release.yml makes a candidate",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -451,7 +451,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -462,7 +462,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -473,7 +473,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -484,7 +484,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -495,7 +495,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -506,7 +506,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -517,7 +517,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -528,7 +528,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -539,7 +539,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -550,7 +550,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -561,7 +561,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -572,7 +572,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -583,7 +583,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -594,7 +594,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -605,7 +605,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -616,7 +616,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -627,7 +627,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -638,7 +638,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -649,7 +649,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -660,7 +660,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -671,7 +671,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -682,7 +682,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -693,7 +693,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -704,7 +704,7 @@
   ],
   "defect": "the tag of the core checked only the form of ci/wrapper-proof.json: release/74.x named the red run 49174639260 on e0406b09 and a tag would have published",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -715,7 +715,7 @@
   ],
   "defect": "the tag of the core checked only the form of ci/wrapper-proof.json: release/74.x named the red run 49174639260 on e0406b09 and a tag would have published",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -726,7 +726,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -737,7 +737,7 @@
   ],
   "defect": "the tag of the core checked only the form of ci/wrapper-proof.json: release/74.x named the red run 49174639260 on e0406b09 and a tag would have published",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -748,7 +748,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -759,7 +759,7 @@
   ],
   "defect": "the tag of the core checked only the form of ci/wrapper-proof.json: release/74.x named the red run 49174639260 on e0406b09 and a tag would have published",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  },
  {
@@ -770,7 +770,7 @@
   ],
   "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
  }
 ]
