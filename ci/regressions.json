@@ -420,5 +420,357 @@
   "fix": "oss-invisible/core@e038986a4067da25ea8b3e3a4afe335e492cefed",
   "pr": "oss-invisible/core#407",
   "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_candidate_plan_is_refused_from_any_workflow_but_release_with_one_problem[another-workflow]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "any workflow that uploads an artifact named release-plan with kind candidate proved a core; only release.yml makes a candidate",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_candidate_plan_is_refused_from_any_workflow_but_release_with_one_problem[the-published-gate]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "any workflow that uploads an artifact named release-plan with kind candidate proved a core; only release.yml makes a candidate",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_plan_that_is_not_a_complete_candidate_or_published_plan_is_refused_with_one_problem[a-release_tag-that-is-not-an-engine-tag]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_plan_that_is_not_a_complete_candidate_or_published_plan_is_refused_with_one_problem[an-asset-that-is-not-a-sha256]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_plan_that_is_not_a_complete_candidate_or_published_plan_is_refused_with_one_problem[an-unknown-kind]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_plan_that_is_not_a_complete_candidate_or_published_plan_is_refused_with_one_problem[another-unknown-kind]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_plan_that_is_not_a_complete_candidate_or_published_plan_is_refused_with_one_problem[empty-assets]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_plan_that_is_not_a_complete_candidate_or_published_plan_is_refused_with_one_problem[no-assets]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_plan_that_is_not_a_complete_candidate_or_published_plan_is_refused_with_one_problem[no-kind]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_plan_that_is_not_a_complete_candidate_or_published_plan_is_refused_with_one_problem[no-release_tag]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[a-green-after-a-rerun]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[a-red-run]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[a-run-not-finished]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[a-run-of-a-branch]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[an-archive-the-plan-does-not-list]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[an-archive-with-another-sha256]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[another-event]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[another-seal]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[another-tag]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[another-workflow]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[another-wrapper]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[the-release-workflow]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_may_list_more_archives_than_the_seal_and_only_the_sealed_ones_are_compared",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_of_the_gate_on_main_that_names_this_seal_is_accepted",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_pull_request_step_is_green_with_a_published_plan_of_the_gate_on_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_tag_path_runs_the_same_series_step_in_a_job_with_no_condition_and_upload_waits_for_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tag of the core checked only the form of ci/wrapper-proof.json: release/74.x named the red run 49174639260 on e0406b09 and a tag would have published",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_tag_step_is_green_with_a_candidates_plan",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tag of the core checked only the form of ci/wrapper-proof.json: release/74.x named the red run 49174639260 on e0406b09 and a tag would have published",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_tag_step_is_green_with_a_published_plan_of_the_gate_on_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_tag_step_is_red_on_a_plan_of_another_series_commit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tag of the core checked only the form of ci/wrapper-proof.json: release/74.x named the red run 49174639260 on e0406b09 and a tag would have published",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_tag_step_is_red_on_a_published_plan_of_a_run_that_is_not_the_gate_on_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_tag_step_is_red_on_a_red_series_run_named_by_the_file",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tag of the core checked only the form of ci/wrapper-proof.json: release/74.x named the red run 49174639260 on e0406b09 and a tag would have published",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_writer_writes_the_proof_file_from_a_published_plan_and_refuses_one_with_no_release_tag",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after firefox-74 was published, every candidate on its series commit plans the 75 and its declared differences expire (candidate 49468912243), so no core or wrapper released after the engine could be proved; the bytes users download were never the ones proved",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-15"
  }
 ]
