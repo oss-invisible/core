@@ -805,5 +805,181 @@
   "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
   "pr": "oss-invisible/core#409",
   "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv6",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context with a proxy of its own declared the network of the launch's exit, not whether the exit of its own proxy has IPv6",
+  "fix": "oss-invisible/core@b29faec8b7e3781b96b07297d5d1206ff828c514",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_two_contexts_behind_two_exits_declare_each_its_own_ipv6",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "two contexts behind two different exits did not each declare the IPv6 of their own exit",
+  "fix": "oss-invisible/core@b29faec8b7e3781b96b07297d5d1206ff828c514",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_the_zone_language_and_position_of_a_context_are_those_of_the_exit_of_its_proxy",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context with a proxy of its own kept the time zone, the language and the position of the launch's exit instead of those of its proxy's exit",
+  "fix": "oss-invisible/core@b29faec8b7e3781b96b07297d5d1206ff828c514",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_what_the_caller_did_not_write_is_the_exits_even_when_it_wrote_the_rest",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "when the caller wrote some of a context's locale values, the ones not written (language, position) were not taken from the exit of the context's proxy",
+  "fix": "oss-invisible/core@b29faec8b7e3781b96b07297d5d1206ff828c514",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_a_context_whose_exit_cannot_be_seen_is_refused_with_the_cause_and_is_not_given_the_launchs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context whose proxy exit could not be seen was not refused and was given the launch's time zone",
+  "fix": "oss-invisible/core@b29faec8b7e3781b96b07297d5d1206ff828c514",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_an_endpoint_is_measured_once_per_browser_whatever_the_kind_of_the_proxy",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the exit of a context proxy was not measured once per endpoint and browser, whatever the kind of the proxy",
+  "fix": "oss-invisible/core@b29faec8b7e3781b96b07297d5d1206ff828c514",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_the_proxy_of_the_launch_is_not_measured_again_for_its_context",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context on the launch's own proxy did not take the exit the launch had measured, so it declared no IPv6",
+  "fix": "oss-invisible/core@b29faec8b7e3781b96b07297d5d1206ff828c514",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_the_command_of_a_context_proxy_is_pure_and_always_says_v6",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the setContextProxy command of a context carried no v6, so the engine could not know whether the context's exit has IPv6",
+  "fix": "oss-invisible/core@b29faec8b7e3781b96b07297d5d1206ff828c514",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_behind_an_http_proxy_the_exit_is_measured_by_literal_and_no_name_is_sent_to_the_proxy",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an http proxy the echoes that measure the exit were asked by name, so the proxy received host names where the browser connects to the address",
+  "fix": "oss-invisible/core@f4117b06bcd296f05e0953d1dadc7b45012f8a22",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_an_https_proxy_scheme_is_asked_for_the_same_literals",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an https proxy the echoes that measure the exit were asked by name, not by the same literals as behind an http proxy",
+  "fix": "oss-invisible/core@f4117b06bcd296f05e0953d1dadc7b45012f8a22",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_a_proxy_that_answers_403_to_every_connect_to_an_address_refuses_the_launch_whatever_the_zone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proxy that refused every CONNECT to an address did not stop the launch",
+  "fix": "oss-invisible/core@f4117b06bcd296f05e0953d1dadc7b45012f8a22",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_behind_a_proxy_that_refuses_the_address_no_name_is_asked_instead",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that refused the CONNECT to an address the exit was asked by name instead, and the launch went on",
+  "fix": "oss-invisible/core@f4117b06bcd296f05e0953d1dadc7b45012f8a22",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_a_proxy_that_refuses_only_the_ipv6_address_gives_an_exit_with_no_ipv6_and_the_launch_goes_on",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proxy that refused only the IPv6 address gave no exit at all, instead of an exit with IPv4 and no IPv6",
+  "fix": "oss-invisible/core@f4117b06bcd296f05e0953d1dadc7b45012f8a22",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_a_proxy_that_refuses_only_the_ipv4_address_gives_an_exit_with_no_ipv4_and_the_launch_goes_on",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proxy that refused only the IPv4 address gave no exit at all, instead of an exit with IPv6 and no IPv4",
+  "fix": "oss-invisible/core@f4117b06bcd296f05e0953d1dadc7b45012f8a22",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_webrtc_network_declaration.py::test_ipv6_follows_the_exit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the declared v6 bit of the network did not follow the IPv6 of the measured exit",
+  "fix": "oss-invisible/core@cb91dbc5227d4da7c384ef3555507d0975f1bd67",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_the_exit_stun_servers_are_the_list_the_core_measures_with.py::test_the_direct_launch_writes_the_same_list_into_the_user_js",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the launch did not write the STUN list of its own measurement as the pref the engine observes the exit with",
+  "fix": "oss-invisible/core@cb91dbc5227d4da7c384ef3555507d0975f1bd67",
+  "pr": "oss-invisible/core#408",
+  "added": "2026-12-14"
  }
 ]
