@@ -728,5 +728,82 @@
   "fix": "oss-invisible/core@5dfded6edffd8c3a6760e795c42cd0e383f29bfc",
   "pr": "oss-invisible/core#410",
   "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_direct_session_on_a_dual_stack_exit_declares_ipv6_to_the_engine.py::test_a_direct_session_on_a_dual_stack_exit_declares_ipv6_and_the_prefix_of_the_exit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every session declared v6=0, so the engine switched IPv6 off for the whole browser: on a dual-stack network a page went out over IPv4 only where stock Firefox connects over IPv6 first, while an HTTP/3 request of the same visit still reached an IPv6 peer through the hint of an HTTPS record (oss-invisible/playwright#651); the declared network now follows the exit measured once on the road of the session",
+  "fix": "oss-invisible/core@61bc6c407b93bcfdbbedf8180d924ea90e745f76",
+  "pr": "oss-invisible/core#400",
+  "added": "2026-12-10"
+ },
+ {
+  "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows GPU pool slot of probability 0.086524 declared the WebGL bucket \"Radeon HD 3200 Graphics\" over renoir_21925, which Firefox 159 shows as \"Radeon R9 200 Series\" because its ANGLE renderer string carries the device id; the bucket test modelled SanitizeRenderer on the bare adapter name",
+  "fix": "oss-invisible/core@fbd7222988dfaf6895014a0ff27ddd1725f5f987",
+  "pr": "oss-invisible/core#403",
+  "added": "2026-12-10"
+ },
+ {
+  "test": "tests/test_the_dns_prefetch_of_the_channel_runs_behind_a_proxy.py::test_the_launch_does_not_turn_the_dns_prefetch_off",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core declared network.dns.disablePrefetch and network.dns.disablePrefetchFromHTTPS true (a remedy for speculative connections they do not control) and left network.dns.prefetch_via_proxy false, so behind a proxy the channel's DNS prefetch never ran and a page read the resolution of a new name before domainLookupStart (dns about 0, a long gap) where retail connected directly reads it as the DNS phase",
+  "fix": "oss-invisible/core@e038986a4067da25ea8b3e3a4afe335e492cefed",
+  "pr": "oss-invisible/core#407",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_the_dns_prefetch_of_the_channel_runs_behind_a_proxy.py::test_the_launch_keeps_the_prefetch_and_the_connection_in_one_set_of_attributes_behind_a_proxy",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core left privacy.partition.network_state.connection_with_proxy false, so behind a proxy the connection took the origin attributes of the regular principal and the prefetch those of the network state: two cache records and two DoH questions per type for one name, and connections not partitioned by top-level site (a fetch from a second top-level site reused the first site's connection and read connect 0) where retail connected directly opens one per site",
+  "fix": "oss-invisible/core@e038986a4067da25ea8b3e3a4afe335e492cefed",
+  "pr": "oss-invisible/core#407",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive[no-assets]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a published plan judged against a seal that lists no archive (assets missing, empty or not a map) had nothing to compare the release's bytes with; the check must refuse it with one problem that names it",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#409",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive[empty-assets]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a published plan judged against a seal that lists no archive (assets missing, empty or not a map) had nothing to compare the release's bytes with; the check must refuse it with one problem that names it",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#409",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive[assets-not-a-map]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a published plan judged against a seal that lists no archive (assets missing, empty or not a map) had nothing to compare the release's bytes with; the check must refuse it with one problem that names it",
+  "fix": "oss-invisible/core@d91293d25989c4d22fcde47265a7daac361fec2d",
+  "pr": "oss-invisible/core#409",
+  "added": "2026-12-15"
  }
 ]

@@ -28,6 +28,7 @@ import ipaddress
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
+from ._exit import network_identity
 from ._floats import exact_sum
 
 #: What "no language asked" means. A requested value of None or "" lands here,
@@ -357,11 +358,11 @@ _COUNTRY_FIREFOX_BUILDS = {
 
 
 def _country_build(country: str, egress_ip: str) -> str:
-    """The build a session in ``country`` runs, picked by its egress IP.
+    """The build a session in ``country`` runs, picked by the identity of its exit network (:func:`invisible_core._exit.network_identity`).
 
-    The IP plays the part of a seed, owner's decision (2026-10-06): the same
-    address always gets the same build, so a session does not change language
-    between two launches behind the same exit, and different addresses of a
+    The network plays the part of a seed, owner's decision (2026-10-06): the same
+    network always gets the same build, so a session does not change language
+    between two launches behind the same exit, and different networks of a
     country spread over its builds in the measured proportions. NOT the
     persona seed: the language is a fact of the place the session comes from,
     and nothing else may move it.
@@ -369,7 +370,7 @@ def _country_build(country: str, egress_ip: str) -> str:
     shares = _COUNTRY_FIREFOX_BUILDS.get(country)
     if not shares:
         return DEFAULT_LOCALE
-    ip = ipaddress.ip_address(egress_ip.strip()).compressed
+    ip = network_identity(egress_ip)
     digest = int.from_bytes(hashlib.sha256(ip.encode("ascii")).digest()[:8], "big")
     point = digest / 2 ** 64 * exact_sum(weight for _, weight in shares)
     for build, weight in shares:

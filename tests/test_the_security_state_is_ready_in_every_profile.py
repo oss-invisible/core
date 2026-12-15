@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 import requests
 
+from _exit_support import an_exit
 from invisible_core import _cached_asset as asset
 from invisible_core import _intermediates as im
 from invisible_core import _security_state as ss
@@ -364,7 +365,7 @@ def _plan_user_js(monkeypatch, tmp_path: Path, **launch_kw) -> Path:
 
     monkeypatch.setattr(_dl, "ensure_binary", lambda ver=None: "/fake/firefox")
     monkeypatch.setattr(_geo, "prepare_session_geo",
-                        lambda tz, proxy, locale="auto", **_kw: SessionGeo("America/New_York", "198.51.100.4", locale=decide_session_locale("en-US")))
+                        lambda tz, proxy, locale="auto", **_kw: SessionGeo("America/New_York", an_exit("198.51.100.4"), locale=decide_session_locale("en-US")))
     monkeypatch.setattr(_fp, "generate_profile", lambda seed, pin=None: object())
     monkeypatch.setattr(_prefs, "translate_profile_to_prefs", lambda fp, **kw: {"zoom.stealth.screen.dpr": 1.25})
     monkeypatch.setattr(_proxy, "configure_proxy", lambda proxy, prefs: None)

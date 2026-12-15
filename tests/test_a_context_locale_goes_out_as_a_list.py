@@ -77,7 +77,7 @@ def test_a_context_locale_of_auto_is_refused_without_the_network(monkeypatch):
 
     def _no_network(*_a, **_k):
         raise AssertionError("a context locale must not discover anything")
-    monkeypatch.setattr(_geo, "discover_egress_ip", _no_network)
+    monkeypatch.setattr(_geo, "measure_exit", _no_network)
     with pytest.raises(ValueError, match="auto"):
         _locale_commands({"locale": "auto"})
 

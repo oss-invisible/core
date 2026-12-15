@@ -26,7 +26,7 @@ WHAT IS REAL. A host is NOT real, and so is no reason to leave the file, when it
   unspecified         0.0.0.0, ::;
   reserved name       the reserved top-level names .test, .example, .invalid, .localhost (RFC 2606) and .local and .internal (never resolved on the
                       public internet), and any name under them;
-  TEST-NET            192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 and 2001:db8::/32;
+  TEST-NET            192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32 and 3fff::/20 (RFC 9637);
   private             an address that is not global: 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 198.18/15, fc00::/7, fe80::/10. The fake web of
                       the repositories serves on loopback and on .test names; the private ranges only appear as sample addresses of a machine, and
                       nothing on the public internet answers there.
@@ -95,6 +95,8 @@ TLDS = {"com", "net", "org", "io", "de", "fr", "it", "uk", "ru", "cn", "jp", "de
         "gov", "edu", "mil", "cloud", "sh", "ch", "nl", "es", "se", "no", "fi", "pl", "cz", "at", "be", "dk", "pt", "br", "in", "au", "ca", "mx",
         "kr", "tw", "hk", "sg", "tr", "ua", "gr", "il", "cc", "ly", "to", "gg", "page", "site", "online", "store", "tech", "pro", "name"}
 RESERVED_TLDS = {"test", "example", "invalid", "localhost", "local", "internal"}
+# IPv6 prefix reserved for documentation by RFC 9637, like 2001:db8::/32: nothing on the public internet answers there.
+DOCUMENTATION_NETWORKS = (ipaddress.ip_network("3fff::/20"),)
 PLACEHOLDER = "\x00"
 _HOSTNAME = re.compile(r"^[A-Za-z0-9._\x00-]+$")
 
@@ -151,9 +153,14 @@ def parse_host(template: str) -> str | None:
 def is_real(host: str) -> bool:
     """True when the host is a public one (see the module docstring for what is not)."""
     try:
-        return ipaddress.ip_address(host).is_global
+        address = ipaddress.ip_address(host)
     except ValueError:
         pass
+    else:
+        # is_global does not agree between Python releases on the newer documentation prefix, so it is named here.
+        if any(address.version == net.version and address in net for net in DOCUMENTATION_NETWORKS):
+            return False
+        return address.is_global
     labels = host.split(".")
     if host == "localhost" or labels[-1] in RESERVED_TLDS:
         return False
@@ -615,7 +622,7 @@ E2E = "pytestmark = pytest.mark.e2e"
 @pytest.mark.parametrize("host, real", [
     ("localhost", False), ("127.0.0.1", False), ("127.8.9.10", False), ("::1", False), ("0.0.0.0", False), ("a.test", False), ("x.example", False),
     ("b.invalid", False), ("app.localhost", False), ("db.internal", False), ("192.0.2.7", False), ("198.51.100.9", False), ("203.0.113.5", False),
-    ("10.0.0.1", False), ("192.168.1.5", False), ("172.16.0.9", False), ("100.64.0.1", False), ("169.254.10.1", False), ("fd00::1", False),
+    ("3fff::50", False), ("10.0.0.1", False), ("192.168.1.5", False), ("172.16.0.9", False), ("100.64.0.1", False), ("169.254.10.1", False), ("fd00::1", False),
     ("github.com", True), ("api.github.com", True), ("pypi.org", True), ("example.com", True), ("www.example.org", True), ("8.8.8.8", True),
     ("2606:4700::1111", True), ("archive.mozilla.org", True),
 ])
