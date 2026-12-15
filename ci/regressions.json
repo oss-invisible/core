@@ -728,5 +728,27 @@
   "fix": "oss-invisible/core@5dfded6edffd8c3a6760e795c42cd0e383f29bfc",
   "pr": "oss-invisible/core#410",
   "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_fresh_seeds_have_no_wrong_value.py::test_the_machine_of_a_fresh_seed_has_no_wrong_value",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "43 of 100 fresh seeds named a machine with a value no real one has: a codec off, an odd thread count, or a Core Ultra's thread count beside an older integrated Intel GPU",
+  "fix": "oss-invisible/core@84cb34f5725e47bc8472adde43c5514772c57bfc",
+  "pr": "oss-invisible/core#412",
+  "added": "2026-12-15"
+ },
+ {
+  "test": "tests/test_profile.py::test_generate_profile_pin_to_raw_keymap_complete",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "_PIN_TO_RAW kept the key of webgl.msaa_samples, refused as a pin since 2026-09-15: the test of the table looked for missing keys only",
+  "fix": "oss-invisible/core@cd557f7dcfc7864c893e361c08bd8c2b364f30e4",
+  "pr": "oss-invisible/core#412",
+  "added": "2026-12-15"
  }
 ]
