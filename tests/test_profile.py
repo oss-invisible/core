@@ -18,6 +18,7 @@ from invisible_core._fpforge.profile import (
     Profile,
     _PIN_GROUPS,
     _PIN_TO_RAW,
+    _PIN_TOP,
     _apply_pins_to_raw,
     _validate_pin_key,
 )
@@ -315,16 +316,19 @@ def test_generate_profile_pin_gpu_renderer_propagates():
 
 @pytest.mark.unit
 def test_generate_profile_pin_to_raw_keymap_complete():
-    """Every dotted pin key has a `_PIN_TO_RAW` mapping.
+    """Every pin key has a `_PIN_TO_RAW` mapping, and every mapping a pin key.
 
     Guards against silently-ignored pins if someone adds a key to `_PIN_GROUPS`
-    but forgets the raw-key mapping.
+    but forgets the raw-key mapping, and against a mapping left behind by a key
+    that is no longer a pin, as `webgl.msaa_samples` was after 2026-09-15.
     """
     dotted = {f"{group}.{field}" for group, fields in _PIN_GROUPS.items()
               for field in fields}
     # 'dark_theme' is top-level and present in _PIN_TO_RAW.
     missing = dotted - set(_PIN_TO_RAW.keys())
     assert missing == set(), f"pin keys without raw mapping: {sorted(missing)}"
+    left_behind = set(_PIN_TO_RAW) - dotted - _PIN_TOP
+    assert left_behind == set(), f"raw mappings of no pin key: {sorted(left_behind)}"
 
 
 def test_no_profile_constant_is_shadowed_by_the_sampler_s_locked_dict():

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""stealth_forge - Bayesian fingerprint generator for Firefox 150 Windows.
+"""stealth_forge - Bayesian fingerprint generator for Firefox on Windows.
 
 Everything the Firefox build exposes to JS (screen, hardwareConcurrency,
 WebGL, audio, MSAA, theme, media codecs) is sampled from a Bayesian network
@@ -12,20 +12,23 @@ zero today. Same value, different level - and the level is the point.
 
 Graph:
 
-    gpu (root, 474 real Windows ANGLE renderers)
-     │
-     └─> gpu_class (deterministic classifier, 6 classes)
-          ├─> hw_concurrency       (CPT per class)
-          ├─> screen (w/h/dpr/av)  (CPT per class)
-          └─> msaa_samples         (CPT per class)
+    gpu_class (given: the class of the persona that _webgl_personas chose)
+     ├─> intra_tier                (hidden: budget, standard, premium)
+     │    └─> screen (w/h/dpr/av)  (CPT per class and tier)
+     ├─> audio                     (CPT per class, rate+latency+channels)
+     ├─> codec                     (CPT per class, the four prefs together)
+     └─> browsing_history          (P(visited) per class and site)
 
-    audio (root, joint rate+latency+channels - marginal)
+    hw_concurrency                 (marginal: the GPU is not looked at)
     dark_theme                     (marginal)
-    max_touch_points               (CPT per class, own seed-named stream)
-    av1_enabled                    (marginal)
-    webm_encoder_enabled           (marginal)
 
-    font_exclude  ← deterministic hash of stealth_seed (seed-derived)
+    max_touch_points (CPT per class), media_enumeration_ms, ClearType tuning
+                                   (each from its own seed-named stream)
+
+The nodes share one stream and each takes the next number of it, in the order of _NETWORK: a node put in
+or taken out moves every later draw of every seed. That is why four of them are still drawn and reach no
+page: gpu (444 renderers; the persona replaces it), screen_tier and msaa_samples (the pref is 4), and
+storage_quota_mb (one value on every row). tests/test_sampling_data_invariants.py holds what the others draw.
 
 CPTs live in `data/*.json` (easy to tune without code changes).
 Sampling is deterministic per stealth_seed via a private random.Random.
