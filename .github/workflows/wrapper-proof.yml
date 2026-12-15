@@ -3,10 +3,11 @@ name: wrapper-proof
 # The proof publish.yml asks for before anything is uploaded: the wrapper release ci/wrapper-proof.json declares (the one that pins
 # THIS core), on THIS commit of the core, passes both of
 # the jobs ci.yml runs on a pull request and on main - its e2e (wrapper-on-this-core.yml) and its whole unit suite
-# (wrapper-unit-on-this-core.yml). The two files are the ones ci.yml calls: one text, so what the tag is judged by cannot drift
-# from what main was judged by.
+# (wrapper-unit-on-this-core.yml) - and the series run the file names ran that wrapper commit on this core's seal
+# (scripts/verify_series_run.sh, the step ci.yml's `wrapper-job-needed` runs). The files and the script are the ones ci.yml uses: one text,
+# so what the tag is judged by cannot drift from what main was judged by.
 #
-# Nothing here decides. Both jobs run, with no `if:` and no `needs:` that could skip one. On a tag or a manual run each job checks out
+# Nothing here decides. The three jobs run, with no `if:` and no `needs:` that could skip one. On a tag or a manual run each job checks out
 # the declared wrapper commit (not the wrapper's main, which pins the previous core until the wrapper is released), refuses a commit that
 # does not pin exactly this core, and compares its list of tests with the previous PUBLISHED release, not with main. A tag is always
 # required: `wrapper-job-needed` is a question for a diff, and a tag has none.
@@ -21,3 +22,15 @@ jobs:
     uses: ./.github/workflows/wrapper-on-this-core.yml
   wrapper-unit-on-this-core:
     uses: ./.github/workflows/wrapper-unit-on-this-core.yml
+  # The file's checks, done against the series' own API: the run it names concluded success and its plan names this wrapper commit and this
+  # seal. A file that only has the right form could name a red run (release/74.x named the red run 49174639260 on e0406b09). A light job:
+  # the account is capped at 20 jobs. `upload` waits for it through `needs: proof`.
+  series-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - name: the series run it names ran that wrapper commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/verify_series_run.sh
