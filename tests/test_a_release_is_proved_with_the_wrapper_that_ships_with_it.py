@@ -729,11 +729,27 @@ def _zip_of(plan) -> bytes:
 
 
 def _run_record(number=45900000001, conclusion="success", status="completed", head=SERIES_COMMIT,
-                path=".github/workflows/release.yml", branch="latitude/final-nowf") -> dict:
+                path=".github/workflows/release.yml", branch="latitude/final-nowf", run_attempt=1) -> dict:
     # the shape of GET /repos/oss-invisible/firefox_antidetect_patch/actions/runs/45854283146 (read 28/11) and of 46209485701 (head_branch
     # latitude/release-71): id, status, conclusion, head_sha, path, head_branch, event; name and display_title are "release" for every kind
     return {"id": number, "status": status, "conclusion": conclusion, "head_sha": head, "name": "release", "display_title": "release",
-            "event": "workflow_dispatch", "path": path, "head_branch": branch}
+            "event": "workflow_dispatch", "path": path, "head_branch": branch, "run_attempt": run_attempt}
+
+
+PUBLISHED_GATE = ".github/workflows/published-gate.yml"
+ASSETS = {name: info["sha256"] for name, info in SEAL["assets"].items()}   # the archives the seal lists, with the sha256 it names
+
+
+SEALED_NAMES = sorted(SEAL["assets"])
+
+
+def _published_plan(**over) -> dict:
+    """The plan of a run of published-gate.yml on main: a candidate's keys, `kind` published, the release it proved and the bytes of its assets."""
+    return _plan(**{"kind": "published", "release_tag": SEAL["tag"], "assets": dict(ASSETS), **over})
+
+
+def _gate_run(**over) -> dict:
+    return {**_run_record(path=PUBLISHED_GATE, branch="main"), **over}
 
 
 def test_a_run_with_no_plan_is_red_for_every_release():
@@ -844,23 +860,38 @@ _FAKE_GH = r"""gh() {
 """
 
 
-def _series_step(tmp_path: Path, proof: dict, run: dict, artifacts: dict, plan_zip: bytes | None, seal=SEAL) -> subprocess.CompletedProcess:
+VERIFY_SERIES_RUN = ROOT / "scripts" / "verify_series_run.sh"
+
+
+def _series_step(tmp_path: Path, proof: dict, run: dict, artifacts: dict, plan_zip: bytes | None, seal=SEAL,
+                 workflow="ci.yml", job="wrapper-job-needed") -> subprocess.CompletedProcess:
+    """Executes the step `the series run it names ran that wrapper commit` of ``job`` of ``workflow`` (ci.yml's `wrapper-job-needed`, the pull
+    request and push path; wrapper-proof.yml's `series-run`, the tag path) in a copy of the tree, with a `gh` that answers from files."""
+    jobs = _load_workflow(workflow)["jobs"]
+    assert job in jobs, f"{workflow} has no job `{job}`"
+    steps = [x for x in jobs[job]["steps"] if x.get("name") == "the series run it names ran that wrapper commit"]
+    assert len(steps) == 1, f"`{job}` of {workflow} has {len(steps)} steps named `the series run it names ran that wrapper commit`, not one"
+    step = steps[0]
+    assert "GH_TOKEN" in step["env"] and "github.token" in step["env"]["GH_TOKEN"]
+    assert VERIFY_SERIES_RUN.exists(), "scripts/verify_series_run.sh does not exist: the step of the two paths has no text of its own"
     core = tmp_path / "core"
     (core / "scripts").mkdir(parents=True)
     (core / "ci").mkdir()
     (core / "src" / "invisible_core").mkdir(parents=True)
     shutil.copy(SCRIPT, core / "scripts" / "wrapper_on_this_core.py")
+    shutil.copy(VERIFY_SERIES_RUN, core / "scripts" / "verify_series_run.sh")
     (core / "ci" / "wrapper-proof.json").write_text(json.dumps(proof), encoding="utf-8")
     (core / "src" / "invisible_core" / "seal.json").write_text(json.dumps(seal), encoding="utf-8")
     fake = tmp_path / "fake"
-    fake.mkdir()
+    (fake / "bin").mkdir(parents=True)
     (fake / "run.json").write_text(json.dumps(run), encoding="utf-8")
     (fake / "artifacts.json").write_text(json.dumps(artifacts), encoding="utf-8")
     if plan_zip is not None:
         (fake / "plan.zip").write_bytes(plan_zip)   # no file: the download fails
-    step = _step("ci.yml", "wrapper-job-needed", "the series run it names ran that wrapper commit")
-    assert "GH_TOKEN" in step["env"] and "github.token" in step["env"]["GH_TOKEN"]
-    return _run_step(_FAKE_GH + step["run"], core, {"FAKE": fake.as_posix()})
+    (fake / "bin" / "gh").write_text("#!/usr/bin/env bash\n" + _FAKE_GH + 'gh "$@"\n', encoding="utf-8", newline="\n")
+    (fake / "bin" / "gh").chmod(0o755)
+    env = {"FAKE": fake.as_posix(), "PYTHON": Path(sys.executable).as_posix(), "PATH": str(fake / "bin") + os.pathsep + os.environ["PATH"]}
+    return _run_step(step["run"], core, env)
 
 
 LISTED = {"total_count": 1, "artifacts": [{"id": 777, "name": "release-plan", "expired": False}]}
@@ -914,16 +945,164 @@ def test_the_series_step_runs_on_every_event_in_the_same_light_job_with_the_jobs
     assert "if" not in step and step in steps
     assert steps.index(step) > steps.index(next(s for s in steps if "check-wrapper-proof" in str(s.get("run", ""))))
     assert steps[-1] is not step, "the decision of `wrapper-job-needed` is not the last step any more"
-    run = step["run"]
-    assert "check-release-plan" in run and "artifact-id" in run and "read-series-run" in run
-    assert "git fetch" not in run and "curl" not in run
+    assert step["run"].strip() == "bash scripts/verify_series_run.sh", "the step of ci.yml is not the text the tag runs"
+    text = VERIFY_SERIES_RUN.read_text(encoding="utf-8")
+    assert "check-release-plan" in text and "artifact-id" in text and "read-series-run" in text
+    assert "git fetch" not in text and "curl" not in text
     assert [s for s in steps if "wrapper_job_needed.py" in str(s.get("run", ""))][-1] is steps[-1]
 
 
-def test_the_tag_path_reads_the_two_keys_but_does_not_call_the_series():
+# ----------------------------------------------------------------------------- the tag asks the series run too
+
+def test_the_tag_path_runs_the_same_series_step_in_a_job_with_no_condition_and_upload_waits_for_it():
+    ci_step = _step("ci.yml", "wrapper-job-needed", "the series run it names ran that wrapper commit")
+    jobs = _load_workflow("wrapper-proof.yml")["jobs"]
+    assert "series-run" in jobs, "wrapper-proof.yml has no `series-run` job: the tag repeats only the form of ci/wrapper-proof.json"
+    job = jobs["series-run"]
+    assert "if" not in job and "needs" not in job and not job.get("continue-on-error"), "the series job of the tag can be skipped or red without a stop"
+    assert "uses" not in job and job["runs-on"] == "ubuntu-latest" and job["timeout-minutes"] <= 5
+    steps = job["steps"]
+    checkout = steps[0]
+    assert re.fullmatch(r"actions/checkout@[0-9a-f]{40}", str(checkout.get("uses", ""))), "the job does not start with the pinned checkout"
+    assert not (checkout.get("with") or {}).get("ref") and not (checkout.get("with") or {}).get("repository"), (
+        "the checkout is not the commit the tag names")
+    tag_step = [x for x in steps if x.get("name") == ci_step["name"]]
+    assert len(tag_step) == 1, f"the series job has {len(tag_step)} steps named like ci.yml's, not one"
+    assert tag_step[0]["run"] == ci_step["run"] and tag_step[0]["env"] == ci_step["env"], "the tag runs another text than ci.yml"
+    assert not any(x.get("continue-on-error") or "if" in x for x in steps)
+    publish = _load_workflow("publish.yml")["jobs"]
+    assert publish["proof"]["uses"] == "./.github/workflows/wrapper-proof.yml"
+    assert "proof" in publish["upload"]["needs"], "upload does not wait for the proof job that carries the series job"
+
+
+def test_the_two_called_wrapper_workflows_do_not_ask_the_series_themselves():
     for name in ("wrapper-on-this-core.yml", "wrapper-unit-on-this-core.yml"):
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
-        assert "check-release-plan" not in text and "firefox_antidetect_patch" not in text, f"{name} asks the series repository on the tag"
+        assert "check-release-plan" not in text and "firefox_antidetect_patch" not in text, f"{name} asks the series repository"
+
+
+LISTED_ONE = {"total_count": 1, "artifacts": [{"id": 777, "name": "release-plan", "expired": False}]}
+
+
+def _tag_step(tmp_path, run, plan, proof=None):
+    proof = proof or {"wrapper_commit": SHA_NEW, "series_run": 45900000001}
+    return _series_step(tmp_path, proof, run, LISTED_ONE, _zip_of(plan), workflow="wrapper-proof.yml", job="series-run")
+
+
+def test_the_tag_step_is_green_with_a_candidates_plan(tmp_path):
+    done = _tag_step(tmp_path, _run_record(), _plan())
+    assert done.returncode == 0, done.stderr
+    assert "names this wrapper commit" in done.stdout
+
+
+def test_the_tag_step_is_green_with_a_published_plan_of_the_gate_on_main(tmp_path):
+    done = _tag_step(tmp_path, _gate_run(), _published_plan())
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_tag_step_is_red_on_a_red_series_run_named_by_the_file(tmp_path):
+    done = _tag_step(tmp_path, _run_record(conclusion="failure"), _plan())
+    assert done.returncode == 1 and "did not conclude success" in done.stderr, done.stderr
+
+
+def test_the_tag_step_is_red_on_a_plan_of_another_series_commit(tmp_path):
+    done = _tag_step(tmp_path, _run_record(), _plan(series_commit=OTHER_COMMIT))
+    assert done.returncode == 1 and "is for series commit" in done.stderr, done.stderr
+
+
+def test_the_tag_step_is_red_on_a_published_plan_of_a_run_that_is_not_the_gate_on_main(tmp_path):
+    done = _tag_step(tmp_path, _run_record(), _published_plan())   # release.yml, on a latitude branch
+    assert done.returncode == 1 and "published-gate.yml" in done.stderr and "'main'" in done.stderr, done.stderr
+
+
+def test_the_pull_request_step_is_green_with_a_published_plan_of_the_gate_on_main(tmp_path):
+    done = _series_step(tmp_path, {"wrapper_commit": SHA_NEW, "series_run": 45900000001}, _gate_run(), LISTED_ONE, _zip_of(_published_plan()))
+    assert done.returncode == 0, done.stderr
+
+
+# ----------------------------------------------------------------------------- the plan of a published release
+
+PROOF_NEW = {"wrapper_commit": SHA_NEW, "series_run": 45900000001}
+
+
+def _problems(run, plan, proof=None, seal=SEAL):
+    return _check_plan(proof or PROOF_NEW, run, plan, seal=seal)
+
+
+def _exactly_one(problems, needle):
+    assert len(problems) == 1, f"expected exactly one problem naming {needle!r}, got {problems}"
+    assert needle in problems[0], f"the one problem does not name {needle!r}: {problems[0]}"
+
+
+def test_a_published_plan_of_the_gate_on_main_that_names_this_seal_is_accepted():
+    assert _problems(_gate_run(), _published_plan()) == []
+
+
+def test_a_published_plan_may_list_more_archives_than_the_seal_and_only_the_sealed_ones_are_compared():
+    assert len(SEALED_NAMES) >= 2, "the seal of the tree lists fewer than two archives: the cases below need two"
+    assert _problems(_gate_run(), _published_plan(assets={**ASSETS, "firefox-extra.zip": "e" * 64})) == []
+
+
+@pytest.mark.parametrize("path", [pytest.param(".github/workflows/published-gate.yml", id="the-published-gate"),
+                                  pytest.param(".github/workflows/anything.yml", id="another-workflow")])
+def test_a_candidate_plan_is_refused_from_any_workflow_but_release_with_one_problem(path):
+    _exactly_one(_problems(_run_record(path=path), _plan()), "a candidate plan comes from '.github/workflows/release.yml'")
+
+
+def test_a_candidate_plan_of_a_rerun_of_release_is_still_accepted():
+    assert _problems(_run_record(run_attempt=2), _plan()) == []
+
+
+# the ids have no space: a row of ci/regressions.json is the id, and the registry reads it up to the first space
+@pytest.mark.parametrize("run, plan, proof, needle", [
+    pytest.param(_gate_run(head_branch="latitude/x"), _published_plan(), None, "ran on the branch 'latitude/x'", id="a-run-of-a-branch"),
+    pytest.param(_gate_run(event="push"), _published_plan(), None, "was started by 'push'", id="another-event"),
+    pytest.param(_gate_run(path=".github/workflows/release.yml"), _published_plan(), None, "of the workflow '.github/workflows/release.yml'",
+                 id="the-release-workflow"),
+    pytest.param(_gate_run(path=".github/workflows/anything.yml"), _published_plan(), None, "of the workflow '.github/workflows/anything.yml'",
+                 id="another-workflow"),
+    pytest.param(_gate_run(), _published_plan(release_tag="firefox-71"), None, "proved the engine release firefox-71, the seal names firefox-70",
+                 id="another-tag"),
+    pytest.param(_gate_run(), _published_plan(series_commit=OTHER_COMMIT), None, "is for series commit", id="another-seal"),
+    pytest.param(_gate_run(), _published_plan(), {**PROOF_NEW, "wrapper_commit": "c" * 40}, "proved wrapper", id="another-wrapper"),
+    pytest.param(_gate_run(conclusion="failure"), _published_plan(), None, "did not conclude success", id="a-red-run"),
+    pytest.param(_gate_run(conclusion=None, status="in_progress"), _published_plan(), None, "did not conclude success", id="a-run-not-finished"),
+    pytest.param(_gate_run(run_attempt=2), _published_plan(), None, "run 45900000001 is attempt 2", id="a-green-after-a-rerun"),
+    pytest.param(_gate_run(), _published_plan(assets={**ASSETS, SEALED_NAMES[0]: "f" * 64}), None, f"for the archive {SEALED_NAMES[0]}",
+                 id="an-archive-with-another-sha256"),
+    pytest.param(_gate_run(), _published_plan(assets={k: v for k, v in ASSETS.items() if k != SEALED_NAMES[1]}), None,
+                 f"for the archive {SEALED_NAMES[1]}", id="an-archive-the-plan-does-not-list"),
+])
+def test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false(run, plan, proof, needle):
+    _exactly_one(_problems(run, plan, proof), needle)
+
+
+@pytest.mark.parametrize("plan, needle", [
+    pytest.param({k: v for k, v in _plan().items() if k != "kind"}, "'candidate' or 'published'", id="no-kind"),
+    pytest.param(_plan(kind="build"), "'candidate' or 'published'", id="an-unknown-kind"),
+    pytest.param(_plan(kind="release"), "'candidate' or 'published'", id="another-unknown-kind"),
+    pytest.param({k: v for k, v in _published_plan().items() if k != "release_tag"}, "release_tag", id="no-release_tag"),
+    pytest.param(_published_plan(release_tag="v74"), "release_tag", id="a-release_tag-that-is-not-an-engine-tag"),
+    pytest.param({k: v for k, v in _published_plan().items() if k != "assets"}, "assets", id="no-assets"),
+    pytest.param(_published_plan(assets={}), "assets", id="empty-assets"),
+    pytest.param(_published_plan(assets={"a.zip": "XYZ"}), "assets entry 'a.zip'", id="an-asset-that-is-not-a-sha256"),
+])
+def test_a_plan_that_is_not_a_complete_candidate_or_published_plan_is_refused_with_one_problem(plan, needle):
+    _exactly_one(_problems(_gate_run(), plan), needle)
+
+
+def test_the_writer_writes_the_proof_file_from_a_published_plan_and_refuses_one_with_no_release_tag(tmp_path):
+    seal = tmp_path / "seal.json"
+    seal.write_text(json.dumps(SEAL), encoding="utf-8")
+    plan = tmp_path / "release-plan.json"
+    out = tmp_path / "wrapper-proof.json"
+    plan.write_text(json.dumps(_published_plan()), encoding="utf-8")
+    assert _run(["write-wrapper-proof", "--plan", str(plan), "--seal", str(seal), "--out", str(out)]) == 0, "a published plan is refused by the writer"
+    assert json.loads(out.read_text(encoding="utf-8")) == {"wrapper_commit": SHA_NEW, "series_run": 45900000001}
+    out.unlink()
+    plan.write_text(json.dumps({k: v for k, v in _published_plan().items() if k != "release_tag"}), encoding="utf-8")
+    assert _run(["write-wrapper-proof", "--plan", str(plan), "--seal", str(seal), "--out", str(out)]) == 1
+    assert not out.exists(), "a published plan with no release_tag left a proof file"
 
 
 # ----------------------------------------------------------------------------- a seal after the 71
