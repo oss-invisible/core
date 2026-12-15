@@ -44,11 +44,12 @@ the run the day it is written; nobody keeps a list.
         the commit ci/wrapper-proof.json declares (40 lower-case hex), or exit 1. The file is exactly
         {"wrapper_commit": "<40 hex>", "series_run": <int>}: both keys, no other. `read-series-run` prints the run.
     wrapper_on_this_core.py write-wrapper-proof --plan release-plan.json --seal seal.json --out PATH
-        writes the proof file from the `release-plan` artifact of a candidate run of the series; refuses a plan that is not a
-        candidate's, or whose series_commit is not the seal's.
+        writes the proof file from the `release-plan` artifact of a run of the series (a 'candidate' of release.yml or a
+        'published' of published-gate.yml); refuses a plan of another kind, or whose series_commit is not the seal's.
     wrapper_on_this_core.py artifact-id --artifacts FILE | check-release-plan --file PATH --seal PATH --run FILE [--zip FILE]
-        ci.yml's check of the series run the proof file names (see `check_release_plan`): that run concluded success, and its
-        `release-plan` names the same wrapper commit and the seal's series commit.
+        the check of the series run the proof file names (see `check_release_plan`; scripts/verify_series_run.sh runs it on a pull
+        request, a push and a tag): that run concluded success, and its `release-plan` names the same wrapper commit and the
+        seal's series commit; a 'published' plan also comes from published-gate.yml on main, by hand, and names the seal's tag.
     wrapper_on_this_core.py check-wrapper-proof --file PATH --wrapper DIR --version V
         exit 1 unless the wrapper at DIR is the declared commit (its HEAD) and its
         pyproject.toml pins exactly `invisible_core==V`.
@@ -547,17 +548,29 @@ def read_wrapper_proof(path) -> str:
     return read_proof(path)["wrapper_commit"]
 
 
-# The proof file is written from the `release-plan` artifact of the series' candidate run (release.yml of oss-invisible/firefox_antidetect_patch):
-# `release-plan.json` = {"run_id": int, "series_commit": "<40hex>", "wrapper_commit": "<40hex>", "core_ref": str, "kind": "candidate"}.
+# The proof file is written from the `release-plan` artifact of a run of the series, of one of two kinds:
+#   "candidate" (release.yml): {"run_id": int, "series_commit": "<40hex>", "wrapper_commit": "<40hex>", "core_ref": str, "kind": "candidate"};
+#   "published" (published-gate.yml, on main, by hand, first attempt): the same keys, with "kind": "published", and in addition
+#   "release_tag": "firefox-<digits>" and "assets": {"<asset name>": "<64 lower-case hex sha256>", ...} (not empty): the bytes of the engine
+#   release that users download.
 SERIES_REPO = "oss-invisible/firefox_antidetect_patch"
 PLAN_ARTIFACT = "release-plan"
 PLAN_FILE = "release-plan.json"
+PLAN_KINDS = ("candidate", "published")
+PUBLISHED_GATE_PATH = ".github/workflows/published-gate.yml"
+CANDIDATE_PATH = ".github/workflows/release.yml"
+_RELEASE_TAG = re.compile(r"firefox-[0-9]+")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
 
 def validate_plan(plan, where: str) -> dict:
-    """A `release-plan.json` that a candidate run of the series wrote; raises ``ProofError``."""
+    """A `release-plan.json` that a run of the series wrote ('candidate' or 'published'); raises ``ProofError``."""
     if not isinstance(plan, dict):
         raise ProofError(f"{where} is not a JSON object")
-    missing = {"run_id", "series_commit", "wrapper_commit", "core_ref", "kind"} - set(plan)
+    kinds = " or ".join(repr(k) for k in PLAN_KINDS)
+    if "kind" not in plan:
+        raise ProofError(f"{where} has no `kind`: a plan is {kinds}")
+    missing = {"run_id", "series_commit", "wrapper_commit", "core_ref"} - set(plan)
     if missing:
         raise ProofError(f"{where} has no {sorted(missing)}")
     if isinstance(plan["run_id"], bool) or not isinstance(plan["run_id"], int) or plan["run_id"] <= 0:
@@ -567,8 +580,18 @@ def validate_plan(plan, where: str) -> dict:
             raise ProofError(f"{where}: {key} {plan[key]!r} is not 40 lower-case hex characters")
     if not isinstance(plan["core_ref"], str) or not plan["core_ref"]:
         raise ProofError(f"{where}: core_ref is empty")
-    if plan["kind"] != "candidate":
-        raise ProofError(f"{where}: kind is {plan['kind']!r}, not 'candidate': only a candidate run proved a wrapper with a core")
+    if plan["kind"] not in PLAN_KINDS:
+        raise ProofError(f"{where}: kind is {plan['kind']!r}, not {kinds}: only those runs proved a wrapper with a core")
+    if plan["kind"] == "published":
+        tag = plan.get("release_tag")
+        if not isinstance(tag, str) or not _RELEASE_TAG.fullmatch(tag):
+            raise ProofError(f"{where}: a 'published' plan names the engine release it proved in `release_tag` (firefox-<digits>), not {tag!r}")
+        assets = plan.get("assets")
+        if not isinstance(assets, dict) or not assets:
+            raise ProofError(f"{where}: a 'published' plan names the bytes it proved in `assets` (a non-empty object, asset name to sha256), not {assets!r}")
+        for name, digest in assets.items():
+            if not isinstance(name, str) or not name or not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+                raise ProofError(f"{where}: assets entry {name!r} is {digest!r}, not 64 lower-case hex characters")
     return plan
 
 
@@ -580,7 +603,7 @@ def _seal_series_commit(seal) -> str:
 
 
 def write_wrapper_proof(plan, seal, out) -> dict:
-    """Write the proof file ``out`` from a release plan; refuses a plan that is not a candidate's or that was made for another series commit."""
+    """Write the proof file ``out`` from a release plan; refuses a plan that is neither a candidate's nor a published one's, or that was made for another series commit."""
     plan = validate_plan(plan, "the release plan")
     commit = _seal_series_commit(seal)
     if plan["series_commit"] != commit:
@@ -603,8 +626,9 @@ def artifact_id(artifacts) -> str:
 
 def check_release_plan(proof: dict, seal, run, plan_zip: bytes | None) -> list[str]:
     """What is wrong with the series run the proof file names (``run`` is the API's JSON of that run, ``plan_zip`` the bytes of its
-    `release-plan` artifact or None): the run concluded success; its plan is a candidate's and names the wrapper commit of the file and the
-    seal's series commit. A run with no plan is red: the plan is the only record of which wrapper and which series commit the run proved."""
+    `release-plan` artifact or None): the run concluded success; its plan is a candidate's or a published one's and names the wrapper commit of
+    the file and the seal's series commit. A candidate plan is accepted only from a run of release.yml. A published plan is accepted only from the
+    first attempt of a run of published-gate.yml on main, started by hand; it names the seal's tag and the sha256 of every archive the seal lists. A run with no plan is red: the plan is the only record of which wrapper and which series commit the run proved."""
     import io
     import zipfile
     problems: list[str] = []
@@ -630,6 +654,29 @@ def check_release_plan(proof: dict, seal, run, plan_zip: bytes | None) -> list[s
         problems.append(f"the plan of run {number} proved wrapper {plan['wrapper_commit']}, the file names {proof['wrapper_commit']}")
     if plan["series_commit"] != commit:
         problems.append(f"the plan of run {number} is for series commit {plan['series_commit']}, the seal names {commit}")
+    if plan["kind"] == "candidate" and run.get("path") != CANDIDATE_PATH:
+        problems.append(f"the series run {number} is of the workflow {run.get('path')!r}, a candidate plan comes from {CANDIDATE_PATH!r}")
+    if plan["kind"] == "published":
+        if run.get("run_attempt") != 1:
+            problems.append(f"run {number} is attempt {run.get('run_attempt')}: a published proof is the first attempt, a green after a re-run is refused")
+        if run.get("path") != PUBLISHED_GATE_PATH:
+            problems.append(f"the series run {number} is of the workflow {run.get('path')!r}, a published plan comes from {PUBLISHED_GATE_PATH!r}")
+        if run.get("head_branch") != "main":
+            problems.append(f"the series run {number} ran on the branch {run.get('head_branch')!r}, a published plan comes from 'main'")
+        if run.get("event") != "workflow_dispatch":
+            problems.append(f"the series run {number} was started by {run.get('event')!r}, a published plan comes from 'workflow_dispatch'")
+        tag = seal.get("tag") if isinstance(seal, dict) else None
+        if plan["release_tag"] != tag:
+            problems.append(f"the plan of run {number} proved the engine release {plan['release_tag']}, the seal names {tag}")
+        sealed = seal.get("assets") if isinstance(seal, dict) else None
+        if not isinstance(sealed, dict) or not sealed:
+            problems.append(f"the seal lists no archive (`assets`): a published plan has nothing to be compared with")
+        else:
+            for name, info in sorted(sealed.items()):
+                want = info.get("sha256") if isinstance(info, dict) else None
+                got = plan["assets"].get(name)
+                if got != want:
+                    problems.append(f"the plan of run {number} has sha256 {got} for the archive {name}, the seal names {want}")
     return problems
 
 

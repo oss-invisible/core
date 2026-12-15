@@ -6,7 +6,8 @@ skipped or red could publish. publish.yml now has a `proof` job that runs both o
 
 The two jobs are written once: each lives in a reusable workflow (`wrapper-on-this-core.yml`, `wrapper-unit-on-this-core.yml`) that ci.yml
 calls where `wrapper-job-needed` says and that `wrapper-proof.yml` calls for publish.yml, with no decision in between (a tag is always
-required). These are structural assertions over files, as tests/test_release_wiring.py is: a run on GitHub cannot be made here.
+required). The same file has a third, light job, `series-run`, that asks the series' API whether the run ci/wrapper-proof.json names ran that
+wrapper commit (the text is scripts/verify_series_run.sh, the step ci.yml runs too). These are structural assertions over files, as tests/test_release_wiring.py is: a run on GitHub cannot be made here.
 """
 from __future__ import annotations
 
@@ -89,8 +90,10 @@ def test_the_proof_runs_both_wrapper_jobs_through_the_files_ci_calls():
     proof_file = _load("wrapper-proof.yml")
     assert list(proof_file["on"]) == ["workflow_call"], "wrapper-proof.yml can be started on its own"
     jobs = proof_file["jobs"]
-    assert sorted(_called(j) for j in jobs.values()) == sorted(FILE_OF.values()), (
+    assert "series-run" in jobs, "wrapper-proof.yml has no `series-run` job: the series run ci/wrapper-proof.json names is not asked on the tag"
+    assert sorted(_called(j) for n, j in jobs.items() if n != "series-run") == sorted(FILE_OF.values()), (
         "wrapper-proof.yml does not run both the e2e and the whole unit suite of the wrapper")
+    assert sorted(jobs) == sorted([E2E, UNIT, "series-run"]), f"wrapper-proof.yml has jobs {sorted(jobs)}: a job more is a condition no test knows"
     for name, job in jobs.items():
         assert "if" not in job, f"`{name}` of wrapper-proof.yml has a condition: it could be skipped on a tag"
         assert "needs" not in job, f"`{name}` of wrapper-proof.yml waits for something that could be skipped"
