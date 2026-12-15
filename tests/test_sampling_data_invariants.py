@@ -134,6 +134,60 @@ def test_the_clean_render_seed_list_is_exact_including_its_order():
         "not a mistake to clean up")
 
 
+# ── what the network draws for a seed, one value per field ─────────────────
+
+#: What a page or a cookie reads of the network's draws. `gpu`, `screen_tier`, `msaa_samples` and
+#: `storage_quota_mb` are not here: they are drawn and reach nobody, so moving one moves no machine.
+_DRAWN = {
+    "thread count": ("hw_concurrency",),
+    "screen": ("screen_w", "screen_h", "dpr"),
+    "audio": ("audio_sample_rate", "audio_output_latency_ms", "audio_max_channel_count"),
+    "codecs": ("av1_enabled", "webm_encoder_enabled", "mediasource_webm", "mediasource_mp4"),
+    "dark theme": ("dark_theme",),
+    "touch points": ("max_touch_points",),
+    "first enumeration": ("media_enumeration_ms",),
+    "ClearType tuning": ("font_cleartype_gamma", "font_cleartype_contrast"),
+    "browsing history": ("browsing_history",),
+}
+
+#: sha256 over "class:seed:values\n" for seeds 0.._SWEEP and the GPU classes the persona pool can draw, one per
+#: field so a red names what moved. The class is given, so a change of the pool alone, which the digest above
+#: holds, leaves these as they are. Pinned 2026-12-15, the same on 73.87.0 and 74.88.0.
+_DRAWN_DIGESTS = {
+    "thread count": "cc3bfdb09515f1893118f42cbc23a1e3d29a5f3e885aa0f0357a370c0b799657",
+    "screen": "f266e35d6b4bec1c6603f2d32cb81a32bd2dee84b429af5faa4795688ff74e4b",
+    "audio": "8293f75f65e7ce6229744a5128869993a9601cef6e654ea969684f65c053f81b",
+    "codecs": "5bdb217f13aa42eec66f57ebe5563a2f70946ce571190eeb7d4d63f8d6a02cab",
+    "dark theme": "ef5d3bf95be5b2503dcc9b09907d3b821dceef7dd7e85cbc136e24f61f21bb2e",
+    "touch points": "fbf19ea1fafc17eb8f1984d739090a78fb2d8c7d56359769596d1672fcc37c96",
+    "first enumeration": "889f2cf1cc9d241796a5365c20cc5a75bf2cb883c63a7f1730f62f0032f85a1a",
+    "ClearType tuning": "a5eb675e0be5d6a5e42a22bc90decc9846ce4230ca43d8349f819145bebdf4b1",
+    "browsing history": "edfb1d2553ea121ed56ea65889e3d7f8d53e70dffa41103618d8561bb1ab2c07",
+}
+
+
+@pytest.fixture(scope="module")
+def draws():
+    from invisible_core._webgl_personas import _gpu_pool
+
+    classes = sorted({e["gpu_class"] for e in _gpu_pool()})
+    return [(cls, seed, _sampler.sample(seed, fixed_gpu_class=cls)) for cls in classes for seed in range(_SWEEP)]
+
+
+@pytest.mark.parametrize("field", _DRAWN)
+def test_what_the_network_draws_for_a_seed_has_not_moved(draws, field):
+    """A seed is one machine, and half of that machine was held by nothing: the digests above cover its GPU and its
+    render noise. Known-bad: one value or one probability of a table changed, or a node added to the network
+    or taken out of it, which shifts every later draw of every seed."""
+    h = hashlib.sha256()
+    for cls, seed, raw in draws:
+        h.update(f"{cls}:{seed}:{[raw[key] for key in _DRAWN[field]]}\n".encode())
+    assert h.hexdigest() == _DRAWN_DIGESTS[field], (
+        f"the {field} of at least one of {_SWEEP} seeds changed.\n  got {h.hexdigest()}\n"
+        f"Every profile directory and every seed written down somewhere comes back as another machine. If the move "
+        f"is intended, say how many identities move and why that is acceptable, then re-pin.")
+
+
 # ── the CPT files, which nothing validated at all ──────────────────────────
 
 #: The probabilities are stored rounded to four decimals, so a row legitimately
