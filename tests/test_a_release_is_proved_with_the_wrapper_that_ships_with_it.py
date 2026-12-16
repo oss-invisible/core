@@ -46,9 +46,9 @@ SERIES_COMMIT_71 = "6f09ecfbd218413d0bae815aab37cdc3a57fce8e"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
 # What THIS tree's ci/wrapper-proof.json and _version.py hold: on the release branch, the wrapper release that pins this core and the final
 # candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
-THIS_TREE_WRAPPER = "8d7e3bbcb07942ff1179fa2ffb2b03e8004289ac"
-THIS_TREE_RUN = 48417027834
-THIS_TREE_VERSION = "73.87.0"
+THIS_TREE_WRAPPER = "9691219cf75befecf33b50953e365564f8bf2bef"
+THIS_TREE_RUN = 49535381093
+THIS_TREE_VERSION = "74.88.0"
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
 CORE_RELEASED_AT_70_83_0 = """
@@ -1041,6 +1041,15 @@ def test_a_published_plan_of_the_gate_on_main_that_names_this_seal_is_accepted()
 def test_a_published_plan_may_list_more_archives_than_the_seal_and_only_the_sealed_ones_are_compared():
     assert len(SEALED_NAMES) >= 2, "the seal of the tree lists fewer than two archives: the cases below need two"
     assert _problems(_gate_run(), _published_plan(assets={**ASSETS, "firefox-extra.zip": "e" * 64})) == []
+
+
+@pytest.mark.parametrize("seal", [
+    pytest.param({k: v for k, v in SEAL.items() if k != "assets"}, id="no-assets"),
+    pytest.param({**SEAL, "assets": {}}, id="empty-assets"),
+    pytest.param({**SEAL, "assets": SEALED_NAMES}, id="assets-not-a-map"),
+])
+def test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive(seal):
+    _exactly_one(_problems(_gate_run(), _published_plan(), seal=seal), "the seal lists no archive")
 
 
 @pytest.mark.parametrize("path", [pytest.param(".github/workflows/published-gate.yml", id="the-published-gate"),

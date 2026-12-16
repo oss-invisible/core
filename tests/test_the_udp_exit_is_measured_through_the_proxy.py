@@ -27,15 +27,26 @@ import time
 
 import pytest
 
+from _exit_support import echoes
 from _udp_gateway import FakeStun, UdpGateway
 
 from invisible_core import _geo, _udp_exit
-from invisible_core._udp_exit import measure_udp_exit
 
 pytestmark = pytest.mark.unit
 
+
+def measure_udp_exit(proxy, exit_ip, **kw):
+    """The verdict for a proxy whose exit is ``exit_ip`` (one address: the family it is of is the one the exit has)."""
+    exit_ip = (exit_ip or "").strip() or None
+    v6 = exit_ip if exit_ip and ":" in exit_ip else None
+    v4 = exit_ip if exit_ip and v6 is None else None
+    return _udp_exit.measure_udp_exit(proxy, v4, v6, **kw)
+
 EXIT = "203.0.113.7"
 OTHER = "198.51.100.4"
+#: What a context with a proxy of its own is given besides the proxy: the zone and the language, written by the caller, so that
+#: these tests stay about the UDP verdict (the zone an exit decides is the subject of another file).
+OWN = {"timezoneId": "Europe/Rome", "locale": "it-IT"}
 #: A short schedule and budget, the same shape as the real ones (0, 500, 1000 ms in 3 s).
 FAST = dict(schedule=(0.0, 0.15, 0.3), budget=1.2)
 
@@ -226,7 +237,10 @@ def test_a_proxy_that_is_not_socks5_is_not_measured_and_has_no_field(stuns, sche
 def test_the_pipe_command_of_a_proxy_that_was_not_measured_has_no_udp_field():
     for server in ("http://10.0.0.1:8080", "https://10.0.0.1:8080", "socks4://10.0.0.1:1080"):
         assert "udp" not in _udp_exit.launch_proxy_command({"server": server})
-        assert "udp" not in _udp_exit.context_proxy_command({"server": server, "udp": "coherent"})
+        from _exit_support import an_exit
+        from invisible_core._exit import UdpProbe
+        assert "udp" not in _udp_exit.context_proxy_command(
+            {"server": server, "udp": "coherent"}, an_exit(EXIT, udp=UdpProbe("mapped", EXIT, None)))
 
 
 # (7) the credentials ---------------------------------------------------------------------------
@@ -254,12 +268,17 @@ def test_a_failure_does_not_put_the_credentials_in_the_log(caplog):
 
 
 # the servers: an explicit parameter of the launch ----------------------------------------------------------
-def test_the_default_servers_are_one_constant_of_two_ipv4_literals_with_a_port():
+def test_the_default_servers_are_one_constant_of_two_ipv4_literals_and_one_ipv6_with_a_port():
+    """CHANGED (was two IPv4 literals): the measurement is per family, so a server of each family is asked
+    (the AAAA address of the second operator's STUN name, verified to answer a Binding request over IPv6)."""
     from invisible_core._udp_exit import DEFAULT_STUN_SERVERS
-    assert DEFAULT_STUN_SERVERS == ("141.101.90.1:3478", "162.159.207.1:3478")
+    assert DEFAULT_STUN_SERVERS == ("141.101.90.1:3478", "162.159.207.1:3478", "[2606:4700:49::]:3478")
+    versions = []
     for entry in DEFAULT_STUN_SERVERS:
-        host, _, port = entry.rpartition(":")
-        assert ipaddress.ip_address(host).version == 4 and 0 < int(port) < 65536
+        host, port = _udp_exit._server(entry)
+        versions.append(ipaddress.ip_address(host).version)
+        assert 0 < port < 65536
+    assert versions == [4, 4, 6]
     # The form the launch parameter takes: the constant can be passed back as it is.
     assert _udp_exit.stun_servers(DEFAULT_STUN_SERVERS) == _udp_exit.stun_servers(None)
 
@@ -276,7 +295,10 @@ def test_no_operator_name_or_documentation_address_is_written_in_the_module_or_i
 def test_the_servers_are_validated_and_a_bad_one_names_the_parameter():
     assert _udp_exit.stun_servers(["127.0.0.1:3478", "10.9.8.7:19302"]) == (("127.0.0.1", 3478), ("10.9.8.7", 19302))
     assert _udp_exit.stun_servers([("127.0.0.1", 3478)]) == (("127.0.0.1", 3478),)
+    assert _udp_exit.stun_servers(["[3fff::1]:3478"]) == (("3fff::1", 3478),)
+    assert _udp_exit.server_text(("3fff::1", 3478)) == "[3fff::1]:3478"
     for bad in (["stun.example.org:3478"], ["127.0.0.1"], ["127.0.0.1:0"], ["::1:3478"], ["127.0.0.1:70000"],
+                ["[3fff::1]"], ["[3fff::1:3478"], ["[stun.example.org]:3478"],
                 [], "127.0.0.1:3478", [None]):
         with pytest.raises(ValueError, match="udp_stun_servers"):
             _udp_exit.stun_servers(bad)
@@ -306,27 +328,27 @@ def test_the_environment_is_not_a_way_to_name_the_servers(stuns, monkeypatch):
 @pytest.fixture
 def declared(stuns, monkeypatch):
     """A fake STUN pair that maps to `mapped_ip`, as the launch parameter takes it; the TCP exit is EXIT."""
-    monkeypatch.setattr(_geo, "discover_egress_ip", lambda proxy=None, **kw: EXIT)
+    echoes(monkeypatch, v4=EXIT)
     return lambda mapped_ip: _addrs(stuns(mapped_ip))
 
 
 def test_the_launch_geo_step_measures_the_udp_exit(declared):
     from invisible_core import prepare_session_geo
     with UdpGateway() as gw:
-        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=declared(EXIT)).udp_exit == "coherent"
+        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=declared(EXIT)).exit.udp_verdict == "coherent"
 
 
 def test_the_launch_geo_step_reports_a_udp_exit_that_differs(declared):
     from invisible_core import prepare_session_geo
     with UdpGateway() as gw:
-        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=declared(OTHER)).udp_exit == "no"
+        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=declared(OTHER)).exit.udp_verdict == "no"
 
 
 def test_the_launch_geo_step_measures_nothing_without_a_socks5_proxy(declared):
     from invisible_core import prepare_session_geo
     servers = declared(EXIT)
-    assert prepare_session_geo("Asia/Tokyo", None, udp_stun_servers=servers).udp_exit is None
-    assert prepare_session_geo("Asia/Tokyo", {"server": "http://127.0.0.1:9"}, udp_stun_servers=servers).udp_exit is None
+    assert prepare_session_geo("Asia/Tokyo", None, udp_stun_servers=servers).exit.udp_verdict is None
+    assert prepare_session_geo("Asia/Tokyo", {"server": "http://127.0.0.1:9"}, udp_stun_servers=servers).exit.udp_verdict is None
 
 
 #: A safety net, never a measure: how long the fake TCP discovery waits for the UDP side to start before it gives up (a hang
@@ -342,14 +364,16 @@ def _geo_step_whose_discovery_waits_for_the_udp_side(declared, monkeypatch, *, s
 
     seen = []
     with UdpGateway(silent=True) as gw:
-        def discovery(proxy=None, **kw):
+        answer = echoes(monkeypatch, v4=EXIT)
+
+        def discovery(url, **kw):
             end = time.monotonic() + NET
             while not gw.datagrams and time.monotonic() < end:
                 time.sleep(0.005)
             seen.append(bool(gw.datagrams))
-            return EXIT
+            return answer(url, **kw)
 
-        monkeypatch.setattr(_geo, "discover_egress_ip", discovery)
+        monkeypatch.setattr(_geo, "_http_get", discovery)
         monkeypatch.setattr(_udp_exit, "SCHEDULE", (0.0, 0.1, 0.2))
         monkeypatch.setattr(_udp_exit, "END", 0.8)
         if serial:
@@ -359,8 +383,13 @@ def _geo_step_whose_discovery_waits_for_the_udp_side(declared, monkeypatch, *, s
                 def __init__(self, *args):
                     self.args = args
 
-                def result(self, tcp_exit_ip):
-                    return real_start(*self.args).result(tcp_exit_ip)
+                def exit_is(self, v4, v6):
+                    self.told = (v4, v6)
+
+                def probe(self):
+                    pending = real_start(*self.args)
+                    pending.exit_is(*self.told)
+                    return pending.probe()
 
             monkeypatch.setattr(_udp_exit, "start_measurement", lambda *args: _Later(*args))
         geo = prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=declared(EXIT))
@@ -372,7 +401,7 @@ def test_the_launch_geo_step_does_not_wait_for_the_measurement_after_the_tcp_dis
     has sent its first datagram. Run one after the other, the discovery would wait for a start that only its own return allows."""
     geo, udp_started_while_discovering = _geo_step_whose_discovery_waits_for_the_udp_side(declared, monkeypatch)
     assert udp_started_while_discovering, "the UDP measurement had not started while the TCP discovery ran: they ran in sequence"
-    assert geo.udp_exit == "unmeasured"
+    assert geo.exit.udp_verdict == "unmeasured"
 
 
 def test_the_order_check_sees_a_measurement_that_starts_after_the_discovery(declared, monkeypatch):
@@ -381,21 +410,19 @@ def test_the_order_check_sees_a_measurement_that_starts_after_the_discovery(decl
     monkeypatch.setattr(sys.modules[__name__], "NET", 1.0)
     geo, udp_started_while_discovering = _geo_step_whose_discovery_waits_for_the_udp_side(declared, monkeypatch, serial=True)
     assert not udp_started_while_discovering
-    assert geo.udp_exit == "unmeasured"
+    assert geo.exit.udp_verdict == "unmeasured"
 
 
 def test_a_failed_tcp_discovery_leaves_the_udp_unmeasured_but_a_refusal_is_still_no(declared, monkeypatch):
     from invisible_core import prepare_session_geo
 
-    def boom(proxy=None, **kw):
-        raise _geo.GeoTimezoneError("no egress")
-
-    monkeypatch.setattr(_geo, "discover_egress_ip", boom)
+    echoes(monkeypatch)              # no echo can connect: the exit has no address to compare the relay with
     servers = declared(EXIT)
+    echoes(monkeypatch)
     with UdpGateway() as gw:
-        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers).udp_exit == "unmeasured"
+        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers).exit.udp_verdict == "unmeasured"
     with UdpGateway(associate_reply=7) as gw:
-        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers).udp_exit == "no"
+        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers).exit.udp_verdict == "no"
 
 
 def _first_pipe_command(monkeypatch, command):
@@ -428,7 +455,7 @@ def test_the_first_pipe_command_of_a_socks5_launch_carries_the_measure(declared,
         servers = declared(mapped)
         with UdpGateway() as gw:
             geo = prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers)
-            browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command(gw.proxy, udp_exit=geo.udp_exit))
+            browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command(gw.proxy, udp_exit=geo.exit.udp_verdict))
         assert browser.methods[:2] == ["Browser.setBrowserProxy", "Browser.enable"]
         assert browser.params["Browser.setBrowserProxy"]["udp"] == expected
 
@@ -445,22 +472,27 @@ def test_a_session_without_a_proxy_carries_no_udp(monkeypatch):
 
 
 def test_no_stun_address_reaches_the_browser(declared, monkeypatch, tmp_path):
-    """The STUN list is a parameter of the Python launch, not a browser declaration: the pipe commands, the
-    environment, the argv and the profile the core writes hold none of it."""
+    """The STUN list reaches the browser in ONE place only: the pref ``stealthfox.network.exit_stun_servers`` of the profile, where the
+    engine observes the IPv6 address of the exit from (the engine of the 74, ``StealthPrefList.yaml``). The pipe commands, the environment
+    and the argv hold none of it, and the profile holds it nowhere else."""
     from invisible_core import prepare_session_geo
     from invisible_core.launch import build_launch_plan
     servers = declared(EXIT)
     needles = list(servers)        # "ip:port" (the proxy is on the same loopback address, so the bare IP proves nothing)
     with UdpGateway() as gw:
         geo = prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers)
-        browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command(gw.proxy, udp_exit=geo.udp_exit))
+        browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command(gw.proxy, udp_exit=geo.exit.udp_verdict))
     dumped = repr(browser.params) + repr(browser.seen)
     assert not [n for n in needles if n in dumped], "an address of the STUN list reached the pipe or the process"
     assert not [k for k in browser.seen["env"] if "STUN" in k.upper()]
     plan = build_launch_plan(1, profile_dir=tmp_path, binary_path="firefox", timezone="Asia/Tokyo", locale="en-US",
                              udp_stun_servers=servers)
-    dumped = repr((plan.argv, plan.env)) + (tmp_path / "user.js").read_text(encoding="utf-8")
-    assert not [n for n in needles if n in dumped], "an address of the STUN list reached the plan"
+    user_js = (tmp_path / "user.js").read_text(encoding="utf-8")
+    pref_lines = [line for line in user_js.splitlines() if "stealthfox.network.exit_stun_servers" in line]
+    assert len(pref_lines) == 1 and all(n in pref_lines[0] for n in needles), pref_lines
+    rest = "\n".join(line for line in user_js.splitlines() if line not in pref_lines)
+    dumped = repr((plan.argv, plan.env)) + rest
+    assert not [n for n in needles if n in dumped], "an address of the STUN list reached the plan outside its one pref"
     assert not [k for k in plan.env if "STUN" in k.upper()]
 
 
@@ -479,7 +511,7 @@ def test_a_launch_proxy_written_with_udp_coherent_carries_the_measure_not_the_cl
     with UdpGateway() as gw:
         geo = prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers)
         browser = _first_pipe_command(
-            monkeypatch, _udp_exit.launch_proxy_command(dict(gw.proxy, udp="coherent"), udp_exit=geo.udp_exit))
+            monkeypatch, _udp_exit.launch_proxy_command(dict(gw.proxy, udp="coherent"), udp_exit=geo.exit.udp_verdict))
     assert browser.params["Browser.setBrowserProxy"]["udp"] == "no"
 
 
@@ -496,7 +528,7 @@ def test_a_context_proxy_written_with_udp_coherent_carries_the_measure_not_the_c
     fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(OTHER),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
-        Browser.apply_context_options(fake, "ctx-1", {"proxy": dict(gw.proxy, udp="coherent")})
+        Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=dict(gw.proxy, udp="coherent")))
     (method, params), = [x for x in sent if x[0] == "Browser.setContextProxy"]
     assert params["udp"] == "no"
 
@@ -509,7 +541,7 @@ def test_a_context_proxy_of_the_core_client_is_measured_before_it_is_sent(declar
     fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(EXIT),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
-        Browser.apply_context_options(fake, "ctx-1", {"proxy": gw.proxy})
+        Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=gw.proxy))
     (method, params), = [s for s in sent if s[0] == "Browser.setContextProxy"]
     assert params["udp"] == "coherent" and params["browserContextId"] == "ctx-1"
     assert params["type"] == "socks"
@@ -523,27 +555,27 @@ def test_the_core_client_keeps_the_launch_servers_for_its_contexts():
 
 
 def test_a_proxy_is_measured_every_time_the_bare_measurement_is_asked(declared):
-    """The measurement itself keeps nothing (a browser's `UdpExitCache` does): two calls are two associations."""
+    """The measurement itself keeps nothing (a browser's `ExitCache` does): two calls are two associations."""
     servers = declared(EXIT)
     with UdpGateway() as gw:
-        first = _udp_exit.measure_proxy_udp(gw.proxy, servers)
+        first = _udp_exit.context_exit(gw.proxy, servers)
         assert gw.associates == 1
-        second = _udp_exit.measure_proxy_udp(dict(gw.proxy), servers)
-        assert first == second == "coherent"
+        second = _udp_exit.context_exit(dict(gw.proxy), servers)
+        assert first.udp_verdict == second.udp_verdict == "coherent"
         assert gw.associates == 2, "the second context measured again: the core remembers no verdict"
 
 
 def test_two_contexts_with_one_proxy_make_one_measurement_through_the_core_client(declared):
-    """A browser keeps the final verdict of an endpoint for its own life: the second context reuses it."""
+    """A browser keeps the exit of an endpoint for its own life: the second context reuses it."""
     import types
     from invisible_core.juggler.instance import Browser
     sent = []
     fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(EXIT),
-                                 udp_exit_cache=_udp_exit.UdpExitCache(),
+                                 exit_cache=_udp_exit.ExitCache(),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
-        Browser.apply_context_options(fake, "ctx-1", {"proxy": gw.proxy})
-        Browser.apply_context_options(fake, "ctx-2", {"proxy": gw.proxy})
+        Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=gw.proxy))
+        Browser.apply_context_options(fake, "ctx-2", dict(OWN, proxy=gw.proxy))
         assert gw.associates == 1
     assert [p["udp"] for m, p in sent if m == "Browser.setContextProxy"] == ["coherent", "coherent"]
 
@@ -554,9 +586,9 @@ def test_a_launch_proxy_gets_the_verdict_it_is_handed_and_asks_no_network(declar
     servers = declared(EXIT)
     with UdpGateway() as gw:
         geo = prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers)
-        assert geo.udp_exit == "coherent"
+        assert geo.exit.udp_verdict == "coherent"
         before = gw.associates
-        assert _udp_exit.launch_proxy_command(dict(gw.proxy), udp_exit=geo.udp_exit)["udp"] == "coherent"
+        assert _udp_exit.launch_proxy_command(dict(gw.proxy), udp_exit=geo.exit.udp_verdict)["udp"] == "coherent"
         assert _udp_exit.launch_proxy_command(dict(gw.proxy), udp_exit="no")["udp"] == "no", "the verdict passed is the one declared"
         assert gw.associates == before, "the network was not asked"
 
@@ -566,7 +598,7 @@ def test_a_launch_proxy_with_no_verdict_is_unmeasured_whatever_was_measured_befo
     from invisible_core import prepare_session_geo
     servers = declared(EXIT)
     with UdpGateway() as gw:
-        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers).udp_exit == "coherent"
+        assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers).exit.udp_verdict == "coherent"
         assert _udp_exit.launch_proxy_command(dict(gw.proxy))["udp"] == "unmeasured"
         assert _udp_exit.launch_proxy_command(dict(gw.proxy), udp_exit=None)["udp"] == "unmeasured"
 

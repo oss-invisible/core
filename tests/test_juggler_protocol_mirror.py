@@ -88,6 +88,15 @@ def test_both_proxy_commands_declare_the_measured_udp_exit():
     assert len(COMMANDS) == 82, "the field adds no command"
 
 
+def test_only_the_context_proxy_declares_whether_its_exit_has_ipv6():
+    """A context given a proxy of its own declares ``v6``: whether the exit of THAT proxy has IPv6 (``_udp_exit.context_proxy_command``).
+    The field is optional and the engine reads it absent as an exit without IPv6; the browser's own proxy has none (the launch's network
+    is declared by the prefs), and the engine is a closed world: a ``v6`` sent to ``Browser.setBrowserProxy`` would be refused."""
+    context = COMMANDS["Browser.setContextProxy"]["params"]["fields"]
+    assert context.get("v6") == {"k": "Optional", "of": {"k": "Boolean"}}
+    assert "v6" not in COMMANDS["Browser.setBrowserProxy"]["params"]["fields"]
+
+
 def test_every_protocol_name_this_package_writes_is_declared():
     """⛔ A COMMAND THE ENGINE NO LONGER HAS IS FOUND HERE, NOT IN A BROWSER.
 

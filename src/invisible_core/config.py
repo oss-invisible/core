@@ -127,9 +127,11 @@ def get_default_stealth_prefs(
             this function returned a prefs dict with no proxy configuration
             whatever endpoint you were about to use.
         udp_stun_servers: Where a SOCKS5 proxy's UDP exit is measured from: a
-            list of ``"ip:port"`` IPv4 literals, ``None`` for the two public
-            defaults. A name or a bad port raises ``ValueError`` naming the
-            parameter. Python only: nothing of it is put in the prefs.
+            list of ``"ip:port"`` IPv4 and ``"[ipv6]:port"`` IPv6 literals,
+            ``None`` for the public defaults. A name or a bad port raises
+            ``ValueError`` naming the parameter. The same list is written as
+            the pref ``stealthfox.network.exit_stun_servers``, the servers the
+            engine observes the IPv6 address of the exit from.
         show_cursor: Draw the pointer where the automation is, in the
             browser's own chrome window: the Windows arrow with the package
             logo's green halo around it. None means "not specified" and
@@ -186,6 +188,7 @@ def get_default_stealth_prefs(
         humanize=humanize,
         show_cursor=show_cursor,
         invisible_libraries=invisible_libraries,
+        udp_stun_servers=udp_stun_servers,
     ).prefs
 
 
