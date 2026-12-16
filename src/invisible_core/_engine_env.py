@@ -30,6 +30,12 @@ from . import _owned_dirs, environment
 #: one environment for both builds is the thing that cannot drift.
 DISPLAY_BACKEND = {"MOZ_ENABLE_WAYLAND": "0", "GDK_BACKEND": "x11"}
 
+#: The name of the engine's graphics-blocklist variable that carries the declared Windows version, ``10,0,<build>,<ubr>``
+#: (`windows_version.gfx_spoof_value`). Written by `launch.build_launch_env` from the same value as
+#: `environment.WINDOWS_VERSION`, over the caller's, and removed when no version is declared; it is in
+#: `environment.MOZ_SET_BY_THE_CORE`, which is what lets it through `without_the_hosts`.
+GFX_SPOOF_WINDOWS_VERSION = "MOZ_GFX_SPOOF_WINDOWS_VERSION"
+
 #: The browser never opens its crash reporter. The engine refuses a launch whose declarations
 #: are incomplete (StealthRefuse), and that refusal ends in an abort on purpose: with the reporter
 #: on, Windows starts crashreporter.exe, which shows a "Crash Reporter" window on the desktop of

@@ -15,6 +15,7 @@ from . import _engine_env
 from . import environment
 from ._headless import DESKTOP_ENV
 from ._webrtc_network import network_to_declare
+from .windows_version import gfx_spoof_value, windows_version_to_declare
 
 
 def _pref_literal(name: str, v: Any) -> str:
@@ -100,6 +101,10 @@ def build_launch_env(
     #: an environment by hand.
     #: A value already in base_env wins.
     network_declared: Optional[str] = None,
+    #: The Windows version to DECLARE (`windows_version.windows_version_to_declare`, ``10.0.<build>.<ubr>``). Both variables
+    #: the engine reads it from are written from this one value, over whatever `base_env` says; None writes neither and
+    #: removes both (no Windows version of the host reaches the engine), for a caller that builds an environment by hand.
+    windows_version_declared: Optional[str] = None,
     manifest_path: "Optional[str | os.PathLike[str]]" = None,
     base_env: Optional[Dict[str, str]] = None,
     #: What the session's hidden surface wants in the browser's environment
@@ -122,6 +127,11 @@ def build_launch_env(
     STEALTHFOX_WEBRTC_NETWORK is the one WebRTC variable: the host network a
     session declares, proxied or not (``network_declared``); an already-set value in
     base_env wins.
+
+    The Windows version is the opposite: ``STEALTHFOX_WINDOWS_VERSION`` and ``MOZ_GFX_SPOOF_WINDOWS_VERSION`` are BOTH
+    written from ``windows_version_declared`` (``windows_version.gfx_spoof_value`` renders the second from the first), with
+    ``env[...] = ...`` and never ``setdefault``: the value is born once, and a caller's value of either never wins. With
+    ``windows_version_declared=None`` both are removed, so a value of the host (or of the caller) never reaches the engine.
 
     No ``TZ``: the engine takes the session's zone from the prefs
     (``juggler.timezone.override``) in every realm.
@@ -148,6 +158,14 @@ def build_launch_env(
         env.setdefault(environment.FONT_MANIFEST, str(manifest_path))
     if network_declared:
         env.setdefault(environment.WEBRTC_NETWORK, network_declared)
+    # Whatever spelling of the two names the base carried (a Windows environment is case-insensitive) goes first, so
+    # the declared value is the only one of each.
+    ours = (environment.WINDOWS_VERSION, _engine_env.GFX_SPOOF_WINDOWS_VERSION)
+    for k in [k for k in env if k.upper() in ours]:
+        del env[k]
+    if windows_version_declared:
+        env[environment.WINDOWS_VERSION] = windows_version_declared
+        env[_engine_env.GFX_SPOOF_WINDOWS_VERSION] = gfx_spoof_value(windows_version_declared)
     env.update(_engine_env.declared(prefs.get("intl.locale.requested")))
     env.pop(DESKTOP_ENV, None)
     for k, v in (display_env or {}).items():
@@ -416,7 +434,8 @@ def build_launch_plan(
     ).prefs
     pdir = Path(profile_dir)
     write_user_js(pdir, prefs, engine=binary, engine_argv=engine_argv)
-    env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit))
+    env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit),
+                           windows_version_declared=windows_version_to_declare(seed))
     argv = [binary, "-no-remote", "-profile", str(pdir)]
     argv += list(extra_args or [])
     if url:
