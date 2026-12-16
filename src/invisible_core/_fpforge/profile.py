@@ -584,7 +584,6 @@ _PIN_TO_RAW = {
     "codec.webm_encoder_enabled": "webm_encoder_enabled",
     "codec.mediasource_webm": "mediasource_webm",
     "codec.mediasource_mp4": "mediasource_mp4",
-    "webgl.msaa_samples": "msaa_samples",
     # Fonts: pinnable like everything else. The sampler does not produce these
     # (they are invariant, see FontProfile), so _sample_raw seeds the raw dict
     # with the canonical values and a pin overwrites them through the same path
