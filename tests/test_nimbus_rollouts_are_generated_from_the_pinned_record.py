@@ -98,8 +98,11 @@ def test_the_pinned_extract_is_the_bytes_the_registry_names_and_says_where_the_c
 
 
 def test_the_whole_changeset_is_not_in_the_repository():
-    assert [p.name for p in (ROOT / "captures" / "nimbus").iterdir()] == [EXTRACT.name]
-    assert EXTRACT.stat().st_size < 1 << 17
+    # the extract of the generator, and the extract of the two collections the loader reads (the choice that follows
+    # Nimbus's formula, tests/test_the_nimbus_rollouts_are_the_ones_firefox_enrolls.py): neither holds a whole changeset
+    collections_extract = ROOT / "captures" / "nimbus" / "nimbus-experiments.extract.20261216.json.gz"
+    assert sorted(p.name for p in (ROOT / "captures" / "nimbus").iterdir()) == sorted([EXTRACT.name, collections_extract.name])
+    assert EXTRACT.stat().st_size < 1 << 17 and collections_extract.stat().st_size < 1 << 17
 
 
 def test_the_pinned_extract_is_not_rewritten_by_a_checkout():

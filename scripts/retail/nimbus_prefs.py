@@ -14,6 +14,7 @@ Only the conditions that enclose the pref's own lines are evaluated; the rest of
 """
 from __future__ import annotations
 
+import functools
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -35,6 +36,9 @@ FACTS: Dict[str, bool] = {
     "NIGHTLY_BUILD": False, "EARLY_BETA_OR_EARLIER": False,
     # a build that is not a debug build
     "DEBUG": False,
+    # an official browser build: browser/moz.configure:6 implies MOZ_SERVICES_HEALTHREPORT, and
+    # toolkit/moz.configure:3544-3557 defines MOZ_DATA_REPORTING when any service that uploads data is on
+    "MOZ_SERVICES_HEALTHREPORT": True, "MOZ_DATA_REPORTING": True,
 }
 
 _DIRECTIVE = re.compile(r"^#(ifdef|ifndef|if|elif|else|endif)\b\s*(.*?)\s*$")
@@ -185,9 +189,14 @@ def _kind_of(static_type: str, where: str) -> type:
     raise Undecidable(f"{where}: a pref of type {static_type!r}, which is not a boolean, an integer or a string")
 
 
-def _from_static_list(text: str, name: str) -> List[Any]:
+@functools.lru_cache(maxsize=8)
+def _lines_with_frames(text: str) -> Tuple[List[str], List[Frames]]:
     lines = text.split("\n")
-    frames = _frames_per_line(lines)
+    return lines, _frames_per_line(lines)
+
+
+def _from_static_list(text: str, name: str) -> List[Any]:
+    lines, frames = _lines_with_frames(text)
     found: List[Any] = []
     starts = [i for i, l in enumerate(lines) if l.rstrip() == f"- name: {name}"]
     for start in starts:
@@ -211,24 +220,55 @@ def _from_static_list(text: str, name: str) -> List[Any]:
     return found
 
 
-def _from_js(text: str, name: str, label: str) -> List[Any]:
-    lines = text.split("\n")
-    frames = _frames_per_line(lines)
-    pattern = re.compile(r'^\s*(?:sticky_)?pref\(\s*"%s"\s*,\s*(.*?)\s*\)\s*;' % re.escape(name))
-    found: List[Any] = []
+def _outside_strings(line: str) -> str:
+    """`line` with the text of its double-quoted string literals taken out."""
+    out, quote, escaped = [], False, False
+    for c in line:
+        if quote:
+            if escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == '"':
+                quote = False
+            continue
+        if c == '"':
+            quote = True
+            continue
+        out.append(c)
+    return "".join(out)
+
+
+@functools.lru_cache(maxsize=8)
+def _comment_flags(text: str) -> List[bool]:
+    """For each line of a .js text, whether it starts inside a block comment."""
+    flags: List[bool] = []
     in_block_comment = False
-    for number, line in enumerate(lines, 1):
-        was_in_comment = in_block_comment
-        if "/*" in line and "*/" not in line.split("/*", 1)[1]:
+    for line in text.split("\n"):
+        flags.append(in_block_comment)
+        outside = _outside_strings(line)  # a `/*` inside a string is a URL pattern, not a comment (`https://*`)
+        if "/*" in outside and "*/" not in outside.split("/*", 1)[1]:
             in_block_comment = True
         elif in_block_comment and "*/" in line:
             in_block_comment = False
+    return flags
+
+
+def _from_js(text: str, name: str, label: str) -> List[Any]:
+    lines, frames = _lines_with_frames(text)
+    flags = _comment_flags(text)
+    pattern = re.compile(r'^\s*(?:sticky_)?pref\(\s*"%s"\s*,\s*(.*?)\s*\)\s*;' % re.escape(name))
+    quoted = f'"{name}"'
+    found: List[Any] = []
+    for number, line in enumerate(lines, 1):
+        if quoted not in line:
+            continue
         m = pattern.match(line)
         if not m:
-            if f'"{name}"' in line and re.match(r"^\s*(sticky_)?pref\(", line):
+            if re.match(r"^\s*(sticky_)?pref\(", line):
                 raise Undecidable(f"{label}:{number}: a pref line that is not read: {line.strip()!r}")
             continue
-        if was_in_comment:
+        if flags[number - 1]:
             raise Undecidable(f"{label}:{number}: the line is inside a block comment")
         if _active(frames[number - 1]):
             found.append(_literal(m.group(1), f"{label}:{number}"))
@@ -243,6 +283,7 @@ def default_value(name: str, static_list: str, all_js: str, firefox_js: str) -> 
     found += [("firefox.js", v) for v in _from_js(firefox_js, name, "firefox.js")]
     if not found:
         raise Undecidable(f"{name}: no active definition in StaticPrefList.yaml, all.js or firefox.js")
-    if len(found) > 1:
-        raise Undecidable(f"{name}: {len(found)} active definitions ({', '.join(f for f, _ in found)}), the order that decides is not read")
-    return found[0][1]
+    # The later definition overrides the earlier one: static prefs are initialised first "so that the latter will
+    # override the former" (modules/libpref/Preferences.cpp:6062-6064), then greprefs.js (all.js), then
+    # defaults/preferences (firefox.js) (:6066-6089); within a file, the later line wins.
+    return found[-1][1]

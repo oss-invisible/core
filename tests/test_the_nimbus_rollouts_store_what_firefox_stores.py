@@ -289,12 +289,35 @@ def test_a_js_pref_line_is_read_with_its_conditions():
         _default("a.d", all_js=js)  # in a comment: no active definition
 
 
+def test_a_pref_with_two_definitions_has_the_value_of_the_one_Firefox_reads_last():
+    """modules/libpref/Preferences.cpp:6062-6064 (InitInitialObjects): the static prefs are set first "so that the
+    latter will override the former", then greprefs.js (all.js), then defaults/preferences (firefox.js)."""
+    entry = "- name: a.b\n  type: bool\n  value: true\n"
+    assert _default("a.b", entry, 'pref("a.b", false);\n') is False                       # all.js over the static list
+    assert _default("a.b", entry, 'pref("a.b", false);\n', 'pref("a.b", true);\n') is True   # firefox.js over all.js
+    assert _default("a.b", entry, 'pref("a.b", false);\npref("a.b", 7);\n') == 7           # in a file, the later line
+
+
+def test_a_slash_star_inside_a_string_does_not_open_a_comment():
+    """all.js:3159 has a URL pattern `https://*` in a string: it is not the start of a block comment, so the prefs after it
+    are decided (and a `/*` outside a string still is one)."""
+    js = 'pref("a.url", "https://*.example/");\npref("a.b", 1);\n'
+    assert _default("a.b", all_js=js) == 1
+    with pytest.raises(prefs.Undecidable):
+        _default("a.b", all_js='/* open\npref("a.b", 1);\n*/\n')
+
+
+def test_the_build_of_the_retail_release_has_the_health_report_and_data_reporting():
+    """browser/moz.configure:6 and toolkit/moz.configure:3544-3557: MOZ_SERVICES_HEALTHREPORT and MOZ_DATA_REPORTING are
+    defined in an official browser build, so the `#ifdef` around datareporting.healthreport.uploadEnabled (all.js:3751-3759) is on."""
+    js = '#ifdef MOZ_SERVICES_HEALTHREPORT\npref("a.b", true);\n#endif\n#ifdef MOZ_DATA_REPORTING\npref("a.c", true);\n#endif\n'
+    assert _default("a.b", all_js=js) is True and _default("a.c", all_js=js) is True
+
+
 def test_what_cannot_be_decided_is_an_error_and_never_a_guess():
     entry = "- name: a.b\n  type: bool\n  value: true\n"
     with pytest.raises(prefs.Undecidable):
         _default("a.missing", entry)                       # no definition
-    with pytest.raises(prefs.Undecidable):
-        _default("a.b", entry, 'pref("a.b", false);\n')    # two definitions
     with pytest.raises(prefs.Undecidable):
         _default("a.b", "#ifdef MOZ_SOME_FLAG\n" + entry + "#endif\n")   # a flag the build is not known to have
     with pytest.raises(prefs.Undecidable):
