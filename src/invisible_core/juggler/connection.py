@@ -1490,6 +1490,14 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         argv += ["-wait-for-browser", "-foreground"]
     argv += ["-profile", profile_dir, "-juggler-pipe"]
     argv += list(argv_extra or [])
+    # A profile Firefox has never started has no `compatibility.ini` (Firefox writes it once per profile, at its first
+    # start: toolkit/xre/nsAppRunner.cpp, WriteVersion). Firefox's own test of a new profile is the pref
+    # `browser.startup.homepage_override.mstone`, and it is never written under `-silent`, which every launch here
+    # passes, so Firefox would take every launch for a new profile. The core decides instead, and gives a new profile
+    # the flag Firefox's installer gives it: Firefox then runs FirstStartup (Normandy, the first Nimbus update) before
+    # the first window.
+    if not os.path.exists(os.path.join(profile_dir, "compatibility.ini")):
+        argv.append("-first-startup")
     argv.append("-silent")
 
     full_env = _engine_env.compose(os.environ if env is None else env, locale)
