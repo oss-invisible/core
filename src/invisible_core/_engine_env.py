@@ -17,6 +17,7 @@ import tempfile
 from typing import Dict, Mapping, Optional
 
 from . import _owned_dirs, environment
+from .windows_version import gfx_spoof_value
 
 #: The display backend of EVERY session, hidden or headed (A9 of
 #: 28-valori-dell-host.md). Until 49.46.0 only the hidden session's Xvfb
@@ -29,6 +30,12 @@ from . import _owned_dirs, environment
 #: `sys.platform` branch: the Windows build has no GTK and reads neither, and
 #: one environment for both builds is the thing that cannot drift.
 DISPLAY_BACKEND = {"MOZ_ENABLE_WAYLAND": "0", "GDK_BACKEND": "x11"}
+
+#: The name of the engine's graphics-blocklist variable that carries the declared Windows version, ``10,0,<build>,<ubr>``
+#: (`windows_version.gfx_spoof_value`). Written by `launch.build_launch_env` from the same value as
+#: `environment.WINDOWS_VERSION`, over the caller's, and removed when no version is declared; it is in
+#: `environment.MOZ_SET_BY_THE_CORE`, which is what lets it through `without_the_hosts`.
+GFX_SPOOF_WINDOWS_VERSION = "MOZ_GFX_SPOOF_WINDOWS_VERSION"
 
 #: The browser never opens its crash reporter. The engine refuses a launch whose declarations
 #: are incomplete (StealthRefuse), and that refusal ends in an abort on purpose: with the reporter
@@ -149,9 +156,29 @@ def declared(locale_tag: Optional[str] = None) -> Dict[str, str]:
     return out
 
 
-def compose(env: Mapping[str, str], locale_tag: Optional[str] = None) -> Dict[str, str]:
+def with_the_windows_version(env: Mapping[str, str], declared_version: Optional[str]) -> Dict[str, str]:
+    """A copy of `env` that carries the session's Windows version in the two variables the engine reads it from, and no other value of them.
+
+    The two names (`environment.WINDOWS_VERSION`, `GFX_SPOOF_WINDOWS_VERSION`) are taken out whatever their spelling (a Windows
+    environment is case-insensitive), whoever wrote them: the host, the caller, or an earlier composition. Then, when `declared_version`
+    is there (``10.0.<build>.<ubr>``, the value of `windows_version.windows_version_to_declare`), both are written from it, the second
+    rendered from the first (`windows_version.gfx_spoof_value`): one birth, and a value of the caller never wins. When it is None,
+    neither is written: a composition that does not know the seed has no version to declare, and no value of the host or of the
+    caller reaches the engine."""
+    ours = (environment.WINDOWS_VERSION, GFX_SPOOF_WINDOWS_VERSION)
+    result = {k: v for k, v in env.items() if k.upper() not in ours}
+    if declared_version:
+        result[environment.WINDOWS_VERSION] = declared_version
+        result[GFX_SPOOF_WINDOWS_VERSION] = gfx_spoof_value(declared_version)
+    return result
+
+
+def compose(env: Mapping[str, str], locale_tag: Optional[str] = None,
+            windows_version: Optional[str] = None) -> Dict[str, str]:
     """The environment of the engine's process out of the raw material `env`: the host's families out,
-    the declared values in."""
+    the declared values in, and the session's Windows version (`with_the_windows_version`) in, or both of its
+    variables out when `windows_version` is None. A composition that is given an environment already made by
+    `launch.build_launch_env` has to be given the same version, or it takes the one that environment carried away."""
     result = without_the_hosts(dict(env))
     result.update(declared(locale_tag))
-    return result
+    return with_the_windows_version(result, windows_version)

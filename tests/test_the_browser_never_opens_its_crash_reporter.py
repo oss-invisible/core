@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from invisible_core.launch import build_launch_env, build_launch_plan
+from invisible_core.windows_version import windows_version_to_declare
 
 NAME = "MOZ_CRASHREPORTER_DISABLE"
 
@@ -95,7 +96,9 @@ def test_an_engine_that_refuses_a_launch_leaves_no_crash_reporter(monkeypatch):
         assert dropped == 1, "%s is not declared by this core, so there is nothing to remove" % UNDECLARED
         user_js.write_text("\n".join(kept) + "\n", encoding="utf-8")
 
-        c = conn.launch(binary, profile, headless=True, env=plan.env, ready_timeout=60.0)
+        # The Windows version of the seed, so that the one declaration removed is the only one missing.
+        c = conn.launch(binary, profile, headless=True, env=plan.env, ready_timeout=60.0,
+                        windows_version=windows_version_to_declare(6023))
         try:
             c.send("Browser.enable", {"attachToDefaultContext": True})
             c.send("Browser.newPage", {})
