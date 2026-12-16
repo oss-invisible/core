@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/utils/FilterExpressions.sys.mjs",
+  "git_blob_sha1": "fc4806913c03901f97de29118174c6bc3adb57b7",
+  "sha256": "077522116814872ab2831e804ded444f00bf00108d0c5d88be6f5bb19c21d743",
+  "size": 4088
+}

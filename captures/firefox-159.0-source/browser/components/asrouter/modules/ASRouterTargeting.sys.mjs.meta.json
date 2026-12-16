@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "browser/components/asrouter/modules/ASRouterTargeting.sys.mjs",
+  "git_blob_sha1": "5a17e7ea1e7cedf42f467d24cf980cd098f6d929",
+  "sha256": "14a3509b6bab0d9822048f1cc51218bb5a452d2f326cfa53f1cc681387a6cf8e",
+  "size": 63682
+}

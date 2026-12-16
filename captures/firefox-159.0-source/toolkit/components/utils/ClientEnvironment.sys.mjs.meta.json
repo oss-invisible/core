@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/utils/ClientEnvironment.sys.mjs",
+  "git_blob_sha1": "24f6be6f9e16ffa9ad50f1dc86be14eeb9fbaec0",
+  "sha256": "5566fcb6383dad85788c425e1e2f543492f723870b4aa436145d5b5c9121d1f1",
+  "size": 9277
+}

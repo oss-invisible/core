@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/utils/mozjexl.sys.mjs",
+  "git_blob_sha1": "d59ff0f395e61df6821861f7275fe27e23bd8bae",
+  "sha256": "ad2870e3e113aa8f629e355efa1251d6dbea3df8d5de42dbdd2aba430f14a73e",
+  "size": 13610
+}

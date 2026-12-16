@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/nimbus/lib/RemoteSettingsExperimentLoader.sys.mjs",
+  "git_blob_sha1": "ed86123fc05df520261a6291b3061b555515897e",
+  "sha256": "630d8870e3316e6420e930e2d1822d37426274a75ca64f131a408d2f768030f2",
+  "size": 48099
+}

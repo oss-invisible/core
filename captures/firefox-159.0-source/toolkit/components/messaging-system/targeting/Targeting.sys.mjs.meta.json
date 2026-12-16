@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/messaging-system/targeting/Targeting.sys.mjs",
+  "git_blob_sha1": "010997f08ed5251c9c3b5cb476399041297996a7",
+  "sha256": "917b451ba4edda2580922c7b80b2a4c753257c14ca286eace9904d8d37d47ad9",
+  "size": 6503
+}

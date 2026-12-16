@@ -1,0 +1,9 @@
+{
+  "format": "pinned-source/1",
+  "tag": "FIREFOX_159_0_RELEASE",
+  "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402",
+  "path": "toolkit/components/utils/Sampling.sys.mjs",
+  "git_blob_sha1": "4ce2fb37e26c9560cf8e316e4522142f5111a831",
+  "sha256": "ca6c8989e4145a26f136fbf855ff2ff65da3e494e038e9333d3b5a2afcab8679",
+  "size": 6462
+}
