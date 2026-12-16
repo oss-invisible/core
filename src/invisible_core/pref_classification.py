@@ -120,6 +120,8 @@ EXCLUDED: Mapping[str, str] = {
     P + "media.enumeration_ms": (
         "the time of the first enumerateDevices(): a draw from its own stream, hundreds of values, "
         "no class of seeds to cover"),
+    P + "ids.seed": (
+        "the seed itself, as a string: one value per seed, the whole space of seeds, no class of seeds to cover"),
 }
 
 #: Prefs that are a function of a dimension. The window's maximized bar is of the panel because the core declares it
