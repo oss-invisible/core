@@ -981,5 +981,16 @@
   "fix": "oss-invisible/core@cb91dbc5227d4da7c384ef3555507d0975f1bd67",
   "pr": "oss-invisible/core#408",
   "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_profile.py::test_generate_profile_pin_to_raw_keymap_complete",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "_PIN_TO_RAW kept the key of webgl.msaa_samples, refused as a pin since 2026-09-15: the test of the table looked for missing keys only",
+  "fix": "oss-invisible/core@c35da0faf7c9b32f783e3a621c08d07d54d742db",
+  "pr": "oss-invisible/core#415",
+  "added": "2026-12-16"
  }
 ]
