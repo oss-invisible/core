@@ -1453,7 +1453,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
           argv_extra: Optional[list] = None, env: Optional[dict] = None,
           ready_timeout: Optional[float] = 60.0,
           proxy: Optional[dict] = None,
-          locale: Optional[str] = None) -> Connection:
+          locale: Optional[str] = None,
+          windows_version: Optional[str] = None) -> Connection:
     """Launches Firefox over the pipe and returns an already-ready
     connection.
 
@@ -1463,6 +1464,12 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     (`None` is `os.environ`; the served path hands the client's), and the core writes its own over it.
     `locale` is the session's language (`intl.locale.requested`), from which `LANG`, `LC_ALL` and
     `LANGUAGE` are written; none declared, none written.
+
+    `windows_version` is the session's declared Windows version (``10.0.<build>.<ubr>``,
+    `windows_version.windows_version_to_declare(seed)`), written into `STEALTHFOX_WINDOWS_VERSION` and
+    `MOZ_GFX_SPOOF_WINDOWS_VERSION` over whatever `env` carries. ⛔ None WRITES NEITHER AND TAKES BOTH OUT of `env`,
+    also the two that `launch.build_launch_env` wrote into it: a caller that hands an environment it composed hands the
+    same version here, or the engine is born with no declaration.
 
     `ready_timeout` is the caller's launch timeout, in seconds, and it bounds
     the whole startup: the readiness line, the proxy below, and whatever the
@@ -1492,7 +1499,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     argv += list(argv_extra or [])
     argv.append("-silent")
 
-    full_env = _engine_env.compose(os.environ if env is None else env, locale)
+    full_env = _engine_env.compose(os.environ if env is None else env, locale, windows_version)
     spawn = _spawn_windows if sys.platform == "win32" else _spawn_posix
     to_browser, from_browser, p = spawn(executable, argv, full_env)
     # The security state (intermediates, OneCRL, CRLite) is NOT placed here: `launch.write_user_js` copies it into the profile, before this function is called, from the

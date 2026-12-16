@@ -96,7 +96,10 @@ def test_gfx_spoof_value_refuses_what_is_not_a_declared_version(bad):
 def test_the_frequency_of_every_row_and_every_build_is_its_share_of_the_data():
     rows = _rows()
     total = sum(w for _, _, w in rows)
-    counts = collections.Counter(windows_version_to_declare(s) for s in range(N_SEEDS))
+    # `_draw` is the whole of the draw; the public function only reads the data file before it (every call: the core keeps no
+    # memory cache), which 200000 times is a minute. The two are the same over a thousand seeds.
+    assert [windows_version._draw(rows, s) for s in range(1000)] == [windows_version_to_declare(s) for s in range(1000)]
+    counts = collections.Counter(windows_version._draw(rows, s) for s in range(N_SEEDS))
     assert set(counts) <= {"10.0.%d.%d" % (b, u) for b, u, _ in rows}, "a value outside the rows of the data"
     off = []
     for b, u, w in rows:
@@ -205,3 +208,116 @@ def test_the_package_exports_the_function():
     import invisible_core
     assert invisible_core.windows_version_to_declare is windows_version.windows_version_to_declare
     assert "windows_version_to_declare" in invisible_core.__all__
+
+
+# --- every road that composes the engine's environment ---------------------------------------------------------------
+#
+# The roads: `launch.build_launch_env` (the core's own launch plan, and the wrapper's `build_env`), `_engine_env.compose`, which
+# `juggler.connection.launch` calls to BORN the environment of every process it starts (`juggler.instance.launch` goes through it),
+# and the security-state generation, which starts the engine from `_engine_env.compose` too. Each writes both variables from the
+# one declared value when it knows it, and none of them lets a value of the caller or of the host through when it does not.
+
+HOST = {environment.WINDOWS_VERSION: "10.0.19045.1", GFX_SPOOF_WINDOWS_VERSION: "10,0,19045,1"}
+DECLARED = "10.0.26200.9711"
+
+
+def _ours(env):
+    return {k: v for k, v in env.items() if k.upper() in HOST}
+
+
+def test_compose_writes_both_from_the_declared_value_over_the_callers():
+    from invisible_core._engine_env import compose
+    got = compose(dict(HOST, PATH="/usr/bin"), None, DECLARED)
+    assert _ours(got) == {environment.WINDOWS_VERSION: DECLARED, GFX_SPOOF_WINDOWS_VERSION: "10,0,26200,9711"}
+    assert got["PATH"] == "/usr/bin"
+
+
+def test_compose_with_no_version_takes_both_out_whatever_their_spelling():
+    from invisible_core._engine_env import compose
+    raw = dict(HOST, **{"moz_gfx_spoof_windows_version": "10,0,1,1", "Stealthfox_Windows_Version": "10.0.1.1", "PATH": "/usr/bin"})
+    got = compose(raw)
+    assert _ours(got) == {} and got["PATH"] == "/usr/bin"
+
+
+def test_composing_twice_keeps_the_version_only_when_the_second_is_given_it():
+    """`build_launch_env` composes, and `connection.launch` composes the result again: the second takes the first's variables
+    away unless it is handed the same version."""
+    from invisible_core._engine_env import compose
+    first = build_launch_env({}, base_env={}, windows_version_declared=DECLARED)
+    assert _ours(compose(first, None, DECLARED)) == _ours(first)
+    assert _ours(compose(first)) == {}
+
+
+class _Stop(Exception):
+    pass
+
+
+@pytest.fixture
+def spawned(monkeypatch):
+    """The environment `juggler.connection.launch` would have started the engine with."""
+    from invisible_core.juggler import connection
+    seen = {}
+
+    def spawn(executable, argv, env):
+        seen["env"] = dict(env)
+        raise _Stop()
+
+    monkeypatch.setattr(connection, "_spawn_posix", spawn)
+    monkeypatch.setattr(connection, "_spawn_windows", spawn)
+
+    def run(**kwargs):
+        with pytest.raises(_Stop):
+            connection.launch("/bin/firefox", "/tmp/profile", **kwargs)
+        return seen["env"]
+
+    return run
+
+
+def test_connection_launch_writes_both_from_the_declared_value_over_the_named_environment_and_the_process_s(spawned, monkeypatch):
+    got = spawned(env=dict(HOST, PATH="/usr/bin"), windows_version=DECLARED)
+    assert _ours(got) == {environment.WINDOWS_VERSION: DECLARED, GFX_SPOOF_WINDOWS_VERSION: "10,0,26200,9711"}
+    for name, value in HOST.items():
+        monkeypatch.setenv(name, value)
+    got = spawned(windows_version=DECLARED)                     # env=None: this process's
+    assert _ours(got) == {environment.WINDOWS_VERSION: DECLARED, GFX_SPOOF_WINDOWS_VERSION: "10,0,26200,9711"}
+
+
+def test_connection_launch_with_no_version_lets_no_value_of_the_caller_or_the_host_through(spawned, monkeypatch):
+    assert _ours(spawned(env=dict(HOST, PATH="/usr/bin"))) == {}
+    for name, value in HOST.items():
+        monkeypatch.setenv(name, value)
+    assert _ours(spawned()) == {}, "env=None is os.environ, and its value is the host's"
+
+
+def test_instance_launch_declares_the_version_of_its_seed_and_none_without_one(monkeypatch, tmp_path):
+    from invisible_core.juggler import connection, instance
+    seen = {}
+
+    def launch(executable, profile, **kwargs):
+        seen.update(kwargs)
+        raise _Stop()
+
+    monkeypatch.setattr(connection, "launch", launch)
+    monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
+    for seed, expected in ((3, "10.0.26200.9711"), (42, "10.0.26300.9711"), (None, None)):
+        with pytest.raises(_Stop):
+            instance.launch("/bin/firefox", profile_dir=str(tmp_path), env=dict(HOST), seed=seed)
+        assert seen["windows_version"] == (None if seed is None else windows_version_to_declare(seed)) == expected
+
+
+def test_the_security_state_generation_starts_the_engine_with_no_version(monkeypatch, tmp_path):
+    from invisible_core import _security_state_generate as gen
+    seen = {}
+
+    def popen(argv, **kwargs):
+        seen["env"] = dict(kwargs["env"])
+        raise OSError("not started: the environment is what is looked at")
+
+    for name, value in HOST.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(gen.subprocess, "Popen", popen)
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    with pytest.raises(gen.GenerationError):
+        gen._run(["/bin/firefox"], tmp_path, profile, 1.0)
+    assert _ours(seen["env"]) == {}, "a generation shows no page and declares no version, and the host's never reaches it"

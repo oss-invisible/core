@@ -15,7 +15,7 @@ from . import _engine_env
 from . import environment
 from ._headless import DESKTOP_ENV
 from ._webrtc_network import network_to_declare
-from .windows_version import gfx_spoof_value, windows_version_to_declare
+from .windows_version import windows_version_to_declare
 
 
 def _pref_literal(name: str, v: Any) -> str:
@@ -158,14 +158,7 @@ def build_launch_env(
         env.setdefault(environment.FONT_MANIFEST, str(manifest_path))
     if network_declared:
         env.setdefault(environment.WEBRTC_NETWORK, network_declared)
-    # Whatever spelling of the two names the base carried (a Windows environment is case-insensitive) goes first, so
-    # the declared value is the only one of each.
-    ours = (environment.WINDOWS_VERSION, _engine_env.GFX_SPOOF_WINDOWS_VERSION)
-    for k in [k for k in env if k.upper() in ours]:
-        del env[k]
-    if windows_version_declared:
-        env[environment.WINDOWS_VERSION] = windows_version_declared
-        env[_engine_env.GFX_SPOOF_WINDOWS_VERSION] = gfx_spoof_value(windows_version_declared)
+    env = _engine_env.with_the_windows_version(env, windows_version_declared)
     env.update(_engine_env.declared(prefs.get("intl.locale.requested")))
     env.pop(DESKTOP_ENV, None)
     for k, v in (display_env or {}).items():

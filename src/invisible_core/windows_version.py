@@ -50,7 +50,12 @@ def windows_version_to_declare(seed: int) -> str:
     """THE ONE PLACE where the question "what Windows version does this session declare" is answered: ``10.0.<build>.<ubr>``, the value of
     ``STEALTHFOX_WINDOWS_VERSION``. One draw from ``random.Random(sub_seed(seed, "windows-version"))`` over the rows of the data, each
     weighing its installations (see the module docstring). Every session declares one."""
-    rows = _rows()
+    return _draw(_rows(), seed)
+
+
+def _draw(rows: List[Tuple[int, int, int]], seed: int) -> str:
+    """The draw of :func:`windows_version_to_declare` over ``rows`` (``(build, ubr, installs)``, sorted): one ``randrange``, the first
+    row whose running sum exceeds it."""
     x = random.Random(sub_seed(seed, _TAG)).randrange(sum(w for _, _, w in rows))
     running = 0
     for build, ubr, w in rows:

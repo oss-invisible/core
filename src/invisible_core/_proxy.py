@@ -303,8 +303,11 @@ def configure_proxy(
     # in those words instead of with `prefs == {}`.
     prefs["network.proxy.allow_bypass"] = False
 
-    # NAMES: not declared here. The engine (Juggler) derives the DNS-over-HTTPS STATE (`network.trr.mode`,
-    # `exclude-etc-hosts`, `excluded-domains`) from the proxies it is given, the browser proxy and every context proxy, so a
-    # proxy given per context is covered too. The PROVIDER (`network.trr.uri`, `bootstrapAddr`) is declared once for every
-    # session in `prefs.py`, with or without a proxy; this function writes no `network.trr.` key.
+    # NAMES: not declared here. The engine (Juggler, `TrrPrefs.js`) never writes `network.trr.mode`: the global mode keeps
+    # Firefox's default, 0, and the engine's resolver hook makes a lookup TRR_ONLY (over DoH, no fallback to the system resolver)
+    # when the context of the lookup has a proxy, the browser proxy or its own, so a proxy given per context is covered too.
+    # What Juggler writes from the proxies it is given are four transport prefs (`network.trr.exclude-etc-hosts`,
+    # `network.trr.excluded-domains`, `network.trr.stealth.contexts`, `network.trr.stealth.contexts-without-ipv6`). The PROVIDER
+    # (`network.trr.uri`, `bootstrapAddr`) is declared once for every session in `prefs.py`, with or without a proxy; this
+    # function writes no `network.trr.` key.
     return result
