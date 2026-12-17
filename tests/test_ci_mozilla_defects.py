@@ -766,3 +766,50 @@ def test_the_cli_check_accepts_both_forms_and_refuses_a_mixed_row(tmp_path, caps
     assert code == 0 and out.startswith("OK ci_mozilla_defects check: 2 known defect(s)")
     code, out = run(tmp_path, capsys, "check", [reading_row(signature=sig())])
     assert code == 1 and "never both" in out
+
+
+# ------------------------------------------------------------------- 8. a line about a reading prints the rule of the readings
+
+
+def _bad_reading(**over):
+    base = copy.deepcopy(reading_row()["reading"])
+    base.update(over)
+    return {k: v for k, v in base.items() if v is not None}
+
+
+@pytest.mark.parametrize("reading", [
+    5,
+    _bad_reading(extra=1),
+    _bad_reading(leaf=None),
+    _bad_reading(leaf=""),
+    _bad_reading(thread_lines=[]),
+    _bad_reading(read={1, 2}),
+    _bad_reading(read=[True, True, True]),
+], ids=["not-an-object", "unknown-field", "missing-field", "empty-leaf", "empty-lines", "not-json", "same-values"])
+def test_every_problem_of_a_reading_field_prints_the_rule_of_the_readings(reading):
+    found = md.problems([reading_row(reading=reading)], V)
+    assert found and all(line.startswith("FAIL ") and line.endswith(" Rule: " + md.READING_RULE) for line in found), found
+
+
+def test_a_reading_record_that_is_not_a_record_or_has_no_match_prints_the_rule_of_the_readings():
+    red, lines = md.verdict_readings([reading_row()], V, [5, record(read=[True, True, True])])
+    assert red and len(lines) == 2
+    assert all(line.startswith("FAIL reading #") and line.endswith(" Rule: " + md.READING_RULE) for line in lines), lines
+
+
+def test_the_cannot_run_line_of_match_reading_prints_the_rule_of_the_readings_and_the_one_of_match_the_short_rule(tmp_path, capsys):
+    code, out = run(tmp_path, capsys, "match-reading", [reading_row()], extra=("--reading", str(tmp_path / "missing.json")))
+    assert code == 2 and out.startswith("FAIL ci_mozilla_defects: cannot run: ") and out.rstrip("\n").endswith(" Rule: " + md.READING_RULE)
+    code, out = run(tmp_path, capsys, "match", [row()], crash_record=str(tmp_path / "missing.json"))
+    assert code == 2 and out.startswith("FAIL ci_mozilla_defects: cannot run: ") and out.rstrip("\n").endswith(" Rule: " + md.SHORT_RULE)
+
+
+def test_the_lines_of_a_crash_and_the_ones_both_forms_share_keep_the_short_rule():
+    for rows in ([row(id="x")], [reading_row(id="x")], [row(why="")], [reading_row(bug="nope")], [row(), row()],
+                 [reading_row(signature=sig())], [{"id": "D1"}]):
+        found = md.problems(rows, V)
+        assert found and all(line.endswith(" Rule: " + md.SHORT_RULE) for line in found), found
+    red, lines = md.verdict([row()], V, [crash(process="gpu")], True)
+    assert red and lines and all(line.endswith(" Rule: " + md.SHORT_RULE) for line in lines if line.startswith("FAIL ")), lines
+    red, lines = md.verdict([row()], V, [5], True)
+    assert red and lines and all(line.endswith(" Rule: " + md.SHORT_RULE) for line in lines if line.startswith("FAIL ")), lines

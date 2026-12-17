@@ -76,6 +76,10 @@ not JSON, a version that is not major.minor[.patch], a crash record that is not 
 
     FAIL <where>: <what>. Fix: <how>. Rule: <the rule, short>
 
+where the line is about a reading (a problem of a row's `reading` field, a reading record that is not a record or has no match, a cannot-run of
+`match-reading`) the rule is READING_RULE, and for a crash and for what both forms share (id, bug, range, missing fields, mixed or formless row) it is
+SHORT_RULE.
+
 A Python API for the callers in other repositories (they import this file by path, from the core's main): `load(path)`,
 `problems(rows, version, name=...)`, `match(rows, version, crash) -> row | None` and
 `verdict(rows, version, crashes, measurements_complete) -> (red, lines)`, and for the readings `match_reading(rows, version, reading) ->
@@ -129,8 +133,8 @@ class CannotRun(Exception):
     """The checker cannot run (exit 2): unreadable file, not JSON, a bad version string or a bad crash record."""
 
 
-def _line(where: str, what: str, fix: str) -> str:
-    return "FAIL %s: %s. Fix: %s. Rule: %s" % (where, what, fix, SHORT_RULE)
+def _line(where: str, what: str, fix: str, rule: str = SHORT_RULE) -> str:
+    return "FAIL %s: %s. Fix: %s. Rule: %s" % (where, what, fix, rule)
 
 
 def _text(value: object) -> bool:
@@ -229,24 +233,24 @@ def _lines_ok(value: object) -> bool:
 def _reading_problems(rd: object, where: str) -> list[str]:
     if not isinstance(rd, dict):
         return [_line(where, "field 'reading' is not an object",
-                      "write {\"leaf\": ..., \"read\": ..., \"instead_of\": ..., \"thread_lines\": [...]}")]
+                      "write {\"leaf\": ..., \"read\": ..., \"instead_of\": ..., \"thread_lines\": [...]}", READING_RULE)]
     out: list[str] = []
     for key in sorted(set(rd) - READING_KEYS):
-        out.append(_line(where, "unknown reading field %r" % key, "remove it; a reading has only %s" % ", ".join(sorted(READING_KEYS))))
+        out.append(_line(where, "unknown reading field %r" % key, "remove it; a reading has only %s" % ", ".join(sorted(READING_KEYS)), READING_RULE))
     for key in sorted(READING_KEYS - set(rd)):
-        out.append(_line(where, "reading field %r is missing" % key, "declare it: a reading names the leaf, both values and the log lines"))
+        out.append(_line(where, "reading field %r is missing" % key, "declare it: a reading names the leaf, both values and the log lines", READING_RULE))
     if "leaf" in rd and not _text(rd["leaf"]):
-        out.append(_line(where, "reading field 'leaf' is empty or not one line", "write the thing a page reads, such as a preference or a property"))
+        out.append(_line(where, "reading field 'leaf' is empty or not one line", "write the thing a page reads, such as a preference or a property", READING_RULE))
     if "thread_lines" in rd and not _lines_ok(rd["thread_lines"]):
         out.append(_line(where, "reading field 'thread_lines' is not a non-empty list of one-line texts",
-                         "write the log lines that must be consecutive on one thread, in order, one string each"))
+                         "write the log lines that must be consecutive on one thread, in order, one string each", READING_RULE))
     canon = {key: _canon(rd[key]) for key in ("read", "instead_of") if key in rd}
     for key, text in canon.items():
         if text is None:
-            out.append(_line(where, "reading field %r is not a JSON value" % key, "write the value as JSON"))
+            out.append(_line(where, "reading field %r is not a JSON value" % key, "write the value as JSON", READING_RULE))
     if len(canon) == 2 and None not in canon.values() and canon["read"] == canon["instead_of"]:
         out.append(_line(where, "reading fields 'read' and 'instead_of' are the same JSON value",
-                         "a reading is a difference: write the two different values the two sides read"))
+                         "a reading is a difference: write the two different values the two sides read", READING_RULE))
     return out
 
 
@@ -472,12 +476,13 @@ def verdict_readings(rows: object, version: str, readings: list, name: str = DEF
         try:
             row = match_reading(rows, version, reading)
         except CannotRun as exc:
-            lines.append(_line(where, "%s" % exc, "build the record {leaf, read, other, threads} from the measurement and the browser log"))
+            lines.append(_line(where, "%s" % exc, "build the record {leaf, read, other, threads} from the measurement and the browser log", READING_RULE))
             red = True
             continue
         if row is None:
             lines.append(_line(where, "no known defect matches: the difference stays red (%s)" % _reading_summary(reading),
-                               "fix the product, or declare the difference as a Mozilla defect with its bug, its values and its log lines in %s" % name))
+                               "fix the product, or declare the difference as a Mozilla defect with its bug, its values and its log lines in %s" % name,
+                               READING_RULE))
             red = True
         else:
             counts[row["id"]] = counts.get(row["id"], 0) + 1
@@ -540,7 +545,8 @@ def main(argv: "list[str] | None" = None) -> int:
         return 0
     except CannotRun as exc:
         print(_line("ci_mozilla_defects", "cannot run: %s" % exc,
-                    "give a readable JSON file, an engine version such as 159.0 and a crash or reading record"))
+                    "give a readable JSON file, an engine version such as 159.0 and a crash or reading record",
+                    READING_RULE if getattr(args, "mode", "") == "match-reading" else SHORT_RULE))
         return 2
 
 
