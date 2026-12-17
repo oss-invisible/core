@@ -308,10 +308,11 @@ def test_the_command_of_a_context_proxy_is_pure_and_always_says_v6(monkeypatch):
 
     monkeypatch.setattr(_geo, "measure_exit", refuse)
     http = _udp_exit.context_proxy_command({"server": "http://u:p@192.0.2.1:8080"}, an_exit(ROME, v6=EXIT6))
-    assert http == {"type": "http", "host": "192.0.2.1", "port": 8080, "bypass": [], "username": "u", "password": "p", "v6": True}
+    assert http == {"type": "http", "host": "192.0.2.1", "port": 8080, "bypass": [], "username": "u", "password": "p", "v6": True,
+                    "v4": True}
     socks = _udp_exit.context_proxy_command(
         {"server": "socks5://192.0.2.3:1080"}, an_exit(ROME, udp=UdpProbe("mapped", ROME, None)))
-    assert socks["udp"] == "coherent" and socks["v6"] is False
+    assert socks["udp"] == "coherent" and socks["v6"] is False and socks["v4"] is True
     assert _udp_exit.context_proxy_command({"server": "socks5://192.0.2.3:1080"}, an_exit(ROME))["udp"] == "unmeasured"
     launch = _udp_exit.launch_proxy_command({"server": "socks5://192.0.2.3:1080"}, udp_exit="coherent")
     assert "v6" not in launch, "Browser.setBrowserProxy declares no v6: the engine is a closed world"
