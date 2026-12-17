@@ -108,6 +108,39 @@ def test_ipv6_follows_the_exit():
     assert on.v4 == declared_network(42).v4, "IPv6 must not move the address"
 
 
+def _ipv6_only():
+    return an_exit(EXIT6, v4=None, v6=EXIT6)
+
+
+def test_an_exit_without_ipv4_declares_v4_none_with_both_fields():
+    """The exit has no IPv4 (a proxy with an IPv6 exit only): the engine must be told, because the IPv4 literal of the DNS-over-HTTPS
+    bootstrap cannot be reached from it. ``v4=none`` in the same two-field form the engine parses, never a missing field."""
+    declared = declared_network(42, _ipv6_only())
+    assert declared.v4 == "none" and declared.v6 is True, declared
+    assert network_to_declare(42, _ipv6_only()) == "v4=none;v6=1"
+    assert network_to_declare(7, _ipv6_only()) == "v4=none;v6=1", "the seed does not decide the absence of IPv4"
+
+
+def test_an_exit_with_ipv4_declares_the_private_address_the_seed_draws_as_before():
+    """Negative control: for the same seed an exit WITH IPv4 declares the address it always declared (pinned in
+    ``test_the_same_seed_and_the_same_exit_give_the_same_declaration_everywhere``), with or without IPv6, and an exit without IPv4 does
+    not move the stream of the seed: the seed gives the same address to every exit that has IPv4."""
+    assert declared_network(42).env_value() == "v4=192.168.1.101;v6=0"
+    assert declared_network(42, _dual_stack()).env_value() == "v4=192.168.1.101;v6=1"
+    assert network_to_declare(2**31 - 1, _dual_stack()) == network_to_declare(2**31 - 1, _ipv4_only()).replace("v6=0", "v6=1")
+    assert declared_network(42, _ipv6_only()).env_value() != declared_network(42).env_value()
+    assert all(ipaddress.IPv4Address(declared_network(s).v4).is_private for s in range(200))
+
+
+def test_an_exit_of_which_nothing_is_known_is_declared_as_before_never_as_v4_none_and_v6_0():
+    """Negative control. An exit with neither family is an exit nobody measured (a launch given its zone and language measures none;
+    ``Exit.v4`` is ``None`` only for an exit KNOWN to have no IPv4 when ``Exit.v6`` is there). The engine refuses ``v4=none;v6=0`` (no
+    family at all) and gives no host candidate, so such a launch declares the address and ``v6=0`` it always declared."""
+    unknown = an_exit(None, v4=None, v6=None)
+    assert network_to_declare(42, unknown) == "v4=192.168.1.101;v6=0" == network_to_declare(42, _ipv4_only())
+    assert unknown.has_no_ipv4 is False and _ipv6_only().has_no_ipv4 is True
+
+
 def test_the_udp_verdict_does_not_decide_ipv6():
     """IPv6 for DNS and HTTP is the browser's whatever the relay carries: the same exit with a relay that carries nothing
     declares the same IPv6."""

@@ -721,16 +721,20 @@ def context_proxy_command(proxy: Dict[str, Any], exit: Exit) -> Dict[str, Any]:
     """The params of ``Browser.setContextProxy`` (without the context id) for ``proxy`` whose exit is ``exit``
     (:func:`context_exit`). PURE: no network, so the command is never sent before the exit it declares. The proxy is
     ``parse_proxy(...).as_engine_command()`` as it renders it; for a road with a UDP relay (SOCKS5) ``udp`` is the FINAL
-    verdict of the exit (``unmeasured`` when it has none); and ``v6`` is ALWAYS there: ``True`` when the exit has IPv6 and
-    ``False`` when it has none, because the engine reads an absent ``v6`` as an exit without IPv6 and a context's declared
-    network is that of ITS exit, not the launch's. It is the one builder of these params. Whatever the caller wrote under
-    ``udp`` or ``v6`` is not read. ValueError for a proxy that cannot be read or names no server."""
+    verdict of the exit (``unmeasured`` when it has none); and ``v6`` and ``v4`` are ALWAYS there: ``True`` when the exit has
+    that family and ``False`` when it has none (``v4`` is ``False`` for an exit that has IPv6 and no IPv4 and ``True`` for one of
+    which nothing is known, :attr:`Exit.has_no_ipv4`), because the engine reads an absent ``v6`` as an exit without IPv6 and an absent
+    ``v4`` as an exit WITH IPv4 (the opposite default), and a context's declared network is that of ITS exit, not the launch's:
+    an exit without IPv4 cannot reach the IPv4 literal the DNS-over-HTTPS bootstrap uses, and the engine has to know it. It is
+    the one builder of these params. Whatever the caller wrote under ``udp``, ``v6`` or ``v4`` is not read. ValueError for a
+    proxy that cannot be read or names no server."""
     endpoint = parse_proxy(proxy)
     if endpoint is None:
         raise ValueError("the proxy names no server")
     udp = (exit.udp_verdict or UNMEASURED) if road_of(endpoint).udp_relay else None
     command = endpoint._replace(udp=udp).as_engine_command()
     command["v6"] = exit.v6 is not None
+    command["v4"] = not exit.has_no_ipv4
     return command
 
 

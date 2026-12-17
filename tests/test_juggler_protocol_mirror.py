@@ -97,6 +97,15 @@ def test_only_the_context_proxy_declares_whether_its_exit_has_ipv6():
     assert "v6" not in COMMANDS["Browser.setBrowserProxy"]["params"]["fields"]
 
 
+def test_only_the_context_proxy_declares_whether_its_exit_has_ipv4():
+    """``v4`` travels beside ``v6`` (``_udp_exit.context_proxy_command``): an optional boolean the engine reads absent as an exit WITH
+    IPv4. The browser's own proxy declares none of them, and the engine is a closed world: a ``v4`` sent to ``Browser.setBrowserProxy``
+    would be refused."""
+    context = COMMANDS["Browser.setContextProxy"]["params"]["fields"]
+    assert context.get("v4") == {"k": "Optional", "of": {"k": "Boolean"}}
+    assert "v4" not in COMMANDS["Browser.setBrowserProxy"]["params"]["fields"]
+
+
 def test_every_protocol_name_this_package_writes_is_declared():
     """⛔ A COMMAND THE ENGINE NO LONGER HAS IS FOUND HERE, NOT IN A BROWSER.
 

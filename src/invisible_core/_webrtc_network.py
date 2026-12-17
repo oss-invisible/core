@@ -5,7 +5,7 @@ every address it found. A page cannot read those addresses (the host candidates 
 the names and reads their ranks, so the number of adapters and the presence of IPv6 described the machine under the
 browser, not the persona: three names on a PC with Hyper-V, one in a container. A retail Firefox on a given Windows machine
 shows what THAT machine has; a persona must show what its declared machine has, on every host. The declaration is one
-environment variable, ``STEALTHFOX_WEBRTC_NETWORK``, ``v4=<private address>;v6=<0|1>``, EXACTLY two fields, read by the engine at
+environment variable, ``STEALTHFOX_WEBRTC_NETWORK``, ``v4=<private address|none>;v6=<0|1>``, EXACTLY two fields, read by the engine at
 the three points where it asked the host (design: ``invisible_WebRTC/notes/declared-interfaces-design.md``). The engine reads
 it (``nr_stealth_network.cpp``): a missing or malformed variable, a ``p6`` or a third field included, gives NO host candidate at
 all, IPv4 included, so what the core writes must be exactly what that parser accepts: no field beyond these two.
@@ -36,6 +36,12 @@ WHAT IS DECLARED.
   of home LANs (:data:`DATASET`). It is invisible to a page that has no camera or microphone permission (the host
   candidates are mDNS names, the srflx ``raddr`` is ``0.0.0.0``, and ``getStats`` shows no resolved address); with the
   permission granted Firefox stops obfuscating and the address is what the page reads, so it is drawn like a real one.
+* ``v4=none``: the literal ``none`` instead of the address when the exit is KNOWN to have no IPv4 (``Exit.has_no_ipv4``: an
+  exit with IPv6 only, behind a proxy): the network a session declares is its exit's, and an exit without IPv4 cannot reach the
+  IPv4 literal the DNS-over-HTTPS bootstrap uses, so the engine has to be told. The address is drawn from the seed all the same,
+  so the stream of the seed does not depend on the exit. An exit of which nothing is known (neither family) is not an exit without
+  IPv4: it keeps the address and ``v6=0`` (the engine refuses ``v4=none;v6=0``, no family at all, and a launch that was given
+  its zone and language measures no exit).
 * ``v6``: ``1`` when ``exit.v6`` is there, ``0`` otherwise. Nothing else: no prefix, no address.
 
 EVERY session declares, proxied or not. The engine no longer reads the host's adapters at all (a build without the
@@ -75,15 +81,19 @@ DATASET: Dict[str, Dict] = {
 
 _TAG = "webrtc-network"
 
+#: The ``v4`` of a declaration for an exit with no IPv4: the literal the engine parses as "no IPv4 adapter".
+NO_IPV4 = "none"
+
 @dataclass(frozen=True)
 class DeclaredNetwork:
-    """One adapter with one private IPv4 address and, or not, a global IPv6 address (the bit; the address is the engine's to observe)."""
+    """One adapter with one private IPv4 address (``none`` for an exit without IPv4, :data:`NO_IPV4`) and, or not, a global IPv6
+    address (the bit; the address is the engine's to observe)."""
 
     v4: str
     v6: bool
 
     def env_value(self) -> str:
-        """The value of ``STEALTHFOX_WEBRTC_NETWORK``: exactly ``v4=<address>;v6=<0|1>``."""
+        """The value of ``STEALTHFOX_WEBRTC_NETWORK``: exactly ``v4=<address|none>;v6=<0|1>``."""
         return "v4=%s;v6=%d" % (self.v4, 1 if self.v6 else 0)
 
 
@@ -120,15 +130,21 @@ def _address(rng: random.Random) -> str:
 
 def declared_network(seed: int, exit: Exit) -> DeclaredNetwork:
     """The network of the persona ``seed`` names, on the exit the session measured. A pure function of both: ``v6`` is
-    ``exit.v6 is not None``. The exit has no default: a caller that has not measured one has
-    not got a declaration to make."""
+    ``exit.v6 is not None`` and ``v4`` is the private address the seed draws, or :data:`NO_IPV4` (``none``) when the exit is
+    known to have no IPv4 (:attr:`Exit.has_no_ipv4`: it has IPv6 and no IPv4): an adapter with an IPv4 address on a network that
+    has none would be a host that can reach the IPv4 literal of the DNS-over-HTTPS bootstrap, and the exit cannot. The address is
+    drawn from the seed either way, so the stream of the seed is the same for every exit. An exit of which nothing is known
+    (neither family: a launch that was given its zone and language measures none) keeps the address and ``v6=0``, as it always
+    did: ``v4=none;v6=0`` is no network and the engine refuses it. The exit has no default: a caller that has not measured one
+    has not got a declaration to make."""
     rng = random.Random(sub_seed(seed, _TAG))
     v6 = exit.v6 is not None
     if v6:
         # The bit is 1 only for an address the core calls an IPv6 exit (the measurement already keeps others out of ``Exit.v6``;
         # an exit made by hand with one the validator refuses is refused here, a ``ValueError``, not declared).
         prefix6_of(exit.v6)
-    return DeclaredNetwork(v4=_address(rng), v6=v6)
+    address = _address(rng)
+    return DeclaredNetwork(v4=NO_IPV4 if exit.has_no_ipv4 else address, v6=v6)
 
 
 def network_to_declare(seed: int, exit: Exit) -> str:
