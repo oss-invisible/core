@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .. import _retail
+from ._draw import check_seed
 from ._sampler import _load as _load_data, sample as _sample_raw
 
 # Top level, not deferred: `_webgl_personas` imports nothing from this package at
@@ -920,7 +921,7 @@ def generate_profile(
     seed: int,
     pin: Optional[Dict[str, Any]] = None,
 ) -> Profile:
-    """Return a deterministic Profile for the given integer seed.
+    """Return a deterministic Profile for `seed`, an int in 0 .. 2**31 - 1 (anything else is a ValueError).
 
     pin: optional dict of dotted-path keys (e.g. "screen.width", "gpu.renderer")
         to values that are FORCED in the resulting profile. All other fields
@@ -952,6 +953,7 @@ def generate_profile(
         Supported keys: see the module-level _PIN_GROUPS / _PIN_TOP tables
         or run `help(generate_profile)` after import.
     """
+    seed = check_seed(seed)
     if pin:
         for key in pin:
             _validate_pin_key(key)

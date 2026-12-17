@@ -35,6 +35,7 @@ when the code breaks it, why, the files, and what not to do. Each rule and each 
 | [core-18](decisions/core-18-input-goes-through-the-engine-and-the-bundle-leaves-the-page-alone.md) | Input and mutations go through the engine, and the bundle leaves the page alone. |
 | [core-19](decisions/core-19-names-resolved-by-doh-through-the-proxy.md) | Behind a proxy, names are resolved by the DoH of Firefox through the proxy. |
 | [core-20](decisions/core-20-a-difference-from-retail-cites-its-stock-test.md) | A written gap with retail or stock needs the test that compares it. |
+| [core-21](decisions/core-21-one-seed-one-draw-one-pick.md) | One kind of seed, read by one draw, with one pick. |
 
 ## What a page reads
 

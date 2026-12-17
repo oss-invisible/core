@@ -183,19 +183,17 @@ def test_generate_profile_deterministic():
 
 
 @pytest.mark.unit
-def test_generate_profile_seed_float_coerced():
-    """GP3 - float seed is coerced to int (truncated)."""
-    a = generate_profile(seed=42.7)
-    b = generate_profile(seed=42)
-    assert a == b
+def test_generate_profile_seed_float_refused():
+    """GP3 - a float seed is refused, not truncated: a seed is an int in 0 .. 2**31 - 1 (#419)."""
+    with pytest.raises(ValueError):
+        generate_profile(seed=42.7)
 
 
 @pytest.mark.unit
-def test_generate_profile_seed_string_coerced():
-    """GP4 - numeric string seed works via int() coercion."""
-    a = generate_profile(seed="42")
-    b = generate_profile(seed=42)
-    assert a == b
+def test_generate_profile_seed_string_refused():
+    """GP4 - a numeric string seed is refused, not converted (#419)."""
+    with pytest.raises(ValueError):
+        generate_profile(seed="42")
 
 
 @pytest.mark.unit
