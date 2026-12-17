@@ -1036,5 +1036,71 @@
   "fix": "oss-invisible/core@aafa7e1f210e36f05f2ed0a8605aa5a4d935a457",
   "pr": "oss-invisible/core#421",
   "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_an_http_proxy_keeps_the_private_address_and_the_engine_is_told_it_has_no_ipv4",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the declaration said v4=none for an exit with IPv6 only behind an HTTP proxy, which carries no UDP for WebRTC, and the engine was not told apart that the exit has no IPv4",
+  "fix": "oss-invisible/core@856a95b71712365599da55c43e03e26bb44f73eb",
+  "pr": "oss-invisible/core#421",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_a_socks5_with_a_coherent_relay_declares_v4_none_and_the_engine_is_told_it_has_no_ipv4",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine learned that the exit has no IPv4 only from the v4=none of the declared network, with no variable of its own",
+  "fix": "oss-invisible/core@856a95b71712365599da55c43e03e26bb44f73eb",
+  "pr": "oss-invisible/core#421",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_a_socks5_that_is_not_coherent_keeps_the_private_address_and_is_told_apart",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the declaration said v4=none for an exit with IPv6 only behind a SOCKS5 whose relay was not measured coherent, where the engine blocks WebRTC's UDP and the adapter keeps its address",
+  "fix": "oss-invisible/core@856a95b71712365599da55c43e03e26bb44f73eb",
+  "pr": "oss-invisible/core#421",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_the_engine_is_told_the_exit_has_no_ipv4_when_it_has_ipv6_only_on_every_road_and_the_declaration_then_says_v6",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the fact that the exit has no IPv4 and the adapter WebRTC can use were one field, so no road told the engine the first apart from the second",
+  "fix": "oss-invisible/core@856a95b71712365599da55c43e03e26bb44f73eb",
+  "pr": "oss-invisible/core#421",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv4_carries_no_variable_whatever_the_host_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a value of the host in the variable that says the exit has no IPv4 reached the engine, for an exit that has IPv4",
+  "fix": "oss-invisible/core@856a95b71712365599da55c43e03e26bb44f73eb",
+  "pr": "oss-invisible/core#421",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_a_value_the_caller_or_the_host_wrote_does_not_win_over_the_exit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a value of the host or of the caller in the variable that says the exit has no IPv4 won over the exit measured by the session",
+  "fix": "oss-invisible/core@856a95b71712365599da55c43e03e26bb44f73eb",
+  "pr": "oss-invisible/core#421",
+  "added": "2026-12-17"
  }
 ]
