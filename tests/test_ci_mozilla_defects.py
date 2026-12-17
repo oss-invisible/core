@@ -14,6 +14,9 @@ positive beside it:
      with no match is RED.
   6. the real ci/mozilla-defects.json passes `check` for the engine of this core's seal, and ci.yml runs that check (and reads the
      checker from main).
+  7. readings (D45, the race in PDMFactory::Supports): a row that is a reading with the log lines of the launch; a difference is excused
+     only with the leaf, both values and the lines consecutive on one thread (the real lines of Firefox 74's burst run), and every
+     way of missing one stays red; a row is a crash or a reading, never both.
 """
 from __future__ import annotations
 
@@ -506,3 +509,260 @@ def test_a_signature_may_name_a_set_of_phases_and_matches_only_those():
 def test_a_set_of_phases_is_two_or_more_distinct_known_phases(phase):
     found = md.problems([row(signature=sig(phase=phase))], V)
     assert found and "'phase'" in found[0]
+
+
+# --------------------------------------------------------------------------------------------- 7. readings (D45)
+
+THREAD = "Child 76384: MediaPDecoder #3"
+SUPPORTS = "D/PlatformDecoderModule Sandbox Utility WMF decoder supports requested type audio/opus"
+REJECTS = "D/PlatformDecoderModule Sandbox Utility WMF decoder rejects requested type audio/opus"
+GPU_REJECTS = "D/PlatformDecoderModule Sandbox GPU decoder rejects requested type audio/opus"
+GENERIC = "D/PlatformDecoderModule Sandbox Utility Generic decoder supports requested type audio/opus"
+OPUS_LEAF = "surface.media.capabilities.audio.opus"
+D45_LINES = [SUPPORTS, REJECTS, GPU_REJECTS]
+
+
+def reading_row(**over):
+    base = {
+        "id": "D45",
+        "bug": "",
+        "firefox": {"from": "159.0", "to": "159.0"},
+        "reading": {"leaf": OPUS_LEAF, "read": [False, False, False], "instead_of": [True, True, True], "thread_lines": list(D45_LINES)},
+        "seen": "oss-invisible/firefox_antidetect_patch/actions/runs/49951965644",
+        "why": "PDMFactory::Supports reads a decoder that supports the type as one that rejects it, in the stock browser too",
+    }
+    base.update(over)
+    return base
+
+
+def record(**over):
+    base = {"leaf": OPUS_LEAF, "read": [False, False, False], "other": [True, True, True],
+            "threads": {THREAD: ["D/Other first line", *D45_LINES, "D/Other last line"]}}
+    base.update(over)
+    return base
+
+
+def test_a_reading_with_its_lines_is_named_by_the_defect():
+    rows = [reading_row()]
+    assert md.match_reading(rows, V, record())["id"] == "D45"
+    red, lines = md.verdict_readings(rows, V, [record()])
+    assert not red
+    assert lines == [md._matched_line(rows[0]), "COUNT D45: 1 case(s)"]
+    assert lines[0].startswith("MATCHED D45 (not filed): ")
+
+
+def test_two_matching_readings_are_counted_and_not_red():
+    red, lines = md.verdict_readings([reading_row()], V, [record(), record()])
+    assert not red
+    assert lines[-1] == "COUNT D45: 2 case(s)"
+    assert sum(line.startswith("MATCHED D45") for line in lines) == 2
+
+
+@pytest.mark.parametrize("threads", [
+    {},
+    {THREAD: []},
+    {THREAD: [SUPPORTS]},
+    {THREAD: [SUPPORTS, REJECTS]},
+    {THREAD: [REJECTS, GPU_REJECTS]},
+    {THREAD: [GPU_REJECTS, REJECTS, SUPPORTS]},          # the same lines in another order
+])
+def test_the_same_false_without_the_lines_stays_red(threads):
+    assert md.match_reading([reading_row()], V, record(threads=threads)) is None
+    red, lines = md.verdict_readings([reading_row()], V, [record(threads=threads)])
+    assert red
+    assert lines[0].startswith("FAIL reading #0: no known defect matches: the difference stays red (")
+    assert ". Fix: " in lines[0] and ". Rule: " in lines[0]
+    assert not any(line.startswith(("MATCHED", "COUNT")) for line in lines)
+
+
+def test_the_failure_line_carries_the_record_without_the_log_and_the_count_of_lines_per_thread():
+    _, lines = md.verdict_readings([reading_row()], V, [record(threads={THREAD: [SUPPORTS]})])
+    body = lines[0].split("stays red (", 1)[1].split(". Fix: ", 1)[0].rstrip(")")
+    shown = json.loads(body)
+    assert shown["leaf"] == OPUS_LEAF and shown["read"] == [False, False, False] and shown["other"] == [True, True, True]
+    assert shown["thread_line_counts"] == {THREAD: 1}
+    assert "threads" not in shown and SUPPORTS not in lines[0]
+
+
+def test_a_line_of_another_decoder_between_the_lines_breaks_the_signature():
+    broken = [SUPPORTS, GENERIC, REJECTS, GPU_REJECTS]
+    assert md.match_reading([reading_row()], V, record(threads={THREAD: broken})) is None
+    red, _ = md.verdict_readings([reading_row()], V, [record(threads={THREAD: broken})])
+    assert red
+
+
+def test_another_leaf_with_the_same_lines_stays_red():
+    other = record(leaf="surface.media.capabilities.audio.aac")
+    assert md.match_reading([reading_row()], V, other) is None
+    assert md.verdict_readings([reading_row()], V, [other])[0]
+
+
+def test_the_lines_on_two_different_threads_stay_red():
+    split = {THREAD: [SUPPORTS, REJECTS], "Child 76384: MediaPDecoder #4": [GPU_REJECTS]}
+    assert md.match_reading([reading_row()], V, record(threads=split)) is None
+    assert md.verdict_readings([reading_row()], V, [record(threads=split)])[0]
+    # the same lines on the second of two threads still match: one thread is enough
+    both = {"Child 76384: Other": [SUPPORTS], "Child 76384: MediaPDecoder #4": list(D45_LINES)}
+    assert md.match_reading([reading_row()], V, record(threads=both))["id"] == "D45"
+
+
+@pytest.mark.parametrize("over", [
+    {"other": [True, True, False]},
+    {"read": [False, False, True]},
+    {"read": [0, 0, 0]},                                  # 0 is not false
+    {"other": [1, 1, 1]},                                 # 1 is not true
+    {"read": [False, False]},
+])
+def test_another_value_stays_red(over):
+    assert md.match_reading([reading_row()], V, record(**over)) is None
+    assert md.verdict_readings([reading_row()], V, [record(**over)])[0]
+
+
+def test_the_values_are_compared_as_canonical_json():
+    row_ = reading_row(reading={"leaf": "x", "read": {"b": 1, "a": [True]}, "instead_of": {"a": [False], "b": 1},
+                                "thread_lines": ["line"]})
+    rec = {"leaf": "x", "read": {"a": [True], "b": 1}, "other": {"b": 1, "a": [False]}, "threads": {"t": ["line"]}}
+    assert md.match_reading([row_], V, rec)["id"] == "D45"
+
+
+@pytest.mark.parametrize("line", [SUPPORTS.lower(), SUPPORTS + " ", SUPPORTS[:-1], "xx" + SUPPORTS])
+def test_a_line_is_compared_whole_with_no_case_folding_and_no_substring(line):
+    assert md.match_reading([reading_row()], V, record(threads={THREAD: [line, REJECTS, GPU_REJECTS]})) is None
+
+
+def test_the_engine_of_the_next_major_makes_the_reading_row_red():
+    found = md.problems([reading_row()], "160.0")
+    assert found and "row D45" in found[0] and "does not contain the engine under test (160.0)" in found[0]
+    assert md.match_reading([reading_row()], "160.0", record()) is None
+    red, lines = md.verdict_readings([reading_row()], "160.0", [record()])
+    assert red and lines[0].startswith("FAIL ")
+    assert md.problems([reading_row()], "159.0.1") == []
+    assert md.match_reading([reading_row()], "159.0.1", record())["id"] == "D45"
+
+
+@pytest.mark.parametrize("bad", [
+    record(extra=1),
+    {k: v for k, v in record().items() if k != "other"},
+    {k: v for k, v in record().items() if k != "threads"},
+    record(leaf=3),
+    record(threads=[SUPPORTS]),
+    record(threads={"": [SUPPORTS]}),
+    record(threads={THREAD: SUPPORTS}),
+    record(threads={THREAD: [SUPPORTS, 3]}),
+    record(threads={3: [SUPPORTS]}),
+    record(read=object()),
+    "record",
+    None,
+])
+def test_a_reading_record_that_is_not_a_record_cannot_be_judged(bad):
+    with pytest.raises(md.CannotRun):
+        md.match_reading([reading_row()], V, bad)
+    red, lines = md.verdict_readings([reading_row()], V, [bad])
+    assert red and lines[0].startswith("FAIL reading #0: ") and "no known defect" not in lines[0]
+
+
+def test_a_row_is_a_crash_or_a_reading_never_both_and_never_neither():
+    mixed = reading_row(signature=sig())
+    found = md.problems([mixed], V)
+    assert found and "a row is a crash (signature) or a reading (reading), never both" in found[0]
+    assert md.match_reading([mixed], V, record()) is None            # a mixed row excuses nothing
+    assert md.match([mixed], V, crash()) is None
+    neither = reading_row()
+    del neither["reading"]
+    found = md.problems([neither], V)
+    assert found and "a reading (reading)" in found[0]
+    assert md.problems([row(), reading_row(id="D46")], V) == []
+
+
+@pytest.mark.parametrize("over,word", [
+    ({"leaf": ""}, "'leaf'"),
+    ({"leaf": "two\nlines"}, "'leaf'"),
+    ({"thread_lines": []}, "'thread_lines'"),
+    ({"thread_lines": "line"}, "'thread_lines'"),
+    ({"thread_lines": ["ok", ""]}, "'thread_lines'"),
+    ({"thread_lines": ["two\nlines"]}, "'thread_lines'"),
+    ({"instead_of": [False, False, False]}, "'read' and 'instead_of'"),
+    ({"pattern": ".*"}, "unknown reading field"),
+])
+def test_a_reading_that_is_not_well_formed_is_red(over, word):
+    rd = {**reading_row()["reading"], **over}
+    found = md.problems([reading_row(reading=rd)], V)
+    assert found and word in found[0]
+    assert md.match_reading([reading_row(reading=rd)], V, record()) is None
+
+
+@pytest.mark.parametrize("missing", ["leaf", "read", "instead_of", "thread_lines"])
+def test_a_reading_with_a_missing_field_is_red(missing):
+    rd = dict(reading_row()["reading"])
+    del rd[missing]
+    found = md.problems([reading_row(reading=rd)], V)
+    assert found and "reading field %r is missing" % missing in found[0]
+
+
+def test_a_reading_row_obeys_the_rules_of_every_row():
+    assert md.problems([reading_row(), reading_row()], V)[0].endswith("one row per defect. Rule: " + md.SHORT_RULE)
+    assert "'bug'" in md.problems([reading_row(bug="https://example.com/1")], V)[0]
+    assert "'seen'" in md.problems([reading_row(seen="yesterday")], V)[0]
+    assert "'why'" in md.problems([reading_row(why="")], V)[0]
+    assert md.problems([reading_row(extra="x")], V)
+
+
+def test_a_crash_row_never_matches_a_reading_and_a_reading_row_never_matches_a_crash():
+    assert md.match_reading([row()], V, record()) is None
+    assert md.match([reading_row()], V, crash()) is None
+    # the crash of D31 is still judged beside a reading row
+    assert md.match([reading_row(), row()], V, crash())["id"] == "D31"
+    assert md.match_reading([row(), reading_row()], V, record())["id"] == "D45"
+
+
+def test_a_file_with_a_problem_makes_the_verdict_of_a_matched_reading_red():
+    red, lines = md.verdict_readings([reading_row(), reading_row(id="D46", why="")], V, [record()])
+    assert red and any(line.startswith("FAIL ") for line in lines)
+
+
+def test_the_reading_verdict_with_no_reading_is_red_only_by_the_file():
+    assert md.verdict_readings([reading_row()], V, []) == (False, [])
+    assert md.verdict_readings([], V, [])[0] is False
+    assert md.verdict_readings([], V, [record()])[0] is True
+
+
+def test_the_docstring_carries_the_rule_of_the_readings_verbatim():
+    question = ("Does the difference match exactly a reading of ci/mozilla-defects.json (D<n>, bug, leaf, the value read and the other "
+                "side's value, the log lines consecutive on one thread of that launch), and does the entry hold for the Firefox version "
+                "of the engine under test?")
+    assert " ".join(md.__doc__.split()).count(question) == 1
+    assert md.READING_RULE == question
+
+
+def test_the_cli_match_reading_exits_0_and_1(tmp_path, capsys):
+    code, out = run(tmp_path, capsys, "match-reading", [reading_row()], crash_record=None, extra=("--reading", _file(tmp_path, record(), "r.json")))
+    assert code == 0 and out.startswith("MATCHED D45 (not filed): ")
+    bare = record(threads={THREAD: [SUPPORTS]})
+    code, out = run(tmp_path, capsys, "match-reading", [reading_row()], extra=("--reading", _file(tmp_path, bare, "r2.json")))
+    assert code == 1 and "no known defect matches: the difference stays red" in out
+    assert json.loads(out.splitlines()[-1]) == bare
+
+
+def test_the_cli_match_reading_exits_1_on_a_file_with_a_problem_and_2_when_it_cannot_run(tmp_path, capsys):
+    good = _file(tmp_path, record(), "r.json")
+    code, out = run(tmp_path, capsys, "match-reading", [reading_row(why="")], extra=("--reading", good))
+    assert code == 1 and "FAIL " in out and "MATCHED" not in out
+    code, out = run(tmp_path, capsys, "match-reading", [reading_row()], extra=("--reading", str(tmp_path / "missing.json")))
+    assert code == 2 and "cannot run" in out
+    code, out = run(tmp_path, capsys, "match-reading", [reading_row()], extra=("--reading", _file(tmp_path, record(extra=1), "r3.json")))
+    assert code == 2 and "cannot run" in out
+    code, out = run(tmp_path, capsys, "match-reading", [reading_row()], extra=("--reading", _file(tmp_path, "{not json", "r4.json")))
+    assert code == 2
+
+
+def test_the_cli_match_reading_needs_its_reading(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        md.main(["match-reading", "--file", _file(tmp_path, [reading_row()]), "--engine-version", V])
+    assert exc.value.code == 3
+
+
+def test_the_cli_check_accepts_both_forms_and_refuses_a_mixed_row(tmp_path, capsys):
+    code, out = run(tmp_path, capsys, "check", [row(), reading_row()])
+    assert code == 0 and out.startswith("OK ci_mozilla_defects check: 2 known defect(s)")
+    code, out = run(tmp_path, capsys, "check", [reading_row(signature=sig())])
+    assert code == 1 and "never both" in out
