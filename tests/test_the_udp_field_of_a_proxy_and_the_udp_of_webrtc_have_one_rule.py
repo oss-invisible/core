@@ -16,7 +16,7 @@ import pytest
 
 from invisible_core import _udp_exit, environment
 from invisible_core._exit import Exit, UdpProbe
-from invisible_core._udp_exit import context_proxy_command, launch_proxy_command, webrtc_udp_leaves_by_the_exit
+from invisible_core._udp_exit import context_proxy_command, launch_proxy_command
 from invisible_core._webrtc_network import declared_network, network_to_declare
 from invisible_core.launch import build_launch_env
 
@@ -47,23 +47,23 @@ def _exit(probe) -> Exit:
 
 
 def test_a_launch_with_no_proxy_has_its_udp_by_the_exit():
-    assert webrtc_udp_leaves_by_the_exit(None, _exit(None)) is True
-    assert webrtc_udp_leaves_by_the_exit({}, _exit(None)) is True
-    assert webrtc_udp_leaves_by_the_exit({"server": "direct://"}, _exit(None)) is True
+    assert _udp_exit.webrtc_udp_leaves_by_the_exit(None, _exit(None)) is True
+    assert _udp_exit.webrtc_udp_leaves_by_the_exit({}, _exit(None)) is True
+    assert _udp_exit.webrtc_udp_leaves_by_the_exit({"server": "direct://"}, _exit(None)) is True
 
 
 @pytest.mark.parametrize("name", ["http", "https", "socks4"])
 @pytest.mark.parametrize("probe", list(PROBES))
 def test_a_proxy_that_has_no_udp_relay_never_has_its_udp_by_the_exit(name, probe):
     """HTTP, HTTPS and SOCKS4 are ``Kind::Blocked`` to the engine, whatever a (never made) probe says."""
-    assert webrtc_udp_leaves_by_the_exit(PROXIES[name], _exit(PROBES[probe][0])) is False
+    assert _udp_exit.webrtc_udp_leaves_by_the_exit(PROXIES[name], _exit(PROBES[probe][0])) is False
 
 
 @pytest.mark.parametrize("probe,leaves", [("coherent", True), ("other address", False), ("refused", False), ("silent", False), ("none", False)])
 def test_a_socks5_has_its_udp_by_the_exit_only_when_its_relay_is_coherent(probe, leaves):
     exit = _exit(PROBES[probe][0])
     assert exit.udp_verdict == (PROBES[probe][1] if probe != "none" else None)
-    assert webrtc_udp_leaves_by_the_exit(PROXIES["socks5"], exit) is leaves
+    assert _udp_exit.webrtc_udp_leaves_by_the_exit(PROXIES["socks5"], exit) is leaves
 
 
 @pytest.mark.parametrize("name", list(PROXIES))
@@ -75,9 +75,9 @@ def test_the_two_commands_the_predicate_and_the_declaration_read_one_rule(name, 
     in_context = context_proxy_command(proxy, exit).get("udp")
     at_launch = launch_proxy_command(proxy, udp_exit=exit.udp_verdict).get("udp")
     assert in_context == at_launch, "the two commands say %r and %r of the same exit" % (in_context, at_launch)
-    assert webrtc_udp_leaves_by_the_exit(proxy, exit) is (in_context == "coherent")
+    assert _udp_exit.webrtc_udp_leaves_by_the_exit(proxy, exit) is (in_context == "coherent")
     declared = declared_network(7, exit, proxy=proxy)
-    assert (declared.v4 == "none") is (exit.has_no_ipv4 and webrtc_udp_leaves_by_the_exit(proxy, exit))
+    assert (declared.v4 == "none") is (exit.has_no_ipv4 and _udp_exit.webrtc_udp_leaves_by_the_exit(proxy, exit))
     assert declared.v6 is True
 
 
