@@ -30,13 +30,13 @@ NAME = "MOZ_CRASHREPORTER_DISABLE"
 
 @pytest.mark.unit
 def test_the_launch_environment_turns_the_crash_reporter_off():
-    assert build_launch_env({}, base_env={})[NAME] == "1"
+    assert build_launch_env({}, base_env={}, exit_has_no_ipv4=False)[NAME] == "1"
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("hosts", ["0", "", "no"])
 def test_what_the_caller_s_environment_says_does_not_turn_it_on(hosts):
-    assert build_launch_env({}, base_env={NAME: hosts})[NAME] == "1"
+    assert build_launch_env({}, base_env={NAME: hosts}, exit_has_no_ipv4=False)[NAME] == "1"
 
 
 @pytest.mark.unit

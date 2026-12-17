@@ -58,7 +58,7 @@ def _point_the_echoes_at_the_test(monkeypatch):
 def _declaration(geo) -> str:
     """What the session declares, whichever version of the module made ``geo``."""
     exit = getattr(geo, "exit", None)
-    return network_to_declare(42, exit) if exit is not None else network_to_declare(42)
+    return network_to_declare(42, exit, proxy=None) if exit is not None else network_to_declare(42)
 
 
 def _verdict(geo):

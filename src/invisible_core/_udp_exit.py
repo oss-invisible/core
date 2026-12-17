@@ -93,7 +93,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
 
-from ._exit import UNMEASURED, Exit, UdpProbe, udp_verdict_of
+from ._exit import COHERENT, UNMEASURED, Exit, UdpProbe, udp_verdict_of
 from ._proxy import UDP_EXIT_VALUES, ProxyEndpoint, parse_proxy, road_of
 
 log = logging.getLogger(__name__)
@@ -707,14 +707,34 @@ def context_exit(proxy: Dict[str, Any], udp_stun_servers: Optional[Sequence[Any]
     return cache.exit_for(proxy, lambda: _geo.measure_exit(proxy, servers))
 
 
-def _command(proxy: Dict[str, Any], udp: Any) -> Optional[Dict[str, Any]]:
-    """The engine command of ``proxy`` with ``udp`` as the measurement says. ``parse_proxy`` is the ONE reader of
-    what the caller wrote and it never reads a ``udp`` key: the field comes from here and from nowhere else."""
+def udp_declared(endpoint: ProxyEndpoint, verdict: Optional[str]) -> Optional[str]:
+    """THE ONE RULE of the ``udp`` field of a proxy declaration (``Browser.setBrowserProxy``, ``Browser.setContextProxy``): the
+    FINAL ``verdict`` of the exit for a road with a UDP relay (SOCKS5), ``unmeasured`` when it has none, and no field (``None``)
+    for a road without a relay. :func:`context_proxy_command`, :func:`launch_proxy_command` and
+    :func:`webrtc_udp_leaves_by_the_exit` all read the field from here: nothing else decides it."""
+    return (verdict or UNMEASURED) if road_of(endpoint).udp_relay else None
+
+
+def webrtc_udp_leaves_by_the_exit(proxy: Optional[Dict[str, Any]], exit: Exit) -> bool:
+    """Whether the UDP of WebRTC leaves from the exit of the session: with no proxy the host IS the exit; behind a proxy only
+    when the ``udp`` field the engine is told (:func:`udp_declared`) is ``coherent``, the one value that makes the engine relay
+    UDP through the proxy (``Kind::Socks5`` of ``StealthPcUdpProxy.cpp``: a SOCKS5 proxy whose relay carries the families of the
+    exit with its addresses). Any other proxy (HTTP, HTTPS, SOCKS4, a SOCKS5 whose verdict is ``no`` or ``unmeasured``) is
+    ``Kind::Blocked``: WebRTC sends no UDP at all, so what the exit lacks is not what a candidate would show. PURE; a proxy that
+    cannot be read is a ``ValueError``, as everywhere else."""
+    endpoint = parse_proxy(proxy)
+    if endpoint is None:
+        return True
+    return udp_declared(endpoint, exit.udp_verdict) == COHERENT
+
+
+def _command(proxy: Dict[str, Any], verdict: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The engine command of ``proxy`` with the UDP ``verdict`` as the measurement says. ``parse_proxy`` is the ONE reader of
+    what the caller wrote and it never reads a ``udp`` key: the field comes from :func:`udp_declared` and from nowhere else."""
     endpoint = parse_proxy(proxy)
     if endpoint is None:
         return None
-    # `as_engine_command` writes the field for a road that has a UDP relay only.
-    return endpoint._replace(udp=udp).as_engine_command()
+    return endpoint._replace(udp=udp_declared(endpoint, verdict)).as_engine_command()
 
 
 def context_proxy_command(proxy: Dict[str, Any], exit: Exit) -> Dict[str, Any]:
@@ -731,8 +751,7 @@ def context_proxy_command(proxy: Dict[str, Any], exit: Exit) -> Dict[str, Any]:
     endpoint = parse_proxy(proxy)
     if endpoint is None:
         raise ValueError("the proxy names no server")
-    udp = (exit.udp_verdict or UNMEASURED) if road_of(endpoint).udp_relay else None
-    command = endpoint._replace(udp=udp).as_engine_command()
+    command = endpoint._replace(udp=udp_declared(endpoint, exit.udp_verdict)).as_engine_command()
     command["v6"] = exit.v6 is not None
     command["v4"] = not exit.has_no_ipv4
     return command
@@ -808,4 +827,4 @@ def launch_proxy_command(proxy: Dict[str, Any], *,
             "launch: udp_exit=%r is not a verdict. The proxy's UDP exit is declared as one of %s, measured by "
             "prepare_session_geo (SessionGeo.exit.udp_verdict); pass that or nothing. Rule: the proxy is declared with a "
             "final UDP verdict." % (udp_exit, ", ".join(VALUES)))
-    return _command(proxy, udp_exit or UNMEASURED)
+    return _command(proxy, udp_exit)

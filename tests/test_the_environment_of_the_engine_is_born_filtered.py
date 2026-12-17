@@ -90,7 +90,7 @@ def test_composing_twice_is_composing_once():
     from invisible_core import _engine_env
     from invisible_core.launch import build_launch_env
 
-    once = build_launch_env({"intl.locale.requested": "de-CH"}, base_env=dict(HOST, PATH="/usr/bin"))
+    once = build_launch_env({"intl.locale.requested": "de-CH"}, base_env=dict(HOST, PATH="/usr/bin"), exit_has_no_ipv4=False)
     assert _engine_env.compose(once, "de-CH") == once
 
 

@@ -149,7 +149,7 @@ def _pair(env):
 def test_build_launch_env_writes_both_variables_from_one_value():
     for seed in (0, 7, 42):
         declared = windows_version_to_declare(seed)
-        env = build_launch_env({}, base_env={}, windows_version_declared=declared)
+        env = build_launch_env({}, base_env={}, windows_version_declared=declared, exit_has_no_ipv4=False)
         v, g = _pair(env)
         assert v == declared and g == gfx_spoof_value(declared)
         assert g.replace(",", ".") == v, "the same four numbers"
@@ -157,35 +157,35 @@ def test_build_launch_env_writes_both_variables_from_one_value():
 
 def test_a_value_of_the_callers_environment_never_wins():
     base = {environment.WINDOWS_VERSION: "10.0.19045.1", GFX_SPOOF_WINDOWS_VERSION: "10,0,19045,1", "PATH": "/usr/bin"}
-    env = build_launch_env({}, base_env=base, windows_version_declared="10.0.26200.9711")
+    env = build_launch_env({}, base_env=base, windows_version_declared="10.0.26200.9711", exit_has_no_ipv4=False)
     assert _pair(env) == ("10.0.26200.9711", "10,0,26200,9711")
     assert env["PATH"] == "/usr/bin"
-    only_one = build_launch_env({}, base_env={GFX_SPOOF_WINDOWS_VERSION: "10,0,1,1"}, windows_version_declared="10.0.26300.9818")
+    only_one = build_launch_env({}, base_env={GFX_SPOOF_WINDOWS_VERSION: "10,0,1,1"}, windows_version_declared="10.0.26300.9818", exit_has_no_ipv4=False)
     assert _pair(only_one) == ("10.0.26300.9818", "10,0,26300,9818")
-    only_other = build_launch_env({}, base_env={environment.WINDOWS_VERSION: "10.0.1.1"}, windows_version_declared="10.0.26300.9818")
+    only_other = build_launch_env({}, base_env={environment.WINDOWS_VERSION: "10.0.1.1"}, windows_version_declared="10.0.26300.9818", exit_has_no_ipv4=False)
     assert _pair(only_other) == ("10.0.26300.9818", "10,0,26300,9818")
 
 
 def test_another_spelling_of_the_names_does_not_survive_next_to_the_declared_one():
     base = {"moz_gfx_spoof_windows_version": "10,0,1,1", "Stealthfox_Windows_Version": "10.0.1.1"}
-    env = build_launch_env({}, base_env=base, windows_version_declared="10.0.26200.9711")
+    env = build_launch_env({}, base_env=base, windows_version_declared="10.0.26200.9711", exit_has_no_ipv4=False)
     assert sorted(k for k in env if k.upper() in (environment.WINDOWS_VERSION, GFX_SPOOF_WINDOWS_VERSION)) == sorted(
         (environment.WINDOWS_VERSION, GFX_SPOOF_WINDOWS_VERSION))
 
 
 def test_with_no_version_declared_neither_variable_is_there_even_if_the_base_had_them():
     base = {environment.WINDOWS_VERSION: "10.0.19045.1", GFX_SPOOF_WINDOWS_VERSION: "10,0,19045,1", "PATH": "/usr/bin"}
-    env = build_launch_env({}, base_env=base)
+    env = build_launch_env({}, base_env=base, exit_has_no_ipv4=False)
     assert environment.WINDOWS_VERSION not in env and GFX_SPOOF_WINDOWS_VERSION not in env
     assert env["PATH"] == "/usr/bin"
-    env = build_launch_env({}, base_env=base, windows_version_declared=None)
+    env = build_launch_env({}, base_env=base, windows_version_declared=None, exit_has_no_ipv4=False)
     assert environment.WINDOWS_VERSION not in env and GFX_SPOOF_WINDOWS_VERSION not in env
 
 
 def test_a_value_of_this_process_does_not_reach_the_engine_either(monkeypatch):
     monkeypatch.setenv(environment.WINDOWS_VERSION, "10.0.19045.1")
     monkeypatch.setenv(GFX_SPOOF_WINDOWS_VERSION, "10,0,19045,1")
-    env = build_launch_env({})
+    env = build_launch_env({}, exit_has_no_ipv4=False)
     assert environment.WINDOWS_VERSION not in env and GFX_SPOOF_WINDOWS_VERSION not in env
 
 
@@ -243,7 +243,7 @@ def test_composing_twice_keeps_the_version_only_when_the_second_is_given_it():
     """`build_launch_env` composes, and `connection.launch` composes the result again: the second takes the first's variables
     away unless it is handed the same version."""
     from invisible_core._engine_env import compose
-    first = build_launch_env({}, base_env={}, windows_version_declared=DECLARED)
+    first = build_launch_env({}, base_env={}, windows_version_declared=DECLARED, exit_has_no_ipv4=False)
     assert _ours(compose(first, None, DECLARED)) == _ours(first)
     assert _ours(compose(first)) == {}
 

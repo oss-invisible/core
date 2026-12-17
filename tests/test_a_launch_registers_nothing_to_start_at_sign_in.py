@@ -128,7 +128,7 @@ def _launch_and_watch(binary: str, tmp_path) -> dict:
         profile, locale="en-US", timezone="America/New_York").prefs)
     # `-headless`: no window, so nothing on anyone's desktop.
     browser = launch(binary, prefs=prefs, profile_dir=str(tmp_path / "p"),
-                     env=build_launch_env(prefs), headless=True,
+                     env=build_launch_env(prefs, exit_has_no_ipv4=False), headless=True,
                      ready_timeout=120, seed=20261111)
     try:
         deadline = time.monotonic() + SETTLE_S
