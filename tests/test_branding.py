@@ -22,9 +22,8 @@ from invisible_core._fpforge.profile import (
     BRANDING,
     BRANDING_FILES,
     BRANDING_SETS,
-    _PIN_TO_RAW,
-    _validate_pin_key,
     branding_archive,
+    pin_keys,
 )
 from invisible_core.prefs import translate_profile_to_prefs
 
@@ -84,8 +83,7 @@ def test_the_branding_is_invariant_not_sampled(seed):
 @pytest.mark.unit
 @pytest.mark.parametrize("branding", BRANDING_SETS)
 def test_every_shipped_set_can_be_pinned_and_is_declared_as_its_archive(branding):
-    _validate_pin_key("branding")
-    assert _PIN_TO_RAW["branding"] == "branding"
+    assert "branding" in pin_keys()
     profile = generate_profile(seed=42, pin={"branding": branding})
     uri = translate_profile_to_prefs(profile, timezone="America/New_York")[PREF]
     # The form the engine accepts (StealthBrandingIsDeclaredArchive): a file:

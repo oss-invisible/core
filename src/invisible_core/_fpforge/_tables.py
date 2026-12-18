@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Mapping, Sequence, Tuple
 
-from ._draw import _JSON, _ratio
+from ._draw import _JSON, Option, option
 
 DATA = Path(__file__).resolve().parent / "data"
 
@@ -38,30 +38,29 @@ class Table:
     meta: Mapping[str, Any]
     kind: str
     parents: Tuple[str, ...]
-    #: the JSON texts of the parents' values, in the order of `parents` -> the (value, weight) options
-    options: Mapping[Tuple[str, ...], Tuple[Tuple[Any, Any], ...]]
+    #: the JSON texts of the parents' values, in the order of `parents` -> the options
+    options: Mapping[Tuple[str, ...], Tuple[Option, ...]]
 
-    def rows(self, values: Sequence[Any]) -> Tuple[Tuple[Any, Any], ...]:
+    def rows(self, values: Sequence[Any]) -> Tuple[Option, ...]:
         """The options for these values of the parents; empty when the table has no row for them."""
         return self.options.get(tuple(text(v) for v in values), ())
 
 
-def _options(name: str, kind: str, options: Any) -> Tuple[Tuple[Any, Any], ...]:
+def _options(name: str, kind: str, options: Any) -> Tuple[Option, ...]:
     if not isinstance(options, list) or not options:
         raise ValueError(f"{name}: a row set is a non-empty list of options")
     out, seen = [], set()
-    for option in options:
-        if not isinstance(option, dict) or set(option) != {"value", "weight"}:
-            raise ValueError(f"{name}: an option is {{'value': ..., 'weight': ...}}, not {option!r}")
-        p, q = _ratio(option["weight"])
-        if kind == "each" and p > q:
-            raise ValueError(f"{name}: the weight of an option of kind 'each' is a probability, not {option['weight']!r}")
-        key = text(option["value"])
-        if key in seen:
-            raise ValueError(f"{name}: the option {option['value']!r} is listed twice")
-        seen.add(key)
-        out.append((option["value"], option["weight"]))
-    if kind == "one" and not any(_ratio(w)[0] for _, w in out):
+    for entry in options:
+        if not isinstance(entry, dict) or set(entry) != {"value", "weight"}:
+            raise ValueError(f"{name}: an option is {{'value': ..., 'weight': ...}}, not {entry!r}")
+        o = option(entry["value"], entry["weight"])
+        if kind == "each" and o.p > o.q:
+            raise ValueError(f"{name}: the weight of an option of kind 'each' is a probability, not {o.weight!r}")
+        if o.text in seen:
+            raise ValueError(f"{name}: the option {o.value!r} is listed twice")
+        seen.add(o.text)
+        out.append(o)
+    if kind == "one" and not any(o.p for o in out):
         raise ValueError(f"{name}: a row set of kind 'one' needs an option with a weight above 0")
     return tuple(out)
 
@@ -81,7 +80,7 @@ def parse(name: str, data: Any) -> Table:
             or len(set(parents)) != len(parents):
         raise ValueError(f"{name}: parents is a list of distinct field keys")
     rows = data.get("rows")
-    options: Dict[Tuple[str, ...], Tuple[Tuple[Any, Any], ...]] = {}
+    options: Dict[Tuple[str, ...], Tuple[Option, ...]] = {}
     if not parents:
         options[()] = _options(name, kind, rows)
     else:

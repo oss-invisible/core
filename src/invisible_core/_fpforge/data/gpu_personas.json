@@ -1,0 +1,39 @@
+{
+ "_meta": {
+  "source": "the generator of main 7e81d82: webgl_gpu_pool.json, its 14 Windows slots as 4 personas",
+  "sha256": "2ad9e0f38c2ffb82ee0009573349fa6a0f8ef4915502162324ba499702b3c4e6",
+  "script": "scripts/tables/from_the_tables_of_main.py"
+ },
+ "kind": "one",
+ "parents": [],
+ "rows": [
+  {
+   "value": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (NVIDIA)"
+   },
+   "weight": 0.482271
+  },
+  {
+   "value": {
+    "renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (Intel)"
+   },
+   "weight": 0.215603
+  },
+  {
+   "value": {
+    "renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (Intel)"
+   },
+   "weight": 0.160284
+  },
+  {
+   "value": {
+    "renderer": "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (AMD)"
+   },
+   "weight": 0.141844
+  }
+ ]
+}

@@ -329,7 +329,8 @@ def test_every_accepted_scale_has_prefs_equal_to_the_functions(scale):
 @pytest.mark.parametrize("scale", [1.33, 1.1, 1.8, 0.75, 2.75, 3.25, 5.5])
 def test_a_scale_windows_does_not_offer_has_no_frame(scale):
     assert scale not in WINDOW_FRAME_BY_DPR
-    p = generate_profile(seed=5, pin={"screen.dpr": scale})
+    s = generate_profile(seed=5).screen
+    p = generate_profile(seed=5, pin={"screen.width": s.width, "screen.height": s.height, "screen.dpr": scale})
     with pytest.raises(ValueError, match="Windows does not offer"):
         p.screen.frame
 

@@ -1,0 +1,79 @@
+{
+ "_meta": {
+  "source": "the generator of main 7e81d82: the cores of win_hw_marginals.json from 2 to 64 with a share of 0.004 or more, as _sampler read them",
+  "sha256": "aa5c6da25c25432a7a55a7288d8a1a3fae42eb54134c3b7d33ae155acb052887",
+  "script": "scripts/tables/from_the_tables_of_main.py"
+ },
+ "kind": "one",
+ "parents": [],
+ "rows": [
+  {
+   "value": 8,
+   "weight": 0.271311
+  },
+  {
+   "value": 12,
+   "weight": 0.21567
+  },
+  {
+   "value": 4,
+   "weight": 0.157888
+  },
+  {
+   "value": 16,
+   "weight": 0.136607
+  },
+  {
+   "value": 20,
+   "weight": 0.03971
+  },
+  {
+   "value": 2,
+   "weight": 0.025086
+  },
+  {
+   "value": 24,
+   "weight": 0.023184
+  },
+  {
+   "value": 6,
+   "weight": 0.022233
+  },
+  {
+   "value": 32,
+   "weight": 0.021876
+  },
+  {
+   "value": 14,
+   "weight": 0.015575
+  },
+  {
+   "value": 3,
+   "weight": 0.011651
+  },
+  {
+   "value": 28,
+   "weight": 0.010462
+  },
+  {
+   "value": 22,
+   "weight": 0.010225
+  },
+  {
+   "value": 5,
+   "weight": 0.008441
+  },
+  {
+   "value": 10,
+   "weight": 0.005588
+  },
+  {
+   "value": 7,
+   "weight": 0.005469
+  },
+  {
+   "value": 9,
+   "weight": 0.004042
+  }
+ ]
+}

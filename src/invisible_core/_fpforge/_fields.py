@@ -24,7 +24,7 @@ import typing
 from dataclasses import MISSING, dataclass, field, is_dataclass
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from ._draw import _ratio, check_seed, include, pick
+from ._draw import Option, check_seed, included, pick_option
 from ._tables import Table
 
 _KEY = "invisible_core.declared"
@@ -157,6 +157,9 @@ def _checked(f: Field, value: Any) -> Any:
 
 
 def _typed(f: Field, value: Any, what: str) -> Any:
+    """A value given for the field, by a pin or a table: its check first, which knows the field's own values and
+    says what they are, then its type."""
+    value = _checked(f, value)
     kind = f.type
     if kind is bool:
         ok = isinstance(value, bool)
@@ -174,10 +177,10 @@ def _typed(f: Field, value: Any, what: str) -> Any:
         ok = True
     if not ok:
         raise ValueError(f"{what} {f.key}: {value!r} is not a {getattr(kind, '__name__', kind)}")
-    return _checked(f, value)
+    return value
 
 
-def _rows(f: Field, table: Table, values: Mapping[str, Any]) -> Tuple[Tuple[Any, Any], ...]:
+def _rows(f: Field, table: Table, values: Mapping[str, Any]) -> Tuple[Option, ...]:
     parents = f.declared.parents
     rows = table.rows([values[p] for p in parents])
     if not rows:
@@ -191,12 +194,15 @@ def _joint(seed: int, group: Sequence[Field], table: Table, values: Mapping[str,
     pinned = {m.name: _typed(m, pin[m.key], "pin") for m in group if m.key in pin}
     if len(pinned) == len(group):
         return {m.key: pinned[m.name] for m in group}
-    agree = [(row, w) for row, w in _rows(group[0], table, values)
-             if all(row[name] == value for name, value in pinned.items())]
+    rows = _rows(group[0], table, values)
+    agree = [o for o in rows if all(o.value[name] == value for name, value in pinned.items())]
     if not agree:
+        offered = "; ".join(f"{m.key} is one of {sorted({o.value[m.name] for o in rows}, key=repr)}"
+                            for m in group if m.name in pinned)
         raise ValueError(f"pin {', '.join(m.key for m in group)} together: no option of {table.name} has "
-                         + ", ".join(f"{m.key}={pinned[m.name]!r}" for m in group if m.name in pinned))
-    row = pick(seed, group[0].declared.joint, agree)
+                         + ", ".join(f"{m.key}={pinned[m.name]!r}" for m in group if m.name in pinned)
+                         + f". In it, {offered}")
+    row = pick_option(seed, group[0].declared.joint, agree)
     return {m.key: pinned[m.name] if m.name in pinned else row[m.name] for m in group}
 
 
@@ -214,8 +220,8 @@ def _one(seed: int, f: Field, tables: Mapping[str, Table], values: Mapping[str, 
     table = tables[declared.table]
     rows = _rows(f, table, values)
     if table.kind == "each":
-        return [value for value, weight in rows if include(seed, f.key, value, weight)]
-    return pick(seed, f.key, rows)
+        return [o.value for o in rows if included(seed, f.key, o)]
+    return pick_option(seed, f.key, rows)
 
 
 def compute(reg: Registry, tables: Mapping[str, Table], seed: int,
@@ -266,7 +272,7 @@ def _options_of(f: Field, group: Sequence[Field], table: Table, world: Mapping[s
     if not rows:
         raise ValueError(f"{table.name} has no row for "
                          + ", ".join(f"{p}={world[p]!r}" for p in f.declared.parents))
-    live = [value for value, weight in rows if _ratio(weight)[0]]
+    live = [o.value for o in rows if o.p]
     if f.declared.joint:
         return [{m.key: value[m.name] for m in group} for value in live]
     return [{f.key: value} for value in live]
@@ -329,7 +335,7 @@ def check_tables(reg: Registry, tables: Mapping[str, Table]) -> None:
         if table.kind == "each" and declared.joint:
             raise ValueError(f"{f.key}: a joint draw takes one option")
         for options in table.options.values():
-            for value, _ in options:
+            for value in (o.value for o in options):
                 if declared.joint:
                     if not isinstance(value, dict) or set(value) != {m.name for m in group}:
                         raise ValueError(f"{table.name}: an option of the {_node(f)} holds "

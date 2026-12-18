@@ -1,0 +1,383 @@
+{
+ "_meta": {
+  "source": "the generator of main 7e81d82: cpt_screen_given_class_tier.json summed over cpt_intra_tier_given_class.json",
+  "sha256": "7d45314c7ff61c59c351ba53644641abddab997609bfb3c1a69522e6af5f085d",
+  "script": "scripts/tables/from_the_tables_of_main.py"
+ },
+ "kind": "one",
+ "parents": [
+  "gpu.class_tier"
+ ],
+ "rows": [
+  {
+   "when": {
+    "gpu.class_tier": "integrated_old"
+   },
+   "options": [
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.0
+     },
+     "weight": 0.58158
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.25
+     },
+     "weight": 0.22516
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.5
+     },
+     "weight": 0.131325
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1200,
+      "dpr": 1.0
+     },
+     "weight": 0.061935
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.class_tier": "integrated_modern"
+   },
+   "options": [
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.0
+     },
+     "weight": 0.455415
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.25
+     },
+     "weight": 0.211095
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.5
+     },
+     "weight": 0.10851
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1200,
+      "dpr": 1.0
+     },
+     "weight": 0.08012
+    },
+    {
+     "value": {
+      "width": 2560,
+      "height": 1440,
+      "dpr": 1.0
+     },
+     "weight": 0.10306
+    },
+    {
+     "value": {
+      "width": 2560,
+      "height": 1600,
+      "dpr": 1.25
+     },
+     "weight": 0.0418
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.class_tier": "low_end"
+   },
+   "options": [
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.0
+     },
+     "weight": 0.46716
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.25
+     },
+     "weight": 0.1808
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.5
+     },
+     "weight": 0.10546
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1200,
+      "dpr": 1.0
+     },
+     "weight": 0.09236
+    },
+    {
+     "value": {
+      "width": 2560,
+      "height": 1440,
+      "dpr": 1.0
+     },
+     "weight": 0.15422
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.class_tier": "mid_range"
+   },
+   "options": [
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.0
+     },
+     "weight": 0.33345
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.25
+     },
+     "weight": 0.1291
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.5
+     },
+     "weight": 0.0753
+    },
+    {
+     "value": {
+      "width": 2560,
+      "height": 1440,
+      "dpr": 1.0
+     },
+     "weight": 0.259975
+    },
+    {
+     "value": {
+      "width": 2560,
+      "height": 1080,
+      "dpr": 1.0
+     },
+     "weight": 0.044025
+    },
+    {
+     "value": {
+      "width": 2560,
+      "height": 1440,
+      "dpr": 1.25
+     },
+     "weight": 0.058025
+    },
+    {
+     "value": {
+      "width": 3840,
+      "height": 2160,
+      "dpr": 1.0
+     },
+     "weight": 0.04885
+    },
+    {
+     "value": {
+      "width": 3840,
+      "height": 2160,
+      "dpr": 1.5
+     },
+     "weight": 0.051275
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.class_tier": "high_end"
+   },
+   "options": [
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.0
+     },
+     "weight": 0.128705
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.25
+     },
+     "weight": 0.049845
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.5
+     },
+     "weight": 0.02908
+    },
+    {
+     "value": {
+      "width": 2560,
+      "height": 1440,
+      "dpr": 1.0
+     },
+     "weight": 0.27226
+    },
+    {
+     "value": {
+      "width": 2560,
+      "height": 1440,
+      "dpr": 1.25
+     },
+     "weight": 0.04924
+    },
+    {
+     "value": {
+      "width": 3440,
+      "height": 1440,
+      "dpr": 1.0
+     },
+     "weight": 0.08492
+    },
+    {
+     "value": {
+      "width": 3840,
+      "height": 2160,
+      "dpr": 1.0
+     },
+     "weight": 0.170805
+    },
+    {
+     "value": {
+      "width": 3840,
+      "height": 2160,
+      "dpr": 1.5
+     },
+     "weight": 0.121565
+    },
+    {
+     "value": {
+      "width": 3840,
+      "height": 2160,
+      "dpr": 2.0
+     },
+     "weight": 0.038785
+    },
+    {
+     "value": {
+      "width": 5120,
+      "height": 1440,
+      "dpr": 1.0
+     },
+     "weight": 0.054795
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.class_tier": "workstation"
+   },
+   "options": [
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.0
+     },
+     "weight": 0.11055
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.25
+     },
+     "weight": 0.04279
+    },
+    {
+     "value": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.5
+     },
+     "weight": 0.02496
+    },
+    {
+     "value": {
+      "width": 2560,
+      "height": 1440,
+      "dpr": 1.0
+     },
+     "weight": 0.22174
+    },
+    {
+     "value": {
+      "width": 3840,
+      "height": 2160,
+      "dpr": 1.0
+     },
+     "weight": 0.26523
+    },
+    {
+     "value": {
+      "width": 3840,
+      "height": 2160,
+      "dpr": 1.5
+     },
+     "weight": 0.18522
+    },
+    {
+     "value": {
+      "width": 3840,
+      "height": 2400,
+      "dpr": 1.5
+     },
+     "weight": 0.07042
+    },
+    {
+     "value": {
+      "width": 5120,
+      "height": 2880,
+      "dpr": 1.0
+     },
+     "weight": 0.07909
+    }
+   ]
+  }
+ ]
+}

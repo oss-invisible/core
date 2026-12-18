@@ -26,13 +26,11 @@ def test_translate_includes_gpu_renderer_windows(monkeypatch):
     (prevalence-weighted; full coherent renderer+vendor+params+extensions). The chosen GPU's
     renderer/vendor are applied verbatim and the renderer is in ANGLE D3D11 wire format."""
     monkeypatch.setattr(sys, "platform", "win32")
-    from invisible_core._webgl_personas import select_persona
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    persona = select_persona(42)
-    assert prefs["zoom.stealth.webgl.renderer"] == persona["renderer"]
+    assert prefs["zoom.stealth.webgl.renderer"] == p.gpu.renderer
     assert prefs["zoom.stealth.webgl.renderer"].endswith(", D3D11)")
-    assert prefs["zoom.stealth.webgl.vendor"] == persona["vendor"]
+    assert prefs["zoom.stealth.webgl.vendor"] == p.gpu.vendor
     assert "Google Inc." in prefs["zoom.stealth.webgl.vendor"]
 
 
@@ -107,8 +105,12 @@ def test_the_window_frame_is_declared_in_device_pixels_per_scale(dpr, frame, vie
 def test_a_scale_windows_does_not_offer_is_refused(scale):
     """The frame exists at the twelve scales Windows offers (100..500%) and
     nowhere else; a frame interpolated for 133% would be one no Windows
-    machine draws."""
-    p = generate_profile(seed=7, pin={"screen.dpr": scale})
+    machine draws. Pinned alone, the scale is refused where the screen is drawn, since no option of the table has
+    it; pinned with a whole screen, by the frame."""
+    with pytest.raises(ValueError, match="pin screen.width, screen.height, screen.dpr together"):
+        generate_profile(seed=7, pin={"screen.dpr": scale})
+    s = generate_profile(seed=7).screen
+    p = generate_profile(seed=7, pin={"screen.width": s.width, "screen.height": s.height, "screen.dpr": scale})
     with pytest.raises(ValueError, match="Windows does not offer"):
         translate_profile_to_prefs(p, timezone="America/New_York")
 
@@ -475,13 +477,11 @@ def test_gpu_renderer_set_from_profile_on_linux(monkeypatch):
     # override is platform-independent (SanitizeRenderer is pure string regex), so the same
     # persona renderer/vendor is presented on Linux too - no more "Generic Renderer".
     monkeypatch.setattr(sys, "platform", "linux")
-    from invisible_core._webgl_personas import select_persona
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    persona = select_persona(42)
-    assert prefs["zoom.stealth.webgl.renderer"] == persona["renderer"]
+    assert prefs["zoom.stealth.webgl.renderer"] == p.gpu.renderer
     assert prefs["zoom.stealth.webgl.renderer"].endswith(", D3D11)")
-    assert prefs["zoom.stealth.webgl.vendor"] == persona["vendor"]
+    assert prefs["zoom.stealth.webgl.vendor"] == p.gpu.vendor
 
 
 @pytest.mark.unit
@@ -656,24 +656,15 @@ def test_the_three_touch_surfaces_come_from_one_declaration():
 
 
 @pytest.mark.unit
-def test_a_touch_persona_ships_from_the_data_file_with_no_pin(monkeypatch):
-    """The count is DRAWN, so the table alone decides it - no pin, no code.
+def test_the_touch_count_is_a_declared_constant_until_it_is_measured():
+    """No share of touchscreens among Windows Firefox users is measured, so the count is the desktop's 0, declared
+    with its source (#419); the test above shows a touchscreen persona is one pin away, and a measured table would
+    make the field drawn with one line of its declaration."""
+    from invisible_core._fpforge.profile import _REGISTRY
 
-    The test above pins the field, which would pass just as well if the value
-    were still a constant with a pin override on top. This one changes only the
-    sampled table and asks for an ordinary profile: if the three prefs move, the
-    field is genuinely a sampled persona field and a touchscreen persona is a
-    data change. That is the whole claim of the 2026-08-10 move.
-    """
-    from invisible_core._fpforge import _sampler
-
-    monkeypatch.setattr(_sampler, "_CPT_TOUCH",
-                        {k: [{"value": 10, "prob": 1.0}] for k in _sampler._CPT_TOUCH})
-    p = translate_profile_to_prefs(generate_profile(42), timezone="America/New_York")
-    assert p["zoom.stealth.max_touch_points"] == 10
-    assert p["dom.w3c_touch_events.enabled"] == 1
-    assert p["zoom.stealth.pointer.primary"] == 6
-    assert p["zoom.stealth.pointer.all"] == 7
+    touch = _REGISTRY.field("hardware.max_touch_points")
+    assert (touch.declared.kind, touch.value) == ("constant", 0) and touch.declared.source
+    assert {generate_profile(seed).hardware.max_touch_points for seed in range(50)} == {0}
 
 
 @pytest.mark.unit

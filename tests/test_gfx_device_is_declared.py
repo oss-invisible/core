@@ -261,10 +261,8 @@ def test_declared_from_the_profile_on_every_host(monkeypatch, platform):
     monkeypatch.setattr(sys, "platform", platform)
     for seed in range(0, 400, 7):
         prof = generate_profile(seed=seed)
-        persona = W.select_persona(seed)
-        assert prof.gpu.renderer == persona["renderer"]  # the device moved no persona
         dev = W.gfx_device_for(prof.gpu.renderer, prof.gpu.device)
-        assert dev is not None and dev == W.choose_gfx_device(persona, seed)
+        assert dev is not None and dev["label"] == prof.gpu.device
         prefs = translate_profile_to_prefs(prof, timezone="America/New_York")
         # the device's own outcomes, with the compositing features at the software decision
         # (test_software_compositing_is_declared)
@@ -369,14 +367,14 @@ def test_a_session_without_a_persona_is_refused_not_emptied():
         translate_profile_to_prefs(alien, timezone="America/New_York")
 
 
-def test_a_profile_without_a_device_label_still_declares_one():
-    # a Profile made before the device existed carries "": the seed's own draw
+def test_a_profile_without_a_device_of_its_bucket_is_refused():
+    """The device is a field of the profile, drawn among its renderer's, and the prefs read it and nothing else."""
     import dataclasses
     prof = generate_profile(seed=12)
-    old = dataclasses.replace(prof, gpu=dataclasses.replace(prof.gpu, device=""))
-    a = translate_profile_to_prefs(prof, timezone="America/New_York")["zoom.stealth.gfx.feature_status"]
-    b = translate_profile_to_prefs(old, timezone="America/New_York")["zoom.stealth.gfx.feature_status"]
-    assert a == b
+    for device in ("", "a-device-of-no-bucket"):
+        other = dataclasses.replace(prof, gpu=dataclasses.replace(prof.gpu, device=device))
+        with pytest.raises(ValueError, match="no device"):
+            translate_profile_to_prefs(other, timezone="America/New_York")
 
 
 # ── weights inside a bucket (2026-11-01) ─────────────────────────────────────

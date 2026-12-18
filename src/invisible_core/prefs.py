@@ -36,7 +36,7 @@ from ._fpforge import Profile
 from ._fpforge.profile import branding_archive, voices_for
 from ._locale import SessionLocale
 from ._retail import table as _retail_table
-from ._webgl_personas import choose_gfx_device, gfx_device_for, persona_for, render_noise_seed
+from ._webgl_personas import gfx_device_for, persona_for
 from ._proxy import configure_proxy
 from ._udp_exit import server_text, stun_servers
 
@@ -1236,12 +1236,10 @@ def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
         # it for the real device behind the persona's bucket (NAME|STATUS[|failureId]):
         # the engine answers GetFeatureStatus from it on every host, before the
         # gfx.blacklist.* prefs and both blocklists, so the host adapter decides nothing.
-        # A Profile made before the device existed carries "": the same draw
-        # generate_profile makes, from the seed.
-        _device = (gfx_device_for(profile.gpu.renderer, profile.gpu.device)
-                   or choose_gfx_device(persona, profile.seed))
+        _device = gfx_device_for(profile.gpu.renderer, profile.gpu.device)
         if not _device:
-            raise ValueError("the persona %r has no real device to declare" % profile.gpu.renderer)
+            raise ValueError("the persona %r has no device %r to declare"
+                             % (profile.gpu.renderer, profile.gpu.device))
         prefs["zoom.stealth.gfx.feature_status"] = _declare_software_compositing(
             _device["feature_status"])
         if sys.platform == "win32":
@@ -1918,15 +1916,10 @@ def _apply_timezone(prefs: Dict[str, Any], timezone: Optional[str]) -> None:
 
 
 def _apply_render_seed(prefs: Dict[str, Any], profile: Profile) -> None:
-    # Cross-process seed (canvas noise + DWrite gamma share this). Only
-    # zoom.stealth.fpp.hw_seed is read by the C++; the old zoom.stealth.seed
-    # alias was never declared in the yaml and read by nothing - dropped
-    # 2026-06-10. The render-noise seed is DECOUPLED from the identity seed and
-    # drawn from a calibrated CLEAN pool: the canvas/WebGL render HASH it drives
-    # is the studied system's dominant tampering_ml signal, and some hw_seeds yield a
-    # "suspicious" render hash. render_noise_seed() maps to the clean pool while
-    # keeping per-seed determinism + diversity. See _webgl_personas.
-    prefs["zoom.stealth.fpp.hw_seed"] = render_noise_seed(profile.seed)
+    # The seed of the canvas and WebGL readback noise, which the C++ reads from
+    # zoom.stealth.fpp.hw_seed: one of a calibrated clean list, drawn as a field of
+    # the profile (WebGLProfile.render_noise_seed).
+    prefs["zoom.stealth.fpp.hw_seed"] = profile.webgl.render_noise_seed
 
 
 def _apply_extension_lists(prefs: Dict[str, Any], persona) -> None:

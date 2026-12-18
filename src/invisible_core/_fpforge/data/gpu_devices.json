@@ -1,0 +1,121 @@
+{
+ "_meta": {
+  "source": "the generator of main 7e81d82: win_gfx_devices.json, the devices of each persona as choose_gfx_device and the slots of webgl_gpu_pool.json declared them",
+  "sha256": "16d2a2ec0d11a0f35e206d7df5548bebbace15b8629cf250b1ae09fd5c6497b0",
+  "script": "scripts/tables/from_the_tables_of_main.py"
+ },
+ "kind": "one",
+ "parents": [
+  "gpu.renderer"
+ ],
+ "rows": [
+  {
+   "when": {
+    "gpu.renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
+   },
+   "options": [
+    {
+     "value": "rtx3060_62101",
+     "weight": 0.12536830951892194
+    },
+    {
+     "value": "rtx4060_62101",
+     "weight": 0.12536830951892194
+    },
+    {
+     "value": "gtx1650_62101",
+     "weight": 0.12242598041350196
+    },
+    {
+     "value": "gtx980_58278",
+     "weight": 0.12242598041350196
+    },
+    {
+     "value": "rtx5080l_61742",
+     "weight": 0.12242598041350196
+    },
+    {
+     "value": "rtx5070_62101",
+     "weight": 0.13124882068380642
+    },
+    {
+     "value": "rtx5060_62101",
+     "weight": 0.12536830951892194
+    },
+    {
+     "value": "rtx5060ti_62101",
+     "weight": 0.12536830951892194
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
+   },
+   "options": [
+    {
+     "value": "irisxe_7085",
+     "weight": 0.45133505598621876
+    },
+    {
+     "value": "adliris_7085",
+     "weight": 0.3324720068906115
+    },
+    {
+     "value": "icl_2145",
+     "weight": 0.11024978466838932
+    },
+    {
+     "value": "arl_6629",
+     "weight": 0.10594315245478036
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
+   },
+   "options": [
+    {
+     "value": "uhd620_2145",
+     "weight": 0.1620389556568587
+    },
+    {
+     "value": "uhd630_2145",
+     "weight": 0.45876502279320347
+    },
+    {
+     "value": "uhd770_7092",
+     "weight": 0.15167840861997514
+    },
+    {
+     "value": "rpl770_7092",
+     "weight": 0.2275176129299627
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.renderer": "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)"
+   },
+   "options": [
+    {
+     "value": "rx580_21925",
+     "weight": 0.1300019739996052
+    },
+    {
+     "value": "rx6600_32015",
+     "weight": 0.1300019739996052
+    },
+    {
+     "value": "rx7600_32015",
+     "weight": 0.1300019739996052
+    },
+    {
+     "value": "renoir_21925",
+     "weight": 0.6099940780011844
+    }
+   ]
+  }
+ ]
+}

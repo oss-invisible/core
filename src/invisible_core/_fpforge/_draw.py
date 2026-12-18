@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 from decimal import ROUND_HALF_EVEN, Context, Decimal
-from typing import Any, Iterable, Optional, Tuple
+from typing import Any, Iterable, NamedTuple, Optional, Tuple
 
 #: The largest seed: a seed is declared to the engine as an int pref, and an int pref is an int32.
 SEED_MAX = 2**31 - 1
@@ -95,6 +95,56 @@ def _ratio(weight: Any) -> Tuple[int, int]:
     return value.as_integer_ratio()
 
 
+class Option(NamedTuple):
+    """An option of a table with what a pick reads of it: its JSON text and its weight as the fraction p/q."""
+    value: Any
+    weight: Any
+    text: str
+    p: int
+    q: int
+
+
+def option(value: Any, weight: Any) -> Option:
+    return Option(value, weight, _JSON.encode(value), *_ratio(weight))
+
+
+def options_of(field: str, pairs: Iterable[Tuple[Any, Any]]) -> Tuple[Option, ...]:
+    """(value, weight) pairs as options; a value listed twice is a ValueError."""
+    out, seen = [], set()
+    for value, weight in pairs:
+        o = option(value, weight)
+        if o.text in seen:
+            raise ValueError(f"{field}: the option {value!r} is listed twice")
+        seen.add(o.text)
+        out.append(o)
+    return tuple(out)
+
+
+def pick_option(seed: int, field: str, options: Iterable[Option]) -> Any:
+    """`pick` over options made by `option` or `options_of`, which hold no value twice."""
+    seed, field_text = check_seed(seed), _field_text(field)
+    best: Optional[list] = None  # [p, q, the draw, -ln(u) once computed, JSON text, value]
+    for o in options:
+        if o.p == 0:
+            continue
+        d, e = _digest(seed, field_text, o.text), None
+        if best is not None:
+            if o.p * best[1] == best[0] * o.q:
+                if d < best[2] or (d == best[2] and o.text > best[4]):
+                    continue
+            else:
+                e = _neg_ln_u(d)
+                if best[3] is None:
+                    best[3] = _neg_ln_u(best[2])
+                mine, theirs = o.p * best[1] * best[3], best[0] * o.q * e
+                if mine < theirs or (mine == theirs and o.text > best[4]):
+                    continue
+        best = [o.p, o.q, d, e, o.text, o.value]
+    if best is None:
+        raise ValueError(f"{field}: no option has a weight above 0")
+    return best[5]
+
+
 def pick(seed: int, field: str, options: Iterable[Tuple[Any, Any]]) -> Any:
     """The option with the highest score weight / -ln(u) among `options`, (option, weight) pairs.
 
@@ -103,42 +153,20 @@ def pick(seed: int, field: str, options: Iterable[Tuple[Any, Any]]) -> Any:
     scores, the option whose JSON text sorts first wins. An option listed twice, or no weight above 0,
     is a ValueError.
     """
-    seed, field_text = check_seed(seed), _field_text(field)
-    best: Optional[list] = None  # [p, q, the draw, -ln(u) once computed, JSON text, option]
-    seen = set()
-    for option, weight in options:
-        text = _JSON.encode(option)
-        if text in seen:
-            raise ValueError(f"{field}: the option {option!r} is listed twice")
-        seen.add(text)
-        p, q = _ratio(weight)
-        if p == 0:
-            continue
-        d, e = _digest(seed, field_text, text), None
-        if best is not None:
-            if p * best[1] == best[0] * q:
-                if d < best[2] or (d == best[2] and text > best[4]):
-                    continue
-            else:
-                e = _neg_ln_u(d)
-                if best[3] is None:
-                    best[3] = _neg_ln_u(best[2])
-                mine, theirs = p * best[1] * best[3], best[0] * q * e
-                if mine < theirs or (mine == theirs and text > best[4]):
-                    continue
-        best = [p, q, d, e, text, option]
-    if best is None:
-        raise ValueError(f"{field}: no option has a weight above 0")
-    return best[5]
+    return pick_option(seed, field, options_of(field, options))
 
 
-def include(seed: int, field: str, option: Any, probability: Any) -> bool:
-    """Whether `option` is in, with `probability` from 0 to 1: u from draw(seed, field, option) is below it.
+def included(seed: int, field: str, o: Option) -> bool:
+    """`include` for an option made by `option`."""
+    if o.p > o.q:
+        raise ValueError(f"{field}: a probability is at most 1, not {o.weight!r}")
+    d = _digest(check_seed(seed), _field_text(field), o.text)
+    return (2 * d + 1) * o.q < o.p << 65
+
+
+def include(seed: int, field: str, value: Any, probability: Any) -> bool:
+    """Whether `value` is in, with `probability` from 0 to 1: u from draw(seed, field, value) is below it.
 
     Each option has its own draw, so a change of one probability moves that option alone.
     """
-    p, q = _ratio(probability)
-    if p > q:
-        raise ValueError(f"{field}: a probability is at most 1, not {probability!r}")
-    d = draw(seed, field, option)
-    return (2 * d + 1) * q < p << 65
+    return included(seed, field, option(value, probability))

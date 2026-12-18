@@ -29,6 +29,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(HERE.parent / "src"))  # the command reads this checkout, not the package that is installed
 
 from invisible_core import generate_profile, translate_profile_to_prefs  # noqa: E402
+from invisible_core._fpforge.profile import _REGISTRY  # noqa: E402
 from invisible_core._cookies import persona_cookies  # noqa: E402
 from invisible_core._exit import Exit  # noqa: E402
 from invisible_core._geoposition import declared_position  # noqa: E402
@@ -47,13 +48,14 @@ def _seeds(count):
 
 SEEDS = _seeds(2_000)
 
-#: Two pins that condition the draw (the GPU), three that replace a drawn value, and two that other values are derived
-#: from (the taskbar, the gamma of the text).
+#: A pin that the draws of other fields read (the GPU), two that keep the options that agree with them (the whole
+#: screen, the sample rate of the audio), two that replace a value (a codec, the thread count), and two that other
+#: values are derived from (the taskbar, the gamma of the text).
 PINS = {
     "no pin": {},
     "gpu.renderer": {"gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"},
-    "gpu.class_tier": {"gpu.class_tier": "low_end"},
-    "screen size": {"screen.width": 2560, "screen.height": 1440},
+    "screen": {"screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0},
+    "audio.sample_rate": {"audio.sample_rate": 48000},
     "screen.taskbar_px": {"screen.taskbar_px": 60},
     "codec": {"codec.av1_enabled": False},
     "hardware.concurrency": {"hardware.concurrency": 6},
@@ -106,17 +108,26 @@ def _hand(seed):
             "plans": _plain(plans, digits=3)}
 
 
+def _field(profile, f):
+    return getattr(getattr(profile, f.group), f.name) if f.group else getattr(profile, f.name)
+
+
 def values(seed, pins="no pin"):
-    """{surface: its value} for a seed. With no pin, also the prefs of the Linux engine, which differ from Windows' by
-    the platform alone, and what a seed gives outside its profile."""
+    """{surface: its value} for a seed. The fields are read from their declarations: with no pin each is a surface of
+    its own, so a red names the field, with the prefs of the Linux engine, which differ from Windows' by the platform
+    alone, and what a seed gives outside its profile; with a pin the fields are one surface, the profile."""
     profile = generate_profile(seed, pin=PINS[pins])
-    out = {"profile": profile, "raw dict": profile.to_prefs_dict(), "prefs": _prefs(profile, "win32")}
+    fields = {f.key: _field(profile, f) for f in _REGISTRY.fields}
+    out = {"prefs": _prefs(profile, "win32")}
     if pins == "no pin":
+        out.update(fields)
         out["prefs on Linux"] = _prefs(profile, "linux")
         out["cookies"] = persona_cookies(profile, LOCALE, now=NOW)
         out["hand"] = _hand(seed)
         out["webrtc"] = network_to_declare(seed, EXIT)
         out["geoposition"] = declared_position(seed, *CITY)
+    else:
+        out["profile"] = fields
     return {surface: _plain(value) for surface, value in out.items()}
 
 
@@ -124,7 +135,7 @@ def _plain(value, digits=None):
     """What JSON writes without losing a type: a dataclass by its fields, a tuple told apart from a list. With `digits`,
     every float to that many."""
     if is_dataclass(value):
-        return {f.name: _plain(getattr(value, f.name), digits) for f in fields(value) if f.name != "_raw"}
+        return {f.name: _plain(getattr(value, f.name), digits) for f in fields(value)}
     if isinstance(value, dict):
         return {key: _plain(v, digits) for key, v in value.items()}
     if isinstance(value, (list, tuple)):
