@@ -579,7 +579,7 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
-    timeout-minutes: 30
+    timeout-minutes: 50
     defaults:
       run:
         shell: pwsh
@@ -597,6 +597,8 @@ jobs:
       - name: arm the pre-push publish gate
         run: python -m invisible_core.hooks install
       - name: the default selection, with nothing outside this process
+        # DIAG (never merged): the step ends before the job, so the job ends normally and its log is kept.
+        timeout-minutes: 40
         run: |
           $py = (python -c "import sys; print(sys.executable)").Trim()
           New-NetFirewallRule -DisplayName "invisible-no-net" -Direction Outbound -Action Block -Program $py | Out-Null
@@ -607,12 +609,19 @@ jobs:
             New-Item -ItemType Directory -Force (Join-Path $empty "AppData\Roaming"), (Join-Path $empty "AppData\Local") | Out-Null
             $env:USERPROFILE = $empty; $env:HOME = $empty
             $env:APPDATA = Join-Path $empty "AppData\Roaming"; $env:LOCALAPPDATA = Join-Path $empty "AppData\Local"
-            python -m pytest -q -rs 2>&1 | Tee-Object -FilePath deprived-report.txt
+            python -m pytest -v -rs --durations=30 -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 2>&1 | Tee-Object -FilePath deprived-report.txt
             $code = $LASTEXITCODE
           } finally {
             Remove-NetFirewallRule -DisplayName "invisible-no-net" -ErrorAction SilentlyContinue
           }
           exit $code
+      - name: DIAG keep the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: diag-c423-deprived-report
+          path: deprived-report.txt
+          if-no-files-found: warn
       - name: Refuse a run in which nothing actually ran
         shell: bash
         run: |
