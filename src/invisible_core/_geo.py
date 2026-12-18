@@ -103,9 +103,9 @@ _REMEDY = {
         "something on this network demanded proxy credentials, so a transparent "
         "proxy is intercepting the request"),
     "proxy_rejected": (
-        "the proxy answered but refused to open the tunnel - check the plan, the "
+        "the proxy answered but did not open the tunnel - check the plan, the "
         "target, or an allowlist on the provider side",
-        "something on this network refused to open the tunnel, so a transparent "
+        "something on this network did not open the tunnel, so a transparent "
         "proxy is intercepting the request"),
     # `{install}` is the one command in this table, and it is not written here:
     # `_remedy` fills it in for the tool that installed the core, because the
