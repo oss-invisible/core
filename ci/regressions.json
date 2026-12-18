@@ -1005,7 +1005,7 @@
   "added": "2026-12-18"
  },
  {
-  "test": "tests/test_ci_runs_once_per_commit.py::test_a_branch_round_that_starts_on_a_release_branch_is_caught",
+  "test": "tests/test_ci_runs_once_per_commit.py::test_every_workflow_cancels_on_pull_requests_and_nowhere_else",
   "os": [
    "linux",
    "windows"
