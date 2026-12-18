@@ -19,7 +19,7 @@ import pytest
 
 from invisible_core import config
 from invisible_core._fpforge import _draw
-from invisible_core._fpforge._draw import SEED_MAX, _neg_ln_u, check_seed, draw, pick
+from invisible_core._fpforge._draw import SEED_MAX, _neg_ln_u, check_seed, draw, include, pick
 from invisible_core._fpforge.profile import generate_profile
 from invisible_core.session_seed import SEED_FILE, record_session_seed, resolve_session_seed
 
@@ -137,3 +137,27 @@ def test_a_change_of_a_table_moves_only_the_seeds_that_enter_or_leave_the_rows_t
 def test_a_table_with_an_option_twice_or_without_a_positive_weight_is_refused(table):
     with pytest.raises(ValueError):
         pick(1, "f", table)
+
+
+def test_options_of_one_weight_are_picked_by_their_draws_alone():
+    """Of two options with the same weight the larger u has the larger score, so no logarithm is needed: the option
+    with the largest draw wins, every option as often as the others, and a new one takes only the seeds it wins."""
+    table = [(v, 1) for v in range(8)]
+    picks = {seed: pick(seed, "noise", table) for seed in range(8000)}
+    assert all(picks[s] == max(range(8), key=lambda v: draw(s, "noise", v)) for s in range(200))
+    counts = Counter(picks.values())
+    assert all(abs(counts[v] / 8000 - 1 / 8) < 0.015 for v in range(8))
+    after = {seed: pick(seed, "noise", table + [(8, 1)]) for seed in range(8000)}
+    assert {after[s] for s in after if after[s] != picks[s]} == {8}
+
+
+def test_an_option_is_included_with_its_probability_and_by_its_own_draw():
+    share = sum(include(seed, "history", "example.org", 0.3) for seed in range(20000)) / 20000
+    assert abs(share - 0.3) < 0.015
+    assert not any(include(seed, "history", "a", 0) for seed in range(500))
+    assert all(include(seed, "history", "a", 1) for seed in range(500))
+    lower = {seed for seed in range(5000) if include(seed, "history", "a", 0.3)}
+    higher = {seed for seed in range(5000) if include(seed, "history", "a", 0.5)}
+    assert lower < higher
+    with pytest.raises(ValueError):
+        include(1, "history", "a", 1.5)

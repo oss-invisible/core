@@ -98,12 +98,13 @@ def _ratio(weight: Any) -> Tuple[int, int]:
 def pick(seed: int, field: str, options: Iterable[Tuple[Any, Any]]) -> Any:
     """The option with the highest score weight / -ln(u) among `options`, (option, weight) pairs.
 
-    u comes from draw(seed, field, option). Scores are compared as exact fractions; of two equal
+    u comes from draw(seed, field, option). Two options of the same weight are compared by their
+    draws, since the larger u has the larger score, and other scores as exact fractions; of two equal
     scores, the option whose JSON text sorts first wins. An option listed twice, or no weight above 0,
     is a ValueError.
     """
     seed, field_text = check_seed(seed), _field_text(field)
-    best: Optional[Tuple[int, int, int, str, Any]] = None
+    best: Optional[list] = None  # [p, q, the draw, -ln(u) once computed, JSON text, option]
     seen = set()
     for option, weight in options:
         text = _JSON.encode(option)
@@ -113,12 +114,31 @@ def pick(seed: int, field: str, options: Iterable[Tuple[Any, Any]]) -> Any:
         p, q = _ratio(weight)
         if p == 0:
             continue
-        e = _neg_ln_u(_digest(seed, field_text, text))
+        d, e = _digest(seed, field_text, text), None
         if best is not None:
-            mine, theirs = p * best[1] * best[2], best[0] * q * e
-            if mine < theirs or (mine == theirs and text > best[3]):
-                continue
-        best = (p, q, e, text, option)
+            if p * best[1] == best[0] * q:
+                if d < best[2] or (d == best[2] and text > best[4]):
+                    continue
+            else:
+                e = _neg_ln_u(d)
+                if best[3] is None:
+                    best[3] = _neg_ln_u(best[2])
+                mine, theirs = p * best[1] * best[3], best[0] * q * e
+                if mine < theirs or (mine == theirs and text > best[4]):
+                    continue
+        best = [p, q, d, e, text, option]
     if best is None:
         raise ValueError(f"{field}: no option has a weight above 0")
-    return best[4]
+    return best[5]
+
+
+def include(seed: int, field: str, option: Any, probability: Any) -> bool:
+    """Whether `option` is in, with `probability` from 0 to 1: u from draw(seed, field, option) is below it.
+
+    Each option has its own draw, so a change of one probability moves that option alone.
+    """
+    p, q = _ratio(probability)
+    if p > q:
+        raise ValueError(f"{field}: a probability is at most 1, not {probability!r}")
+    d = draw(seed, field, option)
+    return (2 * d + 1) * q < p << 65
