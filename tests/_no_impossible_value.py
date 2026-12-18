@@ -33,8 +33,11 @@ P = "zoom.stealth."
 RENDERER, VENDOR, THREADS = P + "webgl.renderer", P + "webgl.vendor", P + "hw_concurrency"
 SOURCES = HERE.parent / "scripts" / "tables" / "sources"
 
-#: {family: {"ids": [...], "threads": {count: [processors]}}}, the processors of each integrated GPU family.
+#: {family: {"ids": [...], "processors": [{"name", "cores", "threads"}]}}, the processors of each integrated GPU
+#: family.
 FAMILIES = json.loads((SOURCES / "integrated-gpu-processors.json").read_text(encoding="utf-8"))["families"]
+#: {family: the thread counts its processors have}.
+FAMILY_THREADS = {name: {p["threads"] for p in family["processors"]} for name, family in FAMILIES.items()}
 #: {renderer: [device]}, the real devices of each renderer.
 DEVICES = _webgl_personas._gfx_devices()
 FAMILY = {d["label"]: d["family"] for devices in DEVICES.values() for d in devices}
@@ -109,7 +112,7 @@ def _even(profile, prefs):
 
 def _family_threads(profile, prefs):
     family = FAMILY.get(profile.gpu.device)
-    if family and str(prefs[THREADS]) not in FAMILIES.get(family, {"threads": {}})["threads"]:
+    if family and prefs[THREADS] not in FAMILY_THREADS.get(family, ()):
         return "%r threads with %s, of the family %s" % (prefs[THREADS], profile.gpu.device, family)
 
 
@@ -193,8 +196,9 @@ INVARIANTS = (
               "Firefox's userAgent has an odd count (the odd counts under Chrome's are Brave's, which reports a random "
               "one), and Windows 11 asks for 2 cores", _even),
     Invariant("family", "an integrated GPU comes with a thread count of a processor of its family",
-              "scripts/tables/sources/integrated-gpu-processors.json: the processors of each GPU family, by thread "
-              "count, from gpu-db's families and the processor lists of Wikipedia and Intel", _family_threads),
+              "scripts/tables/sources/integrated-gpu-processors.json: the processors of each GPU family, with their "
+              "cores and threads, from gpu-db's families and the processor lists of Wikipedia and Intel",
+              _family_threads),
     Invariant("core-ultra", "no thread count that came with Core Ultra sits beside an older integrated Intel GPU",
               "the lists of Intel's processors (scripts/tables/sources/integrated-gpu-processors.json names them): of "
               "those with an integrated GPU, only Core Ultra has 10, 14, 18 or 22 threads", _core_ultra),

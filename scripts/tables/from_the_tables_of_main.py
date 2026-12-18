@@ -2,14 +2,13 @@
 shares they give unchanged.
 
 Each table it writes is replaced by the script of its public source (the table of step 0 in #419); until then this is
-where it comes from. The GPU personas and devices are mozilla_hardware.py's, the thread counts processor_threads.py's.
+where it comes from. The GPU personas and devices are mozilla_hardware.py's, the processor families and the thread
+counts processor_threads.py's.
 What it changes is the shape, not the shares:
 
   * the screen and the hidden tier: P(screen | class) is the sum over the tiers of P(tier | class) P(screen | class,
     tier), so the tier, whose only other child was the storage quota, a constant now, goes;
-  * the render-noise seed is the clean list without its duplicated 5;
-  * the Windows thread marginal of main, which processor_threads.py weighs the counts with, is kept whole in
-    sources/windows-threads-of-main.json.
+  * the render-noise seed is the clean list without its duplicated 5.
 
     python scripts/tables/from_the_tables_of_main.py
 
@@ -27,7 +26,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
-SOURCES = Path(__file__).resolve().parent / "sources"
 SCRIPT = "scripts/tables/from_the_tables_of_main.py"
 COMMIT = "7e81d82"
 MAIN = f"the generator of main {COMMIT}"
@@ -93,16 +91,6 @@ def screens():
            screen_sha, rows, parents=["gpu.class_tier"])
 
 
-def threads():
-    raw = _at_main("src/invisible_core/_fpforge/data/win_hw_marginals.json")
-    marginals = json.loads(raw)
-    kept = {"_meta": {"source": f"win_hw_marginals.json of {MAIN}, whose _meta says: {marginals['_meta']['source']}",
-                      "sha256 of the file": hashlib.sha256(raw).hexdigest(), "script": SCRIPT},
-            "cores": [{"value": int(e["value"]), "prob": e["prob"]} for e in marginals["cores"]]}
-    SOURCES.joinpath("windows-threads-of-main.json").write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8",
-                                                                newline="\n")
-
-
 def media_enumeration():
     sha = hashlib.sha256(_at_main("src/invisible_core/_fpforge/_sampler.py")).hexdigest()
     _write("media_enumeration_ms", f"{MAIN}: derive_media_enumeration_ms of _sampler.py, every millisecond from 240 to "
@@ -124,6 +112,5 @@ def browsing_history():
 if __name__ == "__main__":
     render_noise_seeds()
     screens()
-    threads()
     media_enumeration()
     browsing_history()

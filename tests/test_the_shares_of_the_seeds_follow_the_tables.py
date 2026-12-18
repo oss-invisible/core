@@ -8,7 +8,7 @@ gets an option of weight 0.
 
 Known-bad: a pick that reads the weights of another row; a field that reads a table through other parents than the
 ones it declares; a weight read as a probability, or the reverse; a table changed without its seeds moving. The
-control swaps two weights of the thread table, and the shares of today's seeds no longer fit it.
+control swaps two weights of the thread table, in the row of one processor family, and the shares of today's seeds no longer fit it.
 """
 from __future__ import annotations
 
@@ -75,10 +75,10 @@ def test_every_table_is_reached_and_every_draw_is_held():
 
 
 def test_a_table_that_is_not_the_one_the_seeds_were_drawn_from_does_not_fit(machines):
-    """The control: in the row of one device, the weights of 4 and of 8 threads change places."""
+    """The control: in the row of one processor family, the weights of 4 and of 8 threads change places."""
     threads_field = REGISTRY.field("hardware.concurrency")
     threads = TABLES["threads"]
-    row = (text("uhd630_2145"),)
+    row = (text("gen9-coffeelake-gt2"),)
     weight = {o.value: o.weight for o in threads.options[row]}
     assert weight[4] != weight[8]
     swapped = tuple(option(o.value, weight[{4: 8, 8: 4}.get(o.value, o.value)]) for o in threads.options[row])

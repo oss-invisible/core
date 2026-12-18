@@ -24,7 +24,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "13b8f0da947deef3d976dc5be7f2a41b516f49fcf7625256d1f20e0e723fedef",
+        "prefs": "0c1b5e776de82ff6e63bae27e562755e8ee30adfbd4cecf0e18aada0008cb1b7",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -41,7 +41,8 @@ HELD = {
         "screen.color_depth": "1cf27c04afdb71ebe40d45d404455fc0d1f55e79d2abc4f8bc2a5d1a3dfa67d9",
         "screen.taskbar_px": "2f41011fec5c74d1a5e0c619c53889b852da54478f1f6b19a51454a3b07b2dbb",
         "screen.avail_height": "c1e0f47e8680ecc9e3cb36ff9f477c274f8d76d71a6b92eb942a6accce8e939d",
-        "hardware.concurrency": "eb30ac1238999408cd351f72c1b1c28d1c5fb3a75331c39048ba5baa2f7fbb14",
+        "hardware.cpu_family": "c57f6a3825eecb0c00e01106f89fc0f92c6278dc7212931cfb71f898182fd968",
+        "hardware.concurrency": "911411e7a9fb2953b5591a87ff8ad26364eeb7eb1284e2549f4826b4c3f1ce85",
         "hardware.storage_quota_mb": "e9a077dc3c5ad7619a566691e37250e6c1b44fe0b7013799b2870731ec2c096c",
         "hardware.max_touch_points": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "hardware.voices": "e4254b85b91934a487db572876a3b63d3b7c855b5911f5a81d418b0e4b2f27c4",
@@ -91,7 +92,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "f79c11fa606b0a4e094356492b8802469cdff55e6615f136ff22d3aeb42827cd",
-        "prefs on Linux": "f006cd03fcf68b2bc7b462137b6b60cb5ee31551613f17a8bb8e7b73147b1002",
+        "prefs on Linux": "8ef47f841f9c7696c47aa04f67de867821de04dea0f44dae1c2c6b74e61df8f0",
         "cookies": "d41e5fc489427d206019db37e593f03d750cb64108ffed9b2ac9f053487e2d14",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
@@ -99,38 +100,38 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "ed6a4ff761aa6d2f5768a6e4564ece80f1157faeac478196ab3247ce6a5ae7c0",
-        "profile": "7ad0b470521cccf332f737b6683097677d406622c7aa694904adbeedc6647751",
+        "prefs": "ff51e9523fcd79b67118de0ed32f9f09bd257da50d68cdc5a8c1eb755bf3f503",
+        "profile": "03ea93628cdb68197ab9d424a7206fd0d1b378aa5f43e4b1ee49fa9875dff551",
     },
     "screen": {
-        "prefs": "178a7dfdecf7ec4981862e9fb7653a79ac695aae1dd57de594312e429baf87ef",
-        "profile": "1b01964638b85f6c25350f8c0520ed8b429f65b35dfab14a5e4e5b595ec31b45",
+        "prefs": "f7bf13c3db7837e9ee128ecdff7aa8c6349321bce4733fe326f09d51c167cc9c",
+        "profile": "083dc323c72f1bfee6d27cfad14721f02984392d5a7003d0336f78fed3b43a52",
     },
     "gpu.device": {
-        "prefs": "63b8585f452b473d237b8ec9ad4a6aa08f53846e226b2b020e790d5aa4740911",
-        "profile": "223b907eef5a10341b344fa2fba3d5219a9cadc7c8daedef28a9061945cf3d8f",
+        "prefs": "46997ebcd1ebea4d80b5ffdfd65005c09ced8c7d624c8b850180d67ad93489a6",
+        "profile": "6d0b8f89305d78c7ad0c6f2a2a455a86072efbadc153d218d5b5290f004d9415",
     },
     "screen.taskbar_px": {
-        "prefs": "21cdba08a692026972e76ca98fac11260358782422b5d86ccc966c383b54c88a",
-        "profile": "3ae80f90308538c88cf049421fe4cde82e1083afcffdf3a2a79fa0e32882362f",
+        "prefs": "d93c5fae26c0b99817576020ebbb5c1c8307512473c7fb2461c4cf1dee2a14dd",
+        "profile": "9e5296957aa28fa013b7961f09f943c9b366e1c1bec3e927e8b1347a0f4115b9",
     },
     "codec": {
-        "prefs": "85a909aa49d5bcf00f1dc57ddf460976c546d76649fae942d19286f41f21fbf8",
-        "profile": "d67462bfc449cc571f7fe3221d7326247a1cb3e42b34f2191b22f6f142628ecf",
+        "prefs": "717e00adbe09e4b0ab3ed21f0e0fd3620aa01bf06fe62896b6ee5dfc9936186c",
+        "profile": "9bf13bef6307d0b6285a337d72334c413928877bf0750e10465285f1b849fee5",
     },
     "hardware.concurrency": {
         "prefs": "0f7e4878f3857314e5724ba40aeaa591ef5bf29d34b73820681d555ec09293e5",
-        "profile": "c0a4e93be25dd997e0f9a237c8cabaae2b584fdf217c6f421c2ece73f11dc7b3",
+        "profile": "c395f1f18ff3b367030d7b81fe455b59cc769ff5ef1a21d45c61538f759caab8",
     },
     "font": {
-        "prefs": "578e0406ac74eadc3e4a1bb410237e159acb0d2740cdbfe96edc0651d4f4b924",
-        "profile": "a3e60e0f935a082dfaa1c158fb8137af7cd113840ee02ca5a4efcbae5f8635bf",
+        "prefs": "824bd109e23ff6d067114bda99f6760ef771a44812a43b4693440b6f3da258a1",
+        "profile": "763a15ec1b7e223e46cd11a0e7b60d9b4e1a67ab1359c7491e023328d775783f",
     },
 }
 
 #: The same with no pin over 200,000 seeds. The suite does not take it: `python tests/_every_value_of_a_seed.py wide`.
 HELD_WIDE = {
-    "prefs": "0dcf3e12aca6ed413fc8716a506e43674106f4e492e241289adf96e3d28b64fd",
+    "prefs": "0b863383df7dab01966cb94c941036a0cc7f3d7b44d25a8da194b03941702e8d",
     "seed": "932fbcd6d0a0af014bc7dd23eb060ab7841a102fcd7405a222480c2e811ffa41",
     "gpu.persona": "c39331e2a93f57d10eddb914fd45f25f9d67f0d0256f42da33144a46e302375e",
     "gpu.vendor": "b56fcb3b96bf0e9d84028e362a033c2eaa33000e1aaf334a2b7cee054cea36ba",
@@ -147,7 +148,8 @@ HELD_WIDE = {
     "screen.color_depth": "f05407f535aec80a1a9cde30c6399be843830647333932c287bb06e4b5ee9589",
     "screen.taskbar_px": "847d954b6c04780e3050ef33329c1aac4838da18fad3c8bc26b45a8732b031b0",
     "screen.avail_height": "82ae6e6ad2ff84c965804dafeb5006d9c37606a606e928745489bf7d6d18158d",
-    "hardware.concurrency": "2ca5d81540deffc6d3c1ad43506267c5a091bbe4714c7ed75ee1957786900933",
+    "hardware.cpu_family": "2741c120ff8b6cb15bcb52e99575fdd6995347159101fc335fe5bfc64c70ba50",
+    "hardware.concurrency": "ed71f51a16da714f6b43c6ed48465f25cc131b1e5a716a16f371e3921a6c0efa",
     "hardware.storage_quota_mb": "f7e8c6d3d09cd718451b12c4be01cd3d8515cff8ece83413ee94bc0606ddffc6",
     "hardware.max_touch_points": "722a88d14d9413d03d77107de9d32c5f18014998f338b727c1e5caf5e616629e",
     "hardware.voices": "58c4b1c3d68ce69a28adc3417a603c63bdaac582cd85c69fa315b932328f22c8",
@@ -197,7 +199,7 @@ HELD_WIDE = {
     "dark_theme": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "branding": "dcadc1e4390b538f473946443bf9fdb27203af68f873891d78ae63307bbdd366",
     "browsing_history": "ca41ffc829ead4feb3ef606770e030cfb7cd833608642ae927d5802f0c53b44a",
-    "prefs on Linux": "d386016237182f9f5e6317d782c3b32e9745564e6b25afe2837c991b6804af81",
+    "prefs on Linux": "d1dc9555ea9b882c29c9dc298e0a2b6342482122543778c474b9c5a376ecbad9",
     "cookies": "019f62453fa874b26c9fe480e456202809463a53ec90e8e420422ddeed47aa24",
     "hand": {"linux": "b78eac70f35f3fb4836d67af4a4d104ae7ef4fbd970b6f70c107ab2011c2f6af",
              "win32": "5331238900e761b1accf883809d191c3d4c344bad9e48140ac0dcbeb5e21a0b6"},
@@ -242,20 +244,20 @@ def test_every_value_of_a_seed_is_held(pins):
 
 
 def test_a_change_of_one_row_of_a_table_moves_that_field_alone_on_the_seeds_of_that_row(monkeypatch):
-    """One row of the thread table, a device's, loses its 8. The seeds that had that device and 8 threads get another
-    count, and nothing else of theirs moves but the prefs that carry it; no other seed moves at all."""
+    """One row of the thread table, a processor family's, loses its 8. The seeds that had that family and 8 threads
+    get another count, and nothing else of theirs moves but the prefs that carry it; no other seed moves at all."""
     from invisible_core._fpforge import generate as generator
 
-    device, seeds = "uhd630_2145", range(300)
+    family, seeds = "gen9-coffeelake-gt2", range(300)
     before = {seed: judge.values(seed) for seed in seeds}
     table = generator.TABLES["threads"]
-    row = next(key for key in table.options if key == (judge.json.dumps(device),))
+    row = next(key for key in table.options if key == (judge.json.dumps(family),))
     without = replace(table, options={**table.options, row: tuple(o for o in table.options[row] if o.value != 8)})
     monkeypatch.setattr(generator, "TABLES", {**generator.TABLES, "threads": without})
     after = {seed: judge.values(seed) for seed in seeds}
     moved = {seed for seed in seeds if after[seed] != before[seed]}
-    assert moved == {seed for seed in seeds if (before[seed]["gpu.device"], before[seed]["hardware.concurrency"])
-                     == (device, 8)} != set()
+    assert moved == {seed for seed in seeds
+                     if (before[seed]["hardware.cpu_family"], before[seed]["hardware.concurrency"]) == (family, 8)} != set()
     for seed in moved:
         assert after[seed]["hardware.concurrency"] != 8
         assert {surface for surface in before[seed] if before[seed][surface] != after[seed][surface]} == {

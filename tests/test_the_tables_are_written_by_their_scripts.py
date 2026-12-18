@@ -36,9 +36,10 @@ def _same(written: Path, kept: Path) -> None:
 
 
 @pytest.mark.parametrize("script, tables", [("mozilla_hardware", ("gpu_personas", "gpu_devices")),
-                                            ("processor_threads", ("threads",))])
+                                            ("processor_threads", ("cpu_families", "threads"))])
 def test_a_table_is_what_its_script_writes(tmp_path, script, tables):
-    """Known-bad: a weight of gpu_devices.json changed by hand, or the processors file changed without threads.json."""
+    """Known-bad: a weight of gpu_devices.json changed by hand, or the processors file changed without threads.json
+    and cpu_families.json."""
     _script(script).write(tmp_path)
     for name in tables:
         _same(tmp_path / f"{name}.json", DATA / f"{name}.json")
@@ -51,12 +52,10 @@ def test_the_tables_of_main_are_what_their_script_writes(tmp_path, monkeypatch):
     if not there:
         pytest.skip(f"commit {main.COMMIT} of main is not in this clone")
     monkeypatch.setattr(main, "DATA", tmp_path)
-    monkeypatch.setattr(main, "SOURCES", tmp_path)
-    for step in ("render_noise_seeds", "screens", "threads", "media_enumeration", "browsing_history"):
+    for step in ("render_noise_seeds", "screens", "media_enumeration", "browsing_history"):
         getattr(main, step)()
     for written in tmp_path.iterdir():
-        kept = (SCRIPTS / "sources" if written.name == "windows-threads-of-main.json" else DATA) / written.name
-        _same(written, kept)
+        _same(written, DATA / written.name)
 
 
 def test_every_table_names_its_script_and_the_script_writes_it():

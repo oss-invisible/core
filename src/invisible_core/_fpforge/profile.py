@@ -930,8 +930,12 @@ class ScreenProfile:
 
 @dataclass(frozen=True, kw_only=True)
 class HardwareProfile:
-    #: navigator.hardwareConcurrency: a count the processors of the device's GPU family have, any count with a card.
-    concurrency: int = drawn("threads", parents=("gpu.device",))
+    #: The family of the machine's processor: the processors that carry one integrated GPU family, named as gpu-db
+    #: names that GPU family. With an integrated GPU it is the family of that GPU; with a card it is drawn on its own.
+    #: No pref reads it.
+    cpu_family: str = drawn("cpu_families", parents=("gpu.device",), pref=False)
+    #: navigator.hardwareConcurrency: a thread count of the processors of the family.
+    concurrency: int = drawn("threads", parents=("hardware.cpu_family",))
     #: navigator.storage.estimate().quota, in MB.
     storage_quota_mb: int = constant(STORAGE_QUOTA_MB, source="data/retail/storage_quota.json (R37)")
     #: navigator.maxTouchPoints: a desktop Windows machine reports 0, and no share of touchscreens is measured.

@@ -1,900 +1,255 @@
 {
  "_meta": {
-  "source": "the counts of the processors of each device's GPU family (sources/integrated-gpu-processors.json: gpu-db's families, the processor lists of Wikipedia and Intel), every count for a card; weighed by main's Windows marginal (sources/windows-threads-of-main.json), its odd counts left out",
-  "sha256": "18044af3fdcd4717cfe4dc1657033e72bb7332cd9a6858cc7d40599735bfe684",
-  "sha256 of the weights": "1e0c14c515e772b012841f95851fe0db3a20afbaf1da99980d629063b9e078b1",
+  "source": "the processors of each family with their cores and threads (sources/integrated-gpu-processors.json: gpu-db's families, the processor lists of Wikipedia and Intel); a count of cores weighs by the report's cpuCores (sources/mozilla-hardware-report.json), the counts it does not name sharing its Other equally, and its thread counts by the number of processors that have each; the processors with an odd thread count left out",
+  "sha256": "34b93eff3a033e206914f130f6f6ee4e96aef8c0c19d8d370ec55d793b003954",
+  "sha256 of the report's figures": "b43ef7b4d1974da961416bfbca976e653720a5a56bc295e710971e863f90c6a6",
   "script": "scripts/tables/processor_threads.py"
  },
  "kind": "one",
  "parents": [
-  "gpu.device"
+  "hardware.cpu_family"
  ],
  "rows": [
   {
    "when": {
-    "gpu.device": "rtx3060_62101"
+    "hardware.cpu_family": "gen12-tigerlake-gt2"
    },
    "options": [
     {
      "value": 2,
-     "weight": 0.025086
+     "weight": 0.109941
     },
     {
      "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
+     "weight": 0.329824
     },
     {
      "value": 8,
-     "weight": 0.271311
+     "weight": 0.560234
+    }
+   ]
+  },
+  {
+   "when": {
+    "hardware.cpu_family": "gen12-alderlake-gt2"
+   },
+   "options": [
+    {
+     "value": 6,
+     "weight": 0.014788
+    },
+    {
+     "value": 8,
+     "weight": 0.361557
+    },
+    {
+     "value": 12,
+     "weight": 0.45298
+    },
+    {
+     "value": 16,
+     "weight": 0.1095
+    },
+    {
+     "value": 20,
+     "weight": 0.061175
+    }
+   ]
+  },
+  {
+   "when": {
+    "hardware.cpu_family": "gen11-icelake-gt1"
+   },
+   "options": [
+    {
+     "value": 4,
+     "weight": 0.439766
+    },
+    {
+     "value": 8,
+     "weight": 0.560234
+    }
+   ]
+  },
+  {
+   "when": {
+    "hardware.cpu_family": "gen12-arl"
+   },
+   "options": [
+    {
+     "value": 8,
+     "weight": 0.401621
     },
     {
      "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
+     "weight": 0.256033
     },
     {
      "value": 14,
-     "weight": 0.015575
+     "weight": 0.212542
     },
     {
      "value": 16,
-     "weight": 0.136607
+     "weight": 0.067902
+    },
+    {
+     "value": 18,
+     "weight": 0.020634
     },
     {
      "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
+     "weight": 0.020634
     },
     {
      "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
+     "weight": 0.020634
     }
    ]
   },
   {
    "when": {
-    "gpu.device": "rtx4060_62101"
+    "hardware.cpu_family": "gen9-kabylake-gt1.5"
+   },
+   "options": [
+    {
+     "value": 4,
+     "weight": 0.439766
+    },
+    {
+     "value": 8,
+     "weight": 0.560234
+    }
+   ]
+  },
+  {
+   "when": {
+    "hardware.cpu_family": "gen9-coffeelake-gt2"
+   },
+   "options": [
+    {
+     "value": 4,
+     "weight": 0.397873
+    },
+    {
+     "value": 6,
+     "weight": 0.081107
+    },
+    {
+     "value": 8,
+     "weight": 0.246258
+    },
+    {
+     "value": 12,
+     "weight": 0.091245
+    },
+    {
+     "value": 16,
+     "weight": 0.096047
+    },
+    {
+     "value": 20,
+     "weight": 0.087471
+    }
+   ]
+  },
+  {
+   "when": {
+    "hardware.cpu_family": "gen12-alderlake-gt1"
    },
    "options": [
     {
      "value": 2,
-     "weight": 0.025086
+     "weight": 0.12099
     },
     {
      "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
+     "weight": 0.12099
     },
     {
      "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
+     "weight": 0.308268
     },
     {
      "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
+     "weight": 0.282495
     },
     {
      "value": 16,
-     "weight": 0.136607
+     "weight": 0.089736
     },
     {
      "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
+     "weight": 0.056351
     },
     {
      "value": 24,
-     "weight": 0.023184
+     "weight": 0.02117
+    }
+   ]
+  },
+  {
+   "when": {
+    "hardware.cpu_family": "gen12-raptorlake"
+   },
+   "options": [
+    {
+     "value": 6,
+     "weight": 0.013529
+    },
+    {
+     "value": 8,
+     "weight": 0.330784
+    },
+    {
+     "value": 12,
+     "weight": 0.37956
+    },
+    {
+     "value": 16,
+     "weight": 0.135047
+    },
+    {
+     "value": 20,
+     "weight": 0.069498
+    },
+    {
+     "value": 24,
+     "weight": 0.044523
     },
     {
      "value": 28,
-     "weight": 0.010462
+     "weight": 0.013529
     },
     {
      "value": 32,
-     "weight": 0.021876
+     "weight": 0.013529
     }
    ]
   },
   {
    "when": {
-    "gpu.device": "gtx1650_62101"
+    "hardware.cpu_family": "GFX9-RENOIR"
    },
    "options": [
     {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
      "value": 4,
-     "weight": 0.157888
+     "weight": 0.043484
     },
     {
      "value": 6,
-     "weight": 0.022233
+     "weight": 0.012678
     },
     {
      "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
+     "weight": 0.487544
     },
     {
      "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
+     "weight": 0.253558
     },
     {
      "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "gtx980_58278"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "rtx5080l_61742"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "rtx5070_62101"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "rtx5060_62101"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "rtx5060ti_62101"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "irisxe_7085"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "adliris_7085"
-   },
-   "options": [
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "icl_2145"
-   },
-   "options": [
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "arl_6629"
-   },
-   "options": [
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "uhd620_2145"
-   },
-   "options": [
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "uhd630_2145"
-   },
-   "options": [
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "uhd770_7092"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "rpl770_7092"
-   },
-   "options": [
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "rx580_21925"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "rx6600_32015"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "rx7600_32015"
-   },
-   "options": [
-    {
-     "value": 2,
-     "weight": 0.025086
-    },
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 10,
-     "weight": 0.005588
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 14,
-     "weight": 0.015575
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
-    },
-    {
-     "value": 20,
-     "weight": 0.03971
-    },
-    {
-     "value": 22,
-     "weight": 0.010225
-    },
-    {
-     "value": 24,
-     "weight": 0.023184
-    },
-    {
-     "value": 28,
-     "weight": 0.010462
-    },
-    {
-     "value": 32,
-     "weight": 0.021876
-    }
-   ]
-  },
-  {
-   "when": {
-    "gpu.device": "renoir_21925"
-   },
-   "options": [
-    {
-     "value": 4,
-     "weight": 0.157888
-    },
-    {
-     "value": 6,
-     "weight": 0.022233
-    },
-    {
-     "value": 8,
-     "weight": 0.271311
-    },
-    {
-     "value": 12,
-     "weight": 0.21567
-    },
-    {
-     "value": 16,
-     "weight": 0.136607
+     "weight": 0.202735
     }
    ]
   }
