@@ -114,6 +114,27 @@ def test_two_contexts_behind_two_exits_declare_each_its_own_ipv6(monkeypatch):
     assert conn.of("Browser.setContextProxy", "ctx-2")[0].get("v6") is False
 
 
+# (a2) the exit without IPv4 is told to the engine: its DNS-over-HTTPS bootstrap names an IPv4 literal that exit cannot reach -----
+@pytest.mark.parametrize("proxy", [HTTP_ROME, SOCKS_ROME], ids=["http", "socks5"])
+@pytest.mark.parametrize("exit_v4", [ROME, None], ids=["exit-with-ipv4", "exit-without-ipv4"])
+def test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv4(monkeypatch, proxy, exit_v4):
+    exit = an_exit(ROME, v6=None) if exit_v4 else an_exit(EXIT6, v4=None, v6=EXIT6)
+    _exits(monkeypatch, {proxy["server"]: exit})
+    browser, conn = _browser()
+    browser.new_context({"proxy": proxy, "timezoneId": "Europe/Rome", "locale": "it-IT"})
+    (params,) = conn.of("Browser.setContextProxy")
+    assert params.get("v4") is (exit_v4 is not None), "v4 of the declared network is not the exit's: %r" % (params,)
+
+
+def test_two_contexts_behind_two_exits_declare_each_its_own_ipv4(monkeypatch):
+    _exits(monkeypatch, {HTTP_ROME["server"]: an_exit(ROME), HTTP_TOKYO["server"]: an_exit(TOKYO, v4=None, v6=EXIT6)})
+    browser, conn = _browser()
+    browser.new_context({"proxy": HTTP_ROME})
+    browser.new_context({"proxy": HTTP_TOKYO})
+    assert conn.of("Browser.setContextProxy", "ctx-1")[0].get("v4") is True
+    assert conn.of("Browser.setContextProxy", "ctx-2")[0].get("v4") is False
+
+
 # (b) the zone, the language and the position are the exit's -----------------------------------------------------------
 def _what_the_launch_decides(monkeypatch, proxy, exit):
     """The zone, the language and the position the LAUNCH decides for this exit (``prepare_session_geo``, which the context must
@@ -287,10 +308,11 @@ def test_the_command_of_a_context_proxy_is_pure_and_always_says_v6(monkeypatch):
 
     monkeypatch.setattr(_geo, "measure_exit", refuse)
     http = _udp_exit.context_proxy_command({"server": "http://u:p@192.0.2.1:8080"}, an_exit(ROME, v6=EXIT6))
-    assert http == {"type": "http", "host": "192.0.2.1", "port": 8080, "bypass": [], "username": "u", "password": "p", "v6": True}
+    assert http == {"type": "http", "host": "192.0.2.1", "port": 8080, "bypass": [], "username": "u", "password": "p", "v6": True,
+                    "v4": True}
     socks = _udp_exit.context_proxy_command(
         {"server": "socks5://192.0.2.3:1080"}, an_exit(ROME, udp=UdpProbe("mapped", ROME, None)))
-    assert socks["udp"] == "coherent" and socks["v6"] is False
+    assert socks["udp"] == "coherent" and socks["v6"] is False and socks["v4"] is True
     assert _udp_exit.context_proxy_command({"server": "socks5://192.0.2.3:1080"}, an_exit(ROME))["udp"] == "unmeasured"
     launch = _udp_exit.launch_proxy_command({"server": "socks5://192.0.2.3:1080"}, udp_exit="coherent")
     assert "v6" not in launch, "Browser.setBrowserProxy declares no v6: the engine is a closed world"
@@ -349,3 +371,18 @@ def test_own_proxy_context_follows_the_launch_on_the_border_cases_and_says_its_r
         own_proxy_context({"proxy": {"server": "ftp://192.0.2.1:21"}}, None, None, SEED)
     with pytest.raises(ValueError):
         own_proxy_context({"proxy": HTTP_ROME}, ["not-an-address"], None, SEED)
+
+
+def test_the_command_of_a_context_proxy_always_says_v4_whatever_the_exit_and_the_road():
+    """``v4`` is a key of EVERY command, like ``v6``: the engine reads an absent ``v4`` as an exit WITH IPv4 (the opposite of ``v6``), so
+    an exit without IPv4 is told with ``False`` and never by leaving the key out. ``False`` is for an exit KNOWN to have no IPv4 (it has
+    IPv6 and no IPv4); an exit of which nothing is known (neither family) is told ``True``, as the engine reads it absent. Whatever the
+    caller wrote under ``v4`` is not read."""
+    from invisible_core import _udp_exit
+    from invisible_core._exit import UdpProbe
+
+    for proxy in (HTTP_ROME, SOCKS_ROME):
+        for exit, has_ipv4 in ((an_exit(ROME), True), (an_exit(EXIT6, v4=None, v6=EXIT6), False), (an_exit(ROME, v6=EXIT6), True),
+                               (an_exit(ROME, udp=UdpProbe("mapped", ROME, None)), True), (an_exit(None, v4=None, v6=None), True)):
+            command = _udp_exit.context_proxy_command(dict(proxy, v4=not has_ipv4), exit)
+            assert command.get("v4") is has_ipv4, "v4 of the command is not the exit's (%r): %r" % (exit, command)

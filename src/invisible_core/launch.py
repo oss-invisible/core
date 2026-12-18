@@ -105,6 +105,10 @@ def build_launch_env(
     #: the engine reads it from are written from this one value, over whatever `base_env` says; None writes neither and
     #: removes both (no Windows version of the host reaches the engine), for a caller that builds an environment by hand.
     windows_version_declared: Optional[str] = None,
+    #: Whether the exit of the session has no IPv4 (``Exit.has_no_ipv4``, ``SessionGeo.exit``): written as
+    #: ``STEALTHFOX_EXIT_HAS_NO_IPV4=1`` and, when False, removed. Required, by name: a caller that has not asked the exit has no
+    #: environment to compose, and a default would be a quiet "the exit has IPv4".
+    exit_has_no_ipv4: bool,
     manifest_path: "Optional[str | os.PathLike[str]]" = None,
     base_env: Optional[Dict[str, str]] = None,
     #: What the session's hidden surface wants in the browser's environment
@@ -127,6 +131,10 @@ def build_launch_env(
     STEALTHFOX_WEBRTC_NETWORK is the one WebRTC variable: the host network a
     session declares, proxied or not (``network_declared``); an already-set value in
     base_env wins.
+
+    ``STEALTHFOX_EXIT_HAS_NO_IPV4`` is the opposite too: ``"1"`` when ``exit_has_no_ipv4``, written with ``env[...] = ...``, and the variable
+    is REMOVED otherwise, whatever the host or ``base_env`` carried. It says a fact of the exit (TCP from it cannot reach an IPv4 literal),
+    which is not the same fact as the ``v4`` of ``network_declared`` (the adapter ICE can use).
 
     The Windows version is the opposite: ``STEALTHFOX_WINDOWS_VERSION`` and ``MOZ_GFX_SPOOF_WINDOWS_VERSION`` are BOTH
     written from ``windows_version_declared`` (``windows_version.gfx_spoof_value`` renders the second from the first), with
@@ -159,6 +167,12 @@ def build_launch_env(
     if network_declared:
         env.setdefault(environment.WEBRTC_NETWORK, network_declared)
     env = _engine_env.with_the_windows_version(env, windows_version_declared)
+    # Born once, from the exit, like the Windows version: a value of the host or of the caller never wins, and an exit with IPv4 (or
+    # one of which nothing is known) carries no variable at all.
+    for name in [k for k in env if k.upper() == environment.EXIT_HAS_NO_IPV4]:
+        del env[name]
+    if exit_has_no_ipv4:
+        env[environment.EXIT_HAS_NO_IPV4] = "1"
     env.update(_engine_env.declared(prefs.get("intl.locale.requested")))
     env.pop(DESKTOP_ENV, None)
     for k, v in (display_env or {}).items():
@@ -427,8 +441,9 @@ def build_launch_plan(
     ).prefs
     pdir = Path(profile_dir)
     write_user_js(pdir, prefs, engine=binary, engine_argv=engine_argv)
-    env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit),
-                           windows_version_declared=windows_version_to_declare(seed))
+    env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit, proxy=proxy),
+                           windows_version_declared=windows_version_to_declare(seed),
+                           exit_has_no_ipv4=geo.exit.has_no_ipv4)
     argv = [binary, "-no-remote", "-profile", str(pdir)]
     argv += list(extra_args or [])
     if url:

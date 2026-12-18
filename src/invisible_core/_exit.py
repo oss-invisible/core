@@ -133,6 +133,13 @@ class Exit:
     v4_failed: "Tuple[Any, ...]" = field(default=(), compare=False, repr=False)
 
     @property
+    def has_no_ipv4(self) -> bool:
+        """Whether the exit is KNOWN to have no IPv4: it has IPv6 and the IPv4-only echoes found no address. An exit of which nothing
+        is known (neither family, as a launch that was given its zone and language measures none) is not that: it is declared as it
+        always was, with an IPv4 adapter. DERIVED, never stored."""
+        return self.v4 is None and self.v6 is not None
+
+    @property
     def prefix6(self) -> str:
         """The /64 of ``v6`` in the form ``<prefix>::/64``, the identity of the exit's IPv6 network; empty without IPv6."""
         return prefix6_of(self.v6) if self.v6 else ""

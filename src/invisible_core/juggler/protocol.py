@@ -152,6 +152,8 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
                                                                              'unmeasured']}},
                                                    'username': {'k': 'Optional',
                                                                 'of': {'k': 'String'}},
+                                                   'v4': {'k': 'Optional',
+                                                          'of': {'k': 'Boolean'}},
                                                    'v6': {'k': 'Optional',
                                                           'of': {'k': 'Boolean'}}},
                                         'k': 'Object'},
