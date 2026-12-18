@@ -1003,5 +1003,16 @@
   "fix": "oss-invisible/core@2f8fa040a5a4a122be4b2439ccd2da92a5772935",
   "pr": "oss-invisible/core#426",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_ci_runs_once_per_commit.py::test_a_branch_round_that_starts_on_a_release_branch_is_caught",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the branch round of #426 started on a push of a release branch, where it would run the wrapper's main against the release's core, red by construction because the wrapper's main pins the previous core",
+  "fix": "oss-invisible/core@650ecda0b8370e7d4af77729a3b6c026a79d26a1",
+  "pr": "oss-invisible/core#426",
+  "added": "2026-12-18"
  }
 ]
