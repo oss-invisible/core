@@ -136,7 +136,7 @@ def udp_verdict_of(udp: Optional[UdpProbe], v4: Optional[str], v6: Optional[str]
 
 class Forms(NamedTuple):
     """Which forms of destination the proxy of a session tunnels to: ``name`` (``CONNECT host:443``, a SOCKS5 destination of type 3),
-    ``address`` (an IP address: a destination of type 1 or 4, ``CONNECT 1.2.3.4:443``) and ``port_80`` (a tunnel to the plain-text
+    ``address`` (an IP address: a destination of type 1 or 4, ``CONNECT 192.0.2.1:443``) and ``port_80`` (a tunnel to the plain-text
     port). Each is one of :data:`FORM_VALUES`."""
 
     name: str
