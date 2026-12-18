@@ -116,11 +116,10 @@ def load(name: str, directory: Path = DATA) -> Table:
     return parse(name, json.loads((directory / f"{name}.json").read_text(encoding="utf-8")))
 
 
-def read(name: str, directory: Path = DATA) -> Mapping[str, Any]:
-    """A file of the folder that is not a table of draws (`<directory>/<name>.json`): the JSON object it holds,
-    frozen as the values of a table are. Read from the file on every call."""
+def read(name: str, directory: Path = DATA) -> Dict[str, Any]:
+    """A file of the folder that is not a table of draws (`<directory>/<name>.json`): the JSON object it holds. It is
+    read from the file on every call, so what a caller does to it reaches no other."""
     data = json.loads((directory / f"{name}.json").read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{name}: a data file is a JSON object")
-    frozen: Mapping[str, Any] = MappingProxyType({key: _frozen(value) for key, value in data.items()})
-    return frozen
+    return data
