@@ -1124,5 +1124,16 @@
   "fix": "oss-invisible/core@f77f28b4b5fff6ce360d65f656ae1a03a03dafef",
   "pr": "oss-invisible/core#422",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_a_proxy_that_tunnels_only_to_names_still_measures_the_exit.py::test_behind_a_socks5_proxy_that_tunnels_only_to_names_the_exit_is_measured_by_name",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that opens a tunnel only to a name (SOCKS5 reply 2 to an address and 0 to a name; HTTP 403 to a CONNECT to an address and 200 to a CONNECT to a name) the core asked the echoes of the exit by address only, so the exit was never seen and the launch failed with connect_failed and the false advice that the proxy was down; the exit is now measured by every form of destination the road allows, by address and by name",
+  "fix": "oss-invisible/core@4dd9aa33aa9f56a87780828b7f66cad49409ba7b",
+  "pr": "oss-invisible/core#429",
+  "added": "2026-12-18"
  }
 ]
