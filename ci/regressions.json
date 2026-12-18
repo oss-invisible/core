@@ -136,7 +136,7 @@
   "added": "2026-11-30"
  },
  {
-  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_launch_given_a_verdict_that_is_not_final_refuses",
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_launch_is_given_an_exit_and_never_a_verdict_to_wait_for",
   "os": [
    "linux",
    "windows"
@@ -144,7 +144,12 @@
   "defect": "a launch could be handed a UDP verdict that was not final (or a bare pending) and declared it to the engine, where a page could see the hold",
   "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
   "pr": "oss-invisible/core#359",
-  "added": "2026-11-30"
+  "added": "2026-11-30",
+  "replaced": {
+   "old": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_launch_given_a_verdict_that_is_not_final_refuses",
+   "why": "the launch takes the measured exit instead of a verdict, so no parameter is left to hand it a verdict that is not final",
+   "pr": "oss-invisible/core#430"
+  }
  },
  {
   "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_two_contexts_with_one_proxy_endpoint_run_one_measurement_and_the_second_does_not_wait",
@@ -1027,7 +1032,7 @@
   "added": "2026-12-17"
  },
  {
-  "test": "tests/test_juggler_protocol_mirror.py::test_only_the_context_proxy_declares_whether_its_exit_has_ipv4",
+  "test": "tests/test_juggler_protocol_mirror.py::test_the_three_proxy_commands_declare_the_road_of_the_exit",
   "os": [
    "linux",
    "windows"
@@ -1035,7 +1040,12 @@
   "defect": "the protocol mirror did not declare v4 on Browser.setContextProxy, so the engine would refuse the field that says the exit has no IPv4",
   "fix": "oss-invisible/core@aafa7e1f210e36f05f2ed0a8605aa5a4d935a457",
   "pr": "oss-invisible/core#421",
-  "added": "2026-12-17"
+  "added": "2026-12-17",
+  "replaced": {
+   "old": "tests/test_juggler_protocol_mirror.py::test_only_the_context_proxy_declares_whether_its_exit_has_ipv4",
+   "why": "the v4 of the exit travels as road.exit.v4 of the three proxy commands, which the mirror declares as a required Boolean",
+   "pr": "oss-invisible/core#430"
+  }
  },
  {
   "test": "tests/test_webrtc_network_declaration.py::test_an_exit_without_ipv4_declares_v4_none_with_both_fields",
@@ -1124,5 +1134,16 @@
   "fix": "oss-invisible/core@f77f28b4b5fff6ce360d65f656ae1a03a03dafef",
   "pr": "oss-invisible/core#422",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_protocol_generator_reads_a_type_alias.py::test_an_alias_of_a_combinator_is_that_type_and_a_reference_carries_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the protocol generator could not read a type that is an alias of a combinator (browserTypes.RoadForm = t.Enum([...])), so the mirror of an engine that declares the road of a session could not be generated",
+  "fix": "oss-invisible/core@b9b6182324cd3102868e59e80302ecd52270d41c",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
  }
 ]
