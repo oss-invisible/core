@@ -20,7 +20,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Dict, Mapping, Sequence, Tuple
+from typing import Dict, Mapping, Sequence, Tuple
 
 from .draw import text
 from .pick import Option, option
@@ -35,13 +35,13 @@ _KINDS = ("one", "each")
 @dataclass(frozen=True)
 class Table:
     name: str
-    meta: Mapping[str, Any]
+    meta: Mapping[str, object]
     kind: str
     parents: Tuple[str, ...]
     #: the JSON texts of the parents' values, in the order of `parents` -> the options
     options: Mapping[Tuple[str, ...], Tuple[Option, ...]]
 
-    def rows(self, values: Sequence[Any]) -> Tuple[Option, ...]:
+    def rows(self, values: Sequence[object]) -> Tuple[Option, ...]:
         """The options for these values of the parents, in the order of `parents`. A ValueError when the table has no
         row for them."""
         key = tuple(text(v) for v in values)
@@ -50,7 +50,7 @@ class Table:
         return self.options[key]
 
 
-def _frozen(value: Any) -> Any:
+def _frozen(value: object) -> object:
     """`value` with every dict a read-only mapping and every list a tuple."""
     if isinstance(value, dict):
         return MappingProxyType({key: _frozen(v) for key, v in value.items()})
@@ -59,7 +59,7 @@ def _frozen(value: Any) -> Any:
     return value
 
 
-def _options(name: str, kind: str, options: Any) -> Tuple[Option, ...]:
+def _options(name: str, kind: str, options: object) -> Tuple[Option, ...]:
     if not isinstance(options, list) or not options:
         raise ValueError(f"{name}: a row set is a non-empty list of options")
     out, seen = [], set()
@@ -78,7 +78,7 @@ def _options(name: str, kind: str, options: Any) -> Tuple[Option, ...]:
     return tuple(out)
 
 
-def parse(name: str, data: Any) -> Table:
+def parse(name: str, data: object) -> Table:
     """The table `name` from its parsed JSON, or a ValueError that says what is wrong with it."""
     if not isinstance(data, dict) or set(data) != set(_KEYS):
         raise ValueError(f"{name}: a table is a JSON object of {', '.join(_KEYS)}")

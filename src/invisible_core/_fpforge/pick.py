@@ -9,7 +9,7 @@ promised to. `include` lets an option in with a probability, by that option's ow
 from __future__ import annotations
 
 from decimal import ROUND_HALF_EVEN, Context, Decimal
-from typing import Any, Iterable, NamedTuple, Optional, Tuple
+from typing import Iterable, NamedTuple, Optional, Tuple
 
 from .draw import check_seed, draw_of, field_text, text
 
@@ -50,7 +50,7 @@ def _neg_ln_u(d: int) -> int:
     return (65 - k) * _LN2 - _LN_TABLE[j] - 2 * series
 
 
-def _ratio(weight: Any) -> Tuple[int, int]:
+def _ratio(weight: object) -> Tuple[int, int]:
     """A weight as an exact fraction p/q. A float counts as the decimal it prints as."""
     if isinstance(weight, bool) or not isinstance(weight, (int, float, Decimal)):
         raise ValueError(f"a weight is a number, not {weight!r}")
@@ -62,18 +62,18 @@ def _ratio(weight: Any) -> Tuple[int, int]:
 
 class Option(NamedTuple):
     """An option of a table with what a pick reads of it: its JSON text and its weight as the fraction p/q."""
-    value: Any
-    weight: Any
+    value: object
+    weight: object
     text: str
     p: int
     q: int
 
 
-def option(value: Any, weight: Any) -> Option:
+def option(value: object, weight: object) -> Option:
     return Option(value, weight, text(value), *_ratio(weight))
 
 
-def options_of(field: str, pairs: Iterable[Tuple[Any, Any]]) -> Tuple[Option, ...]:
+def options_of(field: str, pairs: Iterable[Tuple[object, object]]) -> Tuple[Option, ...]:
     """(value, weight) pairs as options; a value listed twice is a ValueError."""
     out, seen = [], set()
     for value, weight in pairs:
@@ -85,32 +85,35 @@ def options_of(field: str, pairs: Iterable[Tuple[Any, Any]]) -> Tuple[Option, ..
     return tuple(out)
 
 
-def pick_option(seed: int, field: str, options: Iterable[Option]) -> Any:
+def pick_option(seed: int, field: str, options: Iterable[Option]) -> object:
     """`pick` over options made by `option` or `options_of`, which hold no value twice."""
     seed, name = check_seed(seed), field_text(field)
-    best: Optional[list] = None  # [p, q, the draw, -ln(u) once computed, JSON text, value]
+    best: Optional[Option] = None
+    best_d = 0
+    best_log: Optional[int] = None  # -ln(u) of the best, computed the first time a score needs it
     for o in options:
         if o.p == 0:
             continue
-        d, e = draw_of(seed, name, o.text), None
+        d = draw_of(seed, name, o.text)
+        log: Optional[int] = None
         if best is not None:
-            if o.p * best[1] == best[0] * o.q:
-                if d < best[2] or (d == best[2] and o.text > best[4]):
+            if o.p * best.q == best.p * o.q:
+                if d < best_d or (d == best_d and o.text > best.text):
                     continue
             else:
-                e = _neg_ln_u(d)
-                if best[3] is None:
-                    best[3] = _neg_ln_u(best[2])
-                mine, theirs = o.p * best[1] * best[3], best[0] * o.q * e
-                if mine < theirs or (mine == theirs and o.text > best[4]):
+                log = _neg_ln_u(d)
+                if best_log is None:
+                    best_log = _neg_ln_u(best_d)
+                mine, theirs = o.p * best.q * best_log, best.p * o.q * log
+                if mine < theirs or (mine == theirs and o.text > best.text):
                     continue
-        best = [o.p, o.q, d, e, o.text, o.value]
+        best, best_d, best_log = o, d, log
     if best is None:
         raise ValueError(f"{field}: no option has a weight above 0")
-    return best[5]
+    return best.value
 
 
-def pick(seed: int, field: str, options: Iterable[Tuple[Any, Any]]) -> Any:
+def pick(seed: int, field: str, options: Iterable[Tuple[object, object]]) -> object:
     """The option with the highest score weight / -ln(u) among `options`, (option, weight) pairs.
 
     u comes from draw(seed, field, option). Two options of the same weight are compared by their
@@ -129,7 +132,7 @@ def included(seed: int, field: str, o: Option) -> bool:
     return (2 * d + 1) * o.q < o.p << 65
 
 
-def include(seed: int, field: str, value: Any, probability: Any) -> bool:
+def include(seed: int, field: str, value: object, probability: object) -> bool:
     """Whether `value` is in, with `probability` from 0 to 1: u from draw(seed, field, value) is below it.
 
     Each option has its own draw, so a change of one probability moves that option alone.

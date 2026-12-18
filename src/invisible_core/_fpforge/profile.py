@@ -5,7 +5,7 @@ import json
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Tuple
 
 from .. import _retail
 from .._webgl_personas import classify_gpu
@@ -211,7 +211,7 @@ COVERAGE_LADDERS = {
 }
 
 
-def coverage_ladder(gamma: int, contrast: int) -> tuple:
+def coverage_ladder(gamma: int, contrast: int) -> Tuple[int, ...]:
     """The ladder (gamma, contrast) draws, refused when it was never measured.
 
     The domain is finite and known: a key without a measured row has no ladder
@@ -259,7 +259,7 @@ def check_branding_archive(archive: Path) -> None:
             f"extra {extra}, not at the root {nested}, duplicated {duplicated}")
 
 
-def _branding(value: Any) -> str:
+def _branding(value: object) -> str:
     """The declared branding, refused at birth if it does not describe one.
 
     The engine would refuse too, but only once a page asked for the branding,
@@ -747,7 +747,7 @@ f|yugothm1_95.ttc|1|400|400|100|100|normal|YuGothicUI-Regular|2048|2210|514|0|11
 # where it is declared (`declare`). The registry read from these declarations orders the computation, names the keys
 # a pin may set and builds the profile.
 
-def _render_noise_seed(value: Any) -> Any:
+def _render_noise_seed(value: object) -> object:
     """A render-noise seed, refused when the engine would not read it as one: `zoom.stealth.fpp.hw_seed` is an int32,
     and 0 is its off-switch (maxTouchPoints, pointer and hover, the audio noise)."""
     if type(value) is int and not 0 < value < 2**31:
@@ -872,7 +872,7 @@ class ScreenProfile:
         and a frame interpolated between two scales is a frame no Windows
         machine draws."""
         try:
-            frame = WINDOW_FRAME_BY_DPR[self.dpr]
+            frame: WindowFrame = WINDOW_FRAME_BY_DPR[self.dpr]
         except KeyError:
             raise ValueError(
                 "Windows does not offer the display scale %r: the scales it "
@@ -921,7 +921,7 @@ class ScreenProfile:
         return self._css(self.avail_device_height)
 
     @property
-    def viewport(self) -> tuple:
+    def viewport(self) -> Tuple[int, int]:
         """The content area of the maximized window, in CSS pixels: the work
         area's full width, and its height minus the UI above the content."""
         return (self.css_width,
@@ -998,7 +998,7 @@ class FontProfile:
     monospace_size: int = constant(FONT_MONOSPACE_SIZE, source=_SYSTEM_FONTS_SOURCE)
     #: The grayscale coverage levels a Windows glyph edge produces, ascending, for the ClearType gamma and contrast
     #: ([B361]). An empty tuple disables the snap.
-    alpha_ladder: tuple = derived(coverage_ladder, parents=("font.cleartype_gamma", "font.cleartype_contrast"),
+    alpha_ladder: Tuple[int, ...] = derived(coverage_ladder, parents=("font.cleartype_gamma", "font.cleartype_contrast"),
                                   source="data/coverage_ladders.json, measured on retail Firefox 151")
     #: The font manifest the binary parses: families, per-face metrics, aliases and fallback lists.
     manifest: str = constant(FONT_MANIFEST, source="scripts/gen_bundle_font_manifest.py over the bundled fonts")

@@ -72,9 +72,10 @@ dependencies = [
 # they used to arrive only because `responses` and `requests` depend on them,
 # so an environment installed from a lock without those two lacked them.
 # tests/test_every_module_the_tests_import_is_declared.py keeps this list whole.
+# mypy checks the generator (`[tool.mypy]`), from tests/test_the_generator_passes_its_lint_and_its_types.py.
 dev = ["pytest>=7", "pytest-mock>=3", "responses>=0.24", "build>=1", "ruff>=0.6",
        "pytest-rerunfailures>=14", "pytest-timeout>=2", "pytest-xdist>=3",
-       "pyyaml>=6", "urllib3>=1.26"]
+       "pyyaml>=6", "urllib3>=1.26", "mypy>=1.10"]
 
 [project.scripts]
 invisible-core = "invisible_core.__main__:main"
@@ -168,6 +169,13 @@ pytest = true
 pin = false
 lint = "F821,F811,F601"
 release_tags = ["v", "release-"]
+
+# `python -m mypy` checks the generator, `_fpforge`, and nothing else: it is the part of the package that is typed.
+# The modules it imports are read for their types and not judged (`follow_imports = "silent"`).
+[tool.mypy]
+files = ["src/invisible_core/_fpforge"]
+strict = true
+follow_imports = "silent"
 
 # What this repository declares about ITSELF to the shared language gate
 # (`python -m invisible_core.english`). `injected.js` came with the Juggler
