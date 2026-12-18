@@ -600,7 +600,7 @@ def test_a_leg_of_a_release_reads_the_proof_file_and_takes_no_input(tmp_path, ev
             mod.leg_sha("wrapper-sha", event, ref_type, given, proof_file=_proof(tmp_path))
     with pytest.raises(mod.WrapperRefError):
         mod.leg_sha("wrapper-sha", event, ref_type, "", proof_file=tmp_path / "missing.json")
-    for bad in ("abc", PROOF_SHA.upper(), "main"):
+    for bad in ("abc", "A" * 40, "main"):   # short, upper case (PROOF_SHA is all digits: its upper() is itself), a branch name
         with pytest.raises(mod.WrapperRefError):
             mod.leg_sha("wrapper-sha", event, ref_type, "", proof_file=_proof(tmp_path, bad))
     (tmp_path / "malformed.json").write_text("{not json", encoding="utf-8")
