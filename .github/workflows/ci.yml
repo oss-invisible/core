@@ -6,11 +6,13 @@ on:
   # pull request of its own. `push: branches: ["**"]` ran this workflow twice
   # (fifteen jobs each) for every commit pushed to a branch with an open pull
   # request. Tags were never in the filter: the publish workflow runs the suite
-  # itself. A branch without a pull request runs nothing here: open a draft pull
-  # request (drafts run too) and the pre-push hook still runs the suite locally.
+  # itself. A branch without a pull request is run by branch.yml, which calls this
+  # workflow (`workflow_call`) only when the branch has no open pull request.
   push:
     branches: [main]
   pull_request:
+  # Called by branch.yml for a pushed branch that has no pull request. The jobs below are the same text in every round.
+  workflow_call:
   # The merge queue: GitHub builds the merge result on a branch of its own and asks for the
   # required checks on it. A queue run is judged as a pull request is: every job that must gate
   # a merge runs, and `gate` is the one verdict (tests/test_ci_is_ready_for_the_merge_queue.py).
@@ -26,9 +28,10 @@ permissions:
 # main must finish, and a pending run of main must not be replaced either (a
 # group with a fixed name drops the older pending run, cancel or not). A merge
 # group run is keyed on its own ref (one branch per queue entry) and is never
-# cancelled: a run of the queue that was started must finish.
+# cancelled: a run of the queue that was started must finish. The group starts with the literal `ci`, not
+# `github.workflow`: in a workflow called by branch.yml that is the CALLER's name, and the group must be the same string in every round.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'merge_group' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'merge_group' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Engine and GeoIP downloads go through the release API with this token.
