@@ -981,5 +981,27 @@
   "fix": "oss-invisible/core@cb91dbc5227d4da7c384ef3555507d0975f1bd67",
   "pr": "oss-invisible/core#408",
   "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_the_round_when_no_pull_request_covers_the_commit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a push of a branch without a pull request ran no round of the core: ci.yml runs on pull requests, on the merge queue and on main only, so a branch was judged only once someone opened a pull request",
+  "fix": "oss-invisible/core@2f8fa040a5a4a122be4b2439ccd2da92a5772935",
+  "pr": "oss-invisible/core#426",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_push_of_a_branch_but_main_compares_with_origin_main_and_never_with_the_commit_before",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "wrapper-on-this-core compared the list of tests of a push with the commit before it on every branch: the first push of a new branch has zeros there and a force-push a commit no ref reaches, so the round of a pushed branch was red or compared with the wrong base",
+  "fix": "oss-invisible/core@2f8fa040a5a4a122be4b2439ccd2da92a5772935",
+  "pr": "oss-invisible/core#426",
+  "added": "2026-12-18"
  }
 ]
