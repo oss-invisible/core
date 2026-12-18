@@ -3,7 +3,7 @@
 A seed is one machine: a profile directory, a cookie jar or a seed somebody wrote down has to come back as that machine,
 value by value and type by type. These digests hold what the core makes of 2,000 seeds, with no pin and with a pin of
 every kind. What a surface is, and why its values are the same on every host, is in `_every_value_of_a_seed.py`. Taken
-on 74.88.0.
+on 74.88.0, over the seeds #419 accepts.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A rebuild of the generator leaves every digest as it is. A release that moves
@@ -22,62 +22,62 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "profile": "0af4dc0bfd2497ff19a214a02698190d0f78ef43c18747867c293eefd82dc462",
-        "raw dict": "6436771b7b6e0392d727b1ae26fc48316704d621513bf7f77e6ed007cad89f57",
-        "prefs": "61cbeae2f35276392ac6d69181824dab9d1d887d67b5a3746b51dfc5fecd6588",
-        "prefs on Linux": "6dbac7dbc1632be4b1ba8de8006001397ad1f35f91d064f8f9ba5773f766aeb7",
-        "cookies": "bb64be76fb20cc657d4ce0ff0775f1b259b64c9acabebba94d6efc9eabd3afaa",
-        "hand": "194d35e12d8b40b823eb2845f5b326983468c64f3b604edd0b43a23ff1eeb098",
-        "webrtc": "58c8a5fba5b27546ed61dbc0cec6dfbd4146a5e8c98a91d5912975714ccb9680",
-        "geoposition": "fbcd2cbbd38fb89a93f32d4e5b4d88ce7648c302512e1443c5d3af21e43973f5",
+        "profile": "98843b8d00d9c08dc63a06140345e5f350d420114daa2b24aa1efa82c81f480a",
+        "raw dict": "e9a90023b164c1959c3176f0e623ebe9ddf7fa45fc01cea9f68ad30e7a36f86f",
+        "prefs": "09579b1667f12c0a05e0e9265f888d15993388329664f323e4f7d32d450fc3b5",
+        "prefs on Linux": "851e654afcab68eac1939a5df37566dfbbe2e41152a728acd1673b7355e447c0",
+        "cookies": "a4c8e7ffd9af3871763878138c5dcaf2b26303c4e3b05d608eceaa04668bdc68",
+        "hand": "0f416de3b39572a39ba0ea12471d5eefbb57663e075c6ffb65eca40d0232a932",
+        "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
+        "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "profile": "7f2ec97a5209a8d994cb4032aacd669abfa73e521831bdf333835050cad906d0",
-        "raw dict": "14ab99f9b8b2c78b0d83e1872c4d61c386ce496d53a213149d3f5680c3c347cd",
-        "prefs": "d26c4ce27fc3f423d0466514e3298a9e444861ee2bca7628d112210544d48dba",
+        "profile": "1750cc2d5c01e42273cbeb0443cdf0d77388f634a008832043ad1bc7de48a18d",
+        "raw dict": "9b4cdc381f9e03019b97c30290675b647997ddae63ea75fba66d4a70e62c2991",
+        "prefs": "0000fcb796adc775c0a3ff41c6b4231637c18e3ab1aba135b8a362827d60b616",
     },
     "gpu.class_tier": {
-        "profile": "808b2734773fa55bcf19ec39f510720325c55031c54080f38d89675abb2c9d34",
-        "raw dict": "65c89fc3c94a9c0237cef3b567cacebb9a65a573c0275ce8fa791cfccdd18176",
-        "prefs": "31ba4d62a6990727ed85a6d68ce236286df21a39cbe98b649841c056f3f3b21f",
+        "profile": "7f8dc95df102943673020668ddd0821ecc64a769705bbec1debf40fa323f577f",
+        "raw dict": "ab70ebeb0a242334fbbc24e9b3a7e801ec864302b57618b71f29440cf623ace8",
+        "prefs": "aadc58036d66d26d8228eaa03a858943eddcb4fa05cfc5d4e67cee3cd88b9f81",
     },
     "screen size": {
-        "profile": "a9ec588fe9442bc19fb42aaedce69b077fd4db97c8db6868d9a96bda74c96f1a",
-        "raw dict": "0fe523d55a25f9436820d494647b4d36b540f0f6eadbb1ba9f483b6b66ddc9e6",
-        "prefs": "43b514390429d1a0cf0e57969b4c8084e259519b60ff8e91e58938f5ffe383be",
+        "profile": "569f145e2207fcfb275f940a82dd8345518ab427a4ff82492a345ca5bea39014",
+        "raw dict": "c06131f6e4a15d2d2be2df24f6a3d619d6bda862191cd5828c3e0d1e2a3a99c0",
+        "prefs": "e4afa87da1cef94ffabc82196f1bcdf96b2c3bf60847768f08f31aa32b88a851",
     },
     "screen.taskbar_px": {
-        "profile": "352b3cdea8318b5d8a347e4d37517f5c089c93049f5b30531007aef846ff301d",
-        "raw dict": "511171813a016b004e039618aee3aebb96d188a41ad5704d254fdb33c547f28f",
-        "prefs": "11b834a5eedfcc7772a7bff8e857855663659246614b3ff787f07477b9ae0c19",
+        "profile": "5cb67427b9794ecaa587011e289829f4fafd2e128c282c5aa2a82ed3d7c1e95d",
+        "raw dict": "915d2e6b30c1255ea77f7b08a4e450c00123ea1d5eed3a9781a44854beb674ea",
+        "prefs": "cd874a71eec99ac457535c19262260658e7fa53ad54705f3d6ff952112b55abd",
     },
     "codec": {
-        "profile": "a8e4bcdd8c8e3318ff17f705f530c8e40873052d9dc8142802bd4aff8731aa94",
-        "raw dict": "ad71068853e9223e9692d9305426d86a9197bd87baa9bf97377a7ab4b9f3a537",
-        "prefs": "d1e5382ca50f1530fb44fa09eff36184319d9b25516842df723cd63e90350169",
+        "profile": "28c2cccf152e8218644fb2af6576cae09e13b6356953e5d0d58ea9219eed01fd",
+        "raw dict": "ca2ad8865a6e8f30565b1de733a1361e8475d37aef22a3be7d0f8b5b5b935186",
+        "prefs": "d660f7f181f181c34e0ec11e17f100c30014b33ebe9d6421c621f54b249d0319",
     },
     "hardware.concurrency": {
-        "profile": "f7db7744d3f385f7174f5505324de75edf9933b4a81d5b6a942b90f3e72ce71e",
-        "raw dict": "76c39fd440d1bfd62c03e6695f0c0c910223a2a9d8d20e3422eac691528e5485",
-        "prefs": "bf83eb274d059beb00dcb1ec5dea5070f2988a8b5e8f9114ef33cbb8ac43602a",
+        "profile": "00745f69c4d1cd1ed96c1de35de5f4315559661a964696aeab57a7d882726865",
+        "raw dict": "d77c9a543dd54f132492f5aa3636cd10bec5fa7cb95dc6b6481d06cebe4d7553",
+        "prefs": "3d9693d11fef720ca92ec50af2545774dc3d5812738336be802fb79cbc26ffb0",
     },
     "font": {
-        "profile": "b9db279d15646e00735a5c07d12effecb3169c1fdbbdcdea350c5c0f812e243b",
-        "raw dict": "3d31408b8d6e1c4c83e0e7f34924b28c3b04d84e748662af3d5f443ea3077cf4",
-        "prefs": "a69ce37f81ab7ef5787c3daf7f7996acd11b99810baea7ff7d059e0731544a1f",
+        "profile": "9d600257ded8676031e1f0077dba5fef0613f15e2ce43a043880e34705e6c94a",
+        "raw dict": "214fdc10ba72c6ab338a414fbe2db5c2eecbe06a6d37afc80615ea7e0706b5b8",
+        "prefs": "46b620ba048ee62247e8b34de5bfb86f97f5e804879dd2ac2c691358535a950b",
     },
 }
 
 #: The same with no pin over 200,000 seeds. The suite does not take it: `python tests/_every_value_of_a_seed.py wide`.
 HELD_WIDE = {
-    "profile": "1171423227e8f528fd784ec77c221420fc2ceb6de7b2d39b2f37eb8f093c5638",
-    "raw dict": "3f4a8905cd9bf66409b5dc3b4da4aff46a2f743634b08225210c41a75ad34391",
-    "prefs": "a6916ceb88e821b12be47718104b5a0cbce2f5fdfe11e5dc3a1b58f0832729e3",
-    "prefs on Linux": "338bb1e623321e4af08ca1c668eac7bf324b332925005df26ea0f00963223cd7",
-    "cookies": "39b3bf7f848b1a56ff56ff44f8ea92873189c2a8475c87abd20b7e5da00cfdc1",
-    "hand": "f07a51d176730f6c30b1330acf8c968dee272ed21684e1260e2e0abfbb046ab5",
-    "webrtc": "11407390e0bc655c14a1d2b5dbbfe2cd3523a255d11a44ca666835dfbc686087",
-    "geoposition": "5e7fd7aefd67ffabb2ec859053743b960cb2af7f063b1e8b77048cc62d657c61",
+    "profile": "c2c781e054bd824ebdefbf3d3c0cc50b24dcadbef73743a41f2ea2614c463273",
+    "raw dict": "7ecba813d8be4fdb3c546b950ffba604b0577fb2c9f477d5202fe9aa67e8479b",
+    "prefs": "b3c50878d0fea8055a9ac05d961024ca2fa887cf0a6aa861721650246bbb1eee",
+    "prefs on Linux": "571e54770ad9f697f595e0bb92ee9a009d3ba1ca861d98f22f0cc19469e4eff3",
+    "cookies": "fac03d00398a2fdb42fdd85c1cb6656e0a527b6b0d27c1790e6abd2207c0fee2",
+    "hand": "72c6e85565fcbdaf9ab20a7959577536aa3b4d4818100db7c74d0dbe7885582e",
+    "webrtc": "13858a423280cd938bb8e1fe7499382ed861854666c9e705d4cc9a9b8a061c46",
+    "geoposition": "86818f0986ad085ce982335b2e5132c67bde0ea93796acfad9cf3fc2a003e402",
 }
 
 

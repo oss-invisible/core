@@ -38,9 +38,9 @@ from invisible_core.juggler.actions import Actions  # noqa: E402
 
 
 def _seeds(count):
-    """Small seeds, then the edges where a seed's arithmetic masks, wraps or turns into a float, then seeds as a session
-    without one draws them. A longer list starts with the shorter one."""
-    edges = [-1, -7, -(2**31), -(2**40), 1_000_003, 2**31 - 1, 2**31, 2**32 - 1, 2**32, 2**40, 2**53 + 1, 10**18]
+    """Small seeds, then the edges where a seed's arithmetic wraps, up to the last seed (a seed outside 0 .. 2**31 - 1 is
+    refused, #419), then seeds as a session without one draws them. A longer list starts with the shorter one."""
+    edges = [1_000_003, 2**31 - 1]
     drawn = random.Random(412)
     return [*range(1000), *edges, *(drawn.getrandbits(31) for _ in range(count - 1000 - len(edges)))]
 
