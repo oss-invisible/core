@@ -1,7 +1,7 @@
 """The wrapper commit a run of ci.yml tries is resolved ONCE per run, by `wrapper-job-needed`, and every leg checks out that commit.
 
 The defect. Each of the eight legs of the two reusable workflows (`wrapper-on-this-core.yml`, six legs; `wrapper-unit-on-this-core.yml`, two) resolved the
-wrapper branch by itself: a step ran `git ls-remote` (120 s) against the wrapper's repository. A leg of run 50389954989 fell on that call alone, a
+wrapper branch by itself: a step ran `git ls-remote` (one call, 120 s) against the wrapper's repository. A leg of run 50389954989 fell on that call alone, a
 red that no code of ours caused; and if the branch moved in the middle of a run, two legs could try two different commits of the wrapper.
 
 The rule. The commit is a sha of 40 characters, resolved once, in the step `wrapper` of `wrapper-job-needed` (`wrapper-sha` of
@@ -493,29 +493,73 @@ def test_a_question_that_fails_is_not_answered_with_main():
         mod.resolve_wrapper_shas("merge_group", None, refused, "branch")
 
 
-def test_a_blocked_ls_remote_is_a_declared_red(monkeypatch, capsys, tmp_path):
-    mod = _load_script()
+def _calls(mod, monkeypatch, answers):
+    """`subprocess.run` of the script replaced by ``answers``, one per call: "timeout" (the call does not answer), an int (the exit code,
+    no output) or a str (exit 0 with that output). Returns the list of the commands asked, and is red on a call beyond ``answers``."""
     asked = []
 
-    def blocked(cmd, **kwargs):
+    def run(cmd, **kwargs):
         asked.append(cmd)
-        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        assert len(asked) <= len(answers), f"call {len(asked)} was not expected: {cmd}"
+        answer = answers[len(asked) - 1]
+        assert kwargs.get("timeout") == mod.LS_REMOTE_TIMEOUT_SECONDS, "a call is not bounded by LS_REMOTE_TIMEOUT_SECONDS"
+        if answer == "timeout":
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        if isinstance(answer, int):
+            return subprocess.CompletedProcess(cmd, answer, stdout="", stderr="fatal: unable to access")
+        return subprocess.CompletedProcess(cmd, 0, stdout=answer, stderr="")
 
-    monkeypatch.setattr(mod.subprocess, "run", blocked)
-    with pytest.raises(mod.WrapperRefError, match="blocked") as seen:
-        mod._ls_remote_heads("main")
-    assert "did not answer" in str(seen.value) and asked == [["git", "ls-remote", "--heads", mod.WRAPPER_REPO_URL, "refs/heads/main"]]
-    with pytest.raises(mod.WrapperRefError, match="blocked"):
+    monkeypatch.setattr(mod.subprocess, "run", run)
+    return asked
+
+
+MAIN_ROW = f"{MAIN_SHA}\trefs/heads/main\n"
+
+
+@pytest.mark.parametrize("first", ["timeout", 128])
+def test_a_call_that_does_not_answer_is_asked_again_and_its_answer_is_the_commit(monkeypatch, first):
+    mod = _load_script()
+    asked = _calls(mod, monkeypatch, [first, MAIN_ROW])
+    assert mod.resolve_wrapper_shas("push", None, ref_type="branch")[1:3] == (MAIN_SHA, MAIN_SHA)
+    assert asked == [["git", "ls-remote", "--heads", mod.WRAPPER_REPO_URL, "refs/heads/main"]] * 2
+
+
+def test_an_empty_answer_is_an_answer_and_is_not_asked_again(monkeypatch):
+    mod = _load_script()
+    asked = _calls(mod, monkeypatch, [""])
+    with pytest.raises(mod.WrapperRefError, match="does not exist"):
         mod.resolve_wrapper_shas("push", None, ref_type="branch")
+    assert len(asked) == 1
+
+
+@pytest.mark.parametrize("answers", [["timeout"] * 3, [128] * 3, ["timeout", 128, "timeout"]])
+def test_three_calls_that_do_not_answer_are_a_declared_red(monkeypatch, capsys, tmp_path, answers):
+    mod = _load_script()
+    asked = _calls(mod, monkeypatch, answers)
+    with pytest.raises(mod.WrapperRefError, match="blocked") as seen:
+        mod.resolve_wrapper_shas("push", None, ref_type="branch")
+    text = str(seen.value)
+    assert len(asked) == mod.LS_REMOTE_ATTEMPTS == 3
+    assert f"{mod.LS_REMOTE_ATTEMPTS} attempts" in text and f"{mod.LS_REMOTE_TIMEOUT_SECONDS} s" in text, text
+    assert ("did not answer" in text) == ("timeout" in answers) and ("exit 128" in text) == (128 in answers), text
     # through the command: exit 1 with the reason, not a traceback, and nothing written for a leg to read
+    asked = _calls(mod, monkeypatch, answers)
     out = tmp_path / "out.txt"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
     assert mod.main(["wrapper-sha", "--event", "push", "--ref-type", "branch"]) == 1
     err = capsys.readouterr().err
-    assert "blocked" in err and "Traceback" not in err
+    assert "blocked" in err and "Traceback" not in err and len(asked) == 3
     assert not out.exists()
     assert "**RED**" in (tmp_path / "summary.md").read_text(encoding="utf-8")
+
+
+def test_the_worst_case_of_the_resolution_ends_before_the_job_that_runs_it():
+    """Two branches (a declared one and main), every attempt without an answer: the declared red comes before `wrapper-job-needed` hits its
+    own limit, which would end the job with no reason. A minute is left for the steps before the resolution."""
+    mod = _load_script()
+    limit = _jobs(_load("ci.yml"))["wrapper-job-needed"]["timeout-minutes"] * 60
+    assert 2 * mod.LS_REMOTE_ATTEMPTS * mod.LS_REMOTE_TIMEOUT_SECONDS + 60 <= limit, (mod.LS_REMOTE_ATTEMPTS, mod.LS_REMOTE_TIMEOUT_SECONDS, limit)
 
 
 # ----------------------------------------------------------------------------- what a leg takes

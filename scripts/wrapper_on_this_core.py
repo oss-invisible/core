@@ -32,7 +32,7 @@ the run the day it is written; nobody keeps a list.
         the sha (40 lower-case hex); writes `sha=`, `main_sha=` (the head of the wrapper's main,
         the judge of the unit suite) and `branch=` to $GITHUB_OUTPUT, and the reason to
         $GITHUB_STEP_SUMMARY. A malformed line, two lines, a missing branch, a `git ls-remote` that
-        does not answer in 120 s or a sha that is not 40 hex is exit 1 with the reason and no
+        answers none of its 3 attempts of 30 s or a sha that is not 40 hex is exit 1 with the reason and no
         output. Not for a release (a tag, a manual run): each leg reads ci/wrapper-proof.json.
     wrapper_on_this_core.py leg-sha --input {wrapper-sha,wrapper-main-sha} --given VALUE --event NAME [--ref-type TYPE] [--proof-file PATH]
         what a leg of a reusable workflow checks out: the commit its caller handed it (`--given`),
@@ -446,23 +446,33 @@ def _branch_name_problem(name: str) -> str | None:
     return None
 
 
-LS_REMOTE_TIMEOUT_SECONDS = 120
+#: One question to the wrapper's repository is asked up to LS_REMOTE_ATTEMPTS times, each one bounded by LS_REMOTE_TIMEOUT_SECONDS. The
+#: worst case of `wrapper-sha` (two branches, every attempt without an answer) stays inside the 5 minutes of `wrapper-job-needed`, so the
+#: declared red below comes before the job's own limit (tests/test_the_wrapper_commit_is_resolved_once_per_run.py).
+LS_REMOTE_ATTEMPTS = 3
+LS_REMOTE_TIMEOUT_SECONDS = 30
 
 
 def _ls_remote_heads(branch: str) -> str:
-    """What `git ls-remote --heads` of the wrapper's repository says about ``branch``. The only call to the network
-    that chooses the wrapper commit of a run; an answer that does not come is a declared red, never a traceback."""
-    try:
-        done = subprocess.run(["git", "ls-remote", "--heads", WRAPPER_REPO_URL, f"refs/heads/{branch}"],
-                              capture_output=True, text=True, timeout=LS_REMOTE_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired as exc:
-        raise WrapperRefError(f"blocked: git ls-remote of {WRAPPER_REPO_URL} did not answer within "
-                              f"{LS_REMOTE_TIMEOUT_SECONDS} s (asked for refs/heads/{branch}); the wrapper commit "
-                              "of this run is not known") from exc
-    if done.returncode != 0:
-        raise WrapperRefError(f"cannot ask {WRAPPER_REPO_URL} for its branches "
-                              f"(git ls-remote exit {done.returncode}): {done.stderr.strip()}")
-    return done.stdout
+    """What `git ls-remote --heads` of the wrapper's repository says about ``branch``: the only call to the network that chooses
+    the wrapper commit of a run. A call that does not answer within LS_REMOTE_TIMEOUT_SECONDS, or that exits with an error, is
+    asked again at once (no wait), up to LS_REMOTE_ATTEMPTS calls in all. An exit 0 is an answer, an empty one too (the branch
+    does not exist), and is never asked again. When no attempt answered the red is declared ("blocked"), never a traceback."""
+    cmd = ["git", "ls-remote", "--heads", WRAPPER_REPO_URL, f"refs/heads/{branch}"]
+    failed = []
+    for attempt in range(1, LS_REMOTE_ATTEMPTS + 1):
+        try:
+            done = subprocess.run(cmd, capture_output=True, text=True, timeout=LS_REMOTE_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            failed.append(f"attempt {attempt}: did not answer within {LS_REMOTE_TIMEOUT_SECONDS} s")
+            continue
+        if done.returncode == 0:
+            return done.stdout
+        failed.append(f"attempt {attempt}: git ls-remote exit {done.returncode}: {done.stderr.strip()}")
+    raise WrapperRefError(f"blocked: cannot ask {WRAPPER_REPO_URL} for its branches (refs/heads/{branch}): no answer in "
+                          f"{LS_REMOTE_ATTEMPTS} attempts of at most {LS_REMOTE_TIMEOUT_SECONDS} s each ({'; '.join(failed)}). "
+                          "The network between the runner and the wrapper's repository gave no answer: the wrapper commit of this "
+                          "run is not known, and no leg runs on a guess")
 
 
 def choose_wrapper_ref(event: str, body: str | None, ls_remote=None, ref_type: str | None = None,
@@ -571,7 +581,8 @@ def leg_sha(name: str, event: str, ref_type: str | None, given: str | None, proo
             raise _leg_error(name, f"on a release (event `{event}`) the commit is read from {PROOF_FILE}, and the caller passed one as well "
                                    "(two sources); wrapper-proof.yml passes no input",
                              "remove the `with:` from the job of wrapper-proof.yml that calls this workflow")
-        return read_wrapper_proof(proof_file or PROOF_FILE), f"event `{event}`: the commit {PROOF_FILE} declares"
+        # The rule of a release has one text: `choose_wrapper_ref` (the commit the proof file declares).
+        return choose_wrapper_ref(event, None, ref_type=ref_type, proof_file=proof_file)
     if not given:
         raise _leg_error(name, f"it is empty on the event `{event}`, where the caller must hand it")
     if not _SHA40.fullmatch(given):
