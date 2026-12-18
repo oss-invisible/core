@@ -48,7 +48,7 @@ PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
 # candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
 THIS_TREE_WRAPPER = "7c1e16c1935ae25a0de54257bf1bf421ee5ace76"
 THIS_TREE_RUN = 50327133373
-THIS_TREE_VERSION = "75.89.0"
+THIS_TREE_VERSION = "75.90.0"
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
 CORE_RELEASED_AT_70_83_0 = """
