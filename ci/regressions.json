@@ -983,6 +983,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_a_hang_of_the_default_selection_names_its_test.py::test_both_default_selection_jobs_name_a_hung_test_and_keep_their_log",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "default-selection-stays-inside-windows sat 34 minutes in its pytest step on windows-2025 and hit the 30-minute limit of the job (run 50347459907): the job was cancelled with no log and nothing named the test, because the two default-selection jobs ran pytest with -q, no stack watchdog, no per-test guard and no step limit below the job's",
+  "fix": "oss-invisible/core@a9bf51c63b1c4167623aa9034095f5aaecc00367",
+  "pr": "oss-invisible/core#423",
+  "added": "2026-12-18"
+ },
+ {
   "test": "tests/test_the_exit_stun_servers_are_the_list_the_core_measures_with.py::test_the_direct_launch_writes_the_same_list_into_the_user_js",
   "os": [
    "linux",

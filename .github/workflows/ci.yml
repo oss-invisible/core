@@ -521,7 +521,7 @@ jobs:
   # because a run with the network on would be a green that checked nothing.
   default-selection-stays-inside:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -538,6 +538,15 @@ jobs:
         run: python -m invisible_core.hooks install
       - name: the default selection, with nothing outside this process
         shell: bash
+        timeout-minutes: 40
+        # A hang names itself. `-v` prints one line per test, so the last line of the log names the running test (under `-q` a line reaches the log only when it is full).
+        # The stack watchdog of this repository (a Python thread that holds the GIL; not pytest's GIL-free dump, see tests/test_no_file_arms_a_gil_free_thread_dump.py
+        # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
+        # `--timeout=900 --timeout-method=thread` (pytest-timeout) ends a test still running after 900 s: the run fails with the name of the test and its stacks, a declared
+        # red and never a silent kill (thread method: a hung test may never reach the bytecode boundary a signal handler needs).
+        # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
+        # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
+        # 30-minute limit of the job, cancelled with no log (core #423).
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           # An empty HOME, so the default engine store and cache are empty
@@ -551,8 +560,15 @@ jobs:
               exit 3
             fi
             exec sudo -u "$1" env -u DISPLAY PATH="$2" HOME="$3" \
-              python -m pytest -q -rs
-          ' _ "$USER" "$PATH" "$empty" | tee deprived-report.txt
+              python -m pytest -v -rs -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread
+          ' _ "$USER" "$PATH" "$empty" 2>&1 | tee deprived-report.txt
+      - name: keep the report of the default selection
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: default-selection-report-linux
+          path: deprived-report.txt
+          if-no-files-found: warn
       - name: Refuse a run in which nothing actually ran
         shell: bash
         run: |
@@ -579,7 +595,7 @@ jobs:
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
-    timeout-minutes: 30
+    timeout-minutes: 50
     defaults:
       run:
         shell: pwsh
@@ -597,6 +613,15 @@ jobs:
       - name: arm the pre-push publish gate
         run: python -m invisible_core.hooks install
       - name: the default selection, with nothing outside this process
+        timeout-minutes: 40
+        # A hang names itself. `-v` prints one line per test, so the last line of the log names the running test (under `-q` a line reaches the log only when it is full).
+        # The stack watchdog of this repository (a Python thread that holds the GIL; not pytest's GIL-free dump, see tests/test_no_file_arms_a_gil_free_thread_dump.py
+        # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
+        # `--timeout=900 --timeout-method=thread` (pytest-timeout) ends a test still running after 900 s: the run fails with the name of the test and its stacks, a declared
+        # red and never a silent kill (thread method: a hung test may never reach the bytecode boundary a signal handler needs).
+        # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
+        # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
+        # 30-minute limit of the job, cancelled with no log (core #423).
         run: |
           $py = (python -c "import sys; print(sys.executable)").Trim()
           New-NetFirewallRule -DisplayName "invisible-no-net" -Direction Outbound -Action Block -Program $py | Out-Null
@@ -607,12 +632,19 @@ jobs:
             New-Item -ItemType Directory -Force (Join-Path $empty "AppData\Roaming"), (Join-Path $empty "AppData\Local") | Out-Null
             $env:USERPROFILE = $empty; $env:HOME = $empty
             $env:APPDATA = Join-Path $empty "AppData\Roaming"; $env:LOCALAPPDATA = Join-Path $empty "AppData\Local"
-            python -m pytest -q -rs 2>&1 | Tee-Object -FilePath deprived-report.txt
+            python -m pytest -v -rs -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread 2>&1 | Tee-Object -FilePath deprived-report.txt
             $code = $LASTEXITCODE
           } finally {
             Remove-NetFirewallRule -DisplayName "invisible-no-net" -ErrorAction SilentlyContinue
           }
           exit $code
+      - name: keep the report of the default selection
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: default-selection-report-windows
+          path: deprived-report.txt
+          if-no-files-found: warn
       - name: Refuse a run in which nothing actually ran
         shell: bash
         run: |
