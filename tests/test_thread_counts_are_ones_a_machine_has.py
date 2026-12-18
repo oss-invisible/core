@@ -26,7 +26,8 @@ DEVICES = json.loads((ROOT / "src" / "invisible_core" / "_fpforge" / "data" / "w
                      .read_text(encoding="utf-8"))["by_renderer"]
 FAMILY = {d["label"]: d["family"] for devs in DEVICES.values() for d in devs}
 DEVICE_ID = {d["label"]: d["device_id"] for devs in DEVICES.values() for d in devs}
-SEEDS = 20000
+#: The invariants of a seed's machine are held wider (tests/_no_impossible_value.py); this sweep sees every device.
+SEEDS = 3000
 
 
 @pytest.fixture(scope="module")
@@ -51,7 +52,7 @@ def test_an_intel_gpu_older_than_core_ultra_never_has_10_14_18_or_22(fleet):
     """Only Core Ultra has those counts among Intel's processors; its GPU family here is gen12-arl."""
     intel = [p for p in fleet if FAMILY[p.gpu.device] and FAMILY[p.gpu.device].startswith("gen")
              and FAMILY[p.gpu.device] != "gen12-arl"]
-    assert len(intel) > 5000
+    assert len(intel) > 1500
     assert not [p.seed for p in intel if p.hardware.concurrency in (10, 14, 18, 22)]
 
 

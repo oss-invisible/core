@@ -37,6 +37,7 @@ when the code breaks it, why, the files, and what not to do. Each rule and each 
 | [core-20](decisions/core-20-a-difference-from-retail-cites-its-stock-test.md) | A written gap with retail or stock needs the test that compares it. |
 | [core-21](decisions/core-21-one-seed-one-draw-one-pick.md) | One kind of seed, read by one draw, with one pick. |
 | [core-22](decisions/core-22-every-table-is-written-by-its-script-from-a-pinned-source.md) | Every table of the generator is what its script writes from a pinned source. |
+| [core-23](decisions/core-23-no-seed-gives-a-value-no-real-machine-has.md) | No seed gives a value that no real machine has. |
 
 ## What a page reads
 

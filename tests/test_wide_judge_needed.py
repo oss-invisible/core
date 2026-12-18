@@ -1,14 +1,15 @@
 """Does a run have to take the digests of 200,000 seeds? The rules of scripts/wide_judge_needed.py (#419).
 
 tests/test_every_value_of_a_seed_is_held.py holds 2,000 seeds on every leg of the suite; the `wide-judge` job of
-ci.yml takes 200,000 where a value of a seed can move, and `gate` requires it. What is held here:
+ci.yml takes 200,000 where a value of a seed can move, their digests and their invariants, and `gate` requires it.
+What is held here:
 
   1. A push, a change of the package (`src/`), of its build (`pyproject.toml`), of the judge or of the job needs it; a
      change of the docs, of another test or of another script does not, and says why.
   2. A merge group is decided as a pull request is, from the files between its base and its head.
   3. An event the rule does not know is red, and so is a diff that cannot be read: never "not needed".
-  4. ci.yml runs `wide` where the script says so and nowhere else, and `gate` requires the job's success, so a skip
-     is never a pass. The check of the workflow is run on known-bad copies first.
+  4. ci.yml runs the two `wide` commands where the script says so and nowhere else, and `gate` requires the job's
+     success, so a skip is never a pass. The check of the workflow is run on known-bad copies first.
 """
 from __future__ import annotations
 
@@ -80,6 +81,7 @@ def _decide(tmp_path, changed, event="pull_request"):
 
 @pytest.mark.parametrize("changed", [["src/invisible_core/prefs.py"], ["src/invisible_core/_fpforge/data/threads.json"],
                                      ["pyproject.toml"], ["tests/_every_value_of_a_seed.py"],
+                                     ["tests/_no_impossible_value.py"],
                                      ["tests/test_every_value_of_a_seed_is_held.py"], [".github/workflows/ci.yml"],
                                      ["scripts/wide_judge_needed.py"]])
 def test_the_package_its_build_the_judge_and_the_job_need_it(tmp_path, changed):
@@ -144,9 +146,9 @@ def _problems(spec: dict) -> list[str]:
                 out.append(f"{key} is not the pull request's or the merge group's")
         if "github.event_name" not in env.get("EVENT", ""):
             out.append("EVENT is not the event's name")
-    wide = [s for s in steps if "tests/_every_value_of_a_seed.py wide" in str(s.get("run", ""))]
-    if not wide:
-        out.append("no step runs tests/_every_value_of_a_seed.py wide")
+    for command in ("tests/_every_value_of_a_seed.py wide", "tests/_no_impossible_value.py wide"):
+        if not [s for s in steps if command in str(s.get("run", ""))]:
+            out.append(f"no step runs {command}")
     out += [f"the step {s.get('name') or s.get('run') or s.get('uses')!r} runs whatever the decision"
             for s in steps if s.get("id") != "decide" and "actions/checkout" not in str(s.get("uses", ""))
             and str(s.get("if", "")).strip() != DECIDED]
@@ -172,11 +174,15 @@ def test_the_check_of_the_workflow_can_fail():
     pr_only = copy.deepcopy(spec)
     decide = next(s for s in pr_only["jobs"]["wide-judge"]["steps"] if s.get("id") == "decide")
     decide["env"]["BASE_SHA"] = "${{ github.event.pull_request.base.sha }}"
+    no_invariants = copy.deepcopy(spec)
+    no_invariants["jobs"]["wide-judge"]["steps"] = [s for s in no_invariants["jobs"]["wide-judge"]["steps"]
+                                                    if "_no_impossible_value" not in str(s.get("run", ""))]
     gone = copy.deepcopy(spec)
     del gone["jobs"]["wide-judge"]
     assert "gate does not need wide-judge" in _problems(no_gate)
     assert any("runs whatever the decision" in p for p in _problems(always))
     assert "BASE_SHA is not the pull request's or the merge group's" in _problems(pr_only)
+    assert _problems(no_invariants) == ["no step runs tests/_no_impossible_value.py wide"]
     assert _problems(gone) == ["ci.yml has no job wide-judge"]
 
 
