@@ -237,6 +237,27 @@ def test_every_value_of_a_seed_is_held(pins):
         % (pins, " and the ".join(moved), len(judge.SEEDS), got))
 
 
+def test_a_change_of_one_row_of_a_table_moves_that_field_alone_on_the_seeds_of_that_row(monkeypatch):
+    """One row of the thread table, a device's, loses its 8. The seeds that had that device and 8 threads get another
+    count, and nothing else of theirs moves but the prefs that carry it; no other seed moves at all."""
+    from invisible_core._fpforge import profile as generator
+
+    device, seeds = "uhd630_2145", range(300)
+    before = {seed: judge.values(seed) for seed in seeds}
+    table = generator._TABLES["threads"]
+    row = next(key for key in table.options if key == (judge.json.dumps(device),))
+    without = replace(table, options={**table.options, row: tuple(o for o in table.options[row] if o.value != 8)})
+    monkeypatch.setitem(generator._TABLES, "threads", without)
+    after = {seed: judge.values(seed) for seed in seeds}
+    moved = {seed for seed in seeds if after[seed] != before[seed]}
+    assert moved == {seed for seed in seeds if (before[seed]["gpu.device"], before[seed]["hardware.concurrency"])
+                     == (device, 8)} != set()
+    for seed in moved:
+        assert after[seed]["hardware.concurrency"] != 8
+        assert {surface for surface in before[seed] if before[seed][surface] != after[seed][surface]} == {
+            "hardware.concurrency", "prefs", "prefs on Linux"}
+
+
 def test_the_judge_sees_one_value_of_one_seed_change_its_type(monkeypatch):
     """A digest that a real change does not move holds nothing, and this is the smallest change there is: 1 where
     there was true, for Python the same value, on one seed of three."""
