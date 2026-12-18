@@ -41,8 +41,8 @@ _POOL_PATH = Path(__file__).parent / "_fpforge" / "data" / "webgl_gpu_pool.json"
 
 
 def classify_gpu(gpu_value: Dict[str, str]) -> str:
-    """The class of a persona, one of six, from its renderer: the class the screen, the audio and the browsing
-    history are drawn for. Every table conditioned on it has a row for each class (`_fields.check_tables`)."""
+    """The class of a persona, one of six, from its renderer: the class the screen and the browsing history are
+    drawn for. Every table conditioned on it has a row for each class (`_fields.check_tables`)."""
     r = gpu_value.get("renderer", "")
 
     if re.search(r"Intel.*HD Graphics (3000|4000|2500)", r):
@@ -127,8 +127,9 @@ def _with_retail_extensions(prefs: Dict, lists: Dict) -> Dict:
 
 
 def _gpu_pool() -> List[Dict]:
-    """The Windows personas of the pool (a session always claims Windows), read from the file on every call: {key,
-    renderer, vendor, gpu_class, prefs}, the prefs being the zoom.stealth.webgl.* values the persona declares."""
+    """The Windows personas of the pool (a session always claims Windows), one for each persona of gpu_personas.json,
+    read from the file on every call: {key, renderer, vendor, gpu_class, prefs}, the prefs being the
+    zoom.stealth.webgl.* values the persona declares."""
     raw = json.loads(_POOL_PATH.read_text(encoding="utf-8"))
     lists = _retail.table("webgl_extensions")
     pool: List[Dict] = []
@@ -143,7 +144,7 @@ def _gpu_pool() -> List[Dict]:
 
 def persona_for(renderer: str, vendor: str) -> Optional[Dict]:
     """The persona of a Profile's GPU, read back by its renderer and vendor: the profile drew it, and the prefs read
-    it. Entries of the pool that share a renderer and a vendor carry the same prefs, so the first one is the persona."""
+    it."""
     if not _ENABLED:
         return None
     for p in _gpu_pool():

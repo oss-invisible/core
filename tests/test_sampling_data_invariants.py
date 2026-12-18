@@ -85,14 +85,22 @@ def test_the_available_screen_rect_matches_what_the_engine_computes():
 
 
 def test_no_pool_for_any_platform_carries_a_software_renderer():
-    """The `win` list is the one the loader reads; the other two are covered because the day someone wires per-OS
-    personas is the day they go live, and `lin` carried two llvmpipe entries."""
+    """The `win` list is the one the loader reads; the other two are covered too, because the day someone wires
+    per-OS personas is the day they go live."""
     software = re.compile(r"basic render|llvmpipe|softpipe|swiftshader|mesa offscreen|virgl|vmware svga", re.I)
     pool = json.loads((_DATA / "webgl_gpu_pool.json").read_text(encoding="utf-8"))
     bad = [(os_key, i, e["prefs"]["zoom.stealth.webgl.renderer"])
            for os_key in ("win", "mac", "lin") for i, e in enumerate(pool[os_key])
            if software.search(e["prefs"]["zoom.stealth.webgl.renderer"] + " " + e.get("vendor", ""))]
     assert not bad, f"software renderer(s) in a persona pool: {bad}"
+
+
+def test_the_windows_pool_has_one_entry_per_persona():
+    """The pool holds the parameters of each persona the profile draws, once: two entries of one renderer could
+    disagree, and the prefs would read the first."""
+    renderers = [e["renderer"] for e in _gpu_pool()]
+    assert len(set(renderers)) == len(renderers)
+    assert sorted(renderers) == sorted(o.value["renderer"] for o in P._TABLES["gpu_personas"].rows([]))
 
 
 def test_every_persona_of_the_draw_is_in_the_pool_and_has_a_class_the_tables_cover():

@@ -7,11 +7,8 @@ declares one real device of its bucket and that device's 63 outcomes, measured o
 retail build with Mozilla's own MOZ_GFX_SPOOF_* variables (coord/gfxinfo):
 `zoom.stealth.gfx.feature_status` = "NAME|STATUS[|failureId],...".
 
-The five Direct3D 10 class slots (shader model 4: Intel HD Graphics vs_4_0 and
-vs_4_1 x2, GeForce 8800 GTX, Intel 945GM) were personas that do not exist on
-Windows 11, which has no driver for them. They were replaced in place by five
-real Windows 11 GPUs (same position and probability), so only the seeds that drew
-them changed persona.
+No persona is of the Direct3D 10 class (shader model 4): Windows 11 has no driver
+for those GPUs.
 """
 from __future__ import annotations
 
@@ -155,10 +152,7 @@ def test_no_direct3d10_class_persona_left():
 def test_every_persona_has_a_real_device():
     for e in _POOL:
         renderer = e["prefs"]["zoom.stealth.webgl.renderer"]
-        labels = [d["label"] for d in _DATA["by_renderer"].get(renderer, [])]
-        assert labels, renderer
-        if e.get("device"):
-            assert e["device"] in labels
+        assert _DATA["by_renderer"].get(renderer), renderer
 
 
 def test_the_port_gives_mozilla_s_own_answers():
@@ -207,11 +201,7 @@ def test_every_device_sanitizes_to_its_bucket():
                     renderer, d["label"], _angle_renderer(d), shown, _sanitize(renderer)))
     for i, e in enumerate(_POOL):
         renderer = e["prefs"]["zoom.stealth.webgl.renderer"]
-        if e.get("device"):
-            devs = [d for d in _DATA["by_renderer"][renderer] if d["label"] == e["device"]]
-        else:
-            devs = _DATA["by_renderer"].get(renderer, [])
-        for d in devs:
+        for d in _DATA["by_renderer"].get(renderer, []):
             shown = _sanitize(_angle_renderer(d))
             if shown != _sanitize(renderer):
                 problems.append("slot %d can declare %s: %s shows %s, the slot declares %s" % (
@@ -267,14 +257,6 @@ def _devices(renderer):
     """The devices the profile draws for a renderer, with their weights (`_fpforge/data/gpu_devices.json`)."""
     from invisible_core._fpforge.profile import _TABLES
     return _TABLES["gpu_devices"].rows([renderer])
-
-
-def test_replacement_slots_declare_their_own_device():
-    """A slot of the pool that names its device gives that device a weight among its persona's."""
-    for e in _POOL:
-        if e.get("device"):
-            weights = {o.value: o.p for o in _devices(e["prefs"]["zoom.stealth.webgl.renderer"])}
-            assert weights.get(e["device"]), e["device"]
 
 
 def test_every_device_of_a_bucket_is_reachable():
