@@ -621,6 +621,7 @@ def measure_exit(
     *,
     timeout: float = 10.0,
     budget: float = 15.0,
+    known_forms: Optional[Forms] = None,
 ) -> Exit:
     """The exit of a session as ONE fact (:class:`invisible_core._exit.Exit`), measured once, on the road the session uses.
 
@@ -642,12 +643,20 @@ def measure_exit(
       IPv4 and IPv6. ``seen`` is asked of no echo: it is derived (:func:`_seen_of`).
     * A family is absent (``v4`` or ``v6`` is ``None``) only when every probe of it failed. A proxy that tunnels to names only (a SOCKS5
       reply 2 to an address, an HTTP 403 to a ``CONNECT`` to one) has its exit measured by name.
-    * The one refusal of a proxy is a road on which no probe got through and every one was answered with a refusal to open the tunnel:
-      the measurement keeps it as ``Exit.seen_error`` of kind ``proxy_rejected``, and :func:`refusal_of` makes the launch refuse it.
+    * The one refusal of a proxy is a road on which no probe got through and every one was answered by the proxy without opening the
+      tunnel (a SOCKS5 reply, an HTTP status): the measurement keeps it as ``Exit.seen_error`` of kind ``proxy_rejected``, and
+      :func:`refusal_of` makes the launch refuse it.
       An exit that rotates (another address for each connection) is not a refusal: ``Exit.stable`` is ``False``.
 
     So the questions of a session are: direct, ``v4`` and ``v6`` by name; behind a proxy, the probes of its road. ``seen`` is derived
     on every road.
+
+    ``known_forms`` is the record of a road already measured at its birth (the ``forms`` of the :class:`Exit` of the launch). ``None``
+    is the birth: every probe and every twin. Given, and behind a proxy, only the probes of ONE form are made and no twin: by address
+    when the proxy accepted an address, else by name when it accepted a name; when it accepted neither, the whole measurement. The
+    periodic check of a session passes the forms of the Exit of its launch, so it opens one connection per probe of one form (5 with
+    the real echoes), never the 20 of a birth. ``Exit.forms`` is then ``known_forms`` itself, because a round of one form with no twin
+    says nothing about the others. A direct session ignores it: it is always asked by name and its forms are all accepted.
 
     ``timeout`` bounds ONE request; ``budget`` bounds the whole step, for each question: the remaining budget is handed to
     each request in turn, so a slow first endpoint shortens the second and the step ends within ``budget`` however many
@@ -667,7 +676,7 @@ def measure_exit(
     It does not raise for a failed measurement: ``Exit.seen`` is ``None`` and ``Exit.seen_error`` is the
     :class:`GeoTimezoneError` that names the cause, one attempt per endpoint, for the caller that needs an address."""
     if _proxy_is_set(proxy):
-        return _measure_exit(proxy, stun_servers, timeout, budget)
+        return _measure_exit(proxy, stun_servers, timeout, budget, known_forms=known_forms)
 
     global _egress_flight
     with _egress_lock:
@@ -683,7 +692,7 @@ def measure_exit(
         return flight.exit
 
     try:
-        flight.exit = _measure_exit(None, stun_servers, timeout, budget)
+        flight.exit = _measure_exit(None, stun_servers, timeout, budget, known_forms=known_forms)
     except BaseException as exc:
         flight.error = exc
         raise
@@ -864,14 +873,16 @@ class Judgement(NamedTuple):
     stable: Optional[bool]
 
 
-def _probes_of(road: Road) -> "List[_Probe]":
+def _probes_of(road: Road, form: Optional[str] = None) -> "List[_Probe]":
     """Every probe the road allows, in the order the answers are preferred: by ADDRESS (IPv4 then IPv6), then by NAME. A direct session
-    has none."""
+    has none. With ``form`` (``address`` or ``name``) only the probes of that form."""
     probes: "List[_Probe]" = []
-    for form, families, echoes in ((ADDRESS, road.address_families, _LITERAL_ECHOES), (NAME, road.name_families, _NAME_ECHOES)):
+    for this, families, echoes in ((ADDRESS, road.address_families, _LITERAL_ECHOES), (NAME, road.name_families, _NAME_ECHOES)):
+        if form is not None and form != this:
+            continue
         for family in families:
             question = _FAMILY_QUESTION[family]
-            probes.extend(_Probe(form, question, url, order) for order, url in enumerate(echoes[question]))
+            probes.extend(_Probe(this, question, url, order) for order, url in enumerate(echoes[question]))
     return probes
 
 
@@ -943,11 +954,29 @@ def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, ti
     return True
 
 
+def _form_to_ask(known_forms: Optional[Forms]) -> Optional[str]:
+    """The ONE form a road already measured is asked by: ``address`` when the proxy accepted an address, else ``name`` when it accepted
+    a name, else ``None`` (nothing accepted is known, or nothing is known: the whole measurement)."""
+    if known_forms is None:
+        return None
+    if known_forms.address == ACCEPTED:
+        return ADDRESS
+    return NAME if known_forms.name == ACCEPTED else None
+
+
 def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], road: Road, timeout: float,
-                    budget: float) -> "Tuple[Judgement, List[_Attempt], int]":
+                    budget: float, known_forms: Optional[Forms] = None) -> "Tuple[Judgement, List[_Attempt], int]":
     """Every probe of the road, ONCE, side by side (a thread for each probe and one for each twin, each on its own connection), and
-    what they say (:func:`judge_probes`). ``(judgement, the attempts that failed in the order of the probes, the number of probes)``."""
-    probes = _probes_of(road)
+    what they say (:func:`judge_probes`). ``(judgement, the attempts that failed in the order of the probes, the number of probes)``.
+
+    With ``known_forms`` that accept a form (:func:`_form_to_ask`) only the probes of that form are made, with no twin and no probe of
+    the other form, and the judgement keeps ``known_forms`` as its forms: the record of the road at its birth, which a round of one form
+    says nothing about."""
+    form = _form_to_ask(known_forms)
+    probes = _probes_of(road, form)
+    if not probes:
+        form = None
+        probes = _probes_of(road)
     proxies = {ADDRESS: _proxies_for(endpoint, road), NAME: _proxies_for(endpoint, road, by_name=True) if road.name_scheme else {}}
     got: "List[Tuple[Optional[str], Optional[_Attempt]]]" = [(None, None)] * len(probes)
     twins = [False] * len(probes)
@@ -958,26 +987,31 @@ def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], ro
     def twin(index: int) -> None:
         twins[index] = _twin_through_proxy(probes[index], proxies[probes[index].form], road, timeout, budget)
 
+    targets = ((ask, "443"),) if form is not None else ((ask, "443"), (twin, "80"))
     threads = [threading.Thread(target=target, args=(index,), name=f"invisible-exit-{probe.form}-{probe.question}-{probe.order}-{label}",
                                 daemon=True)
-               for index, probe in enumerate(probes) for target, label in ((ask, "443"), (twin, "80"))]
+               for index, probe in enumerate(probes) for target, label in targets]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
     answers = [_Answer(p.form, p.question, p.order, got[i][0], twins[i]) for i, p in enumerate(probes)]
     attempts = [attempt for _, attempt in got if attempt is not None]
-    return judge_probes(answers), attempts, len(probes)
+    judgement = judge_probes(answers)
+    if form is not None:
+        judgement = judgement._replace(forms=known_forms)
+    return judgement, attempts, len(probes)
 
 
-def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], timeout: float, budget: float) -> Exit:
+def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], timeout: float, budget: float, *,
+                  known_forms: Optional[Forms] = None) -> Exit:
     """One round of :func:`measure_exit`; see there."""
     started = time.monotonic()
     try:
         endpoint = parse_proxy(proxy) if _proxy_is_set(proxy) else None
     except ValueError as exc:
         # The one reader of a proxy refuses it: nothing can be asked through it.
-        return Exit(None, None, None, None, exc)
+        return Exit(None, None, None, None, exc, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
     road = road_of(endpoint)
     # The UDP exchange runs beside the echoes, through the same proxy: the two are independent until they are compared, so
     # a launch pays the longer of the two and not their sum. A road with no relay starts none.
@@ -1007,7 +1041,7 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
         v4_failed = tuple(answers.get("v4", (None, []))[1])
         forms, stable = Forms(ACCEPTED, ACCEPTED, ACCEPTED), None
     else:
-        judgement, attempts, total = _probe_the_road(endpoint, proxy, road, timeout, budget)
+        judgement, attempts, total = _probe_the_road(endpoint, proxy, road, timeout, budget, known_forms)
         v4, v6, forms, stable = judgement.v4, judgement.v6, judgement.forms, judgement.stable
         v4_failed = tuple(a for a in attempts if a.url in set(_LITERAL_ECHOES["v4"]) | set(_NAME_ECHOES["v4"]))
 
@@ -1019,18 +1053,18 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
     error = None
     if seen is None:
         if endpoint is not None and attempts and all(a.kind == "proxy_rejected" for a in attempts):
-            # Every probe, by address and by name, was answered by the proxy with a refusal: it opens a tunnel to nothing.
+            # Every probe made was answered by the proxy without opening the tunnel: it opened no tunnel to any destination asked.
             error = _proxy_rejected(endpoint, proxy, attempts)
         else:
             error = _unseen(attempts, total, proxy, endpoint is not None, budget, time.monotonic() - started)
-    return Exit(seen, v4, v6, udp, error, v4_failed, forms, stable)
+    return Exit(seen, v4, v6, udp, error, v4_failed, forms=forms, stable=stable)
 
 
 _REPLY_SEEN = re.compile(r"answered (reply \d|\d{3}) to CONNECT")
 
 
 def _proxy_rejected(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], attempts: "List[_Attempt]") -> GeoTimezoneError:
-    """The error of a proxy that refused to open a tunnel to every destination asked, names and addresses (``kind="proxy_rejected"``):
+    """The error of a proxy that answered without opening the tunnel to any destination asked, names and addresses (``kind="proxy_rejected"``):
     the proxy (as ``type://host:port``, never its credentials), the codes it answered, what to do, and one line per probe."""
     host = f"[{endpoint.host}]" if ":" in endpoint.host else endpoint.host
     codes: "List[str]" = []
@@ -1039,7 +1073,7 @@ def _proxy_rejected(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], at
         if found and found.group(1) not in codes:
             codes.append(found.group(1))
     lines = [
-        f"the proxy {endpoint.type}://{host}:{endpoint.port} refuses to open a tunnel to every destination asked, names and addresses "
+        f"the proxy {endpoint.type}://{host}:{endpoint.port} opened no tunnel to any destination asked, names and addresses "
         f"(answers seen: {', '.join(codes)})",
         f"what to do: {_remedy('proxy_rejected', True)}",
     ]
@@ -1083,7 +1117,7 @@ def refusal_of(exit: Exit, proxied: bool) -> Optional[GeoTimezoneError]:
     raise, whatever zone was asked for (an explicit zone does not save a browser that cannot connect):
 
     * a direct session whose exit has ``v6`` and no ``v4`` (``kind="ipv6_only_no_proxy"``);
-    * a session behind a proxy on which no probe got through and every one was answered with a refusal to open the tunnel
+    * a session behind a proxy on which no probe got through and every one was answered without opening the tunnel
       (``kind="proxy_rejected"``, kept by the measurement as ``exit.seen_error``): that proxy tunnels to no destination, by name or by
       address. It is the only refusal of a proxy: a road that has some form that works is measured, and an exit that rotates is not
       a refusal.

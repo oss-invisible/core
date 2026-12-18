@@ -27,23 +27,23 @@ PREFIX6 = "3fff:0:1:2::/64"
 def an_exit(seen: Optional[str] = "203.0.113.7", *, v4: Any = "same", v6: Optional[str] = None,
             udp: Optional[UdpProbe] = None, error: Optional[BaseException] = None) -> Exit:
     """An exit by hand. ``v4`` is ``seen`` unless said otherwise (an IPv4-only exit sees itself by its IPv4 address)."""
-    from invisible_core._exit import Exit
+    from invisible_core._exit import Exit, Forms, UNMEASURED
     if v4 == "same":
         v4 = seen if seen is not None and ":" not in seen else None
-    return Exit(seen, v4, v6, udp, error)
+    return Exit(seen, v4, v6, udp, error, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
 
 
 def fake_measure_exit(result: Any, calls: Optional[list] = None):
     """A replacement for ``_geo.measure_exit``: ``result`` is an :class:`Exit`, an address, or an exception (the failure to see an
     address, as the measurement carries it). Every call is appended to ``calls`` as ``(proxy, kwargs)``."""
     def fake(proxy=None, stun_servers=(), **kw):
-        from invisible_core._exit import Exit
+        from invisible_core._exit import Exit, Forms, UNMEASURED
         if calls is not None:
             calls.append((proxy, kw))
         if isinstance(result, Exit):
             return result
         if isinstance(result, BaseException):
-            return Exit(None, None, None, None, result)
+            return Exit(None, None, None, None, result, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
         return an_exit(result)
     return fake
 

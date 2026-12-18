@@ -17,12 +17,12 @@ V6 = "3fff:0:1:2::abcd"
 
 
 def _exits():
-    from invisible_core._exit import Exit, Forms, UdpProbe
+    from invisible_core._exit import Exit, Forms, UdpProbe, UNMEASURED
     return [
         Exit(V6, V4, V6, UdpProbe("mapped", V4, V6), None, forms=Forms("accepted", "accepted", "accepted"), stable=True),
         Exit(V4, V4, None, UdpProbe("refused"), None, forms=Forms("refused", "accepted", "refused"), stable=False),
-        Exit(V4, V4, None, None, None),
-        Exit(None, None, None, UdpProbe("silent"), None),
+        Exit(V4, V4, None, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None),
+        Exit(None, None, None, UdpProbe("silent"), None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None),
         Exit(V6, None, V6, UdpProbe("mapped", None, V6), None, forms=Forms("accepted", "refused", "unmeasured"), stable=None),
     ]
 
@@ -47,16 +47,24 @@ def test_the_wire_form_is_the_six_facts_and_no_diagnosis():
 
 
 def test_an_exit_with_no_udp_keeps_none():
-    from invisible_core._exit import Exit
-    exit = Exit(V4, V4, None, None, None)
+    from invisible_core._exit import Exit, Forms, UNMEASURED
+    exit = Exit(V4, V4, None, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
     assert exit.to_wire()["udp"] is None and Exit.from_wire(exit.to_wire()).udp is None
 
 
-def test_an_exit_nothing_was_asked_about_has_every_form_unmeasured_and_no_stable():
-    from invisible_core._exit import Exit, Forms
-    exit = Exit(V4, V4, None, None, None)
-    assert exit.forms == Forms("unmeasured", "unmeasured", "unmeasured") and exit.stable is None
-    assert exit.to_wire()["forms"] == {"name": "unmeasured", "address": "unmeasured", "port_80": "unmeasured"}
+def test_an_exit_built_without_its_forms_or_its_stable_is_a_type_error():
+    """A construction that forgets the two facts of the road fails loudly: they have no default, and they are keyword-only, so they are
+    never bound to the wrong place."""
+    from invisible_core._exit import Exit, Forms, UNMEASURED
+    from invisible_core._proxy import Road
+    with pytest.raises(TypeError):
+        Exit(V4, V4, None, None, None)
+    with pytest.raises(TypeError):
+        Exit(V4, V4, None, None, None, (), Forms(UNMEASURED, UNMEASURED, UNMEASURED), True)
+    with pytest.raises(TypeError):
+        Forms()
+    with pytest.raises(TypeError):
+        Road(scheme=None, name_scheme=None, address_families=(), name_families=(), udp_relay=False)
 
 
 def _good():

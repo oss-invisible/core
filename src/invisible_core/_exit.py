@@ -6,9 +6,10 @@ network (``v6``), the zone, the language and the position (``seen``), the proxy 
 refusal of an IPv6-only host. A second measurement of the same exit could disagree with the first, and a page sees a
 disagreement.
 
-THE FIELDS (the four facts first have no default: a caller says what it knows, and what it does not know it says as ``None``;
-the two diagnoses, ``seen_error`` and ``v4_failed``, are not facts; the two facts of the road at the end have a default, the one of an
-exit nothing was asked about).
+THE FIELDS (the six facts have no default: a caller says what it knows, and what it does not know it says as ``None`` or as
+``unmeasured``; ``forms`` and ``stable`` are keyword-only and declared before the two diagnoses, so no construction can bind them to
+the wrong place; the two diagnoses, ``seen_error`` and ``v4_failed``, are not facts: ``seen_error`` is required, as it always was, and
+``v4_failed`` keeps its default).
 
 ``seen``  the address a site sees: derived from the two families, IPv6 when the exit has it, as the browser connects
           (``_geo._seen_of``: a direct session and every proxy); no dual-stack echo is asked. Zone, language and position come
@@ -27,7 +28,7 @@ exit nothing was asked about).
 
 ``forms``   which FORMS of destination the proxy tunnels to (:class:`Forms`): ``name`` (a host name), ``address`` (an IP address) and
           ``port_80`` (a tunnel to port 80, the plain-text port), each ``accepted``, ``refused`` or ``unmeasured``. A direct session has
-          no proxy that refuses anything: all three are ``accepted``. The default is all ``unmeasured``.
+          no proxy that refuses anything: all three are ``accepted``. There is no default.
 ``stable``  whether the exit is the same network from one connection to the next: ``True`` when at least one family answered twice
           and every answer of a family named the same network (:func:`network_identity`), ``False`` when two answers of one family
           named different networks (a proxy that gives another exit to every connection), ``None`` when nothing was asked twice.
@@ -138,9 +139,9 @@ class Forms(NamedTuple):
     ``address`` (an IP address: a destination of type 1 or 4, ``CONNECT 1.2.3.4:443``) and ``port_80`` (a tunnel to the plain-text
     port). Each is one of :data:`FORM_VALUES`."""
 
-    name: str = UNMEASURED
-    address: str = UNMEASURED
-    port_80: str = UNMEASURED
+    name: str
+    address: str
+    port_80: str
 
 
 @dataclass(frozen=True)
@@ -152,13 +153,15 @@ class Exit:
     v6: Optional[str]
     #: What the relay carried (:class:`UdpProbe`). ``None``: the road has no relay, or no STUN server was asked (``measure_exit(proxy, ())``).
     udp: Optional[UdpProbe]
+    #: Which forms of destination the proxy tunnels to (:class:`Forms`): part of the fact. No default and keyword-only: a construction
+    #: that forgets it fails with a ``TypeError``, and it can never be bound to the wrong place.
+    forms: Forms = field(kw_only=True)
+    #: Whether the exit is the same network from one connection to the next (see the module docstring): part of the fact. No default
+    #: and keyword-only, like ``forms``.
+    stable: Optional[bool] = field(kw_only=True)
     seen_error: Optional[BaseException] = field(compare=False, repr=False)
     #: The failed attempts of the IPv4 echoes (see the module docstring); a diagnosis, never part of the fact.
     v4_failed: "Tuple[Any, ...]" = field(default=(), compare=False, repr=False)
-    #: Which forms of destination the proxy tunnels to (:class:`Forms`): part of the fact.
-    forms: Forms = Forms()
-    #: Whether the exit is the same network from one connection to the next (see the module docstring): part of the fact.
-    stable: Optional[bool] = None
 
     @property
     def line(self) -> Optional[str]:

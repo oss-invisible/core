@@ -25,7 +25,7 @@ import re
 import pytest
 
 from invisible_core import _geo, build_launch_plan
-from invisible_core._exit import Exit, UdpProbe
+from invisible_core._exit import Exit, UdpProbe, Forms, UNMEASURED
 from invisible_core._geo import SessionGeo
 from invisible_core.launch import build_launch_env
 from invisible_core._webrtc_network import network_to_declare
@@ -42,7 +42,7 @@ _FORM = re.compile(r"^v4=(none|\d+\.\d+\.\d+\.\d+);v6=([01])$")
 
 
 def _exit(v4, v6, udp=None) -> Exit:
-    return Exit(v4 or v6, v4, v6, udp, None)
+    return Exit(v4 or v6, v4, v6, udp, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
 
 
 #: The four exits of a session. ``relay`` is the probe a SOCKS5 relay that carries exactly the families of the exit would report.

@@ -69,9 +69,9 @@ class Road(NamedTuple):
     #: Whether the proxy is spoken to by HTTP ``CONNECT`` (HTTP and HTTPS): the tunnel to port 80 is then opened by a ``CONNECT host:80``
     #: written by the core, because ``requests`` sends a plain ``http://`` request to such a proxy as an absolute-URI ``GET`` and never
     #: a ``CONNECT``. False for SOCKS, where ``requests`` opens the tunnel itself.
-    http_connect: bool = False
+    http_connect: bool
     #: Whether the connection to the proxy itself is TLS (an HTTPS proxy). Read only where ``http_connect`` is true.
-    tls_to_proxy: bool = False
+    tls_to_proxy: bool
 
 
 # ⛔ THE ROADS ARE DATA, NOT CASES. One row per kind of session, read by one function (:func:`road_of`), and no line of the
@@ -107,13 +107,16 @@ class Road(NamedTuple):
 # And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and declared with the proxy. No road
 # asks a dual-stack echo for the address a site sees: on every road ``seen`` is derived from the two families (``_geo._seen_of``).
 ROADS: "Dict[Optional[str], Road]" = {
-    None: Road(scheme=None, name_scheme=None, address_families=(), name_families=(), udp_relay=False),
+    None: Road(scheme=None, name_scheme=None, address_families=(), name_families=(), udp_relay=False,
+               http_connect=False, tls_to_proxy=False),
     "http": Road(scheme="http", name_scheme="http", address_families=(4, 6), name_families=(4, 6), udp_relay=False,
-                 http_connect=True),
+                 http_connect=True, tls_to_proxy=False),
     "https": Road(scheme="https", name_scheme="https", address_families=(4, 6), name_families=(4, 6), udp_relay=False,
                   http_connect=True, tls_to_proxy=True),
-    "socks": Road(scheme="socks5", name_scheme="socks5h", address_families=(4, 6), name_families=(4, 6), udp_relay=True),
-    "socks4": Road(scheme="socks4", name_scheme=None, address_families=(4,), name_families=(), udp_relay=False),
+    "socks": Road(scheme="socks5", name_scheme="socks5h", address_families=(4, 6), name_families=(4, 6), udp_relay=True,
+                  http_connect=False, tls_to_proxy=False),
+    "socks4": Road(scheme="socks4", name_scheme=None, address_families=(4,), name_families=(), udp_relay=False,
+                   http_connect=False, tls_to_proxy=False),
 }
 
 

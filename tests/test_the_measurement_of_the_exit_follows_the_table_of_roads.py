@@ -188,16 +188,16 @@ def test_an_ipv6_the_engine_would_refuse_is_no_ipv6_exit(monkeypatch, refused):
 
 
 def test_the_prefix_and_the_verdict_are_derived_not_stored():
-    from invisible_core._exit import Exit      # here, not at the top: the file is collected on the code before the change
+    from invisible_core._exit import Exit, Forms, UNMEASURED      # here, not at the top: the file is collected on the code before the change
     assert {f.name for f in dataclasses.fields(Exit)} == {"seen", "v4", "v6", "udp", "seen_error", "v4_failed", "forms", "stable"}
-    exit = Exit(EXIT6, EXIT4, EXIT6, None, None)
+    exit = Exit(EXIT6, EXIT4, EXIT6, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
     assert exit.prefix6 == PREFIX6 and exit.udp_verdict is None
-    assert Exit(EXIT4, EXIT4, None, None, None).prefix6 == ""
-    assert Exit(EXIT4, EXIT4, None, None, ValueError("x")) == Exit(EXIT4, EXIT4, None, None, None), "the reason is not compared"
-    assert "seen_error" not in repr(Exit(None, None, None, None, ValueError("x")))
+    assert Exit(EXIT4, EXIT4, None, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None).prefix6 == ""
+    assert Exit(EXIT4, EXIT4, None, None, ValueError("x"), forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None) == Exit(EXIT4, EXIT4, None, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None), "the reason is not compared"
+    assert "seen_error" not in repr(Exit(None, None, None, None, ValueError("x"), forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None))
     failed = (_geo._Attempt("https://echo.invalid/", 0.1, "connect_failed", "no route"),)
-    assert Exit(EXIT6, None, EXIT6, None, None, failed) == Exit(EXIT6, None, EXIT6, None, None), "the failed echoes are not compared"
-    assert "echo.invalid" not in repr(Exit(EXIT6, None, EXIT6, None, None, failed)) and "v4_failed" not in repr(exit)
+    assert Exit(EXIT6, None, EXIT6, None, None, failed, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None) == Exit(EXIT6, None, EXIT6, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None), "the failed echoes are not compared"
+    assert "echo.invalid" not in repr(Exit(EXIT6, None, EXIT6, None, None, failed, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)) and "v4_failed" not in repr(exit)
     with pytest.raises(dataclasses.FrozenInstanceError):
         exit.v6 = None
 
@@ -206,12 +206,14 @@ def test_the_prefix_and_the_verdict_are_derived_not_stored():
 
 
 def test_the_fact_of_the_exit_has_no_default_anywhere():
-    from invisible_core._exit import Exit
+    from invisible_core._exit import Exit, Forms
     from invisible_core._geo import SessionGeo
     from invisible_core._webrtc_network import declared_network, network_to_declare
     assert all(f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING
-               for f in dataclasses.fields(Exit) if f.name not in ("seen_error", "v4_failed", "forms", "stable")), "a field of the exit has a default"
-    assert [f.name for f in dataclasses.fields(Exit)][-4:] == ["seen_error", "v4_failed", "forms", "stable"], "the diagnoses and the facts of the road come after the four facts"
+               for f in dataclasses.fields(Exit) if f.name not in ("seen_error", "v4_failed")), "a field of the exit has a default"
+    assert [f.name for f in dataclasses.fields(Exit)][-2:] == ["seen_error", "v4_failed"], "the diagnoses come after the facts"
+    assert Forms._field_defaults == {}, "a form of the proxy has a default"
+    assert _proxy.Road._field_defaults == {}, "a column of the table of roads has a default"
     for function in (network_to_declare, declared_network):
         parameter = inspect.signature(function).parameters["exit"]
         assert parameter.default is inspect.Parameter.empty, "%s gives the exit a default" % function.__name__
