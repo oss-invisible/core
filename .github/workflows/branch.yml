@@ -20,11 +20,11 @@ on:
 permissions:
   contents: read
 
-# A push to a branch waits for the round that is running (it replaces only the older one that is still pending). It never
-# cancels a running one: tests/test_ci_runs_once_per_commit.py holds "every workflow cancels on pull requests and nowhere else".
+# A newer push of the branch cancels the round it supersedes (the group is keyed on the ref). The `push` trigger ignores main,
+# so this group can never cancel a run of main; tests/test_ci_runs_once_per_commit.py holds both.
 concurrency:
   group: branch-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   # Is there an open pull request for this branch? The branch name is untrusted: it reaches the script through `env:` only. A
