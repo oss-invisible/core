@@ -21,6 +21,7 @@ from ._fpforge import (
     ScreenProfile,
     WebGLProfile,
     generate_profile,
+    pin_keys,
 )
 from .prefs import (
     context_geometry,
@@ -95,6 +96,7 @@ __all__ = [
     "resolve_session_seed",
     # fingerprint generation
     "generate_profile",
+    "pin_keys",
     "Profile",
     "GPUProfile",
     "ScreenProfile",

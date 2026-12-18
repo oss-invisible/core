@@ -18,9 +18,11 @@ from pathlib import Path
 import pytest
 
 from invisible_core import config
-from invisible_core._fpforge import _draw
-from invisible_core._fpforge._draw import SEED_MAX, _neg_ln_u, check_seed, draw, include, pick
-from invisible_core._fpforge.profile import generate_profile
+from invisible_core._fpforge import draw as draw_module
+from invisible_core._fpforge import pick as pick_module
+from invisible_core._fpforge.draw import SEED_MAX, check_seed, draw
+from invisible_core._fpforge.generate import generate_profile
+from invisible_core._fpforge.pick import _neg_ln_u, include, pick
 from invisible_core.session_seed import SEED_FILE, record_session_seed, resolve_session_seed
 
 #: The thread table of main's generator (`threads.json`, from its win_hw_marginals.json): a real table to change.
@@ -96,7 +98,8 @@ def test_the_integer_logarithm_is_within_2_to_the_minus_90_of_the_exact_one():
         assert abs(ctx.subtract(Decimal(_neg_ln_u(d)), exact)) < 64
 
 
-_GENERATOR = sorted(Path(_draw.__file__).parent.glob("*.py")) + [Path(_draw.__file__).parents[1] / "_webgl_personas.py"]
+_PACKAGE = Path(draw_module.__file__).parent
+_GENERATOR = sorted(_PACKAGE.glob("*.py")) + [_PACKAGE.parent / "_webgl_personas.py"]
 _RANDOMNESS = {"random", "hashlib", "secrets", "hmac", "zlib", "binascii", "uuid", "numpy", "seedmix"}
 #: What the seed may be handed to: the draws, and the calls that carry it to them.
 _HANDED_TO = {"check_seed", "draw", "pick", "pick_option", "include", "included", "compute", "_joint", "_one"}
@@ -124,7 +127,7 @@ def _seed_reads(source):
     return sorted(set(lines)), sorted(imported & _RANDOMNESS)
 
 
-@pytest.mark.parametrize("module", [p for p in _GENERATOR if p.name != "_draw.py"], ids=lambda p: p.name)
+@pytest.mark.parametrize("module", [p for p in _GENERATOR if p.name not in ("draw.py", "pick.py")], ids=lambda p: p.name)
 def test_nothing_else_in_the_generator_reads_the_seed(module):
     """The generator reads the seed through `draw` and `pick` alone (#419). Known-bad: a module of it importing a
     source of randomness or a hash, reading `.seed`, or computing with the seed (`seed % 9`,
@@ -146,8 +149,9 @@ def test_the_seed_reads_of_main_are_seen(path):
     assert lines or randomness
 
 
-def test_the_draw_module_uses_no_floating_point_logarithm():
-    tree = ast.parse(Path(_draw.__file__).read_text(encoding="utf-8"))
+@pytest.mark.parametrize("module", [draw_module, pick_module], ids=lambda m: m.__name__.split(".")[-1])
+def test_the_draw_and_the_pick_use_no_floating_point_logarithm(module):
+    tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
     modules = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     modules |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     assert not modules & {"math", "cmath", "numpy"}

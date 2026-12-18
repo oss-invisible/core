@@ -1,10 +1,10 @@
 """The tables the generator draws from decide who every user is: what they must say.
 
-The order of a table changes nothing: every option has its own draw (`_fpforge/_draw.pick`), so reordering the
+The order of a table changes nothing: every option has its own draw (`_fpforge/pick.py`), so reordering the
 personas moves no seed, and a change of a weight moves only the seeds that enter or leave its row
 (`test_one_seed_one_draw_one_pick.py`). What a seed gives is held field by field by the judge
 (`test_every_value_of_a_seed_is_held.py`), and a table that misses a combination of its parents' values stops the
-profile module from loading (`_fields.check_tables`). What remains here is what the tables must say.
+profile module from loading (`generate.check_tables`). What remains here is what the tables must say.
 """
 from __future__ import annotations
 
@@ -15,8 +15,9 @@ import pytest
 
 from invisible_core import generate_profile
 from invisible_core._fpforge import profile as P
-from invisible_core._fpforge._draw import pick_option
-from invisible_core._fpforge._tables import DATA
+from invisible_core._fpforge.generate import TABLES
+from invisible_core._fpforge.pick import pick_option
+from invisible_core._fpforge.tables import DATA
 from invisible_core._webgl_personas import _gpu_pool
 
 pytestmark = pytest.mark.unit
@@ -45,7 +46,7 @@ def test_a_named_seed_draws_its_gpu(seed, renderer):
 def test_the_order_of_the_personas_moves_no_seed():
     """Reversing the 14 rows of the pool used to give 1,409 of 1,500 seeds another GPU, with no entry and no weight
     changed. Each option is scored on its own draw now."""
-    personas = P._TABLES["gpu_personas"].rows([])
+    personas = TABLES["gpu_personas"].rows([])
     for seed in range(_SWEEP):
         assert pick_option(seed, "gpu.persona", personas) == pick_option(seed, "gpu.persona", personas[::-1])
 
@@ -53,7 +54,7 @@ def test_the_order_of_the_personas_moves_no_seed():
 def test_the_clean_render_seed_list_is_exact():
     """The calibrated clean values, each as likely as the others. 0 is not one: three C++ sites read
     `zoom.stealth.fpp.hw_seed` as off when it is 0 (maxTouchPoints, pointer and hover, the audio noise)."""
-    rows = P._TABLES["webgl_render_noise_seeds"].rows([])
+    rows = TABLES["webgl_render_noise_seeds"].rows([])
     assert sorted(o.value for o in rows) == [5, 6, 9, 11, 16, 19, 20, 28]
     assert len({o.p * 1000 // o.q for o in rows}) == 1
 
@@ -61,7 +62,7 @@ def test_the_clean_render_seed_list_is_exact():
 def test_the_browsing_table_stays_a_credible_history_length():
     """Each site is let in by its own probability, so their sum is the expected number of visited sites. Drift here
     breaks nothing loudly; it makes every history implausibly short or long."""
-    for key, options in P._TABLES["browsing_history"].options.items():
+    for key, options in TABLES["browsing_history"].options.items():
         expected = sum(o.p / o.q for o in options)
         assert 12 <= expected <= 34, (key, expected)
         assert len(options) >= 40, key
@@ -100,12 +101,12 @@ def test_the_windows_pool_has_one_entry_per_persona():
     disagree, and the prefs would read the first."""
     renderers = [e["renderer"] for e in _gpu_pool()]
     assert len(set(renderers)) == len(renderers)
-    assert sorted(renderers) == sorted(o.value["renderer"] for o in P._TABLES["gpu_personas"].rows([]))
+    assert sorted(renderers) == sorted(o.value["renderer"] for o in TABLES["gpu_personas"].rows([]))
 
 
 def test_every_persona_of_the_draw_is_in_the_pool_and_has_a_class_the_tables_cover():
     pool = {(e["renderer"], e["vendor"]): e["gpu_class"] for e in _gpu_pool()}
-    covered = {json.loads(key[0]) for key in P._TABLES["screens"].options}
-    for o in P._TABLES["gpu_personas"].rows([]):
+    covered = {json.loads(key[0]) for key in TABLES["screens"].options}
+    for o in TABLES["gpu_personas"].rows([]):
         klass = pool.get((o.value["renderer"], o.value["vendor"]))
         assert klass is not None and klass in covered, o.value

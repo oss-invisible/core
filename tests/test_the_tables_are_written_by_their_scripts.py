@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from invisible_core._fpforge.profile import _TABLES
+from invisible_core._fpforge.generate import TABLES
 
 pytestmark = pytest.mark.unit
 
@@ -61,7 +61,7 @@ def test_the_tables_of_main_are_what_their_script_writes(tmp_path, monkeypatch):
 
 def test_every_table_names_its_script_and_the_script_writes_it():
     """Known-bad: a table whose _meta names a script that is gone, or another script than the one that writes it."""
-    for name, table in _TABLES.items():
+    for name, table in TABLES.items():
         script = ROOT / table.meta["script"]
         assert script.is_file(), (name, table.meta["script"])
         assert f'"{name}"' in script.read_text(encoding="utf-8") or f"{name}.json" in script.read_text(

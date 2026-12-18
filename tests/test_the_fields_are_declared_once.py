@@ -1,4 +1,5 @@
-"""The profile is computed from the declarations of its fields (#419): `_fpforge/_fields.py` on a small profile.
+"""The profile is computed from the declarations of its fields (#419): `_fpforge/declare.py` and `_fpforge/generate.py` on a small
+profile, with no change of either.
 
 A machine whose family is derived from its kind and whose thread count is drawn for its family, a screen whose width,
 height and scale are one option of one table, with a constant taskbar and a derived available height, and a list of
@@ -16,9 +17,9 @@ from typing import List
 
 import pytest
 
-from invisible_core._fpforge._fields import (build, check_tables, compute, constant, derived, drawn, registry,
-                                             the_seed)
-from invisible_core._fpforge._tables import parse
+from invisible_core._fpforge.declare import constant, derived, drawn, registry, the_seed
+from invisible_core._fpforge.generate import build, check_tables, compute
+from invisible_core._fpforge.tables import parse
 
 META = {"source": "this test", "sha256": "0" * 64, "script": "tests/test_the_fields_are_declared_once.py"}
 SEEDS = range(600)
@@ -55,6 +56,24 @@ class Toy:
     seed: int = the_seed()
     machine: Machine
     screen: Screen
+    sites: List[str] = drawn("sites", parents=("machine.family",))
+
+
+@dataclass(frozen=True, kw_only=True)
+class ScreenWithADrawnBar:
+    width: int = drawn("screens", joint="screen")
+    height: int = drawn("screens", joint="screen")
+    scale: float = drawn("screens", joint="screen")
+    bar: int = drawn("bars")
+    avail: int = derived(lambda height, bar: height - bar, parents=("screen.height", "screen.bar"),
+                         source="the height less the bar", pref=False)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ToyWithADrawnBar:
+    seed: int = the_seed()
+    machine: Machine
+    screen: ScreenWithADrawnBar
     sites: List[str] = drawn("sites", parents=("machine.family",))
 
 
@@ -108,6 +127,21 @@ def test_a_profile_is_computed_from_its_declarations_and_built():
         assert toy.screen.avail == toy.screen.height - 48
         assert set(toy.sites) <= ({"a.org", "b.org"} if toy.machine.family == "intel" else {"a.org", "c.org"})
         assert toy.machine.family == "intel" or "c.org" in toy.sites
+
+
+def test_a_constant_becomes_a_drawn_field_with_a_table_and_one_line():
+    """The bar of the screen, a constant above, is drawn here: its declaration is the one line that differs, its table
+    the one file that is added, and no other field of any seed moves."""
+    reg, tables = registry(ToyWithADrawnBar), _tables(bars=_table("bars", _options([(40, 1), (48, 3)])))
+    check_tables(reg, tables)
+    bars = set()
+    for seed in SEEDS:
+        before, after = compute(REG, TABLES, seed), compute(reg, tables, seed)
+        bars.add(after["screen.bar"])
+        assert after["screen.avail"] == after["screen.height"] - after["screen.bar"]
+        assert {key for key in before if before[key] != after[key]} <= {"screen.bar", "screen.avail"}
+        assert isinstance(build(reg, after), ToyWithADrawnBar)
+    assert bars == {40, 48}
 
 
 def test_a_pin_sets_its_field_and_its_children_read_it():
@@ -191,19 +225,48 @@ def test_a_table_that_does_not_fit_its_declaration_fails_to_load(changed, error)
         check_tables(REG, _tables(**changed))
 
 
+def _data(rows, parents=(), kind="one", **other):
+    return {"_meta": META, "kind": kind, "parents": list(parents), "rows": rows, **other}
+
+
 @pytest.mark.parametrize("data, error", [
-    ({"rows": _options([(1, 1)])}, "_meta"),
-    ({"_meta": META, "rows": _options([(1, 1), (1, 2)])}, "listed twice"),
-    ({"_meta": META, "rows": _options([(1, 0), (2, 0)])}, "weight above 0"),
-    ({"_meta": META, "kind": "each", "rows": _options([(1, 1.5)])}, "probability"),
-    ({"_meta": META, "kind": "some", "rows": _options([(1, 1)])}, "kind"),
-    ({"_meta": META, "parents": ["a"], "rows": [{"when": {"b": 1}, "options": _options([(1, 1)])}]}, "a row is"),
-    ({"_meta": META, "parents": ["a"], "rows": [{"when": {"a": 1}, "options": _options([(1, 1)])},
-                                                {"when": {"a": 1}, "options": _options([(2, 1)])}]}, "two rows"),
+    ({**_data(_options([(1, 1)])), "_meta": {"source": "this test"}}, "_meta names its source, sha256, script"),
+    (_data(_options([(1, 1), (1, 2)])), "listed twice"),
+    (_data(_options([(1, 0), (2, 0)])), "weight above 0"),
+    (_data(_options([(1, 1.5)]), kind="each"), "probability"),
+    (_data(_options([(1, 1)]), kind="some"), "kind"),
+    (_data([{"when": {"b": 1}, "options": _options([(1, 1)])}], parents=["a"]), "a row is"),
+    (_data([{"when": {"a": 1}, "options": _options([(1, 1)])},
+            {"when": {"a": 1}, "options": _options([(2, 1)])}], parents=["a"]), "two rows"),
 ])
 def test_a_table_that_is_not_well_formed_fails_to_parse(data, error):
     with pytest.raises(ValueError, match=error):
         parse("t", data)
+
+
+@pytest.mark.parametrize("without", ["_meta", "kind", "parents", "rows"])
+def test_a_table_says_its_kind_and_its_parents_and_nothing_has_a_default(without):
+    """Known-bad: a file with no `kind` read as "one", or with no `parents` read as a table with none."""
+    data = _data(_options([(1, 1)]))
+    assert parse("t", data).kind == "one"
+    del data[without]
+    with pytest.raises(ValueError, match="a table is a JSON object of _meta, kind, parents, rows"):
+        parse("t", data)
+    with pytest.raises(ValueError, match="a table is a JSON object of _meta, kind, parents, rows"):
+        parse("t", _data(_options([(1, 1)]), default=1))
+
+
+def test_a_table_has_no_row_for_values_it_does_not_list_and_cannot_be_written_to():
+    """Known-bad: an empty answer for a combination the table does not have, which a caller can read as "no option";
+    a table a caller changes for the profiles that come after."""
+    threads = TABLES["threads"]
+    assert [o.value for o in threads.rows(["amd"])] == [12, 16]
+    with pytest.raises(ValueError, match="threads has no row for machine.family='arm'"):
+        threads.rows(["arm"])
+    with pytest.raises(TypeError):
+        threads.options[('"arm"',)] = ()
+    with pytest.raises(TypeError):
+        threads.meta["source"] = "another"
 
 
 def test_a_cycle_or_a_parent_that_is_not_a_field_fails():

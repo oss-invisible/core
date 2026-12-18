@@ -25,7 +25,8 @@ if __name__ == "__main__":
 
 import _every_value_of_a_seed as judge  # noqa: E402
 from invisible_core import _retail, _webgl_personas, generate_profile  # noqa: E402
-from invisible_core._fpforge.profile import _TABLES, Profile  # noqa: E402
+from invisible_core._fpforge.generate import TABLES
+from invisible_core._fpforge.profile import Profile  # noqa: E402
 from invisible_core.window_frame import offers_scale  # noqa: E402
 
 P = "zoom.stealth."
@@ -43,7 +44,7 @@ CORE_ULTRA_THREADS = (10, 14, 18, 22)
 #: The taskbar of Windows 11, in CSS pixels at every scale.
 TASKBAR_CSS = 48
 QUOTA_MB = _retail.table("storage_quota")["quota_mb"]
-CLEAN_RENDER_SEEDS = frozenset(o.value for o in _TABLES["webgl_render_noise_seeds"].rows([]))
+CLEAN_RENDER_SEEDS = frozenset(o.value for o in TABLES["webgl_render_noise_seeds"].rows([]))
 CODECS = ("media.av1.enabled", "media.encoder.webm.enabled", "media.webm.enabled", "media.mp4.enabled")
 
 _ANGLE = re.compile(r"ANGLE \(([^,]+), [^,]+ Direct3D11 vs_5_0 ps_5_0, D3D11\)")

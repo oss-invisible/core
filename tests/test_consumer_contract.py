@@ -193,6 +193,10 @@ CONTRACT = {
         # the wrapper (`_TZ_TO_REGION`, 22 IANA zones for the CONSENT cookie),
         # and left in 36.x with the cookie builder itself: the token is now
         # computed inside `persona_cookies`, from the decided language.
+        # pin_keys gives the keys a pin may name, read from the declarations of
+        # the profile (#419): the wrapper holds its pinning page and its pin
+        # dicts to them.
+        "pin_keys",
     },
     "invisible_core._fpforge": {
         "Profile", "generate_profile", "profile",

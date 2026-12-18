@@ -38,6 +38,7 @@ when the code breaks it, why, the files, and what not to do. Each rule and each 
 | [core-21](decisions/core-21-one-seed-one-draw-one-pick.md) | One kind of seed, read by one draw, with one pick. |
 | [core-22](decisions/core-22-every-table-is-written-by-its-script-from-a-pinned-source.md) | Every table of the generator is what its script writes from a pinned source. |
 | [core-23](decisions/core-23-no-seed-gives-a-value-no-real-machine-has.md) | No seed gives a value that no real machine has. |
+| [core-24](decisions/core-24-the-generator-is-layers-and-a-generation-changes-nothing.md) | The generator is layers, an import goes down only, and a generation changes nothing. |
 
 ## What a page reads
 

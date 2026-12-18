@@ -2,7 +2,7 @@
 
 The class of defect [B206] belongs to: a field the core declares that something downstream silently overrides or
 never reads. A pin of such a field sets a label on the Profile and nothing a page sees. The declarations say which
-fields a pref reads (`pref=` in `_fpforge._fields`), and the pin keys come from them, so the gate checks the
+fields a pref reads (`pref=` in `_fpforge.declare`), and the pin keys come from them, so the gate checks the
 declarations themselves, both ways, by executing: it changes each field and diffs the prefs the browser is
 launched with.
 """
@@ -13,8 +13,8 @@ import sys
 
 import pytest
 
-from invisible_core._fpforge.profile import (_REGISTRY, _TABLES, BRANDING_SETS, COVERAGE_LADDERS,
-                                             SYSTEM_TEXT_QUALITIES, generate_profile, pin_keys)
+from invisible_core._fpforge.generate import REGISTRY, TABLES, generate_profile, pin_keys
+from invisible_core._fpforge.profile import BRANDING_SETS, COVERAGE_LADDERS, SYSTEM_TEXT_QUALITIES
 from invisible_core._webgl_personas import gfx_device_for
 from invisible_core.prefs import translate_profile_to_prefs
 
@@ -35,8 +35,8 @@ def _current(profile, key):
 
 def _another_option(key, profile):
     """Another value this field takes in its table, for the values its parents have in `profile`."""
-    f = _REGISTRY.field(key)
-    rows = _TABLES[f.declared.table].rows([_current(profile, p) for p in f.declared.parents])
+    f = REGISTRY.field(key)
+    rows = TABLES[f.declared.table].rows([_current(profile, p) for p in f.declared.parents])
     current = _current(profile, key)
     values = [o.value[f.name] if f.declared.joint else o.value for o in rows]
     return next(v for v in values if v != current)
@@ -53,7 +53,7 @@ def _seed_for(key):
         return SEED
     for seed in range(1000):
         profile = generate_profile(seed)
-        rows = _TABLES["gpu_devices"].rows([profile.gpu.renderer])
+        rows = TABLES["gpu_devices"].rows([profile.gpu.renderer])
         if len({_status(profile, o.value) for o in rows}) > 1:
             return seed
     raise AssertionError("no bucket holds devices with different blocklist outcomes")
@@ -63,9 +63,9 @@ def _perturb(key, profile):
     """A different value for this field that its pin accepts."""
     value = _current(profile, key)
     if key == "gpu.device":
-        rows = _TABLES["gpu_devices"].rows([profile.gpu.renderer])
+        rows = TABLES["gpu_devices"].rows([profile.gpu.renderer])
         return next(o.value for o in rows if _status(profile, o.value) != _status(profile, value))
-    if key in ("gpu.renderer", "gpu.vendor") or _REGISTRY.field(key).declared.joint:
+    if key in ("gpu.renderer", "gpu.vendor") or REGISTRY.field(key).declared.joint:
         return _another_option(key, profile)
     if key == "branding":
         return next(b for b in BRANDING_SETS if b != value)
@@ -104,7 +104,7 @@ def test_every_pinnable_field_reaches_the_browser(key):
                    "the pin keys, or make a pref read it" % key)
 
 
-@pytest.mark.parametrize("key", sorted(f.key for f in _REGISTRY.fields
+@pytest.mark.parametrize("key", sorted(f.key for f in REGISTRY.fields
                                        if not f.declared.pref and f.key not in NOT_CHANGED))
 def test_every_field_declared_as_read_by_no_pref_reaches_none(key):
     profile = generate_profile(SEED)

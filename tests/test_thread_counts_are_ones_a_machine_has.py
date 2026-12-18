@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from invisible_core import generate_profile
-from invisible_core._fpforge.profile import _TABLES
+from invisible_core._fpforge.generate import TABLES
 
 pytestmark = pytest.mark.unit
 
@@ -64,7 +64,7 @@ def test_no_persona_has_an_odd_thread_count(fleet):
 def test_a_card_goes_with_every_count():
     """A card goes with any processor: its row is every count of the marginal, the same for every card."""
     cards = [label for label, family in FAMILY.items() if not family]
-    rows = {label: {o.value for o in _TABLES["threads"].rows([label])} for label in cards}
+    rows = {label: {o.value for o in TABLES["threads"].rows([label])} for label in cards}
     assert cards and all(row == rows[cards[0]] for row in rows.values())
     assert rows[cards[0]] == {2, 4, 6, 8, 10, 12, 14, 16, 20, 22, 24, 28, 32}
 

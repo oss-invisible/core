@@ -20,7 +20,7 @@ import secrets
 from pathlib import Path
 from typing import Optional, Union
 
-from ._fpforge._draw import check_seed
+from ._fpforge.draw import check_seed
 
 #: The file, inside a profile directory, that records its seed. Outside
 #: `chrome/`, so no content process can read it, and read by nothing in the

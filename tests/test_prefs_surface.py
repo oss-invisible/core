@@ -277,10 +277,10 @@ def test_no_seed_ever_produces_a_zero_hardware_seed():
     0 is genuinely clean for the render hash, and it is not in the table of
     the render-noise seeds: a value cannot be both a seed and an off-switch.
     """
-    from invisible_core._fpforge._draw import pick_option
-    from invisible_core._fpforge.profile import _TABLES
+    from invisible_core._fpforge.pick import pick_option
+    from invisible_core._fpforge.generate import TABLES
 
-    rows = _TABLES["webgl_render_noise_seeds"].rows([])
+    rows = TABLES["webgl_render_noise_seeds"].rows([])
     assert 0 not in {o.value for o in rows}, (
         "0 is in the table; every seed drawing it loses touch, pointer "
         "and audio spoofing while looking perfectly configured")
@@ -319,10 +319,10 @@ def test_the_emitted_hardware_seed_is_positive_for_every_seed():
 def test_the_pool_still_offers_real_per_session_diversity():
     """Removing a value must not collapse the pool to something that stops
     separating sessions."""
-    from invisible_core._fpforge._draw import pick_option
-    from invisible_core._fpforge.profile import _TABLES
+    from invisible_core._fpforge.pick import pick_option
+    from invisible_core._fpforge.generate import TABLES
 
-    rows = _TABLES["webgl_render_noise_seeds"].rows([])
+    rows = TABLES["webgl_render_noise_seeds"].rows([])
     seen = {pick_option(s, "webgl.render_noise_seed", rows) for s in range(3000)}
     assert len(seen) >= 6, f"only {len(seen)} distinct hardware seeds: {sorted(seen)}"
 

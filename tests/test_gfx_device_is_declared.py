@@ -255,8 +255,8 @@ def test_declared_from_the_profile_on_every_host(monkeypatch, platform):
 
 def _devices(renderer):
     """The devices the profile draws for a renderer, with their weights (`_fpforge/data/gpu_devices.json`)."""
-    from invisible_core._fpforge.profile import _TABLES
-    return _TABLES["gpu_devices"].rows([renderer])
+    from invisible_core._fpforge.generate import TABLES
+    return TABLES["gpu_devices"].rows([renderer])
 
 
 def test_every_device_of_a_bucket_is_reachable():
@@ -387,7 +387,7 @@ def test_the_draw_follows_the_weights():
     are the weights of the table."""
     import collections
 
-    from invisible_core._fpforge._draw import pick_option
+    from invisible_core._fpforge.pick import pick_option
     for renderer in _DATA["by_renderer"]:
         options = _devices(renderer)
         n = 20000

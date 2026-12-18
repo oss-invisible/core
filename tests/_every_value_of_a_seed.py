@@ -32,7 +32,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(HERE.parent / "src"))  # the command reads this checkout, not the package that is installed
 
 from invisible_core import generate_profile, translate_profile_to_prefs  # noqa: E402
-from invisible_core._fpforge.profile import _REGISTRY  # noqa: E402
+from invisible_core._fpforge.generate import REGISTRY  # noqa: E402
 from invisible_core._cookies import persona_cookies  # noqa: E402
 from invisible_core._exit import Exit  # noqa: E402
 from invisible_core._geoposition import declared_position  # noqa: E402
@@ -121,7 +121,7 @@ def values(seed, pins="no pin"):
     its own, so a red names the field, with the prefs of the Linux engine, which differ from Windows' by the platform
     alone, and what a seed gives outside its profile; with a pin the fields are one surface, the profile."""
     profile = generate_profile(seed, pin=PINS[pins])
-    fields = {f.key: _field(profile, f) for f in _REGISTRY.fields}
+    fields = {f.key: _field(profile, f) for f in REGISTRY.fields}
     out = {"prefs": _prefs(profile, "win32")}
     if pins == "no pin":
         out.update(fields)

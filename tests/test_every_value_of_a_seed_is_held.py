@@ -240,14 +240,14 @@ def test_every_value_of_a_seed_is_held(pins):
 def test_a_change_of_one_row_of_a_table_moves_that_field_alone_on_the_seeds_of_that_row(monkeypatch):
     """One row of the thread table, a device's, loses its 8. The seeds that had that device and 8 threads get another
     count, and nothing else of theirs moves but the prefs that carry it; no other seed moves at all."""
-    from invisible_core._fpforge import profile as generator
+    from invisible_core._fpforge import generate as generator
 
     device, seeds = "uhd630_2145", range(300)
     before = {seed: judge.values(seed) for seed in seeds}
-    table = generator._TABLES["threads"]
+    table = generator.TABLES["threads"]
     row = next(key for key in table.options if key == (judge.json.dumps(device),))
     without = replace(table, options={**table.options, row: tuple(o for o in table.options[row] if o.value != 8)})
-    monkeypatch.setitem(generator._TABLES, "threads", without)
+    monkeypatch.setattr(generator, "TABLES", {**generator.TABLES, "threads": without})
     after = {seed: judge.values(seed) for seed in seeds}
     moved = {seed for seed in seeds if after[seed] != before[seed]}
     assert moved == {seed for seed in seeds if (before[seed]["gpu.device"], before[seed]["hardware.concurrency"])
@@ -276,7 +276,7 @@ def test_every_surface_that_is_not_a_constant_tells_seeds_apart():
     """A surface that is the same for two sets of seeds would be held by a constant; the constants are declared, and
     so is a field derived from constants alone."""
     constants = set()
-    for f in judge._REGISTRY.fields:  # parents first
+    for f in judge.REGISTRY.fields:  # parents first
         if f.declared.kind == "constant" or (f.declared.kind == "derived"
                                               and all(p in constants for p in f.declared.parents)):
             constants.add(f.key)

@@ -1,55 +1,20 @@
-"""The one way the generator reads a seed, and the one way it picks a row of a table (#419).
+"""The one way the generator picks a row of a table (#419).
 
-A seed is an int in 0 .. 2**31 - 1: `check_seed` refuses anything else where the seed enters.
-`draw(seed, field, option)` is BLAKE2b over the JSON text of the three, cut to 64 bits. It has no
-state, so no draw has a position and no field can move another. `pick` is weighted rendezvous
-hashing: every option scores weight / -ln(u), with u from its own draw, and the highest score wins.
-A change of a table moves only the seeds that enter or leave the rows that changed, and the order of
-the rows changes nothing. -ln(u) is computed in integers, so every system gives the same bits:
-`math.log` comes from the platform's C library and is not promised to.
+`pick` is weighted rendezvous hashing: every option scores weight / -ln(u), with u from its own
+draw, and the highest score wins. A change of a table moves only the seeds that enter or leave the
+rows that changed, and the order of the rows changes nothing. -ln(u) is computed in integers, so
+every system gives the same bits: `math.log` comes from the platform's C library and is not
+promised to. `include` lets an option in with a probability, by that option's own draw.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 from decimal import ROUND_HALF_EVEN, Context, Decimal
 from typing import Any, Iterable, NamedTuple, Optional, Tuple
 
-#: The largest seed: a seed is declared to the engine as an int pref, and an int pref is an int32.
-SEED_MAX = 2**31 - 1
+from .draw import check_seed, draw_of, field_text, text
 
 #: -ln(u) is a fixed-point integer in units of 2**-96.
 _FRAC = 96
-
-
-def check_seed(seed: Any) -> int:
-    """`seed` when it is an int in 0 .. SEED_MAX. A bool, a float, a str or any other value is a ValueError."""
-    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed <= SEED_MAX:
-        raise ValueError(f"a seed is an int in 0 .. {SEED_MAX}, not {seed!r}")
-    return int(seed)
-
-
-_JSON = json.JSONEncoder(sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
-
-
-def _field_text(field: Any) -> str:
-    if not isinstance(field, str) or not field:
-        raise ValueError(f"a field is a non-empty str, not {field!r}")
-    return _JSON.encode(field)
-
-
-def _digest(seed: int, field_text: str, option_text: str) -> int:
-    data = f"[{seed},{field_text},{option_text}]".encode("ascii")
-    return int.from_bytes(hashlib.blake2b(data, digest_size=8).digest(), "big")
-
-
-def draw(seed: int, field: str, option: Any = None) -> int:
-    """A 64-bit integer that depends on `seed`, `field` and `option`, and on nothing else.
-
-    BLAKE2b reads the JSON text of [seed, field, option], so two different triples never give it the
-    same input.
-    """
-    return _digest(check_seed(seed), _field_text(field), _JSON.encode(option))
 
 
 def _log_table() -> Tuple[int, Tuple[int, ...]]:
@@ -105,7 +70,7 @@ class Option(NamedTuple):
 
 
 def option(value: Any, weight: Any) -> Option:
-    return Option(value, weight, _JSON.encode(value), *_ratio(weight))
+    return Option(value, weight, text(value), *_ratio(weight))
 
 
 def options_of(field: str, pairs: Iterable[Tuple[Any, Any]]) -> Tuple[Option, ...]:
@@ -122,12 +87,12 @@ def options_of(field: str, pairs: Iterable[Tuple[Any, Any]]) -> Tuple[Option, ..
 
 def pick_option(seed: int, field: str, options: Iterable[Option]) -> Any:
     """`pick` over options made by `option` or `options_of`, which hold no value twice."""
-    seed, field_text = check_seed(seed), _field_text(field)
+    seed, name = check_seed(seed), field_text(field)
     best: Optional[list] = None  # [p, q, the draw, -ln(u) once computed, JSON text, value]
     for o in options:
         if o.p == 0:
             continue
-        d, e = _digest(seed, field_text, o.text), None
+        d, e = draw_of(seed, name, o.text), None
         if best is not None:
             if o.p * best[1] == best[0] * o.q:
                 if d < best[2] or (d == best[2] and o.text > best[4]):
@@ -160,7 +125,7 @@ def included(seed: int, field: str, o: Option) -> bool:
     """`include` for an option made by `option`."""
     if o.p > o.q:
         raise ValueError(f"{field}: a probability is at most 1, not {o.weight!r}")
-    d = _digest(check_seed(seed), _field_text(field), o.text)
+    d = draw_of(check_seed(seed), field_text(field), o.text)
     return (2 * d + 1) * o.q < o.p << 65
 
 

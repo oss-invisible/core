@@ -42,7 +42,8 @@ import json
 from typing import Any, Callable, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 from . import prefs as _prefs
-from ._fpforge.profile import Profile, generate_profile
+from ._fpforge.generate import generate_profile
+from ._fpforge.profile import Profile
 from .constants import declared_maximized_ui
 
 __all__ = [

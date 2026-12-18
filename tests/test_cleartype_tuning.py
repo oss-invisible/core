@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from invisible_core._fpforge import profile as P
-from invisible_core._fpforge.profile import generate_profile
+from invisible_core._fpforge.generate import REGISTRY, generate_profile
 from invisible_core.prefs import translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
@@ -24,7 +24,7 @@ def _prefs(seed=42, pin=None):
 
 def test_every_persona_is_the_untuned_machine():
     for key in ("font.cleartype_gamma", "font.cleartype_contrast"):
-        declared = P._REGISTRY.field(key).declared
+        declared = REGISTRY.field(key).declared
         assert declared.kind == "constant" and declared.source
     assert (P.FONT_CLEARTYPE_GAMMA, P.FONT_CLEARTYPE_CONTRAST) == UNTUNED
     fonts = {(f.cleartype_gamma, f.cleartype_contrast, f.alpha_ladder)

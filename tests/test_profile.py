@@ -8,7 +8,8 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from invisible_core._fpforge import generate_profile
-from invisible_core._fpforge.profile import _REGISTRY, _TABLES, Profile, pin_keys
+from invisible_core._fpforge.generate import REGISTRY, TABLES, pin_keys
+from invisible_core._fpforge.profile import Profile
 
 CLASSES = {"low_end", "mid_range", "high_end", "integrated_old", "integrated_modern", "workstation"}
 INTEL_400 = "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
@@ -44,7 +45,7 @@ def test_a_key_that_names_no_field_is_refused(key):
 
 @pytest.mark.unit
 def test_every_key_of_every_group_is_a_field_of_the_registry():
-    keys = {f.key for f in _REGISTRY.fields}
+    keys = {f.key for f in REGISTRY.fields}
     assert set(pin_keys()) <= keys
     for group in ("gpu", "screen", "hardware", "audio", "codec", "webgl", "font", "desktop"):
         assert any(k.startswith(group + ".") for k in pin_keys()), group
@@ -153,7 +154,7 @@ def test_generate_profile_pin_gpu_renderer_propagates():
     for seed in (42, 1, 2, 3):
         p = generate_profile(seed=seed, pin={"gpu.renderer": INTEL_400})
         assert (p.gpu.renderer, p.gpu.vendor) == (INTEL_400, "Google Inc. (Intel)")
-        assert p.gpu.device in {o.value for o in _TABLES["gpu_devices"].rows([INTEL_400])}
+        assert p.gpu.device in {o.value for o in TABLES["gpu_devices"].rows([INTEL_400])}
         prefs = translate_profile_to_prefs(p, timezone="America/New_York")
         assert prefs["zoom.stealth.webgl.renderer"] == INTEL_400
 
@@ -169,8 +170,8 @@ def test_a_device_outside_the_bucket_of_its_renderer_cannot_be_declared():
     """A pin does not draw its parents again to explain it (#419), so a device pinned alone keeps the seed's
     renderer, and the prefs refuse a device that bucket does not have. Pinned with its renderer, it is declared."""
     from invisible_core.prefs import translate_profile_to_prefs
-    nvidia = next(o.value["renderer"] for o in _TABLES["gpu_personas"].rows([]) if "NVIDIA" in o.value["renderer"])
-    device = _TABLES["gpu_devices"].rows([nvidia])[0].value
+    nvidia = next(o.value["renderer"] for o in TABLES["gpu_personas"].rows([]) if "NVIDIA" in o.value["renderer"])
+    device = TABLES["gpu_devices"].rows([nvidia])[0].value
     seed = next(s for s in range(100) if generate_profile(seed=s).gpu.renderer != nvidia)
     with pytest.raises(ValueError, match="no device"):
         translate_profile_to_prefs(generate_profile(seed=seed, pin={"gpu.device": device}),
@@ -229,8 +230,8 @@ def test_the_windows_claim_has_exactly_one_source_each():
 def test_a_constant_is_its_dataclass_default_and_nothing_else_has_one():
     """One copy of every declared value: the default of a constant is its value, and a drawn or derived field has
     no default a construction could fall back on."""
-    for f in _REGISTRY.fields:
-        kind = _REGISTRY.groups[f.group] if f.group else _REGISTRY.profile
+    for f in REGISTRY.fields:
+        kind = REGISTRY.groups[f.group] if f.group else REGISTRY.profile
         declared = next(d for d in dataclasses.fields(kind) if d.name == f.name)
         if f.declared.kind == "constant":
             assert declared.default == f.value, f.key

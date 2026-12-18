@@ -660,9 +660,9 @@ def test_the_touch_count_is_a_declared_constant_until_it_is_measured():
     """No share of touchscreens among Windows Firefox users is measured, so the count is the desktop's 0, declared
     with its source (#419); the test above shows a touchscreen persona is one pin away, and a measured table would
     make the field drawn with one line of its declaration."""
-    from invisible_core._fpforge.profile import _REGISTRY
+    from invisible_core._fpforge.generate import REGISTRY
 
-    touch = _REGISTRY.field("hardware.max_touch_points")
+    touch = REGISTRY.field("hardware.max_touch_points")
     assert (touch.declared.kind, touch.value) == ("constant", 0) and touch.declared.source
     assert {generate_profile(seed).hardware.max_touch_points for seed in range(50)} == {0}
 
@@ -690,11 +690,11 @@ def test_the_storage_quota_is_a_value_firefox_can_actually_report():
     merely rare cannot hide: the quota is one constant, the retail table's.
     """
     from invisible_core import _retail
-    from invisible_core._fpforge.profile import _REGISTRY
+    from invisible_core._fpforge.generate import REGISTRY
 
     # The cap is the retail table's (generated from the captures, R37).
     cap = _retail.table("storage_quota")
-    field = _REGISTRY.field("hardware.storage_quota_mb")
+    field = REGISTRY.field("hardware.storage_quota_mb")
     assert (field.declared.kind, field.value) == ("constant", cap["quota_mb"])
 
     # And the sampled path on top, because a correct table reached through a

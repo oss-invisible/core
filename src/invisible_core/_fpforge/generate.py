@@ -1,156 +1,27 @@
-"""A field of the profile is declared once, on its dataclass, and the profile is computed from the declarations (#419).
+"""The profile is computed from the declarations of its fields, parents first (#419).
 
-Each field of a group of `Profile` (gpu, screen, ...) and each field of `Profile` itself is one of:
-
-- `drawn(table, parents=...)`: an option of a table, by `pick`, among the options for its parents' values. Fields
-  drawn together (`joint`, the screen: width, height and scale) are one option of one table, whose value holds each
-  of them by name. A table of kind "each" gives a list: every option its probability lets in.
-- `derived(fn, parents=...)`: a function of its parents.
-- `constant(value, source=...)`: one truth, with its source. It is the dataclass's default.
-- `the_seed()`: the seed itself.
-
-The declarations are the registry: the order of the computation, the keys a pin may name, the construction of the
-profile and the judge's list of fields come from them. `pref=False` declares a field no pref reads; it is not pinned.
+One loop over the registry: a field is pinned, constant, derived or drawn, and nothing here names a field.
 
 A pin is an intervention. It sets its field before the fields that read it: its children read the pinned value, the
 derived fields are computed again from it, and its parents are not drawn again to explain it. The fields drawn with a
 pinned one keep the options that agree with every pin, and the same pick chooses among them. When no option agrees,
 or a child has no row for a pinned value, the ValueError names the keys to pin together.
+
+`generate_profile` is that loop over the declarations of `Profile` and the tables of `data/`. A table that misses a
+combination of its parents' values, or names other parents than its field, stops this module from loading.
 """
 from __future__ import annotations
 
-import dataclasses
-import typing
-from dataclasses import MISSING, dataclass, field, is_dataclass
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from types import MappingProxyType
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from ._draw import Option, check_seed, included, pick_option
-from ._tables import Table
-
-_KEY = "invisible_core.declared"
-
-
-@dataclass(frozen=True)
-class Declared:
-    kind: str  # "drawn", "derived", "constant" or "seed"
-    parents: Tuple[str, ...] = ()
-    table: Optional[str] = None
-    joint: Optional[str] = None
-    fn: Optional[Callable[..., Any]] = None
-    source: str = ""
-    pref: bool = True
-    check: Optional[Callable[[Any], Any]] = None
+from .declare import Field, Registry, node, registry
+from .draw import check_seed
+from .pick import Option, included, pick_option
+from .profile import Profile
+from .tables import Table, load
 
 
-def drawn(table: str, *, parents: Sequence[str] = (), joint: Optional[str] = None, pref: bool = True,
-          check: Optional[Callable[[Any], Any]] = None) -> Any:
-    """A field drawn from `table`; `joint` names the draw it shares with the other fields of one option."""
-    return field(metadata={_KEY: Declared("drawn", tuple(parents), table=table, joint=joint, pref=pref,
-                                          check=check)})
-
-
-def derived(fn: Callable[..., Any], *, parents: Sequence[str], source: str, pref: bool = True,
-            check: Optional[Callable[[Any], Any]] = None) -> Any:
-    """A field that is `fn` of its parents' values, in the order of `parents`."""
-    return field(metadata={_KEY: Declared("derived", tuple(parents), fn=fn, source=source, pref=pref,
-                                          check=check)})
-
-
-def constant(value: Any, *, source: str, pref: bool = True, check: Optional[Callable[[Any], Any]] = None) -> Any:
-    """A field with one truth, `value`, from `source`."""
-    return field(default=value, metadata={_KEY: Declared("constant", source=source, pref=pref, check=check)})
-
-
-def the_seed() -> Any:
-    """The field that holds the seed of the profile."""
-    return field(metadata={_KEY: Declared("seed", pref=False)})
-
-
-@dataclass(frozen=True)
-class Field:
-    key: str  # "screen.width", or "dark_theme" for a field of Profile itself
-    name: str
-    group: Optional[str]
-    type: Any
-    declared: Declared
-    value: Any  # a constant's value, MISSING for the others
-
-
-@dataclass(frozen=True)
-class Registry:
-    profile: type
-    groups: Mapping[str, type]
-    #: parents before children, and the fields of one joint draw side by side
-    fields: Tuple[Field, ...]
-
-    def field(self, key: str) -> Optional[Field]:
-        return next((f for f in self.fields if f.key == key), None)
-
-    def pinnable(self) -> Tuple[str, ...]:
-        return tuple(sorted(f.key for f in self.fields if f.declared.pref and f.declared.kind != "seed"))
-
-
-def _node(f: Field) -> str:
-    return "joint " + f.declared.joint if f.declared.joint else f.key
-
-
-def _ordered(found: List[Field]) -> Tuple[Field, ...]:
-    keys = {f.key for f in found}
-    members: Dict[str, List[Field]] = {}
-    for f in found:
-        members.setdefault(_node(f), []).append(f)
-    nodes = {f.key: _node(f) for f in found}
-    needs: Dict[str, set] = {}
-    for node, fs in members.items():
-        if len({(f.declared.table, f.declared.parents) for f in fs}) > 1:
-            raise ValueError(f"the fields of the {node} name one table and one list of parents")
-        needs[node] = set()
-        for f in fs:
-            for parent in f.declared.parents:
-                if parent not in keys:
-                    raise ValueError(f"{f.key}: its parent {parent} is not a field")
-                if nodes[parent] == node:
-                    raise ValueError(f"{f.key}: its parent {parent} is drawn with it")
-                needs[node].add(nodes[parent])
-    order: List[Field] = []
-    done: set = set()
-    pending = list(members)
-    while pending:
-        ready = next((n for n in pending if needs[n] <= done), None)
-        if ready is None:
-            raise ValueError("the parents of " + ", ".join(pending) + " make a cycle")
-        pending.remove(ready)
-        done.add(ready)
-        order.extend(members[ready])
-    return tuple(order)
-
-
-def _declared(key: str, f: dataclasses.Field, group: Optional[str], kind: Any) -> Field:
-    declared = f.metadata.get(_KEY)
-    if not isinstance(declared, Declared):
-        raise TypeError(f"{key} is not declared: drawn, derived, constant or the_seed")
-    if declared.kind == "constant" and f.default is MISSING:
-        raise TypeError(f"{key}: a constant has its value")
-    return Field(key, f.name, group, kind, declared, f.default if declared.kind == "constant" else MISSING)
-
-
-def registry(profile: type) -> Registry:
-    """The fields of `profile` and of each of its groups (the fields that are dataclasses), in their order."""
-    hints = typing.get_type_hints(profile)
-    found: List[Field] = []
-    groups: Dict[str, type] = {}
-    for f in dataclasses.fields(profile):
-        kind = hints[f.name]
-        if is_dataclass(kind):
-            groups[f.name] = kind
-            inner = typing.get_type_hints(kind)
-            found.extend(_declared(f"{f.name}.{g.name}", g, f.name, inner[g.name]) for g in dataclasses.fields(kind))
-        else:
-            found.append(_declared(f.name, f, None, kind))
-    return Registry(profile, groups, _ordered(found))
-
-
-# ── the values ─────────────────────────────────────────────────────────────
 
 def _checked(f: Field, value: Any) -> Any:
     return f.declared.check(value) if f.declared.check else value
@@ -182,11 +53,10 @@ def _typed(f: Field, value: Any, what: str) -> Any:
 
 def _rows(f: Field, table: Table, values: Mapping[str, Any]) -> Tuple[Option, ...]:
     parents = f.declared.parents
-    rows = table.rows([values[p] for p in parents])
-    if not rows:
-        raise ValueError(f"pin {f.key} together with {', '.join(parents)}: {table.name} has no row for "
-                         + ", ".join(f"{p}={values[p]!r}" for p in parents))
-    return rows
+    try:
+        return table.rows([values[p] for p in parents])
+    except ValueError as missing:
+        raise ValueError(f"pin {f.key} together with {', '.join(parents)}: {missing}") from None
 
 
 def _joint(seed: int, group: Sequence[Field], table: Table, values: Mapping[str, Any],
@@ -268,11 +138,7 @@ def build(reg: Registry, values: Mapping[str, Any]) -> Any:
 
 def _options_of(f: Field, group: Sequence[Field], table: Table, world: Mapping[str, Any]) -> List[Dict[str, Any]]:
     """The values the field (or its joint draw) can take in `world`: one dict per option above weight 0."""
-    rows = table.rows([world[p] for p in f.declared.parents])
-    if not rows:
-        raise ValueError(f"{table.name} has no row for "
-                         + ", ".join(f"{p}={world[p]!r}" for p in f.declared.parents))
-    live = [o.value for o in rows if o.p]
+    live = [o.value for o in table.rows([world[p] for p in f.declared.parents]) if o.p]
     if f.declared.joint:
         return [{m.key: value[m.name] for m in group} for value in live]
     return [{f.key: value} for value in live]
@@ -326,9 +192,9 @@ def check_tables(reg: Registry, tables: Mapping[str, Table]) -> None:
         group = [g for g in reg.fields if declared.joint and g.declared.joint == declared.joint] or [f]
         if declared.joint:
             seen.add(declared.joint)
-        table = tables.get(declared.table)
-        if table is None:
+        if declared.table not in tables:
             raise ValueError(f"{f.key}: no table {declared.table}")
+        table = tables[declared.table]
         if table.parents != declared.parents:
             raise ValueError(f"{f.key}: {table.name} is conditioned on {list(table.parents)}, the field on "
                              f"{list(declared.parents)}")
@@ -338,7 +204,7 @@ def check_tables(reg: Registry, tables: Mapping[str, Table]) -> None:
             for value in (o.value for o in options):
                 if declared.joint:
                     if not isinstance(value, dict) or set(value) != {m.name for m in group}:
-                        raise ValueError(f"{table.name}: an option of the {_node(f)} holds "
+                        raise ValueError(f"{table.name}: an option of the {node(f)} holds "
                                          f"{sorted(m.name for m in group)}, not {value!r}")
                     for m in group:
                         _typed(m, value[m.name], table.name + ":")
@@ -346,6 +212,36 @@ def check_tables(reg: Registry, tables: Mapping[str, Table]) -> None:
                     _typed(f, value, table.name + ":")
         if declared.parents:
             for world in _worlds(reg, tables, declared.parents):
-                if not table.rows([world[p] for p in declared.parents]):
-                    raise ValueError(f"{table.name} has no row for "
-                                     + ", ".join(f"{p}={world[p]!r}" for p in declared.parents))
+                table.rows([world[p] for p in declared.parents])
+
+
+# ── the profile ────────────────────────────────────────────────────────────
+
+#: The fields of `Profile`, parents first, and the tables they are drawn from.
+REGISTRY = registry(Profile)
+TABLES: Mapping[str, Table] = MappingProxyType(
+    {name: load(name) for name in sorted({f.declared.table for f in REGISTRY.fields if f.declared.table})})
+check_tables(REGISTRY, TABLES)
+
+
+def pin_keys() -> Tuple[str, ...]:
+    """The keys a pin may name: every field a pref reads."""
+    return REGISTRY.pinnable()
+
+
+def generate_profile(seed: int, pin: Optional[Mapping[str, Any]] = None) -> Profile:
+    """The profile of `seed`, an int in 0 .. 2**31 - 1 (anything else is a ValueError).
+
+    `pin` maps keys of `pin_keys()`, "group.field" or a field of the profile ("dark_theme"), to values. A pin is an
+    intervention: the fields drawn for it read it, and the fields it is drawn for are not drawn again. Fields drawn
+    together keep the options that agree with every pin, and when none agrees the ValueError names the keys to pin
+    together:
+
+        generate_profile(42, pin={
+            "gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "gpu.vendor": "Google Inc. (Intel)",
+            "screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0,
+        })
+    """
+    profile: Profile = build(REGISTRY, compute(REGISTRY, TABLES, seed, pin))
+    return profile

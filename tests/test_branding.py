@@ -18,13 +18,8 @@ from urllib.request import url2pathname
 import pytest
 
 from invisible_core._fpforge import generate_profile
-from invisible_core._fpforge.profile import (
-    BRANDING,
-    BRANDING_FILES,
-    BRANDING_SETS,
-    branding_archive,
-    pin_keys,
-)
+from invisible_core._fpforge.generate import pin_keys
+from invisible_core._fpforge.profile import BRANDING, BRANDING_FILES, BRANDING_SETS, branding_archive
 from invisible_core.prefs import translate_profile_to_prefs
 
 PREF = "zoom.stealth.branding.archive"

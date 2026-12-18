@@ -365,7 +365,8 @@ def test_the_pool_and_the_profile_hold_no_value_of_a_generated_table():
         keys = list(persona["prefs"])
         assert keys.index("zoom.stealth.webgl.extensions") == keys.index("zoom.stealth.webgl.vendor") + 1
     quota = _retail.table("storage_quota")["quota_mb"]
-    field = P._REGISTRY.field("hardware.storage_quota_mb")
+    from invisible_core._fpforge.generate import REGISTRY
+    field = REGISTRY.field("hardware.storage_quota_mb")
     assert (field.declared.kind, field.value, P.STORAGE_QUOTA_MB) == ("constant", quota, quota)
 
 

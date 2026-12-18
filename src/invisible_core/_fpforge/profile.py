@@ -11,8 +11,7 @@ from .. import _retail
 from .._webgl_personas import classify_gpu
 from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import max_offered_scale, offers_scale
-from ._fields import build, check_tables, compute, constant, derived, drawn, registry, the_seed
-from ._tables import load as _load_table
+from .declare import constant, derived, drawn, the_seed
 from .palette import PALETTE
 
 #: The rasterisation parameters a Windows machine reports, and the FreeType
@@ -745,7 +744,7 @@ f|yugothm1_95.ttc|1|400|400|100|100|normal|YuGothicUI-Regular|2048|2210|514|0|11
 # ── the profile ────────────────────────────────────────────────────────────
 #
 # Every field is drawn from a table of `data/`, derived from other fields, or a constant with its source, and says so
-# where it is declared (`_fields`). The registry read from these declarations orders the computation, names the keys
+# where it is declared (`declare`). The registry read from these declarations orders the computation, names the keys
 # a pin may set and builds the profile.
 
 def _render_noise_seed(value: Any) -> Any:
@@ -1087,33 +1086,3 @@ class Profile:
     #: The sites the persona has visited, {name, category, cookie_profile}, which the cookie pre-seed reads. No pref
     #: reads them.
     browsing_history: List[Dict[str, str]] = drawn("browsing_history", parents=("gpu.class_tier",), pref=False)
-
-
-#: The fields, parents first, and the tables they are drawn from. A table that misses a combination of its parents'
-#: values, or names other parents than its field, stops the module from loading.
-_REGISTRY = registry(Profile)
-_TABLES = {name: _load_table(name)
-           for name in sorted({f.declared.table for f in _REGISTRY.fields if f.declared.table})}
-check_tables(_REGISTRY, _TABLES)
-
-
-def pin_keys() -> tuple:
-    """The keys a pin may name: every field a pref reads."""
-    return _REGISTRY.pinnable()
-
-
-def generate_profile(seed: int, pin: Optional[Dict[str, Any]] = None) -> Profile:
-    """The profile of `seed`, an int in 0 .. 2**31 - 1 (anything else is a ValueError).
-
-    `pin` maps keys of `pin_keys()`, "group.field" or a field of the profile ("dark_theme"), to values. A pin is an
-    intervention: the fields drawn for it read it, and the fields it is drawn for are not drawn again. Fields drawn
-    together keep the options that agree with every pin, and when none agrees the ValueError names the keys to pin
-    together:
-
-        generate_profile(42, pin={
-            "gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)",
-            "gpu.vendor": "Google Inc. (Intel)",
-            "screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0,
-        })
-    """
-    return build(_REGISTRY, compute(_REGISTRY, _TABLES, seed, pin))

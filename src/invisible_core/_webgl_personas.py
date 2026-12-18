@@ -42,7 +42,7 @@ _POOL_PATH = Path(__file__).parent / "_fpforge" / "data" / "webgl_gpu_pool.json"
 
 def classify_gpu(gpu_value: Dict[str, str]) -> str:
     """The class of a persona, one of six, from its renderer: the class the screen and the browsing history are
-    drawn for. Every table conditioned on it has a row for each class (`_fields.check_tables`)."""
+    drawn for. Every table conditioned on it has a row for each class (`generate.check_tables`)."""
     r = gpu_value.get("renderer", "")
 
     if re.search(r"Intel.*HD Graphics (3000|4000|2500)", r):
