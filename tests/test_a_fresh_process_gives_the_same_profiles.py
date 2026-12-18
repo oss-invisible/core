@@ -47,3 +47,23 @@ def test_a_fresh_process_and_one_that_has_generated_10_000_profiles_give_the_sam
     assert len(fresh) == 64
     assert _digest(10_000) == fresh
     assert _digest(0, "a table changed") != fresh
+
+
+def test_a_profile_holds_no_value_of_a_table():
+    """Known-bad: a profile whose browsing history is the table's own dicts, so that changing one site of one profile
+    changes it for every profile generated after."""
+    import pytest
+
+    from invisible_core._fpforge.generate import TABLES, generate_profile
+
+    before = [dict(site) for site in generate_profile(7).browsing_history]
+    profile = generate_profile(7)
+    profile.browsing_history[0]["name"] = "changed.example"
+    profile.browsing_history.append({"name": "added.example", "category": "news", "cookie_profile": "minimal"})
+    assert generate_profile(7).browsing_history == before
+    site = next(iter(TABLES["browsing_history"].options.values()))[0]
+    with pytest.raises(TypeError):
+        site.value["name"] = "changed.example"
+    panel = next(iter(TABLES["screens"].options.values()))[0]
+    with pytest.raises(TypeError):
+        panel.value["width"] = 1

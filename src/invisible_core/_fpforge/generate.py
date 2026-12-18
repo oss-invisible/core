@@ -84,6 +84,11 @@ def _drawn_record(seed: int, f: Field, parts: Sequence[Field], table: Table, val
     return _record(f, parts, {**pick_option(seed, f.key, agree), **pinned}, table.name + ":")
 
 
+def _own(value: Any) -> Any:
+    """A value of a table for a profile to hold: a mapping as a dict of the profile's own."""
+    return dict(value) if isinstance(value, Mapping) else value
+
+
 def _drawn(seed: int, reg: Registry, f: Field, tables: Mapping[str, Table], values: Mapping[str, Any],
            pin: Mapping[str, Any]) -> Any:
     table = tables[f.declared.table]
@@ -91,8 +96,8 @@ def _drawn(seed: int, reg: Registry, f: Field, tables: Mapping[str, Table], valu
         return _drawn_record(seed, f, reg.parts[f.key], table, values, pin)
     rows = _rows(f, table, values)
     if table.kind == "each":
-        return [o.value for o in rows if included(seed, f.key, o)]
-    return pick_option(seed, f.key, rows)
+        return [_own(o.value) for o in rows if included(seed, f.key, o)]
+    return _own(pick_option(seed, f.key, rows))
 
 
 def _one(seed: int, reg: Registry, f: Field, tables: Mapping[str, Table], values: Mapping[str, Any],

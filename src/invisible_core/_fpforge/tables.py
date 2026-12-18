@@ -11,7 +11,8 @@ With parents, `rows` is a list of {"when": {parent: value, ...}, "options": [{"v
 for each combination of the parents' values. A table of kind "one" gives one option, by `pick`; a table of kind "each"
 gives every option whose weight, a probability, lets it in (`include`). A file that misses one of the four keys, or
 has another, does not load: nothing here has a default. Whether a table covers every combination its parents can take
-is checked against the declarations of the fields (`generate.check_tables`). A table is frozen once loaded.
+is checked against the declarations of the fields (`generate.check_tables`). A table is frozen once loaded: its rows,
+its options and their values, where a JSON object is a read-only mapping and a JSON array a tuple.
 """
 from __future__ import annotations
 
@@ -49,6 +50,15 @@ class Table:
         return self.options[key]
 
 
+def _frozen(value: Any) -> Any:
+    """`value` with every dict a read-only mapping and every list a tuple."""
+    if isinstance(value, dict):
+        return MappingProxyType({key: _frozen(v) for key, v in value.items()})
+    if isinstance(value, list):
+        return tuple(_frozen(v) for v in value)
+    return value
+
+
 def _options(name: str, kind: str, options: Any) -> Tuple[Option, ...]:
     if not isinstance(options, list) or not options:
         raise ValueError(f"{name}: a row set is a non-empty list of options")
@@ -62,7 +72,7 @@ def _options(name: str, kind: str, options: Any) -> Tuple[Option, ...]:
         if o.text in seen:
             raise ValueError(f"{name}: the option {o.value!r} is listed twice")
         seen.add(o.text)
-        out.append(o)
+        out.append(o._replace(value=_frozen(o.value)))
     if kind == "one" and not any(o.p for o in out):
         raise ValueError(f"{name}: a row set of kind 'one' needs an option with a weight above 0")
     return tuple(out)
