@@ -1449,8 +1449,8 @@ _FIRST_COMMANDS = ("Browser.setBrowserProxy", "Browser.setNoBrowserProxy")
 
 def _checked_first_command(proxy_command: Any) -> Tuple[str, Dict[str, Any]]:
     """``proxy_command`` as ``(method, params)``, or a ``ValueError`` BEFORE any process exists: the method is one of
-    :data:`_FIRST_COMMANDS` and the params carry ``road``. This core speaks only to an engine that declares ``road`` (the published
-    engine 75 would refuse the command), and a first command without it would close the browser it started."""
+    :data:`_FIRST_COMMANDS` and the params carry ``road``. This core speaks only to an engine that declares ``road`` (an engine that does
+    not declare it refuses the command), and a first command without it would close the browser it started."""
     try:
         method, params = proxy_command
     except (TypeError, ValueError):
@@ -1501,8 +1501,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     the `road` alone, sent before any page exists, because the engine holds its
     proxied channels until it hears which of the two the session is. Any other
     method, or params without `road`, is a `ValueError` before the process is
-    launched. This core speaks only to an engine that declares `road`: the
-    published engine 75 would refuse the command.
+    launched. This core speaks only to an engine that declares `road`: an
+    engine that does not declare it refuses the command.
     ⛔ A PROXY THAT CANNOT BE SET CLOSES THE BROWSER: until 2026-08-30 `proxy=`
     was accepted and dropped for every scheme the engine prefs do not carry,
     and a page resolved its own DNS and went out on the host address while the

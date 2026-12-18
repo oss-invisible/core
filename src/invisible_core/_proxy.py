@@ -143,8 +143,8 @@ class ProxyEndpoint(NamedTuple):
     def as_engine_command(self) -> Dict[str, Any]:
         """The params of ``Browser.setBrowserProxy`` / ``setContextProxy`` WITHOUT their ``road``: the proxy as the caller wrote it.
         The road of the exit travels with it (``Exit.to_road``), added by ``_udp_exit.launch_proxy_command`` and
-        ``_udp_exit.context_proxy_command``; this core speaks only to an engine that declares ``road`` (the published engine 75 would
-        refuse the commands).
+        ``_udp_exit.context_proxy_command``; this core speaks only to an engine that declares ``road`` (an engine that does not declare it
+        refuses the commands).
 
         Credentials are OMITTED rather than sent empty: the engine declares
         them Optional, and an empty string is a value, not an absence.

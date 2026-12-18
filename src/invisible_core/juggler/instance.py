@@ -159,7 +159,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
     none says `None`, and the session's first command is then built from `Exit.unmeasured` (`_udp_exit.launch_proxy_command`). The
     first command, `Browser.setBrowserProxy` or `Browser.setNoBrowserProxy`, carries the road of that exit (`Exit.to_road`: its
     forms, its families and the UDP road), the one fact; a road that cannot be told to the engine is an `EngineError`, before the
-    browser starts. This core speaks only to an engine that declares `road`: the published engine 75 would refuse the command. The
+    browser starts. This core speaks only to an engine that declares `road`: an engine that does not declare it refuses the command. The
     returned `Browser` keeps a conclusive `exit` (one that saw an address) for the life of that browser only, so a context given
     the same proxy does not measure it again.
 

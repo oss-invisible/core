@@ -20,7 +20,7 @@ It travels to the engine as the ``udp`` of the ROAD of the exit (:meth:`invisibl
 (or when there is no proxy), ``none`` for anything else. The engine acts on ``coherent`` alone, that is, on ``whole``; ``no`` and
 ``unmeasured`` are both "a router that drops UDP". The distinction stays in the verdict, for the report: a silence is not a refusal.
 ``udp`` of the road says what the road of the datagrams does, not that the UDP was measured. This core speaks only to an engine
-that declares ``road``: the published engine 75 declares ``udp``, ``v4`` and ``v6`` and would refuse these commands. A proxy goes to
+that declares ``road``: an engine that does not declare it refuses these commands. A proxy goes to
 the engine with its FINAL verdict, never with a promise of one (a page could see the hold).
 
 NO DEADLINE OF OUR OWN

@@ -41,8 +41,8 @@ The two diagnoses do not travel. ``from_wire`` accepts exactly that form and ref
 
 THE ROAD ON THE PIPE (:meth:`Exit.to_road`): what the engine is told of the exit of a session, in the one field ``road`` of
 ``Browser.setBrowserProxy``, ``Browser.setContextProxy`` and ``Browser.setNoBrowserProxy``: the three ``forms`` and the ``exit``
-(``v4``, ``v6`` from :attr:`Exit.families`, and ``udp``). This core speaks only to an engine that knows ``road``; the published
-engine 75 declares ``udp``, ``v4`` and ``v6`` and would refuse these commands. An exit nobody measured is :meth:`Exit.unmeasured`,
+(``v4``, ``v6`` from :attr:`Exit.families`, and ``udp``). This core speaks only to an engine that knows ``road``; an engine that
+does not declare it refuses these commands. An exit nobody measured is :meth:`Exit.unmeasured`,
 born there and nowhere else.
 """
 from __future__ import annotations
