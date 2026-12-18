@@ -274,25 +274,18 @@ def test_no_seed_ever_produces_a_zero_hardware_seed():
     audio behaviour - on touch-capable Windows hardware, a capability appearing
     where the persona says there is none.
 
-    0 used to be in CLEAN_RENDER_SEEDS because it is genuinely clean for the
-    render hash. Measured before it was removed: 223 of 2000 seeds, 11.2% of
-    identities. A value cannot be both a seed and an off-switch.
+    0 is genuinely clean for the render hash, and it is not in the table of
+    the render-noise seeds: a value cannot be both a seed and an off-switch.
     """
-    from invisible_core._webgl_personas import CLEAN_RENDER_SEEDS, render_noise_seed
+    from invisible_core._fpforge._draw import pick_option
+    from invisible_core._fpforge.profile import _TABLES
 
-    # The pool length is part of the contract too: render_noise_seed indexes
-    # with `% len(...)`, so changing the LENGTH remaps every identity. The
-    # first fix removed 0 outright and moved 445 of 500 seeds - an 89% change
-    # in canvas render hash to repair an 11% defect. Replacing the slot keeps
-    # every other index where it was.
-    assert len(CLEAN_RENDER_SEEDS) == 9, (
-        f"the pool is {len(CLEAN_RENDER_SEEDS)} long, not 9; changing the "
-        f"length remaps every seed's render hash, not just the broken ones")
-    assert 0 not in CLEAN_RENDER_SEEDS, (
-        "0 is back in the pool; every seed mapping to it loses touch, pointer "
+    rows = _TABLES["webgl_render_noise_seeds"].rows([])
+    assert 0 not in {o.value for o in rows}, (
+        "0 is in the table; every seed drawing it loses touch, pointer "
         "and audio spoofing while looking perfectly configured")
-    zeros = [s for s in range(3000) if render_noise_seed(s) == 0]
-    assert not zeros, f"{len(zeros)} seeds still produce hw_seed 0, e.g. {zeros[:5]}"
+    zeros = [s for s in range(3000) if pick_option(s, "webgl.render_noise_seed", rows) == 0]
+    assert not zeros, f"{len(zeros)} seeds produce hw_seed 0, e.g. {zeros[:5]}"
 
 
 def test_the_emitted_hardware_seed_is_positive_for_every_seed():
@@ -308,9 +301,11 @@ def test_the_emitted_hardware_seed_is_positive_for_every_seed():
 def test_the_pool_still_offers_real_per_session_diversity():
     """Removing a value must not collapse the pool to something that stops
     separating sessions."""
-    from invisible_core._webgl_personas import render_noise_seed
+    from invisible_core._fpforge._draw import pick_option
+    from invisible_core._fpforge.profile import _TABLES
 
-    seen = {render_noise_seed(s) for s in range(3000)}
+    rows = _TABLES["webgl_render_noise_seeds"].rows([])
+    seen = {pick_option(s, "webgl.render_noise_seed", rows) for s in range(3000)}
     assert len(seen) >= 6, f"only {len(seen)} distinct hardware seeds: {sorted(seen)}"
 
 

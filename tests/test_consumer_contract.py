@@ -195,7 +195,7 @@ CONTRACT = {
         # computed inside `persona_cookies`, from the decided language.
     },
     "invisible_core._fpforge": {
-        "Profile", "_network", "_sampler", "generate_profile", "profile",
+        "Profile", "generate_profile", "profile",
     },
     # `BINARY_VERSION` left this MODULE's row on 2026-08-18 with the deletion
     # of `invisible_firefox`, which was the only consumer reaching for it
@@ -459,7 +459,7 @@ def test_the_private_modules_in_the_contract_are_named_as_such():
     """
     private = {m: len(n) for m, n in CONTRACT.items()
                if m.split(".")[-1].startswith("_")}
-    assert private == {'invisible_core._fpforge': 5}, (
+    assert private == {'invisible_core._fpforge': 3}, (
         f"the set of PRIVATE modules the consumer depends on changed: {private}.\n"
         "If it grew, a refactor that looks internal now breaks the published "
         "consumer package. If it shrank, update this test - that is progress "

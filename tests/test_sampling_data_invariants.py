@@ -1,344 +1,102 @@
-"""The sampling data decides who every user IS. Editing it has non-obvious reach.
+"""The tables the generator draws from decide who every user is: what they must say.
 
-Two facts about this data are load-bearing and neither was held by a test:
-
-  1. **The ORDER of a weighted pool matters as much as the weights.**
-     `select_persona` walks the array accumulating `weight` until it passes a
-     seed-derived point, so POSITION decides the answer. Measured on this tree:
-     reversing the 14 rows of `webgl_gpu_pool.json["win"]` - changing no entry
-     and no probability - gives **1409 of 1500 seeds a different GPU (93.9%)**.
-     That is a larger remap than the `CLEAN_RENDER_SEEDS` incident which
-     produced all the existing documentation, and every existing test passes
-     through it: the mass still sums to 1, no software renderer appears, and the
-     pool is still reachable.
-
-     The trigger does not have to be a person. `json.dumps(..., sort_keys=True)`,
-     a prettifier that sorts arrays, a merge tool resolving a conflict, or a
-     future generator emitting rows in a different order all do it. And because
-     a remapped GPU is still a VALID GPU, nothing downstream looks wrong - the
-     fleet's identities simply all move at once, which is discovered the way a
-     fingerprint regression is discovered, which is late.
-
-  2. **`CLEAN_RENDER_SEEDS` is indexed modulo its length**, so length AND order
-     are both significant. The length was already tested, because a length bug
-     had already happened; the order was not. Reversing the same nine values
-     moves ~89% of seeds. The list is sorted ascending today and contains a
-     deliberate duplicate `5` (the in-place replacement of the removed `0`), so
-     the two most natural tidy-ups - "dedupe" and "re-sort after inserting" -
-     are respectively caught by the length assertion and, until now, not caught
-     at all.
-
-The golden digests below are the cheap, total form of both claims: they cover
-every seed and every field that feeds the draw. The handful of explicit pairs
-exist so that a failure is readable - a digest alone tells you something moved
-but not what.
-
-If you are here because a digest failed: that is the gate working. Do not update
-the constant to make it green. Work out WHY the mapping moved, decide whether
-every existing identity moving is acceptable, and only then re-pin - the same
-rule the release ledger applies to published bytes.
+The order of a table changes nothing: every option has its own draw (`_fpforge/_draw.pick`), so reordering the
+personas moves no seed, and a change of a weight moves only the seeds that enter or leave its row
+(`test_one_seed_one_draw_one_pick.py`). What a seed gives is held field by field by the judge
+(`test_every_value_of_a_seed_is_held.py`), and a table that misses a combination of its parents' values stops the
+profile module from loading (`_fields.check_tables`). What remains here is what the tables must say.
 """
 from __future__ import annotations
 
-import hashlib
 import json
-import pathlib
+import re
 
 import pytest
 
-from invisible_core._fpforge import _sampler
-from invisible_core._webgl_personas import (
-    CLEAN_RENDER_SEEDS,
-    render_noise_seed,
-    select_persona,
-)
+from invisible_core import generate_profile
+from invisible_core._fpforge import profile as P
+from invisible_core._fpforge._draw import pick_option
+from invisible_core._fpforge._tables import DATA
+from invisible_core._webgl_personas import _gpu_pool
 
 pytestmark = pytest.mark.unit
 
-_DATA = pathlib.Path(_sampler.__file__).with_name("data")
-
-#: Wide enough that a per-class change cannot hide. The reordering finding moved
-#: 94% of seeds, but a single-slot edit moves ~1%, and 1500 is what makes that
-#: visible rather than plausible noise.
+_DATA = DATA
 _SWEEP = 1500
 
-#: sha256 over "seed:renderer\n" for seeds 0.._SWEEP. Re-pinned 2026-12-10, after
-#: slot 3 moved from 'Radeon HD 3200 Graphics' to 'Radeon R9 200 Series', the bucket
-#: Firefox 159 gives its device (webgl_gpu_pool.json _meta.win_slot_3): 132 of the
-#: 1500 seeds moved, every one of them a seed that drew slot 3. Before: ff4c386c...,
-#: pinned 2026-11-01 after the five Direct3D 10 class slots were replaced in place.
-_PERSONA_MAP_DIGEST = "6de1a3b0b38a3eda03ef8cb5abbff056e82cd0248159624f189380c7bc9683f1"
-
-#: Same shape over `render_noise_seed`, which indexes CLEAN_RENDER_SEEDS mod len.
-_RENDER_SEED_DIGEST = "04b3fabf65a60a434ae7a1ddd03cfd876b47681c917b2888891dbfdf01346d2c"
-
-#: Readable anchors, so a failure names something a human recognises. 42 is the
-#: quickstart's seed and until 18.3.0 it drew the software rasterizer.
+#: What some named seeds are since #419 moved every seed once, so a failure names something a human recognises. 42
+#: is the quickstart's seed.
 _ANCHORS = {
     0: "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)",
     1: "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)",
-    # drew the GeForce 8800 GTX slot until 2026-11-01; that slot is now an RTX 5060 Ti
-    7: "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)",
-    42: "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)",
-    123: "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)",
-    # drew 'Radeon HD 3200 Graphics' until 2026-12-10; Firefox 159 shows its device as R9 200
-    1234: "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    7: "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    42: "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    123: "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    1234: "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)",
 }
-
-#: The canonical class list. `_sampler._GPU_CLASSES` exists and was referenced by
-#: nothing; using it here is what makes it a definition rather than a comment.
-_CLASSES = set(_sampler._GPU_CLASSES)
-
-
-def _digest(fn) -> str:
-    h = hashlib.sha256()
-    for seed in range(_SWEEP):
-        h.update(f"{seed}:{fn(seed)}\n".encode())
-    return h.hexdigest()
-
-
-# ── the whole mapping, in one value ────────────────────────────────────────
-
-def test_the_seed_to_gpu_mapping_has_not_moved():
-    got = _digest(lambda s: select_persona(s)["renderer"])
-    assert got == _PERSONA_MAP_DIGEST, (
-        f"the seed -> GPU mapping changed for at least one of {_SWEEP} seeds.\n"
-        f"  expected {_PERSONA_MAP_DIGEST}\n  got      {got}\n"
-        f"Reordering webgl_gpu_pool.json['win'] does this without touching a "
-        f"single entry or probability - measured at 1409 of 1500. So does "
-        f"changing a weight. If the move is intended, say how many identities "
-        f"move and why that is acceptable, then re-pin.")
-
-
-def test_the_seed_to_render_noise_mapping_has_not_moved():
-    got = _digest(render_noise_seed)
-    assert got == _RENDER_SEED_DIGEST, (
-        f"render_noise_seed changed.\n  expected {_RENDER_SEED_DIGEST}\n"
-        f"  got      {got}\nIt indexes CLEAN_RENDER_SEEDS modulo the list's "
-        f"LENGTH, so adding, removing OR reordering a value remaps most seeds.")
 
 
 @pytest.mark.parametrize("seed,renderer", sorted(_ANCHORS.items()))
-def test_a_named_seed_still_draws_the_gpu_it_drew(seed, renderer):
-    """The digests above catch everything; these say WHAT, in the failure."""
-    assert select_persona(seed)["renderer"] == renderer
+def test_a_named_seed_draws_its_gpu(seed, renderer):
+    assert generate_profile(seed).gpu.renderer == renderer
 
 
-def test_the_clean_render_seed_list_is_exact_including_its_order():
-    """Length was already pinned because a length bug happened. Order was not,
-    and it is equally load-bearing. The duplicate 5 is deliberate: it is the
-    in-place replacement of the 0 that was removed, keeping the length at 9 so
-    the modulo mapping did not move."""
-    assert CLEAN_RENDER_SEEDS == [5, 5, 6, 9, 11, 16, 19, 20, 28], (
-        "CLEAN_RENDER_SEEDS changed. Sorting it, de-duplicating it, or "
-        "inserting into it all remap ~89% of identities. The duplicate 5 is "
-        "not a mistake to clean up")
+def test_the_order_of_the_personas_moves_no_seed():
+    """Reversing the 14 rows of the pool used to give 1,409 of 1,500 seeds another GPU, with no entry and no weight
+    changed. Each option is scored on its own draw now."""
+    personas = P._TABLES["gpu_personas"].rows([])
+    for seed in range(_SWEEP):
+        assert pick_option(seed, "gpu.persona", personas) == pick_option(seed, "gpu.persona", personas[::-1])
 
 
-# ── what the network draws for a seed, one value per field ─────────────────
-
-#: What a page or a cookie reads of the network's draws. `gpu`, `screen_tier`, `msaa_samples` and
-#: `storage_quota_mb` are not here: they are drawn and reach nobody, so moving one moves no machine.
-_DRAWN = {
-    "thread count": ("hw_concurrency",),
-    "screen": ("screen_w", "screen_h", "dpr"),
-    "audio": ("audio_sample_rate", "audio_output_latency_ms", "audio_max_channel_count"),
-    "codecs": ("av1_enabled", "webm_encoder_enabled", "mediasource_webm", "mediasource_mp4"),
-    "dark theme": ("dark_theme",),
-    "touch points": ("max_touch_points",),
-    "first enumeration": ("media_enumeration_ms",),
-    "ClearType tuning": ("font_cleartype_gamma", "font_cleartype_contrast"),
-    "browsing history": ("browsing_history",),
-}
-
-#: sha256 over "class:seed:values\n" for seeds 0.._SWEEP and the GPU classes the persona pool can draw, one per
-#: field so a red names what moved. The class is given, so a change of the pool alone, which the digest above
-#: holds, leaves these as they are. Pinned 2026-12-15, the same on 73.87.0 and 74.88.0.
-_DRAWN_DIGESTS = {
-    "thread count": "cc3bfdb09515f1893118f42cbc23a1e3d29a5f3e885aa0f0357a370c0b799657",
-    "screen": "f266e35d6b4bec1c6603f2d32cb81a32bd2dee84b429af5faa4795688ff74e4b",
-    "audio": "8293f75f65e7ce6229744a5128869993a9601cef6e654ea969684f65c053f81b",
-    "codecs": "5bdb217f13aa42eec66f57ebe5563a2f70946ce571190eeb7d4d63f8d6a02cab",
-    "dark theme": "ef5d3bf95be5b2503dcc9b09907d3b821dceef7dd7e85cbc136e24f61f21bb2e",
-    "touch points": "fbf19ea1fafc17eb8f1984d739090a78fb2d8c7d56359769596d1672fcc37c96",
-    "first enumeration": "889f2cf1cc9d241796a5365c20cc5a75bf2cb883c63a7f1730f62f0032f85a1a",
-    "ClearType tuning": "a5eb675e0be5d6a5e42a22bc90decc9846ce4230ca43d8349f819145bebdf4b1",
-    "browsing history": "edfb1d2553ea121ed56ea65889e3d7f8d53e70dffa41103618d8561bb1ab2c07",
-}
-
-
-@pytest.fixture(scope="module")
-def draws():
-    from invisible_core._webgl_personas import _gpu_pool
-
-    classes = sorted({e["gpu_class"] for e in _gpu_pool()})
-    return [(cls, seed, _sampler.sample(seed, fixed_gpu_class=cls)) for cls in classes for seed in range(_SWEEP)]
-
-
-@pytest.mark.parametrize("field", _DRAWN)
-def test_what_the_network_draws_for_a_seed_has_not_moved(draws, field):
-    """A seed is one machine, and half of that machine was held by nothing: the digests above cover its GPU and its
-    render noise. Known-bad: one value or one probability of a table changed, or a node added to the network
-    or taken out of it, which shifts every later draw of every seed."""
-    h = hashlib.sha256()
-    for cls, seed, raw in draws:
-        h.update(f"{cls}:{seed}:{[raw[key] for key in _DRAWN[field]]}\n".encode())
-    assert h.hexdigest() == _DRAWN_DIGESTS[field], (
-        f"the {field} of at least one of {_SWEEP} seeds changed.\n  got {h.hexdigest()}\n"
-        f"Every profile directory and every seed written down somewhere comes back as another machine. If the move "
-        f"is intended, say how many identities move and why that is acceptable, then re-pin.")
-
-
-# ── the CPT files, which nothing validated at all ──────────────────────────
-
-#: The probabilities are stored rounded to four decimals, so a row legitimately
-#: lands at 0.9999 or 1.0001. Measured worst case across every distribution CPT
-#: on this tree: 1e-4. A tolerance of 1e-6 fails on correct data, which is how a
-#: gate gets switched off; 1e-3 still catches a dropped or doubled row.
-_MASS_TOLERANCE = 1e-3
-
-#: NOT a distribution. `cpt_browsing_given_class.json` is {site: P(visited)} -
-#: fifty INDEPENDENT probabilities per class, summing to about 20 because the
-#: pool is tuned to land 15-30 visited sites. Asserting it sums to 1 would be
-#: asserting the wrong model, so it gets its own check below.
-_INDEPENDENT_PROBABILITY_TABLES = {"cpt_browsing_given_class.json"}
-
-
-def _tables():
-    for path in sorted(_DATA.glob("cpt_*.json")):
-        if path.name in _INDEPENDENT_PROBABILITY_TABLES:
-            continue
-        blob = json.loads(path.read_text(encoding="utf-8"))
-        table = blob.get("table") or blob.get("entries")
-        if isinstance(table, dict):
-            yield path.name, table
-
-
-def test_every_cpt_row_is_a_probability_distribution():
-    """Nothing checked this. `_network.py` reacts to a MISSING parent key by
-    concatenating every table and drawing uniformly over the union, with no
-    warning - so a malformed or incomplete CPT produces a plausible-looking but
-    incoherent identity, forever and silently."""
-    bad = []
-    for name, table in _tables():
-        for key, rows in table.items():
-            if not isinstance(rows, list) or not rows:
-                bad.append(f"{name}[{key}]: empty"); continue
-            total = sum(r.get("prob", 0) for r in rows)
-            if abs(total - 1.0) > _MASS_TOLERANCE:
-                bad.append(f"{name}[{key}]: sums to {total!r}")
-    assert not bad, "CPT rows that are not distributions:\n  " + "\n  ".join(bad)
+def test_the_clean_render_seed_list_is_exact():
+    """The calibrated clean values, each as likely as the others. 0 is not one: three C++ sites read
+    `zoom.stealth.fpp.hw_seed` as off when it is 0 (maxTouchPoints, pointer and hover, the audio noise)."""
+    rows = P._TABLES["webgl_render_noise_seeds"].rows([])
+    assert sorted(o.value for o in rows) == [5, 6, 9, 11, 16, 19, 20, 28]
+    assert len({o.p * 1000 // o.q for o in rows}) == 1
 
 
 def test_the_browsing_table_stays_a_credible_history_length():
-    """Its rows are independent probabilities, so the sum IS the expected number
-    of visited sites. Drift here breaks nothing loudly - it just makes every
-    profile's history implausibly short or long, which is the kind of tell that
-    only gets noticed from outside."""
-    blob = json.loads(
-        (_DATA / "cpt_browsing_given_class.json").read_text(encoding="utf-8"))
-    table = blob.get("table") or blob.get("entries")
-    for cls, row in table.items():
-        expected = sum(row.values())
-        assert 12 <= expected <= 34, (
-            f"{cls}: expected visited-site count is {expected:.1f}, well outside "
-            f"the 15-30 the pool is tuned for")
-        assert len(row) >= 40, f"{cls}: only {len(row)} sites in the pool"
-
-
-def test_every_cpt_keyed_by_gpu_class_covers_every_class():
-    """A class present in the pool but absent from a CPT falls into the silent
-    uniform-union path above."""
-    missing = []
-    for name, table in _tables():
-        keys = set(table)
-        if not (keys & _CLASSES):
-            continue                     # keyed by something else, e.g. (class, tier)
-        gap = _CLASSES - keys
-        if gap:
-            missing.append(f"{name}: missing {sorted(gap)}")
-    assert not missing, "CPTs that do not cover every GPU class:\n  " + "\n  ".join(missing)
+    """Each site is let in by its own probability, so their sum is the expected number of visited sites. Drift here
+    breaks nothing loudly; it makes every history implausibly short or long."""
+    for key, options in P._TABLES["browsing_history"].options.items():
+        expected = sum(o.p / o.q for o in options)
+        assert 12 <= expected <= 34, (key, expected)
+        assert len(options) >= 40, key
 
 
 def test_the_available_screen_rect_matches_what_the_engine_computes():
-    """The taskbar height has ONE home now, and this asserts it reaches everyone.
-
-    History, because it is why this test exists: the engine returned
-    `{0, 0, w, h - 48}` with 48 written into nsScreen.cpp, and Python said 40 -
-    in the fallback and in all 93 data rows - so every profile REPORTED a 40px
-    taskbar while the browser would report 48. It hid because avail_width and
-    avail_height are not emitted as prefs, so the wrong value never reached a
-    page; it reached Profile.screen.avail_height, which is public API.
-
-    On 2026-08-09 the number stopped being written out three times (the
-    generator, nsScreen.cpp, nsGlobalWindowOuter.cpp) and became
-    constants.TASKBAR_PX, emitted as zoom.stealth.screen.taskbar_px. So the
-    assertion is no longer "two literals happen to agree" but "the sampled rect,
-    the profile field and the pref the engine reads all come from one constant".
-    """
-    from invisible_core import generate_profile
+    """The taskbar has one home, `constants.TASKBAR_PX`, and the work area, the profile field and the pref the
+    engine reads all come from it: the engine answers availHeight as the height less the declared taskbar."""
     from invisible_core.constants import TASKBAR_PX
     from invisible_core.prefs import translate_profile_to_prefs
 
     assert TASKBAR_PX == 48, "the value the engine compiles in as its floor"
-
-    deltas = {
-        generate_profile(seed=s).screen.height
-        - generate_profile(seed=s).screen.avail_height
-        for s in range(300)
-    }
-    assert deltas == {TASKBAR_PX}, (
-        f"profiles report a taskbar of {sorted(deltas)} px while the constant "
-        f"says {TASKBAR_PX}")
-
-    # and the number the ENGINE will use comes from the same place
+    deltas = {p.screen.height - p.screen.avail_height for p in (generate_profile(seed=s) for s in range(300))}
+    assert deltas == {TASKBAR_PX}, sorted(deltas)
     for seed in (1, 42, 777):
         p = generate_profile(seed=seed)
-        prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-        assert prefs["zoom.stealth.screen.taskbar_px"] == TASKBAR_PX
-        assert p.screen.height - p.screen.avail_height == TASKBAR_PX
-
-    # a pin has to move all three together, or it is not one source
+        assert translate_profile_to_prefs(p, timezone="America/New_York")["zoom.stealth.screen.taskbar_px"] == TASKBAR_PX
     pinned = generate_profile(seed=42, pin={"screen.taskbar_px": 60})
-    assert pinned.screen.taskbar_px == 60
+    assert pinned.screen.avail_height == pinned.screen.height - 60
     assert translate_profile_to_prefs(pinned, timezone="America/New_York")["zoom.stealth.screen.taskbar_px"] == 60
 
 
 def test_no_pool_for_any_platform_carries_a_software_renderer():
-    """`test_gpu_pool_realism` covers the `win` list, which is the only one the
-    loader reads. This covers all three, because the day someone wires per-OS
-    personas is the day the other two go live - and `lin` carried two llvmpipe
-    entries at a combined 8.97%, seven times the mass of the Windows rasterizer
-    that was removed the day before."""
-    import re
-
-    software = re.compile(r"basic render|llvmpipe|softpipe|swiftshader|"
-                          r"mesa offscreen|virgl|vmware svga", re.I)
+    """The `win` list is the one the loader reads; the other two are covered because the day someone wires per-OS
+    personas is the day they go live, and `lin` carried two llvmpipe entries."""
+    software = re.compile(r"basic render|llvmpipe|softpipe|swiftshader|mesa offscreen|virgl|vmware svga", re.I)
     pool = json.loads((_DATA / "webgl_gpu_pool.json").read_text(encoding="utf-8"))
-    bad = [
-        (os_key, i, e["prefs"]["zoom.stealth.webgl.renderer"])
-        for os_key in ("win", "mac", "lin")
-        for i, e in enumerate(pool[os_key])
-        if software.search(e["prefs"]["zoom.stealth.webgl.renderer"] + " " + e.get("vendor", ""))
-    ]
-    assert not bad, (
-        f"software renderer(s) in a persona pool: {bad}. Replace the slot in "
-        f"place keeping its prob - deleting renormalises the draw")
+    bad = [(os_key, i, e["prefs"]["zoom.stealth.webgl.renderer"])
+           for os_key in ("win", "mac", "lin") for i, e in enumerate(pool[os_key])
+           if software.search(e["prefs"]["zoom.stealth.webgl.renderer"] + " " + e.get("vendor", ""))]
+    assert not bad, f"software renderer(s) in a persona pool: {bad}"
 
 
-def test_every_pools_probability_mass_is_intact():
-    pool = json.loads((_DATA / "webgl_gpu_pool.json").read_text(encoding="utf-8"))
-    for os_key in ("win", "mac", "lin"):
-        total = sum(e["prob"] for e in pool[os_key])
-        assert abs(total - 1.0) < 0.02, f"{os_key}: mass is {total}"
-
-
-def test_every_class_the_pool_can_draw_is_a_declared_class():
-    """Ties the pool to `_GPU_CLASSES`, which existed as a declaration that
-    nothing read."""
-    from invisible_core._webgl_personas import _gpu_pool
-
-    drawn = {e["gpu_class"] for e in _gpu_pool()}
-    assert drawn <= _CLASSES, (
-        f"the persona pool can draw classes the sampler does not declare: "
-        f"{sorted(drawn - _CLASSES)}")
+def test_every_persona_of_the_draw_is_in_the_pool_and_has_a_class_the_tables_cover():
+    pool = {(e["renderer"], e["vendor"]): e["gpu_class"] for e in _gpu_pool()}
+    covered = {json.loads(key[0]) for key in P._TABLES["screens"].options}
+    for o in P._TABLES["gpu_personas"].rows([]):
+        klass = pool.get((o.value["renderer"], o.value["vendor"]))
+        assert klass is not None and klass in covered, o.value

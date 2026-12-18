@@ -1,16 +1,17 @@
 """The profile a seed describes: every field declared once, on its dataclass, with how it is made (#419)."""
 from __future__ import annotations
 
+import json
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .. import _retail
+from .._webgl_personas import classify_gpu
 from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import max_offered_scale, offers_scale
 from ._fields import build, check_tables, compute, constant, derived, drawn, registry, the_seed
-from ._sampler import _load as _load_data, classify_gpu
 from ._tables import load as _load_table
 from .palette import PALETTE
 
@@ -18,18 +19,12 @@ from .palette import PALETTE
 #: equivalents that make the Linux build produce the same coverage curve.
 #: DirectWrite reads them from the machine's own ClearType settings, which
 #: differ per monitor and per user; a value that varies with the HOST is the
-#: thing being closed here. Gamma and contrast vary with the PERSONA instead,
-#: drawn from data/cleartype_tuning.json; the rest are constants.
+#: thing being closed here. Every persona is the untuned machine until the shares
+#: of the users' tunings are measured (#419).
 #:
-#: ⛔ 1800, not 2200 ([B361]). 2200 is DirectWrite's API default, and it was
-#: declared as "Windows' own", while the coverage ladder declared beside it was
-#: the one 1800 draws: measured on retail Firefox 151 with the machine's
-#: ClearType untuned, the 1800/100 ladder is the one the core had always
-#: shipped, byte for byte, and 2200/100 is another. One key now decides both.
-#:
-#: Gamma and contrast are the UNTUNED machine's key, not a floor: the profile
-#: draws them from data/cleartype_tuning.json, whose untuned row must be this
-#: key (tests/test_cleartype_tuning.py).
+#: 1800 and 100 are the key of the untuned machine, measured on retail Firefox
+#: 151 with its ClearType untuned: its coverage ladder is the 1800/100 one
+#: ([B361]). 2200 is DirectWrite's API default, not a machine's.
 FONT_CLEARTYPE_GAMMA = 1800
 FONT_CLEARTYPE_CONTRAST = 100
 FONT_CLEARTYPE_LEVEL = 100
@@ -212,7 +207,8 @@ SYSTEM_TEXT_QUALITIES = (0, 4, 5)
 #: captures of retail Firefox and never edited by hand ([B361]).
 COVERAGE_LADDERS = {
     (int(row["gamma"]), int(row["contrast"])): tuple(int(v) for v in row["ladder"])
-    for row in _load_data("coverage_ladders.json")["ladders"]
+    for row in json.loads((Path(__file__).resolve().parent / "data" / "coverage_ladders.json")
+                          .read_text(encoding="utf-8"))["ladders"]
 }
 
 

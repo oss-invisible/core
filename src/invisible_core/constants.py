@@ -144,7 +144,7 @@ def _frame(scale: float) -> WindowFrame:
 
 
 #: The display scales the persona pool SAMPLES today
-#: (cpt_screen_given_class_tier.json): a subset of what is accepted, kept until a
+#: (_fpforge/data/screens.json): a subset of what is accepted, kept until a
 #: sourced frequency exists for the other scales of WINDOWS_SCALES. It limits
 #: what is drawn, never what is accepted.
 FRAME_SCALES: tuple = (1.0, 1.25, 1.5, 2.0)

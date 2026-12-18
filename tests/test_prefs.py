@@ -261,10 +261,10 @@ def test_webgl_extensions_persona_on_windows(monkeypatch):
     # the chosen GPU's real native-order lists (carried in the persona's coherent `prefs`),
     # NOT cleared. Order is load-bearing (must match the GPU's real capture verbatim).
     monkeypatch.setattr(sys, "platform", "win32")
-    from invisible_core._webgl_personas import select_persona
+    from invisible_core._webgl_personas import persona_for
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    persona = select_persona(42)
+    persona = persona_for(p.gpu.renderer, p.gpu.vendor)
     assert prefs["zoom.stealth.webgl.extensions"] == persona["prefs"]["zoom.stealth.webgl.extensions"]
     assert prefs["zoom.stealth.webgl2.extensions"] == persona["prefs"]["zoom.stealth.webgl2.extensions"]
     assert prefs["zoom.stealth.webgl.extensions"]  # non-empty (a real GPU's ext list)
@@ -686,26 +686,16 @@ def test_the_storage_quota_is_a_value_firefox_can_actually_report():
     reader can talk themselves into and the byte figure is the one the page
     sees.
 
-    ASSERTED OVER THE TABLE, NOT OVER SAMPLES. The first version of this test
-    checked four seeds, and its first mutation SURVIVED: putting one CPT entry
-    back to 400 GiB changed nothing, because none of those four seeds happens
-    to draw that row. A gate that samples a distribution cannot see a value
-    that is merely rare - which is the property that let this defect last as
-    long as it did in the first place.
+    Asserted on the declaration, not over samples, so a value that would be
+    merely rare cannot hide: the quota is one constant, the retail table's.
     """
     from invisible_core import _retail
-    from invisible_core._fpforge import _sampler
+    from invisible_core._fpforge.profile import _REGISTRY
 
-    # The cap is the retail table's (generated from the captures, R37), given to every cell.
+    # The cap is the retail table's (generated from the captures, R37).
     cap = _retail.table("storage_quota")
-    bad = {}
-    for key, rows in _sampler._CPT_STORAGE.items():
-        for row in rows:
-            if row["value"] != cap["quota_mb"]:
-                bad.setdefault(key, []).append(row["value"])
-    assert not bad, (
-        "these CPT entries hold a quota Firefox cannot report - the cap is "
-        f"{cap['quota_mb']} MB: {bad}")
+    field = _REGISTRY.field("hardware.storage_quota_mb")
+    assert (field.declared.kind, field.value) == ("constant", cap["quota_mb"])
 
     # And the sampled path on top, because a correct table reached through a
     # broken translation is still the wrong number on the wire.

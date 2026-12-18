@@ -155,7 +155,7 @@ def test_the_movement_duration_uses_the_correctly_rounded_log2():
 #: The files whose numbers come from a seed. A new `math.log2(` or a bare `sum(` of floats in
 #: one of them brings the defect back, and the failure would be a CI job on one Python.
 SEEDED = ("juggler/_motion.py", "juggler/_behaviour.py", "juggler/actions.py",
-          "juggler/keyboard.py", "_fpforge/_network.py", "_locale.py", "_webgl_personas.py")
+          "juggler/keyboard.py", "_fpforge/_draw.py", "_fpforge/_fields.py", "_locale.py", "_webgl_personas.py")
 
 
 @pytest.mark.parametrize("rel", SEEDED)

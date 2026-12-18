@@ -23,7 +23,7 @@ from invisible_core._fpforge._draw import SEED_MAX, _neg_ln_u, check_seed, draw,
 from invisible_core._fpforge.profile import generate_profile
 from invisible_core.session_seed import SEED_FILE, record_session_seed, resolve_session_seed
 
-#: The thread table of today's generator, as `_sampler` reads `win_hw_marginals.json`: a real table to change.
+#: The thread table of main's generator (`threads.json`, from its win_hw_marginals.json): a real table to change.
 THREADS = [(8, .275438), (12, .21895), (4, .160289), (16, .138685), (20, .040314), (2, .025468),
            (24, .023537), (6, .022571), (32, .022209), (14, .015812), (3, .011828), (28, .010621),
            (22, .010381), (5, .008569), (10, .005673), (7, .005552), (9, .004103)]
@@ -94,6 +94,56 @@ def test_the_integer_logarithm_is_within_2_to_the_minus_90_of_the_exact_one():
         exact = ctx.multiply(ctx.minus(ctx.ln(ctx.divide(Decimal(2 * d + 1), Decimal(2**65)))), unit)
         assert _neg_ln_u(d) > 0
         assert abs(ctx.subtract(Decimal(_neg_ln_u(d)), exact)) < 64
+
+
+_GENERATOR = sorted(Path(_draw.__file__).parent.glob("*.py")) + [Path(_draw.__file__).parents[1] / "_webgl_personas.py"]
+_RANDOMNESS = {"random", "hashlib", "secrets", "hmac", "zlib", "binascii", "uuid", "numpy", "seedmix"}
+#: What the seed may be handed to: the draws, and the calls that carry it to them.
+_HANDED_TO = {"check_seed", "draw", "pick", "pick_option", "include", "included", "compute", "_joint", "_one"}
+
+
+def _seed_reads(source):
+    """The lines where `source` reads the seed otherwise than handing it to `_HANDED_TO` or returning it as the
+    profile's own field, and the randomness it imports."""
+    tree = ast.parse(source)
+    imported = {a.name.split(".")[-1] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    imported |= {(n.module or "").split(".")[-1] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+
+    def handed(node):
+        up = parents[node]
+        call = parents[up] if isinstance(up, ast.keyword) else up
+        if isinstance(up, ast.Return):
+            return True
+        callee = getattr(call, "func", None)
+        return isinstance(call, ast.Call) and getattr(callee, "id", getattr(callee, "attr", None)) in _HANDED_TO
+
+    lines = [n.lineno for n in ast.walk(tree)
+             if (isinstance(n, ast.Name) and n.id == "seed" and isinstance(n.ctx, ast.Load) and not handed(n))
+             or (isinstance(n, ast.Attribute) and n.attr == "seed" and isinstance(n.ctx, ast.Load))]
+    return sorted(set(lines)), sorted(imported & _RANDOMNESS)
+
+
+@pytest.mark.parametrize("module", [p for p in _GENERATOR if p.name != "_draw.py"], ids=lambda p: p.name)
+def test_nothing_else_in_the_generator_reads_the_seed(module):
+    """The generator reads the seed through `draw` and `pick` alone (#419). Known-bad: a module of it importing a
+    source of randomness or a hash, reading `.seed`, or computing with the seed (`seed % 9`,
+    `int(seed) * 2654435761`) instead of handing it on to a draw or returning it as the profile's own field."""
+    source = module.read_text(encoding="utf-8")
+    assert _seed_reads(source) == ([], [])
+    assert "2654435761" not in source
+
+
+@pytest.mark.parametrize("path", ["src/invisible_core/_webgl_personas.py", "src/invisible_core/_fpforge/_sampler.py"])
+def test_the_seed_reads_of_main_are_seen(path):
+    """The control: main's persona draw multiplied the seed, and its sampler kept a random.Random of it."""
+    import subprocess
+    source = subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[1]), "show", f"7e81d82:{path}"],
+                            capture_output=True, encoding="utf-8")
+    if source.returncode:
+        pytest.skip("main's commit 7e81d82 is not in this clone")
+    lines, randomness = _seed_reads(source.stdout)
+    assert lines or randomness
 
 
 def test_the_draw_module_uses_no_floating_point_logarithm():

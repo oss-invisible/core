@@ -32,9 +32,6 @@ pytestmark = pytest.mark.unit
 _DATA = json.loads(W._DEVICES_PATH.read_text(encoding="utf-8"))
 _FEATURES = _DATA["_meta"]["features"]
 _POOL = json.loads(W._POOL_PATH.read_text(encoding="utf-8"))["win"]
-# the slot probabilities before the replacement: the in-place rule is that none moved
-_PROBS_BEFORE = [0.470921, 0.195745, 0.160284, 0.086524, 0.053901, 0.012766, 0.007092,
-                 0.004255, 0.001419, 0.001419, 0.001419, 0.001419, 0.001419, 0.001419]
 _SOURCE = EngineSource.pinned()
 
 
@@ -154,11 +151,6 @@ def test_no_direct3d10_class_persona_left():
         assert "vs_4_" not in e["prefs"]["zoom.stealth.webgl.renderer"], e["renderer_out"]
 
 
-def test_replaced_in_place():
-    # same probabilities in the same order: every other slot's cumulative boundary is unchanged
-    assert [e["prob"] for e in _POOL] == _PROBS_BEFORE
-
-
 def test_every_persona_has_a_real_device():
     for e in _POOL:
         renderer = e["prefs"]["zoom.stealth.webgl.renderer"]
@@ -215,7 +207,7 @@ def test_every_device_sanitizes_to_its_bucket():
     for i, e in enumerate(_POOL):
         renderer = e["prefs"]["zoom.stealth.webgl.renderer"]
         if e.get("device"):
-            devs = [W.choose_gfx_device({"renderer": renderer, "device": e["device"]}, 0)]
+            devs = [d for d in _DATA["by_renderer"][renderer] if d["label"] == e["device"]]
         else:
             devs = [d for d in _DATA["by_renderer"].get(renderer, []) if not d.get("slot_only")]
         for d in devs:
@@ -270,22 +262,25 @@ def test_declared_from_the_profile_on_every_host(monkeypatch, platform):
         assert prefs["zoom.stealth.gfx.feature_status"] == expected_declaration(dev["feature_status"])
 
 
+def _devices(renderer):
+    """The devices the profile draws for a renderer, with their weights (`_fpforge/data/gpu_devices.json`)."""
+    from invisible_core._fpforge.profile import _TABLES
+    return _TABLES["gpu_devices"].rows([renderer])
+
+
 def test_replacement_slots_declare_their_own_device():
-    pool = W._gpu_pool()
-    for p in pool:
-        if p["device"]:
-            for seed in range(50):
-                assert W.choose_gfx_device(p, seed)["label"] == p["device"]
+    """A slot of the pool that names its device gives that device a weight among its persona's."""
+    for e in _POOL:
+        if e.get("device"):
+            weights = {o.value: o.p for o in _devices(e["prefs"]["zoom.stealth.webgl.renderer"])}
+            assert weights.get(e["device"]), e["device"]
 
 
 def test_every_device_of_a_bucket_is_reachable():
-    by_label = {}
-    for seed in range(4000):
-        p = W.select_persona(seed)
-        d = W.choose_gfx_device(p, seed)
-        by_label.setdefault(p["renderer"], set()).add(d["label"])
-    for renderer, labels in by_label.items():
-        assert labels == {d["label"] for d in _DATA["by_renderer"][renderer]}, renderer
+    for renderer, devs in _DATA["by_renderer"].items():
+        assert {o.value for o in _devices(renderer)} == {d["label"] for d in devs}, renderer
+        seen = {generate_profile(seed, pin={"gpu.renderer": renderer}).gpu.device for seed in range(400)}
+        assert seen == {d["label"] for d in devs}, renderer
 
 
 # ── the engine's contract for zoom.stealth.gfx.feature_status (2026-11-01) ───
@@ -409,15 +404,15 @@ def test_a_bucket_is_weighed_by_family_or_not_at_all():
 
 
 def test_the_draw_follows_the_weights():
+    """The device is the profile's pick of `gpu.device` among its renderer's options, so the shares of 20,000 seeds
+    are the weights of the table."""
     import collections
-    for renderer, all_devs in _DATA["by_renderer"].items():
-        devs = [d for d in all_devs if not d.get("slot_only")]
-        persona = {"renderer": renderer, "device": None}
+
+    from invisible_core._fpforge._draw import pick_option
+    for renderer in _DATA["by_renderer"]:
+        options = _devices(renderer)
         n = 20000
-        got = collections.Counter(W.choose_gfx_device(persona, s)["label"] for s in range(n))
-        total = sum(d["weight"] for d in devs)
-        for d in devs:
-            assert abs(got[d["label"]] / n - d["weight"] / total) < 0.015, (renderer, d["label"])
-        for d in all_devs:
-            if d.get("slot_only"):
-                assert got[d["label"]] == 0, (renderer, d["label"])
+        got = collections.Counter(pick_option(s, "gpu.device", options) for s in range(n))
+        total = sum(o.p / o.q for o in options)
+        for o in options:
+            assert abs(got[o.value] / n - o.p / o.q / total) < 0.015, (renderer, o.value)

@@ -22,7 +22,6 @@ from ._fpforge import (
     WebGLProfile,
     generate_profile,
 )
-from ._webgl_personas import forced_gpu_class, select_persona, render_noise_seed
 from .prefs import (
     context_geometry,
     ComposedPrefs,
@@ -103,10 +102,6 @@ __all__ = [
     "AudioProfile",
     "CodecProfile",
     "WebGLProfile",
-    # webgl personas
-    "forced_gpu_class",
-    "select_persona",
-    "render_noise_seed",
     # prefs
     "translate_profile_to_prefs",
     "compose_session_prefs",

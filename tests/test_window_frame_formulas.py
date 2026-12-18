@@ -405,14 +405,12 @@ def test_a_scale_the_screen_does_not_offer_is_refused(w, h, scale, offered):
 
 @pytest.mark.unit
 def test_the_persona_pool_only_draws_screens_at_scales_windows_offers():
-    """Every (screen, scale) of cpt_screen_given_class_tier.json is offered by Windows: the
-    refusal never breaks a seed. Known-bad if the table gains e.g. 1920x1080 at 200%."""
-    import json
-    from importlib import resources
+    """Every (screen, scale) of the screen table is offered by Windows: the refusal never breaks a
+    seed. Known-bad if the table gains e.g. 1920x1080 at 200%."""
+    from invisible_core._fpforge.profile import _TABLES
 
-    table = json.loads((resources.files("invisible_core._fpforge") / "data"
-                        / "cpt_screen_given_class_tier.json").read_text(encoding="utf-8"))["table"]
-    pairs = {(e["value"]["w"], e["value"]["h"], e["value"]["dpr"]) for rows in table.values() for e in rows}
+    pairs = {(o.value["width"], o.value["height"], o.value["dpr"])
+             for rows in _TABLES["screens"].options.values() for o in rows}
     assert len(pairs) == 15
     not_offered = sorted(c for c in pairs if not wf.offers_scale(c[2], c[0], c[1]))
     assert not_offered == []
