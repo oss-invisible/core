@@ -659,9 +659,10 @@ def measure_exit(
       IPv4 and IPv6. ``seen`` is asked of no echo: it is derived (:func:`_seen_of`).
     * A family is absent (``v4`` or ``v6`` is ``None``) only when every probe of it failed. A proxy that tunnels to names only (a SOCKS5
       reply 2 to an address, an HTTP 403 to a ``CONNECT`` to one) has its exit measured by name.
-    * The one refusal of a proxy is a road on which no probe got through and every one was answered by the proxy without opening the
-      tunnel (a SOCKS5 reply, an HTTP status): the measurement keeps it as ``Exit.seen_error`` of kind ``proxy_rejected``, and
-      :func:`refusal_of` makes the launch refuse it.
+    * A road on which no probe got through and every one was answered by the proxy without opening the tunnel (a SOCKS5 reply, an HTTP
+      status) is not a refusal of the launch: the measurement keeps it as ``Exit.seen_error`` of kind ``proxy_rejected`` and the exit
+      stays unmeasured (``seen``, ``v4``, ``v6`` ``None``, every form ``unmeasured``), because the proxy opens no tunnel to the echoes
+      and may open one to the sites of its user. :func:`session_geo_of` goes on with a zone written and refuses a zone ``auto``.
       An exit that rotates (another address for each connection) is not a refusal: ``Exit.stable`` is ``False``.
 
     So the questions of a session are: direct, ``v4`` and ``v6`` by name; behind a proxy, the probes of its road. ``seen`` is derived
@@ -1093,6 +1094,8 @@ def _proxy_rejected(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], at
         f"the proxy {endpoint.type}://{host}:{endpoint.port} opened no tunnel to any destination asked, names and addresses "
         f"(answers seen: {', '.join(codes)})",
         f"what to do: {_remedy('proxy_rejected', True)}",
+        "to go on with this proxy anyway, give an explicit IANA zone (timezone=\"Europe/Rome\"): the exit is then not measured and "
+        "the launch goes on",
     ]
     lines.extend(a.line() for a in attempts)
     return GeoTimezoneError(_without_credentials("\n".join(lines), proxy), kind="proxy_rejected", attempts=tuple(attempts))
@@ -1130,20 +1133,21 @@ def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, st
 
 
 def refusal_of(exit: Exit, proxied: bool) -> Optional[GeoTimezoneError]:
-    """The refusal a launch makes of this exit, or ``None``. Two shapes, which a launch and a context with a proxy of its own both
-    raise, whatever zone was asked for (an explicit zone does not save a browser that cannot connect):
+    """The refusal a launch makes of this exit, or ``None``. One shape, which a launch and a context with a proxy of its own both
+    raise, whatever zone was asked for (an explicit zone does not save a browser that cannot connect): a direct session whose exit
+    has ``v6`` and no ``v4`` (``kind="ipv6_only_no_proxy"``).
 
-    * a direct session whose exit has ``v6`` and no ``v4`` (``kind="ipv6_only_no_proxy"``);
-    * a session behind a proxy on which no probe got through and every one was answered without opening the tunnel
-      (``kind="proxy_rejected"``, kept by the measurement as ``exit.seen_error``): that proxy tunnels to no destination, by name or by
-      address. It is the only refusal of a proxy: a road that has some form that works is measured, and an exit that rotates is not
-      a refusal.
+    A session behind a proxy has NO refusal here. A proxy on which no probe got through and every one was answered without opening
+    the tunnel (``kind="proxy_rejected"``, kept by the measurement as ``exit.seen_error``) says only that it opens no tunnel to the
+    echoes of the measurement: a proxy that lets through an allowlist of sites answers every echo that way and carries the sites of its
+    user, where a retail Firefox starts. So the exit stays unmeasured (``seen``, ``v4`` and ``v6`` are ``None``, every form
+    ``unmeasured``), a zone written goes on with it, and a zone ``auto``, which needs the address of the exit, is refused by
+    :func:`session_geo_of` with that same ``seen_error``.
 
     The message names the IPv4 echoes of THIS measurement that failed (``exit.v4_failed``: URL, class and reason of each, as
     :meth:`_Attempt.line` writes them); nothing is asked again."""
     if proxied:
-        error = exit.seen_error
-        return error if isinstance(error, GeoTimezoneError) and error.kind == "proxy_rejected" else None
+        return None
     if exit.v4 is not None or exit.v6 is None:
         return None
     lines = [_remedy("ipv6_only_no_proxy", False)]
@@ -1460,7 +1464,8 @@ def prepare_session_geo(
     language. Timezone precedence is the table in the module docstring; the address is best-effort
     (a failure to see it that the timezone path doesn't need won't
     break the launch - but if the timezone path *does* need it behind a proxy,
-    that path still fails loudly). A direct session on a host with IPv6 and no IPv4
+    that path still fails loudly: behind a proxy that opens no tunnel to the echoes, ``auto`` is refused with ``kind="proxy_rejected"``
+    and a zone written goes on with the exit unmeasured). A direct session on a host with IPv6 and no IPv4
     is refused (:func:`refusal_of`), with or without an explicit zone.
 
     ``locale`` is what the caller asked for, a tag or "auto", and the returned
@@ -1511,13 +1516,14 @@ def session_geo_of(
 
     ``timezone``, ``proxy``, ``locale`` and ``seed`` are what :func:`prepare_session_geo` documents. ``proxy`` is the proxy
     ``exit`` was measured through (``None``: the host's own road): it tells a failure which advice to give, and the language
-    where it may not look. An explicit zone does not need the address, so a failure to see one is kept and the zone wins; the
-    ``"auto"`` branch raises with it (:class:`GeoTimezoneError`)."""
+    where it may not look. An explicit zone does not need the address, so a failure to see one is kept and the zone wins, a proxy
+    that answered every echo without opening the tunnel (``kind="proxy_rejected"``) included; the ``"auto"`` branch raises with it
+    (:class:`GeoTimezoneError`)."""
     tz = (timezone or "").strip()
     proxy_set = _proxy_is_set(proxy)
     refusal = refusal_of(exit, proxy_set)
     if refusal is not None:
-        raise refusal  # no route for the browser: not a geo gap an explicit zone covers
+        raise refusal  # a direct session with no IPv4: no route for the browser, not a geo gap an explicit zone covers
     egress_ip, egress_err = exit.seen, exit.seen_error
 
     # Timezone resolution - the precedence of the module docstring.

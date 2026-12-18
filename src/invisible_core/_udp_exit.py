@@ -779,8 +779,8 @@ def own_proxy_context(options: Mapping[str, Any], udp_stun_servers: Optional[Seq
     untouched and wins; nothing is borrowed from the launch's own exit. ``options`` is never changed.
 
     ``ValueError`` for a proxy that cannot be read or names no server and for a bad ``udp_stun_servers`` (before any network);
-    :class:`invisible_core._geo.GeoTimezoneError` for an exit the browser cannot go out by (a proxy that refuses the CONNECT to
-    an address) and for a zone asked of an exit that cannot be resolved."""
+    :class:`invisible_core._geo.GeoTimezoneError` for a zone asked as ``"auto"`` of an exit that cannot be seen or resolved (a proxy that
+    opens no tunnel to the echoes is one: a zone written goes on with the exit unmeasured)."""
     from ._geo import session_geo_of
     proxy = options["proxy"]
     exit = context_exit(proxy, udp_stun_servers, cache)
