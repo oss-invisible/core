@@ -2,12 +2,13 @@
  "_meta": {
   "what": "For each GPU family a device of win_gfx_devices.json declares: the PCI ids the Firefox report counts in it, and the processors whose integrated GPU is one of them, by their thread count (the logical processors navigator.hardwareConcurrency reports).",
   "ids": "jrmuizel/gpu-db, intel.json and amd.json of master, read 2026-12-18 (their last change: 2025-06-11). It is the database the report names its families with (mozilla/firefox-public-data-report-etl, public_data_report/hardware_report/hardware_report.py). It counts 5917, the UHD 620 of Kaby Lake Refresh, in gen9-kabylake-gt1.5.",
-  "processors": "The tables of these Wikipedia pages, read 2026-12-15, each with the sha256 of the page read: List of Intel Core processors (a6d2d19a7b66a6a669e390babcf23e70137b1f150fc023c5c5160aef8add5821), List of Intel Pentium processors (7e62ae35e98461838787d786cd3812d61d0e9e9062eddf8983ec2d70a849e170), List of Intel Celeron processors (46255ebdbabe026793c4e4f4c17455657b30c8f37eb1c173ecd2aff57aab9a1f), List of AMD Ryzen processors (fd0bd37033b8978c801d9a81a49ecf89fe1d453be8a92bdfb04a397e287ea2fa), Arrow Lake (microprocessor) (c3ee739ba44ea17dae02d33b18e45fe8795ad502a2518705d5ef63955a13df7c). The Core i5-1035G1, which the list of Core processors leaves out, is from Intel's specification page (https://www.intel.com/content/www/us/en/products/sku/196603/intel-core-i51035g1-processor-6m-cache-up-to-3-60-ghz/specifications.html).",
+  "processors": "The tables of these Wikipedia pages, read 2026-12-15, each with the sha256 of the page read: List of Intel Core processors (a6d2d19a7b66a6a669e390babcf23e70137b1f150fc023c5c5160aef8add5821), List of Intel Pentium processors (7e62ae35e98461838787d786cd3812d61d0e9e9062eddf8983ec2d70a849e170), List of Intel Celeron processors (46255ebdbabe026793c4e4f4c17455657b30c8f37eb1c173ecd2aff57aab9a1f), List of AMD Ryzen processors (fd0bd37033b8978c801d9a81a49ecf89fe1d453be8a92bdfb04a397e287ea2fa), Arrow Lake (microprocessor) (c3ee739ba44ea17dae02d33b18e45fe8795ad502a2518705d5ef63955a13df7c). The Core i5-1035G1, which the list of Core processors leaves out, is from Intel's specification page (https://www.intel.com/content/www/us/en/products/sku/196603/intel-core-i51035g1-processor-6m-cache-up-to-3-60-ghz/specifications.html). The Core 7 250U and the Core 5 220U have 12 threads on Intel's specification pages (https://www.intel.com/content/www/us/en/products/sku/238771/intel-core-7-processor-250u-12m-cache-up-to-5-40-ghz/specifications.html and .../sku/238776/intel-core-5-processor-220u-12m-cache-up-to-5-00-ghz/specifications.html, read 2026-12-18: 2 performance cores, 8 efficient cores, GPU id A7AC); the list of Core processors gives them 6.",
   "left out": [
    "processors without an integrated GPU (F, KF) and embedded ones (E, TE), such as the Pentium Gold G5600E and the Celeron 6305E",
    "Kaby Lake's GT1.5 (5913 and 5915): seventh-generation processors, which Windows 11 does not support",
    "the 13th and 14th generation desktop processors that can run on Alder Lake dies (i3-13100, i3-14100, i5-13400, i5-14400, i5-13500, i5-13600, i5-14500 and i5-14600, with their T, and the Intel Processor 300 and 300T): the pages read do not say whether their GPU id is Raptor Lake's or Alder Lake's. Their counts are in both lists through other processors, except the 4 of the Intel Processor 300, which only Alder Lake's list has",
-   "the Celeron 6505 of the list of Core processors, a name the list of Celeron processors does not have (it has the 6305)"
+   "the Celeron 6505 of the list of Core processors, a name the list of Celeron processors does not have (it has the 6305)",
+   "the Ryzen 3 5125C, a processor of Chromebooks"
   ],
   "script": "scripts/tables/processor_threads.py reads it"
  },
@@ -432,9 +433,7 @@
    "threads": {
     "6": [
      "Core i3-1305U",
-     "Intel Processor U300",
-     "Core 7 250U",
-     "Core 5 220U"
+     "Intel Processor U300"
     ],
     "8": [
      "Core i3-1315U",
@@ -449,7 +448,9 @@
      "Core i5-1334U",
      "Core 5 210H",
      "Core 7 150U",
-     "Core 5 120U"
+     "Core 5 120U",
+     "Core 7 250U",
+     "Core 5 220U"
     ],
     "16": [
      "Core i5-14450HX",
@@ -521,8 +522,7 @@
    "taken": "Renoir, Lucienne, Cezanne and Barcelo: the Ryzen 4000, 5000 and 7030 with Radeon Graphics",
    "threads": {
     "4": [
-     "Ryzen 3 4300U",
-     "Ryzen 3 5125C"
+     "Ryzen 3 4300U"
     ],
     "6": [
      "Ryzen 5 4500U"

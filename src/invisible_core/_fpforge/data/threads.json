@@ -1,7 +1,7 @@
 {
  "_meta": {
   "source": "the counts of the processors of each device's GPU family (sources/integrated-gpu-processors.json: gpu-db's families, the processor lists of Wikipedia and Intel), every count for a card; weighed by main's Windows marginal (sources/windows-threads-of-main.json), its odd counts left out",
-  "sha256": "39d17e0497771387b3d5c61c74c170724956162a610b00cf7535a02cf000a8db",
+  "sha256": "18044af3fdcd4717cfe4dc1657033e72bb7332cd9a6858cc7d40599735bfe684",
   "sha256 of the weights": "1e0c14c515e772b012841f95851fe0db3a20afbaf1da99980d629063b9e078b1",
   "script": "scripts/tables/processor_threads.py"
  },
