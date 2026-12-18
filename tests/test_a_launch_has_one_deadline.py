@@ -23,6 +23,7 @@ import pytest
 
 from _exit_support import a_session_without_a_proxy
 from invisible_core._exit import Exit
+from invisible_core._proxy import ROADS
 from invisible_core.juggler import connection
 from invisible_core.juggler.connection import (
     NUL, ProtocolError, ReplyTimeout, _READY)
@@ -35,7 +36,7 @@ def first_command(proxy=None):
     of an exit nobody measured, or the explicit "no proxy". The tests of the deadline are about when it is answered, not about the road."""
     if proxy is None:
         return a_session_without_a_proxy()
-    return "Browser.setBrowserProxy", dict(proxy, road=Exit.unmeasured(proxied=True).to_road(proxied=True))
+    return "Browser.setBrowserProxy", dict(proxy, road=Exit.unmeasured(proxied=True).to_road(ROADS[proxy["type"]]))
 
 
 class _Process:

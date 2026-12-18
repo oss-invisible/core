@@ -712,28 +712,28 @@ def context_exit(proxy: Dict[str, Any], udp_stun_servers: Optional[Sequence[Any]
 
 def webrtc_udp_leaves_by_the_exit(proxy: Optional[Dict[str, Any]], exit: Exit) -> bool:
     """Whether the UDP of WebRTC leaves from the exit of the session: with no proxy the host IS the exit; behind a proxy only
-    when its road has a UDP relay (SOCKS5) and the road of the exit is ``whole`` (:attr:`Exit.udp_road`: the relay carries the
-    families of the exit with its addresses), the one case that makes the engine relay UDP through the proxy (``Kind::Socks5`` of
-    ``StealthPcUdpProxy.cpp``, and ``udpFlagFor`` of ``SessionRoute.js``: socks and ``whole``). Any other proxy (HTTP, HTTPS, SOCKS4,
+    when the ``udp`` of the road the commands carry is ``whole`` (:meth:`Exit.to_road`: a road with a UDP relay, SOCKS5, and a relay
+    that carries the families of the exit with its addresses), the one case that makes the engine relay UDP through the proxy
+    (``Kind::Socks5`` of ``StealthPcUdpProxy.cpp``, and ``udpFlagFor`` of ``SessionRoute.js``: socks and ``whole``). Any other proxy (HTTP, HTTPS, SOCKS4,
     a SOCKS5 whose verdict is ``no`` or ``unmeasured``) is ``Kind::Blocked``: WebRTC sends no UDP at all, so what the exit lacks is
     not what a candidate would show. PURE; a proxy that cannot be read is a ``ValueError``, as everywhere else."""
     endpoint = parse_proxy(proxy)
     if endpoint is None:
         return True
-    return road_of(endpoint).udp_relay and exit.udp_road == "whole"
+    return exit.to_road(road_of(endpoint))["exit"]["udp"] == "whole"
 
 
 def context_proxy_command(proxy: Dict[str, Any], exit: Exit) -> Dict[str, Any]:
     """The params of ``Browser.setContextProxy`` (without the context id) for ``proxy`` whose exit is ``exit``
     (:func:`context_exit`). PURE: no network, so the command is never sent before the exit it declares. It is the proxy as
-    ``parse_proxy(...).as_engine_command()`` renders it and the ROAD of that exit (``exit.to_road(proxied=True)``: its forms, its
+    ``parse_proxy(...).as_engine_command()`` renders it and the ROAD of that exit (``exit.to_road(road_of(endpoint))``: its forms, its
     families and the UDP road), the one builder of these params: a context's declared network is that of ITS exit, not the launch's.
     Whatever the caller wrote under ``udp``, ``v6``, ``v4`` or ``road`` is not read. ValueError for a proxy that cannot be read or
     names no server."""
     endpoint = parse_proxy(proxy)
     if endpoint is None:
         raise ValueError("the proxy names no server")
-    return {**endpoint.as_engine_command(), "road": exit.to_road(proxied=True)}
+    return {**endpoint.as_engine_command(), "road": exit.to_road(road_of(endpoint))}
 
 
 def _written(value: Any) -> bool:
@@ -791,5 +791,5 @@ def launch_proxy_command(proxy: Optional[Dict[str, Any]], *, exit: Optional[Exit
     if exit is None:
         exit = Exit.unmeasured(proxied=endpoint is not None)
     if endpoint is None:
-        return "Browser.setNoBrowserProxy", {"road": exit.to_road(proxied=False)}
-    return "Browser.setBrowserProxy", {**endpoint.as_engine_command(), "road": exit.to_road(proxied=True)}
+        return "Browser.setNoBrowserProxy", {"road": exit.to_road(road_of(None))}
+    return "Browser.setBrowserProxy", {**endpoint.as_engine_command(), "road": exit.to_road(road_of(endpoint))}

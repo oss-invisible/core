@@ -71,7 +71,7 @@ def test_a_socks5_has_its_udp_by_the_exit_only_when_its_relay_is_coherent(probe,
 @pytest.mark.parametrize("probe", list(PROBES))
 def test_the_two_commands_the_predicate_and_the_declaration_read_one_rule(name, probe):
     """For every road and every probe: the ``udp`` of the road of the context command, the one of the launch command (given the exit) and
-    the predicate agree (the predicate is the engine's rule: a socks road and ``whole``), and the declaration has ``v4=none`` exactly when
+    the predicate agree (the predicate reads that same line of ``to_road``: a road with a relay and a coherent verdict), and the declaration has ``v4=none`` exactly when
     the exit has no IPv4 and the predicate holds."""
     proxy, exit = PROXIES[name], _exit(PROBES[probe][0])
     in_context = context_proxy_command(proxy, exit)["road"]["exit"]["udp"]
@@ -79,7 +79,8 @@ def test_the_two_commands_the_predicate_and_the_declaration_read_one_rule(name, 
     at_launch = launch["road"]["exit"]["udp"]
     assert method == "Browser.setBrowserProxy" and "udp" not in launch
     assert in_context == at_launch, "the two commands say %r and %r of the same exit" % (in_context, at_launch)
-    assert _udp_exit.webrtc_udp_leaves_by_the_exit(proxy, exit) is (road_of(parse_proxy(proxy)).udp_relay and in_context == "whole")
+    assert _udp_exit.webrtc_udp_leaves_by_the_exit(proxy, exit) is (in_context == "whole")
+    assert in_context == exit.to_road(road_of(parse_proxy(proxy)))["exit"]["udp"]
     declared = declared_network(7, exit, proxy=proxy)
     assert (declared.v4 == "none") is (exit.has_no_ipv4 and _udp_exit.webrtc_udp_leaves_by_the_exit(proxy, exit))
     assert declared.v6 is True
@@ -95,7 +96,8 @@ def test_the_two_commands_carry_no_rule_of_the_field_of_their_own():
             assert word not in source.split('"""')[2], "%s decides the udp of the road itself (%s)" % (function.__name__, word)
     from invisible_core import _exit
     assert inspect.getsource(_exit).count('"whole" if self.udp_verdict == COHERENT else "none"') == 1
-    assert "udp_road" in inspect.getsource(_udp_exit.webrtc_udp_leaves_by_the_exit)
+    assert inspect.getsource(_exit).count('road.udp_relay and self.udp_road == "whole"') == 1
+    assert "to_road" in inspect.getsource(_udp_exit.webrtc_udp_leaves_by_the_exit)
 
 
 def test_the_proxy_and_the_exit_flag_have_no_default():

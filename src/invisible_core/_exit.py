@@ -49,7 +49,10 @@ from __future__ import annotations
 
 import ipaddress
 from dataclasses import dataclass, field
-from typing import Any, Mapping, NamedTuple, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Mapping, NamedTuple, Optional, Tuple
+
+if TYPE_CHECKING:  # annotation only: it is not imported at run time, so there is no import cycle with ``_proxy``
+    from ._proxy import Road
 
 #: The final values of the UDP verdict (``_proxy.UDP_EXIT_VALUES``; the proxy commands carry the road of the exit, :meth:`Exit.to_road`).
 COHERENT = "coherent"
@@ -228,13 +231,16 @@ class Exit:
         forms = {"name": self.forms.name, "address": self.forms.address, "port_80": self.forms.port_80}
         return {"seen": self.seen, "v4": self.v4, "v6": self.v6, "udp": udp, "forms": forms, "stable": self.stable}
 
-    def to_road(self, *, proxied: bool) -> "dict[str, Any]":
+    def to_road(self, road: "Road") -> "dict[str, Any]":
         """The ``road`` of the three proxy commands: ``{"forms": {"name", "address", "port_80"}, "exit": {"v4", "v6", "udp"}}``.
 
         ``forms`` are this exit's. ``exit.v4`` and ``exit.v6`` are :attr:`families`. ``exit.udp`` says what the road of the datagrams
         the browser sends does: ``whole`` carries them (the direct line, where the engine lets them go, and a SOCKS5 relay measured
         coherent with the exit), ``none`` carries none (a proxy without a coherent relay). It does not say that the UDP was measured.
-        ``proxied`` is whether the session goes through a proxy: without one the road is ``whole``, with one it is :attr:`udp_road`.
+        ``road`` is the :class:`invisible_core._proxy.Road` of the session (``road_of(endpoint)``, ``ROADS[None]`` for the direct line):
+        the direct line is ``whole``, and behind a proxy ``whole`` wants a road with a UDP relay (SOCKS5) AND a coherent verdict
+        (:attr:`udp_road`), anything else is ``none``. It is the rule ``udpFlagFor`` of the engine applies (a socks proxy and ``whole``),
+        written once, here, and read by the declaration of the WebRTC network too.
 
         ``ValueError`` only for a form that is not a string of :data:`FORM_VALUES`. Which forms the engine accepts is the engine's to
         judge, and the families cannot both be false (:attr:`families`), so nothing else is refused here."""
@@ -242,8 +248,9 @@ class Exit:
             if not isinstance(value, str) or value not in FORM_VALUES:
                 raise ValueError("the form %s of the exit is %r, none of %s" % (key, value, ", ".join(FORM_VALUES)))
         families = self.families
+        udp = "whole" if road.scheme is None or (road.udp_relay and self.udp_road == "whole") else "none"
         return {"forms": {"name": self.forms.name, "address": self.forms.address, "port_80": self.forms.port_80},
-                "exit": {"v4": families.v4, "v6": families.v6, "udp": self.udp_road if proxied else "whole"}}
+                "exit": {"v4": families.v4, "v6": families.v6, "udp": udp}}
 
     @classmethod
     def unmeasured(cls, *, proxied: bool) -> "Exit":

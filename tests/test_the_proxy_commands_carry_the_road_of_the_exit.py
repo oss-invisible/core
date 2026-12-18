@@ -19,6 +19,8 @@ from _closed_world import check_command
 from _exit_support import EXIT6
 from invisible_core import _udp_exit
 from invisible_core._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, UdpProbe
+from invisible_core._proxy import ROADS, road_of
+from invisible_core._proxy import parse_proxy
 from invisible_core._webrtc_network import declared_network
 from invisible_core.juggler import connection, instance
 
@@ -96,6 +98,21 @@ def test_a_direct_session_is_whole_whatever_the_probe_of_its_exit_says():
         "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, False, "whole")})
 
 
+@pytest.mark.parametrize("scheme", ["http", "https", "socks4"])
+def test_a_proxy_with_no_udp_relay_says_none_even_for_a_coherent_probe_at_the_launch_and_in_a_context(scheme):
+    """``whole`` behind a proxy wants a road with a UDP relay AND a coherent verdict (the rule ``udpFlagFor`` of the engine applies): an
+    exit made by hand with a coherent probe behind HTTP, HTTPS or SOCKS4 is still ``none``, in the first command and in a context's."""
+    proxy = {"server": "%s://192.0.2.1:8080" % scheme}
+    exit = _exit(udp=UdpProbe("mapped", V4, None))
+    assert exit.udp_road == "whole" and not ROADS[scheme].udp_relay
+    method, launch = _checked(_udp_exit.launch_proxy_command(proxy, exit=exit))
+    assert method == "Browser.setBrowserProxy" and launch["road"] == _road(ALL_ACCEPTED, True, False, "none")
+    command = _udp_exit.context_proxy_command(proxy, exit)
+    check_command("Browser.setContextProxy", command)
+    assert command["road"] == launch["road"]
+    assert _udp_exit.webrtc_udp_leaves_by_the_exit(proxy, exit) is False
+
+
 # (e) a context with a proxy of its own --------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("proxy,params", [(SOCKS5, SOCKS5_PARAMS), (HTTP, HTTP_PARAMS)], ids=["socks5", "http"])
 @pytest.mark.parametrize("probe", [UdpProbe("mapped", V4, None), UdpProbe("refused"), None], ids=["coherent", "refused", "no-probe"])
@@ -103,7 +120,7 @@ def test_a_context_proxy_has_the_road_of_its_exit_as_the_launch_does(proxy, para
     exit = _exit(udp=probe)
     command = _udp_exit.context_proxy_command(proxy, exit)
     check_command("Browser.setContextProxy", command)
-    assert command == dict(params, road=exit.to_road(proxied=True))
+    assert command == dict(params, road=exit.to_road(road_of(parse_proxy(proxy))))
     assert _udp_exit.launch_proxy_command(proxy, exit=exit)[1]["road"] == command["road"]
 
 
@@ -123,7 +140,7 @@ def test_a_measured_exit_that_saw_nothing_is_the_line_of_a_home_direct_and_behin
 def test_the_exit_nobody_measured_direct_is_the_accepted_whole_line_of_a_home():
     exit = Exit.unmeasured(proxied=False)
     assert (exit.seen, exit.v4, exit.v6, exit.udp, exit.stable, exit.seen_error) == (None,) * 6
-    assert exit.to_road(proxied=False) == _road(ALL_ACCEPTED, True, False, "whole")
+    assert exit.to_road(ROADS[None]) == _road(ALL_ACCEPTED, True, False, "whole")
     assert _udp_exit.launch_proxy_command(None, exit=None) == (
         "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, False, "whole")})
 
@@ -132,7 +149,7 @@ def test_the_exit_nobody_measured_behind_a_proxy_is_unmeasured_and_none():
     exit = Exit.unmeasured(proxied=True)
     unmeasured = Forms(UNMEASURED, UNMEASURED, UNMEASURED)
     assert exit.forms == unmeasured
-    assert exit.to_road(proxied=True) == _road(unmeasured, True, False, "none")
+    assert exit.to_road(ROADS["socks"]) == _road(unmeasured, True, False, "none")
     command = _checked(_udp_exit.launch_proxy_command(SOCKS5, exit=None))
     assert command == ("Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(unmeasured, True, False, "none")))
     assert command == _udp_exit.launch_proxy_command(SOCKS5, exit=Exit.unmeasured(proxied=True))
@@ -166,7 +183,7 @@ def test_a_form_outside_the_enum_is_a_value_error_and_no_command(bad, place):
     forms[place] = bad
     exit = _exit(forms=Forms(*forms))
     with pytest.raises(ValueError):
-        exit.to_road(proxied=True)
+        exit.to_road(ROADS["socks"])
     with pytest.raises(ValueError):
         _udp_exit.launch_proxy_command(SOCKS5, exit=exit)
     with pytest.raises(ValueError):
@@ -178,7 +195,7 @@ def test_a_form_outside_the_enum_is_a_value_error_and_no_command(bad, place):
 def test_the_road_of_a_form_the_engine_may_not_accept_is_still_told_to_it():
     """What forms the engine accepts is the engine's to judge: the core refuses no form that is in the enum, whatever its value."""
     for forms in (Forms(REFUSED, REFUSED, REFUSED), Forms(UNMEASURED, UNMEASURED, UNMEASURED)):
-        assert _exit(forms=forms).to_road(proxied=True)["forms"] == {"name": forms[0], "address": forms[1], "port_80": forms[2]}
+        assert _exit(forms=forms).to_road(ROADS["socks"])["forms"] == {"name": forms[0], "address": forms[1], "port_80": forms[2]}
 
 
 def test_launch_proxy_command_has_no_exit_by_default():

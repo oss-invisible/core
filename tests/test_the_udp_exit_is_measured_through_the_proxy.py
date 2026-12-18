@@ -241,17 +241,18 @@ def test_a_proxy_that_is_not_socks5_is_not_measured_and_has_no_field(stuns, sche
 
 
 def test_the_pipe_command_of_a_proxy_that_was_not_measured_says_its_udp_road_is_none():
-    """A road with no UDP relay has no probe (``measure_exit`` asks none), so its exit says ``none``; and what the caller wrote under
-    ``udp`` is not carried, beside the road or in it. The rule the engine applies (``udpFlagFor``: a socks proxy and ``whole``) is
-    ``webrtc_udp_leaves_by_the_exit``: False for these roads even when an exit made by hand carries a coherent probe."""
+    """A road with no UDP relay says ``none`` in the road of its exit, even when an exit made by hand carries a coherent probe: ``whole``
+    behind a proxy wants a relay AND a coherent verdict (``Exit.to_road``, the rule ``udpFlagFor`` of the engine applies). What the
+    caller wrote under ``udp`` is not carried, beside the road or in it, and ``webrtc_udp_leaves_by_the_exit`` reads the same line."""
     from _exit_support import an_exit
     from invisible_core._exit import UdpProbe
     for server in ("http://10.0.0.1:8080", "https://10.0.0.1:8080", "socks4://10.0.0.1:1080"):
-        method, launch = _udp_exit.launch_proxy_command({"server": server}, exit=an_exit(EXIT))
+        exit = an_exit(EXIT, udp=UdpProbe("mapped", EXIT, None))
+        method, launch = _udp_exit.launch_proxy_command({"server": server}, exit=exit)
         assert method == "Browser.setBrowserProxy" and "udp" not in launch and launch["road"]["exit"]["udp"] == "none"
-        command = _udp_exit.context_proxy_command({"server": server, "udp": "coherent"}, an_exit(EXIT))
+        command = _udp_exit.context_proxy_command({"server": server, "udp": "coherent"}, exit)
         assert "udp" not in command and command["road"]["exit"]["udp"] == "none"
-        assert _udp_exit.webrtc_udp_leaves_by_the_exit({"server": server}, an_exit(EXIT, udp=UdpProbe("mapped", EXIT, None))) is False
+        assert _udp_exit.webrtc_udp_leaves_by_the_exit({"server": server}, exit) is False
 
 
 # (7) the credentials ---------------------------------------------------------------------------
