@@ -1,7 +1,8 @@
 """Every table of the generator is what its script writes from its pinned source, byte for byte (#419).
 
 A table edited by hand, a source changed without its tables written again, or a script that writes otherwise than its
-tables say, fails here, on every system: the scripts write LF line ends. mozilla_hardware.py and processor_threads.py
+tables say, fails here, on every system: the scripts write LF line ends, and git converts neither the tables nor the
+sources (.gitattributes). mozilla_hardware.py and processor_threads.py
 read files of the repository and run into a temporary folder. from_the_tables_of_main.py reads a commit of main, which
 a shallow clone does not have: its tables are checked where the commit is there.
 """
@@ -67,8 +68,13 @@ def test_every_table_names_its_script_and_the_script_writes_it():
             encoding="utf-8"), (name, table.meta["script"])
 
 
-def test_the_sources_are_kept_with_lf_line_ends():
-    """A source written on Windows with CRLF would give its tables another sha256 on Linux."""
+def test_the_sources_and_the_tables_have_lf_line_ends_in_every_checkout():
+    """A table names the sha256 of its source, so the bytes are the same everywhere: LF as written, and no conversion
+    by git (.gitattributes). Known-bad: a Windows checkout with core.autocrlf, which rewrote both with CRLF."""
     for path in sorted((SCRIPTS / "sources").glob("*.json")) + sorted(DATA.glob("*.json")):
         assert b"\r\n" not in path.read_bytes(), path.name
         json.loads(path.read_text(encoding="utf-8"))
+    rules = [line.split() for line in (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.startswith("#")]
+    for folder in ("src/invisible_core/_fpforge/data/**", "scripts/tables/sources/**"):
+        assert [folder, "-text"] in rules, folder
