@@ -32,6 +32,9 @@ NAME4 = "echo4.exit-test.invalid"
 NAME6 = "echo6.exit-test.invalid"
 #: The IPv6 literal echo, a documentation-range address no fake tunnels to.
 LITERAL6 = "3fff::50"
+#: The IPv6 twin, a documentation-range address (3fff::/20, RFC 9637), the one destination on port 80 the fake proxies tunnel besides
+#: ``127.0.0.1``: a test that points the IPv6 literal echo at it reads the ``Host`` line of the twin in this form.
+TWIN6 = "3fff::80"
 
 # A throwaway self-signed certificate (EC P-256, valid 2020 to 2120) for NAME4, NAME6 and 127.0.0.1, and its key. It protects nothing: it
 # is the trust anchor of the loopback echo of this file and of no other connection. The key header is written in two pieces so that a
@@ -119,7 +122,8 @@ class _Echo(socketserver.ThreadingTCPServer):
 
 class _PlainEcho(socketserver.ThreadingTCPServer):
     """A plain-text server on loopback, the origin of port 80: it answers any ``GET`` with ``301`` and a ``Location`` that nothing
-    follows (the measurement asks for the status line and never follows a redirect), and counts the requests it was sent."""
+    follows (the measurement asks for the status line and never follows a redirect), and counts the requests it was sent
+    (``requests``: the request lines; ``hosts``: the value of the ``Host`` line of each one, as it was written)."""
 
     daemon_threads = True
 
@@ -137,6 +141,8 @@ class _PlainEcho(socketserver.ThreadingTCPServer):
                         data += chunk
                     with outer.lock:
                         outer.requests.append(data.split(b"\r\n", 1)[0].decode("ascii"))
+                        outer.hosts.extend(line[5:].strip().decode("ascii") for line in data.split(b"\r\n")[1:]
+                                           if line[:5].lower() == b"host:")
                     self.request.sendall(b"HTTP/1.1 301 Moved Permanently\r\nLocation: http://echo4.exit-test.invalid/\r\n"
                                          b"Content-Length: 0\r\nConnection: close\r\n\r\n")
                 except OSError:
@@ -145,6 +151,7 @@ class _PlainEcho(socketserver.ThreadingTCPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.lock = threading.Lock()
         self.requests: List[str] = []
+        self.hosts: List[str] = []
         self._thread = threading.Thread(target=self.serve_forever, daemon=True)
         self._thread.start()
 
@@ -237,7 +244,7 @@ def _verdict(policy: _Policy, atyp: int, host: str, port: int, echo_port: int) -
         return "tunnel" if (host, port) == (NAME4, wanted) else "unreachable"
     if not policy.addresses:
         return "refuse"
-    return "tunnel" if (host, port) == ("127.0.0.1", wanted) else "unreachable"
+    return "tunnel" if (host, port) in (("127.0.0.1", wanted), (TWIN6, 80)) else "unreachable"
 
 
 class _Proxy(socketserver.ThreadingTCPServer):
