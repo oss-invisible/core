@@ -407,25 +407,25 @@ class _Reply:
         pass
 
 
-def _answering(monkeypatch, text: str) -> list:
+def _answering_through_a_proxy(monkeypatch, address: str) -> list:
+    """The exit of a session behind a proxy says ``address``. Every road behind a proxy asks by address and by name, so the echoes of the
+    family of ``address`` answer (in the form of the trace for an echo by address, the bare address for one by name) and the other family
+    is not asked."""
+    wanted = ipaddress.ip_address(address).version
+    literals, names = _geo._LITERAL_ECHOES, _geo._NAME_ECHOES
+    monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": literals["v4"] if wanted == 4 else (),
+                                                  "v6": literals["v6"] if wanted == 6 else ()})
+    monkeypatch.setattr(_geo, "_NAME_ECHOES", {"v4": names["v4"] if wanted == 4 else (),
+                                               "v6": names["v6"] if wanted == 6 else ()})
+    asked_by_name = {url for urls in _geo._NAME_ECHOES.values() for url in urls}
     calls: list = []
 
     def fake_get(url, proxies=None, timeout=None, family=None):
         calls.append(url)
-        return _Reply(text)
+        return _Reply(address if url in asked_by_name else "fl=1\nip=%s\nts=0\n" % address)
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     return calls
-
-
-def _answering_through_a_proxy(monkeypatch, address: str) -> list:
-    """The exit of a session behind a proxy says ``address``. Every road behind a proxy asks by literal (engine 74: the CONNECT names
-    the address), so the echo of the family of ``address`` answers in the form of the trace and the other family is not asked."""
-    wanted = ipaddress.ip_address(address).version
-    literals = _geo._LITERAL_ECHOES
-    monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": literals["v4"] if wanted == 4 else (),
-                                                  "v6": literals["v6"] if wanted == 6 else ()})
-    return _answering(monkeypatch, "fl=1\nip=%s\nts=0\n" % address)
 
 
 @pytest.mark.parametrize("address", [
@@ -515,18 +515,17 @@ def test_the_message_lists_every_endpoint_not_just_the_last(monkeypatch):
     The old message kept `last_err` only, so an attempt that named the real
     cause was overwritten by whatever failed after it.
     """
-    faults = [
-        _proxy_error("OSError('Tunnel connection failed: 407 Proxy Authentication Required')"),
-        _http_error(503),
-        requests.exceptions.ReadTimeout("Read timed out. (read timeout=5)"),
-    ]
-    only_v4_literal_echoes(monkeypatch, ECHOES)       # through a proxy the echoes are literals (engine 74)
+    faults = {
+        ECHOES[0]: _proxy_error("OSError('Tunnel connection failed: 407 Proxy Authentication Required')"),
+        ECHOES[1]: _http_error(503),
+        ECHOES[2]: requests.exceptions.ReadTimeout("Read timed out. (read timeout=5)"),
+    }
+    only_v4_literal_echoes(monkeypatch, ECHOES)       # through a proxy the probes are made side by side: each fault is its URL's
     seen: list = []
 
     def fake_get(url, proxies=None, timeout=None, family=None):
-        fault = faults[len(seen)]
         seen.append(url)
-        raise fault
+        raise faults[url]
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
 

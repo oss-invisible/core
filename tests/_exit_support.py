@@ -57,7 +57,7 @@ def only_seen_echoes(monkeypatch, urls=None) -> tuple:
     chosen = tuple(urls) if urls is not None else None
 
     def narrowed(road):
-        if not road.by_name:
+        if road.address_families or road.name_families:    # a road behind a proxy makes probes, not questions
             return original(road)
         return {"v4": (chosen if chosen is not None else _geo._NAME_ECHOES["v4"], False)}
 
@@ -66,10 +66,12 @@ def only_seen_echoes(monkeypatch, urls=None) -> tuple:
 
 
 def only_v4_literal_echoes(monkeypatch, urls=None) -> tuple:
-    """Narrow the by-literal echoes (every road behind a proxy asks them) to the IPv4 ones (``urls``, or the module's own), with no IPv6
-    echo: the measurement behind a proxy then asks one question, the exit's IPv4 address, and ``seen`` is that address."""
+    """Narrow the probes of a road behind a proxy to the IPv4 ones by address (``urls``, or the module's own), with no IPv6 echo and no
+    echo by name: the measurement behind a proxy then asks the exit's IPv4 address by address and nothing else, and ``seen`` is that
+    address. (A test about the probes by name sets ``_geo._NAME_ECHOES`` itself.)"""
     urls = tuple(urls) if urls is not None else _geo._LITERAL_ECHOES["v4"]
     monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": urls, "v6": ()})
+    monkeypatch.setattr(_geo, "_NAME_ECHOES", {"v4": (), "v6": ()})
     return urls
 
 

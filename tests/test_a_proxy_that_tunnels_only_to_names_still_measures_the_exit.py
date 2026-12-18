@@ -14,7 +14,9 @@ THE OUTCOMES, each held by a case below:
     CONNECT to ``name:port`` answered 200);
   * a proxy that refuses names too (SOCKS5 reply 2 to everything, HTTP 403 to everything): nothing is seen and the error is the class
     ``proxy_rejected`` with the advice of that class, for SOCKS5 and for HTTP alike;
-  * the control: a proxy that tunnels to addresses (the common one) is measured by address, and is never sent a name.
+  * the control: a proxy that tunnels to addresses (the common one) is measured by address: the value of the exit is the one the probe by
+    address gave, the form ``address`` is ``accepted`` and the form ``name`` is not (a probe by name is made on every road and this proxy
+    refuses it).
 
 THE FAKES are those of ``tests/_tunnel_lab.py``: on loopback with port 0 and shut down at the end of each test, a TLS echo, and a SOCKS5
 proxy and an HTTP proxy that follow a policy (tunnel addresses, tunnel names) and record every request they are sent, with the answer
@@ -104,11 +106,11 @@ def test_an_http_proxy_that_refuses_names_too_is_a_proxy_that_rejects_the_tunnel
     assert _geo._remedy("proxy_rejected", True) in str(error), "the advice of the class is not in the message: " + saw
 
 
-# --- (c) the control: a proxy that tunnels to addresses is measured by address and is never sent a name ----------------------
+# --- (c) the control: a proxy that tunnels to addresses is measured by address, and the form name is not accepted ----------------------
 
 
 @pytest.mark.parametrize("kind", ["socks5", "http"])
-def test_a_proxy_that_tunnels_to_addresses_is_measured_by_address_and_is_never_sent_a_name(lab, kind):
+def test_a_proxy_that_tunnels_to_addresses_is_measured_by_address_and_refuses_the_name(lab, kind):
     proxy = lab.proxy(kind, addresses=True, names=False)
     exit = _measure(proxy)
     saw = _saw(exit, proxy)
@@ -118,7 +120,6 @@ def test_a_proxy_that_tunnels_to_addresses_is_measured_by_address_and_is_never_s
     assert _geo.refusal_of(exit, True) is None, "a proxy that tunnels to addresses is not a refusal: " + saw
     opened = [r for r in proxy.connects() if r.destination == "127.0.0.1:%d" % lab.echo.port and r.answer == proxy.opened]
     assert opened, "the literal of the IPv4 echo was never tunnelled: " + saw
-    names = [r for r in proxy.connects() if r.atyp == 3]
-    assert not names, "a name was sent to a proxy that tunnels to addresses: %r; %s" % ([r.destination for r in names], saw)
-    assert proxy.connects() and all(r.atyp in (1, 4) for r in proxy.connects()), "a destination was not a literal: " + saw
+    assert exit.forms.address == "accepted", "the form address is accepted behind a proxy that tunnels to addresses: " + saw
+    assert exit.forms.name != "accepted", "the form name is not accepted behind a proxy that refuses names: " + saw
 

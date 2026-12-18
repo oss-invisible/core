@@ -6,8 +6,9 @@ network (``v6``), the zone, the language and the position (``seen``), the proxy 
 refusal of an IPv6-only host. A second measurement of the same exit could disagree with the first, and a page sees a
 disagreement.
 
-THE FIELDS (the four facts have no default: a caller says what it knows, and what it does not know it says as ``None``;
-the two diagnoses at the end, ``seen_error`` and ``v4_failed``, are not facts).
+THE FIELDS (the four facts first have no default: a caller says what it knows, and what it does not know it says as ``None``;
+the two diagnoses, ``seen_error`` and ``v4_failed``, are not facts; the two facts of the road at the end have a default, the one of an
+exit nothing was asked about).
 
 ``seen``  the address a site sees: derived from the two families, IPv6 when the exit has it, as the browser connects
           (``_geo._seen_of``: a direct session and every proxy); no dual-stack echo is asked. Zone, language and position come
@@ -24,9 +25,16 @@ the two diagnoses at the end, ``seen_error`` and ``v4_failed``, are not facts).
           they were made; empty when ``v4`` answered or none was tried. It is what the refusal of an exit with no IPv4 names, so the
           refusal says what this measurement saw and asks nothing again; like ``seen_error`` it is not part of the comparison or the repr.
 
-``prefix6`` and ``udp_verdict`` are DERIVED from those, never stored: a second copy is a second truth.
+``forms``   which FORMS of destination the proxy tunnels to (:class:`Forms`): ``name`` (a host name), ``address`` (an IP address) and
+          ``port_80`` (a tunnel to port 80, the plain-text port), each ``accepted``, ``refused`` or ``unmeasured``. A direct session has
+          no proxy that refuses anything: all three are ``accepted``. The default is all ``unmeasured``.
+``stable``  whether the exit is the same network from one connection to the next: ``True`` when at least one family answered twice
+          and every answer of a family named the same network (:func:`network_identity`), ``False`` when two answers of one family
+          named different networks (a proxy that gives another exit to every connection), ``None`` when nothing was asked twice.
 
-THE WIRE FORM (:meth:`Exit.to_wire`, :meth:`Exit.from_wire`): the four facts as a plain dict of strings and ``None`` (JSON-safe), so
+``prefix6``, ``udp_verdict``, ``line`` and ``udp_road`` are DERIVED from those, never stored: a second copy is a second truth.
+
+THE WIRE FORM (:meth:`Exit.to_wire`, :meth:`Exit.from_wire`): the six facts as a plain dict of strings, booleans and ``None`` (JSON-safe), so
 the exit the launch measured can be handed whole to the browser that is served and kept there as the exit of the launch's proxy.
 The two diagnoses do not travel. ``from_wire`` accepts exactly that form and refuses any other with ``ValueError``: it never guesses.
 """
@@ -40,6 +48,12 @@ from typing import Any, Mapping, NamedTuple, Optional, Tuple
 COHERENT = "coherent"
 NO = "no"
 UNMEASURED = "unmeasured"
+
+#: The values of one form of destination (:class:`Forms`). ``UNMEASURED`` is the one of the UDP verdict too: the same word, "nothing
+#: was learned".
+ACCEPTED = "accepted"
+REFUSED = "refused"
+FORM_VALUES = (ACCEPTED, REFUSED, UNMEASURED)
 
 #: What the core does not call the network of a home inside global unicast space: Teredo, 6to4 and the documentation range.
 _NOT_A_HOME_PREFIX = tuple(ipaddress.IPv6Network(n) for n in ("2001::/32", "2002::/16", "2001:db8::/32"))
@@ -119,6 +133,16 @@ def udp_verdict_of(udp: Optional[UdpProbe], v4: Optional[str], v6: Optional[str]
     return COHERENT if _same(udp.v4, v4) and _same(udp.v6, v6) else NO
 
 
+class Forms(NamedTuple):
+    """Which forms of destination the proxy of a session tunnels to: ``name`` (``CONNECT host:443``, a SOCKS5 destination of type 3),
+    ``address`` (an IP address: a destination of type 1 or 4, ``CONNECT 1.2.3.4:443``) and ``port_80`` (a tunnel to the plain-text
+    port). Each is one of :data:`FORM_VALUES`."""
+
+    name: str = UNMEASURED
+    address: str = UNMEASURED
+    port_80: str = UNMEASURED
+
+
 @dataclass(frozen=True)
 class Exit:
     """Where a session leaves from, measured on its own road. See the module docstring."""
@@ -131,6 +155,24 @@ class Exit:
     seen_error: Optional[BaseException] = field(compare=False, repr=False)
     #: The failed attempts of the IPv4 echoes (see the module docstring); a diagnosis, never part of the fact.
     v4_failed: "Tuple[Any, ...]" = field(default=(), compare=False, repr=False)
+    #: Which forms of destination the proxy tunnels to (:class:`Forms`): part of the fact.
+    forms: Forms = Forms()
+    #: Whether the exit is the same network from one connection to the next (see the module docstring): part of the fact.
+    stable: Optional[bool] = None
+
+    @property
+    def line(self) -> Optional[str]:
+        """The line of the exit by the families it has: ``"C1"`` IPv4 only, ``"C2"`` both, ``"C3"`` IPv6 only, ``None`` with neither.
+        DERIVED, never stored."""
+        if self.v4 is not None:
+            return "C2" if self.v6 is not None else "C1"
+        return "C3" if self.v6 is not None else None
+
+    @property
+    def udp_road(self) -> str:
+        """``"whole"`` exactly when the relay carries what the exit has (``udp_verdict == "coherent"``), else ``"none"`` (the line C4).
+        DERIVED, never stored."""
+        return "whole" if self.udp_verdict == COHERENT else "none"
 
     @property
     def has_no_ipv4(self) -> bool:
@@ -155,19 +197,32 @@ class Exit:
         return udp_verdict_of(self.udp, self.v4, self.v6)
 
     def to_wire(self) -> "dict[str, Any]":
-        """The four facts as a plain dict: ``seen``, ``v4``, ``v6`` (an address or ``None``) and ``udp`` (``{"outcome", "v4", "v6"}``
-        or ``None``). ``seen_error`` and ``v4_failed`` are diagnoses of this measurement and do not travel."""
+        """The six facts as a plain dict: ``seen``, ``v4``, ``v6`` (an address or ``None``), ``udp`` (``{"outcome", "v4", "v6"}`` or
+        ``None``), ``forms`` (``{"name", "address", "port_80"}``) and ``stable`` (a bool or ``None``). ``seen_error`` and ``v4_failed``
+        are diagnoses of this measurement and do not travel."""
         udp = None if self.udp is None else {"outcome": self.udp.outcome, "v4": self.udp.v4, "v6": self.udp.v6}
-        return {"seen": self.seen, "v4": self.v4, "v6": self.v6, "udp": udp}
+        forms = {"name": self.forms.name, "address": self.forms.address, "port_80": self.forms.port_80}
+        return {"seen": self.seen, "v4": self.v4, "v6": self.v6, "udp": udp, "forms": forms, "stable": self.stable}
 
     @classmethod
     def from_wire(cls, data: Mapping[str, Any]) -> "Exit":
         """The :class:`Exit` that :meth:`to_wire` wrote, with no diagnosis (``seen_error`` is ``None``, ``v4_failed`` empty). Any other
         form is a ``ValueError``: a missing or an extra key, an ``outcome`` that is not one of :data:`UDP_OUTCOMES`, an address that is
-        not an IP address (or is of the other family for ``v4`` and ``v6``), a value that is not a string. Nothing is guessed."""
+        not an IP address (or is of the other family for ``v4`` and ``v6``), a form that is none of :data:`FORM_VALUES`, a ``stable``
+        that is not a bool or ``None``, a value that is not a string. Nothing is guessed."""
         if not isinstance(data, Mapping):
             raise ValueError("the wire form of an exit is a mapping, not %s" % type(data).__name__)
-        _keys(data, ("seen", "v4", "v6", "udp"), "exit")
+        _keys(data, ("seen", "v4", "v6", "udp", "forms", "stable"), "exit")
+        forms = data["forms"]
+        if not isinstance(forms, Mapping):
+            raise ValueError("the forms of an exit on the wire are a mapping, not %s" % type(forms).__name__)
+        _keys(forms, ("name", "address", "port_80"), "forms")
+        for key in ("name", "address", "port_80"):
+            if not isinstance(forms[key], str) or forms[key] not in FORM_VALUES:
+                raise ValueError("the form %s on the wire is %r, none of %s" % (key, forms[key], ", ".join(FORM_VALUES)))
+        stable = data["stable"]
+        if stable is not None and not isinstance(stable, bool):
+            raise ValueError("the stable of an exit on the wire is a bool or None, not %s" % type(stable).__name__)
         udp = data["udp"]
         probe = None
         if udp is not None:
@@ -177,7 +232,8 @@ class Exit:
             if udp["outcome"] not in UDP_OUTCOMES:
                 raise ValueError("the udp outcome %r on the wire is none of %s" % (udp["outcome"], ", ".join(UDP_OUTCOMES)))
             probe = UdpProbe(udp["outcome"], _address(udp["v4"], 4, "udp v4"), _address(udp["v6"], 6, "udp v6"))
-        return cls(_address(data["seen"], None, "seen"), _address(data["v4"], 4, "v4"), _address(data["v6"], 6, "v6"), probe, None)
+        return cls(_address(data["seen"], None, "seen"), _address(data["v4"], 4, "v4"), _address(data["v6"], 6, "v6"), probe, None,
+                   forms=Forms(forms["name"], forms["address"], forms["port_80"]), stable=stable)
 
 
 def _keys(data: Mapping[str, Any], expected: "Tuple[str, ...]", what: str) -> None:
