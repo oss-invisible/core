@@ -748,6 +748,15 @@ f|yugothm1_95.ttc|1|400|400|100|100|normal|YuGothicUI-Regular|2048|2210|514|0|11
 # where it is declared (`_fields`). The registry read from these declarations orders the computation, names the keys
 # a pin may set and builds the profile.
 
+def _render_noise_seed(value: Any) -> Any:
+    """A render-noise seed, refused when the engine would not read it as one: `zoom.stealth.fpp.hw_seed` is an int32,
+    and 0 is its off-switch (maxTouchPoints, pointer and hover, the audio noise)."""
+    if type(value) is int and not 0 < value < 2**31:
+        raise ValueError(f"the render-noise seed {value!r} is not from 1 to 2**31 - 1: the engine reads 0 as spoofing "
+                         "off, and the pref is an int32")
+    return value
+
+
 def _gpu_class(renderer: str) -> str:
     return classify_gpu({"renderer": renderer})
 
@@ -950,8 +959,9 @@ class CodecProfile:
 class WebGLProfile:
     #: The MSAA sample count: webgl.msaa-samples is 4 on both platforms (page-10), and no pref reads this field.
     msaa_samples: int = constant(4, source="webgl.msaa-samples, 4 on both platforms", pref=False)
-    #: zoom.stealth.fpp.hw_seed, the seed of the canvas and WebGL readback noise, one of a calibrated clean list.
-    render_noise_seed: int = drawn("webgl_render_noise_seeds")
+    #: zoom.stealth.fpp.hw_seed, the seed of the canvas and WebGL readback noise, one of a calibrated clean list. A pin
+    #: may name another seed, never 0.
+    render_noise_seed: int = drawn("webgl_render_noise_seeds", check=_render_noise_seed)
 
 
 @dataclass(frozen=True, kw_only=True)

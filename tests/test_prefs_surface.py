@@ -288,6 +288,24 @@ def test_no_seed_ever_produces_a_zero_hardware_seed():
     assert not zeros, f"{len(zeros)} seeds produce hw_seed 0, e.g. {zeros[:5]}"
 
 
+@pytest.mark.parametrize("pinned", [0, -3, 2**31, 2**40])
+def test_a_pinned_render_noise_seed_that_is_no_seed_is_refused(pinned):
+    """The field is a pin key, as every field a pref reads is (#419), and a pin is given as it is: so the off-switch
+    and a value the int32 pref cannot hold are refused where they are pinned. Known-bad: `pin={"webgl.render_noise_seed":
+    0}` went through and wrote hw_seed 0, which turns touch, pointer and audio spoofing off with no error."""
+    from invisible_core import generate_profile
+
+    with pytest.raises(ValueError, match="render-noise seed"):
+        generate_profile(7, pin={"webgl.render_noise_seed": pinned})
+
+
+def test_a_pinned_render_noise_seed_reaches_the_pref():
+    from invisible_core import generate_profile, translate_profile_to_prefs
+
+    profile = generate_profile(7, pin={"webgl.render_noise_seed": 11})
+    assert translate_profile_to_prefs(profile, timezone="America/New_York")["zoom.stealth.fpp.hw_seed"] == 11
+
+
 def test_the_emitted_hardware_seed_is_positive_for_every_seed():
     """Asserted on the PREF, not on the pool, so a future indirection that
     reintroduces zero on the way out is caught too."""
