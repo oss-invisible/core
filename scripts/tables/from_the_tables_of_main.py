@@ -1,15 +1,15 @@
-"""The tables of the generator of main (7e81d82), in the format of #419, with the shares they give unchanged.
+"""The tables of the generator of main (7e81d82) that no public source replaces yet, in the format of #419, with the
+shares they give unchanged.
 
 Each table it writes is replaced by the script of its public source (the table of step 0 in #419); until then this is
-where it comes from. What it changes is the shape, not the shares:
+where it comes from. The GPU personas and devices are mozilla_hardware.py's, the thread counts processor_threads.py's.
+What it changes is the shape, not the shares:
 
-  * the 14 Windows slots of webgl_gpu_pool.json are 4 personas: the slots of one renderer and vendor carry the same
-    prefs, so their weights add up;
-  * the device is a child of the persona: each slot that names its device gives it its weight, and the others share
-    theirs out over the devices of the bucket by their weights, as `choose_gfx_device` did;
   * the screen and the hidden tier: P(screen | class) is the sum over the tiers of P(tier | class) P(screen | class,
     tier), so the tier, whose only other child was the storage quota, a constant now, goes;
-  * the render-noise seed is the clean list without its duplicated 5.
+  * the render-noise seed is the clean list without its duplicated 5;
+  * the Windows thread marginal of main, which processor_threads.py weighs the counts with, is kept whole in
+    sources/windows-threads-of-main.json.
 
     python scripts/tables/from_the_tables_of_main.py
 
@@ -27,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
+SOURCES = Path(__file__).resolve().parent / "sources"
 SCRIPT = "scripts/tables/from_the_tables_of_main.py"
 COMMIT = "7e81d82"
 MAIN = f"the generator of main {COMMIT}"
@@ -63,35 +64,7 @@ def _options(shares):
     return [{"value": value, "weight": _weight(share)} for value, share in shares]
 
 
-def gpu():
-    pool, pool_sha = _read("webgl_gpu_pool.json")
-    devices, devices_sha = _read("win_gfx_devices.json")
-    slots = pool["win"]
-    personas = defaultdict(Fraction)
-    for slot in slots:
-        key = (slot["prefs"]["zoom.stealth.webgl.renderer"], slot["prefs"]["zoom.stealth.webgl.vendor"])
-        personas[key] += _share(slot["prob"])
-    _write("gpu_personas", f"{MAIN}: webgl_gpu_pool.json, its 14 Windows slots as 4 personas", pool_sha,
-           _options(({"renderer": r, "vendor": v}, w) for (r, v), w in personas.items()))
-    rows = []
-    for (renderer, _), total in personas.items():
-        bucket = devices["by_renderer"][renderer]
-        drawable = [d for d in bucket if not d.get("slot_only")]
-        sum_drawable = sum(_share(d["weight"]) for d in drawable)
-        mix = defaultdict(Fraction)
-        for slot in slots:
-            if slot["prefs"]["zoom.stealth.webgl.renderer"] != renderer:
-                continue
-            share = _share(slot["prob"]) / total
-            if slot.get("device"):
-                mix[slot["device"]] += share
-            else:
-                for d in drawable:
-                    mix[d["label"]] += share * _share(d["weight"]) / sum_drawable
-        rows.append({"when": {"gpu.renderer": renderer},
-                     "options": _options((label, mix[label]) for label in [d["label"] for d in bucket] if mix[label])})
-    _write("gpu_devices", f"{MAIN}: win_gfx_devices.json, the devices of each persona as choose_gfx_device and the "
-                          "slots of webgl_gpu_pool.json declared them", devices_sha, rows, parents=["gpu.renderer"])
+def render_noise_seeds():
     seeds = sorted(set(CLEAN_RENDER_SEEDS))
     source_sha = hashlib.sha256(_at_main("src/invisible_core/_webgl_personas.py")).hexdigest()
     _write("webgl_render_noise_seeds", f"{MAIN}: CLEAN_RENDER_SEEDS of _webgl_personas.py, a calibrated list and not a "
@@ -121,11 +94,13 @@ def screens():
 
 
 def threads():
-    marginals, sha = _read("win_hw_marginals.json")
-    rows = [(int(e["value"]), _share(e["prob"])) for e in marginals["cores"]
-            if 2 <= int(e["value"]) <= 64 and e["prob"] >= 0.004]
-    _write("threads", f"{MAIN}: the cores of win_hw_marginals.json from 2 to 64 with a share of 0.004 or more, as "
-                      "_sampler read them", sha, _options(rows))
+    raw = _at_main("src/invisible_core/_fpforge/data/win_hw_marginals.json")
+    marginals = json.loads(raw)
+    kept = {"_meta": {"source": f"win_hw_marginals.json of {MAIN}, whose _meta says: {marginals['_meta']['source']}",
+                      "sha256 of the file": hashlib.sha256(raw).hexdigest(), "script": SCRIPT},
+            "cores": [{"value": int(e["value"]), "prob": e["prob"]} for e in marginals["cores"]]}
+    SOURCES.joinpath("windows-threads-of-main.json").write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8",
+                                                                newline="\n")
 
 
 def audio():
@@ -158,7 +133,7 @@ def browsing_history():
 
 
 if __name__ == "__main__":
-    gpu()
+    render_noise_seeds()
     screens()
     threads()
     audio()

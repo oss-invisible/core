@@ -1,8 +1,8 @@
 {
  "_meta": {
-  "source": "the generator of main 7e81d82: webgl_gpu_pool.json, its 14 Windows slots as 4 personas",
-  "sha256": "2ad9e0f38c2ffb82ee0009573349fa6a0f8ef4915502162324ba499702b3c4e6",
-  "script": "scripts/tables/from_the_tables_of_main.py"
+  "source": "Firefox Public Data Report, hardware, week of 2026-12-07 (https://analysis-output.telemetry.mozilla.org/public-data-report/hardware/hwsurvey-weekly.json): each vendor's share among Intel, AMD and NVIDIA, Intel's split between its two strings by the shares of their devices' families",
+  "sha256": "b43ef7b4d1974da961416bfbca976e653720a5a56bc295e710971e863f90c6a6",
+  "script": "scripts/tables/mozilla_hardware.py"
  },
  "kind": "one",
  "parents": [],
@@ -12,28 +12,28 @@
     "renderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "vendor": "Google Inc. (NVIDIA)"
    },
-   "weight": 0.482271
+   "weight": 0.12869526013793176
   },
   {
    "value": {
     "renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "vendor": "Google Inc. (Intel)"
    },
-   "weight": 0.215603
+   "weight": 0.21912847028577825
   },
   {
    "value": {
     "renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "vendor": "Google Inc. (Intel)"
    },
-   "weight": 0.160284
+   "weight": 0.4179382869270697
   },
   {
    "value": {
     "renderer": "ANGLE (AMD, Radeon R9 200 Series Direct3D11 vs_5_0 ps_5_0, D3D11)",
     "vendor": "Google Inc. (AMD)"
    },
-   "weight": 0.141844
+   "weight": 0.14178413389799988
   }
  ]
 }

@@ -1,8 +1,8 @@
 {
  "_meta": {
-  "source": "the generator of main 7e81d82: win_gfx_devices.json, the devices of each persona as choose_gfx_device and the slots of webgl_gpu_pool.json declared them",
-  "sha256": "16d2a2ec0d11a0f35e206d7df5548bebbace15b8629cf250b1ae09fd5c6497b0",
-  "script": "scripts/tables/from_the_tables_of_main.py"
+  "source": "Firefox Public Data Report, hardware, week of 2026-12-07 (https://analysis-output.telemetry.mozilla.org/public-data-report/hardware/hwsurvey-weekly.json): a device with a family weighs its family's share, the others share equally what their vendor's share leaves beyond its named families; the devices are win_gfx_devices.json's",
+  "sha256": "b43ef7b4d1974da961416bfbca976e653720a5a56bc295e710971e863f90c6a6",
+  "script": "scripts/tables/mozilla_hardware.py"
  },
  "kind": "one",
  "parents": [
@@ -16,35 +16,35 @@
    "options": [
     {
      "value": "rtx3060_62101",
-     "weight": 0.12536830951892194
+     "weight": 0.01608690751724147
     },
     {
      "value": "rtx4060_62101",
-     "weight": 0.12536830951892194
+     "weight": 0.01608690751724147
     },
     {
      "value": "gtx1650_62101",
-     "weight": 0.12242598041350196
+     "weight": 0.01608690751724147
     },
     {
      "value": "gtx980_58278",
-     "weight": 0.12242598041350196
+     "weight": 0.01608690751724147
     },
     {
      "value": "rtx5080l_61742",
-     "weight": 0.12242598041350196
+     "weight": 0.01608690751724147
     },
     {
      "value": "rtx5070_62101",
-     "weight": 0.13124882068380642
+     "weight": 0.01608690751724147
     },
     {
      "value": "rtx5060_62101",
-     "weight": 0.12536830951892194
+     "weight": 0.01608690751724147
     },
     {
      "value": "rtx5060ti_62101",
-     "weight": 0.12536830951892194
+     "weight": 0.01608690751724147
     }
    ]
   },
@@ -55,19 +55,19 @@
    "options": [
     {
      "value": "irisxe_7085",
-     "weight": 0.45133505598621876
+     "weight": 0.0528106898912331
     },
     {
      "value": "adliris_7085",
-     "weight": 0.3324720068906115
+     "weight": 0.03904465464813493
     },
     {
      "value": "icl_2145",
-     "weight": 0.11024978466838932
+     "weight": 0.012979991599158556
     },
     {
      "value": "arl_6629",
-     "weight": 0.10594315245478036
+     "weight": 0.013195873951099394
     }
    ]
   },
@@ -78,19 +78,19 @@
    "options": [
     {
      "value": "uhd620_2145",
-     "weight": 0.1620389556568587
+     "weight": 0.019363172381449596
     },
     {
      "value": "uhd630_2145",
-     "weight": 0.45876502279320347
+     "weight": 0.11090141633349565
     },
     {
      "value": "uhd770_7092",
-     "weight": 0.15167840861997514
+     "weight": 0.038183309534728295
     },
     {
      "value": "rpl770_7092",
-     "weight": 0.2275176129299627
+     "weight": 0.05667009615996895
     }
    ]
   },
@@ -101,19 +101,19 @@
    "options": [
     {
      "value": "rx580_21925",
-     "weight": 0.1300019739996052
+     "weight": 0.02596153513063976
     },
     {
      "value": "rx6600_32015",
-     "weight": 0.1300019739996052
+     "weight": 0.02596153513063976
     },
     {
      "value": "rx7600_32015",
-     "weight": 0.1300019739996052
+     "weight": 0.02596153513063976
     },
     {
      "value": "renoir_21925",
-     "weight": 0.6099940780011844
+     "weight": 0.042040894298481554
     }
    ]
   }

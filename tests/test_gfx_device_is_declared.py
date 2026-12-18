@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -209,7 +210,7 @@ def test_every_device_sanitizes_to_its_bucket():
         if e.get("device"):
             devs = [d for d in _DATA["by_renderer"][renderer] if d["label"] == e["device"]]
         else:
-            devs = [d for d in _DATA["by_renderer"].get(renderer, []) if not d.get("slot_only")]
+            devs = _DATA["by_renderer"].get(renderer, [])
         for d in devs:
             shown = _sanitize(_angle_renderer(d))
             if shown != _sanitize(renderer):
@@ -372,10 +373,13 @@ def test_a_profile_without_a_device_of_its_bucket_is_refused():
             translate_profile_to_prefs(other, timezone="America/New_York")
 
 
-# ── weights inside a bucket (2026-11-01) ─────────────────────────────────────
-# Intel and AMD integrated buckets: the GPU family's share among Firefox desktop users;
-# NVIDIA and AMD discrete: equal (no family above the report's threshold).
+# ── weights inside a persona (#419) ──────────────────────────────────────────
+# gpu_devices.json, written by scripts/tables/mozilla_hardware.py from the week of Firefox's public hardware report kept
+# in scripts/tables/sources/mozilla-hardware-report.json: a device with a family weighs its family's share, the cards
+# of a vendor share equally what its share leaves beyond the families the report names for it.
 _UNSUPPORTED_BY_WINDOWS_11 = ("hd4000", "hd520")   # Ivy Bridge, Skylake
+_REPORT = json.loads((Path(__file__).resolve().parents[1] / "scripts" / "tables" / "sources"
+                      / "mozilla-hardware-report.json").read_text(encoding="utf-8"))["figures"]
 
 
 def test_no_device_of_a_cpu_windows_11_does_not_support():
@@ -383,24 +387,17 @@ def test_no_device_of_a_cpu_windows_11_does_not_support():
     assert not [l for l in labels if l.startswith(_UNSUPPORTED_BY_WINDOWS_11)]
 
 
-def test_a_bucket_is_weighed_by_family_or_not_at_all():
+def test_a_device_weighs_its_family_s_share_or_an_equal_part_of_its_vendor_s():
+    """Known-bad: a weight of a device written by hand in win_gfx_devices.json, as before #419, or the UHD 620 of Kaby
+    Lake Refresh weighed by a family the report does not count its id in (gen9-kabylake-gt2, twice its share)."""
     for renderer, devs in _DATA["by_renderer"].items():
-        devs = [d for d in devs if not d.get("slot_only")]   # the ones the unpinned slots draw
-        if not devs:
-            continue
-        families = {d["family"] is None for d in devs}
-        assert len(families) == 1, renderer
-        if None in {d["family"] for d in devs}:
-            assert {d["weight"] for d in devs} == {1.0}, renderer
-        else:
-            assert all(d["weight"] > 0 for d in devs), renderer
-    # a slot_only device is named by exactly one pool entry, and that entry is in its bucket
-    for renderer, devs in _DATA["by_renderer"].items():
+        weights = {o.value: o.weight for o in _devices(renderer)}
+        assert set(weights) == {d["label"] for d in devs}, renderer
         for d in devs:
-            if d.get("slot_only"):
-                owners = [e for e in _POOL if e.get("device") == d["label"]]
-                assert len(owners) == 1, (d["label"], len(owners))
-                assert owners[0]["prefs"]["zoom.stealth.webgl.renderer"] == renderer, d["label"]
+            if d["family"]:
+                assert weights[d["label"]] == float(_REPORT["gpuModel_" + d["family"]]), d["label"]
+            assert "weight" not in d and "slot_only" not in d, d["label"]
+        assert len({weights[d["label"]] for d in devs if not d["family"]}) <= 1, renderer
 
 
 def test_the_draw_follows_the_weights():

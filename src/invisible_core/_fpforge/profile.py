@@ -903,8 +903,8 @@ class ScreenProfile:
 
 @dataclass(frozen=True, kw_only=True)
 class HardwareProfile:
-    #: navigator.hardwareConcurrency.
-    concurrency: int = drawn("threads")
+    #: navigator.hardwareConcurrency: a count the processors of the device's GPU family have, any count with a card.
+    concurrency: int = drawn("threads", parents=("gpu.device",))
     #: navigator.storage.estimate().quota, in MB.
     storage_quota_mb: int = constant(STORAGE_QUOTA_MB, source="data/retail/storage_quota.json (R37)")
     #: navigator.maxTouchPoints: a desktop Windows machine reports 0, and no share of touchscreens is measured.
