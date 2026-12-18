@@ -2,9 +2,10 @@
 
 A seed is one machine: a profile directory, a cookie jar or a seed somebody wrote down has to come back as that machine,
 value by value and type by type. These digests hold what the core makes of 2,000 seeds, with no pin and with a pin of
-every kind, one digest per declared field with no pin. What a surface is, and why its values are the same on every
-host, is in `_every_value_of_a_seed.py`. The machine, the prefs and the cookies were taken on the generator of #419,
-which moved every seed once; the hand, the WebRTC network and the position are main's, which #419 does not touch.
+every kind, one digest per declared field with no pin. What a surface is, and why its values but the hand's are the
+same on every host, is in `_every_value_of_a_seed.py`. The machine, the prefs and the cookies were taken on the generator of #419,
+which moved every seed once; the hand, the WebRTC network and the position are main's, which #419 does not touch. The
+hand is read whole, and the last bit of its floats is the libm's, so its digests are one for each system the CI runs.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -90,7 +91,8 @@ HELD = {
         "browsing_history": "f79c11fa606b0a4e094356492b8802469cdff55e6615f136ff22d3aeb42827cd",
         "prefs on Linux": "f006cd03fcf68b2bc7b462137b6b60cb5ee31551613f17a8bb8e7b73147b1002",
         "cookies": "d41e5fc489427d206019db37e593f03d750cb64108ffed9b2ac9f053487e2d14",
-        "hand": "0f416de3b39572a39ba0ea12471d5eefbb57663e075c6ffb65eca40d0232a932",
+        "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
+                 "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -193,7 +195,8 @@ HELD_WIDE = {
     "browsing_history": "ca41ffc829ead4feb3ef606770e030cfb7cd833608642ae927d5802f0c53b44a",
     "prefs on Linux": "d386016237182f9f5e6317d782c3b32e9745564e6b25afe2837c991b6804af81",
     "cookies": "019f62453fa874b26c9fe480e456202809463a53ec90e8e420422ddeed47aa24",
-    "hand": "72c6e85565fcbdaf9ab20a7959577536aa3b4d4818100db7c74d0dbe7885582e",
+    "hand": {"linux": "b78eac70f35f3fb4836d67af4a4d104ae7ef4fbd970b6f70c107ab2011c2f6af",
+             "win32": "5331238900e761b1accf883809d191c3d4c344bad9e48140ac0dcbeb5e21a0b6"},
     "webrtc": "13858a423280cd938bb8e1fe7499382ed861854666c9e705d4cc9a9b8a061c46",
     "geoposition": "86818f0986ad085ce982335b2e5132c67bde0ea93796acfad9cf3fc2a003e402",
 }
@@ -201,14 +204,16 @@ HELD_WIDE = {
 
 
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
-#: seeds of the gate and the 200,000 of `wide`.
+#: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows.
 MAIN = {
-    "hand": "0f416de3b39572a39ba0ea12471d5eefbb57663e075c6ffb65eca40d0232a932",
+    "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
+             "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
-    "hand": "72c6e85565fcbdaf9ab20a7959577536aa3b4d4818100db7c74d0dbe7885582e",
+    "hand": {"linux": "b78eac70f35f3fb4836d67af4a4d104ae7ef4fbd970b6f70c107ab2011c2f6af",
+             "win32": "5331238900e761b1accf883809d191c3d4c344bad9e48140ac0dcbeb5e21a0b6"},
     "webrtc": "13858a423280cd938bb8e1fe7499382ed861854666c9e705d4cc9a9b8a061c46",
     "geoposition": "86818f0986ad085ce982335b2e5132c67bde0ea93796acfad9cf3fc2a003e402",
 }
@@ -224,7 +229,7 @@ def test_the_hand_the_webrtc_network_and_the_position_are_main_s():
 def test_every_value_of_a_seed_is_held(pins):
     """Known-bad: a draw added to the network's stream or taken out of it, a row of a table re-weighted, a seed masked
     to 32 bits in one more place, an int that becomes a bool."""
-    got, held = judge.digests(judge.SEEDS, pins), HELD[pins]
+    got, held = judge.digests(judge.SEEDS, pins), judge.on_this_system(HELD[pins])
     moved = sorted(surface for surface in got.keys() | held.keys() if got.get(surface) != held.get(surface))
     assert not moved, (
         "%s: the %s of at least one of %d seeds changed, so a seed in use comes back as another machine.\n"

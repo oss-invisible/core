@@ -732,9 +732,9 @@ jobs:
   # the rare seeds 2,000 do not. It runs where a value of a seed can move: on every push to main, and on a pull request or a merge group that
   # touches the package (src/), its build, the judge or this job. scripts/wide_judge_needed.py decides, with its reason in the step summary
   # (tested by tests/test_wide_judge_needed.py); an event it does not know is red. Anywhere else the job says so and is green, so `gate`
-  # requires `success` and a skip is never a pass. One leg: the judge reads every value as a page or a client reads it, the hand's floats to
-  # the thousandth, so the digests are the same on Linux and Windows (HELD_WIDE, taken on Windows, holds on Linux). The step summary gives the
-  # seconds it took and the processors it had: 200,000 seeds took 6 to 9 minutes on 16 processors.
+  # requires `success` and a skip is never a pass. One leg, on Linux: the hand, read whole, has a digest for each system (the last bit of its
+  # floats is the libm's), and every other surface is the same on Linux and Windows. The step summary gives the seconds it took and the
+  # processors it had: 200,000 seeds took 6 to 9 minutes on 16 processors.
   wide-judge:
     runs-on: ubuntu-latest
     timeout-minutes: 120

@@ -6,10 +6,13 @@ module takes them, and is the command that takes them wider or says what moved:
 
 It calls only what the rest of the package and its clients call (`generate_profile`, `translate_profile_to_prefs`,
 `persona_cookies`, `network_to_declare`, `declared_position`, the hand as `Actions` builds it), so the generator can be
-rebuilt under it. And it takes nothing the host decides: the prefs are asked for both engines whatever the host is, the
-one path among them is read from the package's folder, and the plans of the hand are read to the thousandth. The last
-bit of what they compute with an exp or a cosine is the libm's: more than half of the hands differ in it between
-Windows and Linux, and no page reads it.
+rebuilt under it. And it takes nothing the host decides: the prefs are asked for both engines whatever the host is, and
+the one path among them is read from the package's folder.
+
+The hand is read whole, so it is the one surface that depends on the system. Its plans compute with exp and cos, whose
+last bit is the libm's, and Windows' and Linux' are not the same: over the 2,000 seeds of the gate the plans of 1,045
+differ between the two, every difference a float within 32 units in the last place, which no page reads. The hand's
+digests are held for each system, {sys.platform: digest}, and `on_this_system` reads the one of the system it runs on.
 """
 from __future__ import annotations
 
@@ -106,7 +109,7 @@ def _hand(seed):
         "latency": latency.draw(acts.next("latency")),
     }
     return {"pointer": pointer, "typist": typist, "latency": latency, "style": motion.style,
-            "plans": _plain(plans, digits=3)}
+            "plans": _plain(plans)}
 
 
 def _field(profile, f):
@@ -132,17 +135,22 @@ def values(seed, pins="no pin"):
     return {surface: _plain(value) for surface, value in out.items()}
 
 
-def _plain(value, digits=None):
-    """What JSON writes without losing a type: a dataclass by its fields, a tuple told apart from a list. With `digits`,
-    every float to that many."""
+def _plain(value):
+    """What JSON writes without losing a type: a dataclass by its fields, a tuple told apart from a list."""
     if is_dataclass(value):
-        return {f.name: _plain(getattr(value, f.name), digits) for f in fields(value)}
+        return {f.name: _plain(getattr(value, f.name)) for f in fields(value)}
     if isinstance(value, dict):
-        return {key: _plain(v, digits) for key, v in value.items()}
+        return {key: _plain(v) for key, v in value.items()}
     if isinstance(value, (list, tuple)):
-        plain = [_plain(v, digits) for v in value]
+        plain = [_plain(v) for v in value]
         return plain if isinstance(value, list) else {"tuple": plain}
-    return round(value, digits) if digits and isinstance(value, float) else value
+    return value
+
+
+def on_this_system(held):
+    """{surface: digest} of the system this runs on, from digests that are the same everywhere or held for each system
+    ({sys.platform: digest}, the hand's). A system with no digest of its own reads None, which matches no digest."""
+    return {surface: digest.get(sys.platform) if isinstance(digest, dict) else digest for surface, digest in held.items()}
 
 
 # ── the digests ────────────────────────────────────────────────────────────
@@ -177,10 +185,10 @@ def digests(seeds, pins="no pin", jobs=1):
 
 def wide():
     from test_every_value_of_a_seed_is_held import HELD_WIDE
-    got = digests(_seeds(200_000), jobs=None)
+    got, held = digests(_seeds(200_000), jobs=None), on_this_system(HELD_WIDE)
     for surface, digest in got.items():
-        print("%-15s %s  %s" % (surface, digest, "as held" if HELD_WIDE.get(surface) == digest else "MOVED"))
-    return got == HELD_WIDE
+        print("%-15s %s  %s" % (surface, digest, "as held" if held.get(surface) == digest else "MOVED"))
+    return got == held
 
 
 def each():
