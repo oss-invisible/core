@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from _exit_support import a_session_without_a_proxy
 from invisible_core.launch import build_launch_env, build_launch_plan
 from invisible_core.windows_version import windows_version_to_declare
 
@@ -98,7 +99,8 @@ def test_an_engine_that_refuses_a_launch_leaves_no_crash_reporter(monkeypatch):
 
         # The Windows version of the seed, so that the one declaration removed is the only one missing.
         c = conn.launch(binary, profile, headless=True, env=plan.env, ready_timeout=60.0,
-                        windows_version=windows_version_to_declare(6023))
+                        windows_version=windows_version_to_declare(6023),
+                        proxy_command=a_session_without_a_proxy())
         try:
             c.send("Browser.enable", {"attachToDefaultContext": True})
             c.send("Browser.newPage", {})

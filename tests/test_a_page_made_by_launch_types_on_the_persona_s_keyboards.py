@@ -50,7 +50,7 @@ def russian_browser(tmp_path, monkeypatch):
     monkeypatch.setattr(module.connection, "launch", lambda *a, **kw: conn)
     prefs = {}
     _apply_locale(prefs, SessionLocale(("ru-RU", "ru", "en-US", "en"), "RU"))
-    browser = launch("x", prefs=prefs, env={})
+    browser = launch("x", prefs=prefs, env={}, exit=None)
     yield browser, conn
     browser.close()
 

@@ -390,7 +390,7 @@ def _instance_profile(monkeypatch, tmp_path: Path, **launch_kw) -> Path:
 
     monkeypatch.setattr(connection, "launch", stop)
     with pytest.raises(_Stop):
-        instance.launch("my-firefox", prefs={"a": 1}, profile_dir=str(tmp_path / "instance_profile"), **launch_kw)
+        instance.launch("my-firefox", prefs={"a": 1}, profile_dir=str(tmp_path / "instance_profile"), exit=None, **launch_kw)
     return seen["profile"]
 
 

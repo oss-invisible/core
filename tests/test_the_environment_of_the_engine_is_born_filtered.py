@@ -15,6 +15,7 @@ import pytest
 
 from invisible_core._engine_env import compose
 from invisible_core.juggler import connection
+from _exit_support import a_session_without_a_proxy
 
 pytestmark = pytest.mark.unit
 
@@ -49,7 +50,7 @@ def spawned(monkeypatch):
 
     def run(**kwargs):
         with pytest.raises(_Stop):
-            connection.launch("/bin/firefox", "/tmp/profile", **kwargs)
+            connection.launch("/bin/firefox", "/tmp/profile", proxy_command=a_session_without_a_proxy(), **kwargs)
         return seen["env"]
 
     return run

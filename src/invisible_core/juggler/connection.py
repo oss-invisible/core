@@ -40,7 +40,7 @@ import sys
 import threading
 import time
 import weakref
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from .. import _engine_env
 from .._offloop import off_the_loop
@@ -1443,6 +1443,25 @@ def _spawn_posix(executable, argv, env):
     return our_write, our_read, _PosixProcess(pid, os.fdopen(out_read, "rb"))
 
 
+#: The commands a session may start with: the proxy of the session, or the explicit "no proxy". Both carry the ``road`` of the exit.
+_FIRST_COMMANDS = ("Browser.setBrowserProxy", "Browser.setNoBrowserProxy")
+
+
+def _checked_first_command(proxy_command: Any) -> Tuple[str, Dict[str, Any]]:
+    """``proxy_command`` as ``(method, params)``, or a ``ValueError`` BEFORE any process exists: the method is one of
+    :data:`_FIRST_COMMANDS` and the params carry ``road``. This core speaks only to an engine that declares ``road`` (the published
+    engine 75 would refuse the command), and a first command without it would close the browser it started."""
+    try:
+        method, params = proxy_command
+    except (TypeError, ValueError):
+        raise ValueError("the first command of a session is a (method, params) pair, not %r" % (proxy_command,)) from None
+    if method not in _FIRST_COMMANDS:
+        raise ValueError("the first command of a session is one of %s, not %r" % (", ".join(_FIRST_COMMANDS), method))
+    if not isinstance(params, dict) or "road" not in params:
+        raise ValueError("the first command of a session, %s, carries the road of the exit in its params" % method)
+    return method, params
+
+
 #: The audit event the engine's two spawns raise before the process is
 #: created, with the executable and its arguments
 #: (`invisible_core.testing.world` reads it).
@@ -1452,7 +1471,7 @@ LAUNCH_EVENT = "invisible_core.engine.launch"
 def launch(executable: str, profile_dir: str, *, headless: bool = True,
           argv_extra: Optional[list] = None, env: Optional[dict] = None,
           ready_timeout: Optional[float] = 60.0,
-          proxy: Optional[dict] = None,
+          proxy_command: Tuple[str, Dict[str, Any]],
           locale: Optional[str] = None,
           windows_version: Optional[str] = None) -> Connection:
     """Launches Firefox over the pipe and returns an already-ready
@@ -1476,11 +1495,14 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     client sends through `Connection.startup_send` (its `Browser.enable`).
     None is no limit, which is what Playwright's `launch(timeout=0)` asks.
 
-    `proxy` is the `Browser.setBrowserProxy` command
-    (`parse_proxy(...).as_engine_command()`), sent before any page exists and
-    FIRST; without one the explicit `Browser.setNoBrowserProxy` is sent
-    instead, because the engine holds its proxied channels until it hears
-    which of the two the session is.
+    `proxy_command` is the FIRST command, as `(method, params)`
+    (`_udp_exit.launch_proxy_command`): `Browser.setBrowserProxy` with the proxy
+    and the `road` of the exit, or the explicit `Browser.setNoBrowserProxy` with
+    the `road` alone, sent before any page exists, because the engine holds its
+    proxied channels until it hears which of the two the session is. Any other
+    method, or params without `road`, is a `ValueError` before the process is
+    launched. This core speaks only to an engine that declares `road`: the
+    published engine 75 would refuse the command.
     ⛔ A PROXY THAT CANNOT BE SET CLOSES THE BROWSER: until 2026-08-30 `proxy=`
     was accepted and dropped for every scheme the engine prefs do not carry,
     and a page resolved its own DNS and went out on the host address while the
@@ -1489,6 +1511,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     than having no proxy at all. Until 41.35.0 each of the three clients sent
     this command itself, with the same 10 s and the same message.
     """
+    first_method, first_params = _checked_first_command(proxy_command)
     deadline = Deadline(ready_timeout)
     argv = ["-no-remote"]
     if headless:
@@ -1562,10 +1585,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     # one. Both travel on the pipe only: a credential in the browser's environment or command line is readable by other
     # processes of the user.
     try:
-        if proxy is not None:
-            c.startup_send("Browser.setBrowserProxy", proxy)
-        else:
-            c.startup_send("Browser.setNoBrowserProxy", {})
+        c.startup_send(first_method, first_params)
     except ReplyTimeout:
         # ⛔ AN ENGINE THAT NEVER ANSWERED IS NOT EXITING: it did not finish starting, so it is not waited for as a
         # browser that exits. The ones that answered (below) are: they leave by their pipe (`BROWSER_EXIT_LIMIT`).
@@ -1573,7 +1593,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         raise
     except ProtocolError as exc:
         c.close()
-        what = "the proxy" if proxy is not None else "the session's 'no proxy'"
+        what = "the proxy" if first_method == "Browser.setBrowserProxy" else "the session's 'no proxy'"
         raise ProtocolError(
             "the engine refused %s, so the browser was closed "
             "rather than left running without one: %s" % (what, exc)) from exc

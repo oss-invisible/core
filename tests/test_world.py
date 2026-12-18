@@ -66,7 +66,8 @@ def test_a_default_test_cannot_start_the_engine(tmp_path):
         from invisible_core.juggler import connection
 
         def test_launches(tmp_path):
-            connection.launch(str(tmp_path / "missing" / "firefox.exe"), str(tmp_path))
+            connection.launch(str(tmp_path / "missing" / "firefox.exe"), str(tmp_path),
+                              proxy_command=("Browser.setNoBrowserProxy", {"road": {}}))
     ''')
     assert r.returncode == 1, _out(r)
     assert "WorldRefused" in _out(r) and "start the engine" in _out(r), _out(r)
@@ -281,7 +282,8 @@ E2E = '''
     def browser(tmp_path_factory):
         try:
             where = tmp_path_factory.mktemp("p")
-            connection.launch(str(where / "missing" / "firefox.exe"), str(where))
+            connection.launch(str(where / "missing" / "firefox.exe"), str(where),
+                               proxy_command=("Browser.setNoBrowserProxy", {"road": {}}))
         except OSError:
             pass    # allowed: it reached the spawn, which found no such file
         return "launched"

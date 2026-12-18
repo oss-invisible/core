@@ -33,11 +33,17 @@ the wrong place; the two diagnoses, ``seen_error`` and ``v4_failed``, are not fa
           and every answer of a family named the same network (:func:`network_identity`), ``False`` when two answers of one family
           named different networks (a proxy that gives another exit to every connection), ``None`` when nothing was asked twice.
 
-``prefix6``, ``udp_verdict``, ``line`` and ``udp_road`` are DERIVED from those, never stored: a second copy is a second truth.
+``prefix6``, ``udp_verdict``, ``line``, ``udp_road`` and ``families`` are DERIVED from those, never stored: a second copy is a second truth.
 
 THE WIRE FORM (:meth:`Exit.to_wire`, :meth:`Exit.from_wire`): the six facts as a plain dict of strings, booleans and ``None`` (JSON-safe), so
 the exit the launch measured can be handed whole to the browser that is served and kept there as the exit of the launch's proxy.
 The two diagnoses do not travel. ``from_wire`` accepts exactly that form and refuses any other with ``ValueError``: it never guesses.
+
+THE ROAD ON THE PIPE (:meth:`Exit.to_road`): what the engine is told of the exit of a session, in the one field ``road`` of
+``Browser.setBrowserProxy``, ``Browser.setContextProxy`` and ``Browser.setNoBrowserProxy``: the three ``forms`` and the ``exit``
+(``v4``, ``v6`` from :attr:`Exit.families`, and ``udp``). This core speaks only to an engine that knows ``road``; the published
+engine 75 declares ``udp``, ``v4`` and ``v6`` and would refuse these commands. An exit nobody measured is :meth:`Exit.unmeasured`,
+born there and nowhere else.
 """
 from __future__ import annotations
 
@@ -45,7 +51,7 @@ import ipaddress
 from dataclasses import dataclass, field
 from typing import Any, Mapping, NamedTuple, Optional, Tuple
 
-#: The final values of the UDP verdict (the ``udp`` field of the proxy declaration, ``_proxy.UDP_EXIT_VALUES``).
+#: The final values of the UDP verdict (``_proxy.UDP_EXIT_VALUES``; the proxy commands carry the road of the exit, :meth:`Exit.to_road`).
 COHERENT = "coherent"
 NO = "no"
 UNMEASURED = "unmeasured"
@@ -144,6 +150,13 @@ class Forms(NamedTuple):
     port_80: str
 
 
+class Families(NamedTuple):
+    """The address families the exit of a session has, as the engine and the declared network both read them. NEVER both false."""
+
+    v4: bool
+    v6: bool
+
+
 @dataclass(frozen=True)
 class Exit:
     """Where a session leaves from, measured on its own road. See the module docstring."""
@@ -185,6 +198,14 @@ class Exit:
         return self.v4 is None and self.v6 is not None
 
     @property
+    def families(self) -> Families:
+        """The families of the exit: the ONE source of them, for the declaration of the network (``_webrtc_network.declared_network``)
+        and for the road on the pipe (:meth:`to_road`). ``v4`` is :attr:`has_no_ipv4` negated and ``v6`` is whether the exit has
+        IPv6, so an exit of which nothing is known is (v4 yes, v6 no), the default line of a home, and the two are never both false.
+        DERIVED, never stored."""
+        return Families(v4=not self.has_no_ipv4, v6=self.v6 is not None)
+
+    @property
     def prefix6(self) -> str:
         """The /64 of ``v6`` in the form ``<prefix>::/64``, the identity of the exit's IPv6 network; empty without IPv6."""
         return prefix6_of(self.v6) if self.v6 else ""
@@ -206,6 +227,32 @@ class Exit:
         udp = None if self.udp is None else {"outcome": self.udp.outcome, "v4": self.udp.v4, "v6": self.udp.v6}
         forms = {"name": self.forms.name, "address": self.forms.address, "port_80": self.forms.port_80}
         return {"seen": self.seen, "v4": self.v4, "v6": self.v6, "udp": udp, "forms": forms, "stable": self.stable}
+
+    def to_road(self, *, proxied: bool) -> "dict[str, Any]":
+        """The ``road`` of the three proxy commands: ``{"forms": {"name", "address", "port_80"}, "exit": {"v4", "v6", "udp"}}``.
+
+        ``forms`` are this exit's. ``exit.v4`` and ``exit.v6`` are :attr:`families`. ``exit.udp`` says what the road of the datagrams
+        the browser sends does: ``whole`` carries them (the direct line, where the engine lets them go, and a SOCKS5 relay measured
+        coherent with the exit), ``none`` carries none (a proxy without a coherent relay). It does not say that the UDP was measured.
+        ``proxied`` is whether the session goes through a proxy: without one the road is ``whole``, with one it is :attr:`udp_road`.
+
+        ``ValueError`` only for a form that is not a string of :data:`FORM_VALUES`. Which forms the engine accepts is the engine's to
+        judge, and the families cannot both be false (:attr:`families`), so nothing else is refused here."""
+        for key, value in zip(Forms._fields, self.forms):
+            if not isinstance(value, str) or value not in FORM_VALUES:
+                raise ValueError("the form %s of the exit is %r, none of %s" % (key, value, ", ".join(FORM_VALUES)))
+        families = self.families
+        return {"forms": {"name": self.forms.name, "address": self.forms.address, "port_80": self.forms.port_80},
+                "exit": {"v4": families.v4, "v6": families.v6, "udp": self.udp_road if proxied else "whole"}}
+
+    @classmethod
+    def unmeasured(cls, *, proxied: bool) -> "Exit":
+        """The exit that is missing altogether: nobody measured it (a launch that composed no session). BORN HERE AND NOWHERE ELSE, and
+        never a default of a parameter: only a caller that has no exit asks for it. No address, no UDP probe, no diagnosis, ``stable``
+        unknown. Its forms are ``accepted`` without a proxy (no proxy refuses anything) and ``unmeasured`` behind one (nothing was
+        asked of it); its families are (v4 yes, v6 no) and its UDP road ``whole`` without a proxy, ``none`` behind one."""
+        form = UNMEASURED if proxied else ACCEPTED
+        return cls(None, None, None, None, forms=Forms(form, form, form), stable=None, seen_error=None)
 
     @classmethod
     def from_wire(cls, data: Mapping[str, Any]) -> "Exit":
