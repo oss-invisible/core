@@ -972,6 +972,17 @@
   "added": "2026-12-14"
  },
  {
+  "test": "tests/test_every_windows_runner_is_at_least_build_26100.py::test_no_workflow_runs_a_windows_job_below_the_lowest_declared_build",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "wrapper-on-this-core and wrapper-unit-on-this-core ran their Windows legs on windows-2022 (build 20348), below 26100, the lowest build the core declares, so the publish of tag v75.89.0 was red by construction (run 50337655066); two ci.yml jobs used the same image",
+  "fix": "oss-invisible/core@c6922f9e2fe07e7af76c5a740c66f4d237dede3f",
+  "pr": "oss-invisible/core#423",
+  "added": "2026-12-18"
+ },
+ {
   "test": "tests/test_the_exit_stun_servers_are_the_list_the_core_measures_with.py::test_the_direct_launch_writes_the_same_list_into_the_user_js",
   "os": [
    "linux",

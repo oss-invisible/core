@@ -195,7 +195,7 @@ def unit_job_problems(spec: dict) -> list[str]:
     if _flat(job.get("if")) != _flat(other.get("if")) or job.get("needs") != other.get("needs"):
         out.append(f"`{UNIT_JOB}` does not run under the `if:` and the `needs:` of `{JOB}`")
     legs = sorted((m.get("os"), m.get("runner")) for m in ((job.get("strategy") or {}).get("matrix") or {}).get("include") or [])
-    if legs != [("linux", "ubuntu-24.04"), ("windows", "windows-2022")]:
+    if legs != [("linux", "ubuntu-24.04"), ("windows", "windows-2025")]:
         out.append(f"the legs are {legs}, not one on Linux and one on Windows")
     env = job.get("env") or {}
     if str(env.get("INVISIBLE_CORE_PIN")) != "allow" or str(env.get("INVISIBLE_CORE_AUTOFIX")) != "off":
