@@ -609,7 +609,8 @@ jobs:
             New-Item -ItemType Directory -Force (Join-Path $empty "AppData\Roaming"), (Join-Path $empty "AppData\Local") | Out-Null
             $env:USERPROFILE = $empty; $env:HOME = $empty
             $env:APPDATA = Join-Path $empty "AppData\Roaming"; $env:LOCALAPPDATA = Join-Path $empty "AppData\Local"
-            python -m pytest -v -rs --durations=30 -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 2>&1 | Tee-Object -FilePath deprived-report.txt
+            # DIAG: the extra options after the redirect (PowerShell passes them on); -q then -vv is -v, one line per test.
+            python -m pytest -q -rs 2>&1 -vv --durations=30 -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 | Tee-Object -FilePath deprived-report.txt
             $code = $LASTEXITCODE
           } finally {
             Remove-NetFirewallRule -DisplayName "invisible-no-net" -ErrorAction SilentlyContinue
