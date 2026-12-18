@@ -1,4 +1,4 @@
-"""The one loader of the generator's tables (#419).
+"""The one reader of the generator's data (#419): `load` for a table, `read` for a file that is not one.
 
 A table is a JSON file of `_fpforge/data`, written by a script of the repository from a pinned public source:
 
@@ -20,7 +20,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Dict, Mapping, Sequence, Tuple
+from typing import Any, Dict, Mapping, Sequence, Tuple
 
 from .draw import text
 from .pick import Option, option
@@ -114,3 +114,13 @@ def parse(name: str, data: object) -> Table:
 def load(name: str, directory: Path = DATA) -> Table:
     """The table `name` (`<directory>/<name>.json`), checked as `parse` checks it."""
     return parse(name, json.loads((directory / f"{name}.json").read_text(encoding="utf-8")))
+
+
+def read(name: str, directory: Path = DATA) -> Mapping[str, Any]:
+    """A file of the folder that is not a table of draws (`<directory>/<name>.json`): the JSON object it holds,
+    frozen as the values of a table are. Read from the file on every call."""
+    data = json.loads((directory / f"{name}.json").read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{name}: a data file is a JSON object")
+    frozen: Mapping[str, Any] = MappingProxyType({key: _frozen(value) for key, value in data.items()})
+    return frozen

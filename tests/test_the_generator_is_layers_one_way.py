@@ -86,6 +86,23 @@ def test_prefs_reads_the_profile_and_not_the_layers_under_it():
     assert inside and not {n.split(".")[1] for n in inside if "." in n} & (set(LAYERS) - {"profile"})
 
 
+def test_the_data_of_the_generator_are_read_by_the_tables_layer_alone():
+    """`json` is the draw's, which writes the text of a value with it, and the loader's. Known-bad: a module of the
+    generator that opens a file of `_fpforge/data` itself, as `profile.py` did for the coverage ladders and
+    `_webgl_personas.py` for the pool and the devices."""
+    modules = [*PACKAGE.glob("*.py"), PACKAGE.parent / "_webgl_personas.py"]
+    with_json = set()
+    for module in modules:
+        tree = ast.parse(module.read_text(encoding="utf-8"))
+        names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        names |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        if "json" in names:
+            with_json.add(module.stem)
+    assert with_json == {"draw", "tables"}
+    assert "_fpforge.tables" in imports_of((PACKAGE.parent / "_webgl_personas.py").read_text(encoding="utf-8"),
+                                           "_webgl_personas")
+
+
 @pytest.mark.parametrize("graph, said", [
     ({"draw": {"_fpforge.pick"}, "pick": {"_fpforge.draw"}}, "draw imports pick"),
     ({"declare": {"_fpforge.generate"}}, "declare imports generate"),

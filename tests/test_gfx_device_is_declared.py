@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from invisible_core import _webgl_personas as W
+from invisible_core._fpforge.tables import DATA
 from invisible_core._fpforge import generate_profile
 from invisible_core.prefs import translate_profile_to_prefs
 
@@ -27,9 +28,9 @@ from _engine_source import EngineSource
 
 pytestmark = pytest.mark.unit
 
-_DATA = json.loads(W._DEVICES_PATH.read_text(encoding="utf-8"))
+_DATA = json.loads((DATA / "win_gfx_devices.json").read_text(encoding="utf-8"))
 _FEATURES = _DATA["_meta"]["features"]
-_POOL = json.loads(W._POOL_PATH.read_text(encoding="utf-8"))["win"]
+_POOL = json.loads((DATA / "webgl_gpu_pool.json").read_text(encoding="utf-8"))["win"]
 _SOURCE = EngineSource.pinned()
 
 

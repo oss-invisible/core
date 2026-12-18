@@ -69,15 +69,15 @@ def test_the_pool_carries_no_weight():
 
 
 def test_only_the_windows_pool_is_reachable():
-    """The loader reads `raw.get("win", [])` and nothing else, since a session
-    always claims Windows. This is the tripwire: the day someone wires up per-OS
-    personas, it goes red, and the lists of the other systems need a table of
-    weights with its source before anything draws from them.
+    """The loader reads `read("webgl_gpu_pool")["win"]` and nothing else, since a
+    session always claims Windows. This is the tripwire: the day someone wires up
+    per-OS personas, it goes red, and the lists of the other systems need a table
+    of weights with its source before anything draws from them.
     """
     from invisible_core import _webgl_personas
 
     source = pathlib.Path(_webgl_personas.__file__).read_text(encoding="utf-8")
-    assert 'raw.get("win"' in source, (
+    assert source.count('read("webgl_gpu_pool")') == 1 and 'read("webgl_gpu_pool")["win"]' in source, (
         "the persona loader no longer reads only the Windows pool. Before "
         "shipping per-OS personas, give the `mac` and `lin` lists their table "
         "of weights with its source, and check them for software renderers")

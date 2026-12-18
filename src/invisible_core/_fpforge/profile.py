@@ -1,7 +1,6 @@
 """The profile a seed describes: every field declared once, on its dataclass, with how it is made (#419)."""
 from __future__ import annotations
 
-import json
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +12,7 @@ from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_m
 from ..window_frame import max_offered_scale, offers_scale
 from .declare import constant, derived, drawn, part, the_seed
 from .palette import PALETTE
+from .tables import read
 
 #: The rasterisation parameters a Windows machine reports, and the FreeType
 #: equivalents that make the Linux build produce the same coverage curve.
@@ -206,8 +206,7 @@ SYSTEM_TEXT_QUALITIES = (0, 4, 5)
 #: captures of retail Firefox and never edited by hand ([B361]).
 COVERAGE_LADDERS = {
     (int(row["gamma"]), int(row["contrast"])): tuple(int(v) for v in row["ladder"])
-    for row in json.loads((Path(__file__).resolve().parent / "data" / "coverage_ladders.json")
-                          .read_text(encoding="utf-8"))["ladders"]
+    for row in read("coverage_ladders")["ladders"]
 }
 
 

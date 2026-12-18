@@ -8,12 +8,11 @@ wire format, or Firefox's SanitizeRenderer answers "Generic Renderer".
 """
 from __future__ import annotations
 
-import json
 import re
-from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Mapping, Optional
 
 from . import _retail
+from ._fpforge.tables import read
 
 # Vendor-independent ext lists (native order, Arc host capture). Identical for every persona
 # because the set+order is fixed by Firefox+ANGLE on D3D11 FL11_0, not by the GPU vendor.
@@ -37,7 +36,6 @@ _EXT2 = (
 
 
 _ENABLED = True
-_POOL_PATH = Path(__file__).parent / "_fpforge" / "data" / "webgl_gpu_pool.json"
 
 
 def classify_gpu(gpu_value: Dict[str, str]) -> str:
@@ -110,7 +108,7 @@ def classify_gpu(gpu_value: Dict[str, str]) -> str:
 
 
 
-def _with_retail_extensions(prefs: Dict, lists: Dict) -> Dict:
+def _with_retail_extensions(prefs: Mapping, lists: Dict) -> Dict:
     """The persona's prefs with the two extension lists the retail captures give (R23 of
     captures/pinned.json, `data/retail/webgl_extensions.json`), put where the pool file used
     to carry them, after the vendor. The file holds no list: one pair serves every Windows persona."""
@@ -130,14 +128,13 @@ def _gpu_pool() -> List[Dict]:
     """The Windows personas of the pool (a session always claims Windows), one for each persona of gpu_personas.json,
     read from the file on every call: {key, renderer, vendor, gpu_class, prefs}, the prefs being the
     zoom.stealth.webgl.* values the persona declares."""
-    raw = json.loads(_POOL_PATH.read_text(encoding="utf-8"))
     lists = _retail.table("webgl_extensions")
     pool: List[Dict] = []
-    for e in raw.get("win", []):
+    for e in read("webgl_gpu_pool")["win"]:
         prefs = _with_retail_extensions(e["prefs"], lists)
         renderer = prefs["zoom.stealth.webgl.renderer"]
         vendor = prefs["zoom.stealth.webgl.vendor"]
-        pool.append({"key": e.get("renderer_out", renderer)[:48], "renderer": renderer, "vendor": vendor,
+        pool.append({"key": e["renderer_out"][:48], "renderer": renderer, "vendor": vendor,
                      "gpu_class": classify_gpu({"renderer": renderer, "vendor": vendor}), "prefs": prefs})
     return pool
 
@@ -162,16 +159,18 @@ def persona_for(renderer: str, vendor: str) -> Optional[Dict]:
 # device: `_fpforge/data/win_gfx_devices.json`, measured on the retail build with
 # Mozilla's MOZ_GFX_SPOOF_* variables (coord/gfxinfo). The engine answers
 # GetFeatureStatus from them on every host, so the host adapter decides nothing.
-_DEVICES_PATH = _POOL_PATH.with_name("win_gfx_devices.json")
+def _gfx_devices() -> Mapping[str, tuple]:
+    """{renderer: its devices}, read from the file on every call."""
+    devices: Mapping[str, tuple] = read("win_gfx_devices")["by_renderer"]
+    return devices
 
 
-def _gfx_devices() -> Dict[str, List[Dict]]:
-    return json.loads(_DEVICES_PATH.read_text(encoding="utf-8"))["by_renderer"]
-
-
-def gfx_device_for(renderer: str, label: str) -> Optional[Dict]:
+def gfx_device_for(renderer: str, label: str) -> Optional[Mapping]:
     """The device a Profile declares - a READ of `Profile.gpu.device`, like `persona_for`."""
-    for d in _gfx_devices().get(renderer, []):
+    devices = _gfx_devices()
+    if renderer not in devices:
+        return None
+    for d in devices[renderer]:
         if d["label"] == label:
             return d
     return None
