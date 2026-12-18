@@ -21,6 +21,8 @@ What the workflows promise, checked here on the files themselves:
      main, so a push of the same branch may cancel the round it supersedes: its
      group is keyed on the ref and cancels, and its `push` trigger ignores main
      (so it cannot cancel a run of main) and has no `branches` or `tags` list.
+     It also ignores `release/**`: that round would run the wrapper's main, which
+     pins the previous core, against the release's core.
      ci.yml keys its own group on the literal `ci-`: in a called workflow
      `github.workflow` is the caller's name.
   4. A hunt workflow has its own group and caps every matrix at 8 parallel
@@ -132,6 +134,8 @@ def problems_branch_round(name: str, spec: dict) -> list[str]:
     push = triggers(spec).get("push")
     if push is None or "main" not in (push.get("branches-ignore") or []) or push.get("branches") or push.get("tags"):
         out.append(f"{name}: `push` must ignore main and name no branches or tags, or the round could cancel a run of main")
+    elif "release/**" not in push["branches-ignore"]:
+        out.append(f"{name}: `push` must ignore release/**: the round would run the wrapper's main, which pins the previous core, against the release's core")
     conc = spec.get("concurrency")
     if not isinstance(conc, dict) or conc.get("cancel-in-progress") is not True:
         out.append(f"{name}: a newer push of the branch must cancel the round it supersedes")
@@ -194,7 +198,7 @@ BRANCH_ROUND = """
 name: branch
 on:
   push:
-    branches-ignore: [main, "gh-readonly-queue/**"]
+    branches-ignore: [main, "gh-readonly-queue/**", "release/**"]
 concurrency:
   group: branch-${{ github.ref }}
   cancel-in-progress: true
@@ -226,7 +230,7 @@ def test_a_group_keyed_on_the_ref_that_cancels_everywhere_is_caught():
 
 def test_a_branch_round_may_cancel_only_on_the_push_of_a_branch_but_main():
     assert problems_concurrency("branch.yml", load(BRANCH_ROUND)) == []
-    on_main = BRANCH_ROUND.replace('branches-ignore: [main, "gh-readonly-queue/**"]', "branches: [main]")
+    on_main = BRANCH_ROUND.replace('branches-ignore: [main, "gh-readonly-queue/**", "release/**"]', "branches: [main]")
     assert problems_concurrency("branch.yml", load(on_main))
     no_cancel = BRANCH_ROUND.replace("cancel-in-progress: true", "cancel-in-progress: false")
     assert problems_concurrency("branch.yml", load(no_cancel))
@@ -234,6 +238,14 @@ def test_a_branch_round_may_cancel_only_on_the_push_of_a_branch_but_main():
     assert problems_concurrency("branch.yml", load(by_run))
     # any other workflow that cancels without a pull request is still refused
     assert problems_concurrency("other.yml", load(BRANCH_ROUND))
+
+
+def test_a_branch_round_that_starts_on_a_release_branch_is_caught():
+    assert problems_branch_round("branch.yml", load(BRANCH_ROUND)) == []
+    on_release = BRANCH_ROUND.replace(', "release/**"', "")
+    assert on_release != BRANCH_ROUND
+    problems = problems_branch_round("branch.yml", load(on_release))
+    assert len(problems) == 1 and "release/**" in problems[0], problems
 
 
 def test_a_hunt_matrix_without_a_cap_is_caught():
