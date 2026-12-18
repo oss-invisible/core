@@ -1102,5 +1102,16 @@
   "fix": "oss-invisible/core@856a95b71712365599da55c43e03e26bb44f73eb",
   "pr": "oss-invisible/core#421",
   "added": "2026-12-17"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_e2e_of_the_declared_windows_version_is_left_out_of_linux_by_name_and_runs_on_windows",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core's job that runs the wrapper's e2e did not leave out of its Linux legs the wrapper's e2e of the declared Windows version, whose module skips off win32: its six cases were skipped and the Linux leg was red (core PR 421)",
+  "fix": "oss-invisible/core@f77f28b4b5fff6ce360d65f656ae1a03a03dafef",
+  "pr": "oss-invisible/core#422",
+  "added": "2026-12-18"
  }
 ]

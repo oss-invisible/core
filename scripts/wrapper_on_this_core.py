@@ -117,6 +117,8 @@ _NEVER_COLLECTED = "playwright-upstream"
 EXCLUDED = (
     ("windows", "tests/test_juggler_posix_pipe.py",
      "the POSIX leg of the pipe does not execute on Windows (module-level skipif on win32)"),
+    ("linux", "tests/test_the_windows_version_is_the_declared_one_e2e.py",
+     "the engine reads the declared Windows version only on Windows (module-level skipif off win32)"),
     (None, "tests/test_the_working_clone_has_the_workbench_next_to_it.py::test_the_workbench_inventory_and_the_package_cannot_DRIFT",
      "reads a script of the maintainer's workbench, which no clone has (pytest.skip)"),
     (None, "tests/test_juggler_injected.py::test_OUR_CLIENT_DOES_NOT_CROSS_into_the_page_realm",
@@ -185,6 +187,14 @@ def _w_module_skipif_win32(rel: str):
     return check
 
 
+def _w_module_skipif_not_win32(rel: str):
+    def check(wrapper: Path, engine_tag: str | None) -> None:
+        if not re.search(r"^pytestmark\s*=\s*(?:\[[^\]]*?)?pytest\.mark\.skipif\(\s*sys\.platform\s*!=\s*[\"']win32[\"']",
+                         _read(wrapper, rel), re.MULTILINE):
+            raise _Gone(f"{rel} no longer skips the whole module off win32")
+    return check
+
+
 def _w_workbench(rel: str, test_name: str, skip_reason: str, absent: str, depth: int):
     """The test skips when a file of the maintainer's workbench is not there, and no clone has it."""
     def check(wrapper: Path, engine_tag: str | None) -> None:
@@ -203,6 +213,7 @@ def _w_workbench(rel: str, test_name: str, skip_reason: str, absent: str, depth:
 #: entry (its target in EXCLUDED) -> the check of its reason.
 WITNESSES = {
     "tests/test_juggler_posix_pipe.py": _w_module_skipif_win32("tests/test_juggler_posix_pipe.py"),
+    "tests/test_the_windows_version_is_the_declared_one_e2e.py": _w_module_skipif_not_win32("tests/test_the_windows_version_is_the_declared_one_e2e.py"),
     "tests/test_the_working_clone_has_the_workbench_next_to_it.py::test_the_workbench_inventory_and_the_package_cannot_DRIFT":
         _w_workbench("tests/test_the_working_clone_has_the_workbench_next_to_it.py", "test_the_workbench_inventory_and_the_package_cannot_DRIFT",
                      "the workbench is not next to this checkout", "scripts/inventario_voce6.py", 3),
