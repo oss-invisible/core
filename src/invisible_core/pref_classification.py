@@ -25,8 +25,8 @@ that differs between two seeds is exactly one of:
     problem too: the entry no longer describes the core.
 
 ``SAMPLE_SEEDS`` is the first 2000 seeds. Every value of every dimension that seeds 0..99999 produce is reached within
-the first 475 seeds (the last one, a value of the cores dimension, at seed 474; every other dimension by seed 193), so
-the sample holds the whole space four times over and costs about three seconds. A client that wants more scans more seeds
+the first 832 seeds (the last one, a value of the cores dimension, at seed 831; every other dimension by seed 251), so
+the sample holds the whole space twice over and costs about three seconds. A client that wants more scans more seeds
 with the same declaration and the same rule.
 
 Usage::

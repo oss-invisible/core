@@ -1268,10 +1268,8 @@ def _apply_msaa(prefs: Dict[str, Any], profile: Profile) -> None:
     # retail Windows, so a divergence between our builds is closed by moving
     # LINUX onto what Windows does, never the reverse.
     #
-    # `profile.webgl.msaa_samples` stays SAMPLED - removing it from the forge
-    # would renormalise the draw and remap every identity - but nothing reads it
-    # any more, which is why it is no longer offered as a pin. The gate that
-    # holds this is `test_every_pinnable_key_reaches_the_browser_or_says_why`.
+    # `profile.webgl.msaa_samples` is the same constant, 4. No pref reads it, so
+    # it is not a pin (`test_every_field_declared_as_read_by_no_pref_reaches_none`).
     _msaa = 4
     # DEAD: appears in NO file of the engine source; MSAA sample counts come from the real GL driver.
     # prefs["zoom.stealth.webgl.msaa"]        = _msaa
@@ -1339,8 +1337,8 @@ def context_geometry(profile: Profile) -> Dict[str, Dict[str, int]]:
 
 
 def _apply_hardware(prefs: Dict[str, Any], profile: Profile) -> None:
-    # Coherent with the sampled gpu_class by construction (the forge draws
-    # hw_concurrency conditioned on the GPU class).
+    # A count the processors of the persona's device have: the profile draws it
+    # for the device (threads.json).
     prefs["zoom.stealth.hw_concurrency"]      = profile.hardware.concurrency
     prefs["zoom.stealth.storage.quota_mb"]    = profile.hardware.storage_quota_mb
     # ── Touch: ONE declaration, three surfaces that must agree ──────────────

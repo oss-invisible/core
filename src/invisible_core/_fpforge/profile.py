@@ -941,8 +941,9 @@ class CodecProfile:
     """The codecs a page reads with canPlayType, MediaRecorder and MediaSource: on, as Firefox ships them."""
     av1_enabled: bool = constant(True, source="media.av1.enabled, " + _FIREFOX_159)
     webm_encoder_enabled: bool = constant(True, source="media.encoder.webm.enabled, " + _FIREFOX_159)
-    mediasource_webm: bool = constant(True, source="media.mediasource.webm.enabled, " + _FIREFOX_159)
-    mediasource_mp4: bool = constant(True, source="media.mediasource.mp4.enabled, " + _FIREFOX_159)
+    #: WebM and MP4, in MediaSource too: the prefs are media.webm.enabled and media.mp4.enabled.
+    mediasource_webm: bool = constant(True, source="media.webm.enabled, " + _FIREFOX_159)
+    mediasource_mp4: bool = constant(True, source="media.mp4.enabled, " + _FIREFOX_159)
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -1,10 +1,9 @@
 """The bundle is drawn for the GPU class the browser will report, and the profile and the page name one GPU.
 
 `generate_profile` draws one validated persona, its vendor and renderer together, and derives the class from it; the
-screen, the audio and the browsing history are drawn for that class, and `translate_profile_to_prefs` reads the
-persona back by its renderer and vendor. Everything the identification service cross-checks against the renderer
-(screen size, devicePixelRatio, audio) comes from the bundle, so a bundle drawn for another class than the persona's
-contradicts itself. The class is not a pin: no pref reads it (#419), and a caller asks for one by pinning a
+screen and the browsing history are drawn for that class, and `translate_profile_to_prefs` reads the persona back by
+its renderer and vendor. What the identification service cross-checks against the renderer (screen size,
+devicePixelRatio) comes from the bundle, so a bundle drawn for another class than the persona's contradicts itself. The class is not a pin: no pref reads it (#419), and a caller asks for one by pinning a
 renderer, which the class, and the bundle, follow.
 """
 from __future__ import annotations
