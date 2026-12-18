@@ -15,6 +15,7 @@ reads the host's adapters, so a session without a proxy declares the same machin
 """
 from __future__ import annotations
 
+import dataclasses
 import ipaddress
 import re
 from collections import Counter
@@ -147,7 +148,7 @@ def test_the_udp_verdict_does_not_decide_ipv6():
     from invisible_core._exit import UdpProbe
 
     dual = _dual_stack()
-    relayless = dual.__class__(dual.seen, dual.v4, dual.v6, UdpProbe("refused"), None)
+    relayless = dataclasses.replace(dual, udp=UdpProbe("refused"))
     assert relayless.udp_verdict == "no"
     assert declared_network(42, relayless).env_value() == declared_network(42, dual).env_value()
 

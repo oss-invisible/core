@@ -55,6 +55,9 @@ FONT_MANIFEST = "STEALTHFOX_FONT_MANIFEST"
 WEBRTC_NETWORK = "STEALTHFOX_WEBRTC_NETWORK"
 #: "off" leaves the system timer resolution alone (`juggler._pacing`).
 CURSOR_TIMER = "INVPW_CURSOR_TIMER"
+#: The certificates trusted for a proxy spoken to over TLS when the core writes the `CONNECT` itself
+#: (`_geo._connect_to_port_80`): the same variable `requests` reads for every other request through that proxy.
+CA_BUNDLE = "REQUESTS_CA_BUNDLE"
 
 # --- handoffs: what the library sets for a process it starts ----------------
 
@@ -76,7 +79,7 @@ DESKTOP = "INVPW_DESKTOP"
 SETTINGS = (ENGINE_DIR, CACHE_DIR, DOWNLOAD_DEADLINE, GITHUB_TOKEN_OWN,
             GITHUB_TOKEN, SEAL_FILE, CORE_PIN, CORE_AUTOFIX,
             CORE_AUTOFIX_TIMEOUT, UV, GEOIP_MMDB, SECURITY_STATE, FONT_MANIFEST,
-            WEBRTC_NETWORK, CURSOR_TIMER)
+            WEBRTC_NETWORK, CURSOR_TIMER, CA_BUNDLE)
 HANDOFFS = (CORE_AUTOFIX_ATTEMPTED, WINDOWS_VERSION, EXIT_HAS_NO_IPV4, SESSION_TOKEN, DESKTOP)
 #: Everything the library reads from the environment.
 READ = SETTINGS + HANDOFFS

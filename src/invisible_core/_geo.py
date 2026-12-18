@@ -34,14 +34,14 @@ import ssl
 import threading
 import time
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, urlsplit
 # At import, as in prefs.py: zoneinfo resolves its search path from the real
 # platform the first time it is imported.
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 
-from . import _udp_exit
+from . import _udp_exit, environment
 from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
 from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
@@ -461,7 +461,8 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
 
 
 def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
-              timeout: Any = None, family: int = socket.AF_INET, port_80: "Optional[Road]" = None):
+              timeout: Any = None, family: int = socket.AF_INET,
+              port_80: "Optional[tuple[Road, ProxyEndpoint]]" = None):
     """One GET of an echo endpoint. THE seam to the network of this module.
 
     Through a proxy the address family is the proxy's business and the request is
@@ -470,12 +471,12 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
     is made by a private session bound to ``family``, which keeps the choice off
     every global.
 
-    ``port_80`` is the road of the proxy when the request is the probe of the TUNNEL TO PORT 80 (``url`` is an ``http://`` URL,
-    :func:`_port_80_url`): it answers with the status of the request whatever it is, and follows no redirect
-    (:func:`_tunnel_to_port_80`)."""
+    ``port_80`` is ``(road, endpoint)`` of the proxy when the request is the probe of the TUNNEL TO PORT 80 (``url`` is an ``http://``
+    URL, :func:`_port_80_url`; the endpoint is what :func:`invisible_core._proxy.parse_proxy` read): it
+    answers with the status of the request whatever it is, and follows no redirect (:func:`_tunnel_to_port_80`)."""
     if port_80 is not None:
         assert proxies, "a tunnel to port 80 is asked of a proxy"
-        return _tunnel_to_port_80(url, proxies, timeout, port_80)
+        return _tunnel_to_port_80(url, proxies, timeout, *port_80)
     if proxies or family == socket.AF_UNSPEC:
         return requests.get(url, proxies=proxies, timeout=timeout)
     source = _V6_SOURCE if family == socket.AF_INET6 else _V4_SOURCE
@@ -498,9 +499,24 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
 def _port_80_url(url: str) -> str:
     """The URL of the same host, in plain text on port 80 (``https://1.1.1.1/cdn-cgi/trace`` -> ``http://1.1.1.1/cdn-cgi/trace``): the
     destination of the twin of a probe, the same address or name through the same proxy."""
-    parts = urlsplit(url)
-    host = f"[{parts.hostname}]" if ":" in (parts.hostname or "") else parts.hostname
-    return f"http://{host}{parts.path or '/'}"
+    host, path = _host_and_path(url)
+    return f"http://{f'[{host}]' if ':' in host else host}{path}"
+
+
+def _host_and_path(url: str) -> tuple[str, str]:
+    """The host (an IPv6 literal without its brackets) and the path (``/`` when empty) of the URL of an echo.
+
+    Built with ``partition`` and not with ``urlsplit``: ``urlsplit`` keeps an ``lru_cache`` of what it parsed, and a launch leaves
+    no state behind in the core. An echo URL has the form ``scheme://authority[/path]``, with an authority ``name``, ``name:port``,
+    ``IPv4``, ``IPv4:port``, ``[IPv6]`` or ``[IPv6]:port``, and never userinfo, query or fragment: the echoes are the module
+    constants ``_LITERAL_ECHOES`` and ``_NAME_ECHOES``, and the doubles the tests put in their place
+    (``https://127.0.0.1:<port>/trace``)."""
+    authority, slash, rest = url.partition("://")[2].partition("/")
+    if authority.startswith("["):
+        host = authority[1:].partition("]")[0]
+    else:
+        host = authority.rpartition(":")[0] if ":" in authority else authority
+    return host, slash + rest if slash else "/"
 
 
 class _TunnelStatus:
@@ -514,7 +530,7 @@ class _TunnelStatus:
         pass
 
 
-def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Road) -> _TunnelStatus:
+def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Road, endpoint: ProxyEndpoint) -> _TunnelStatus:
     """Open a tunnel to port 80 of the host of ``url`` through the proxy and read the status line of ``GET <path>``, whatever status
     it is (a ``301`` is an answer: the tunnel opened and the origin spoke). NO REDIRECT IS EVER FOLLOWED: the question is whether the
     proxy tunnels to port 80, and a redirect leads to another host.
@@ -522,29 +538,29 @@ def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Ro
     A road that is spoken to by HTTP ``CONNECT`` (``Road.http_connect``) is spoken to by hand, because ``requests`` sends a plain
     ``GET <absolute-URL>`` for an ``http://`` URL and never a ``CONNECT``: this one writes ``CONNECT host:80``, and only a ``2xx`` answer
     to it opens the tunnel. Any other road goes through ``requests`` with the redirect off. ``timeout`` is the pair of ``requests``:
-    connecting, then each read."""
+    connecting, then each read. The proxy of the ``CONNECT`` is the ``endpoint`` that ``parse_proxy`` read, never the URL that
+    :func:`_proxies_for` built from it."""
     if road.http_connect:
-        return _TunnelStatus(_connect_to_port_80(proxies["http"], urlsplit(url), timeout, road.tls_to_proxy))
+        host, path = _host_and_path(url)
+        return _TunnelStatus(_connect_to_port_80(endpoint, host, path, timeout, road.tls_to_proxy))
     resp = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=False)
     return _TunnelStatus(resp.status_code)
 
 
-def _connect_to_port_80(proxy_url: str, target: Any, timeout: Any, tls_to_proxy: bool) -> int:
-    """The status of ``GET`` on port 80 of ``target.hostname`` through the HTTP or HTTPS proxy ``proxy_url`` (see
+def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: Any, tls_to_proxy: bool) -> int:
+    """The status of ``GET <path>`` on port 80 of ``host`` through the HTTP or HTTPS proxy ``endpoint`` (see
     :func:`_tunnel_to_port_80`). Raises ``OSError`` or ``ValueError`` when no tunnel opens or no status line comes back."""
     connect_timeout, read_timeout = timeout if isinstance(timeout, tuple) else (timeout, timeout)
-    proxy = urlsplit(proxy_url)
-    host = target.hostname
     authority = f"[{host}]:80" if ":" in host else f"{host}:80"
     head = f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n"
-    if proxy.username or proxy.password:
-        credentials = f"{unquote(proxy.username or '')}:{unquote(proxy.password or '')}".encode("utf-8")
+    if endpoint.username:     # the rule of `_proxies_for`, so the twin and the probes on 443 send the same credentials
+        credentials = f"{endpoint.username}:{endpoint.password}".encode("utf-8")
         head += "Proxy-Authorization: Basic %s\r\n" % base64.b64encode(credentials).decode("ascii")
-    sock = socket.create_connection((proxy.hostname, proxy.port), timeout=connect_timeout)
+    sock = socket.create_connection((endpoint.host, endpoint.port), timeout=connect_timeout)
     try:
         if tls_to_proxy:
-            bundle = os.environ.get("REQUESTS_CA_BUNDLE") or requests.certs.where()
-            sock = ssl.create_default_context(cafile=bundle).wrap_socket(sock, server_hostname=proxy.hostname)
+            bundle = os.environ.get(environment.CA_BUNDLE) or requests.certs.where()
+            sock = ssl.create_default_context(cafile=bundle).wrap_socket(sock, server_hostname=endpoint.host)
         sock.settimeout(read_timeout)
         sock.sendall((head + "\r\n").encode("ascii"))
         answer = _read_head(sock)
@@ -552,7 +568,7 @@ def _connect_to_port_80(proxy_url: str, target: Any, timeout: Any, tls_to_proxy:
         if not 200 <= opened < 300:
             raise OSError(f"Tunnel connection failed: {opened}")
         origin = f"[{host}]" if ":" in host else host     # an IPv6 literal is a Host between brackets (RFC 9110 §7.2)
-        sock.sendall(f"GET {target.path or '/'} HTTP/1.1\r\nHost: {origin}\r\nConnection: close\r\n\r\n".encode("ascii"))
+        sock.sendall(f"GET {path} HTTP/1.1\r\nHost: {origin}\r\nConnection: close\r\n\r\n".encode("ascii"))
         return _status_of(_read_head(sock, until=b"\r\n"))
     finally:
         sock.close()
@@ -943,12 +959,13 @@ def _probe_through_proxy(probe: _Probe, proxies: "Dict[str, str]", proxy: Option
                     min(budget, _QUESTION_BUDGET.get(probe.question, budget)))
 
 
-def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, timeout: float, budget: float) -> bool:
+def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, endpoint: ProxyEndpoint, timeout: float,
+                        budget: float) -> bool:
     """Whether the twin of ``probe`` (the same host on port 80, through the same proxy and with the same form of destination) was
     tunnelled: the request got a status line, whichever it is. Once, with the guard of the probe it follows."""
     slice_ = min(timeout, min(budget, _QUESTION_BUDGET.get(probe.question, budget)))
     try:
-        _http_get(_port_80_url(probe.url), proxies=proxies, timeout=(slice_ / 2, slice_ / 2), port_80=road)
+        _http_get(_port_80_url(probe.url), proxies=proxies, timeout=(slice_ / 2, slice_ / 2), port_80=(road, endpoint))
     except Exception:  # noqa: BLE001 - a twin that fails is a tunnel to port 80 that did not open
         return False
     return True
@@ -985,7 +1002,7 @@ def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], ro
         got[index] = _probe_through_proxy(probes[index], proxies[probes[index].form], proxy, timeout, budget)
 
     def twin(index: int) -> None:
-        twins[index] = _twin_through_proxy(probes[index], proxies[probes[index].form], road, timeout, budget)
+        twins[index] = _twin_through_proxy(probes[index], proxies[probes[index].form], road, endpoint, timeout, budget)
 
     targets = ((ask, "443"),) if form is not None else ((ask, "443"), (twin, "80"))
     threads = [threading.Thread(target=target, args=(index,), name=f"invisible-exit-{probe.form}-{probe.question}-{probe.order}-{label}",
