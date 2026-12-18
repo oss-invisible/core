@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import replace
+from dataclasses import asdict, is_dataclass, replace
 from fractions import Fraction
 
 import pytest
@@ -28,12 +28,8 @@ STANDARD_ERRORS = 5
 
 
 def _draws():
-    """(name, the fields of the draw): one for each field drawn alone, one for the fields drawn together."""
-    found = {}
-    for f in REGISTRY.fields:
-        if f.declared.kind == "drawn":
-            found.setdefault(f.declared.joint or f.key, []).append(f)
-    return sorted(found.items())
+    """The drawn fields of the profile: a record is one of them."""
+    return sorted((f for f in REGISTRY.fields if f.declared.kind == "drawn"), key=lambda f: f.key)
 
 
 @pytest.fixture(scope="module")
@@ -41,17 +37,14 @@ def machines():
     return [compute(REGISTRY, TABLES, seed) for seed in SEEDS]
 
 
-def off(machines, group, table):
+def off(machines, f, table):
     """The (row, option, share of the seeds, share of the table) that do not fit, and the values no row lists."""
-    f = group[0]
     reached, taken, strangers = Counter(), Counter(), []
     for machine in machines:
         row = tuple(text(machine[p]) for p in f.declared.parents)
         reached[row] += 1
-        if table.kind == "each":
-            values = machine[f.key]
-        else:
-            values = [{g.name: machine[g.key] for g in group} if f.declared.joint else machine[f.key]]
+        values = machine[f.key] if table.kind == "each" else [machine[f.key]]
+        values = [asdict(value) if is_dataclass(value) else value for value in values]
         for value in values:
             at = next((i for i, o in enumerate(table.options[row]) if o.value == value), None)
             if at is None:
@@ -69,25 +62,25 @@ def off(machines, group, table):
     return wrong, strangers
 
 
-@pytest.mark.parametrize("name, group", _draws(), ids=[name for name, _ in _draws()])
-def test_the_seeds_of_a_row_get_its_options_by_their_weights(machines, name, group):
-    wrong, strangers = off(machines, group, TABLES[group[0].declared.table])
+@pytest.mark.parametrize("f", _draws(), ids=[f.key for f in _draws()])
+def test_the_seeds_of_a_row_get_its_options_by_their_weights(machines, f):
+    wrong, strangers = off(machines, f, TABLES[f.declared.table])
     assert not strangers, strangers[:3]
     assert not wrong, wrong[:5]
 
 
 def test_every_table_is_reached_and_every_draw_is_held():
-    assert {group[0].declared.table for _, group in _draws()} == set(TABLES)
+    assert {f.declared.table for f in _draws()} == set(TABLES)
     assert len(_draws()) >= 7
 
 
 def test_a_table_that_is_not_the_one_the_seeds_were_drawn_from_does_not_fit(machines):
     """The control: in the row of one device, the weights of 4 and of 8 threads change places."""
-    group = [REGISTRY.field("hardware.concurrency")]
+    threads_field = REGISTRY.field("hardware.concurrency")
     threads = TABLES["threads"]
     row = (text("uhd630_2145"),)
     weight = {o.value: o.weight for o in threads.options[row]}
     assert weight[4] != weight[8]
     swapped = tuple(option(o.value, weight[{4: 8, 8: 4}.get(o.value, o.value)]) for o in threads.options[row])
-    wrong, strangers = off(machines, group, replace(threads, options={**threads.options, row: swapped}))
+    wrong, strangers = off(machines, threads_field, replace(threads, options={**threads.options, row: swapped}))
     assert not strangers and {(r, value) for r, value, *_ in wrong} == {(row, 4), (row, 8)}

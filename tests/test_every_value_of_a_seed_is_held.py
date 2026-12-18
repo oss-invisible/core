@@ -26,10 +26,12 @@ HELD = {
     "no pin": {
         "prefs": "13b8f0da947deef3d976dc5be7f2a41b516f49fcf7625256d1f20e0e723fedef",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
+        "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
         "gpu.renderer": "413147f3c7fa990cc2ad3e9fb433a3a2b48e713387750cab575e1af079f563ef",
         "gpu.class_tier": "151dcac34aee5440cb699b9c381a03c95ccc4d493028da37e9546e1258621b90",
         "gpu.device": "554872c42072149a9cab90a73e3965f4c646a4a1edc1ee49be2cd206fe30ad78",
+        "screen.panel": "8954d05f5db489b0b6d6ac8bed92760b81455725304baccac42a897046b79aa5",
         "screen.width": "6b9629193a4b09d5d360b7ec90c8f6ef7566d6a65ede0146b46cbbf0c9c76f73",
         "screen.height": "a8f59e067a9ffac1857a88844d145a7600012c4f4739c61a35be246d541ae7ed",
         "screen.dpr": "ed47281c715928a3aed648dff7403d024b1af052d4ea7b307572865ace67901d",
@@ -98,31 +100,31 @@ HELD = {
     },
     "gpu.renderer": {
         "prefs": "ed6a4ff761aa6d2f5768a6e4564ece80f1157faeac478196ab3247ce6a5ae7c0",
-        "profile": "d112c77cc917f8424c1aebd7f1b483de163aec7a3497236e0471ef4de9ce9d3b",
+        "profile": "7ad0b470521cccf332f737b6683097677d406622c7aa694904adbeedc6647751",
     },
     "screen": {
         "prefs": "178a7dfdecf7ec4981862e9fb7653a79ac695aae1dd57de594312e429baf87ef",
-        "profile": "413a35c7340b4d92486235b79ee85eff253da1662021ce7394cd045db30c6763",
+        "profile": "1b01964638b85f6c25350f8c0520ed8b429f65b35dfab14a5e4e5b595ec31b45",
     },
     "gpu.device": {
         "prefs": "63b8585f452b473d237b8ec9ad4a6aa08f53846e226b2b020e790d5aa4740911",
-        "profile": "f1cedad535e4562c329fa2c9975addcb8e6fc9228a9b548735b4c2b0a908b2b8",
+        "profile": "223b907eef5a10341b344fa2fba3d5219a9cadc7c8daedef28a9061945cf3d8f",
     },
     "screen.taskbar_px": {
         "prefs": "21cdba08a692026972e76ca98fac11260358782422b5d86ccc966c383b54c88a",
-        "profile": "e81d8026caf665d68566a10ee14692be4675b28d91ed3b1d06468801153c95ab",
+        "profile": "3ae80f90308538c88cf049421fe4cde82e1083afcffdf3a2a79fa0e32882362f",
     },
     "codec": {
         "prefs": "85a909aa49d5bcf00f1dc57ddf460976c546d76649fae942d19286f41f21fbf8",
-        "profile": "cd27e3c6d70c62a2efb76352282dd4ab8e759b1d3b1c725f2e0728fe93d3afed",
+        "profile": "d67462bfc449cc571f7fe3221d7326247a1cb3e42b34f2191b22f6f142628ecf",
     },
     "hardware.concurrency": {
         "prefs": "0f7e4878f3857314e5724ba40aeaa591ef5bf29d34b73820681d555ec09293e5",
-        "profile": "26390155f3d6aa74e90ebea6ef8a5f10d49ba1d84e5fc5cabee9699e52ceaff7",
+        "profile": "c0a4e93be25dd997e0f9a237c8cabaae2b584fdf217c6f421c2ece73f11dc7b3",
     },
     "font": {
         "prefs": "578e0406ac74eadc3e4a1bb410237e159acb0d2740cdbfe96edc0651d4f4b924",
-        "profile": "1059591a325bedba0d255e23ba7525ac22ef7364f759039f9f97d0541e7bfb24",
+        "profile": "a3e60e0f935a082dfaa1c158fb8137af7cd113840ee02ca5a4efcbae5f8635bf",
     },
 }
 
@@ -130,10 +132,12 @@ HELD = {
 HELD_WIDE = {
     "prefs": "0dcf3e12aca6ed413fc8716a506e43674106f4e492e241289adf96e3d28b64fd",
     "seed": "932fbcd6d0a0af014bc7dd23eb060ab7841a102fcd7405a222480c2e811ffa41",
+    "gpu.persona": "c39331e2a93f57d10eddb914fd45f25f9d67f0d0256f42da33144a46e302375e",
     "gpu.vendor": "b56fcb3b96bf0e9d84028e362a033c2eaa33000e1aaf334a2b7cee054cea36ba",
     "gpu.renderer": "ebce370ac6131a553cb3a22874dfafc7e5c5a3fc0bb6211782dd1e8f28cf8e37",
     "gpu.class_tier": "ffc13fbcec009fcf272b801bbd675ef7736d31f8968a995e4cd83fdfdcbf6461",
     "gpu.device": "48e381dd3d9bffcb114c9134cb2dba8ef595007965a57262f951fac320710465",
+    "screen.panel": "8f0bdb21b9cd340b96285b936bb7572b1c6a105a82e7dce2d2540575a6271325",
     "screen.width": "9513776e99fea678d7b36794866401ffc316b9751df0f9eb41038ee0c32f0443",
     "screen.height": "903142cbbb6ea91a33c27290708f401888b47952c4ef9b73fb0929dd70ddd943",
     "screen.dpr": "e1cd23c714c9f943f46b4995d6411f873af76a51fddf3ca8958dfcd2fe9180d4",

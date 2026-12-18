@@ -102,7 +102,8 @@ _PACKAGE = Path(draw_module.__file__).parent
 _GENERATOR = sorted(_PACKAGE.glob("*.py")) + [_PACKAGE.parent / "_webgl_personas.py"]
 _RANDOMNESS = {"random", "hashlib", "secrets", "hmac", "zlib", "binascii", "uuid", "numpy", "seedmix"}
 #: What the seed may be handed to: the draws, and the calls that carry it to them.
-_HANDED_TO = {"check_seed", "draw", "pick", "pick_option", "include", "included", "compute", "_joint", "_one"}
+_HANDED_TO = {"check_seed", "draw", "pick", "pick_option", "include", "included", "compute", "_one", "_drawn",
+              "_drawn_record"}
 
 
 def _seed_reads(source):

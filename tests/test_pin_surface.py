@@ -36,9 +36,10 @@ def _current(profile, key):
 def _another_option(key, profile):
     """Another value this field takes in its table, for the values its parents have in `profile`."""
     f = REGISTRY.field(key)
-    rows = TABLES[f.declared.table].rows([_current(profile, p) for p in f.declared.parents])
+    drawn = REGISTRY.field(f.declared.parents[0]) if f.declared.kind == "part" else f
+    rows = TABLES[drawn.declared.table].rows([_current(profile, p) for p in drawn.declared.parents])
     current = _current(profile, key)
-    values = [o.value[f.name] if f.declared.joint else o.value for o in rows]
+    values = [o.value[f.name] if f.declared.kind == "part" else o.value for o in rows]
     return next(v for v in values if v != current)
 
 
@@ -65,7 +66,7 @@ def _perturb(key, profile):
     if key == "gpu.device":
         rows = TABLES["gpu_devices"].rows([profile.gpu.renderer])
         return next(o.value for o in rows if _status(profile, o.value) != _status(profile, value))
-    if key in ("gpu.renderer", "gpu.vendor") or REGISTRY.field(key).declared.joint:
+    if REGISTRY.field(key).declared.kind == "part":
         return _another_option(key, profile)
     if key == "branding":
         return next(b for b in BRANDING_SETS if b != value)
@@ -110,7 +111,12 @@ def test_every_field_declared_as_read_by_no_pref_reaches_none(key):
     profile = generate_profile(SEED)
     group, _, name = key.rpartition(".")
     value = _current(profile, key)
-    other = ("X" + value) if isinstance(value, str) else value + 7
+    if key in REGISTRY.parts:  # a record: another option of its table, whole, with the parts left as they are
+        f = REGISTRY.field(key)
+        rows = TABLES[f.declared.table].rows([_current(profile, p) for p in f.declared.parents])
+        other = type(value)(**next(o.value for o in rows if o.value != dataclasses.asdict(value)))
+    else:
+        other = ("X" + value) if isinstance(value, str) else value + 7
     changed = dataclasses.replace(profile, **{group: dataclasses.replace(getattr(profile, group), **{name: other})})
     moved = _moved(translate_profile_to_prefs(profile, timezone=ZONE),
                    translate_profile_to_prefs(changed, timezone=ZONE))

@@ -1,12 +1,12 @@
 """The profile is computed from the declarations of its fields (#419): `_fpforge/declare.py` and `_fpforge/generate.py` on a small
 profile, with no change of either.
 
-A machine whose family is derived from its kind and whose thread count is drawn for its family, a screen whose width,
-height and scale are one option of one table, with a constant taskbar and a derived available height, and a list of
-sites each let in by its own probability.
+A machine whose family is derived from its kind and whose thread count is drawn for its family, a screen whose panel
+is one field, a record of its width, its height and its scale, with a constant taskbar and a derived available height,
+and a list of sites each let in by its own probability.
 
 Known-bad: a child computed before its parent; a pin that a child does not read, or that draws its parents again; a
-joint draw that leaves the siblings of a pin on an option that disagrees with it; a table that misses a combination
+record that leaves the other parts of a pinned one on an option that disagrees with it; a table that misses a combination
 of its parents' values and loads anyway; a key that no pref reads accepted as a pin; a change of one table that moves
 another field.
 """
@@ -17,7 +17,7 @@ from typing import List
 
 import pytest
 
-from invisible_core._fpforge.declare import constant, derived, drawn, registry, the_seed
+from invisible_core._fpforge.declare import constant, derived, drawn, part, registry, the_seed
 from invisible_core._fpforge.generate import build, check_tables, compute
 from invisible_core._fpforge.tables import parse
 
@@ -41,11 +41,19 @@ class Machine:
     threads: int = drawn("threads", parents=("machine.family",))
 
 
+@dataclass(frozen=True)
+class Panel:
+    width: int
+    height: int
+    scale: float
+
+
 @dataclass(frozen=True, kw_only=True)
 class Screen:
-    width: int = drawn("screens", joint="screen")
-    height: int = drawn("screens", joint="screen")
-    scale: float = drawn("screens", joint="screen")
+    panel: Panel = drawn("screens", pref=False)
+    width: int = part("screen.panel")
+    height: int = part("screen.panel")
+    scale: float = part("screen.panel")
     bar: int = constant(48, source="this test")
     avail: int = derived(lambda height, bar: height - bar, parents=("screen.height", "screen.bar"),
                          source="the height less the bar", pref=False)
@@ -61,9 +69,10 @@ class Toy:
 
 @dataclass(frozen=True, kw_only=True)
 class ScreenWithADrawnBar:
-    width: int = drawn("screens", joint="screen")
-    height: int = drawn("screens", joint="screen")
-    scale: float = drawn("screens", joint="screen")
+    panel: Panel = drawn("screens", pref=False)
+    width: int = part("screen.panel")
+    height: int = part("screen.panel")
+    scale: float = part("screen.panel")
     bar: int = drawn("bars")
     avail: int = derived(lambda height, bar: height - bar, parents=("screen.height", "screen.bar"),
                          source="the height less the bar", pref=False)
@@ -106,12 +115,12 @@ def _profile(seed, pin=None, tables=TABLES):
     return build(REG, compute(REG, tables, seed, pin))
 
 
-def test_the_registry_puts_parents_before_children_and_a_joint_draw_together():
+def test_the_registry_puts_parents_before_children_and_a_record_before_its_parts():
     keys = [f.key for f in REG.fields]
     assert keys.index("machine.kind") < keys.index("machine.family") < keys.index("machine.threads")
     assert keys.index("machine.family") < keys.index("sites")
-    at = keys.index("screen.width")
-    assert keys[at:at + 3] == ["screen.width", "screen.height", "screen.scale"]
+    assert [f.key for f in REG.parts["screen.panel"]] == ["screen.width", "screen.height", "screen.scale"]
+    assert all(keys.index("screen.panel") < keys.index(f.key) for f in REG.parts["screen.panel"])
     assert keys.index("screen.height") < keys.index("screen.avail")
     assert REG.pinnable() == ("machine.kind", "machine.threads", "screen.bar", "screen.height", "screen.scale",
                               "screen.width", "sites")
@@ -125,6 +134,7 @@ def test_a_profile_is_computed_from_its_declarations_and_built():
         assert toy.machine.family == toy.machine.kind.split("-")[0]
         assert toy.machine.threads in ({4, 8} if toy.machine.family == "intel" else {12, 16})
         assert toy.screen.avail == toy.screen.height - 48
+        assert toy.screen.panel == Panel(toy.screen.width, toy.screen.height, toy.screen.scale)
         assert set(toy.sites) <= ({"a.org", "b.org"} if toy.machine.family == "intel" else {"a.org", "c.org"})
         assert toy.machine.family == "intel" or "c.org" in toy.sites
 
@@ -161,7 +171,7 @@ def test_a_derived_field_is_computed_from_a_pinned_parent():
     assert (toy.screen.width, toy.screen.avail) == (2560, 1440 - 48)
 
 
-def test_the_siblings_of_a_pinned_field_keep_the_options_that_agree_and_the_same_pick():
+def test_the_other_parts_of_a_pinned_one_keep_the_options_that_agree_and_the_same_pick():
     for seed in SEEDS:
         free, pinned = _profile(seed), _profile(seed, {"screen.width": 1920})
         assert pinned.screen.height == 1080 and pinned.screen.scale in {1.0, 1.25}
@@ -174,6 +184,7 @@ def test_a_pin_that_no_option_agrees_with_names_the_keys_to_pin_together():
         _profile(1, {"screen.width": 1366})
     toy = _profile(1, {"screen.width": 1366, "screen.height": 768, "screen.scale": 1})
     assert (toy.screen.width, toy.screen.height, toy.screen.scale, toy.screen.avail) == (1366, 768, 1.0, 720)
+    assert toy.screen.panel == Panel(1366, 768, 1.0) and isinstance(toy.screen.panel.scale, float)
 
 
 def test_a_child_without_a_row_for_a_pinned_value_names_the_keys_to_pin_together():
@@ -183,7 +194,8 @@ def test_a_child_without_a_row_for_a_pinned_value_names_the_keys_to_pin_together
 
 
 @pytest.mark.parametrize("key, reason", [("machine.family", "no pref reads"), ("screen.avail", "no pref reads"),
-                                         ("seed", "no pref reads"), ("machine.nothing", "no field has")])
+                                         ("screen.panel", "no pref reads"), ("seed", "no pref reads"),
+                                         ("machine.nothing", "no field has")])
 def test_a_key_that_no_pref_reads_is_refused_as_a_pin(key, reason):
     with pytest.raises(ValueError, match=reason):
         _profile(1, {key: 1})
@@ -267,6 +279,51 @@ def test_a_table_has_no_row_for_values_it_does_not_list_and_cannot_be_written_to
         threads.options[('"arm"',)] = ()
     with pytest.raises(TypeError):
         threads.meta["source"] = "another"
+
+
+@dataclass(frozen=True)
+class Loose:
+    width: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class APartOfNoRecord:
+    width: int = drawn("widths")
+    half: int = part("width")
+
+
+@dataclass(frozen=True, kw_only=True)
+class ARecordThatIsPinned:
+    panel: Panel = drawn("screens")
+    width: int = part("panel")
+    height: int = part("panel")
+    scale: float = part("panel")
+
+
+@dataclass(frozen=True, kw_only=True)
+class ARecordWithoutAPart:
+    panel: Panel = drawn("screens", pref=False)
+    width: int = part("panel")
+    height: int = part("panel")
+
+
+@dataclass(frozen=True, kw_only=True)
+class APartOfAnotherType:
+    panel: Panel = drawn("screens", pref=False)
+    width: int = part("panel")
+    height: int = part("panel")
+    scale: int = part("panel")
+
+
+@pytest.mark.parametrize("profile, error", [
+    (APartOfNoRecord, "which is not a field drawn as a record"),
+    (ARecordThatIsPinned, "a record is pinned through its parts"),
+    (ARecordWithoutAPart, "the parts of a Panel are its attributes"),
+    (APartOfAnotherType, "the parts of a Panel are its attributes"),
+])
+def test_a_record_has_one_part_for_each_of_its_attributes_and_is_not_pinned_itself(profile, error):
+    with pytest.raises(ValueError, match=error):
+        registry(profile)
 
 
 def test_a_cycle_or_a_parent_that_is_not_a_field_fails():
