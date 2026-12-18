@@ -4,8 +4,8 @@ A page reads only what the prefs make it read, so the values a seed can make a p
 that VARY across seeds. This module is the one declaration of which prefs those are and how each varies. Every pref
 that differs between two seeds is exactly one of:
 
-  * a member of a DIMENSION: a named group of prefs that are read together (the renderer, the screen panel, the audio
-    chain...). A dimension's value for a seed is the joint value of its prefs, and the values some seed produces are
+  * a member of a DIMENSION: a named group of prefs that are read together (the renderer, the screen panel, the
+    thread count...). A dimension's value for a seed is the joint value of its prefs, and the values some seed produces are
     the persona space of that dimension. A pref may belong to more than one dimension (the scale is in the panel and
     in the window chrome). Every pref under a ``DIMENSION_PREFIXES`` prefix belongs to that dimension too, and the
     group must be a function of the dimension's own prefs (every ``zoom.stealth.webgl.*`` pref per renderer);
@@ -95,7 +95,6 @@ DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
     "dpr": ("layout.css.devPixelsPerPx", P + "screen.frame_border", P + "screen.popup_ui",
             P + "screen.popup_client_top"),
     "cores": (P + "hw_concurrency",),
-    "audio": (P + "audio.sample_rate", P + "audio.output_latency_ms", P + "audio.max_channel_count"),
     "render_noise": (P + "fpp.hw_seed",),
 }
 

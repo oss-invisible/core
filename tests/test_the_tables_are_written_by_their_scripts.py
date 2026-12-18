@@ -51,7 +51,7 @@ def test_the_tables_of_main_are_what_their_script_writes(tmp_path, monkeypatch):
         pytest.skip(f"commit {main.COMMIT} of main is not in this clone")
     monkeypatch.setattr(main, "DATA", tmp_path)
     monkeypatch.setattr(main, "SOURCES", tmp_path)
-    for step in ("render_noise_seeds", "screens", "threads", "audio", "media_enumeration", "browsing_history"):
+    for step in ("render_noise_seeds", "screens", "threads", "media_enumeration", "browsing_history"):
         getattr(main, step)()
     for written in tmp_path.iterdir():
         kept = (SCRIPTS / "sources" if written.name == "windows-threads-of-main.json" else DATA) / written.name

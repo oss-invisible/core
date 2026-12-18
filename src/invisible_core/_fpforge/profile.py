@@ -788,8 +788,8 @@ class GPUProfile:
     #: (`_webgl_personas.persona_for`).
     vendor: str = drawn("gpu_personas", joint="gpu.persona")
     renderer: str = drawn("gpu_personas", joint="gpu.persona")
-    #: "low_end", "mid_range", "high_end", "integrated_old" or "integrated_modern": the class the screen, the audio
-    #: and the browsing history are drawn for. No pref reads it.
+    #: "low_end", "mid_range", "high_end", "integrated_old" or "integrated_modern": the class the screen and the
+    #: browsing history are drawn for. No pref reads it.
     class_tier: str = derived(_gpu_class, parents=("gpu.renderer",), source="classify_gpu of the renderer",
                               pref=False)
     #: The real device behind the renderer's bucket, a label of win_gfx_devices.json, whose blocklist outcomes the
@@ -926,10 +926,14 @@ class HardwareProfile:
 
 @dataclass(frozen=True, kw_only=True)
 class AudioProfile:
-    """The audio output a page reads, drawn as one for the GPU class."""
-    sample_rate: int = drawn("audio", parents=("gpu.class_tier",), joint="audio.output")
-    output_latency_ms: int = drawn("audio", parents=("gpu.class_tier",), joint="audio.output")
-    max_channel_count: int = drawn("audio", parents=("gpu.class_tier",), joint="audio.output")
+    """The audio output a page reads: one for every persona, until a share of Windows outputs is measured (#419)."""
+    #: AudioContext.sampleRate, in Hz.
+    sample_rate: int = constant(48000, source="#419: one output for every Windows persona, 48 kHz")
+    #: The output latency a page reads, in ms.
+    output_latency_ms: int = constant(20, source="the latency main's cpt_audio_given_class.json gave most often "
+                                                 "at 48 kHz")
+    #: The channels of the output.
+    max_channel_count: int = constant(2, source="#419: one output for every Windows persona, stereo")
 
 
 @dataclass(frozen=True, kw_only=True)

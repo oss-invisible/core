@@ -103,17 +103,6 @@ def threads():
                                                                 newline="\n")
 
 
-def audio():
-    table, sha = _read("cpt_audio_given_class.json")
-    rows = [{"when": {"gpu.class_tier": klass},
-             "options": _options(({"sample_rate": int(o["value"]["rate"]),
-                                   "output_latency_ms": int(o["value"]["latency"]),
-                                   "max_channel_count": int(o["value"]["channels"])}, _share(o["prob"]))
-                                 for o in options)}
-            for klass, options in table["table"].items()]
-    _write("audio", f"{MAIN}: cpt_audio_given_class.json", sha, rows, parents=["gpu.class_tier"])
-
-
 def media_enumeration():
     sha = hashlib.sha256(_at_main("src/invisible_core/_fpforge/_sampler.py")).hexdigest()
     _write("media_enumeration_ms", f"{MAIN}: derive_media_enumeration_ms of _sampler.py, every millisecond from 240 to "
@@ -136,6 +125,5 @@ if __name__ == "__main__":
     render_noise_seeds()
     screens()
     threads()
-    audio()
     media_enumeration()
     browsing_history()

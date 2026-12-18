@@ -48,14 +48,15 @@ def _seeds(count):
 
 SEEDS = _seeds(2_000)
 
-#: A pin that the draws of other fields read (the GPU), two that keep the options that agree with them (the whole
-#: screen, the sample rate of the audio), two that replace a value (a codec, the thread count), and two that other
-#: values are derived from (the taskbar, the gamma of the text).
+#: Pins that the draws of other fields read (the GPU; the device, which the thread count is drawn for), one that keeps
+#: the options that agree with it (the whole screen), two that replace a value (a codec, the thread count), and two
+#: that other values are derived from (the taskbar, the gamma of the text).
 PINS = {
     "no pin": {},
     "gpu.renderer": {"gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"},
     "screen": {"screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0},
-    "audio.sample_rate": {"audio.sample_rate": 48000},
+    "gpu.device": {"gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)",
+                   "gpu.device": "arl_6629"},
     "screen.taskbar_px": {"screen.taskbar_px": 60},
     "codec": {"codec.av1_enabled": False},
     "hardware.concurrency": {"hardware.concurrency": 6},
