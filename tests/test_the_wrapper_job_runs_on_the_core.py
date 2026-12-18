@@ -30,8 +30,11 @@ list of tests:
      (ci-13).
   6. The wrapper the job installs is its `main`, or, on a pull request whose body has
      the line `wrapper-ref: <branch>`, that branch (it must exist; a bad line, two
-     lines or a missing branch is red; a push and a tag are always `main`). The body
-     reaches the script through `env:`, never through an interpolation.
+     lines or a missing branch is red; a push is always `main`, a tag takes the commit of
+     ci/wrapper-proof.json). That choice is made ONCE per run, as a sha of 40 characters, by
+     the step `wrapper` of `wrapper-job-needed` (`wrapper-sha`), whose outputs the callers
+     hand to the legs (tests/test_the_wrapper_commit_is_resolved_once_per_run.py). The body
+     reaches that step through `env:`, never through an interpolation.
 
 Every check is also run on a known-bad input first: a check that has only ever
 said "fine" is not known to be able to say anything else.
@@ -88,17 +91,34 @@ def _spec() -> dict:
     if True in spec and "on" not in spec:
         spec["on"] = spec.pop(True)
     # The two wrapper jobs live in reusable workflows that ci.yml calls (and publish.yml, on the tag, through wrapper-proof.yml): the
-    # caller keeps `needs` and `if`, the called file the rest. They are read here as the one job they make, so every check below holds
-    # the text that runs.
+    # caller keeps `needs`, `if` and `with` (the wrapper commit it hands the legs), the called file the rest. They are read here as the one job
+    # they make, so every check below holds the text that runs.
     for name, path in CALLED.items():
         caller = (spec.get("jobs") or {}).get(name) or {}
         if caller.get("uses") == f"./.github/workflows/{path.name}":
             called = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"][name]
-            spec["jobs"][name] = {**called, "needs": caller.get("needs"), "if": caller.get("if")}
+            spec["jobs"][name] = {**called, "needs": caller.get("needs"), "if": caller.get("if"), "with": caller.get("with")}
     return spec
 
 
 # ------------------------------------------------------------------ the workflow
+
+def resolver_problems(selector: dict) -> list[str]:
+    """The step `wrapper` of `wrapper-job-needed`: the one place that chooses the wrapper commit of the run (`wrapper-sha`), with the body of the
+    pull request (untrusted) reaching it through `env:` and a file only."""
+    out = []
+    steps = selector.get("steps") or []
+    resolver = [s for s in steps if "wrapper_on_this_core.py wrapper-sha" in str(s.get("run", ""))]
+    if len(resolver) != 1:
+        return ["`wrapper-job-needed` does not resolve the wrapper commit exactly once (one step that runs `wrapper-sha`)"]
+    run = str(resolver[0].get("run", ""))
+    body_vars = [k for k, v in (resolver[0].get("env") or {}).items() if "github.event.pull_request.body" in str(v)]
+    if not body_vars:
+        out.append("the body of the pull request does not reach the chooser through `env:`")
+    elif not any(f'"${k}"' in run for k in body_vars):
+        out.append("the chooser step does not read the body from its environment variable")
+    return out
+
 
 def job_problems(spec: dict) -> list[str]:
     out = []
@@ -128,6 +148,8 @@ def job_problems(spec: dict) -> list[str]:
                 out.append(f"`wrapper-job-needed` does not give the script {name}")
         if "label" in text or "labels" in str(decide.get("env", "")):
             out.append("the job still looks at a label")
+    if selector:
+        out += resolver_problems(selector)
     on = spec.get("on") or {}
     if "pull_request" not in on or "main" not in ((on.get("push") or {}).get("branches") or []):
         out.append("ci.yml no longer runs on pull requests and on pushes to main")
@@ -142,11 +164,11 @@ def job_problems(spec: dict) -> list[str]:
     steps = job.get("steps") or []
     text = "\n".join(str(s.get("run", "")) for s in steps)
     checkouts = [s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]
-    chooser = [s for s in steps if "wrapper_on_this_core.py wrapper-ref" in str(s.get("run", ""))]
+    chooser = [s for s in steps if "wrapper_on_this_core.py leg-sha --input wrapper-sha" in str(s.get("run", ""))]
     if len(checkouts) != 1:
         out.append("the wrapper is not checked out exactly once")
     elif (len(chooser) != 1 or not chooser[0].get("id")
-          or _bare(checkouts[0]["with"].get("ref")) != f"steps.{chooser[0]['id']}.outputs.ref"
+          or _bare(checkouts[0]["with"].get("ref")) != f"steps.{chooser[0]['id']}.outputs.sha"
           or steps.index(chooser[0]) > steps.index(checkouts[0])):
         out.append("the wrapper's checkout does not take its ref from the output of the step that chooses it")
     for needle, what in (("pip install --force-reinstall --no-deps .", "this core is not installed over the pin"),
@@ -175,12 +197,7 @@ def job_problems(spec: dict) -> list[str]:
         for step in (jobs.get(name) or {}).get("steps") or []:
             if re.search(r"\$\{\{[^}]*pull_request\.body", str(step.get("run", ""))):
                 out.append(f"the body of the pull request is interpolated in the `run:` of a step of `{name}`")
-    if len(chooser) == 1:
-        body_vars = [k for k, v in (chooser[0].get("env") or {}).items() if "github.event.pull_request.body" in str(v)]
-        if not body_vars:
-            out.append("the body of the pull request does not reach the chooser through `env:`")
-        elif not any(f'"${k}"' in str(chooser[0].get("run", "")) for k in body_vars):
-            out.append("the chooser step does not read the body from its environment variable")
+    # The body reaches the one step that resolves the commit (`wrapper-job-needed`, see `resolver_problems`), never a leg.
     return out
 
 
@@ -203,15 +220,13 @@ def unit_job_problems(spec: dict) -> list[str]:
     if env.get("TEMP") != other.get("env", {}).get("TEMP") or env.get("TMP") != other.get("env", {}).get("TMP"):
         out.append("TEMP and TMP are not those of the other wrapper job (D:\\a\\_temp on Windows)")
     steps = job.get("steps") or []
-    chooser = [s for s in steps if "wrapper_on_this_core.py wrapper-ref" in str(s.get("run", ""))]
+    chooser = [s for s in steps if "wrapper_on_this_core.py leg-sha --input wrapper-sha" in str(s.get("run", ""))]
     checkouts = [s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]
     if (len(checkouts) != 1 or len(chooser) != 1 or not chooser[0].get("id")
-            or _bare(checkouts[0]["with"].get("ref")) != f"steps.{chooser[0]['id']}.outputs.ref"
+            or _bare(checkouts[0]["with"].get("ref")) != f"steps.{chooser[0]['id']}.outputs.sha"
             or steps.index(chooser[0]) > steps.index(checkouts[0])):
-        out.append("the wrapper is not checked out once, at the ref the `wrapper-ref` step chooses")
-    elif not any(f'"${k}"' in str(chooser[0].get("run", ""))
-                 for k, v in (chooser[0].get("env") or {}).items() if "github.event.pull_request.body" in str(v)):
-        out.append("the body of the pull request does not reach the chooser through `env:`")
+        out.append("the wrapper is not checked out once, at the ref the `leg-sha` step takes from the caller")
+    # (the body of the pull request reaches the one step that resolves the commit, in `wrapper-job-needed`: `resolver_problems`; a leg has none)
     for s in steps:
         if re.search(r"\$\{\{[^}]*pull_request\.body", str(s.get("run", ""))):
             out.append("the body of the pull request is interpolated in a `run:`")
@@ -254,9 +269,25 @@ def unit_job_problems(spec: dict) -> list[str]:
                 out.append(what)
         if "--required ci/required-suites.json" not in jt:
             out.append("the judge does not read the row of the wrapper's checkout")
-    if not any("fetch" in str(s.get("run", "")) and "origin main" in str(s.get("run", "")) and s.get("working-directory") == "wrapper"
-               for s in steps):
+    fetching = [s for s in steps if "fetch" in str(s.get("run", "")) and "origin main" in str(s.get("run", ""))
+                and s.get("working-directory") == "wrapper"]
+    if not fetching:
         out.append("the wrapper's origin/main is not fetched for the judge")
+    else:
+        run = str(fetching[0]["run"])
+        branches = re.split(r"^[ \t]*else[ \t]*$", run, maxsplit=1, flags=re.MULTILINE)
+        if len(branches) != 2:
+            out.append("the judge's origin/main is not fetched two ways (by name on a release, at the commit handed to the leg elsewhere)")
+        else:
+            release, elsewhere = branches
+            if "origin main:refs/remotes/origin/main" not in release:
+                out.append("on a release the wrapper's origin/main is not fetched for the judge")
+            if ('leg-sha --input wrapper-main-sha --given "$MAIN_GIVEN"' not in elsewhere
+                    or 'origin "$MAIN:refs/remotes/origin/main"' not in elsewhere
+                    or "origin main:" in elsewhere):
+                out.append("outside a release the wrapper's origin/main is not the commit the caller handed (`wrapper-main-sha`)")
+        if _bare((fetching[0].get("env") or {}).get("MAIN_GIVEN", "")) != "inputs.wrapper-main-sha":
+            out.append("the commit of main the caller handed is not read from `inputs.wrapper-main-sha` (MAIN_GIVEN)")
     return out
 
 
@@ -319,7 +350,7 @@ def test_a_job_that_runs_on_less_is_caught():
     spec = _spec()
     job = spec["jobs"][JOB]
     job["if"] = "github.event_name == 'push'"
-    spec["jobs"]["wrapper-job-needed"]["steps"][-1]["run"] = "echo run=true >> $GITHUB_OUTPUT"
+    next(s for s in spec["jobs"]["wrapper-job-needed"]["steps"] if s.get("id") == "decide")["run"] = "echo run=true >> $GITHUB_OUTPUT"
     job["strategy"]["matrix"]["include"] = job["strategy"]["matrix"]["include"][:2]
     job["env"]["INVISIBLE_CORE_AUTOFIX"] = "on"
     found = job_problems(spec)
@@ -883,28 +914,29 @@ def test_a_pull_request_that_declares_an_existing_branch_tries_that_branch(tmp_p
                        ("wrapper-ref: main", "main")):
         ref, why = mod.choose_wrapper_ref("pull_request", body, remote)
         assert ref == want and want in why
-    # the command: the ref goes to the step output, the reason names the branch in the summary
+    # the command: the commit goes to the step output (with the branch and the commit of main), the reason names the branch in the summary
     body_file = tmp_path / "body.txt"
     body_file.write_text("Text\n\nwrapper-ref: feat/x\n", encoding="utf-8")
     out, summary = tmp_path / "out.txt", tmp_path / "summary.md"
-    monkeypatch.setattr(mod, "_ls_remote_heads", remote)
+    heads = {"main": "1" * 40, "feat/x": "2" * 40}
+    monkeypatch.setattr(mod, "_ls_remote_heads", lambda b: f"{heads[b]}\trefs/heads/{b}\n" if b in heads else "")
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    assert mod.main(["wrapper-ref", "--event", "pull_request", "--body-file", str(body_file)]) == 0
-    assert out.read_text(encoding="utf-8") == "ref=feat/x\n"
+    assert mod.main(["wrapper-sha", "--event", "pull_request", "--body-file", str(body_file)]) == 0
+    assert out.read_text(encoding="utf-8") == f"sha={'2' * 40}\nmain_sha={'1' * 40}\nbranch=feat/x\n"
     assert "feat/x" in summary.read_text(encoding="utf-8")
 
 
 def test_the_default_is_written_to_the_output_and_to_the_summary_too(tmp_path, monkeypatch, capsys):
     mod = _load_script()
     out, summary = tmp_path / "out.txt", tmp_path / "summary.md"
-    monkeypatch.setattr(mod, "_ls_remote_heads", _no_network)
+    monkeypatch.setattr(mod, "_ls_remote_heads", _remote("main"))
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    assert mod.main(["wrapper-ref", "--event", "pull_request"]) == 0      # no body file at all
-    assert out.read_text(encoding="utf-8") == "ref=main\n"
+    assert mod.main(["wrapper-sha", "--event", "pull_request"]) == 0      # no body file at all
+    assert out.read_text(encoding="utf-8") == f"sha={'a' * 40}\nmain_sha={'a' * 40}\nbranch=main\n"
     assert "main" in summary.read_text(encoding="utf-8")
-    assert capsys.readouterr().out.strip() == "main"
+    assert capsys.readouterr().out.strip() == "a" * 40
 
 
 @pytest.mark.parametrize("line, reason", [
@@ -942,9 +974,9 @@ def test_a_bad_line_is_red_with_the_reason(line, reason, tmp_path, monkeypatch, 
     monkeypatch.setattr(mod, "_ls_remote_heads", remote)
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    assert mod.main(["wrapper-ref", "--event", "pull_request", "--body-file", str(body_file)]) == 1
+    assert mod.main(["wrapper-sha", "--event", "pull_request", "--body-file", str(body_file)]) == 1
     assert reason in capsys.readouterr().err
-    assert not out.exists()                                # no ref is chosen
+    assert not out.exists()                                # no commit is chosen
     assert "RED" in summary.read_text(encoding="utf-8")
 
 
@@ -995,16 +1027,22 @@ def test_a_push_to_a_branch_and_every_other_event_try_main_and_ignore_the_line(e
 
 # ---- the workflow: the checkout takes the output, the body is only in `env:`, one step
 
-def test_the_wrapper_checkout_takes_the_ref_from_the_step_that_chooses_it():
+def test_the_wrapper_checkout_takes_the_commit_from_the_step_that_reads_what_the_caller_resolved():
     spec = _spec()
     steps = spec["jobs"][JOB]["steps"]
-    chooser = [s for s in steps if "wrapper_on_this_core.py wrapper-ref" in str(s.get("run", ""))]
+    chooser = [s for s in steps if "wrapper_on_this_core.py leg-sha --input wrapper-sha" in str(s.get("run", ""))]
     assert len(chooser) == 1
     assert _bare(chooser[0]["env"]["EVENT"]) == "github.event_name"
-    assert "github.event.pull_request.body" in str(list(chooser[0]["env"].values()))
-    assert '--event "$EVENT"' in chooser[0]["run"]
+    assert _bare(chooser[0]["env"]["GIVEN"]) == "inputs.wrapper-sha"
+    assert '--event "$EVENT"' in chooser[0]["run"] and '--given "$GIVEN"' in chooser[0]["run"]
+    # the one step that resolves the commit is in `wrapper-job-needed`; the body of the pull request reaches it, and only it
+    resolver = [s for s in spec["jobs"]["wrapper-job-needed"]["steps"] if "wrapper_on_this_core.py wrapper-sha" in str(s.get("run", ""))]
+    assert len(resolver) == 1
+    assert _bare(resolver[0]["env"]["EVENT"]) == "github.event_name"
+    assert "github.event.pull_request.body" in str(list(resolver[0]["env"].values()))
+    assert '--event "$EVENT"' in resolver[0]["run"]
     checkout = next(s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright")
-    assert _bare(checkout["with"]["ref"]) == f"steps.{chooser[0]['id']}.outputs.ref"
+    assert _bare(checkout["with"]["ref"]) == f"steps.{chooser[0]['id']}.outputs.sha"
     assert steps.index(chooser[0]) < steps.index(checkout)
     # the wrapper is checked out in these two jobs, and by `wrapper-job-needed` at the commit ci/wrapper-proof.json declares (to check it, with the
     # job's token); nowhere else in the workflow
@@ -1020,15 +1058,23 @@ def test_a_workflow_that_checks_out_main_or_interpolates_the_body_is_caught():
     next(s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright")["with"]["ref"] = "main"
     assert any("take its ref from the output" in p for p in job_problems(spec))
     spec = _spec()
-    chooser = next(s for s in spec["jobs"][JOB]["steps"] if "wrapper-ref" in str(s.get("run", "")))
+    chooser = next(s for s in spec["jobs"][JOB]["steps"] if "leg-sha" in str(s.get("run", "")))
     chooser["run"] = "echo '${{ github.event.pull_request.body }}' > body.txt\n" + chooser["run"]
     assert any("interpolated" in p for p in job_problems(spec))
     spec = _spec()
-    spec["jobs"][JOB]["steps"] = [s for s in spec["jobs"][JOB]["steps"] if "wrapper-ref" not in str(s.get("run", ""))]
+    resolver = next(s for s in spec["jobs"]["wrapper-job-needed"]["steps"] if "wrapper-sha" in str(s.get("run", "")))
+    resolver["run"] = "echo '${{ github.event.pull_request.body }}' > body.txt\n" + resolver["run"]
+    assert any("interpolated" in p for p in job_problems(spec))
+    spec = _spec()
+    spec["jobs"][JOB]["steps"] = [s for s in spec["jobs"][JOB]["steps"] if "leg-sha" not in str(s.get("run", ""))]
     assert any("take its ref from the output" in p for p in job_problems(spec))
     spec = _spec()
-    next(s for s in spec["jobs"][JOB]["steps"] if "wrapper-ref" in str(s.get("run", "")))["env"].pop("PR_BODY")
+    next(s for s in spec["jobs"]["wrapper-job-needed"]["steps"] if "wrapper-sha" in str(s.get("run", "")))["env"].pop("PR_BODY")
     assert any("through `env:`" in p for p in job_problems(spec))
+    spec = _spec()
+    spec["jobs"]["wrapper-job-needed"]["steps"] = [s for s in spec["jobs"]["wrapper-job-needed"]["steps"]
+                                                   if "wrapper_on_this_core.py wrapper-sha" not in str(s.get("run", ""))]
+    assert any("resolve the wrapper commit exactly once" in p for p in job_problems(spec))
 
 
 def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path):
@@ -1039,22 +1085,34 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
     bash = shutil.which("bash")
     if not bash:
         pytest.skip("no bash on this machine")
-    step = next(s for s in _spec()["jobs"][JOB]["steps"] if s.get("id") == "wrapper_ref")
+    step = next(s for s in _spec()["jobs"]["wrapper-job-needed"]["steps"] if s.get("id") == "wrapper")
     assert "${{" not in step["run"]
+    # The step is run as written, with the script behind a launcher that answers the one question it asks the network (the head of main).
+    launcher = tmp_path / "launcher.py"
+    launcher.write_text(
+        "import importlib.util, sys\n"
+        f"spec = importlib.util.spec_from_file_location('w', {str(SCRIPT)!r})\n"
+        "mod = importlib.util.module_from_spec(spec)\n"
+        "sys.modules['w'] = mod\n"
+        "spec.loader.exec_module(mod)\n"
+        "mod._ls_remote_heads = lambda branch: ('3' * 40 + '\\trefs/heads/' + branch + '\\n') if branch == 'main' else ''\n"
+        "sys.exit(mod.main(sys.argv[1:]))\n", encoding="utf-8")
     script = tmp_path / "step.sh"
-    script.write_text(step["run"].replace("scripts/wrapper_on_this_core.py", SCRIPT.as_posix()), encoding="utf-8", newline="\n")
+    script.write_text(step["run"].replace("python3 scripts/wrapper_on_this_core.py", f'"{Path(sys.executable).as_posix()}" "{launcher.as_posix()}"'),
+                      encoding="utf-8", newline="\n")
     marker = tmp_path / "pwned"
     hostile = f"x'; touch {marker.as_posix()} #\n$(touch {marker.as_posix()})\n`touch {marker.as_posix()}`\nwrapper-ref: a b\n"
     out = tmp_path / "out.txt"
-    env = dict(os.environ, EVENT="pull_request", PR_BODY=hostile, RUNNER_TEMP=tmp_path.as_posix(), GITHUB_OUTPUT=str(out))
+    env = dict(os.environ, EVENT="pull_request", REF_TYPE="branch", PR_BODY=hostile, RUNNER_TEMP=tmp_path.as_posix(), GITHUB_OUTPUT=str(out))
     done = subprocess.run([bash, str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
     assert done.returncode == 1 and "malformed" in done.stderr, (done.stdout, done.stderr)
     assert (tmp_path / "pr_body.txt").read_bytes() == hostile.encode("utf-8")
     assert not marker.exists()
+    assert not out.exists()
     # and a push, with the same body, gives main
     env.update(EVENT="push")
     done = subprocess.run([bash, str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
-    assert done.returncode == 0 and out.read_text(encoding="utf-8") == "ref=main\n", done.stderr
+    assert done.returncode == 0 and out.read_text(encoding="utf-8") == f"sha={'3' * 40}\nmain_sha={'3' * 40}\nbranch=main\n", done.stderr
 
 
 def test_a_pull_request_that_declares_a_wrapper_branch_makes_the_job_needed(tmp_path):

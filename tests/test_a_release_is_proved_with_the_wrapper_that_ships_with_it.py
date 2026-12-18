@@ -319,21 +319,22 @@ def test_a_pull_request_a_push_to_main_and_a_merge_group_do_not_read_the_proof_f
     assert found[0] == "feat/x"
 
 
-def test_the_wrapper_ref_command_writes_the_declared_commit_as_the_output_of_a_tag(tmp_path, monkeypatch):
+def test_the_leg_sha_command_writes_the_declared_commit_as_the_output_of_a_tag(tmp_path, monkeypatch):
     path = _write_proof(tmp_path / "wrapper-proof.json", {**PROOF, "wrapper_commit": SHA_NEW})
     out = tmp_path / "out.txt"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
-    assert _run(["wrapper-ref", "--event", "push", "--ref-type", "tag", "--proof-file", str(path)]) == 0
-    assert out.read_text(encoding="utf-8").strip() == f"ref={SHA_NEW}"
-    assert _run(["wrapper-ref", "--event", "push", "--ref-type", "tag", "--proof-file", str(tmp_path / "missing.json")]) == 1
+    assert _run(["leg-sha", "--input", "wrapper-sha", "--given", "", "--event", "push", "--ref-type", "tag", "--proof-file", str(path)]) == 0
+    assert out.read_text(encoding="utf-8").strip() == f"sha={SHA_NEW}"
+    assert _run(["leg-sha", "--input", "wrapper-sha", "--given", "", "--event", "push", "--ref-type", "tag",
+                 "--proof-file", str(tmp_path / "missing.json")]) == 1
 
 
 @pytest.mark.parametrize("name", ["wrapper-on-this-core.yml", "wrapper-unit-on-this-core.yml"])
 def test_both_wrapper_jobs_hand_the_ref_type_to_the_chooser_and_check_the_release_they_check_out(name):
     job = name.removesuffix(".yml")
     steps = _load_workflow(name)["jobs"][job]["steps"]
-    chooser = next(s for s in steps if "wrapper_on_this_core.py wrapper-ref" in str(s.get("run", "")))
+    chooser = next(s for s in steps if "wrapper_on_this_core.py leg-sha --input wrapper-sha" in str(s.get("run", "")))
     assert '--ref-type "$REF_TYPE"' in chooser["run"] and "github.ref_type" in str(chooser["env"]["REF_TYPE"]), (
         "the chooser is not told whether the event is a tag: a tag would check out main")
     check = next(s for s in steps if "check-wrapper-proof" in str(s.get("run", "")))
@@ -539,10 +540,18 @@ def _wrapper_with_origin(tmp_path: Path, version: str, released: list, judge: st
     return wrapper
 
 
+def _handed(tmp_path: Path, env: dict) -> dict:
+    """What the caller hands the leg of the unit suite outside a release (`wrapper-main-sha`, as MAIN_GIVEN): the commit of the wrapper's main,
+    here the main of the stand-in origin. On a release nothing is handed: the leg fetches main by name."""
+    if env.get("EVENT") == "workflow_dispatch" or env.get("REF_TYPE") == "tag":
+        return env
+    return {"MAIN_GIVEN": _git(tmp_path / "origin", "rev-parse", "main"), **env}
+
+
 def _judge_ref(tmp_path: Path, version: str, released: list, **env) -> tuple[subprocess.CompletedProcess, str]:
     wrapper = _wrapper_with_origin(tmp_path, version, released)
     run = _step_running("wrapper-unit-on-this-core.yml", "wrapper-unit-on-this-core", "previous-release")["run"]
-    done = _run_step(run, wrapper, env)
+    done = _run_step(run, wrapper, _handed(tmp_path, env))
     github_env = wrapper / "_github_env"
     return done, (github_env.read_text(encoding="utf-8") if github_env.exists() else "")
 
@@ -567,12 +576,12 @@ def test_a_wrapper_with_no_release_below_it_has_no_judge_and_is_red(tmp_path):
     assert done.returncode == 1 and "JUDGE_REF" not in written
 
 
-def _read_for_the_judge(tmp_path: Path, **env) -> dict:
+def _read_for_the_judge(tmp_path: Path, wrapper: Path | None = None, **env) -> dict:
     """Run the judge step up to the line that runs the judge, and say what it read: the judge script, the list, retired-tests."""
-    wrapper = _wrapper_with_origin(tmp_path, "0.60.0", WRAPPER_RELEASED_AT_0_60_0)
+    wrapper = wrapper or _wrapper_with_origin(tmp_path, "0.60.0", WRAPPER_RELEASED_AT_0_60_0)
     chooser = _step_running("wrapper-unit-on-this-core.yml", "wrapper-unit-on-this-core", "previous-release")["run"]
     judge = _step_running("wrapper-unit-on-this-core.yml", "wrapper-unit-on-this-core", 'ci_verdict.py" judge')["run"]
-    done = _run_step(chooser, wrapper, env)
+    done = _run_step(chooser, wrapper, _handed(tmp_path, env))
     assert done.returncode == 0, done.stderr
     ref = (wrapper / "_github_env").read_text(encoding="utf-8").strip().split("=", 1)[1]
     lines = [line for line in judge.splitlines() if 'ci_verdict.py" judge' not in line]   # everything but the run of the judge itself
@@ -608,12 +617,38 @@ def test_on_a_pull_request_and_a_push_the_judge_and_the_list_both_come_from_main
                         "retired-tests.json": '{"retired": "main"}'}, read
 
 
+def test_outside_a_release_the_judge_reads_the_main_it_was_handed_even_if_main_moved(tmp_path):
+    """`wrapper-job-needed` resolves the commit of the wrapper's main once, with the commit under test, and hands it to the leg (`wrapper-main-sha`):
+    the leg fetches THAT commit. A main that moved in the middle of the run (here: the judge and the list changed after the commit was handed) is not read."""
+    for n, event in enumerate(("pull_request", "push", "merge_group")):
+        where = tmp_path / str(n)
+        wrapper = _wrapper_with_origin(where, "0.60.0", WRAPPER_RELEASED_AT_0_60_0)
+        origin = where / "origin"
+        handed = _git(origin, "rev-parse", "main")
+        (origin / "scripts" / "ci_verdict.py").write_text("# judge of main, after it moved\n", encoding="utf-8")
+        (origin / "ci" / "required-suites.json").write_text('{"list": "main, after it moved"}\n', encoding="utf-8")
+        _git(origin, "-c", "commit.gpgsign=false", "commit", "-q", "-am", "main moved")
+        assert _git(origin, "rev-parse", "main") != handed
+        read = _read_for_the_judge(where, wrapper, EVENT=event, REF_TYPE="branch", MAIN_GIVEN=handed)
+        assert read == {"ci_verdict.py": "# judge of main", "required-suites.json": '{"list": "main"}',
+                        "retired-tests.json": '{"retired": "main"}'}, (event, read)
+
+
+@pytest.mark.parametrize("event", ["pull_request", "push", "merge_group"])
+@pytest.mark.parametrize("handed", ["", "main", "1" * 39])
+def test_outside_a_release_a_judge_with_no_main_handed_is_red(tmp_path, event, handed):
+    """Nothing is fetched by name outside a release: an input that is empty or is not 40 lower-case hex is red, never `main`."""
+    done, written = _judge_ref(tmp_path, "0.60.0", WRAPPER_RELEASED_AT_0_60_0, EVENT=event, REF_TYPE="branch", MAIN_GIVEN=handed)
+    assert done.returncode != 0 and "JUDGE_REF" not in written, (done.stdout, done.stderr)
+    assert "wrapper-main-sha" in done.stderr and "never resolves a branch" in done.stderr, done.stderr
+
+
 def _run_the_judge_step(tmp_path: Path, judge: str, release_folder: bool, main_folder: bool, **env) -> tuple[dict, Path]:
     """Both steps of the unit job, as written, with the judge replaced by a stand-in that records what it was given."""
     wrapper = _wrapper_with_origin(tmp_path, "0.60.0", WRAPPER_RELEASED_AT_0_60_0, judge, release_folder, main_folder)
     chooser = _step_running("wrapper-unit-on-this-core.yml", "wrapper-unit-on-this-core", "previous-release")["run"]
     step = _step_running("wrapper-unit-on-this-core.yml", "wrapper-unit-on-this-core", 'ci_verdict.py" judge')["run"]
-    done = _run_step(chooser, wrapper, env)
+    done = _run_step(chooser, wrapper, _handed(tmp_path, env))
     assert done.returncode == 0, done.stderr
     ref = (wrapper / "_github_env").read_text(encoding="utf-8").strip().split("=", 1)[1]
     done = _run_step(step, wrapper, {**env, "JUDGE_REF": ref, "SUITE_OS": "linux"})
@@ -669,8 +704,13 @@ def test_the_unit_judge_script_is_always_origin_main_and_the_list_ref_cannot_be_
     assert '"$JUDGE_REF:ci/required-suites.json"' in run, "the list is not the one of the ref the judge compares with"
     assert "git show origin/main:ci/retired-tests.json" in run and "JUDGE_REF:ci/retired-tests.json" not in run, "the retired tests are not main's"
     chooser = next(s for s in steps if "previous-release" in str(s.get("run", "")))["run"]
-    assert chooser.index("fetch --no-tags --depth=1 origin main:refs/remotes/origin/main") < chooser.index("if ["), (
-        "origin/main is fetched on a tag only if the branch that fetches it is taken")
+    release, elsewhere = re.split(r"^[ \t]*else[ \t]*$", chooser, maxsplit=1, flags=re.MULTILINE)
+    assert chooser.index("if [") < release.index("fetch --no-tags --depth=1 origin main:refs/remotes/origin/main"), (
+        "on a release no job hands the leg the commit of main: origin/main is fetched by name, inside the branch of the release")
+    assert "origin main:" not in elsewhere and 'fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"' in elsewhere, (
+        "outside a release origin/main is the commit the caller handed (`wrapper-main-sha`), never main by name")
+    assert 'leg-sha --input wrapper-main-sha --given "$MAIN_GIVEN"' in elsewhere
+    assert elsewhere.index("leg-sha") < elsewhere.index("fetch")
 
 
 # ----------------------------------------------------------------------------- ci.yml: the same checks on every pull request and push
@@ -683,7 +723,10 @@ def test_ci_checks_the_proof_file_on_every_pull_request_and_push_in_steps_of_an_
     steps = job["steps"]
     step = next((s for s in steps if "check-wrapper-proof" in str(s.get("run", ""))), None)
     assert step, "wrapper-job-needed has no step that checks ci/wrapper-proof.json"
-    assert all("if" not in s for s in steps) and "if" not in job, "the check can be skipped on a pull request or a push"
+    # The only step with an `if:` is the one that resolves the wrapper commit of the run, and only where the job is needed (it hands it to the legs).
+    resolver = [s for s in steps if "wrapper_on_this_core.py wrapper-sha" in str(s.get("run", ""))]
+    assert len(resolver) == 1 and re.sub(r"\s+", "", str(resolver[0].get("if"))) == "steps.decide.outputs.run=='true'"
+    assert all("if" not in s for s in steps if s is not resolver[0]) and "if" not in job, "the check can be skipped on a pull request or a push"
     reader = next(s for s in steps if "read-wrapper-proof --file ci/wrapper-proof.json" in str(s.get("run", "")))
     assert re.search(r'echo "sha=\$SHA" >> "\$GITHUB_OUTPUT"', reader["run"]) and reader.get("id")
     assert re.search(r'check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper-proof\s*\\?\s*--version "\$\(python3 scripts/wrapper_on_this_core\.py tree-version\)"', step["run"])
@@ -692,8 +735,9 @@ def test_ci_checks_the_proof_file_on_every_pull_request_and_push_in_steps_of_an_
     others = [n for n, j in ci["jobs"].items() if n != "wrapper-job-needed" and "wrapper-proof.json" in str(j)]
     assert not others, f"the check is also in {others}: one place"
     assert "actions/checkout" in str(steps[0].get("uses", ""))
-    assert [s for s in steps if "wrapper_job_needed.py" in str(s.get("run", ""))][-1] is steps[-1], (
-        "the decision of `wrapper-job-needed` is not the last step any more")
+    decide = [s for s in steps if "wrapper_job_needed.py" in str(s.get("run", ""))][-1]
+    assert decide is steps[-2] and steps[-1] is resolver[0], (
+        "the decision of `wrapper-job-needed` is not followed by the step that resolves the wrapper commit, as the last two steps")
 
 
 def test_the_wrapper_commit_is_fetched_with_the_jobs_token_by_a_checkout_at_the_declared_sha_and_never_anonymously():
@@ -963,7 +1007,9 @@ def test_the_series_step_runs_on_every_event_in_the_same_light_job_with_the_jobs
     text = VERIFY_SERIES_RUN.read_text(encoding="utf-8")
     assert "check-release-plan" in text and "artifact-id" in text and "read-series-run" in text
     assert "git fetch" not in text and "curl" not in text
-    assert [s for s in steps if "wrapper_job_needed.py" in str(s.get("run", ""))][-1] is steps[-1]
+    # The decision, then the one step that resolves the wrapper commit of the run, are the last two steps.
+    assert [s for s in steps if "wrapper_job_needed.py" in str(s.get("run", ""))][-1] is steps[-2]
+    assert "wrapper_on_this_core.py wrapper-sha" in str(steps[-1].get("run", ""))
 
 
 # ----------------------------------------------------------------------------- the tag asks the series run too
