@@ -55,7 +55,8 @@ def _weight(fraction):
 def _write(name, source, sha256, rows, parents=(), kind="one"):
     table = {"_meta": {"source": source, "sha256": sha256, "script": SCRIPT}, "kind": kind,
              "parents": list(parents), "rows": rows}
-    (DATA / f"{name}.json").write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    (DATA / f"{name}.json").write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n", encoding="utf-8",
+                                       newline="\n")
 
 
 def _options(shares):
