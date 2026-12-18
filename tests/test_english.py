@@ -196,7 +196,7 @@ def test_the_root_is_an_argument_so_there_is_nothing_to_refuse():
 
 
 def test_the_selftest_is_runnable_as_a_command():
-    """The hook runs it as a command, so the command is what has to work."""
+    """CI runs it as a command, so the command is what has to work."""
     r = subprocess.run([sys.executable, "-m", "invisible_core.english",
                         "--selftest"], capture_output=True, text=True,
                        cwd=str(_ROOT))

@@ -1,17 +1,22 @@
 """The pre-push policy, driven against known-bad inputs.
 
-Every gate below spent time being a gate that had only ever printed PASS. The
-pin check skipped silently for anyone whose workbench had moved and then printed
-"all tests green - push proceeding". The name scanner returned a clean verdict
-over three of the four surfaces a public repo publishes. The core's hook ran no
-tests at all. None of that was visible from the outside, because a gate that
-does not run and a gate that passed produce the same push.
+The hook keeps three guards - the forbidden-name scan, the internal-disclosure
+scan and the identity check - and every one of them spent time being a gate that
+had only ever printed PASS. The name scanner returned a clean verdict over three
+of the four surfaces a public repo publishes. A scanner that cannot be found
+used to print a notice and let the push go. None of that was visible from the
+outside, because a gate that does not run and a gate that passed produce the
+same push.
 
 So the policy takes its collaborators by injection - the interpreter, the runner
 that spawns subprocesses, the environment, the refs on stdin - and every test
 here drives it with one of them deliberately broken. Nothing spawns pytest,
 nothing touches a network, and every assertion is about a decision the policy
 made rather than about a string it happened to print.
+
+What the hook does NOT run is asserted too: ruff, pytest, the core pin, the
+English gate and the publish gate run on GitHub, and a key that still asks for
+one of them is refused by name (`[tool.invisible.hooks]`, retired keys).
 
 The one exception is the closing summary, which IS the product: it is what a
 human reads before deciding the push was checked. Its failure mode is claiming
@@ -21,7 +26,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import sys
 import textwrap
 from pathlib import Path
 from typing import Sequence
@@ -32,7 +36,6 @@ from invisible_core import hooks
 
 pytestmark = pytest.mark.unit
 
-_PIN = "sync_core_pin.py"
 _NAME = "check_forbidden_names.py"
 _DISCLOSURE = "check_internal_disclosure.py"
 
@@ -53,11 +56,9 @@ _DISCLOSURE = "check_internal_disclosure.py"
 _SIBLINGS = ["invisible_core", "invisible_playwright"]
 
 #: Named rather than inlined because writing them inline needs escapes, and the
-#: first attempt at these three tests went through a shell heredoc where every
+#: first attempt at tests like these went through a shell heredoc where every
 #: backslash-n became a real newline and the module stopped parsing. Constants
 #: cost nothing and cannot be corrupted that way.
-_NO_PYTEST_NO_PIN = "pytest = false" + chr(10) + "pin = false"
-_PYTEST_NO_PIN = "pytest = true" + chr(10) + "pin = false"
 _A_BRANCH_PUSH ="refs/heads/main aaa refs/heads/main bbb" + chr(10)
 _A_RANGE_PUSH = "refs/heads/main NEW refs/heads/main OLD" + chr(10)
 
@@ -71,7 +72,7 @@ _SCANNERS_SKIPPED = {"INVISIBLE_NAME_CHECK": "skip",
 class FakeRun:
     """Records every command and answers with a canned exit code.
 
-    Keyed on WHAT was invoked - `pytest`, `sync_core_pin.py`,
+    Keyed on WHAT was invoked - `pytest`, `check_forbidden_names.py`,
     `invisible_core.release` - rather than on a substring of the joined argv. A
     substring match looked fine and was not: pytest's tmp_path is named after
     the running test, so `.../test_the_scan_gets_the_pushed_range_.../scripts/x.py`
@@ -109,7 +110,7 @@ class FakeRun:
         return matches[0]
 
 
-def make_repo(tmp_path: Path, *, block: str | None = "pytest = false\npin = false",
+def make_repo(tmp_path: Path, *, block: str | None = "identity = true",
               workbench: bool = True, untested: "Sequence[str]" = ()) -> Path:
     """A checkout at the real depth, with the workbench two levels above it.
 
@@ -121,10 +122,9 @@ def make_repo(tmp_path: Path, *, block: str | None = "pytest = false\npin = fals
     """
     root = tmp_path / "release" / "pkg"
     root.mkdir(parents=True)
-    # A real repository, because the language gate runs IN-PROCESS and asks git
-    # for the tracked files: a bare folder made it refuse every scenario with
-    # "not inside a git repository". Nothing is added, so the tree is empty and
-    # the gate is silent; the two tests that want it to speak stage a file.
+    # A real repository, because the identity check runs IN-PROCESS and asks git
+    # about the pushed commits, and the workbench lookup asks git for the main
+    # checkout. Nothing is committed, so there is no history to judge.
     subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True,
                    env=hooks.outside_the_hook(dict(os.environ)))
     body = "[project]\nname = \"pkg\"\nversion = \"1.0\"\n"
@@ -135,7 +135,7 @@ def make_repo(tmp_path: Path, *, block: str | None = "pytest = false\npin = fals
     if workbench:
         scripts = tmp_path / "scripts"
         scripts.mkdir(exist_ok=True)
-        for name in (_PIN, _NAME, _DISCLOSURE):
+        for name in (_NAME, _DISCLOSURE):
             (scripts / name).write_text("import sys; sys.exit(0)\n", encoding="utf-8")
             if name not in untested:
                 (scripts / f"test_{name}").write_text("import sys; sys.exit(0)\n",
@@ -176,26 +176,18 @@ def test_a_pyproject_that_does_not_parse_is_refused(tmp_path, capsys):
 
 
 def test_a_misspelt_key_is_named_rather_than_ignored(tmp_path, capsys):
-    """`pytst = false` reads, to its author, as "the suite is off here".
+    """`identty = false` reads, to its author, as "the identity check is off here".
 
-    Nothing consults that key, so the suite would run anyway - the harmless
+    Nothing consults that key, so the check would run anyway - the harmless
     direction. The other direction of the same mistake is a gate that silently
     does not run, and neither direction is legible from the outside, which is
     the property this whole module exists to restore. So the typo is named.
     """
-    root = make_repo(tmp_path, block="pytst = false\npin = false")
-    with pytest.raises(hooks.HookConfigError, match="pytst"):
+    root = make_repo(tmp_path, block="identty = false")
+    with pytest.raises(hooks.HookConfigError, match="identty"):
         hooks.hook_config(root)
     assert run_policy(root)[0] == 1
     assert "nothing reads" in capsys.readouterr().err
-
-
-def test_a_bare_string_release_tag_is_accepted_as_one_prefix(tmp_path):
-    """`release_tags = "v"` is what a human writes. Taken as a string it would
-    iterate into ["v"] by accident of characters, which happens to work and
-    would stop working the moment somebody wrote "rel"."""
-    cfg = hooks.hook_config(make_repo(tmp_path, block='release_tags = "rel"'))
-    assert cfg["release_tags"] == ["rel"]
 
 
 @pytest.mark.parametrize("repo", _SIBLINGS)
@@ -206,36 +198,13 @@ def test_every_repo_that_uses_this_hook_declares_its_policy(repo):
     here = Path(__file__).resolve().parents[2] / repo / "pyproject.toml"
     if not here.is_file():
         pytest.skip("not the workbench - the sibling repos are not here")
-    cfg = hooks.hook_config(here.parent)
-    assert cfg["pytest"] is True, (
-        f"{repo} does not run its tests before a push. That is how this repo "
-        f"pushed red: hard rule 3 names this hook as what prevents it.")
-    assert isinstance(cfg["release_tags"], list) and cfg["release_tags"]
+    cfg = hooks.hook_config(here.parent)       # raises on a key the policy refuses
+    assert cfg["identity"] is True, (
+        f"{repo} switches the identity check off: a push of a private address "
+        f"is public for as long as GitHub keeps the object.")
 
 
-# ------------------------------------------------------------------- the suite
-
-def test_red_tests_stop_the_push_and_nothing_downstream_runs(tmp_path, capsys):
-    root = make_repo(tmp_path, block="pytest = true\npin = true")
-    code, run = run_policy(root, run=FakeRun({"pytest": 1}))
-    assert code == 1
-    assert not run.ran(_PIN), "the pin gate ran after the suite was already red"
-    assert not run.ran(_NAME)
-    assert "TESTS FAILED" in capsys.readouterr().err
-
-
-def test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook(
-        tmp_path, capsys):
-    """A hook that is never skipped must not teach the reader to skip it: the
-    refusal names the failure to fix and says the hook is not bypassed."""
-    root = make_repo(tmp_path, block=_PYTEST_NO_PIN)
-    code, _run = run_policy(root, run=FakeRun({"pytest": 1}))
-    shown = capsys.readouterr()
-    text = shown.out + shown.err
-    assert code == 1
-    assert "no-verify" not in text, text
-    assert "never bypassed" in text, text
-
+# ----------------------------------------------------------- the source of the policy
 
 def test_the_policy_source_never_suggests_bypassing_the_hook():
     """The policy's source is read by the person whose push was just refused, so
@@ -247,27 +216,7 @@ def test_the_policy_source_never_suggests_bypassing_the_hook():
     assert "no-verify" not in path.read_text(encoding="utf-8")
 
 
-def test_pytest_false_means_no_suite_is_spawned(tmp_path):
-    code, run = run_policy(make_repo(tmp_path))
-    assert code == 0
-    assert not run.ran("pytest")
-
-
-# --------------------------------------------------------------------- the pin
-
-def test_an_unreachable_pin_checker_refuses_instead_of_skipping(tmp_path, capsys):
-    """The exact bug: it used to be a bare `if [ -f ... ]` that skipped with no
-    output and fell through to a line reading "all tests green - push
-    proceeding". Moving the workbench, or pushing from a worktree at another
-    depth, disarmed the gate and printed something indistinguishable from a
-    pass."""
-    root = make_repo(tmp_path, block="pytest = false\npin = true", workbench=False)
-    code, run = run_policy(root)
-    assert code == 1
-    out = capsys.readouterr()
-    assert "REFUSED" in out.err and "not reachable" in out.err
-    assert not run.ran(_NAME), "the name scan ran past a refusal"
-
+# ------------------------------------------------------------ the workbench lookup
 
 def _git_in(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t",
@@ -297,27 +246,26 @@ def test_the_workbench_is_two_levels_above_the_main_checkout(tmp_path):
 
 def test_from_a_worktree_the_workbench_is_still_the_main_checkouts(tmp_path):
     """The defect, measured on 2026-10-10 pushing from `<tmp>/wt-link/...`: the
-    pin gate looked for `<tmp>/scripts/sync_core_pin.py` and refused."""
+    scanners were looked for in `<tmp>/scripts` and refused."""
     root = make_repo(tmp_path)
     wt = _a_worktree_of(root, tmp_path)
     assert hooks.workbench_scripts(wt).resolve() == (tmp_path / "scripts").resolve()
 
 
-def test_a_push_from_a_worktree_runs_all_three_workbench_gates(tmp_path, capsys):
-    """The pin gate refused, and the name and disclosure scans printed SKIPPED in
-    a line that reads like a normal one. All three have to RUN, and from the
-    workbench of the main checkout."""
-    root = make_repo(tmp_path, block="pytest = false\npin = true")
+def test_a_push_from_a_worktree_runs_both_workbench_scanners(tmp_path, capsys):
+    """The scanners were refused or printed SKIPPED in a line that reads like a
+    normal one. Both have to RUN, and from the workbench of the main checkout."""
+    root = make_repo(tmp_path)
     wt = _a_worktree_of(root, tmp_path)
     code, run = run_policy(wt)
     out = capsys.readouterr()
     assert code == 0, out.err
-    for gate in (_PIN, _NAME, _DISCLOSURE):
+    for gate in (_NAME, _DISCLOSURE):
         assert run.ran(gate), f"{gate} did not run from a worktree"
         script = next(Path(part) for part in run.call_for(gate) if part.endswith(gate))
         assert script.resolve() == (tmp_path / "scripts" / gate).resolve()
     skipped = out.out.partition("SKIPPED:")[2].splitlines()[0] if "SKIPPED:" in out.out else ""
-    for label in ("pin gate", "name scan", "disclosure scan"):
+    for label in ("name scan", "disclosure scan"):
         assert label not in skipped, f"the summary still says {label} was skipped"
 
 
@@ -342,107 +290,48 @@ def test_with_no_repository_the_anchor_is_the_tree_itself(tmp_path, monkeypatch)
     assert hooks.workbench_scripts(folder) == folder.parent.parent / "scripts"
 
 
-def test_the_pin_gate_has_no_skip_value(tmp_path, capsys):
-    """The pin gate cannot be switched off. `INVISIBLE_PIN_CHECK=skip` used to
-    let a push go out with an unchecked pin and a warning; a stale pin is
-    invisible to every test downstream and breaks on someone else's machine, so
-    the push is refused unless the pin script runs. The workbench is present
-    here on purpose: the refusal is about the value, not about a missing script.
-    """
-    root = make_repo(tmp_path, block="pytest = false\npin = true")
-    code, run = run_policy(root, INVISIBLE_PIN_CHECK="skip")
-    err = capsys.readouterr().err
-    assert code == 1, "INVISIBLE_PIN_CHECK=skip let the push through unchecked"
-    assert not run.ran(_PIN)
-    assert "INVISIBLE_PIN_CHECK=skip is not accepted" in err
-
-
-def test_the_pin_gate_runs_from_the_path_the_setting_names(tmp_path):
-    """What replaces `skip`: the setting names the script, and that script runs."""
-    root = make_repo(tmp_path, block="pytest = false\npin = true", workbench=False)
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    (elsewhere / _PIN).write_text("", encoding="utf-8")
-    (elsewhere / f"test_{_PIN}").write_text("", encoding="utf-8")
-    code, run = run_policy(root, INVISIBLE_PIN_CHECK=str(elsewhere / _PIN),
-                           **_SCANNERS_SKIPPED)
-    assert code == 0
-    assert run.ran(_PIN)
-
-
-def test_an_unreachable_pin_script_refusal_does_not_offer_a_skip(tmp_path, capsys):
-    root = make_repo(tmp_path, block="pytest = false\npin = true", workbench=False)
-    code, run = run_policy(root)
-    err = capsys.readouterr().err
-    assert code == 1
-    assert "not reachable" in err
-    assert "=skip" not in err, "the refusal still suggests a value that is gone"
-
-
-def test_the_wiring_helper_needs_no_workbench_and_no_skip(tmp_path):
-    """The helper used to reach the publish gate by switching the pin gate off
-    with `skip`. It now points the gate at a stand-in script, so it still works
-    in a repository that declares `pin = true` and has no workbench."""
+def test_the_wiring_helper_needs_no_workbench(tmp_path):
+    """The helper judges the stub and the declaration only, so it works in a
+    repository that has no workbench, and in one whose pyproject still carries
+    the retired keys with their off values."""
     from invisible_core.testing import assert_pre_push_policy_is_wired
 
     repo = _git_repo(tmp_path, "#!/bin/sh\nexec python -c \"from invisible_core.hooks "
                                "import main; main()\"\n")
     (repo / "pyproject.toml").write_text(
         '[project]\nname = "pkg"\nversion = "1.0"\n\n[tool.invisible.hooks]\n'
-        'pytest = false\npin = true\nrelease_tags = ["v"]\n', encoding="utf-8")
+        'pytest = false\npin = false\nrelease_tags = []\n', encoding="utf-8")
     (repo / ".gitattributes").write_text(".githooks/** text eol=lf\n", encoding="utf-8")
     assert_pre_push_policy_is_wired(repo)
 
 
-def test_a_pin_that_does_not_match_stops_the_push(tmp_path, capsys):
-    root = make_repo(tmp_path, block="pytest = false\npin = true")
-    code, run = run_policy(root, run=FakeRun({_PIN: 1}))
-    assert code == 1
-    assert "does not match the core" in capsys.readouterr().err
+def test_the_wiring_helper_fails_on_a_declaration_that_asks_for_a_check_that_no_longer_runs(tmp_path):
+    from invisible_core.testing import assert_pre_push_policy_is_wired
+
+    repo = _git_repo(tmp_path, "#!/bin/sh\nexec python -c \"from invisible_core.hooks "
+                               "import main; main()\"\n")
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "pkg"\nversion = "1.0"\n\n[tool.invisible.hooks]\n'
+        'pytest = true\n', encoding="utf-8")
+    (repo / ".gitattributes").write_text(".githooks/** text eol=lf\n", encoding="utf-8")
+    with pytest.raises(hooks.HookConfigError, match="pytest"):
+        assert_pre_push_policy_is_wired(repo)
 
 
-def test_the_pin_gate_runs_its_own_cases_before_its_verdict_is_trusted(tmp_path, capsys):
-    """A gate that has only ever printed PASS is not a gate. Its eighteen
-    known-bad cases live next to it and nothing else in any repo that pins
-    this package runs them, so without this they are a runbook note."""
-    root = make_repo(tmp_path, block="pytest = false\npin = true")
-    run = FakeRun({f"test_{_PIN}": 1})
-    code, run = run_policy(root, run=run)
-    assert code == 1
-    assert not run.ran(_PIN), "the pin gate was consulted with its own cases red"
-    assert "cases are RED" in capsys.readouterr().err
-
-
-def test_the_pin_gates_own_cases_run_first(tmp_path):
-    root = make_repo(tmp_path, block="pytest = false\npin = true")
-    _, run = run_policy(root)
-    order = [FakeRun.label(c) for c in run.calls if FakeRun.label(c).endswith(_PIN)]
-    assert order == [f"test_{_PIN}", _PIN]
-
-
-@pytest.mark.parametrize("gate,label", [(_PIN, "pin"), (_NAME, "name scanner")])
+@pytest.mark.parametrize("gate,label", [(_NAME, "name scanner"),
+                                        (_DISCLOSURE, "internal-disclosure")])
 def test_a_gate_with_no_cases_at_all_is_refused(tmp_path, capsys, gate, label):
     """Only THIS gate loses its cases, so only this gate can produce the refusal.
 
-    Stripping both let a test about the pin pass on the name scanner's refusal
-    two blocks further down: removing the pin's requirement entirely changed
-    nothing about whether this test was green.
+    Stripping both let a test about one scanner pass on the other scanner's
+    refusal: removing one requirement entirely changed nothing about whether
+    this test was green.
     """
-    root = make_repo(tmp_path, block="pytest = false\npin = true", untested=[gate])
+    root = make_repo(tmp_path, untested=[gate])
     code, _ = run_policy(root)
     assert code == 1
     err = capsys.readouterr().err
     assert "unverified" in err and f"the {label} gate" in err
-
-
-def test_pin_false_never_looks_for_a_checker(tmp_path):
-    """The core IS the package the other two pin; there is nothing here to
-    compare against, and looking would refuse for the absence of a tool that
-    has no job in this repo."""
-    code, run = run_policy(make_repo(tmp_path, block="pytest = false\npin = false",
-                                     workbench=False), **_SCANNERS_SKIPPED)
-    assert code == 0
-    assert not run.ran(_PIN)
 
 
 # ------------------------------------------------------------------- the names
@@ -465,7 +354,7 @@ def test_a_scanner_missing_from_the_workbench_refuses_the_push(
 
     The other scanner is declared skipped so that the refusal under test is the
     only one that can fire."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false", workbench=False)
+    root = make_repo(tmp_path, workbench=False)
     code, run = run_policy(root, **{other: "skip"})
     assert code == 1, "a push went out with no scanner to scan it"
     assert not run.ran(script)
@@ -485,7 +374,7 @@ def test_a_scanner_missing_from_the_workbench_refuses_the_push(
 def test_a_scanner_found_in_the_workbench_runs(tmp_path, capsys, variable, script,
                                                what, other):
     """The found case: nothing refuses and nothing is skipped."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false")
+    root = make_repo(tmp_path)
     code, run = run_policy(root)
     assert code == 0, capsys.readouterr().err
     assert run.ran(f"test_{script}") and run.ran(script)
@@ -501,7 +390,7 @@ def test_a_scanner_the_variable_names_runs_from_there(tmp_path, variable, script
                                                       what, other):
     """The variable wins over the workbench: with no workbench at all, the
     scanner it names is the one that runs."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false", workbench=False)
+    root = make_repo(tmp_path, workbench=False)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (elsewhere / script).write_text("", encoding="utf-8")
@@ -516,7 +405,7 @@ def test_skipping_a_scanner_is_a_warning_and_a_declared_skip(
         tmp_path, capsys, variable, script, what, other):
     """What `=skip` is for: a clone outside the workbench says, on the record,
     that this push goes out unscanned. A warning, a declared skip, no run."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false", workbench=False)
+    root = make_repo(tmp_path, workbench=False)
     code, run = run_policy(root, **{variable: "skip", other: "skip"})
     assert code == 0
     assert not run.ran(script)
@@ -532,7 +421,7 @@ def test_skipping_a_scanner_is_a_warning_and_a_declared_skip(
 def test_a_scanner_that_was_configured_and_is_missing_is_a_refusal(tmp_path, capsys):
     """Setting the variable is somebody saying "run this". Not finding it then
     is a broken gate, not an absent one, and the two must not look alike."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false", workbench=False)
+    root = make_repo(tmp_path, workbench=False)
     code, _ = run_policy(root, INVISIBLE_NAME_CHECK=str(tmp_path / "nowhere.py"))
     assert code == 1
     err = capsys.readouterr().err
@@ -541,7 +430,7 @@ def test_a_scanner_that_was_configured_and_is_missing_is_a_refusal(tmp_path, cap
 
 def test_a_disclosure_scanner_that_was_configured_and_is_missing_is_a_refusal(
         tmp_path, capsys):
-    root = make_repo(tmp_path, block="pytest = false\npin = false", workbench=False)
+    root = make_repo(tmp_path, workbench=False)
     code, _ = run_policy(root, INVISIBLE_NAME_CHECK="skip",
                          INVISIBLE_DISCLOSURE_CHECK=str(tmp_path / "nowhere.py"))
     assert code == 1
@@ -553,7 +442,7 @@ def test_a_red_scanner_stops_an_ordinary_branch_push(tmp_path):
     """Not release-tag-only, unlike the publish gate: a forbidden name is public
     as soon as the BRANCH lands, and a force-push does not take it back - GitHub
     keeps the object reachable by SHA."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false")
+    root = make_repo(tmp_path)
     code, _ = run_policy(root, refs="refs/heads/main aaa refs/heads/main bbb\n",
                          run=FakeRun({_NAME: 1}))
     assert code == 1
@@ -567,7 +456,7 @@ def test_a_red_disclosure_scanner_refuses_the_push(tmp_path):
     the hook could run the gate, be told REFUSED, and push anyway. Running a
     gate and ignoring its verdict is worse than not running it, because the
     summary line then claims it ran."""
-    root = make_repo(tmp_path, block=_NO_PYTEST_NO_PIN)
+    root = make_repo(tmp_path)
     code, run = run_policy(root, refs=_A_BRANCH_PUSH,
                            run=FakeRun({_DISCLOSURE: 1}))
     assert code == 1, "a refused disclosure scan let the push through"
@@ -575,7 +464,7 @@ def test_a_red_disclosure_scanner_refuses_the_push(tmp_path):
 
 
 def test_skipping_the_disclosure_scan_says_so(tmp_path, capsys):
-    root = make_repo(tmp_path, block=_NO_PYTEST_NO_PIN)
+    root = make_repo(tmp_path)
     code, run = run_policy(root, INVISIBLE_DISCLOSURE_CHECK="skip")
     assert code == 0
     assert not run.ran(_DISCLOSURE)
@@ -587,14 +476,14 @@ def test_skipping_the_disclosure_scan_says_so(tmp_path, capsys):
 def test_the_disclosure_scan_is_diff_scoped_when_a_range_exists(tmp_path):
     """Whole-corpus mode would fail on a long-standing phrase, and a gate that
     refuses things nobody just wrote is a gate people switch off."""
-    root = make_repo(tmp_path, block=_NO_PYTEST_NO_PIN)
+    root = make_repo(tmp_path)
     _, run = run_policy(root, refs=_A_RANGE_PUSH)
     call = run.call_for(_DISCLOSURE)
     assert "--range" in call and "OLD..NEW" in call
 
 
 def test_skipping_the_scan_says_what_it_costs(tmp_path, capsys):
-    root = make_repo(tmp_path, block="pytest = false\npin = false")
+    root = make_repo(tmp_path)
     code, run = run_policy(root, INVISIBLE_NAME_CHECK="skip")
     assert code == 0
     assert not run.ran(_NAME)
@@ -608,7 +497,7 @@ def test_the_scan_gets_the_pushed_range_when_git_supplies_one(tmp_path):
     """Commit messages are one of the four surfaces, and the surface ten of our
     own names went out on. They are only scannable with a range, and a range
     only exists when the hook is invoked by git."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false")
+    root = make_repo(tmp_path)
     _, run = run_policy(root, refs="refs/heads/main NEW refs/heads/main OLD\n")
     call = run.call_for(_NAME)
     assert "--range" in call and "OLD..NEW" in call
@@ -617,7 +506,7 @@ def test_the_scan_gets_the_pushed_range_when_git_supplies_one(tmp_path):
 def test_no_range_is_stated_out_loud_rather_than_passed_as_empty(tmp_path, capsys):
     """`--range ""` would scan nothing while looking like a message scan. With
     no range the policy scans files and says which surface it could not cover."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false")
+    root = make_repo(tmp_path)
     _, run = run_policy(root, refs="")
     call = run.call_for(_NAME)
     assert "--range" not in call
@@ -641,75 +530,7 @@ def test_push_range(refs, expected):
     assert hooks.push_range(refs) == expected
 
 
-@pytest.mark.parametrize("refs,prefixes,expected", [
-    ("x NEW refs/tags/v1.0 0000\n", ["v"], "refs/tags/v1.0"),
-    ("x NEW refs/tags/release-18 0000\n", ["v"], ""),
-    ("x NEW refs/tags/release-18 0000\n", ["v", "release-"], "refs/tags/release-18"),
-    ("x NEW refs/heads/main OLD\n", ["v"], ""),
-    # Deleting a tag publishes nothing, so it must not start a publish gate.
-    ("x 0000000 refs/tags/v1.0 OLD\n", ["v"], ""),
-])
-def test_release_tag_in(refs, prefixes, expected):
-    assert hooks.release_tag_in(refs, prefixes) == expected
-
-
 # ----------------------------------------------------------- the publish gate
-
-def test_an_ordinary_push_never_starts_the_publish_gate(tmp_path):
-    """It builds the project twice. A hook that costs a minute on every push is
-    a hook people delete, and deleting it takes every other gate with it."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false")
-    _, run = run_policy(root, refs="refs/heads/main a refs/heads/main b\n")
-    assert not run.ran("invisible_core.release")
-
-
-def test_a_release_tag_runs_the_gate_against_this_repo_and_the_index(tmp_path):
-    root = make_repo(tmp_path, block="pytest = false\npin = false")
-    _, run = run_policy(root, refs="x NEW refs/tags/v1.0 0000\n")
-    call = run.call_for("invisible_core.release")
-    # --project-root is a TOP-LEVEL option. Putting it after the subcommand made
-    # argparse exit 2, which the shell version read as a refusal - so it printed
-    # REFUSED without the gate ever running, and the first verification of that
-    # wiring was itself wrong.
-    assert call.index("--project-root") < call.index("check")
-    assert str(root) in call
-    assert "--verify-index" in call, (
-        "the gate was asked only what the local ledger claims. The ledger is a "
-        "claim; the index is the fact, and they have disagreed.")
-
-
-@pytest.mark.parametrize("rc,allowed", [
-    (0, True),
-    # ALREADY PUBLISHED AND BYTE-IDENTICAL. Not a refusal: it is what re-pushing
-    # or back-filling a release tag legitimately produces, and the workflow
-    # no-ops on it the same way. A local layer that blocks what CI waves through
-    # is a layer people switch off.
-    (5, True),
-    (1, False),     # refused
-    (2, False),     # gate broken - including an index that could not be reached
-    (4, False),     # no usable ledger
-])
-def test_only_a_pass_and_an_explicit_no_op_let_a_release_tag_through(
-        tmp_path, rc, allowed):
-    root = make_repo(tmp_path, block="pytest = false\npin = false")
-    code, _ = run_policy(root, refs="x NEW refs/tags/v1.0 0000\n",
-                         run=FakeRun({"invisible_core.release": rc}))
-    assert (code == 0) is allowed, (
-        f"gate exit {rc} was treated as {'a pass' if code == 0 else 'a refusal'}")
-
-
-def test_an_unreachable_index_is_not_read_as_not_published(tmp_path, capsys):
-    """The direction that authorises an upload nobody checked.
-
-    The gate answers 2 (GATE BROKEN) when it cannot reach the index, precisely
-    so this layer is never left guessing. Guessing "not published" would let a
-    version number be reused, and a PyPI filename is never re-uploaded.
-    """
-    root = make_repo(tmp_path, block="pytest = false\npin = false")
-    code, _ = run_policy(root, refs="x NEW refs/tags/v1.0 0000\n",
-                         run=FakeRun({"invisible_core.release": 2}))
-    assert code == 1
-    assert "gate exit 2" in capsys.readouterr().err
 
 
 # --------------------------------------------------------- the closing summary
@@ -720,14 +541,10 @@ def test_the_summary_never_claims_a_gate_that_did_not_run(tmp_path, capsys):
     and from a variable set in three places and read in none in another. It is
     the sentence a human reads before believing the push was checked.
 
-    ⛔ EVERY GATE HAS TO BE NAMED IN THE BLOCK, and `english` joined it on
-    2026-09-15. The scenario is "nothing is configured to run", so a new gate
-    belongs in the list of things turned off - otherwise this stops testing the
-    summary and starts testing how many gates happen to be on by default.
+    The scenario is "nothing ran": both scanners declared skipped and no refs on
+    stdin, so not even the identity check has anything to read.
     """
-    root = make_repo(tmp_path,
-                     block="pytest = false\npin = false\nenglish = false",
-                     workbench=False)
+    root = make_repo(tmp_path, workbench=False)
     code, _ = run_policy(root, **_SCANNERS_SKIPPED)
     assert code == 0
     line = [l for l in capsys.readouterr().out.splitlines() if "push proceeding" in l][0]
@@ -736,7 +553,7 @@ def test_the_summary_never_claims_a_gate_that_did_not_run(tmp_path, capsys):
     # the SKIPPED list is the honest disclosure this test exists to require, not
     # the false claim it exists to forbid. It read the whole line until
     # 2026-09-15 and survived only because no skip label happened to contain a
-    # claim label - `language` does.
+    # claim label.
     claimed = line.split("(SKIPPED:")[0]
     for absent in ("tests", "pin", "names", "publish", "language"):
         assert f"- {absent}" not in claimed and f", {absent}" not in claimed, (
@@ -745,14 +562,13 @@ def test_the_summary_never_claims_a_gate_that_did_not_run(tmp_path, capsys):
 
 
 def test_the_summary_lists_exactly_what_ran(tmp_path, capsys):
-    root = make_repo(tmp_path, block="pytest = true\npin = true")
+    root = make_repo(tmp_path)
     code, _ = run_policy(root, refs="x NEW refs/tags/v1.0 0000\n")
     assert code == 0
     line = [l for l in capsys.readouterr().out.splitlines() if "push proceeding" in l][0]
-    assert "tests" in line and "pin" in line and "names" in line and "publish gate" in line
-    assert "internals" in line, (
-        "the internal-disclosure gate ran but the summary does not say so: "
-        + line)
+    ran = line.partition("push proceeding - ")[2].split(" (SKIPPED:")[0].split(", ")
+    assert ran == ["names", "internals", "identity"], (
+        "the summary does not list exactly the three guards that ran: " + line)
     assert "SKIPPED" not in line
 
 
@@ -834,7 +650,7 @@ def _git_repo(tmp_path: Path, hook_text: str = "x\n") -> Path:
     (repo / ".githooks" / "pre-push").write_text(hook_text, encoding="utf-8")
     (repo / "pyproject.toml").write_text(
         '[project]\nname = "pkg"\nversion = "1.0"\n\n[tool.invisible.hooks]\n'
-        'pytest = false\npin = false\n', encoding="utf-8")
+        'identity = true\n', encoding="utf-8")
     subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, capture_output=True)
     return repo
@@ -1032,183 +848,112 @@ def test_a_gate_the_hook_launches_is_not_told_which_repository_the_hook_is_about
     assert (throwaway / ".git").is_dir(), "the throwaway repository was never made"
 
 
-# ------------------------------------------------------------- the language
-
-#: In-string newlines are `chr(10)`, like the constants at the top of this file
-#: and for the reason written there: a backslash-n written through a shell
-#: heredoc arrives as a REAL newline and the module stops parsing. It happened
-#: again writing these two tests, on 2026-09-16.
-_ENGLISH_CLEAN = "# This comment is in English, which is what the repo uses." + chr(10)
-#: The Italian known-bad is IMPORTED from the gate's own corpus, never retyped
-#: here: a page of Italian in this file would be flagged by the very gate it
-#: tests, and the corpus lives in one place so there is exactly one exempt path.
-from invisible_core.english import _ITA as _ITALIAN  # noqa: E402
-_NO_GATES_AT_ALL = _NO_PYTEST_NO_PIN + chr(10) + "english = false"
-
-
-def _stage(root, rel, text):
-    """Write a file and stage it, so `git ls-files` sees it and so does the gate."""
-    (root / rel).write_text(text, encoding="utf-8")
-    subprocess.run(["git", "add", rel], cwd=str(root), check=True, capture_output=True,
-                   env=hooks.outside_the_hook(dict(os.environ)))
-
-
-def test_italian_prose_in_a_tracked_file_refuses_the_push(tmp_path, capsys):
-    """The known-bad, run IN-PROCESS against a real repository.
-
-    ⛔ THE FIRST VERSION OF THIS GATE SPAWNED A CHILD `python -m` AND DIED
-    WITHOUT SAYING SO. From a git worktree the child imported the interpreter's
-    editable install, another checkout with no `english` module, and the hook
-    read its exit code as "the files above are not in English" with nothing
-    above. The gate is now a sibling call, so this test can only be green if the
-    module ran here and refused for the reason it prints.
-    """
-    root = make_repo(tmp_path, block=_NO_PYTEST_NO_PIN, workbench=False)
-    _stage(root, "clean.py", _ENGLISH_CLEAN)
-    assert run_policy(root, **_SCANNERS_SKIPPED)[0] == 0, "a clean tree must pass"
-    capsys.readouterr()          # the clean run's summary is not the one under test
-    _stage(root, "guilty.py", _ITALIAN)
-    code, _ = run_policy(root, **_SCANNERS_SKIPPED)
-    out = capsys.readouterr().out
-    assert code == 1
-    assert "guilty.py" in out, out
-    assert "not in English" in out, out
-    assert "push proceeding" not in out
-
-
-def test_english_false_turns_the_language_gate_off_and_says_so(tmp_path, capsys):
-    """Off is a declaration, and it shows up as SKIPPED, never as a claim."""
-    root = make_repo(tmp_path, block=_NO_GATES_AT_ALL, workbench=False)
-    _stage(root, "guilty.py", _ITALIAN)
-    code, _ = run_policy(root, **_SCANNERS_SKIPPED)
-    line = [row for row in capsys.readouterr().out.splitlines()
-            if "push proceeding" in row][0]
-    assert code == 0
-    assert "language" in line.split("(SKIPPED:")[1], line
-    assert "language" not in line.split("(SKIPPED:")[0], line
-
-
-# ------------------------------------------------------------------------ lint
+# ------------------------------------------- what the hook no longer runs
 #
-# A gate that mirrors a CI step. The incident: a test file with F811 - a test
-# argument named like an imported fixture - passed this hook and turned the CI
-# `tests` job red on a release branch. The hook ran pytest, which does not look
-# at that, while CI ran ruff, which does. The first four tests run the REAL ruff
-# in-process on a real repository (ruff is in the `dev` extras, as CI installs
-# them); the rest drive the decision with a recording runner.
+# Lint, the suite, the core pin, the English gate and the publish gate run on
+# GitHub (ci.yml `tests`, the wrapper's tests.yml, publish.yml). The hook does
+# not run them a second time, and a declaration that still asks for one is
+# refused by name rather than believed.
 
-_F811 = (
-    "from conftest_like import a_fixture\n"       # line 1: imported, then
-    "\n"
-    "\n"
-    "def test_uses_it(a_fixture):\n"               # line 4: shadowed by the argument
-    "    assert a_fixture\n"
-)
-_NO_PYTEST_NO_PIN_LINT = _NO_PYTEST_NO_PIN + chr(10) + "english = false" + chr(10)
-
-
-def _lint_repo(tmp_path, lint_line: str):
-    return make_repo(tmp_path, block=_NO_PYTEST_NO_PIN_LINT + lint_line,
-                     workbench=False)
-
-
-def _real_lint(root, **env):
-    """The policy with the default runner and the interpreter running this test."""
-    return hooks.main(root=root, push_refs="", env={**_SCANNERS_SKIPPED, **env},
-                      python=sys.executable)
+#: Each retired key with an ON value, and a word of the refusal that says where
+#: the check runs now. The first five are the known-bad inputs; the rest are the
+#: other ways of writing "on" (`0` is not `false`, a bare string is not `[]`).
+_RETIRED_ON = [
+    ("pytest", "true", "ci.yml"),
+    ("pin", "true", "core-on-index"),
+    ("english", "true", "english"),
+    ("lint", '"F821"', "ci.yml"),
+    ("release_tags", '["v"]', "publish.yml"),
+    ("pytest", "0", "ci.yml"),
+    ("lint", "true", "ci.yml"),
+    ("lint", '["F821", "F811"]', "ci.yml"),
+    ("release_tags", '"v"', "publish.yml"),
+    ("release_tags", "true", "publish.yml"),
+]
 
 
-def test_a_known_bad_file_is_refused_with_its_file_and_line(tmp_path, capfd):
-    root = _lint_repo(tmp_path, 'lint = "F821,F811,F601"')
-    (root / "test_bad.py").write_text(_F811, encoding="utf-8")
-    code = _real_lint(root)
-    seen = capfd.readouterr()
+@pytest.mark.parametrize("key,value,where", _RETIRED_ON)
+def test_a_retired_key_with_an_on_value_is_refused_naming_the_key_and_where_it_runs_now(
+        tmp_path, capsys, key, value, where):
+    """`pytest = true` in a pyproject read, to its author, as "the suite runs
+    before a push". It does not, so the declaration is refused: the message names
+    the key, says the check now runs on GitHub and where, and says to set the off
+    value or drop the key."""
+    root = make_repo(tmp_path, block=f"{key} = {value}")
+    with pytest.raises(hooks.HookConfigError) as refused:
+        hooks.hook_config(root)
+    assert key in str(refused.value) and where in str(refused.value), str(refused.value)
+    code, run = run_policy(root)
+    err = capsys.readouterr().err
     assert code == 1
-    assert "test_bad.py:4" in seen.out + seen.err, seen
-    assert "F811" in seen.out + seen.err
-    assert "push proceeding" not in seen.out
+    assert run.calls == [], "a gate ran although the declaration was refused"
+    assert f"{key} = " in err and "GitHub" in err and where in err, err
+    assert "or drop the key" in err, err
 
 
-def test_a_clean_repo_passes_the_lint_gate_and_the_summary_names_it(tmp_path, capfd):
-    root = _lint_repo(tmp_path, 'lint = ["F821", "F811", "F601"]')
-    (root / "test_ok.py").write_text("def test_it():\n    assert True\n",
-                                     encoding="utf-8")
-    code = _real_lint(root)
-    out = capfd.readouterr().out
-    line = [row for row in out.splitlines() if "push proceeding" in row][0]
-    assert code == 0
-    assert "lint" in line.split("(SKIPPED:")[0], line
+_RETIRED_OFF = [
+    "pytest = false", "pin = false", "english = false", "lint = false",
+    "release_tags = []", "release_tags = false",
+    "pytest = false\npin = false\nenglish = false\nlint = false\nrelease_tags = []",
+]
 
 
-def test_the_gate_selects_only_the_declared_rules(tmp_path, capfd):
-    """F811 is not declared, so a file that has only that violation passes: the
-    gate runs the repository's rules, not a list of its own."""
-    root = _lint_repo(tmp_path, 'lint = "F821"')
-    (root / "test_bad.py").write_text(_F811, encoding="utf-8")
-    assert _real_lint(root) == 0
-
-
-def test_a_repo_without_the_key_is_unchanged(tmp_path, capsys):
-    root = make_repo(tmp_path, block=_NO_PYTEST_NO_PIN_LINT, workbench=False)
-    (root / "test_bad.py").write_text(_F811, encoding="utf-8")
+@pytest.mark.parametrize("block", _RETIRED_OFF)
+def test_a_retired_key_with_its_off_value_is_accepted(tmp_path, block):
+    """The wrapper pins an older core and writes these values now: its pyproject
+    has to pass under both the old core and this one. Off keys are not in the
+    returned declaration, because absent and off mean the same."""
+    root = make_repo(tmp_path, block=block, workbench=False)
+    assert hooks.hook_config(root) == {"identity": True}
     code, run = run_policy(root, **_SCANNERS_SKIPPED)
-    line = [row for row in capsys.readouterr().out.splitlines()
-            if "push proceeding" in row][0]
     assert code == 0
-    assert run.calls == [], "a gate ran that the repository never declared"
-    assert "lint" not in line, line
+    assert run.calls == []
 
 
-class _Recording:
-    """Answers per command shape, so the ruff probe and the ruff run differ."""
-
-    def __init__(self, probe: int = 0, check: int = 0):
-        self.probe, self.check, self.calls = probe, check, []
-
-    def __call__(self, cmd, cwd):
-        cmd = [str(c) for c in cmd]
-        self.calls.append(cmd)
-        if cmd[1:2] == ["-c"]:
-            return self.probe
-        if cmd[1:4] == ["-m", "ruff", "check"]:
-            return self.check
-        return 0
+def test_an_absent_retired_key_means_off(tmp_path):
+    root = make_repo(tmp_path, block="identity = true", workbench=False)
+    assert hooks.hook_config(root) == {"identity": True}
+    code, run = run_policy(root, **_SCANNERS_SKIPPED)
+    assert code == 0
+    assert run.calls == []
 
 
-def test_missing_ruff_refuses_and_says_how_to_fix_it(tmp_path, capsys):
-    root = _lint_repo(tmp_path, 'lint = "F821,F811,F601"')
-    run = _Recording(probe=1)
-    code, _ = run_policy(root, run=run, **_SCANNERS_SKIPPED)
-    err = capsys.readouterr().err
-    assert code == 1
-    assert "needs ruff" in err and "dev extras" in err and "INVISIBLE_GATE_PYTHON" in err, err
-    assert "INVISIBLE_GATE_PYTHON" in err
-    assert not any(c[1:4] == ["-m", "ruff", "check"] for c in run.calls), (
-        "the check ran although ruff could not be found")
+def test_identity_stays_a_live_key_that_defaults_to_on(tmp_path):
+    assert hooks.hook_config(make_repo(tmp_path, block="release_tags = []"))["identity"] is True
+    assert hooks.hook_config(make_repo(tmp_path / "off", block="identity = false"))["identity"] is False
 
 
-def test_the_command_is_the_one_the_ci_step_runs(tmp_path):
-    root = _lint_repo(tmp_path, 'lint = "F821,F811,F601"')
-    run = _Recording()
-    assert run_policy(root, run=run, **_SCANNERS_SKIPPED)[0] == 0
-    assert run.calls[-1] == ["PY", "-m", "ruff", "check", "--select",
-                             "F821,F811,F601", "--no-cache", "--output-format",
-                             "concise", "."]
+def test_the_pre_push_of_this_repository_runs_no_test_and_no_check_that_github_runs(monkeypatch):
+    """The real pyproject of this repository, through the real `main()`, with a
+    runner that records every command: a push of a branch and a push of a
+    release tag launch no pytest, no ruff, no build, no `invisible_core.release`
+    and no `sync_core_pin`, and the English gate is not called either.
 
+    Known-bad: the old pyproject said `pytest = true` (and `lint = "F821,F811,F601"`
+    and `release_tags = ["v", "release-"]`), so `main()` ran `python -m pytest`, then
+    ruff, then the publish gate on a tag."""
+    from invisible_core import english
 
-def test_ruff_failing_to_run_is_not_a_pass(tmp_path, capsys):
-    """Exit 2 is ruff's own error (a bad config), not 'violations found'; either
-    way the push does not go out, and the message does not claim violations."""
-    root = _lint_repo(tmp_path, 'lint = "F821"')
-    code, _ = run_policy(root, run=_Recording(check=2), **_SCANNERS_SKIPPED)
-    err = capsys.readouterr().err
-    assert code == 1
-    assert "did not run to a verdict" in err and "found violations" not in err
+    repo = Path(__file__).resolve().parents[1]
+    if not (repo / "pyproject.toml").is_file():
+        pytest.skip("not a source checkout")
+    english_calls = []
+    monkeypatch.setattr(english, "main", lambda *a, **k: english_calls.append(a) or 0)
+    for refs in ("refs/heads/main a refs/heads/main b\n",
+                 "refs/tags/v9.9.9 a refs/tags/v9.9.9 " + "0" * 40 + "\n"):
+        run = FakeRun()
+        code = hooks.main(root=repo, push_refs=refs, run=run, env=dict(_SCANNERS_SKIPPED),
+                          python="PY")
+        assert code == 0, refs
+        words = {w for call in run.calls for w in call}
+        for launched in ("pytest", "ruff", "build", "invisible_core.release", "sync_core_pin.py"):
+            assert launched not in words and not any(w.endswith(launched) for w in words), (
+                f"the pre-push launched {launched}: {run.calls}")
+        assert run.calls == [], f"the pre-push launched {run.calls}"
+    assert english_calls == [], "the pre-push ran the English gate, which runs on GitHub"
 
 
 _NEVER_SKIPPED_GATES = [
-    ("INVISIBLE_LINT_CHECK", "lint"),
-    ("INVISIBLE_ENGLISH_CHECK", "language"),
     ("INVISIBLE_IDENTITY_CHECK", "identity"),
 ]
 
@@ -1216,11 +961,11 @@ _NEVER_SKIPPED_GATES = [
 @pytest.mark.parametrize("variable,gate", _NEVER_SKIPPED_GATES)
 def test_a_gate_that_lives_in_the_repository_has_no_skip_value(
         tmp_path, capsys, variable, gate):
-    """These checks run entirely from the repository, so `skip` is refused
+    """This check runs entirely from the repository, so `skip` is refused
     before anything else runs, and the refusal names the variable, says the value
     is not accepted and why, and says to unset it."""
-    root = _lint_repo(tmp_path, 'lint = "F821"')
-    run = _Recording()
+    root = make_repo(tmp_path)
+    run = FakeRun()
     code, _ = run_policy(root, run=run, **{**_SCANNERS_SKIPPED, variable: "skip"})
     err = capsys.readouterr().err
     assert code == 1
@@ -1233,10 +978,10 @@ def test_a_gate_that_lives_in_the_repository_has_no_skip_value(
 
 def test_a_skip_value_is_refused_even_when_the_gate_is_off_in_the_config(
         tmp_path, capsys):
-    root = make_repo(tmp_path, block=_NO_GATES_AT_ALL)
-    code, _ = run_policy(root, INVISIBLE_ENGLISH_CHECK="skip")
+    root = make_repo(tmp_path, block="identity = false")
+    code, _ = run_policy(root, INVISIBLE_IDENTITY_CHECK="skip")
     assert code == 1
-    assert "INVISIBLE_ENGLISH_CHECK=skip is not accepted" in capsys.readouterr().err
+    assert "INVISIBLE_IDENTITY_CHECK=skip is not accepted" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("variable,label", [
@@ -1256,30 +1001,11 @@ def test_the_maintainer_only_scans_still_accept_skip_and_declare_it(
     assert label in out.split("(SKIPPED:")[1], out
 
 
-@pytest.mark.parametrize("value", ['"F811 F821"', '["--fix"]', "true", '"f811"', "3"])
-def test_a_value_that_is_not_a_list_of_rule_codes_is_refused(tmp_path, capsys, value):
-    root = _lint_repo(tmp_path, f"lint = {value}")
-    with pytest.raises(hooks.HookConfigError, match="ruff rule codes"):
-        hooks.hook_config(root)
-    assert run_policy(root)[0] == 1
-
-
-@pytest.mark.parametrize("value, expected", [
-    ('"F821,F811,F601"', "F821,F811,F601"),
-    ('["F821", "F811", "F601"]', "F821,F811,F601"),
-    ('"F821, F811"', "F821,F811"),
-    ("false", ""),
-    ('""', ""),
-])
-def test_the_key_comes_out_as_the_select_string(tmp_path, value, expected):
-    assert hooks.hook_config(_lint_repo(tmp_path, f"lint = {value}"))["lint"] == expected
-
-
 def test_an_unknown_key_also_says_the_installed_core_may_be_older(tmp_path, capsys):
     """A repository that declares a key a newer core added is refused by an older
     core as a typo. The refusal keeps its typo wording and adds the other cause,
     with the fix, because the reader of that line has no way to tell them apart."""
-    root = make_repo(tmp_path, block="pytest = false\npin = false\nsome_new_gate = true")
+    root = make_repo(tmp_path, block="pytest = false\nsome_new_gate = true")
     assert run_policy(root)[0] == 1
     err = capsys.readouterr().err
     assert "nothing reads" in err and "misspelt key" in err

@@ -48,7 +48,7 @@
   "added": "2026-11-30"
  },
  {
-  "test": "tests/test_hook_policy.py::test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook",
+  "test": "tests/test_hook_policy.py::test_the_policy_source_never_suggests_bypassing_the_hook",
   "os": [
    "linux",
    "windows"
@@ -56,7 +56,12 @@
   "defect": "the pre-push hook's failed-suite message told the reader to push with --no-verify, a bypass of the hook it was enforcing",
   "fix": "oss-invisible/core@ef4d22758fe67d182e163a040d35b01223eae7aa",
   "pr": "oss-invisible/core#363",
-  "added": "2026-12-01"
+  "added": "2026-12-01",
+  "replaced": {
+   "old": "tests/test_hook_policy.py::test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook",
+   "why": "the pre-push hook no longer runs the suite, so its failed-suite message is gone; the source of the policy still may not name the flag that skips the hook",
+   "pr": "oss-invisible/core#428"
+  }
  },
  {
   "test": "tests/test_hook_policy.py::test_a_gate_that_lives_in_the_repository_has_no_skip_value",
