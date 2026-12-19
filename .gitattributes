@@ -39,3 +39,6 @@ tests/data/known_mozilla_defects/** -text
 # a table names the sha256 of its source, and the script that writes it reads the source's bytes. No conversion, ever.
 src/invisible_core/_fpforge/data/** -text
 scripts/tables/sources/** -text
+
+# The chain guard bundle is an encrypted binary file, read byte for byte by gpg on every system.
+scripts/chain_guard/data/** -text

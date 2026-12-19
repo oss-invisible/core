@@ -131,7 +131,8 @@ the module that needs it loads through `invisible_core._retail.table(name)`:
 
 ```
 python scripts/retail/gen_tables.py            write every table
-python scripts/retail/gen_tables.py --check    fail when a committed table is not what the captures give
+python scripts/retail/gen_tables.py --check    fail when a committed table is not what the captures give; the job `tests` of
+                                               `ci.yml` makes the same comparison (`tests/test_pinned_tables_are_generated.py`)
 ```
 
 A generator holds no retail value: it chooses an order and a spelling (it unescapes a CSS identifier, it

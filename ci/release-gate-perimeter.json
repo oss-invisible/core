@@ -639,6 +639,17 @@
       ]
     },
     {
+      "id": "ci-gate-headless-display-is-green",
+      "source": "ci.yml:gate",
+      "check": "headless-display=success",
+      "kind": "positive",
+      "covers": "job headless-display (the six e2e cases of tests/test_headless.py on a real Xvfb, no `if:`, so it always runs and a skip is red) succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
       "id": "ci-gate-wrapper-job-needed-is-green",
       "source": "ci.yml:gate",
       "check": "wrapper-job-needed=success",
