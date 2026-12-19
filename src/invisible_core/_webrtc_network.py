@@ -10,17 +10,19 @@ the three points where it asked the host (design: ``invisible_WebRTC/notes/decla
 it (``nr_stealth_network.cpp``): a missing or malformed variable, a ``p6`` or a third field included, gives NO host candidate at
 all, IPv4 included, so what the core writes must be exactly what that parser accepts: no field beyond these two.
 
-THE IPv6 ADDRESS OF THE HOST IS NOT DECLARED. With ``v6=1`` the engine puts a placeholder in the interface list and replaces it
-with the address it OBSERVES: a STUN binding on the exit of the PeerConnection (``StealthExitStun.cpp``), from the servers the core
-writes in the pref ``stealthfox.network.exit_stun_servers`` (:data:`invisible_core.prefs.EXIT_STUN_SERVERS_PREF`, the list of the UDP
-measurement, :mod:`invisible_core._udp_exit`). A home host's temporary IPv6 address IS the address of its exit, so what the
-engine observes is what a retail Windows PC has, and the core draws nothing for it. The exit of a context that has a proxy of its
-own is told to the engine with ``Browser.setContextProxy`` (its ``road``: ``exit.v6`` is the IPv6 address of the exit of that context, or ``None`` when it has none; ``Exit.families`` reads the family from it).
+THE IPv6 ADDRESS OF THE HOST IS NOT A FIELD OF THIS DECLARATION. With ``v6=1`` the engine puts a placeholder in the interface list and
+replaces it with the IPv6 address of the exit that the core measured (:attr:`invisible_core._exit.Exit.v6`), which the ``road`` of the
+proxy commands carries as ``exit.v6`` (the address, or ``None`` when the exit has none), with or without UDP. A home host's temporary
+IPv6 address IS the address of its exit, so this is what a retail Windows PC has, and the core draws nothing for it. The engine still
+asks once per exit for a STUN binding, from the servers the core writes in the pref ``stealthfox.network.exit_stun_servers``
+(:data:`invisible_core.prefs.EXIT_STUN_SERVERS_PREF`, the list of the UDP measurement, :mod:`invisible_core._udp_exit`); the answer is
+not the host address. The exit of a context that has a proxy of its own is told to the engine with ``Browser.setContextProxy`` (its
+``road``: ``exit.v6`` is the IPv6 address of the exit of that context, or ``None`` when it has none; ``Exit.families`` reads the family from it).
 
 IPv6 IS ONE FACT FOR THE WHOLE BROWSER, AND IT IS THE EXIT'S. ``v6=1`` means the exit of the session has IPv6 on the road the
 session uses: an echo that answers over IPv6 only answered, measured once with the rest of the exit
 (:class:`invisible_core._exit.Exit`, :func:`invisible_core._geo.measure_exit`). It does not depend on the UDP verdict. The ENGINE reads the fact per context (``netwerk/base/StealthExitFamily.cpp``):
-this declaration for a context with no proxy of its own, the ``road`` of ``Browser.setContextProxy`` (``exit.v6``) for one with a proxy of its own. With
+this declaration for a context with no proxy of its own, the ``road`` of ``Browser.setContextProxy`` (``exit.v6``, the address or ``None``) for one with a proxy of its own. With
 ``v6=0`` DNS asks what a retail Firefox asks (A, AAAA and HTTPS), with no family forced, and the fact applies at the connection: a TCP
 or UDP connection (HTTP/3 included) to an IPv6 address fails at once and locally, as on a Windows with no IPv6 route, behind a SOCKS
 proxy too (where the error is that of a proxy refusing the destination), and the browser tries the next address; the CONNECT of a
@@ -49,7 +51,7 @@ WHAT IS DECLARED.
   It says that TCP from the exit cannot reach an IPv4 literal, which the DNS-over-HTTPS bootstrap needs to know whatever the
   road of WebRTC's UDP is. Whenever it is ``1`` the declaration says ``v6=1`` (an exit without IPv4 has IPv6 by definition), so
   an exit with no family at all never carries it.
-* ``v6``: ``1`` when ``exit.v6`` is there, ``0`` otherwise. Nothing else: no prefix, no address.
+* ``v6``: ``1`` when ``Exit.v6`` is there, ``0`` otherwise. Nothing else in this declaration: no prefix, no address (the address travels on the ``road``).
 
 EVERY session declares, proxied or not. The engine no longer reads the host's adapters at all (a build without the
 declaration gives no host candidates), so the same declaration describes a direct session too: a persona is the same

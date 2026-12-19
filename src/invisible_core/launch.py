@@ -364,8 +364,8 @@ def build_launch_plan(
     # `zoom.stealth.libraries.enabled`. A non-bool is refused before anything is resolved.
     invisible_libraries: bool = True,
     # Where the exit is measured from (`"ip:port"` IPv4 and `"[ipv6]:port"` IPv6 literals; None = the public defaults). The same
-    # list is written as the pref `stealthfox.network.exit_stun_servers`, where the engine observes the IPv6 address of the exit
-    # from. (This path takes no proxy, so the list does not measure a relay here; the keyword is validated all the same.)
+    # list is written as the pref `stealthfox.network.exit_stun_servers`, where the engine asks for its STUN observation of the exit
+    # (the host address does not come from it: it is the road's). (This path takes no proxy, so the list does not measure a relay here; the keyword is validated all the same.)
     udp_stun_servers: Optional[List[str]] = None,
     # The engine's launch line WITHOUT the profile (`[binary, ...]`; the core appends `-profile <work profile>`). Used only when the core must GENERATE the security state
     # (a changed engine and no cached generation for it); None is invisible's own launch line, `[binary, -headless, -no-remote]`.

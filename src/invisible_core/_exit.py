@@ -76,7 +76,7 @@ def prefix6_of(text: str) -> str:
     The core's definition of an IPv6 exit a home has: a global unicast IPv6 address that is not Teredo, 6to4 or of the
     documentation range. What it accepts is what the core may call an IPv6 exit (``Exit.v6``, the ``v6`` bit of the declared
     network); the /64 it returns is the identity of the exit's network that the wrapper's check of the exit compares
-    (:func:`network_identity`). The engine takes no prefix from the core: it observes its own IPv6 address."""
+    (:func:`network_identity`). The engine takes no prefix from the core: the host address it uses is the exit's, carried whole by the road (``exit.v6``)."""
     address, slash, length = text.partition("/")
     if "%" in address or (slash and length != "64"):
         raise ValueError("the exit prefix %r is not an IPv6 address or a /64 of one" % (text,))

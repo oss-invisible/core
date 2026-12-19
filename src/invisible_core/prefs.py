@@ -2208,7 +2208,7 @@ def invisible_libraries_prefs(invisible_libraries: Any) -> Dict[str, Any]:
 #: written, and it is plain assignment, so a caller's `extra_prefs` cannot override it.
 DISPLAY_CORE_OWNED_PREF = "zoom.stealth.display.core_owned"
 
-#: The STUN servers the engine observes the IPv6 address of the exit from (``StealthExitStun.cpp``): ``ip:port`` entries
+#: The STUN servers the engine asks for its STUN observation of the exit (``StealthExitStun.cpp``): ``ip:port`` entries
 #: separated by commas, an IPv6 literal between brackets (``[2606:4700:49::]:3478``); the engine uses the IPv6 literals and
 #: ignores the IPv4 ones, and an empty list is no binding. The core writes it at every launch from the SAME list as its UDP
 #: measurement of the exit (:func:`exit_stun_servers_pref`), so there is ONE list and ONE place that turns it into text.
@@ -2256,7 +2256,7 @@ def compose_session_prefs(
 
     `udp_stun_servers` (`"ip:port"` IPv4 and `"[ipv6]:port"` IPv6 literals; None = the defaults of the UDP measurement) is
     the list the core measures the exit of a SOCKS5 proxy from, and the same list is written as the pref
-    `stealthfox.network.exit_stun_servers`, which is where the engine observes the IPv6 address of the exit from. It is
+    `stealthfox.network.exit_stun_servers`, which is where the engine asks for its STUN observation of the exit. It is
     keyword-only and None is the convention of every other `udp_stun_servers` of the core, so a caller that does not name
     one gets the defaults it already measures with.
     """

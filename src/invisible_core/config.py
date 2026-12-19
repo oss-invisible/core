@@ -131,7 +131,7 @@ def get_default_stealth_prefs(
             ``None`` for the public defaults. A name or a bad port raises
             ``ValueError`` naming the parameter. The same list is written as
             the pref ``stealthfox.network.exit_stun_servers``, the servers the
-            engine observes the IPv6 address of the exit from.
+            engine asks for its STUN observation of the exit.
         show_cursor: Draw the pointer where the automation is, in the
             browser's own chrome window: the Windows arrow with the package
             logo's green halo around it. None means "not specified" and
