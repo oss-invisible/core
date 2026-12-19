@@ -557,10 +557,11 @@ jobs:
       - name: the Juggler constants the core duplicates are the engine's, and none of their tests skips
         run: |
           set -o pipefail
-          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider tests/test_juggler_contract.py | tee contract.out
+          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_juggler_contract.py | tee contract.out
           if grep -Eq "[0-9]+ skipped|^SKIPPED" contract.out; then
             echo "tests/test_juggler_contract.py: a test skipped in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine, see the SKIPPED line above for why)."
             echo "Fix: make the engine's tree readable to EngineSource (tests/_engine_source.py) here; a guard that skips on every round checks nothing."
+            echo "Rule: a constant the core duplicates from the Juggler changes together with the engine's, and a check that did not run is not a pass."
             exit 1
           fi
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 (v4.3.0)
