@@ -48,7 +48,7 @@
   "added": "2026-11-30"
  },
  {
-  "test": "tests/test_hook_policy.py::test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook",
+  "test": "tests/test_hook_policy.py::test_the_policy_source_never_suggests_bypassing_the_hook",
   "os": [
    "linux",
    "windows"
@@ -56,7 +56,12 @@
   "defect": "the pre-push hook's failed-suite message told the reader to push with --no-verify, a bypass of the hook it was enforcing",
   "fix": "oss-invisible/core@ef4d22758fe67d182e163a040d35b01223eae7aa",
   "pr": "oss-invisible/core#363",
-  "added": "2026-12-01"
+  "added": "2026-12-01",
+  "replaced": {
+   "old": "tests/test_hook_policy.py::test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook",
+   "why": "the pre-push hook no longer runs the suite, so its failed-suite message is gone; the source of the policy still may not name the flag that skips the hook",
+   "pr": "oss-invisible/core#431"
+  }
  },
  {
   "test": "tests/test_hook_policy.py::test_a_gate_that_lives_in_the_repository_has_no_skip_value",
@@ -1226,6 +1231,17 @@
   "fix": "oss-invisible/core@650ecda0b8370e7d4af77729a3b6c026a79d26a1",
   "pr": "oss-invisible/core#426",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_hook_policy.py::test_the_pre_push_of_this_repository_runs_no_test_and_no_check_that_github_runs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pre-push hook of this repository ran pytest, ruff, the English gate and the publish gate on the machine that pushes, tests outside GitHub that every push waited for, while each of them already runs on GitHub",
+  "fix": "oss-invisible/core@47c2c2569dbce1b491bea629b5b942d133b1cd23",
+  "pr": "oss-invisible/core#431",
+  "added": "2026-12-19"
  },
  {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",

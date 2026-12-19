@@ -192,9 +192,9 @@ def test_every_repo_declares_the_same_markers():
 
 
 def test_every_repo_runs_the_same_selection_by_default():
-    """The default selection IS the pre-push gate: `invisible_core.hooks` runs
-    a bare `pytest -q` in each repo, so whatever addopts says is what "never
-    push red" means there."""
+    """The default selection is what a bare `pytest -q` runs in each repo, and
+    what the CI `tests` job runs, so whatever addopts says is what "never merge
+    red" means there."""
     got = {r: _pytest_config(r)["addopts"] for r in _REPOS}
     first = got[_REPOS[0]]
     assert all(v == first for v in got.values()), got
@@ -237,8 +237,7 @@ def test_every_repo_refuses_a_run_in_which_nothing_ran():
     THIS repo did not have one. Found 2026-07-28 while fixing the wrapper's,
     which fired correctly when 322 tests moved out and the floor stayed at 600.
     The core - the package both consumers pin - was the only one of the three
-    without the guard, which is the same asymmetry that had left it as the only
-    one whose pre-push hook ran no tests at all.
+    without the guard.
 
     Asserted on the CI workflow that runs the DEFAULT selection, not on every
     workflow: an e2e or install job legitimately runs a handful.
@@ -430,7 +429,7 @@ def test_no_install_e2e_file_imports_a_package_the_runner_does_not_have():
 
 
 def test_the_default_selection_excludes_e2e_and_runs_under_the_world_plugin():
-    """The pre-push runs the default selection, so these two together are what
+    """The default selection is what CI runs, so these two together are what
     makes it browser-free: e2e is excluded by the marker, and a test that is not
     marked and still reaches the engine, a display or the network is refused by
     the plugin before the call happens ([B345]).

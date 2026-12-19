@@ -865,7 +865,7 @@ def cmd_publish(args) -> int:
         # ensure_binary with SealError. It is a legitimate TRANSIENT on a release
         # branch during a coupled engine+core rebase - the branch pins the new
         # engine's SOURCE before the published seal brings the asset hashes - and
-        # it does NOT block that branch push: the pre-push publish gate runs
+        # it does NOT block that branch: the publish gate (publish.yml) runs
         # `check`, never `publish`, and only on a release tag. This sits on the
         # publish path, before the dry-run too, so a dry run reports it truthfully.
         assets = _seal_assets_from_wheel(whl)

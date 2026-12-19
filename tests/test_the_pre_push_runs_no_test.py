@@ -2,8 +2,13 @@
 
 The rule: the pre-push runs no test and no lint; the suite and ruff run on GitHub
 (`.github/workflows/ci.yml`, job `tests`: pytest, and the ruff step with
-`--select F821,F811,F601`). The hook keeps the name scan, the disclosure scan, the
-identity check, the language gate and the release-tag gate.
+`--select F821,F811,F601`). The hook keeps only the name scan, the disclosure scan and
+the identity check (`src/invisible_core/hooks.py`). The language gate runs in
+`.github/workflows/ci.yml`, job `tests`, step "the repository is English" (held there by
+`tests/test_lint_gate_matches_ci.py`). The release-tag gate runs in
+`.github/workflows/publish.yml`, job `gate`, step "version gate"
+(`python -m invisible_core.release check --verify-index`), on the tag. The keys `english`
+and `release_tags` of `[tool.invisible.hooks]` in pyproject.toml are retired and stay off.
 
 The policy is driven in-process on this repository's own root, with a recording
 runner in place of a subprocess, the way `assert_pre_push_policy_is_wired` drives it

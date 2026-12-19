@@ -7,10 +7,10 @@ or a display", and the default selection excludes it. Without a check, either
 half of that sentence can be false:
 
 * a test marked e2e that needs none of the three is invisible to the default
-  selection, and so to the pre-push: a core requirement can break it where only
-  CI can see it;
-* a test NOT marked e2e that starts a browser runs in every pre-push, on the
-  machine of whoever pushes.
+  selection, and so to a run of the suite on a developer's machine: a core
+  requirement can break it where only CI can see it;
+* a test NOT marked e2e that starts a browser runs in every default-selection
+  run, on the machine of whoever runs the suite.
 
 This plugin turns the marker into a checked statement. A repository loads it
 from its root conftest (`pytest_plugins = ["invisible_core.testing.world"]`, never an
