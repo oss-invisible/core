@@ -1259,5 +1259,49 @@
   "fix": "oss-invisible/core@ae16006d1598a01145b87ed32bc5233ee4647e10",
   "pr": "oss-invisible/core#430",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_an_engine_that_changed_places_the_previous_generation_whole_when_the_data_is_eleven_days_old",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "when the engine build changed and the cached data was ten days old or more, the launch refused to place anything (the browser started with no security state) or, for fresher data, ran the engine on the cached data, which cert_storage dates with the moment of the generation; a retail profile reuses its own data after an update",
+  "fix": "oss-invisible/core@04f35d39f4352a750a994f4645be187f826251ff",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_the_same_engine_with_data_eleven_days_old_places_the_crlite_filter_and_the_deltas",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch with data ten days old or more stripped the CRLite filter and the deltas from the profile, although the engine itself ignores a filter that old and a retail profile keeps its data",
+  "fix": "oss-invisible/core@04f35d39f4352a750a994f4645be187f826251ff",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_an_engine_that_changed_with_fresh_data_reuses_the_generation_and_runs_no_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch of a new engine build ran the engine on the cached data to make a new generation, which cert_storage dates with the moment it is made (lib.rs:446), instead of placing the generation the cache already holds",
+  "fix": "oss-invisible/core@04f35d39f4352a750a994f4645be187f826251ff",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_proxy_that_answers_the_connect_late_is_waited_for_by_the_time_left_of_the_question.py::test_behind_an_http_proxy_that_answers_the_connect_late_the_exit_is_measured_with_the_time_left_of_the_question",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a real HTTP proxy that answers the CONNECT after about 5.25 s failed every probe of the exit with read_timeout (the reply was waited for under the connect half of the slice of the question), so the launch failed where the stock browser waits for the proxy and loads",
+  "fix": "oss-invisible/core@c8d553140ef01baebdb49031335fa08f65437dc5",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
  }
 ]

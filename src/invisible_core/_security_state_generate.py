@@ -21,6 +21,8 @@ THE CONTRACT (fixed; the engine's side is written against the same text):
        "collections":{"intermediates":{"collection_timestamp":N},"onecrl":{"collection_timestamp":N},
                       "cert-revocations":{"collection_timestamp":N,"channel":"default"}},
        "crlite_filter_hashes":["<sha256 of the BYTES of each CRLite file it loaded, in lowercase hex: the full filter and the deltas>"]}
+    The core adds ONE field to the copy it keeps, `"generated_utc":"YYYY-MM-DDTHH:MM:SSZ"`: the moment of the generation, which is the time cert_storage stamps on the filters
+    (lib.rs:446). The age of a placed state is measured from it.
 
 NOTHING THAT DOES NOT ADD UP IS KEPT. `validate_result` compares the report with what the core GAVE (the engine's build id, the three collection timestamps and the set of
 CRLite hashes); a report that differs in one thing refuses the whole generation, and the directory is not copied. The core never trusts an exit code alone: an engine that
@@ -34,12 +36,13 @@ cache in one step, so a reader sees a complete generation or none.
 EVERY PROFILE GETS A COPY (`place_in_profile`), never a link, on Linux and on Windows: the engine rewrites the filter and delta files IN PLACE while it runs, and a link would
 let one session write into the cache and into every other session's profile.
 
-THE TEN-DAY RULE, in ONE place (`is_stale`). cert_storage keeps `last_crlite_update`, the time of the last write of a filter or a delta, and treats the filters as fresh only
-while `now < last_crlite_update + 10 days` (security/manager/ssl/cert_storage/src/lib.rs:464-483, whole seconds). A generation of ours is made when WE run the engine, so one
-made from old data would look fresh to cert_storage, which a retail Firefox never does, and cert_storage cannot be told another time. So the core never generates from stale data
-(`_security_state`), and a launch with stale data copies `security_state/` WITHOUT the CRLite filter and its deltas (`place_in_profile(without_crlite=True)`): only
-`data.safe.bin` (intermediates and OneCRL). FRESH is `now < updated_utc + CRLITE_MAX_AGE_S`; STALE is `now - updated_utc >= CRLITE_MAX_AGE_S`, so exactly ten days IS stale; a
-date that cannot be read is stale.
+THE TEN-DAY RULE, in ONE place (`is_stale`). cert_storage keeps `last_crlite_update`, the time of the last write of a filter or a delta (`note_crlite_update_time` stores
+now(): cert_storage/src/lib.rs:446), and the engine ignores a CRLite filter installed ten days ago or more (lib.rs:464-481: it falls back to OCSP until its first sync brings a newer
+one). A generation of ours is dated by the moment WE run the engine, so the core runs it only on data it has just downloaded, or that the changes feed has just confirmed current, in
+the same call (`_security_state`); it never runs on cached data because the engine build changed. What a profile gets is always a WHOLE copy (`place_in_profile`): the filter and
+the deltas are not left out when the data is old, as a retail Firefox keeps its own profile data and does not remove it (lib.rs:222-231: an update reuses the data of the profile).
+The rule decides only what the warning says (`age_warning`), and the age is the age of the GENERATION (`generated_utc` of its result file, else the `updated_utc` of its data): that is the time the engine stamps. FRESH is `now < updated_utc + CRLITE_MAX_AGE_S`; STALE is `now - updated_utc >= CRLITE_MAX_AGE_S`, so exactly ten days IS
+stale; a date that cannot be read is stale.
 """
 from __future__ import annotations
 
@@ -341,13 +344,17 @@ def _read_result(path: Path) -> dict:
     return result
 
 
-def _copy_out(work: Path, out_dir: Path) -> None:
-    """Copies the generation into `out_dir` (made here when it did not exist). A copy that fails leaves `out_dir` as it was found."""
+def _copy_out(work: Path, out_dir: Path, result: Optional[dict] = None, generated_utc: Optional[str] = None) -> None:
+    """Copies the generation into `out_dir` (made here when it did not exist). With `generated_utc` the result file of the copy is the engine's report plus that one field. A copy
+    that fails leaves `out_dir` as it was found."""
     existed = out_dir.exists()
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
         shutil.copytree(work / SECURITY_STATE_DIR_NAME, out_dir / SECURITY_STATE_DIR_NAME, copy_function=shutil.copyfile)
-        shutil.copyfile(work / SECURITY_STATE_RESULT_NAME, out_dir / SECURITY_STATE_RESULT_NAME)
+        if generated_utc is None or result is None:
+            shutil.copyfile(work / SECURITY_STATE_RESULT_NAME, out_dir / SECURITY_STATE_RESULT_NAME)
+        else:
+            (out_dir / SECURITY_STATE_RESULT_NAME).write_bytes(json.dumps(dict(result, generated_utc=generated_utc)).encode("utf-8"))
     except BaseException:
         if existed:
             for child in out_dir.iterdir():
@@ -361,11 +368,11 @@ def _copy_out(work: Path, out_dir: Path) -> None:
 
 
 def generate(argv: Sequence[str], inputs: Inputs, engine: EngineId, out_dir: Path, *, timeout_s: float = GENERATE_TIMEOUT_S,
-             work_root: Optional[Path] = None) -> dict:
+             work_root: Optional[Path] = None, generated_utc: Optional[str] = None) -> dict:
     """Has the engine generate the security state from `inputs`, checks its report and puts the result in `out_dir`; returns the report.
 
     `argv` is the engine's launch line WITHOUT the profile (`default_argv(binary)`, or the caller's own); the core appends exactly `-profile <work profile>`. `engine` is what the core launched (`engine_id_of`). `out_dir` must not exist or be empty: the generation is copied into it
-    whole, and only after every check has passed (the caller renames it into the cache). Whatever happens, no process of the engine's tree is alive afterwards and the work profile
+    whole, and only after every check has passed (the caller renames it into the cache). `generated_utc`, when given, is written into the result file of the copy (`generated_utc`). Whatever happens, no process of the engine's tree is alive afterwards and the work profile
     is deleted. `GenerationError` for every refusal."""
     out_dir = Path(out_dir)
     if out_dir.exists() and (not out_dir.is_dir() or any(out_dir.iterdir())):
@@ -380,28 +387,17 @@ def generate(argv: Sequence[str], inputs: Inputs, engine: EngineId, out_dir: Pat
         result = _read_result(profile / SECURITY_STATE_RESULT_NAME)
         validate_result(result, inputs, engine)
         _check_directory(profile / SECURITY_STATE_DIR_NAME)
-        _copy_out(profile, out_dir)
+        _copy_out(profile, out_dir, result, generated_utc)
         return result
     finally:
         _remove_tree(base)
 
 
-def _is_crlite_file(name: str) -> bool:
-    """The files of the CRLite filters in `security_state/`: the full filter (`crlite.filter`) and every delta (`*.delta`). Not case-sensitive."""
-    low = name.lower()
-    return low == CRLITE_FILTER_FILE_NAME or low.endswith(".delta")
-
-
-def _without_crlite(_directory: str, names: List[str]) -> List[str]:
-    return [n for n in names if _is_crlite_file(n)]
-
-
-def place_in_profile(ready: Path, profile_dir: Path, *, without_crlite: bool = False) -> bool:
-    """Puts a copy of the generated `security_state` in a session's profile; False (nothing touched) when `ready` has none.
+def place_in_profile(ready: Path, profile_dir: Path) -> bool:
+    """Puts a copy of the generated `security_state`, WHOLE, in a session's profile; False (nothing touched) when `ready` has none.
 
     A COPY, never a link: the engine rewrites the filter and the delta files in place, and a link would write into the cache and into every other profile. A `security_state` the
-    profile already has is replaced. With `without_crlite` the CRLite filter (`crlite.filter`) and every `*.delta` are not copied (the rest, `data.safe.bin`, is): that is what a
-    launch with stale data does (`is_stale`)."""
+    profile already has is replaced. Nothing is left out whatever the age of the data: the engine itself ignores a filter that is ten days old or more (`is_stale`)."""
     src = Path(ready) / SECURITY_STATE_DIR_NAME
     if not src.is_dir():
         return False
@@ -410,7 +406,7 @@ def place_in_profile(ready: Path, profile_dir: Path, *, without_crlite: bool = F
         dst.unlink()
     elif dst.exists():
         shutil.rmtree(dst)
-    shutil.copytree(src, dst, copy_function=shutil.copyfile, ignore=_without_crlite if without_crlite else None)
+    shutil.copytree(src, dst, copy_function=shutil.copyfile)
     return True
 
 
@@ -431,24 +427,28 @@ def _age_s(stamp: datetime, now: datetime) -> int:
 
 
 def is_stale(updated_utc: Any, now: datetime) -> bool:
-    """THE rule, used by the warning, by the generation and by the copy into a profile: cert_storage's, at second granularity (lib.rs:464-483: `now < last_update + 10 days` is
+    """THE rule, used by the warning: the engine's own, at second granularity (lib.rs:464-481: a filter installed ten days ago or more is ignored; `now < last_update + 10 days` is
     fresh). The data is STALE when `now - updated_utc >= CRLITE_MAX_AGE_S` (exactly ten days is stale) and when `updated_utc` cannot be read. `now` is given, never read from the clock."""
     stamp = _stamp_of(updated_utc)
     return True if stamp is None else _age_s(stamp, now) >= CRLITE_MAX_AGE_S
 
 
-def age_warning(updated_utc: Any, now: datetime) -> Optional[str]:
-    """The text to print (stderr-ready) when the revocation data is stale (`is_stale`), else None.
+def age_warning(updated_utc: Any, now: datetime, *, made_by_another_build: bool = False) -> Optional[str]:
+    """The text to print (stderr-ready) about the security state placed in a profile, or None when there is nothing to say.
 
-    cert_storage treats the CRLite filters as absent `CRLITE_MAX_AGE_S` (ten days) after their last update, so a launch with data that old leaves them out of the profile: it is the
-    state a retail Firefox has. Exactly ten days is stale. A date that cannot be read is stale too: nothing says how old the data is. `now` is given, never read from the clock."""
+    `updated_utc` is the moment the placed generation was made (the time the engine stamps on its filters, lib.rs:446), or the date of its data when the generation records none.
+    There is something to say only when that is stale (`is_stale`: ten days or more, exactly ten days included, or a date that cannot be read): the engine ignores a CRLite filter
+    that old until its first sync (lib.rs:464-481). The text gives the age in days, that, `invisible-playwright fetch`, and says "another engine build" when `made_by_another_build`.
+    A younger generation, whichever build made it, gets no warning. Nothing is left out of the profile. `now` is given, never read from the clock."""
     if not is_stale(updated_utc, now):
         return None
-    advice = "run `invisible-playwright fetch` to update it"
     days = CRLITE_MAX_AGE_S // 86400
     stamp = _stamp_of(updated_utc)
     if stamp is None:
-        return ("warning: the revocation data says no usable date (updated_utc=%r), so its age is unknown; the CRLite filters are left out of the profile because a retail "
-                "Firefox does not use them once they are %d days old or more; %s" % (updated_utc, days, advice))
-    return ("warning: the CRLite filters are left out of the profile because the revocation data is %d days old (updated %s); from %d days on a retail Firefox does not use "
-            "them; %s" % (_age_s(stamp, now) // 86400, stamp.strftime("%Y-%m-%dT%H:%M:%SZ"), days, advice))
+        text = "warning: the security state says no usable generation date (%r), so its age is unknown" % (updated_utc,)
+    else:
+        text = "warning: the security state was generated %d days ago (%s)" % (_age_s(stamp, now) // 86400, stamp.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    text += "; from %d days on the engine ignores the CRLite filter until its first sync" % (days,)
+    if made_by_another_build:
+        text += "; it was generated by another engine build"
+    return text + "; run `invisible-playwright fetch` to update it"
