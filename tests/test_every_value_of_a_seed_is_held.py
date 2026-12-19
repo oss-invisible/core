@@ -8,7 +8,9 @@ which moved every seed once; the hand, the WebRTC network and the position are m
 hand is read whole, and the last bit of its floats is the libm's, so its digests are one for each system the CI runs.
 The field `windows_version` (#419) came in later and moved only the `profile` surface of the sets with a pin, which
 holds every field of the registry: `BEFORE_THE_FIELD` holds their digests from before it, and a test takes the field out of
-the profile and finds them again.
+the profile and finds them again. The field `screen.avail_height` was then corrected (the height less the taskbar at the
+scale, as the engine is given it, and not less the CSS pixels of the taskbar): it moves the seeds with a scale other than 1,
+the surface `screen.avail_height` and the `profile` of the sets with a pin; the test puts the old value back as well.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -45,7 +47,7 @@ HELD = {
         "screen.refresh_hz": "112289dc0cd2a47b79f67a37146b45eba93c0ebf023d3e0ca1a2be8bbb346a59",
         "screen.color_depth": "1cf27c04afdb71ebe40d45d404455fc0d1f55e79d2abc4f8bc2a5d1a3dfa67d9",
         "screen.taskbar_px": "2f41011fec5c74d1a5e0c619c53889b852da54478f1f6b19a51454a3b07b2dbb",
-        "screen.avail_height": "c1e0f47e8680ecc9e3cb36ff9f477c274f8d76d71a6b92eb942a6accce8e939d",
+        "screen.avail_height": "81ee3774c020396a1e1ff2b52e96b99162e4f31560c7a4ae62316411d0c3d89b",
         "hardware.cpu_family": "c57f6a3825eecb0c00e01106f89fc0f92c6278dc7212931cfb71f898182fd968",
         "hardware.concurrency": "911411e7a9fb2953b5591a87ff8ad26364eeb7eb1284e2549f4826b4c3f1ce85",
         "hardware.storage_quota_mb": "e9a077dc3c5ad7619a566691e37250e6c1b44fe0b7013799b2870731ec2c096c",
@@ -107,7 +109,7 @@ HELD = {
     },
     "gpu.renderer": {
         "prefs": "ff51e9523fcd79b67118de0ed32f9f09bd257da50d68cdc5a8c1eb755bf3f503",
-        "profile": "c66f957c2de2d74439b78b1e2ef56f05a18b3ffef016814959433c8c05648bb6",
+        "profile": "17f85155244021ca5f1ba48c4207372784a82d2dcbf7edaf6834a0fbe9e69626",
     },
     "screen": {
         "prefs": "f7bf13c3db7837e9ee128ecdff7aa8c6349321bce4733fe326f09d51c167cc9c",
@@ -115,23 +117,23 @@ HELD = {
     },
     "gpu.device": {
         "prefs": "46997ebcd1ebea4d80b5ffdfd65005c09ced8c7d624c8b850180d67ad93489a6",
-        "profile": "70e30908edc42b3f65c8eca3f49eb668e631b60a64e424142cc4914848d9735c",
+        "profile": "e99bad46cb2b8e43b54d8552e7d941661d32d1a78ba75a420404bd65cce427b6",
     },
     "screen.taskbar_px": {
         "prefs": "d93c5fae26c0b99817576020ebbb5c1c8307512473c7fb2461c4cf1dee2a14dd",
-        "profile": "9f9395baf73912e2f0254b58a9f824202a829d1c1ffcfc27e3bffbc82157b860",
+        "profile": "8f41a816658335ae3a126551760e7c09fb73ef689005d857cb58c0537079d8f3",
     },
     "codec": {
         "prefs": "717e00adbe09e4b0ab3ed21f0e0fd3620aa01bf06fe62896b6ee5dfc9936186c",
-        "profile": "90065cab2905a424f46fe5d85cd7c1b59feec9bfba34211675aa8ba94fc86d83",
+        "profile": "5264162c25855b860ff19bd79bdadf8cea9cbf5078ac562abee58ece2ac8f86b",
     },
     "hardware.concurrency": {
         "prefs": "0f7e4878f3857314e5724ba40aeaa591ef5bf29d34b73820681d555ec09293e5",
-        "profile": "04e715fe5e8ef343b21ca251c12d19aff64538a3a343b511de8ed66e727c16a0",
+        "profile": "dfe1f1c8eb607b2939665639963779bed334a4611ed79625f0cef9fb501607b7",
     },
     "font": {
         "prefs": "824bd109e23ff6d067114bda99f6760ef771a44812a43b4693440b6f3da258a1",
-        "profile": "b2e0a14fae076fb736c1ed5e9a6d9ce93ea19d697941ca4cff0562a55bd44006",
+        "profile": "c1d86576f2ec3b3c2ca8412b7047ffacbc7b7df7fb18868c504e37ea9b215f24",
     },
 }
 
@@ -153,7 +155,7 @@ HELD_WIDE = {
     "screen.refresh_hz": "5ed962c37d022eb866a5103891aa9e27e0f12465fc301a0aa5afde6917dcaaa5",
     "screen.color_depth": "f05407f535aec80a1a9cde30c6399be843830647333932c287bb06e4b5ee9589",
     "screen.taskbar_px": "847d954b6c04780e3050ef33329c1aac4838da18fad3c8bc26b45a8732b031b0",
-    "screen.avail_height": "82ae6e6ad2ff84c965804dafeb5006d9c37606a606e928745489bf7d6d18158d",
+    "screen.avail_height": "800f6b8ae21c442227af3a8742f93ee9505b237413bbb732f6801701123c8279",
     "hardware.cpu_family": "2741c120ff8b6cb15bcb52e99575fdd6995347159101fc335fe5bfc64c70ba50",
     "hardware.concurrency": "ed71f51a16da714f6b43c6ed48465f25cc131b1e5a716a16f371e3921a6c0efa",
     "hardware.storage_quota_mb": "f7e8c6d3d09cd718451b12c4be01cd3d8515cff8ece83413ee94bc0606ddffc6",
@@ -258,13 +260,16 @@ def test_the_wide_digests_of_main_are_fixed_by_hand():
 
 
 @pytest.mark.parametrize("pins", [pins for pins in judge.PINS if pins != "no pin"])
-def test_the_profile_of_a_set_with_a_pin_moved_only_by_the_field_windows_version(pins):
-    """The profile digest of each set, computed from the code without the key `windows_version`, is the one it had
-    before the field existed."""
+def test_the_profile_of_a_set_with_a_pin_moved_only_by_the_field_windows_version_and_the_work_area(pins):
+    """The profile digest of each set, computed from the code without the key `windows_version` and with the field
+    `screen.avail_height` as it was (the height less the taskbar in CSS pixels, a value that was wrong at a scale other
+    than 1: the engine is given the height less the taskbar at the scale, `prefs.py`), is the one it had before the
+    field `windows_version` existed. So the digests of before move for these two facts and for no other."""
     shas = []
     for seed in judge.SEEDS:
         profile = dict(judge.values(seed, pins)["profile"])
         del profile["windows_version"]
+        profile["screen.avail_height"] = profile["screen.height"] - profile["screen.taskbar_px"]
         shas.append(hashlib.sha256(json.dumps(profile, sort_keys=True).encode("ascii")).digest())
     assert hashlib.sha256(b"".join(shas)).hexdigest() == BEFORE_THE_FIELD[pins]
 
