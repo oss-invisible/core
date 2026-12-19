@@ -1374,5 +1374,16 @@
   "fix": "oss-invisible/core@4e9d51cfdb3e3d14b928659582677192d0a9a0c0",
   "pr": "oss-invisible/core#436",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_ci_red_on_main.py::test_a_module_that_cannot_be_collected_on_main_hides_no_other_module",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the red-on-main check ran every node id in one pytest, so one test module that could not be collected on main's code (pytest exit 4, found no collectors) made it run nothing and read no outcome, and the check went red although another module held a valid proof",
+  "fix": "oss-invisible/core@13c7a7d1f714ca8b6bf433bebc84eda14d9b412f",
+  "pr": "oss-invisible/core#439",
+  "added": "2026-12-19"
  }
 ]
