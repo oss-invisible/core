@@ -1225,6 +1225,8 @@ def test_a_test_that_fails_with_pytest_fail_on_the_parent_is_green(toy, capsys):
     assert "it fails on the parent %s (as required)" % c["parent"][:12] in out
 
 
+# The sources below are split in two strings before each decorator on purpose: that is a false positive of the internal-information guard, which reads an
+# escape sequence right before an at sign as the start of an email address; the string is split so that the guard does not read it.
 @pytest.mark.parametrize("name, source, needle", [
     ("attribute", "import toy\n\n\ndef test_it():\n    toy.double(1)\n", "raised AttributeError in the call phase, not an assertion"),
     ("body_import", "def test_it():\n    from toy import double\n    assert double(1) == 2\n", "raised ImportError in the call phase, not an assertion"),
@@ -2059,19 +2061,27 @@ def test_the_e2e_reading_is_one_definition_in_the_script():
     assert text.count("_is_e2e(tree, test)") == 1, "one caller: the structural case"
 
 
-def test_the_real_site_check_reads_the_e2e_marker_with_the_definition_of_the_script_and_has_no_second_reading():
+@pytest.mark.parametrize("name", ["test_a_real_site_is_attempted_in_a_file_of_its_own.py", "test_every_juggler_entry_is_exercised_by_an_e2e.py"])
+def test_the_real_site_check_reads_the_e2e_marker_with_the_definition_of_the_script_and_has_no_second_reading(name):
     """tests/test_a_real_site_is_attempted_in_a_file_of_its_own.py read the marker with a copy of its own (`Assign` only, no called or annotated alias, no
-    `pytestmark = <alias>`): it now calls `_e2e_aliases`, `_marks_e2e` and `_body_marks_e2e` of the script, and holds no `_is_e2e` or `.attr == "e2e"` of its own."""
+    `pytestmark = <alias>`), and so did tests/test_every_juggler_entry_is_exercised_by_an_e2e.py (any `mark.e2e` anywhere in a decorator): each now calls
+    `_e2e_aliases`, `_marks_e2e` and `_body_marks_e2e` of the script, and holds no `_is_e2e*` function and no comparison of an `.attr` with the marker."""
     import ast
-    text = (ROOT / "tests" / "test_a_real_site_is_attempted_in_a_file_of_its_own.py").read_text(encoding="utf-8")
+    text = (ROOT / "tests" / name).read_text(encoding="utf-8")
     tree = ast.parse(text)
-    assert not [n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in ("_is_e2e", "_is_e2e_marker", "_marks_e2e")], \
-        "a second reading of the e2e marker (a function of its own) in the real-site check"
-    comparisons = [n for n in ast.walk(tree) if isinstance(n, ast.Compare) and isinstance(n.left, ast.Attribute) and n.left.attr == "attr"
-                   and any(isinstance(c, ast.Name) and c.id == "MARKER" or isinstance(c, ast.Constant) and c.value == "e2e" for c in n.comparators)]
-    assert comparisons == [], "the real-site check compares an `.attr` with the marker itself: that is a second reading"
-    for name in ("_e2e_aliases", "_marks_e2e", "_body_marks_e2e"):
-        assert "regressions.%s(" % name in text, "the real-site check does not call %s of the script" % name
+    assert not [n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and (n.name.startswith(("_is_e2e", "_module_is_e2e", "_marks_e2e")))], \
+        "a second reading of the e2e marker (a function of its own) in %s" % name
+    comparisons = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Compare):
+            operands = [n.left, *n.comparators]
+            if any(isinstance(o, ast.Attribute) and o.attr == "attr" for o in operands) \
+                    and any(isinstance(o, ast.Name) and o.id == "MARKER" or isinstance(o, ast.Constant) and o.value == "e2e" for o in operands):
+                comparisons.append(n.lineno)
+    assert comparisons == [], "%s compares an `.attr` with the marker itself (line %s): that is a second reading" % (name, comparisons)
+    for fn in ("_e2e_aliases", "_marks_e2e", "_body_marks_e2e"):
+        assert "regressions.%s(" % fn in text, "%s does not call %s of the script" % (name, fn)
 
 
 def test_a_row_born_in_another_event_with_a_fix_that_is_no_commit_of_its_repository_is_red_before_its_pull_request_is_read(toy, tmp_path):

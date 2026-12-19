@@ -753,6 +753,8 @@ def test_the_three_texts_of_the_case_651_are_each_reported_with_no_reference(tmp
     assert "3 occurrences (0 with a reference" in out, out
 
 
+# The checker is the same text in the core, the wrapper and the series, so it cannot import `scripts/ci_regressions.py` (only the core has it): it reads the marks
+# with a regex over `ast.unparse` and so not as that script reads the e2e marker (no alias, no `pytestmark = e2e`, no `@e2e()`); it answers another question, the set of marks.
 PINNED_SHA256 = "f282a978059aebf708be48e3be1ccc8c00ed0b212afd97ed258614efb86178ce"
 
 

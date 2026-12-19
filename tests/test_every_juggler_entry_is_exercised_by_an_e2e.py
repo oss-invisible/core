@@ -30,8 +30,10 @@ Known-bad inputs and a positive beside each are at the bottom.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
 import subprocess
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -44,6 +46,7 @@ MIRROR = ROOT / "src" / "invisible_core" / "juggler" / "protocol.py"
 TESTS = ROOT / "tests"
 LIST = ROOT / "ci" / "juggler-unexercised.json"
 LIST_RELATIVE = "ci/juggler-unexercised.json"
+SCRIPT = ROOT / "scripts" / "ci_regressions.py"
 
 #: The methods of the core's Juggler client that take the protocol name of a command as their first argument.
 SENDERS = ("send", "send_async", "send_placed", "startup_send", "post", "context_send", "_send_in")
@@ -72,26 +75,37 @@ def read_mirror(path: Path = MIRROR) -> Dict[Entry, int]:
 # ---------------------------------------------------------------------------------------------------------------------------------------------
 #  The e2e tests
 # ---------------------------------------------------------------------------------------------------------------------------------------------
-def _is_e2e_mark(expr: ast.AST) -> bool:
-    """`pytest.mark.e2e`, called or not, alone or inside a list (`pytestmark = [pytest.mark.e2e, pytest.mark.skipif(...)]`)."""
-    return any(isinstance(n, ast.Attribute) and n.attr == "e2e" and isinstance(n.value, ast.Attribute) and n.value.attr == "mark"
-               for n in ast.walk(expr))
+def _load_script():
+    """scripts/ci_regressions.py: the one reading of the e2e marker (`_e2e_aliases`, `_marks_e2e`, `_body_marks_e2e`) is that of the script; this file does
+    not read the marker a second way."""
+    spec = importlib.util.spec_from_file_location("ci_regressions_under_the_juggler_entry_check", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def _module_is_e2e(tree: ast.Module) -> bool:
-    return any(isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in n.targets) and _is_e2e_mark(n.value)
-               for n in tree.body)
+regressions = _load_script()
+
+
+def _is_pytestmark(n: ast.AST) -> bool:
+    return (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in n.targets)) \
+        or (isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and n.target.id == "pytestmark")
 
 
 def _e2e_nodes(tree: ast.Module) -> List[ast.AST]:
-    """The statements that are e2e: the whole body of a module marked e2e, else each function or class that carries the mark (nested ones are inside)."""
-    if _module_is_e2e(tree):
-        return [n for n in tree.body if not (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in n.targets))]
+    """The statements that are e2e: the whole body of a module marked e2e, else each function or class that carries the mark (nested ones are inside).
+    The mark is read as the script reads it: the marker, also called, alone or in a list or tuple, or a name that the module assigns to it."""
+    aliases = regressions._e2e_aliases(tree)
+    if regressions._body_marks_e2e(tree.body, aliases):
+        return [n for n in tree.body if not _is_pytestmark(n)]
     nodes: List[ast.AST] = []
 
     def visit(parent: ast.AST) -> None:
         for n in ast.iter_child_nodes(parent):
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and any(_is_e2e_mark(d) for d in n.decorator_list):
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and (
+                    any(regressions._marks_e2e(d, aliases) for d in n.decorator_list)
+                    or (isinstance(n, ast.ClassDef) and regressions._body_marks_e2e(n.body, aliases))):
                 nodes.append(n)
             else:
                 visit(n)
