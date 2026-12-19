@@ -15,7 +15,7 @@ import inspect
 import pytest
 
 from invisible_core import _udp_exit, environment
-from invisible_core._exit import Exit, UdpProbe, Forms, UNMEASURED
+from invisible_core._exit import Exit, UdpProbe
 from invisible_core._udp_exit import context_proxy_command, launch_proxy_command
 from invisible_core._webrtc_network import declared_network, network_to_declare
 from invisible_core.launch import build_launch_env
@@ -43,7 +43,13 @@ PROBES = {
 
 
 def _exit(probe) -> Exit:
-    return Exit(V6, None, V6, probe, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
+    # The facts of the road (``forms``, ``stable``) are passed by name when ``Exit`` has them, so the file is collected on the code
+    # before them too, where its tests fail.
+    facts = {}
+    if "forms" in inspect.signature(Exit).parameters:
+        from invisible_core._exit import UNMEASURED, Forms
+        facts = {"forms": Forms(UNMEASURED, UNMEASURED, UNMEASURED), "stable": None}
+    return Exit(V6, None, V6, probe, None, **facts)
 
 
 def test_a_launch_with_no_proxy_has_its_udp_by_the_exit():
