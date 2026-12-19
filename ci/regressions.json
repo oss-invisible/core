@@ -1376,6 +1376,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_ci_red_on_main.py::test_a_module_that_cannot_be_collected_on_main_hides_no_other_module",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the red-on-main check ran every node id in one pytest, so one test module that could not be collected on main's code (pytest exit 4, found no collectors) made it run nothing and read no outcome, and the check went red although another module held a valid proof",
+  "fix": "oss-invisible/core@13c7a7d1f714ca8b6bf433bebc84eda14d9b412f",
+  "pr": "oss-invisible/core#439",
+  "added": "2026-12-19"
+ },
+ {
   "test": "tests/test_the_udp_exit_is_measured_on_port_443_where_a_relay_carries_only_443.py::test_a_relay_that_carries_udp_to_port_443_only_is_coherent_and_whole_with_the_default_servers",
   "os": [
    "linux",
