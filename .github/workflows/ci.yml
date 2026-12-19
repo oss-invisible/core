@@ -410,7 +410,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest tests/test_headless.py -m e2e -o addopts="" -v -rs | tee headless-report.txt
+          python -m pytest tests/test_headless.py -m e2e -o addopts="" -p no:rerunfailures -v -rs | tee headless-report.txt
       # The six cases or nothing: a run in which one of them skipped checked nothing.
       - name: Refuse a run in which the real-Xvfb cases did not all run
         shell: bash
