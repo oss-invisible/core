@@ -1202,8 +1202,8 @@ def test_publish_refuses_a_core_sealed_to_no_downloadable_binary(core):
     """A seal with no assets is a LOCAL seal: it names no binary to download, so
     publishing the core ships one whose first launch fails at ensure_binary. A
     legitimate transient on a release branch mid coupled engine+core rebase -
-    refused at publish, and nowhere a branch is built (the publish gate is
-    `check`, in publish.yml on release tags only). --dry-run exercises it without an
+    refused at publish, and nowhere the branch push runs (the pre-push publish
+    gate is `check`, on release tags only). --dry-run exercises it without an
     upload, because the guard sits before the dry-run print."""
     edit_seal(core, tag="firefox-51", assets={}, build_id="20261020000535",
               source_commit="17140065a1b0477fabecf16f921120176803aa8b")
