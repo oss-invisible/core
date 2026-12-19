@@ -23,6 +23,7 @@ import hashlib
 import json
 import sys
 import urllib.request
+from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -63,8 +64,10 @@ def write(out: Path = DATA) -> None:
     raw = EXTRACT.read_bytes()
     kept = json.loads(raw)
     week, figures, sha256 = kept["_meta"]["week"], kept["figures"], hashlib.sha256(raw).hexdigest()
-    vendor = {v: float(figures[f"gpuVendor_{v}"]) for v in VENDORS}
-    family = {k[len("gpuModel_"):]: float(v) for k, v in figures.items() if k.startswith("gpuModel_")}
+    # Exact fractions: a sum of floats is not the same on every Python (3.12 compensates it, 3.11 does not), and a
+    # table is the same bytes wherever it is written.
+    vendor = {v: Fraction(repr(figures[f"gpuVendor_{v}"])) for v in VENDORS}
+    family = {k[len("gpuModel_"):]: Fraction(repr(v)) for k, v in figures.items() if k.startswith("gpuModel_")}
     named = {v: sum(s for f, s in family.items() if f.startswith(p)) for v, p in FAMILY_PREFIX.items()}
     devices = json.loads((DATA / "win_gfx_devices.json").read_text(encoding="utf-8"))["by_renderer"]
     pool = json.loads((DATA / "webgl_gpu_pool.json").read_text(encoding="utf-8"))["win"]
@@ -79,16 +82,16 @@ def write(out: Path = DATA) -> None:
         brand = _brand(renderer)
         siblings = [r for r in devices if _brand(r) == brand]
         share = vendor[brand] * (of(renderer) / sum(of(r) for r in siblings) if len(siblings) > 1 else 1)
-        personas.append({"value": {"renderer": renderer, "vendor": vendors[renderer]}, "weight": share})
+        personas.append({"value": {"renderer": renderer, "vendor": vendors[renderer]}, "weight": float(share)})
     _write(out, "gpu_personas", f"{report}: each vendor's share among Intel, AMD and NVIDIA, Intel's split between its "
                                 "two strings by the shares of their devices' families", sha256, personas)
     rows = []
     for renderer, devs in devices.items():
         brand = _brand(renderer)
         bare = [d for d in devs if not d["family"]]
-        rest = (vendor[brand] - named.get(brand, 0.0)) / len(bare) if bare else 0.0
+        rest = (vendor[brand] - named.get(brand, 0)) / len(bare) if bare else Fraction(0)
         rows.append({"when": {"gpu.renderer": renderer},
-                     "options": [{"value": d["label"], "weight": family[d["family"]] if d["family"] else rest}
+                     "options": [{"value": d["label"], "weight": float(family[d["family"]] if d["family"] else rest)}
                                  for d in devs]})
     _write(out, "gpu_devices", f"{report}: a device with a family weighs its family's share, the others share equally "
                                "what their vendor's share leaves beyond its named families; the devices are "

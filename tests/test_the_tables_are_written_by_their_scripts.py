@@ -45,6 +45,27 @@ def test_a_table_is_what_its_script_writes(tmp_path, script, tables):
         _same(tmp_path / f"{name}.json", DATA / f"{name}.json")
 
 
+def _sum_of_python_3_11(values, start=0):
+    """The builtin sum before Python 3.12: left to right, with no compensation of the floats' rounding."""
+    total = start
+    for value in values:
+        total = total + value
+    return total
+
+
+@pytest.mark.parametrize("script, tables", [("mozilla_hardware", ("gpu_personas", "gpu_devices")),
+                                            ("processor_threads", ("cpu_families", "threads"))])
+def test_a_table_is_the_same_bytes_on_every_python(tmp_path, script, tables):
+    """A sum of floats is not the same on every Python: 3.12 compensates it and 3.11 does not. A script computes with
+    exact fractions, so the sum it is given changes nothing. Known-bad: the shares of the report added as floats,
+    which gave two weights of gpu_personas.json another last digit on Python 3.11 than on 3.12."""
+    module = _script(script)
+    module.sum = _sum_of_python_3_11
+    module.write(tmp_path)
+    for name in tables:
+        _same(tmp_path / f"{name}.json", DATA / f"{name}.json")
+
+
 def test_the_tables_of_main_are_what_their_script_writes(tmp_path, monkeypatch):
     main = _script("from_the_tables_of_main")
     there = subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{main.COMMIT}^{{commit}}"],
