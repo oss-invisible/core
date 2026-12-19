@@ -12,8 +12,8 @@ THE CASES, each on the real ``requests``, ``urllib3`` and PySocks over loopback 
     and each destination was sent exactly two ``CONNECT`` (the connection and its backup);
   * a gateway that takes the TCP connection and never answers the negotiation: the exit is not measured, the error is of the class
     ``socks_unanswered`` and says that the proxy accepted the connection and never answered, and each destination was sent two ``CONNECT`` and not three;
-  * a gateway that refuses every destination at once opens no backup: each destination is sent one ``CONNECT`` (the guard of the rule that an
-    explicit answer of the proxy opens nothing more).
+  * a gateway that refuses every destination at once is sent one ``CONNECT`` per destination, or two when the refusal reached the code after the time
+    of the backup, never three; that a refusal that arrives before that time opens nothing is proved by the function with fake connections (its first case).
 
 and, on the function that decides it (``_geo._connect_with_backup``), with fake connections that block on events and no socket:
 
@@ -89,16 +89,19 @@ def test_a_socks5_gateway_that_never_answers_the_negotiation_is_asked_twice_neve
     assert not wrong, "a destination was not sent exactly two CONNECT, the connection and its backup (never a third): %r\n%s" % (wrong, saw)
 
 
-def test_a_socks5_gateway_that_refuses_every_destination_at_once_is_sent_each_connect_once(lab):
-    """The control: an answer of the proxy is not a connection that is slow, and opens no backup."""
+def test_a_socks5_gateway_that_refuses_every_destination_at_once_is_never_sent_a_third_connect_to_a_destination(lab):
+    """A destination the gateway refuses at once is sent one ``CONNECT``, or two when the refusal reached the code after the time of the backup: never
+    three. Whether the second was due cannot be read from the doubles (the instant a double sees a connection is the one at which its thread had the CPU),
+    so that a refusal that arrives before the time opens no backup is proved by the function with fake connections
+    (``test_a_primary_that_fails_at_once_opens_no_backup_and_its_error_is_raised``)."""
     gateway = lab.proxy("socks5", addresses=False, names=False)
     exit = _geo.measure_exit(gateway.proxy, ())
     saw = "the exit was (seen, v4, v6) = %r with seen_error %r; the gateway was sent:\n%s" % ((exit.seen, exit.v4, exit.v6), exit.seen_error,
                                                                                          gateway.describe())
     sent = _sent(gateway)
     assert sent, "the gateway was sent nothing: " + saw
-    wrong = {"%s:%d" % target: count for target, count in sent.items() if count != 1}
-    assert not wrong, "a destination the gateway refused at once was sent more than one CONNECT: %r\n%s" % (wrong, saw)
+    wrong = {"%s:%d" % target: count for target, count in sent.items() if count not in (1, 2)}
+    assert not wrong, "a destination the gateway refused at once was not sent one CONNECT, or two with the backup, never three: %r\n%s" % (wrong, saw)
 
 
 # --- the function that decides it, on fake connections ------------------------------------------------------------------------

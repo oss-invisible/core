@@ -18,6 +18,7 @@ import socketserver
 import ssl
 import struct
 import threading
+import time
 from typing import Callable, Iterator, List, NamedTuple, Optional
 
 from invisible_core import _geo
@@ -181,13 +182,15 @@ HELD = -1
 class _Request(NamedTuple):
     """One request a fake proxy was sent. ``atyp`` is the SOCKS5 address type of the destination (1 IPv4, 3 name, 4 IPv6), and the
     HTTP proxy's own request is classified the same way (a literal v4, a name, a literal v6). ``answer`` is the reply code (SOCKS5) or
-    the status (HTTP) the proxy gave."""
+    the status (HTTP) the proxy gave. ``at`` is the ``time.monotonic()`` at which the double recorded it: it is the instant its thread had the
+    CPU, and only ``describe`` reads it, for the messages (no outcome of a test depends on it)."""
 
     command: str
     atyp: int
     host: str
     port: int
     answer: int
+    at: float = 0.0
 
     @property
     def destination(self) -> str:
@@ -307,7 +310,7 @@ class _Proxy(socketserver.ThreadingTCPServer):
 
     def record(self, command: str, atyp: int, host: str, port: int, answer: int) -> None:
         with self._lock:
-            self.log.append(_Request(command, atyp, host, port, answer))
+            self.log.append(_Request(command, atyp, host, port, answer, time.monotonic()))
 
     def first_to_reach(self, host: str, port: int) -> bool:
         """Whether this is the first ``CONNECT`` to ``host`` and ``port`` that reached the proxy (the one ``_Policy.holds_first`` keeps)."""
@@ -328,7 +331,9 @@ class _Proxy(socketserver.ThreadingTCPServer):
 
     def describe(self) -> str:
         with self._lock:
-            lines = ["  %s %s (atyp %d) -> %s" % (r.command, r.destination, r.atyp, "held, never answered" if r.answer == HELD else r.answer)
+            first = self.log[0].at if self.log else 0.0
+            lines = ["  %s %s (atyp %d) -> %s, +%d ms" % (r.command, r.destination, r.atyp, "held, never answered" if r.answer == HELD else r.answer,
+                                                          round((r.at - first) * 1000))
                      for r in self.log]
         return "\n".join(lines) or "  (nothing)"
 
