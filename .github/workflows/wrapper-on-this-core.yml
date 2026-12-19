@@ -7,6 +7,12 @@ name: wrapper-on-this-core
 
 on:
   workflow_call:
+    inputs:
+      wrapper-sha:
+        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where wrapper-proof.yml passes nothing and each leg reads ci/wrapper-proof.json."
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -63,26 +69,25 @@ jobs:
           $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
           "the runner's screen: $($b.Width)x$($b.Height) at $($b.X),$($b.Y)"
           if ($b.Width -lt 1920 -or $b.Height -lt 1080) { Write-Error "the runner's screen is $($b.Width)x$($b.Height), not 1920x1080: the OS cursor could not be parked outside the browser window"; exit 1 }
-      # WHICH COMMIT OR BRANCH OF THE WRAPPER. On a pull request, its `main`, unless the body DECLARES another with ONE line,
-      # `wrapper-ref: <branch>` (grammar and checks: `wrapper-ref` of scripts/wrapper_on_this_core.py); on a push, `main`. On a tag or a
-      # manual run (a release) it is the commit ci/wrapper-proof.json declares: the wrapper release that pins THIS core, because the
-      # wrapper's main pins the previous core until the wrapper is released and would be red by construction. The body is untrusted
-      # input: it reaches the script through `env:` and a file, never through an interpolation in `run:`.
-      - id: wrapper_ref
-        name: which branch of the wrapper this run tries
+      # WHICH COMMIT OF THE WRAPPER. Not chosen here: the caller resolved it ONCE for the whole run and passes it as the input `wrapper-sha`
+      # (ci.yml: `wrapper-job-needed`, `wrapper-sha` of scripts/wrapper_on_this_core.py: the head of the wrapper's `main`, or of the branch a
+      # pull request declares with ONE line, `wrapper-ref: <branch>`). A leg never asks the network for a branch, so a call that fails
+      # cannot take one leg down, and a branch that moves in the middle of the run cannot give two legs different commits. The step below
+      # takes the input as it is (40 lower-case hex; empty or malformed is red, never a fallback to a branch). On a tag or a manual run
+      # (a release) wrapper-proof.yml passes nothing and it is the commit ci/wrapper-proof.json declares: the wrapper release that pins
+      # THIS core, because the wrapper's main pins the previous core until the wrapper is released and would be red by construction.
+      - id: wrapper_sha
+        name: which commit of the wrapper this leg checks out (the one the caller resolved)
         env:
+          GIVEN: ${{ inputs.wrapper-sha }}
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
-          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          # A merge group has no pull request body (the declaration was read on the pull
-          # request's own run): its wrapper is main, said by the script.
-          if [ "$EVENT" = "merge_group" ]; then : > "$RUNNER_TEMP/pr_body.txt"; else printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"; fi
-          python scripts/wrapper_on_this_core.py wrapper-ref --event "$EVENT" --ref-type "$REF_TYPE" --body-file "$RUNNER_TEMP/pr_body.txt"
+          python scripts/wrapper_on_this_core.py leg-sha --input wrapper-sha --given "$GIVEN" --event "$EVENT" --ref-type "$REF_TYPE"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
           repository: oss-invisible/playwright
-          ref: ${{ steps.wrapper_ref.outputs.ref }}
+          ref: ${{ steps.wrapper_sha.outputs.sha }}
           path: wrapper
       # A RELEASE (tag or manual run): the wrapper checked out is the commit declared, and it pins exactly this core's version.
       - name: the wrapper is the release that ships with this core (a tag, a manual run)
