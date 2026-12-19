@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 from collections import Counter
 from decimal import ROUND_HALF_EVEN, Context, Decimal
 from pathlib import Path
@@ -138,6 +139,14 @@ def test_nothing_else_in_the_generator_reads_the_seed(module):
     assert "2654435761" not in source
 
 
+def _the_commit_is_missing(why: str) -> None:
+    """A clone on a PC may not have the commit and skips; a run of GitHub Actions checks out the whole history
+    (`fetch-depth: 0`), so there a missing commit is a failure: a control that skips is a control that is not run."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        pytest.fail(why)
+    pytest.skip(why)
+
+
 @pytest.mark.parametrize("path", ["src/invisible_core/_webgl_personas.py", "src/invisible_core/_fpforge/_sampler.py"])
 def test_the_seed_reads_of_main_are_seen(path):
     """The control: main's persona draw multiplied the seed, and its sampler kept a random.Random of it."""
@@ -145,7 +154,7 @@ def test_the_seed_reads_of_main_are_seen(path):
     source = subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[1]), "show", f"7e81d82:{path}"],
                             capture_output=True, encoding="utf-8")
     if source.returncode:
-        pytest.skip("main's commit 7e81d82 is not in this clone")
+        _the_commit_is_missing("main's commit 7e81d82 is not in this clone")
     lines, randomness = _seed_reads(source.stdout)
     assert lines or randomness
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -73,7 +74,12 @@ def test_the_tables_of_main_are_what_their_script_writes(tmp_path, monkeypatch):
     there = subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{main.COMMIT}^{{commit}}"],
                            capture_output=True).returncode == 0
     if not there:
-        pytest.skip(f"commit {main.COMMIT} of main is not in this clone")
+        why = f"commit {main.COMMIT} of main is not in this clone"
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            # A run of GitHub Actions checks out the whole history (`fetch-depth: 0`): a missing commit is a failure
+            # there, because a control that skips is a control that is not run. A clone on a PC may skip.
+            pytest.fail(why)
+        pytest.skip(why)
     monkeypatch.setattr(main, "DATA", tmp_path)
     for step in ("render_noise_seeds", "screens", "media_enumeration", "browsing_history"):
         getattr(main, step)()
