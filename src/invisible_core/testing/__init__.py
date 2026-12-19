@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import contextlib
 import subprocess
-import tempfile
 from pathlib import Path
 
 __all__ = ["tracked_file_mode", "assert_hook_is_executable",
@@ -92,24 +91,19 @@ def assert_hook_is_executable(repo_root: Path,
 
 def assert_pre_push_policy_is_wired(repo_root: Path,
                                     rel_path: str = ".githooks/pre-push") -> None:
-    """Fail if a release tag could be pushed here without reaching the gate.
+    """Fail if the pre-push hook of this repository is not the shared policy.
 
-    The property, not the prose. A check that reads the hook's TEXT for
-    `invisible_core.release` and for a tag pattern is a copy of the shell it is
-    checking: it goes red when the hook matches tags with awk instead of a glob,
-    for a hook that is correct, and again when the policy moves out of the shell.
-    In both cases the property is untouched.
+    The property, not the prose: the stub hands over to `invisible_core.hooks`
+    and decides nothing itself, it is pinned to LF, and the repository's
+    `[tool.invisible.hooks]` block is one the policy accepts. A repository that
+    still asks for a check the hook no longer runs (`pytest = true`, a `pin`, a
+    `lint` rule list, `release_tags`) is refused here by the policy's own
+    refusal, which names where that check runs now.
 
-    So the policy is driven instead, in-process, with a recording runner: push
-    a release tag, and the gate must be invoked FOR THIS PROJECT; push a branch,
-    and it must not - it builds the project twice, and a hook that costs a
-    minute on every push is a hook people delete.
-
-    The pin and name gates are out of the way here on purpose: the pin gate is
-    pointed at an empty stand-in script and the name scan is skipped. They are
-    maintainer tools living outside every published repo, this is a claim about
-    the publish gate, and a helper that needed the workbench present would skip
-    itself in exactly the clone where it matters.
+    A check that reads the stub's TEXT for a gate's name is a copy of the shell
+    it is checking: it goes red when the hook matches tags with awk instead of
+    a glob, for a hook that is correct. So the stub is judged by the tokens it
+    must not contain, and the policy is judged by loading the declaration.
     """
     from .. import hooks
 
@@ -145,42 +139,7 @@ def assert_pre_push_policy_is_wired(repo_root: Path,
             f"the hook dies on its own shebang.\n"
             f"    add `.githooks/** text eol=lf` to .gitattributes")
 
-    cfg = hooks.hook_config(Path(repo_root))
-    calls: list[list[str]] = []
-
-    def record(cmd, cwd):
-        calls.append([str(c) for c in cmd])
-        return 0
-
-    # The pin gate has no off value, so it is pointed at a stand-in script that
-    # exists and a runner that records instead of executing: only the publish
-    # gate is under test here. The two scanners have no workbench copy to find
-    # in a clone, and a scanner that cannot be found refuses the push before
-    # the publish gate is reached, so both are declared skipped.
-    stand_in = Path(tempfile.mkdtemp(prefix="pin-stand-in-")) / "sync_core_pin.py"
-    stand_in.write_text("", encoding="utf-8")
-    stand_in.with_name("test_sync_core_pin.py").write_text("", encoding="utf-8")
-    off = {"INVISIBLE_PIN_CHECK": str(stand_in), "INVISIBLE_NAME_CHECK": "skip",
-           "INVISIBLE_DISCLOSURE_CHECK": "skip"}
-    tag = f"refs/tags/{cfg['release_tags'][0]}9.9.9"
-
-    hooks.main(root=Path(repo_root), run=record, env=dict(off), python="PY",
-               push_refs=f"x NEW {tag} 0000\n")
-    gate = [c for c in calls if "invisible_core.release" in c]
-    assert gate, (
-        f"pushing {tag} did not run the publish gate, so a release tag can be "
-        f"pushed - and published - with no check at all")
-    assert str(Path(repo_root).resolve()) in gate[0], (
-        f"the gate ran against {gate[0]!r} rather than this project. One gate "
-        f"shared by every project that pins it: pointed at the wrong one it "
-        f"passes every time.")
-
-    calls.clear()
-    hooks.main(root=Path(repo_root), run=record, env=dict(off), python="PY",
-               push_refs="refs/heads/main NEW refs/heads/main OLD\n")
-    assert not [c for c in calls if "invisible_core.release" in c], (
-        "an ordinary branch push runs the publish gate, which builds the "
-        "project twice; that is the cost that gets a hook deleted")
+    hooks.hook_config(Path(repo_root))      # raises on a declaration it refuses
 
 
 def assert_hooks_are_armed(repo_root: Path) -> None:
@@ -203,9 +162,9 @@ def assert_hooks_are_armed(repo_root: Path) -> None:
         return
     assert hooks.is_armed(root), (
         f"core.hooksPath = {hooks.hooks_path(root) or '(unset)'} in {root}, so "
-        f"the pre-push gates are not armed in this clone: tests, the core pin, "
-        f"the forbidden-name scan and the publish gate would all be skipped, "
-        f"and the push would look exactly like a checked one.\n"
+        f"the pre-push gates are not armed in this clone: the forbidden-name "
+        f"scan, the internal-disclosure scan and the identity check would all "
+        f"be skipped, and the push would look exactly like a checked one.\n"
         f"    {hooks.INSTALL_COMMAND}")
 
 

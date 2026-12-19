@@ -17,7 +17,7 @@ python -m invisible_core doctor [--deep]  # every cached engine and the core pin
 python -m invisible_core seal --binary <dir> [--tag <tag>] [-o <file>]   # a local seal from an unpacked build
 python -m invisible_core.release check --verify-index   # the version gate: wheel and sdist against PUBLISHED.json
 python -m invisible_core.release show     # the digests, no verdict
-git config core.hooksPath .githooks       # the pre-push hook (policy in src/invisible_core/hooks.py)
+git config core.hooksPath .githooks       # the pre-push hook: name scan, disclosure scan, identity; tests and lint run on GitHub (policy in src/invisible_core/hooks.py)
 ```
 
 `python -m pytest -m unit` alone is not the default suite and passes on less than it covers. Run the default.
