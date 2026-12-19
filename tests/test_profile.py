@@ -204,6 +204,23 @@ def test_a_pinned_taskbar_moves_the_work_area():
 
 
 @pytest.mark.unit
+def test_the_work_area_of_the_profile_is_the_one_the_engine_is_given_at_every_scale():
+    """The taskbar is 48 CSS pixels, so at a scale it is round_half_up(48 * scale) device pixels, and the screen's work
+    area is the height in device pixels less that: `prefs.py` gives the engine `avail_device_height`, the same number.
+    The field was the height less 48 (device pixels less CSS pixels): two work areas at a scale other than 1."""
+    from invisible_core.prefs import translate_profile_to_prefs
+
+    pins = [{"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.25},
+            {"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.5},
+            {"screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0}]
+    machines = [generate_profile(seed=s) for s in (1, 2, 14, 32, 42)] + [generate_profile(seed=42, pin=p) for p in pins]
+    assert {m.screen.dpr for m in machines} - {1.0}, "no machine with a scale other than 1"
+    for p in machines:
+        engine = translate_profile_to_prefs(p, timezone="America/New_York")["zoom.stealth.screen.avail_device_height"]
+        assert p.screen.avail_height == engine == p.screen.height - int(p.screen.taskbar_px * p.screen.dpr + 0.5), p.screen
+
+
+@pytest.mark.unit
 def test_a_pin_of_the_value_the_seed_already_draws_changes_nothing():
     for seed in range(30):
         free = generate_profile(seed=seed)

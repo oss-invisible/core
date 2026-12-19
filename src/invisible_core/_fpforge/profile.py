@@ -764,8 +764,14 @@ def _whole_width(width: int) -> int:
     return width
 
 
-def _above_the_taskbar(height: int, taskbar_px: int) -> int:
-    return height - taskbar_px
+def _taskbar_in_device_pixels(taskbar_px: int, dpr: float) -> int:
+    """The taskbar is `taskbar_px` CSS pixels (48 on Windows 11 at every scale), rounded half up to device pixels."""
+    return int(taskbar_px * dpr + 0.5)
+
+
+def _above_the_taskbar(height: int, taskbar_px: int, dpr: float) -> int:
+    """The height of the work area in device pixels: the screen's, less the taskbar at the scale."""
+    return height - _taskbar_in_device_pixels(taskbar_px, dpr)
 
 
 def _screen_tier(width: int, height: int) -> str:
@@ -837,8 +843,8 @@ class ScreenProfile:
     #: available rectangle from the width, the height and the taskbar.
     avail_width: int = derived(_whole_width, parents=("screen.width",), source="the work area takes the whole width",
                                pref=False)
-    avail_height: int = derived(_above_the_taskbar, parents=("screen.height", "screen.taskbar_px"),
-                                source="the work area ends at the taskbar", pref=False)
+    avail_height: int = derived(_above_the_taskbar, parents=("screen.height", "screen.taskbar_px", "screen.dpr"),
+                                source="the work area ends at the taskbar, at the scale", pref=False)
     dpr: float = part("screen.panel")
     #: "1080p", "1440p", "2160p" or "ultrawide", a label of the panel. No pref reads it.
     tier: str = derived(_screen_tier, parents=("screen.width", "screen.height"),
@@ -902,7 +908,7 @@ class ScreenProfile:
     def taskbar_device(self) -> int:
         """The taskbar's height in device pixels: 48 CSS at every scale
         (measured on retail 151), so 60 device pixels at 125%."""
-        return int(self.taskbar_px * self.dpr + 0.5)
+        return _taskbar_in_device_pixels(self.taskbar_px, self.dpr)
 
     @property
     def avail_device_width(self) -> int:
@@ -912,8 +918,9 @@ class ScreenProfile:
     @property
     def avail_device_height(self) -> int:
         """The work area's height in device pixels: the screen minus the
-        taskbar."""
-        return self.device_height - self.taskbar_device
+        taskbar at the scale, by the function the field `avail_height` is derived with (no pref reads that field: the
+        engine is given this)."""
+        return _above_the_taskbar(self.device_height, self.taskbar_px, self.dpr)
 
     @property
     def css_avail_height(self) -> int:
@@ -930,8 +937,9 @@ class ScreenProfile:
 
 @dataclass(frozen=True, kw_only=True)
 class HardwareProfile:
-    #: The family of the machine's processor: the processors that carry one integrated GPU family, named as gpu-db
-    #: names that GPU family. With an integrated GPU it is the family of that GPU; with a card it is drawn on its own.
+    #: The family of the machine's processor: the processors that carry one integrated GPU family, named as a public
+    #: database of GPU families names that GPU family. With an integrated GPU it is the family of that GPU; with a card
+    #: it is drawn on its own.
     #: No pref reads it.
     cpu_family: str = drawn("cpu_families", parents=("gpu.device",), pref=False)
     #: navigator.hardwareConcurrency: a thread count of the processors of the family.

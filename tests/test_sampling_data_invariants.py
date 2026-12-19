@@ -75,8 +75,13 @@ def test_the_available_screen_rect_matches_what_the_engine_computes():
     from invisible_core.prefs import translate_profile_to_prefs
 
     assert TASKBAR_PX == 48, "the value the engine compiles in as its floor"
-    deltas = {p.screen.height - p.screen.avail_height for p in (generate_profile(seed=s) for s in range(300))}
-    assert deltas == {TASKBAR_PX}, sorted(deltas)
+    # The taskbar is 48 CSS pixels at every scale, and the height is in device pixels: the engine is given the height
+    # less round_half_up(48 * scale) (`prefs.py`: zoom.stealth.screen.avail_device_height; the taskbar of
+    # `StealthPrefList.yaml` is in CSS pixels), which is 48, 60 or 72 device pixels at a scale of 1, 1.25 or 1.5.
+    profiles = [generate_profile(seed=s) for s in range(300)]
+    assert {p.screen.taskbar_px for p in profiles} == {TASKBAR_PX}
+    for p in profiles:
+        assert p.screen.height - p.screen.avail_height == int(TASKBAR_PX * p.screen.dpr + 0.5) == p.screen.taskbar_device
     for seed in (1, 42, 777):
         p = generate_profile(seed=seed)
         assert translate_profile_to_prefs(p, timezone="America/New_York")["zoom.stealth.screen.taskbar_px"] == TASKBAR_PX

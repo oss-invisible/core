@@ -79,7 +79,9 @@ def test_the_work_area_is_not_a_pin():
 def test_availheight_matches_the_taskbar_with_no_pin_at_all():
     for seed in (0, 42, 999, 45061):
         s = generate_profile(seed).screen
-        assert s.avail_height == s.height - s.taskbar_px
+        # The taskbar is `taskbar_px` CSS pixels and the height is in device pixels: the taskbar at the scale, rounded half
+        # up, as the engine is given it (`prefs.py`: zoom.stealth.screen.avail_device_height, `StealthPrefList.yaml`).
+        assert s.avail_height == s.height - s.taskbar_device
 
 
 # ── the name, not just the class ────────────────────────────────────────────
