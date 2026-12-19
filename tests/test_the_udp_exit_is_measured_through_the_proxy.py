@@ -491,7 +491,7 @@ def test_a_session_without_a_proxy_says_its_road_is_the_direct_one(monkeypatch):
 
 def test_no_stun_address_reaches_the_browser(declared, monkeypatch, tmp_path):
     """The STUN list reaches the browser in ONE place only: the pref ``stealthfox.network.exit_stun_servers`` of the profile, where the
-    engine observes the IPv6 address of the exit from (the engine of the 74, ``StealthPrefList.yaml``). The pipe commands, the environment
+    engine asks for its STUN observation of the exit (``StealthPrefList.yaml``; the host IPv6 address is the road's, not this answer's). The pipe commands, the environment
     and the argv hold none of it, and the profile holds it nowhere else."""
     from invisible_core import prepare_session_geo
     from invisible_core.launch import build_launch_plan
