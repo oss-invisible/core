@@ -6,9 +6,9 @@ schedule) through a SOCKS5 gateway on loopback (``tests/_udp_gateway.py``) and S
 the same shape as the real one. Two classes of proxy that grant the association and carry nothing back:
 
   * a relay that swallows every datagram (a firewall that drops UDP): ``silent``;
-  * a relay that carries UDP to port 443 and to no other (two of the providers of the survey): the STUN servers of the measurement are not
-    on 443, so every datagram of the exchange goes nowhere. The responders of the laboratory listen on a port of the system's choosing, which
-    is not 443, and the relay of the second case forwards only 443.
+  * a relay that carries UDP to port 443 and to no other (two of the providers of the survey): the servers asked HERE (the responders of the
+    laboratory, on a port of the system's choosing) are not on 443, so every datagram of the exchange goes nowhere. The relay of the second
+    case forwards only 443.
 
 The controls: a relay that carries everything, and one that carries the port the servers listen on, are ``whole``.
 """
