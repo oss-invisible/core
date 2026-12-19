@@ -14,8 +14,9 @@ There is one list and three readers of it:
                        (`tests/test_no_seed_gives_an_impossible_value.py`, `tests/_no_impossible_value.py wide`):
                        no seed, without a pin, gives a machine that breaks one.
 
-A value that no invariant names, such as the dark theme, the audio or the storage quota (Firefox's quota on a disk under
-100 GiB is a tenth of the disk, so a small disk is a real machine), stays free to pin.
+A value that no invariant names, such as the dark theme or the audio, stays free to pin. The storage quota is not free:
+a small disk is a real machine (under 100 GiB Firefox's quota is a tenth of the disk), but zero, a negative or more than
+the 10 GiB cap is not.
 
 This module reads the prefs, so it is imported when a pin is given and not before: the prefs import the profile, and
 the generator does not import them.
@@ -26,7 +27,7 @@ import collections
 import re
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Tuple
 
-from . import _webgl_personas
+from . import _retail, _webgl_personas
 from ._fpforge import generate
 from ._fpforge.generate import TABLES
 from ._fpforge.profile import Profile
@@ -42,6 +43,9 @@ CORE_ULTRA = ("gen12-mtl", "gen12-arl", "gen12-lnl")
 CORE_ULTRA_THREADS = (10, 14, 18, 22)
 #: The first build of Windows 11. The version a seed declares (`profile.windows_version`) is 10.0.<build>.<revision>.
 WINDOWS_11_BUILD = 22000
+#: The most a quota can be: Firefox caps the group limit at 10 GiB (`storage_quota.json`, capture R37); a small disk
+#: gives less.
+_QUOTA_CAP_MB = _retail.table("storage_quota")["quota_mb"]
 CODECS = ("media.av1.enabled", "media.encoder.webm.enabled", "media.webm.enabled", "media.mp4.enabled")
 
 _ANGLE = re.compile(r"ANGLE \(([^,]+), [^,]+ Direct3D11 vs_5_0 ps_5_0, D3D11\)")
@@ -196,6 +200,12 @@ def _history(profile, prefs):
     return ("twice: " + ", ".join(twice)) if twice else None
 
 
+def _quota(profile, prefs):
+    quota = prefs.get(P + "storage.quota_mb")
+    if type(quota) is not int or not 0 < quota <= _QUOTA_CAP_MB:
+        return "a quota of %r MB, over 0 and at most %d" % (quota, _QUOTA_CAP_MB)
+
+
 INVARIANTS = (
     Invariant("vendor", "the vendor a page reads is its renderer's",
               'ANGLE on Direct3D 11 writes the renderer as "ANGLE (<vendor>, <adapter> Direct3D11 vs_5_0 ps_5_0, '
@@ -249,6 +259,10 @@ INVARIANTS = (
               "(maxTouchPoints, pointer and hover, the audio noise)", _render_seed),
     Invariant("history", "no site is in the browsing history twice",
               "browsing_history.json lists each site once, and a history is the set of the sites visited", _history),
+    Invariant("quota", "the storage quota is over 0 and at most the 10 GiB group cap of Firefox",
+              "src/invisible_core/data/retail/storage_quota.json (capture R37): the 10 GiB group cap, "
+              "std::min(limit / 5, 10 GB) in dom/quota/ActorsParent.cpp, so a disk under 100 GiB gives less "
+              "(tests/test_prefs.py)", _quota),
 )
 
 

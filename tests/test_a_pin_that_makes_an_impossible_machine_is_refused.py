@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import pytest
 
-from invisible_core import generate_profile
+from invisible_core import _retail, generate_profile
 
 pytestmark = pytest.mark.unit
 
 NVIDIA = "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
 HD_400 = "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
+#: The most a quota can be: Firefox's 10 GiB group cap, from the retail table (capture R37, `storage_quota.json`).
+QUOTA_CAP_MB = _retail.table("storage_quota")["quota_mb"]
 
 
 @pytest.mark.parametrize("pin, key, invariant", [
@@ -27,6 +29,9 @@ HD_400 = "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11
     ({"gpu.renderer": NVIDIA, "hardware.concurrency": 7}, "hardware.concurrency", "even"),
     ({"screen.taskbar_px": 60}, "screen.taskbar_px", "work-area"),
     ({"screen.taskbar_px": 72}, "screen.taskbar_px", "work-area"),
+    ({"hardware.storage_quota_mb": 0}, "hardware.storage_quota_mb", "quota"),
+    ({"hardware.storage_quota_mb": -1}, "hardware.storage_quota_mb", "quota"),
+    ({"hardware.storage_quota_mb": QUOTA_CAP_MB + 1}, "hardware.storage_quota_mb", "quota"),
 ])
 def test_a_pin_that_breaks_an_invariant_is_refused_with_the_pin_and_the_invariant(pin, key, invariant):
     with pytest.raises(ValueError) as refused:
@@ -54,6 +59,7 @@ def test_the_pin_named_is_the_one_the_machine_is_possible_without():
     {"codec.av1_enabled": True},
     # Firefox's quota on a disk under 100 GiB is a tenth of the disk (tests/test_prefs.py): a small disk is a real machine.
     {"hardware.storage_quota_mb": 6553},
+    {"hardware.storage_quota_mb": QUOTA_CAP_MB},
     # A Windows 11 taskbar is 48 CSS pixels at every scale, or it hides and the work area is the whole screen.
     {"screen.taskbar_px": 0},
     {"screen.taskbar_px": 48},
