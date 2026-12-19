@@ -1045,7 +1045,7 @@
   ],
   "defect": "each of the eight legs of wrapper-on-this-core.yml and wrapper-unit-on-this-core.yml resolved the wrapper branch by itself with git ls-remote before its checkout: one leg of run 50389954989 went red on that call alone (120 s), and a branch that moved during a run could give two legs two different commits",
   "fix": "oss-invisible/core@d1ac460a901e6d9d74e3cfeec2a75fe1d9c5d2bd",
-  "pr": "oss-invisible/core#430",
+  "pr": "oss-invisible/core#432",
   "added": "2026-12-19"
  }
 ]
