@@ -73,9 +73,9 @@ APPVERSION_OVERRIDE: str = _NAVIGATOR["app_version"]
 
 # Height of the Windows taskbar in CSS pixels at 100% DPI, i.e. how much
 # shorter screen.availHeight is than screen.height. It lives here, in the
-# module both the sampler and the profile already import, because it was the
-# same number written out in three places - the generator, nsScreen.cpp and
-# nsGlobalWindowOuter.cpp - with nothing tying them together.
+# module the profile imports, because it was the same number written out in
+# three places - the generator, nsScreen.cpp and nsGlobalWindowOuter.cpp -
+# with nothing tying them together.
 TASKBAR_PX: int = 48
 
 # --- The browser chrome above the page, Firefox 159 -------------------------
@@ -144,7 +144,7 @@ def _frame(scale: float) -> WindowFrame:
 
 
 #: The display scales the persona pool SAMPLES today
-#: (cpt_screen_given_class_tier.json): a subset of what is accepted, kept until a
+#: (_fpforge/data/screens.json): a subset of what is accepted, kept until a
 #: sourced frequency exists for the other scales of WINDOWS_SCALES. It limits
 #: what is drawn, never what is accepted.
 FRAME_SCALES: tuple = (1.0, 1.25, 1.5, 2.0)
