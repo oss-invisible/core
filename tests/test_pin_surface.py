@@ -117,7 +117,10 @@ def test_every_field_declared_as_read_by_no_pref_reaches_none(key):
         other = type(value)(**next(o.value for o in rows if o.value != dataclasses.asdict(value)))
     else:
         other = ("X" + value) if isinstance(value, str) else value + 7
-    changed = dataclasses.replace(profile, **{group: dataclasses.replace(getattr(profile, group), **{name: other})})
+    if group:
+        changed = dataclasses.replace(profile, **{group: dataclasses.replace(getattr(profile, group), **{name: other})})
+    else:  # a field of the Profile itself, such as `windows_version`: it has no group to replace into
+        changed = dataclasses.replace(profile, **{name: other})
     moved = _moved(translate_profile_to_prefs(profile, timezone=ZONE),
                    translate_profile_to_prefs(changed, timezone=ZONE))
     assert not moved, "%s is declared pref=False and moved %s: declare it pref=True, which makes it pinnable" % (
