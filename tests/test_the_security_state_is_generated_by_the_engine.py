@@ -430,19 +430,19 @@ def test_with_nothing_ready_the_profile_is_not_touched(tmp_path):
 
 
 @pytest.mark.unit
-def test_a_copy_without_the_crlite_files_leaves_the_filter_and_every_delta_out_and_keeps_the_rest(tmp_path):
+def test_a_copy_is_whole_the_filter_and_every_delta_included_even_in_a_subdirectory(tmp_path):
+    """cert_storage/src/lib.rs:222-231: a retail profile keeps its data, and the engine itself ignores a CRLite filter that is ten days old or more (:464-481). The copy leaves nothing out."""
     ready, profile = _ready(tmp_path / "ready"), tmp_path / "profile"
     (ready / SECURITY_STATE_DIR_NAME / "20261112-0-default.filter.delta").write_bytes(b"d1")
     (ready / SECURITY_STATE_DIR_NAME / "UPPER.DELTA").write_bytes(b"d2")
     (ready / SECURITY_STATE_DIR_NAME / "keep.bin").write_bytes(b"keep")
     profile.mkdir()
-    assert gen.place_in_profile(ready, profile, without_crlite=True) is True
+    assert gen.place_in_profile(ready, profile) is True
     state = profile / SECURITY_STATE_DIR_NAME
-    assert sorted(p.name for p in state.iterdir()) == ["data.safe.bin", "keep.bin", "sub"]
+    assert sorted(p.name for p in state.iterdir()) == ["20261112-0-default.filter.delta", "UPPER.DELTA", "crlite.filter", "data.safe.bin", "keep.bin", "sub"]
+    assert (state / "crlite.filter").read_bytes() == b"filter" and (state / "sub" / "x.delta").read_bytes() == b"delta"
     assert (state / "data.safe.bin").read_bytes() == b"data" and os.stat(state / "data.safe.bin").st_nlink == 1
-    assert list((state / "sub").iterdir()) == [], "a delta in a subdirectory is left out as well"
     assert (ready / SECURITY_STATE_DIR_NAME / "crlite.filter").read_bytes() == b"filter", "the cache is not touched"
-    assert gen._is_crlite_file("CRLITE.FILTER") and gen._is_crlite_file("X.Filter.DELTA") and not gen._is_crlite_file("data.safe.bin")
 
 
 # --- the age of the revocation data -------------------------------------------------------------------------------------------------------------------
@@ -456,7 +456,7 @@ def _updated(age_s: float) -> str:
 
 @pytest.mark.unit
 def test_the_rule_is_cert_storage_s_at_second_granularity_ten_days_exactly_is_stale():
-    """`now < updated + 10 days` is fresh (cert_storage lib.rs:464-483), so ten days less a second is fresh, exactly ten days and a second more are stale; a date nobody can read is stale."""
+    """`now < updated + 10 days` is fresh (cert_storage lib.rs:464-481), so ten days less a second is fresh, exactly ten days and a second more are stale; a date nobody can read is stale."""
     assert gen.is_stale(_updated(CRLITE_MAX_AGE_S - 1), NOW) is False
     assert gen.is_stale(_updated(CRLITE_MAX_AGE_S), NOW) is True
     assert gen.is_stale(_updated(CRLITE_MAX_AGE_S + 1), NOW) is True
@@ -481,18 +481,40 @@ def test_just_under_ten_days_is_not_a_warning():
 
 
 @pytest.mark.unit
-def test_ten_days_exactly_is_a_warning_that_says_the_filters_are_left_out():
+def test_ten_days_exactly_is_a_warning_that_says_the_engine_ignores_the_crlite_filter_until_its_first_sync():
+    """cert_storage/src/lib.rs:464-481: the engine ignores a CRLite filter installed ten days ago or more and falls back to OCSP until its first sync."""
     text = gen.age_warning(_updated(CRLITE_MAX_AGE_S), NOW)
-    assert text and "10 days old" in text and "left out" in text and "invisible-playwright fetch" in text and "CRLite" in text
-    assert "10 days old" in gen.age_warning(_updated(CRLITE_MAX_AGE_S + 1), NOW)
-    assert "15 days old" in gen.age_warning(_updated(15 * 86400 + 5), NOW)
+    assert text and "10 days ago" in text and "ignores the CRLite filter until its first sync" in text and "invisible-playwright fetch" in text
+    assert "another engine build" not in text
+    assert "10 days ago" in gen.age_warning(_updated(CRLITE_MAX_AGE_S + 1), NOW)
+    assert "15 days ago" in gen.age_warning(_updated(15 * 86400 + 5), NOW)
+
+
+@pytest.mark.unit
+def test_a_generation_made_by_another_engine_build_is_a_warning_only_when_it_is_ten_days_old_or_more():
+    """cert_storage/src/lib.rs:464-481: a fresh filter is used, whichever build made the generation, so there is nothing to say; from ten days the text adds "another engine build"."""
+    for age in (3 * 86400, CRLITE_MAX_AGE_S - 1, -3600):
+        assert gen.age_warning(_updated(age), NOW, made_by_another_build=True) is None, age
+    both = gen.age_warning(_updated(12 * 86400), NOW, made_by_another_build=True)
+    assert both and "12 days ago" in both and "another engine build" in both and "ignores the CRLite filter until its first sync" in both and "invisible-playwright fetch" in both
+    assert "another engine build" in gen.age_warning(_updated(CRLITE_MAX_AGE_S), NOW, made_by_another_build=True)
+
+
+@pytest.mark.integration
+def test_a_generation_records_the_moment_it_was_made_in_its_result_file_and_nothing_else_of_the_report_changes(run):
+    """cert_storage/src/lib.rs:446 stamps the filters with the moment of the generation, so that is the age of a placed state: the copy kept in the cache carries `generated_utc`
+    beside the engine's own report; with none given the file is the report as it was."""
+    result = run(generated_utc="2026-11-20T12:00:00Z")
+    kept = json.loads((run.out_dir / SECURITY_STATE_RESULT_NAME).read_text())
+    assert kept.pop("generated_utc") == "2026-11-20T12:00:00Z"
+    assert kept == result and "generated_utc" not in result
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("garbage", ["", "yesterday", "2026-13-45T00:00:00Z", None, 17])
 def test_a_date_that_cannot_be_read_is_a_warning(garbage):
     text = gen.age_warning(garbage, NOW)
-    assert text and "age is unknown" in text and "left out" in text and "invisible-playwright fetch" in text
+    assert text and "age is unknown" in text and "ignores the CRLite filter until its first sync" in text and "invisible-playwright fetch" in text
 
 
 # --- the launch line is the caller's -----------------------------------------------------------------------------------------------------------------
