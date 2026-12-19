@@ -5,6 +5,17 @@ name: wrapper-unit-on-this-core
 
 on:
   workflow_call:
+    inputs:
+      wrapper-sha:
+        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where wrapper-proof.yml passes nothing and each leg reads ci/wrapper-proof.json."
+        type: string
+        required: false
+        default: ""
+      wrapper-main-sha:
+        description: "The commit of the wrapper's main (40 lower-case hex) the judge is read from, resolved once by the caller. Empty only on a release, where the leg fetches main by name."
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -22,7 +33,7 @@ jobs:
   # `-p no:rerunfailures` and a junit, then the verdict with the JUDGE of the wrapper's MAIN (always: every judge is read from main, so a newer rule applies to a release too) and the
   # LIST of main on a pull request and a push, of the wrapper's previous PUBLISHED release on a tag or a manual run (read in the wrapper checkout; a
   # wrapper branch that edits its own judge or its own list cannot pass itself):
-  # the exact count of the row, no skip, every file of the row passed. The wrapper is the same ref as above (`wrapper-ref`: main by default, the commit of ci/wrapper-proof.json on a tag) with its dev extra; THIS checkout's core goes over the
+  # the exact count of the row, no skip, every file of the row passed. The wrapper is the same commit as above (`wrapper-sha`, resolved once per run by the caller: the head of main by default, the commit of ci/wrapper-proof.json on a tag) with its dev extra; THIS checkout's core goes over the
   # pin, as above. Under the same `if:` as `wrapper-on-this-core`, and `gate` treats it with the same rule: required where the decision says so,
   # and a skip there is red. The suite launches no browser: no engine, no display.
   wrapper-unit-on-this-core:
@@ -53,23 +64,21 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.11"
-      # The same choice as `wrapper-on-this-core`: the body reaches the script through `env:` and a file, never through an interpolation.
-      # On a tag or a manual run the wrapper is the commit of ci/wrapper-proof.json, not its main.
-      - id: wrapper_ref
-        name: which branch of the wrapper this run tries
+      # The same commit as `wrapper-on-this-core`: resolved ONCE for the run by the caller (ci.yml: `wrapper-job-needed`) and passed as the input
+      # `wrapper-sha`; a leg never asks the network for a branch. On a tag or a manual run the wrapper is the commit of ci/wrapper-proof.json
+      # (wrapper-proof.yml passes nothing), not its main.
+      - id: wrapper_sha
+        name: which commit of the wrapper this leg checks out (the one the caller resolved)
         env:
+          GIVEN: ${{ inputs.wrapper-sha }}
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
-          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          # A merge group has no pull request body (the declaration was read on the pull
-          # request's own run): its wrapper is main, said by the script.
-          if [ "$EVENT" = "merge_group" ]; then : > "$RUNNER_TEMP/pr_body.txt"; else printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"; fi
-          python scripts/wrapper_on_this_core.py wrapper-ref --event "$EVENT" --ref-type "$REF_TYPE" --body-file "$RUNNER_TEMP/pr_body.txt"
+          python scripts/wrapper_on_this_core.py leg-sha --input wrapper-sha --given "$GIVEN" --event "$EVENT" --ref-type "$REF_TYPE"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
           repository: oss-invisible/playwright
-          ref: ${{ steps.wrapper_ref.outputs.ref }}
+          ref: ${{ steps.wrapper_sha.outputs.sha }}
           path: wrapper
       # A RELEASE (tag or manual run): the wrapper is the declared commit, and it pins exactly this core's version.
       - name: the wrapper is the release that ships with this core (a tag, a manual run)
@@ -82,7 +91,7 @@ jobs:
           VERSION="$(python scripts/wrapper_on_this_core.py proof-version --event "$EVENT" --ref-type "$REF_TYPE" --ref-name "$REF_NAME")"
           python scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper --version "$VERSION"
       # Where the judge and the list are read from (the checkout is one commit deep). The JUDGE SCRIPT is always the wrapper's main (origin/main,
-      # fetched on every event). The LIST (required-suites.json and its fragments) is main's on a pull request and a push; on a RELEASE (a tag, a
+      # fetched on every event: outside a release at the commit `wrapper-job-needed` resolved with the rest, on a release by name). The LIST (required-suites.json and its fragments) is main's on a pull request and a push; on a RELEASE (a tag, a
       # manual run) the wrapper's previous PUBLISHED release, the highest version of `released` in the declared commit's PUBLISHED.json below the
       # declared commit's own version, read at its tag. None, or a tag that cannot be fetched, is red. The RETIRED tests (retired-tests.json) are
       # main's on every event: a test main retired after the previous release is in main's list only, and each entry counts only while the floor
@@ -92,13 +101,18 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
+          MAIN_GIVEN: ${{ inputs.wrapper-main-sha }}
         run: |
-          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
           if [ "$EVENT" = "workflow_dispatch" ] || [ "$REF_TYPE" = "tag" ]; then
+            # A release: wrapper-proof.yml has no `needs:`, so no job before the legs can hand them main's commit: the judge's main is fetched by name here.
+            git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
             TAG="$(python ../scripts/wrapper_on_this_core.py previous-release --published PUBLISHED.json --pyproject pyproject.toml)"
             git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
             JUDGE_REF="refs/tags/$TAG"
           else
+            # The commit of the wrapper's main the caller resolved with the commit under test: a main that moved in the middle of the run is not read.
+            MAIN="$(python ../scripts/wrapper_on_this_core.py leg-sha --input wrapper-main-sha --given "$MAIN_GIVEN" --event "$EVENT" --ref-type "$REF_TYPE")"
+            git fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"
             JUDGE_REF="origin/main"
           fi
           echo "the judge is read from origin/main, the list from $JUDGE_REF"
