@@ -545,7 +545,7 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
-        if self._until is not None and proxy.lower().startswith(("http://", "https://")):
+        if self._until is not None:   # the adapter is made only for a road spoken to by HTTP CONNECT (``Road.http_connect``), whose proxy this is
             manager.pool_classes_by_scheme = {"http": functools.partial(_TimedHTTPPool, until=self._until),
                                               "https": functools.partial(_TimedHTTPSPool, until=self._until)}
         return manager
@@ -562,13 +562,17 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
 # the ONE timeout of its socket, which is the connect half, and a SOCKS proxy that answers its CONNECT later than that half fails the probe.
 class _Bounds(tuple):
     """The ``(connect, read)`` pair of the ``timeout`` of ``requests``, and with it ``until``: the instant (``time.monotonic``) at which the
-    budget of the question ends. A pair like any other for ``requests``; the code that waits for the reply to a ``CONNECT`` reads ``until``."""
+    budget of the question ends, and ``connect_by_http``: whether the road of the request is spoken to by HTTP ``CONNECT``, the column
+    ``http_connect`` of its row of :data:`invisible_core._proxy.ROADS`, given by whoever builds the probe and knows the road. A pair like
+    any other for ``requests``; the code that waits for the reply to a ``CONNECT`` reads ``until``."""
 
     until: float
+    connect_by_http: bool
 
-    def __new__(cls, connect: float, read: float, until: float) -> "_Bounds":
+    def __new__(cls, connect: float, read: float, until: float, connect_by_http: bool = False) -> "_Bounds":
         pair = super().__new__(cls, (connect, read))
         pair.until = until
+        pair.connect_by_http = connect_by_http
         return pair
 
 
@@ -647,11 +651,11 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
     if port_80 is not None:
         assert proxies, "a tunnel to port 80 is asked of a proxy"
         return _tunnel_to_port_80(url, proxies, timeout, *port_80)
-    until = getattr(timeout, "until", None)
-    if proxies and until is not None and urlsplit(proxies.get("https", "")).scheme in ("http", "https"):
-        # An HTTP or HTTPS proxy: the wait for the reply to its CONNECT is bound by the time left of the question (`_wait_for_the_connect_reply`).
+    if proxies and getattr(timeout, "connect_by_http", False):
+        # A road spoken to by HTTP CONNECT (said by the bounds, from its row of the table of roads): the reply to its CONNECT is waited for
+        # under the time left of the question (`_wait_for_the_connect_reply`).
         with requests.Session() as session:
-            adapter = _BoundAdapter(until=until)
+            adapter = _BoundAdapter(until=timeout.until)
             session.mount("https://", adapter)
             session.mount("http://", adapter)
             return session.get(url, proxies=proxies, timeout=timeout)
@@ -970,12 +974,14 @@ def _echo_address(text: str, by_literal: bool) -> str:
 
 
 def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[str, str]]", proxy: Optional[Dict[str, str]],
-             timeout: float, remaining: float) -> "Tuple[Optional[str], Optional[_Attempt]]":
+             timeout: float, remaining: float, connect_by_http: bool = False) -> "Tuple[Optional[str], Optional[_Attempt]]":
     """ONE request to ONE echo, once: ``(the address it reports, None)``, or ``(None, the attempt that failed)``. The address is of the
     family ``question`` is about, is routable, and for ``v6`` is one the core accepts as the network of a home; anything else is a
     failed attempt. ``remaining`` is what is left of the deadline of the question: a request through a SOCKS proxy takes the connect half
     of that slice for each address whose TCP connect times out. ``proxies`` is one
-    mapping, or the LIST of the mappings of a SOCKS proxy, one per address of its name (:func:`_try_each_address`)."""
+    mapping, or the LIST of the mappings of a SOCKS proxy, one per address of its name (:func:`_try_each_address`). ``connect_by_http`` is the
+    column ``http_connect`` of the road of the request (the caller knows the road): whether the reply to its ``CONNECT`` is waited for under the
+    time left of the question (:func:`_wait_for_the_connect_reply`)."""
     started = time.monotonic()
     try:
         # A PAIR, not a scalar. `requests` applies a scalar timeout to the CONNECT phase and then again to the READ
@@ -986,7 +992,7 @@ def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[
         slice_ = min(timeout, remaining)
         # The family of the socket is told only to a request the host makes itself and bound to one family.
         bound = {} if proxies else {"family": _SOCKET_FAMILY[question]}
-        resp = _try_each_address(lambda way: _http_get(url, proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, started + remaining), **bound),
+        resp = _try_each_address(lambda way: _http_get(url, proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, started + remaining, connect_by_http), **bound),
                                  proxies)
         resp.raise_for_status()
         parsed = ipaddress.ip_address(_echo_address(resp.text, by_literal))   # raises ValueError if not an IP
@@ -1138,11 +1144,11 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
 
 
 def _probe_through_proxy(probe: _Probe, proxies: "Dict[str, str]", proxy: Optional[Dict[str, str]], timeout: float,
-                         budget: float) -> "Tuple[Optional[str], Optional[_Attempt]]":
+                         budget: float, connect_by_http: bool = False) -> "Tuple[Optional[str], Optional[_Attempt]]":
     """One probe, once: no second try and no other echo. Its limit is the guard of a question (the ``timeout`` of each request and
     the budget of its family, :data:`_QUESTION_BUDGET`); when it runs out the probe has failed."""
     return _ask_one(probe.question, probe.url, probe.form == ADDRESS, proxies, proxy, timeout,
-                    min(budget, _QUESTION_BUDGET.get(probe.question, budget)))
+                    min(budget, _QUESTION_BUDGET.get(probe.question, budget)), connect_by_http)
 
 
 def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, endpoint: ProxyEndpoint, timeout: float,
@@ -1196,7 +1202,7 @@ def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], ro
     twins = [False] * len(probes)
 
     def ask(index: int) -> None:
-        got[index] = _probe_through_proxy(probes[index], proxies[probes[index].form], proxy, timeout, budget)
+        got[index] = _probe_through_proxy(probes[index], proxies[probes[index].form], proxy, timeout, budget, road.http_connect)
 
     def twin(index: int) -> None:
         twins[index] = _twin_through_proxy(probes[index], proxies[probes[index].form], road, endpoint, timeout, budget)
