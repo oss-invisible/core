@@ -1036,5 +1036,16 @@
   "fix": "oss-invisible/core@650ecda0b8370e7d4af77729a3b6c026a79d26a1",
   "pr": "oss-invisible/core#426",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "each of the eight legs of wrapper-on-this-core.yml and wrapper-unit-on-this-core.yml resolved the wrapper branch by itself with git ls-remote before its checkout: one leg of run 50389954989 went red on that call alone (120 s), and a branch that moved during a run could give two legs two different commits",
+  "fix": "oss-invisible/core@d1ac460a901e6d9d74e3cfeec2a75fe1d9c5d2bd",
+  "pr": "oss-invisible/core#432",
+  "added": "2026-12-19"
  }
 ]

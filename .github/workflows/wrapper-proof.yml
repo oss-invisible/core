@@ -9,7 +9,8 @@ name: wrapper-proof
 #
 # Nothing here decides. The three jobs run, with no `if:` and no `needs:` that could skip one. On a tag or a manual run each job checks out
 # the declared wrapper commit (not the wrapper's main, which pins the previous core until the wrapper is released), refuses a commit that
-# does not pin exactly this core, and compares its list of tests with the previous PUBLISHED release, not with main. A tag is always
+# does not pin exactly this core, and compares its list of tests with the previous PUBLISHED release, not with main. Each leg reads the commit
+# from ci/wrapper-proof.json of its own checkout: no input is passed and no network call chooses it. A tag is always
 # required: `wrapper-job-needed` is a question for a diff, and a tag has none.
 on:
   workflow_call:
