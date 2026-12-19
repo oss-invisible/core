@@ -37,7 +37,8 @@ from urllib.parse import unquote
 _PROXY_TYPES = {"http": "http", "https": "https",
                 "socks": "socks", "socks5": "socks", "socks4": "socks4"}
 
-#: What the `udp` field of the proxy declaration may say (`_udp_exit` measures it).
+#: The values of the UDP verdict of an exit (`_udp_exit` measures it, `Exit.udp_verdict` derives it). The proxy commands do not carry it:
+#: they carry the road of the exit (`Exit.to_road`), whose `udp` is `whole` or `none`.
 UDP_EXIT_VALUES = ("coherent", "no", "unmeasured")
 
 #: The port Playwright documents as the default for each scheme.
@@ -63,8 +64,8 @@ class Road(NamedTuple):
     #: The address families probed by NAME through the road. Empty where ``name_scheme`` is ``None``.
     name_families: "Tuple[int, ...]"
     #: Whether the road carries UDP through a relay of the proxy (SOCKS5 UDP ASSOCIATE), so whether its UDP exit is measured
-    #: (:mod:`invisible_core._udp_exit`) and declared with the proxy (``as_engine_command``). True only for SOCKS5: SOCKS4 has no
-    #: UDP, HTTP and HTTPS carry no datagram, and a direct session has no proxy to ask.
+    #: (:mod:`invisible_core._udp_exit`), and so whether the road of the exit can be ``whole`` behind the proxy (``Exit.udp_road``). True
+    #: only for SOCKS5: SOCKS4 has no UDP, HTTP and HTTPS carry no datagram, and a direct session has no proxy to ask.
     udp_relay: bool
     #: Whether the proxy is spoken to by HTTP ``CONNECT`` (HTTP and HTTPS): the tunnel to port 80 is then opened by a ``CONNECT host:80``
     #: written by the core, because ``requests`` sends a plain ``http://`` request to such a proxy as an absolute-URI ``GET`` and never
@@ -104,7 +105,7 @@ class Road(NamedTuple):
 #   socks (v5)     destination of type 1 or 4, IPv4 and IPv6  destination of type 3 (``socks5h``), IPv4 and IPv6
 #   socks4         an IPv4 address (never ``4a``)             none
 #
-# And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and declared with the proxy. No road
+# And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and its road declared ``whole`` when the verdict is coherent (``Exit.to_road``). No road
 # asks a dual-stack echo for the address a site sees: on every road ``seen`` is derived from the two families (``_geo._seen_of``).
 ROADS: "Dict[Optional[str], Road]" = {
     None: Road(scheme=None, name_scheme=None, address_families=(), name_families=(), udp_relay=False,
@@ -134,17 +135,16 @@ class ProxyEndpoint(NamedTuple):
     username: str
     password: str
     bypass: tuple
-    #: The measured UDP exit of a SOCKS5 proxy: ``coherent``, ``no`` or ``unmeasured``. ``parse_proxy`` NEVER sets it
-    #: (a ``udp`` key in what the caller wrote is not read, whatever road it came by): only `_udp_exit` does, from its
-    #: measurement, with ``_replace``. None means nothing was measured, and the command then has no field.
-    udp: Optional[str] = None
 
     @property
     def has_credentials(self) -> bool:
         return bool(self.username or self.password)
 
     def as_engine_command(self) -> Dict[str, Any]:
-        """The params of ``Browser.setBrowserProxy`` / ``setContextProxy``.
+        """The params of ``Browser.setBrowserProxy`` / ``setContextProxy`` WITHOUT their ``road``: the proxy as the caller wrote it.
+        The road of the exit travels with it (``Exit.to_road``), added by ``_udp_exit.launch_proxy_command`` and
+        ``_udp_exit.context_proxy_command``; this core speaks only to an engine that declares ``road`` (an engine that does not declare it
+        refuses the commands).
 
         Credentials are OMITTED rather than sent empty: the engine declares
         them Optional, and an empty string is a value, not an absence.
@@ -155,9 +155,6 @@ class ProxyEndpoint(NamedTuple):
             params["username"] = self.username
         if self.password:
             params["password"] = self.password
-        # The measured UDP exit travels WITH the proxy, for a road that has a UDP relay only (SOCKS5); absent means `no` to the engine.
-        if self.udp is not None and road_of(self).udp_relay:
-            params["udp"] = self.udp
         return params
 
 
@@ -234,7 +231,7 @@ def parse_proxy(proxy: Optional[Dict[str, Any]]) -> Optional[ProxyEndpoint]:
         bypass = [b.strip() for b in bypass.split(",") if b.strip()]
     # ⛔ `proxy.get("udp")` IS NOT READ, HERE OR ANYWHERE: this function is the one entry every road to the engine's
     # proxy command passes through (the launch, a context, a hand-made dict), so the caller cannot declare where the
-    # UDP leaves from. The value is measured (`_udp_exit`) and attached to the endpoint after this returns.
+    # UDP leaves from. It is measured (`_udp_exit`) and travels as the road of the exit (`Exit.to_road`).
     return ProxyEndpoint(type=kind, host=host, port=port,
                          username=username,
                          password=password,
@@ -266,7 +263,7 @@ def configure_proxy(
 
     # ⛔ NO IPv6 PREF IS WRITTEN HERE. The IPv6 of a session is the `v6` bit of the exit measured on the road of the session
     # (`_geo.measure_exit`), and the ENGINE reads it per context (`netwerk/base/StealthExitFamily.cpp`): the declaration of the
-    # launch (`_webrtc_network`) for a context with no proxy of its own, `Browser.setContextProxy` `v6` for one with a proxy of
+    # launch (`_webrtc_network`) for a context with no proxy of its own, the `road` of `Browser.setContextProxy` (`exit.v6`) for one with a proxy of
     # its own. There is no `network.dns.disableIPv6` and the core writes no pref for it: a pref from this side would be a second
     # copy of the same fact.
     #

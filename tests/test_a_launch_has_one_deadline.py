@@ -21,11 +21,22 @@ import time
 
 import pytest
 
+from _exit_support import a_session_without_a_proxy
+from invisible_core._exit import Exit
+from invisible_core._proxy import ROADS
 from invisible_core.juggler import connection
 from invisible_core.juggler.connection import (
     NUL, ProtocolError, ReplyTimeout, _READY)
 
 PROXY = {"type": "socks", "host": "127.0.0.1", "port": 1080}
+
+
+def first_command(proxy=None):
+    """The first command of a session as `(method, params)`, the form `connection.launch` takes: the engine-form `proxy` with the road
+    of an exit nobody measured, or the explicit "no proxy". The tests of the deadline are about when it is answered, not about the road."""
+    if proxy is None:
+        return a_session_without_a_proxy()
+    return "Browser.setBrowserProxy", dict(proxy, road=Exit.unmeasured(proxied=True).to_road(ROADS[proxy["type"]]))
 
 
 class _Process:
@@ -99,10 +110,10 @@ class _Browser:
                 os.write(from_w, json.dumps(reply).encode() + NUL)
 
 
-def _launch(monkeypatch, browser, **kw):
+def _launch(monkeypatch, browser, *, proxy=None, **kw):
     monkeypatch.setattr(connection, "_spawn_windows", browser.spawn)
     monkeypatch.setattr(connection, "_spawn_posix", browser.spawn)
-    return connection.launch("firefox", "profile", **kw)
+    return connection.launch("firefox", "profile", proxy_command=first_command(proxy), **kw)
 
 
 @pytest.mark.unit

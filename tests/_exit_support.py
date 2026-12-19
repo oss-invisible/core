@@ -33,6 +33,12 @@ def an_exit(seen: Optional[str] = "203.0.113.7", *, v4: Any = "same", v6: Option
     return Exit(seen, v4, v6, udp, error, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
 
 
+def a_session_without_a_proxy() -> tuple:
+    """The first command of a session with no proxy and no exit (``Exit.unmeasured``), as ``(method, params)``: what a test that only
+    needs ``connection.launch`` to start gives it as ``proxy_command``. Imported here, as ``an_exit`` does."""
+    return _udp_exit.launch_proxy_command(None, exit=None)
+
+
 def fake_measure_exit(result: Any, calls: Optional[list] = None):
     """A replacement for ``_geo.measure_exit``: ``result`` is an :class:`Exit`, an address, or an exception (the failure to see an
     address, as the measurement carries it). Every call is appended to ``calls`` as ``(proxy, kwargs)``."""

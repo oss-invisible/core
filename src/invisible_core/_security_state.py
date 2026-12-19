@@ -1,8 +1,9 @@
 """The security state of a profile, ONE road: what a retail Firefox has in `cert_storage` (the intermediates, OneCRL, the CRLite filters) from its first second.
 
 The core downloads the three collections of Mozilla's bucket `security-state` (`_intermediates.py`, `_revocations.py`), has the engine import them ONCE in its generate
-mode (`_security_state_generate.py`), keeps what the engine wrote, and every launch COPIES it into its profile. A launch writes NO pref of the security state, asks nobody
-on a warm cache and starts no thread.
+mode (`_security_state_generate.py`), keeps what the engine wrote, and every launch COPIES it, whole, into its profile. A launch writes NO pref of the security state, asks nobody
+on a warm cache, runs no engine to place it and starts no thread. A retail Firefox keeps the security state in its own profile and reuses it when it updates
+(cert_storage/src/lib.rs:222-231: it recreates the database only when it cannot open it, and checks no version); the profile of a launch gets the same, a copy of the newest state the cache has.
 
 THE CACHE, `download.state_dir("security-state")`:
 
@@ -15,23 +16,30 @@ A version is COMPLETE with `manifest.json` AND at least one `generated-*`. It is
 INCLUDED, and renamed into the root in one step: a reader sees a whole version or none, and a download, a verification or a generation that fails deletes the staging
 directory and leaves the cache exactly as it was. A `generated-<build_id>` for another engine is built the same way (a staging directory, one rename) and is immutable once in
 place. The newest two versions are kept (a launch may be copying from the previous one); the newest is the highest tuple of the three timestamps. `updated_utc` is the clock
-of the fetch that built the version, and it is what the ten-day rule reads.
+of the fetch that built the version. A generation's own `securitystate-result.json` carries `generated_utc`, the moment it was made, which is the time the engine stamps on the
+filters (lib.rs:446) and what the age in the warning is read from; a generation that records none (an older one) is aged by the `updated_utc` of its version.
 
-THE TEN-DAY RULE (`_security_state_generate.is_stale`; cert_storage's own, security/manager/ssl/cert_storage/src/lib.rs:464-483: filters are fresh while `now < last_crlite_update
-+ 10 days`, and `last_crlite_update` is the time of OUR generation, which cert_storage cannot be told otherwise). Data is STALE from exactly ten days after `updated_utc`.
-  * The core NEVER generates from stale data: not for a new engine at a launch, not in `update_security_state` with nothing newer, nowhere (`_ensure_generated`). A generation made
-    now from old data would look fresh, which a retail Firefox never does. Without a generation for this engine the launch starts as with no directory, and says to run
-    `invisible-playwright fetch`. A version a fetch has just built has `updated_utc` = now, so it is fresh and is generated as ever.
-  * A launch whose data is stale copies `security_state/` WITHOUT `crlite.filter` and the `*.delta` files (only `data.safe.bin`: intermediates and OneCRL) and says so. A ready
-    directory the user gave has no age and is copied whole.
+WHEN THE ENGINE RUNS. A generation is made only on data downloaded, or confirmed current by the changes feed, in the same call: a cold cache (a launch) and `update_security_state`
+(`invisible-playwright fetch`). It is never made from cached data because the engine build changed: cert_storage dates a write with the moment it is made (`note_crlite_update_time`
+stores now(): lib.rs:446), so a generation made now from old data would look fresh.
+
+WHAT A LAUNCH PLACES. The newest version's generation for the engine in use; when it has none (the engine changed), the newest existing generation of that version, made by any
+build, whole, with no engine run and no request (a retail Firefox does the same with the data of its profile after an update). Data ten days old or more is placed whole too, the CRLite
+filter and the deltas included, and the core never changes the files' times: the engine itself ignores a CRLite filter installed ten days ago or more, and falls back to OCSP until its
+first sync (lib.rs:464-481); Remote Settings, active in the browser, refreshes the state after startup, so the core adds no refresh at launch. The only thing said is a warning on stderr,
+once per process (`_security_state_generate.age_warning`), and only when the placed GENERATION is ten days old or more, counted from the moment it was made: the age in days, that the engine
+ignores the CRLite filter until its first sync, "another engine build" when that made it, and `invisible-playwright fetch`. A younger generation gets no warning, whichever build made it.
+A ready directory the user gave has no age: copied whole, no warning.
 
 THE ROADS:
   * `update_security_state` is what `invisible-playwright fetch` calls, because the user asked: it reads the changes feed (one request, a few hundred bytes) EVERY time, and
     only when a collection is newer than the newest version does it download, and only that collection (an unchanged one is copied from the newest version, never linked;
-    the CRLite files already held are not downloaded again). There is no schedule and no state file.
-  * `ensure_security_state` / `place_security_state` is what a launch calls BEFORE the browser starts (`launch.write_user_js`, the one writer). A warm cache with a generation for
-    the engine in use is answered with NO request, whatever its age (an old one is copied without the CRLite files); a FRESH version with no generation for this engine is
-    generated from the cached data, in line, with no network (a stale one is not: see the rule); a cold cache downloads and generates once, in line. Any failure is one warning per process and the browser starts like a retail one with a new profile.
+    the CRLite files already held are not downloaded again). With nothing newer the feed has just confirmed the cached data current, so an engine the newest version has no
+    generation for gets one from that data, whatever its age (no other request). There is no schedule and no state file.
+  * `ensure_security_state` / `place_security_state` is what a launch calls BEFORE the browser starts (`launch.write_user_js`, the one writer). A warm cache is answered with NO request
+    and no engine, whatever the age of its data: the generation for the engine in use, or else the newest generation there is (see what a launch places). A cold cache downloads and
+    generates once, in line. With nothing ever generated and a download or a generation that fails there is no state, one warning per process, and the browser starts like a retail one
+    with a new profile and no network.
   * `STEALTHFOX_SECURITY_STATE` names a ready directory (`securitystate-result.json` and, when it has data, `security_state/`): it is copied as it is and nothing is asked,
     downloaded or generated.
 """
@@ -61,7 +69,6 @@ from ._security_state_generate import (
     default_argv,
     engine_id_of,
     generate,
-    is_stale,
     place_in_profile,
 )
 from .constants import (
@@ -106,16 +113,14 @@ class SecurityStateError(RuntimeError):
     """The feed or the cache says something the core cannot use. The caller's cache stays as it was."""
 
 
-class StaleSecurityState(SecurityStateError):
-    """The cached data is stale (`is_stale`) and has no generation for this engine: it is not generated, because a generation made now would look fresh to cert_storage."""
-
-
 @dataclass(frozen=True)
 class Ready:
-    """A generated security state ready to be copied: the `generated-<build_id>` directory and the `updated_utc` of its data (None for a ready directory the user gave)."""
+    """A generated security state ready to be copied: the `generated-<build_id>` directory, the moment it was made (`generated_utc` of its result file, else the `updated_utc` of
+    its version's data; None for a ready directory the user gave) and whether it was made by another engine build than the one in use."""
 
     path: Path
     updated_utc: Optional[str]
+    made_by_another_build: bool = False
 
 
 class _Version(NamedTuple):
@@ -244,6 +249,17 @@ def _newest(root: Path) -> Optional[_Version]:
     return versions[-1] if versions else None
 
 
+def _made_utc(generated: Path, manifest: dict) -> Optional[str]:
+    """When a generation was made: the `generated_utc` its result file records, else the `updated_utc` of its version (a generation of an older core records none)."""
+    try:
+        recorded = json.loads((generated / SECURITY_STATE_RESULT_NAME).read_bytes().decode("utf-8")).get("generated_utc")
+    except (OSError, ValueError, AttributeError):
+        recorded = None
+    if isinstance(recorded, str) and _UTC.fullmatch(recorded):
+        return recorded
+    return manifest.get("updated_utc")
+
+
 def _lookup(root: Path, eng: _Engine) -> Optional[Ready]:
     """What a launch finds on a warm cache: the newest version's generation for this engine. No request, no file but the directory's own."""
     newest = _newest(root)
@@ -253,7 +269,23 @@ def _lookup(root: Path, eng: _Engine) -> Optional[Ready]:
     if not _generated_ok(generated):
         return None
     manifest = _read_manifest(newest.path) or {}
-    return Ready(generated, manifest.get("updated_utc"))
+    return Ready(generated, _made_utc(generated, manifest))
+
+
+def _placeable(root: Path, eng: _Engine) -> Optional[Ready]:
+    """What a launch places: the generation for this engine (`_lookup`) or, when the newest version has none (the engine changed), the newest generation the newest version holds,
+    made by any build, WHOLE (the highest build id: they are timestamps). No request, no engine, no file but the directories' own; None only on a cache with no complete version."""
+    have = _lookup(root, eng)
+    if have is not None:
+        return have
+    newest = _newest(root)
+    if newest is None:
+        return None
+    generations = sorted(g for g in newest.path.glob(GENERATED_PREFIX + "*") if _generated_ok(g))
+    if not generations:
+        return None
+    manifest = _read_manifest(newest.path) or {}
+    return Ready(generations[-1], _made_utc(generations[-1], manifest), made_by_another_build=True)
 
 
 def _prune(root: Path) -> None:
@@ -317,24 +349,22 @@ def _inputs_in(directory: Path) -> Inputs:
     return Inputs(directory / INTERMEDIATES_FILE_NAME, directory / ONECRL_FILE_NAME, directory / CRLITE_FILE_NAME)
 
 
-def _generate_into(out_dir: Path, data_dir: Path, eng: _Engine) -> None:
+def _generate_into(out_dir: Path, data_dir: Path, eng: _Engine, now: datetime) -> None:
     argv, eid = eng.resolved()
-    generate(argv, _inputs_in(data_dir), eid, out_dir)
+    generate(argv, _inputs_in(data_dir), eid, out_dir, generated_utc=_utc(now))
 
 
 def _ensure_generated(version: Path, eng: _Engine, now: datetime) -> Path:
     """The `generated-<build_id>` of a version for this engine, made from the version's own files when it is not there (no network). It is built in a staging directory and
-    renamed in: immutable once in place. STALE data (`is_stale` at `now`; the manifest's `updated_utc`) is never generated from: `StaleSecurityState`, nothing written."""
+    renamed in: immutable once in place. Called only on data the changes feed has confirmed current, or has just downloaded, in the same call (`update_security_state`,
+    `_build_version`): a launch never calls it, because a generation made now from old data would be dated now (cert_storage/src/lib.rs:446). The result file records `now` as
+    the moment of the generation."""
     destination = version / _generated_name(eng.id)
     if _generated_ok(destination):
         return destination
-    updated = (_read_manifest(version) or {}).get("updated_utc")
-    if is_stale(updated, now):
-        raise StaleSecurityState("the cached data (updated_utc=%r) is stale, ten days old or more, and has no generation for this engine; a generation made now would look "
-                                 "fresh to cert_storage, so none is made" % (updated,))
     staging = _asset.new_staging(_root(), STAGING_PREFIX)
     try:
-        _generate_into(staging, version, eng)
+        _generate_into(staging, version, eng, now)
         _asset.put_in_place(staging, destination, _generated_ok)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -375,7 +405,7 @@ def _build_version(root: Path, previous: Optional[_Version], feed: Dict[str, int
             # The data is a version the cache already holds (the feed was ahead of the collection's own timestamp): nothing new, only perhaps this engine's generation.
             _ensure_generated(destination, eng, now)
             return destination
-        _generate_into(staging / _generated_name(eng.id), staging, eng)
+        _generate_into(staging / _generated_name(eng.id), staging, eng, now)
         collections = dict(zip(COLLECTIONS, stamps))
         (staging / MANIFEST_NAME).write_bytes(_im._compact({"format": 1, "version": name, "updated_utc": utc, "collections": collections}))
         _asset.put_in_place(staging, destination, _is_complete)
@@ -397,8 +427,8 @@ def update_security_state(*, engine: "Optional[str | os.PathLike[str]]" = None, 
     `engine_argv` is the caller's launch line of the engine without the profile (the core appends `-profile <work profile>`); None is `default_argv` of `engine` or of the sealed
     engine. The identity a generation is tied to is read from `engine` when given, else from `engine_argv[0]`.
 
-    Called by `invisible-playwright fetch`, so it asks the changes feed EVERY time and downloads only what is newer; with nothing newer it only generates for the engine when
-    the newest version has no generation for it (no network). One process of the machine at a time. `STEALTHFOX_SECURITY_STATE` set -> nothing is asked: `(that directory,
+    Called by `invisible-playwright fetch`, so it asks the changes feed EVERY time and downloads only what is newer; with nothing newer the feed has just confirmed the cached
+    data current, so it generates for the engine when the newest version has no generation for it, from that data and with no other request. One process of the machine at a time. `STEALTHFOX_SECURITY_STATE` set -> nothing is asked: `(that directory,
     False)`. `now` is the clock of the fetch (what the version's `updated_utc` says); None is the real clock, and only here. Never raises: no network, or anything that does
     not add up, leaves the cache as it was, says so in one line on stderr and returns what is ready."""
     override = os.environ.get(environment.SECURITY_STATE)
@@ -419,12 +449,12 @@ def update_security_state(*, engine: "Optional[str | os.PathLike[str]]" = None, 
     except Exception as exc:
         kept = None
         try:
-            ready = _lookup(root, eng) if eng is not None else None
+            ready = _placeable(root, eng) if eng is not None else None
             kept = ready.path if ready is not None else None
         except Exception:
             kept = None
         print("invisible_core: could not update the security state (%s); %s" % (
-            exc, "the one in the cache stays" if kept is not None else "there is none in the cache for this engine, and the browser starts without it"),
+            exc, "the one in the cache stays" if kept is not None else "there is none in the cache, and the browser starts without it"),
             file=sys.stderr, flush=True)
         return kept, False
 
@@ -439,16 +469,13 @@ def _override_ready(override: str) -> Ready:
 
 
 def _make_ready(root: Path, eng: _Engine, now: datetime) -> Ready:
-    """The generation for this engine, made in line, one process of the machine at a time. Whoever gets the lock after another finished uses what that one left."""
+    """What a launch finds when it has to make it: only a cold cache gets here (`_placeable` answers every other), and it is downloaded and generated once, in line, one process
+    of the machine at a time. Whoever gets the lock after another finished uses what that one left."""
     with _asset.machine_lock(root, _asset.LOCK_WAIT_S):
-        have = _lookup(root, eng)
+        have = _placeable(root, eng)
         if have is not None:
             return have
-        newest = _newest(root)
-        if newest is None:
-            _build_version(root, None, _latest(download.DOWNLOAD_ATTEMPTS), now, eng, download.DOWNLOAD_ATTEMPTS)
-        else:
-            _ensure_generated(newest.path, eng, now)
+        _build_version(root, None, _latest(download.DOWNLOAD_ATTEMPTS), now, eng, download.DOWNLOAD_ATTEMPTS)
         made = _lookup(root, eng)
     if made is None:
         raise SecurityStateError("no generation for the engine is in the cache after it was made")
@@ -464,15 +491,11 @@ def _ensure(engine, engine_argv, now: datetime) -> Optional[Ready]:
         root = _root()
         return _asset.ensure_once(
             _SLOT,
-            cached=lambda: _lookup(root, eng),
-            check_due=lambda: False,   # a generation for this engine is the answer: with one there is nothing to ask
+            cached=lambda: _placeable(root, eng),
+            check_due=lambda: False,   # a generation in the cache is the answer: with one there is nothing to ask
             mark_checked=lambda: None,
             fetch=lambda: _make_ready(root, eng, now),
         )
-    except StaleSecurityState as exc:
-        _warn_once("the security state (intermediates, OneCRL, CRLite) could not be made (%s); the browser starts like a retail one with a new profile. "
-                   "Run `invisible-playwright fetch` to download newer data." % (exc,))
-        return None
     except Exception as exc:
         _warn_once("the security state (intermediates, OneCRL, CRLite) could not be made (%s); the browser starts like a retail one with a new profile. "
                    "Connect once to download it, or set %s to a ready directory." % (exc, environment.SECURITY_STATE))
@@ -481,15 +504,16 @@ def _ensure(engine, engine_argv, now: datetime) -> Optional[Ready]:
 
 def ensure_security_state(*, engine: "Optional[str | os.PathLike[str]]" = None, engine_argv: Optional[Sequence[str]] = None,
                           now: Optional[datetime] = None) -> Optional[Ready]:
-    """The ready security state of this engine, or None. `engine_argv` is the caller's launch line without the profile (see `update_security_state`). `now` is the moment the ten-day rule is judged at; None is the real clock, and only here.
+    """The ready security state of this engine, or None. `engine_argv` is the caller's launch line without the profile (see `update_security_state`). `now` is the moment the age in the warning is judged at, and the time recorded in a cold generation; None is the real clock, and only here.
 
     Resolution order:
       1. ``STEALTHFOX_SECURITY_STATE`` -> that directory (user-supplied / CI), as `Ready(dir, None)`; one that does not hold `securitystate-result.json` is an error.
       2. The newest version in the cache has a generation for this engine -> it, with NO request, however old it is: newer data is looked for only by `update_security_state`.
-      3. A FRESH version with no generation for this engine (the engine changed) -> generated in line from the cached data, with no network. A STALE one (`is_stale`) is
-         never generated from: a warning that says to run `invisible-playwright fetch`, and None.
+      3. The newest version has no generation for this engine (the engine changed) -> its newest generation, made by any build, whole: no engine is run and nobody is asked, whatever
+         the age of the data (a generation made now from old data would be dated now: cert_storage/src/lib.rs:446). `Ready.made_by_another_build` says so.
       4. A cold cache -> downloaded and generated once, in line (the callers of one process share it, other processes wait for the machine lock and read what it left).
-      5. Anything that fails -> a warning on stderr once per process, and None."""
+      5. Nothing was ever generated and the download or the generation fails -> a warning on stderr once per process, and None: the browser starts like a retail one with a new
+         profile and no network."""
     return _ensure(engine, engine_argv, _now() if now is None else now)
 
 
@@ -497,7 +521,7 @@ def _age_warn_once(ready: Ready, now: datetime) -> None:
     global _AGE_WARNED
     if ready.updated_utc is None or _AGE_WARNED:
         return
-    text = age_warning(ready.updated_utc, now)
+    text = age_warning(ready.updated_utc, now, made_by_another_build=ready.made_by_another_build)
     if text is None:
         return
     _AGE_WARNED = True
@@ -510,18 +534,18 @@ def place_security_state(profile_dir: "str | os.PathLike[str]", *, engine: "Opti
 
     `engine_argv` is the caller's launch line of the engine without the profile (None: the invisible launch).
 
-    `ensure_security_state` (looked up in this module's globals, so a test that stubs it stubs the launch) and `place_in_profile` (a copy, never a link: the engine rewrites the
-    files in place). When the data is STALE (`is_stale` at `now`: ten days or more, or an `updated_utc` nobody can read) the copy leaves out `crlite.filter` and the `*.delta` files
-    and the warning of `age_warning` is printed once per process: a retail Firefox does not use filters that old. A ready directory the user gave has no age: copied whole, no
-    warning. With nothing ready, or nothing to copy (a ready directory with no data), the profile is not touched. A copy that fails is removed whole and said once: half a
-    `cert_storage` is worse than none. `now` is the clock of the decision; None is the real clock, and only here."""
+    `ensure_security_state` (looked up in this module's globals, so a test that stubs it stubs the launch) and `place_in_profile` (a copy, whole, never a link: the engine rewrites the
+    files in place). Nothing is left out of the copy whatever the age of the data, and the core never changes the files' times: the engine ignores a CRLite filter installed ten days
+    ago or more (cert_storage/src/lib.rs:464-481) and Remote Settings refreshes the state after startup. A warning of `age_warning` is printed once per process, only when the generation
+    is ten days old or more (counted from when it was made): the age in days, what the engine does with a filter that old, and that another engine build made it. A ready directory the user gave has no age: copied whole, no warning. With
+    nothing ready, or nothing to copy (a ready directory with no data), the profile is not touched. A copy that fails is removed whole and said once: half a `cert_storage` is worse
+    than none. `now` is the clock of the decision; None is the real clock, and only here."""
     moment = _now() if now is None else now
     ready = ensure_security_state(engine=engine, engine_argv=engine_argv, now=moment)
     if ready is None:
         return False
-    stale = ready.updated_utc is not None and is_stale(ready.updated_utc, moment)
     try:
-        copied = place_in_profile(ready.path, Path(profile_dir), without_crlite=stale)
+        copied = place_in_profile(ready.path, Path(profile_dir))
     except Exception as exc:
         shutil.rmtree(Path(profile_dir) / SECURITY_STATE_DIR_NAME, ignore_errors=True)
         _warn_once("the security state could not be copied into the profile (%s); the browser starts like a retail one with a new profile" % (exc,))

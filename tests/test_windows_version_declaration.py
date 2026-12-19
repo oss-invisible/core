@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from _exit_support import a_session_without_a_proxy
 from invisible_core import environment, windows_version
 from invisible_core._engine_env import GFX_SPOOF_WINDOWS_VERSION, without_the_hosts
 from invisible_core.constants import FIREFOX_UPSTREAM_VERSION
@@ -267,7 +268,7 @@ def spawned(monkeypatch):
 
     def run(**kwargs):
         with pytest.raises(_Stop):
-            connection.launch("/bin/firefox", "/tmp/profile", **kwargs)
+            connection.launch("/bin/firefox", "/tmp/profile", proxy_command=a_session_without_a_proxy(), **kwargs)
         return seen["env"]
 
     return run
@@ -301,7 +302,7 @@ def test_instance_launch_declares_the_version_of_its_seed_and_none_without_one(m
     monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
     for seed, expected in ((3, "10.0.26200.9711"), (42, "10.0.26300.9711"), (None, None)):
         with pytest.raises(_Stop):
-            instance.launch("/bin/firefox", profile_dir=str(tmp_path), env=dict(HOST), seed=seed)
+            instance.launch("/bin/firefox", profile_dir=str(tmp_path), env=dict(HOST), seed=seed, exit=None)
         assert seen["windows_version"] == (None if seed is None else windows_version_to_declare(seed)) == expected
 
 

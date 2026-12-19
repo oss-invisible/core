@@ -261,6 +261,14 @@ def _no_egress_discovery(monkeypatch, request):
     The core keeps no exit between two calls; a request still in flight
     (`_geo._egress_flight`) is cleared, so each test starts with nothing in
     flight: an answer one test chose must not be the answer of the next.
+
+    The name of a SOCKS proxy is the other thing a measurement asks the
+    network (`_geo._proxy_addresses`, one lookup per measurement): a test that
+    gives a name such as `gw.example` would look it up. The stand-in answers
+    the name itself as the only address, which is what the real function
+    answers when the lookup fails, so the fakes see the proxy URLs of a name;
+    a test that wants the lookup puts the real one back
+    (`_tunnel_lab.laboratory`).
     """
     if request.node.get_closest_marker("e2e"):
         return
@@ -272,6 +280,7 @@ def _no_egress_discovery(monkeypatch, request):
             "monkeypatch invisible_core._geo.measure_exit to give it one")
 
     monkeypatch.setattr(_geo, "_http_get", refuse)
+    monkeypatch.setattr(_geo, "_proxy_addresses", lambda endpoint: (endpoint.host,), raising=False)
     monkeypatch.setattr(_geo, "_egress_flight", None)
 
 

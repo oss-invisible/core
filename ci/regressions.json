@@ -48,7 +48,7 @@
   "added": "2026-11-30"
  },
  {
-  "test": "tests/test_hook_policy.py::test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook",
+  "test": "tests/test_hook_policy.py::test_the_policy_source_never_suggests_bypassing_the_hook",
   "os": [
    "linux",
    "windows"
@@ -56,7 +56,12 @@
   "defect": "the pre-push hook's failed-suite message told the reader to push with --no-verify, a bypass of the hook it was enforcing",
   "fix": "oss-invisible/core@ef4d22758fe67d182e163a040d35b01223eae7aa",
   "pr": "oss-invisible/core#363",
-  "added": "2026-12-01"
+  "added": "2026-12-01",
+  "replaced": {
+   "old": "tests/test_hook_policy.py::test_a_red_suite_says_how_to_fix_it_and_never_offers_to_bypass_the_hook",
+   "why": "the pre-push hook no longer runs the suite, so its failed-suite message is gone; the source of the policy still may not name the flag that skips the hook",
+   "pr": "oss-invisible/core#431"
+  }
  },
  {
   "test": "tests/test_hook_policy.py::test_a_gate_that_lives_in_the_repository_has_no_skip_value",
@@ -136,7 +141,7 @@
   "added": "2026-11-30"
  },
  {
-  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_launch_given_a_verdict_that_is_not_final_refuses",
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_launch_is_given_an_exit_and_never_a_verdict_to_wait_for",
   "os": [
    "linux",
    "windows"
@@ -144,7 +149,12 @@
   "defect": "a launch could be handed a UDP verdict that was not final (or a bare pending) and declared it to the engine, where a page could see the hold",
   "fix": "oss-invisible/core@6f84a79ecfcfea6e9ce33fbe1e749cd6ca94cc77",
   "pr": "oss-invisible/core#359",
-  "added": "2026-11-30"
+  "added": "2026-11-30",
+  "replaced": {
+   "old": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_a_launch_given_a_verdict_that_is_not_final_refuses",
+   "why": "the launch takes the measured exit instead of a verdict, so no parameter is left to hand it a verdict that is not final",
+   "pr": "oss-invisible/core#430"
+  }
  },
  {
   "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_two_contexts_with_one_proxy_endpoint_run_one_measurement_and_the_second_does_not_wait",
@@ -1042,7 +1052,7 @@
   "added": "2026-12-17"
  },
  {
-  "test": "tests/test_juggler_protocol_mirror.py::test_only_the_context_proxy_declares_whether_its_exit_has_ipv4",
+  "test": "tests/test_juggler_protocol_mirror.py::test_the_three_proxy_commands_declare_the_road_of_the_exit",
   "os": [
    "linux",
    "windows"
@@ -1050,7 +1060,12 @@
   "defect": "the protocol mirror did not declare v4 on Browser.setContextProxy, so the engine would refuse the field that says the exit has no IPv4",
   "fix": "oss-invisible/core@aafa7e1f210e36f05f2ed0a8605aa5a4d935a457",
   "pr": "oss-invisible/core#421",
-  "added": "2026-12-17"
+  "added": "2026-12-17",
+  "replaced": {
+   "old": "tests/test_juggler_protocol_mirror.py::test_only_the_context_proxy_declares_whether_its_exit_has_ipv4",
+   "why": "the v4 of the exit travels as road.exit.v4 of the three proxy commands, which the mirror declares as a required Boolean",
+   "pr": "oss-invisible/core#430"
+  }
  },
  {
   "test": "tests/test_webrtc_network_declaration.py::test_an_exit_without_ipv4_declares_v4_none_with_both_fields",
@@ -1163,6 +1178,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_protocol_generator_reads_a_type_alias.py::test_an_alias_of_a_combinator_is_that_type_and_a_reference_carries_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the protocol generator could not read a type that is an alias of a combinator (browserTypes.RoadForm = t.Enum([...])), so the mirror of an engine that declares the road of a session could not be generated",
+  "fix": "oss-invisible/core@b9b6182324cd3102868e59e80302ecd52270d41c",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
   "test": "tests/test_a_hang_of_the_default_selection_names_its_test.py::test_both_default_selection_jobs_name_a_hung_test_and_keep_their_log",
   "os": [
    "linux",
@@ -1207,6 +1233,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_hook_policy.py::test_the_pre_push_of_this_repository_runs_no_test_and_no_check_that_github_runs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pre-push hook of this repository ran pytest, ruff, the English gate and the publish gate on the machine that pushes, tests outside GitHub that every push waited for, while each of them already runs on GitHub",
+  "fix": "oss-invisible/core@47c2c2569dbce1b491bea629b5b942d133b1cd23",
+  "pr": "oss-invisible/core#431",
+  "added": "2026-12-19"
+ },
+ {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
   "os": [
    "linux",
@@ -1215,6 +1252,160 @@
   "defect": "each of the eight legs of wrapper-on-this-core.yml and wrapper-unit-on-this-core.yml resolved the wrapper branch by itself with git ls-remote before its checkout: one leg of run 50389954989 went red on that call alone (120 s), and a branch that moved during a run could give two legs two different commits",
   "fix": "oss-invisible/core@d1ac460a901e6d9d74e3cfeec2a75fe1d9c5d2bd",
   "pr": "oss-invisible/core#432",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_pre_push_runs_no_test.py::test_an_ordinary_branch_push_runs_neither_pytest_nor_ruff",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pre-push hook of this repository ran pytest and ruff on the machine that pushes, tests outside GitHub that every push waited for, while both already run in the CI job tests",
+  "fix": "oss-invisible/core@e7b1d46eb40fdca89558562625bb5283ff29930f",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_gateway_that_holds_the_ipv6_name_does_not_hold_the_measurement.py::test_behind_a_socks5_gateway_that_holds_the_ipv6_name_the_gateway_is_asked_it_twice_as_the_browser_connects",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a gateway whose name has several addresses, each of the probes of the measurement repeated the whole SOCKS negotiation once per address with the full timeout, so a gateway that never answered the CONNECT of the IPv6 name was sent it once per address and held the measurement for the sum of the waits",
+  "fix": "oss-invisible/core@ae16006d1598a01145b87ed32bc5233ee4647e10",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_an_engine_that_changed_places_the_previous_generation_whole_when_the_data_is_eleven_days_old",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "when the engine build changed and the cached data was ten days old or more, the launch refused to place anything (the browser started with no security state) or, for fresher data, ran the engine on the cached data, which cert_storage dates with the moment of the generation; a retail profile reuses its own data after an update",
+  "fix": "oss-invisible/core@04f35d39f4352a750a994f4645be187f826251ff",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_the_same_engine_with_data_eleven_days_old_places_the_crlite_filter_and_the_deltas",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch with data ten days old or more stripped the CRLite filter and the deltas from the profile, although the engine itself ignores a filter that old and a retail profile keeps its data",
+  "fix": "oss-invisible/core@04f35d39f4352a750a994f4645be187f826251ff",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_an_engine_that_changed_with_fresh_data_reuses_the_generation_and_runs_no_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch of a new engine build ran the engine on the cached data to make a new generation, which cert_storage dates with the moment it is made (lib.rs:446), instead of placing the generation the cache already holds",
+  "fix": "oss-invisible/core@04f35d39f4352a750a994f4645be187f826251ff",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_proxy_that_answers_the_connect_late_is_waited_for_by_the_time_left_of_the_question.py::test_behind_an_http_proxy_that_answers_the_connect_late_the_exit_is_measured_with_the_time_left_of_the_question",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a real HTTP proxy that answers the CONNECT after about 5.25 s failed every probe of the exit with read_timeout (the reply was waited for under the connect half of the slice of the question), so the launch failed where the stock browser waits for the proxy and loads",
+  "fix": "oss-invisible/core@c8d553140ef01baebdb49031335fa08f65437dc5",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_probes_of_a_road_say_which_forms_the_proxy_accepts_and_the_value_of_the_exit.py::test_an_address_the_proxy_refuses_in_one_family_of_the_exit_is_not_an_accepted_address",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proxy that tunnels the CONNECT to IPv4 addresses but answers 454 with an empty reply to a CONNECT to an IPv6 literal was declared to accept addresses because one probe by address answered, so the engine sent the first address of the record (the IPv6 one) and the page failed where the stock browser, which sends the name, loads",
+  "fix": "oss-invisible/core@a181f1a96966e3f302e9e8dec229c13e1723dad9",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_proxy_that_refuses_some_addresses_of_a_family_of_the_exit_has_the_road_of_the_names.py::test_behind_a_proxy_that_tunnels_two_ipv4_literals_and_refuses_the_others_the_road_is_the_names",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that opened the tunnel to two of the IPv4 literals the measurement asked and answered the others with an error (HTTP 525, a SOCKS5 reply), judge_probes declared the road of the addresses accepted because every family of the exit had an answer by address, so the engine was sent the first address of the record, whichever it was, and a page whose name resolved to a refused literal did not load where the stock browser, which sends the name, does; a refused CONNECT to an address of a family of the exit now makes the road the names",
+  "fix": "oss-invisible/core@f47a55089f863ed14dbe92a401d217f100a189eb",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_socks_proxy_is_connected_to_as_the_browser_connects.py::test_a_socks5_gateway_that_keeps_the_first_connect_to_each_destination_open_is_asked_a_second_time_and_the_exit_is_measured",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a probe through a SOCKS proxy made one connection and gave up on it, so a proxy that kept the first CONNECT to a destination open and served the second left the exit unmeasured and the launch with the zone auto failed, where Firefox opens a backup connection to the same address after 250 ms (network.http.connection-retry-timeout) and uses the first that succeeds",
+  "fix": "oss-invisible/core@f47a55089f863ed14dbe92a401d217f100a189eb",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_socks_proxy_is_connected_to_as_the_browser_connects.py::test_a_socks5_gateway_that_never_answers_the_negotiation_is_asked_twice_never_three_times_and_the_error_says_so",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a SOCKS proxy that accepted the TCP connection and never answered the negotiation was reported as nothing accepted a connection at the proxy host:port, which is false, and was sent one CONNECT where Firefox sends two (the connection and its backup); the class is now socks_unanswered and says that the proxy accepted the connection and never answered the SOCKS negotiation",
+  "fix": "oss-invisible/core@f47a55089f863ed14dbe92a401d217f100a189eb",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_headless_display_job_runs_the_real_xvfb_cases_behind_the_gate.py::test_a_job_of_ci_runs_the_real_xvfb_cases_of_test_headless_behind_the_gate",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the six e2e cases of tests/test_headless.py that start a real Xvfb (sessions racing for a display, a stop right after a start, a display not on the network, one that does not outlive a killed owner, one that refuses a client without the session cookie, a dual-stack listener on the X port) were run by no job: the tests job leaves e2e out with its addopts and the gate of the series takes only the files that name INVPW_BINARY_PATH; the job headless-display of ci.yml runs them behind the gate, and the test reads ci.yml and is red when the job is missing, is not on Linux, may fail without failing, does not run the e2e cases of that file without rerun, has a floor other than their number, or is not in the needs and the checks of gate",
+  "fix": "oss-invisible/core@4e9d51cfdb3e3d14b928659582677192d0a9a0c0",
+  "pr": "oss-invisible/core#436",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_ci_red_on_main.py::test_a_module_that_cannot_be_collected_on_main_hides_no_other_module",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the red-on-main check ran every node id in one pytest, so one test module that could not be collected on main's code (pytest exit 4, found no collectors) made it run nothing and read no outcome, and the check went red although another module held a valid proof",
+  "fix": "oss-invisible/core@13c7a7d1f714ca8b6bf433bebc84eda14d9b412f",
+  "pr": "oss-invisible/core#439",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_udp_exit_is_measured_on_port_443_where_a_relay_carries_only_443.py::test_a_relay_that_carries_udp_to_port_443_only_is_coherent_and_whole_with_the_default_servers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a SOCKS5 relay that carries UDP to port 443 only (a class of real providers) answered none of the default STUN servers, which were all on port 3478, so the UDP verdict of the exit was unmeasured and its road none: behind it a page had no HTTP/3, no host IPv6 and no WebRTC UDP where the home line has them",
+  "fix": "oss-invisible/core@b801761ddb98e2cd37c1da74138474fba8c04c8a",
+  "pr": "oss-invisible/core#440",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_every_test_file_the_series_gate_gives_the_binary_reads_it.py::test_every_test_file_that_names_the_binary_variable_reads_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a core test file named the binary variable of the series gate only in its docstring: the gate chose it with a text search and ran it with the binary in an environment without pyyaml, the collection failed (exit 2) and gate-win and gate-linux were red",
+  "fix": "oss-invisible/core@9ed39bf270818a8c5b9249d8fa798b8b1a9ffd17",
+  "pr": "oss-invisible/core#441",
   "added": "2026-12-19"
  }
 ]

@@ -15,12 +15,12 @@ with the address it OBSERVES: a STUN binding on the exit of the PeerConnection (
 writes in the pref ``stealthfox.network.exit_stun_servers`` (:data:`invisible_core.prefs.EXIT_STUN_SERVERS_PREF`, the list of the UDP
 measurement, :mod:`invisible_core._udp_exit`). A home host's temporary IPv6 address IS the address of its exit, so what the
 engine observes is what a retail Windows PC has, and the core draws nothing for it. The exit of a context that has a proxy of its
-own is told to the engine with ``Browser.setContextProxy`` (``v6``: whether the exit of that context has IPv6, ``Exit.v6``).
+own is told to the engine with ``Browser.setContextProxy`` (its ``road``: ``exit.v6`` is whether the exit of that context has IPv6, ``Exit.families``).
 
 IPv6 IS ONE FACT FOR THE WHOLE BROWSER, AND IT IS THE EXIT'S. ``v6=1`` means the exit of the session has IPv6 on the road the
 session uses: an echo that answers over IPv6 only answered, measured once with the rest of the exit
 (:class:`invisible_core._exit.Exit`, :func:`invisible_core._geo.measure_exit`). It does not depend on the UDP verdict. The ENGINE reads the fact per context (``netwerk/base/StealthExitFamily.cpp``):
-this declaration for a context with no proxy of its own, ``Browser.setContextProxy`` ``v6`` for one with a proxy of its own. With
+this declaration for a context with no proxy of its own, the ``road`` of ``Browser.setContextProxy`` (``exit.v6``) for one with a proxy of its own. With
 ``v6=0`` DNS asks what a retail Firefox asks (A, AAAA and HTTPS), with no family forced, and the fact applies at the connection: a TCP
 or UDP connection (HTTP/3 included) to an IPv6 address fails at once and locally, as on a Windows with no IPv6 route, behind a SOCKS
 proxy too (where the error is that of a proxy refusing the destination), and the browser tries the next address; the CONNECT of a
@@ -138,7 +138,7 @@ def _address(rng: random.Random) -> str:
 
 def declared_network(seed: int, exit: Exit, *, proxy: Optional[Mapping[str, Any]]) -> DeclaredNetwork:
     """The network of the persona ``seed`` names, on the exit the session measured and the road it leaves by. A pure function of
-    the three: ``v6`` is ``exit.v6 is not None``, and ``v4`` is the private address the seed draws, or :data:`NO_IPV4`
+    the three: ``v6`` is ``exit.families.v6`` (the same birth of the families as the road of the proxy commands), and ``v4`` is the private address the seed draws, or :data:`NO_IPV4`
     (``none``) when BOTH the exit is known to have no IPv4 (:attr:`Exit.has_no_ipv4`: it has IPv6 and no IPv4) AND the UDP of
     WebRTC leaves from that exit (:func:`invisible_core._udp_exit.webrtc_udp_leaves_by_the_exit`: no proxy, or a SOCKS5 proxy whose
     relay was measured ``coherent``). Behind any other proxy WebRTC sends no UDP at all, the adapter the engine lists is the persona's
@@ -150,7 +150,7 @@ def declared_network(seed: int, exit: Exit, *, proxy: Optional[Mapping[str, Any]
     direct launch, said by name): a caller that has not measured an exit, or has not said the road, has not got a declaration to
     make."""
     rng = random.Random(sub_seed(seed, _TAG))
-    v6 = exit.v6 is not None
+    v6 = exit.families.v6
     if v6:
         # The bit is 1 only for an address the core calls an IPv6 exit (the measurement already keeps others out of ``Exit.v6``;
         # an exit made by hand with one the validator refuses is refused here, a ``ValueError``, not declared).

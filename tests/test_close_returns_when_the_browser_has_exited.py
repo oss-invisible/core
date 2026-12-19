@@ -208,7 +208,7 @@ def alive(pids):
 
 def launch():
     token = SessionToken.mint()
-    browser = instance.launch("engine", prefs={"a": True}, env=token.stamp(dict(os.environ)), ready_timeout=60)
+    browser = instance.launch("engine", prefs={"a": True}, env=token.stamp(dict(os.environ)), ready_timeout=60, exit=None)
     dirs = [browser._files.profile, browser._files.tmp]
     wait_for(lambda: len(pids_of(browser)[0]) >= 3)           # the engine and its two children are running
     return browser, dirs

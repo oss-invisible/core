@@ -42,7 +42,7 @@ WHAT IS CHECKED, in the repository you are standing in:
 Each repository runs this on ITS OWN tree in its own CI, so a change to its
 workflow is judged in the pull request that makes it. The check used to be a
 test in the core reading the sibling repositories' shared clones, which could
-not change together: whatever the order, the core's own pre-push was red
+not change together: whatever the order, the core's own suite was red
 between one release and the next (item 79's class, a check judging a tree
 nobody was changing).
 

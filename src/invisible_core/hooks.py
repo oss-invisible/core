@@ -4,55 +4,63 @@ Each repository's `.githooks/pre-push` is a stub that finds an interpreter and
 hands stdin to `main` here; this module is the whole policy. It does not care
 how many repositories use it - see WHY HERE below.
 
+WHAT THE HOOK CHECKS. Three guards, and only those: the forbidden-name scan, the
+internal-disclosure scan and the identity check (author, committer and tagger
+addresses). They are the checks that must happen BEFORE a commit leaves the
+machine: a name or an address that was pushed is public as long as GitHub keeps
+the object, and a force-push does not take it back. The two scans read maintainer-only
+data that lives outside every repository, so they cannot run on GitHub at all.
+
+WHAT THE HOOK DOES NOT CHECK. Anything GitHub already runs on the pushed commit
+is not run here a second time, and nothing replaces it locally:
+
+    ruff and pytest        ci.yml, job `tests`
+    the English gate       ci.yml `tests` (the core) and the `english` job of
+                           the wrapper's tests.yml
+    the core pin           the wrapper's tests.yml `core-on-index` and the
+                           core's ci.yml `wrapper-job-needed`
+                           (`check-wrapper-proof`)
+    the publish gate       publish.yml (`python -m invisible_core.release check
+                           --verify-index`)
+
 WHY ONE POLICY. A hook copied into each repository drifts: each fix lands in
 whichever copy happens to be open, and a gate that one copy lacks reads exactly
 like a gate that passed. One implementation, with the few real differences kept
-as configuration, leaves nothing to drift. Three properties follow from that:
-
-  * the repository the others depend on runs the suite before a push too, so
-    "never push red" is enforced where it matters most;
-  * the hook resolves the interpreter once and uses it for every gate, never a
-    bare `python` that may be a different one;
-  * the version check on the index is the publish gate's own `--verify-index`
-    (present AND byte-identical), not a second source of truth that answers a
-    weaker question.
+as configuration, leaves nothing to drift. The hook resolves the interpreter
+once and uses it for every gate, never a bare `python` that may be a different
+one.
 
 WHY HERE. Same reason `invisible_core.release` lives here: every consumer pins
 this package exactly, so a module in it is reachable from all of them, whereas a
-script in one repository is reachable from one. A consumer that relies on a
-script of its own has no publish gate when a build is made from the wrong tree.
+script in one repository is reachable from one.
 
 WHAT EACH REPOSITORY DECLARES, in its own pyproject under
 `[tool.invisible.hooks]`:
 
-    pytest       = true|false     run the suite before pushing
-    pin          = true|false     compare the invisible-core pin (consumers)
-    english      = true|false     refuse Italian prose in a public repository
     identity     = true|false     refuse author/committer/tagger addresses that
                                   are not GitHub noreply ones (default true)
-    release_tags = ["v"]          tag prefixes that mean "this is a release"
-    lint         = "F821,F811"    ruff rules the repository's CI job refuses on;
-                                  a string of comma-separated codes or a list of
-                                  codes. Absent or false = no lint gate. The same
-                                  list, in the same words, as the CI step's
-                                  `--select`: a test in the repository keeps them
-                                  equal, because a local gate that checks less
-                                  than CI is a push that goes red after it left.
+
+The keys `pytest`, `pin`, `english`, `lint` and `release_tags` are RETIRED: the
+checks they switched now run on GitHub. A retired key is accepted only with its
+off value (`false`; `[]` or `false` for `release_tags`) and is refused with any
+other value, naming where the check runs, so a repository that still says
+`pytest = true` learns that nothing runs locally instead of believing it does.
+An absent retired key means off. A repository whose pyproject must pass under an
+older invisible-core as well writes the off values: the older core accepts them.
 
 The block is REQUIRED. A missing one is a refusal rather than a default,
 because a default here is a policy nobody chose: the wrong one silently skips a
 gate, and a skipped gate reads exactly like a passed gate.
 
 WHICH GATES CAN BE SKIPPED. A hook is never skipped, so a gate whose check lives
-in the repository has no skip value: `INVISIBLE_LINT_CHECK`,
-`INVISIBLE_ENGLISH_CHECK` and `INVISIBLE_IDENTITY_CHECK` set to `skip` REFUSE
-the push, as does `INVISIBLE_PIN_CHECK=skip`. A missing PIN checker REFUSES, and
-so does a missing NAME or DISCLOSURE scanner: all three are maintainer tools that
-must be where the workbench walk finds them (or where their variable points),
-and an absent one means the workbench moved. Only the two scanners have `skip`,
-because their word list and patterns are maintainer-only data outside every
-repository, so a public clone cannot run them; it prints a warning and is
-declared in the closing summary as skipped, never as passed.
+in the repository has no skip value: `INVISIBLE_IDENTITY_CHECK` set to `skip`
+REFUSES the push. A missing NAME or DISCLOSURE scanner REFUSES too: both are
+maintainer tools that must be where the workbench walk finds them (or where
+their variable points), and an absent one means the workbench moved. Only the
+two scanners have `skip`, because their word list and patterns are
+maintainer-only data outside every repository, so a public clone cannot run
+them; it prints a warning and is declared in the closing summary as skipped,
+never as passed.
 
 STDIN. git feeds the refs being pushed on stdin, one line per ref, and it can be
 read exactly once. Two gates need it, and a `while read` in the first of them
@@ -61,8 +69,8 @@ scanned" on every push, correctly, and with no coverage. It is read once, here.
 """
 from __future__ import annotations
 
+import json
 import os
-import re
 import subprocess
 import sys
 import tomllib
@@ -72,7 +80,6 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 __all__ = [
     "main",
     "hook_config",
-    "release_tag_in",
     "push_range",
     "foreign_identities",
     "outside_the_hook",
@@ -80,22 +87,16 @@ __all__ = [
     "HOOK_LOCATION_VARIABLES",
     "GIT_PATH_TRANSLATION_VARIABLES",
     "HOOK_POLICY_VARIABLES",
-    "GATE_NOTHING_TO_DO",
     "HookConfigError",
 ]
 
-#: The gates whose whole check lives in this repository, so they run on every
-#: machine and have no value that switches them off: a hook is never skipped.
+#: The gate whose whole check lives in this repository, so it runs on every
+#: machine and has no value that switches it off: a hook is never skipped.
 #: `INVISIBLE_NAME_CHECK` and `INVISIBLE_DISCLOSURE_CHECK` keep `skip` because
 #: the word list and the patterns they read are maintainer-only data outside
-#: every repository, so a public clone cannot run them. The two config
-#: switches (`english`, `identity`) are repository data and are not a skip.
+#: every repository, so a public clone cannot run them. The config switch
+#: (`identity`) is repository data and is not a skip.
 _NEVER_SKIPPED = (
-    ("INVISIBLE_LINT_CHECK", "lint",
-     "its rules are declared in this repository (`lint` under "
-     "[tool.invisible.hooks])"),
-    ("INVISIBLE_ENGLISH_CHECK", "language",
-     "the check ships inside invisible-core"),
     ("INVISIBLE_IDENTITY_CHECK", "identity",
      "the check ships inside invisible-core"),
 )
@@ -116,19 +117,10 @@ def _skip_value_refused(env: Dict[str, str]) -> bool:
     return refused
 
 
-#: Exit 5 from the publish gate is ALREADY PUBLISHED AND BYTE-IDENTICAL: a
-#: no-op, not a refusal, and what re-pushing or back-filling a release tag
-#: legitimately produces. The gate gives it its own code precisely so a caller
-#: can tell it from "the content moved under an unmoved version", which stays
-#: fatal. Treating every non-zero code alike would make a correct tag push impossible.
-GATE_NOTHING_TO_DO = 5
-
-#: What the pin and name gates are called in the workbench, two levels up from
-#: the repository's MAIN checkout (`workbench_scripts` says why the main one and
-#: not the checkout being pushed). Not importable and not meant to be: they are
-#: maintainer tools, and one of them reads a word list that must never enter a
-#: public repo.
-_PIN_CHECKER = "sync_core_pin.py"
+#: What the name scanner is called in the workbench, two levels up from the
+#: repository's MAIN checkout (`workbench_scripts` says why the main one and not
+#: the checkout being pushed). Not importable and not meant to be: it is a
+#: maintainer tool that reads a word list that must never enter a public repo.
 _NAME_CHECKER = "check_forbidden_names.py"
 #: A third, and it is a different question from the name scan rather than more
 #: tokens for it. That one asks "does this name somebody else's product"; this
@@ -138,24 +130,36 @@ _NAME_CHECKER = "check_forbidden_names.py"
 #: repo, which is why it is looked up in the workbench, and refused when absent.
 _DISCLOSURE_CHECKER = "check_internal_disclosure.py"
 
-#: ⛔ `english` DEFAULTS TO TRUE, and that direction is the whole point. A check
-#: that a repository gets only by asking is a check the next repository will
-#: not have: the package both consumers pin is the one nobody would remember to
-#: ask for, and unchecked it carries Italian into messages a user reads.
-#:
-#: `lint` is the one gate that defaults to OFF, because it has no meaningful
-#: default: which rules to refuse on is a fact about the repository's own CI
-#: step, and a rule list guessed here would be a policy nobody chose. A
-#: repository that wants it names the rules; one that does not says nothing and
-#: is unchanged.
-_DEFAULTS: Dict[str, object] = {"pytest": True, "pin": True, "english": True,
-                                "identity": True, "release_tags": ["v"],
-                                "lint": False}
+#: The one live key, and its default. ⛔ `identity` DEFAULTS TO TRUE, and that
+#: direction is the whole point: a check that a repository gets only by asking
+#: is a check the next repository will not have.
+_DEFAULTS: Dict[str, object] = {"identity": True}
 
-#: A ruff rule selector: a prefix of letters, then optional digits (`F`, `F8`,
-#: `F811`). Checked because the value goes onto a command line, and a typo such
-#: as `F811 F821` or `--fix` must be refused by name, not handed to ruff.
-_RULE_CODE = re.compile(r"^[A-Z]{1,5}[0-9]{0,4}$")
+#: The keys that used to switch a check which now runs on GitHub, each with
+#: where it runs now. Accepted with the off value (`false`; `[]` or `false` for
+#: `release_tags`), so a pyproject written for an older invisible-core keeps
+#: passing under this one; refused with any other value, because `pytest = true`
+#: would otherwise read as "the suite runs before a push" when it does not.
+_RETIRED: Dict[str, str] = {
+    "pytest": "ruff and pytest in ci.yml, job `tests`",
+    "lint": "ruff and pytest in ci.yml, job `tests`",
+    "english": ("the English gate in ci.yml, job `tests` (core), and in the "
+                "`english` job of the wrapper's tests.yml"),
+    "pin": ("the pin check in the wrapper's tests.yml (job `core-on-index`) "
+            "and in the core's ci.yml (job `wrapper-job-needed`, "
+            "`check-wrapper-proof`)"),
+    "release_tags": ("the publish gate in publish.yml "
+                     "(`python -m invisible_core.release check "
+                     "--verify-index`)"),
+}
+
+
+def _is_off(key: str, value: object) -> bool:
+    """`false`, or for `release_tags` also an empty list. Not `0`, not `""`:
+    `0 == False` in Python, and a key that accepted it would accept a value its
+    author did not mean as off."""
+    return value is False or (key == "release_tags" and value == [] and
+                              isinstance(value, list))
 
 
 class HookConfigError(Exception):
@@ -173,6 +177,8 @@ def hook_config(root: Path) -> Dict[str, object]:
     Raises rather than defaulting when the block is missing: see the module
     docstring. Individual keys DO default, so adding a gate later does not
     require touching every repo's pyproject before the first push can happen.
+    A retired key (`_RETIRED`) is accepted with its off value, refused with any
+    other, and is not in the returned dict: absent and off mean the same.
     """
     pyproject = Path(root) / "pyproject.toml"
     try:
@@ -188,57 +194,39 @@ def hook_config(root: Path) -> Dict[str, object]:
         raise HookConfigError(
             f"{pyproject} has no [tool.invisible.hooks] block, so this hook "
             f"does not know which gates this repository wants. Declare it - "
-            f"pytest / pin / english / identity / lint / release_tags - rather than "
-            f"letting a default decide, because the wrong default silently skips a gate and a "
-            f"skipped gate reads exactly like a passed one.")
+            f"identity = true|false - rather than letting a default decide, "
+            f"because the wrong default silently skips a gate and a skipped "
+            f"gate reads exactly like a passed one.")
 
-    unknown = sorted(k for k in declared if k not in _DEFAULTS)
+    known = sorted((*_DEFAULTS, *_RETIRED))
+    unknown = sorted(k for k in declared if k not in known)
     if unknown:
         # A key nobody reads is a gate the author believes they configured. The
-        # permissive direction of that mistake - `pytst = false` leaving pytest
-        # silently on, `pins = false` leaving the pin gate silently running -
-        # is survivable; the other direction is not, and neither is legible
-        # from the outside. Cheaper to refuse and name the typo.
+        # permissive direction of that mistake - `identty = false` leaving the
+        # identity gate silently on - is survivable; the other direction is
+        # not, and neither is legible from the outside. Cheaper to refuse and
+        # name the typo.
         raise HookConfigError(
             f"[tool.invisible.hooks] declares {', '.join(unknown)}, which "
-            f"nothing reads. Known keys: {', '.join(sorted(_DEFAULTS))}. A "
+            f"nothing reads. Known keys: {', '.join(known)}. A "
             f"misspelt key is a gate whose author believes it is configured. "
             f"Or the installed invisible-core is older than this repository's "
             f"pyproject and does not know the key yet: upgrade it (or move the "
             f"`invisible-core==` pin to a release that has it).")
 
+    for key in sorted(k for k in declared if k in _RETIRED):
+        if not _is_off(key, declared[key]):
+            off = "[] or false" if key == "release_tags" else "false"
+            raise HookConfigError(
+                f"[tool.invisible.hooks] {key} = {json.dumps(declared[key], default=str)} "
+                f"asks for a check that the pre-push hook no longer runs. It "
+                f"runs on GitHub now: {_RETIRED[key]}. Set {key} = {off}, or "
+                f"drop the key. The hook keeps only the name scan, the "
+                f"disclosure scan and the identity check.")
+
     cfg = dict(_DEFAULTS)
-    cfg.update(declared)
-    if isinstance(cfg["release_tags"], str):        # a bare "v" is what a human writes
-        cfg["release_tags"] = [cfg["release_tags"]]
-    cfg["lint"] = _lint_rules(cfg["lint"], pyproject)
+    cfg.update({k: v for k, v in declared.items() if k in _DEFAULTS})
     return cfg
-
-
-def _lint_rules(value: object, pyproject: Path) -> str:
-    """`lint` as the comma-joined `--select` string, or "" when the gate is off.
-
-    A string ("F821,F811") and a list (["F821", "F811"]) both mean the same
-    thing, and both come out as the string, because that is the form the CI step
-    spells and the form a test compares. `true` is refused: it names no rules,
-    and "lint, with whatever rules" is exactly a default nobody chose.
-    """
-    if value is False or value is None or value == "" or value == []:
-        return ""
-    if isinstance(value, str):
-        codes = [c.strip() for c in value.split(",")]
-    elif isinstance(value, list):
-        codes = [c.strip() if isinstance(c, str) else c for c in value]
-    else:
-        codes = [value]
-    bad = [c for c in codes if not (isinstance(c, str) and _RULE_CODE.match(c))]
-    if bad:
-        raise HookConfigError(
-            f"{pyproject}: [tool.invisible.hooks] lint = {value!r} is not a list "
-            f"of ruff rule codes ({', '.join(map(repr, bad))} is not one). Write "
-            f'it as lint = "F821,F811" or lint = ["F821", "F811"], the same rules '
-            f"the CI step passes to `ruff check --select`.")
-    return ",".join(codes)
 
 
 def read_push_refs(stdin=None) -> str:
@@ -270,15 +258,6 @@ def _ref_lines(push_refs: str):
         if local_sha and set(local_sha) == {"0"}:
             continue
         yield local_sha, remote_ref, remote_sha
-
-
-def release_tag_in(push_refs: str, prefixes: Sequence[str] = ("v",)) -> str:
-    """The first release tag being pushed, or ""."""
-    for _local_sha, remote_ref, _remote_sha in _ref_lines(push_refs):
-        for prefix in prefixes:
-            if remote_ref.startswith(f"refs/tags/{prefix}"):
-                return remote_ref
-    return ""
 
 
 #: Git's empty tree. Not a constant of ours: it is the SHA-1 of the tree object
@@ -435,8 +414,8 @@ def workbench_scripts(root: Path) -> Path:
     `<workbench>/release/<repo>`. A worktree sits wherever it was created, and
     a worktree is where the work happens. Measured from a worktree such as
     `<tmp>/wt-x/invisible_playwright`, the hook would look for `<tmp>/scripts`:
-    the pin gate would refuse over a checker it could not reach, and the name and
-    disclosure scans would skip with a line that reads like a normal one.
+    the name and disclosure scans would refuse over a scanner they could not
+    reach, or be declared skipped with a line that reads like a normal one.
 
     git names the main checkout. From a worktree `--git-common-dir` is the main
     checkout's `.git`; from the main checkout or a plain clone it is the
@@ -539,9 +518,8 @@ GIT_PATH_TRANSLATION_VARIABLES = (
 #: them, from this one list; tests/test_hook_policy.py holds it equal to the
 #: names this module reads.
 HOOK_POLICY_VARIABLES = (
-    "INVISIBLE_GATE_PYTHON", "INVISIBLE_LINT_CHECK", "INVISIBLE_PIN_CHECK",
-    "INVISIBLE_NAME_CHECK", "INVISIBLE_DISCLOSURE_CHECK",
-    "INVISIBLE_ENGLISH_CHECK", "INVISIBLE_IDENTITY_CHECK",
+    "INVISIBLE_GATE_PYTHON", "INVISIBLE_NAME_CHECK",
+    "INVISIBLE_DISCLOSURE_CHECK", "INVISIBLE_IDENTITY_CHECK",
 )
 
 
@@ -566,12 +544,6 @@ def _subprocess_run(cmd: Sequence[str], cwd: Path) -> int:
 
 
 Runner = Callable[[Sequence[str], Path], int]
-
-#: Silent both ways, so that "no ruff" is told apart from "ruff found something"
-#: by this hook's own message rather than by a traceback.
-_RUFF_PROBE = ("import importlib.util, sys; "
-               "sys.exit(0 if importlib.util.find_spec('ruff') else 1)")
-
 
 def main(
     argv: Optional[Sequence[str]] = None,
@@ -606,111 +578,6 @@ def main(
     ran: List[str] = []
     skipped: List[str] = []
     workbench = workbench_scripts(root)
-
-    # --- lint: the rules CI refuses on -----------------------------------
-    # First, because it is the cheap one: a duplicate definition takes seconds to
-    # find and the suite takes minutes, so the push that CI would turn red for a
-    # lint error should not have to wait for the suite to say so. This mirrors a
-    # CI step that runs the same command on the same tree - a test file with F811
-    # (an argument named like an imported fixture) passes pytest, which does not
-    # look at it, and turns the CI `tests` job red under ruff, which does.
-    if cfg["lint"]:
-        # A gate that cannot run is a refusal, and "ruff is not installed in
-        # THIS interpreter" is the likeliest way not to: the hook runs under
-        # whichever python the stub found, which is not always the one the
-        # dev extras went into. Asked separately from the check, because
-        # `python -m ruff` exits 1 both for "no module named ruff" and for
-        # "found violations", and those must not read alike.
-        if run([py, "-c", _RUFF_PROBE], root):
-            _say("", err=True)
-            _say(f"REFUSED - the lint gate ({cfg['lint']}) needs ruff, and "
-                 f"{py} cannot import it. A gate that cannot check must not "
-                 f"pass.", err=True)
-            _say("Give that interpreter ruff (it is in the dev extras of "
-                 "this repository), or point INVISIBLE_GATE_PYTHON "
-                 "at an interpreter that has it.", err=True)
-            return 1
-        _say(f"linting for {cfg['lint']} ...")
-        rc = run([py, "-m", "ruff", "check", "--select", str(cfg["lint"]),
-                  "--no-cache", "--output-format", "concise", "."], root)
-        if rc == 1:
-            _say("", err=True)
-            _say("REFUSED - ruff found violations (file and line above). CI "
-                 "runs this same command and refuses the branch on them.",
-                 err=True)
-            return 1
-        if rc:
-            _say("", err=True)
-            _say(f"REFUSED - ruff did not run to a verdict (exit {rc}): see "
-                 f"its own message above. A gate that could not check must "
-                 f"not pass.", err=True)
-            return 1
-        ran.append("lint")
-
-    # --- the suite -----------------------------------------------------
-    if cfg["pytest"]:
-        _say("running the test suite before push...")
-        # The default selection is `not slow and not e2e`, identical across
-        # every repo that pins this package. `integration` deliberately RUNS: it
-        # is in-process and fast, and it is what covers the release wiring. In
-        # these repositories the word means "no browser", never "launches the
-        # real binary".
-        if run([py, "-m", "pytest", "-q", "--tb=short"], root):
-            _say("", err=True)
-            _say("TESTS FAILED - push aborted.", err=True)
-            _say("Fix the failing tests above and push again. This hook is "
-                 "never bypassed: a push that cannot pass it does not go out.",
-                 err=True)
-            return 1
-        ran.append("tests")
-
-    # --- the invisible-core pin ----------------------------------------
-    # The `invisible-core==` specifier in a consumer's pyproject must name the
-    # version the core checkout actually builds. The core's version moves on its
-    # own when a new engine is rolled in; the pin does not. No test downstream
-    # can see a wrong pin: it only shows up at install time, on someone else's
-    # machine. The checker looks at every consumer (`scripts/sync_core_pin.py`'s
-    # own CONSUMERS list), so this re-checks the others too - deliberate: when
-    # there is more than one, every pin must name the same core, and the cheap
-    # moment to notice they do not is before any is pushed.
-    if cfg["pin"]:
-        setting = env.get("INVISIBLE_PIN_CHECK")
-        if setting == "skip":
-            # There is no value that switches this gate off: a stale pin is
-            # invisible to every test downstream and shows up only on someone
-            # else's machine, so the push is refused unless the pin script
-            # runs. The setting names a script, nothing else.
-            _say("", err=True)
-            _say("REFUSED - INVISIBLE_PIN_CHECK=skip is not accepted. The pin "
-                 "gate cannot be switched off: set INVISIBLE_PIN_CHECK to the "
-                 "path of sync_core_pin.py, or unset it so the workbench copy "
-                 "is used.", err=True)
-            return 1
-        checker = Path(setting) if setting else workbench / _PIN_CHECKER
-        # A gate that cannot run is a refusal. Skipping with no output and
-        # falling through to a line reading "push proceeding" would let moving
-        # the workbench, or pushing from a worktree at another depth, disarm
-        # the gate and print something indistinguishable from success.
-        if not checker.is_file():
-            _say("", err=True)
-            _say("REFUSED - the invisible-core pin gate is not reachable.", err=True)
-            _say(f"  looked for: {checker}", err=True)
-            _say(f"  from:       {root}", err=True)
-            _say("The workbench moved, or this repository's main checkout is "
-                 "not one of its siblings (a clone elsewhere, or a worktree "
-                 "of one). "
-                 "Point INVISIBLE_PIN_CHECK at sync_core_pin.py. There is no "
-                 "value that skips this gate.", err=True)
-            return 1
-        rc = _run_gate_with_its_own_tests(
-            checker, "pin", py, root, run,
-            args=["--check"],
-            require_tests=True,
-            fail_msg="the invisible-core pin does not match the core. Fix it "
-                     f"with: python {checker}")
-        if rc:
-            return rc
-        ran.append("pin")
 
     # --- names we do not publish ---------------------------------------
     # Naming a protection vendor or a target site in a public repo is a legal
@@ -785,57 +652,11 @@ def main(
             return rc
         ran.append("internals")
 
-    # --- the language ------------------------------------------------
-    # ⛔ THIS ONE DOES NOT LIVE IN THE WORKBENCH, AND THAT IS THE POINT. Every
-    # gate above is an external script found by walking up from the main
-    # checkout, so a clone outside the workbench and a CI runner cannot find
-    # them and the hook prints `SKIPPED: name scan, disclosure scan` in a line
-    # that reads like a normal one. This check ships inside the package both
-    # repos already depend on, so it is present wherever the core is, worktree
-    # or clone or runner, and it has nothing to skip.
-    #
-    # It also answers about the repository being PUSHED rather than about the
-    # one it lives in: the tree is an argument. A script that can only judge its
-    # own repo looks like it judged whichever you pointed it at, and prints a
-    # clean bill for the wrong tree.
-    if not cfg["english"]:
-        skipped.append("language")
-    else:
-        # ⛔ IN-PROCESS, NOT A CHILD `python -m`. A child `py -m
-        # invisible_core.english` run from a git worktree imports the
-        # interpreter's editable install - another checkout, possibly one
-        # without the module - and dies on ImportError, which this block would
-        # read as "the files above are not in English" with no files above: a
-        # check that can miss its own package and a refusal naming a cause it
-        # had not seen. The gate is a sibling module of THIS policy; calling it
-        # here means whichever tree the policy runs from, the gate runs from
-        # the same one.
-        from . import english
-
-        try:
-            rc = english.main(["--root", str(root)])
-        except SystemExit as stop:          # no git here, or a bad --root
-            _say("", err=True)
-            _say(f"REFUSED - the language gate could not run: {stop}", err=True)
-            return 1
-        except RuntimeError as exc:         # `git ls-files` refused
-            _say("", err=True)
-            _say(f"REFUSED - the language gate could not list the tree: {exc}",
-                 err=True)
-            return 1
-        if rc:
-            _say("", err=True)
-            _say("REFUSED - see the gate's own verdict above. The public "
-                 "repositories are English-only, names included; the workbench "
-                 "is not, and is not pushed.", err=True)
-            _say("Fix the files the gate named and push again; the gate is "
-                 "never skipped.", err=True)
-            return 1
-        ran.append("language")
-
     # --- who the commits say they are ------------------------------------
-    # In-process like the language gate, for the same reason: it has to run
-    # from a worktree, a clone or a runner, wherever the core is installed.
+    # In-process, not a child `python -m`: a child run from a git worktree
+    # imports the interpreter's editable install, which may be another
+    # checkout. The check is a sibling function of THIS policy, so it runs from
+    # the same tree as the policy, whether a worktree, a clone or a runner.
     if not cfg["identity"]:
         skipped.append("identity")
     elif not refs.strip():
@@ -857,41 +678,6 @@ def main(
                  "or the next commit will carry the same address.", err=True)
             return 1
         ran.append("identity")
-
-    # --- the publish gate, on release tags only ------------------------
-    # Only release tags: the gate builds the project twice, and a hook that
-    # costs a minute on every push is a hook people delete.
-    tag = release_tag_in(refs, cfg["release_tags"])
-    if tag:
-        _say(f"{tag} is a release tag, running the publish gate...")
-        # --project-root is a TOP-LEVEL option, before the subcommand. Put after
-        # it, argparse exits 2, which reads as a refusal: REFUSED would print
-        # without the gate ever having run.
-        rc = run([py, "-m", "invisible_core.release", "--project-root", str(root),
-                  "check", "--verify-index"], root)
-        if rc == GATE_NOTHING_TO_DO:
-            _say("the index already has this version, byte-identical. Nothing "
-                 "to publish; the publish workflow will no-op the same way.")
-            ran.append("publish gate (no-op)")
-        elif rc:
-            _say("", err=True)
-            # ⛔ NO fixed explanation. The gate refuses for several unrelated
-            # reasons: a direct-URL dependency, an empty ledger, a version that
-            # went backwards, an index the ledger does not match. Naming one
-            # of them as though it were the cause sends the reader looking at
-            # the version number while the gate's own verdict, printed just
-            # above, says something else.
-            _say(f"REFUSED (gate exit {rc}). The gate printed its own verdict "
-                 f"above - read THAT, not this line: it refuses for several "
-                 f"unrelated reasons and this hook does not know which.",
-                 err=True)
-            _say("  The recurring one is a ledger the index has outrun: the "
-                 "publish workflow opens a `ledger/<version>` PR and cannot "
-                 "merge it itself, so an unmerged one blocks the NEXT "
-                 "release, not its own.", err=True)
-            return 1
-        else:
-            ran.append("publish gate")
 
     # --- say exactly what ran, and no more -----------------------------
     _say("push proceeding - " + (", ".join(ran) if ran else "NOTHING was checked")

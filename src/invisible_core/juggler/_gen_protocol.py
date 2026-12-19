@@ -130,6 +130,35 @@ def block(s: str, start: int) -> str:
     raise SystemExit("unbalanced block starting at %d" % start)
 
 
+def expression(s: str, start: int) -> str:
+    """The expression that begins at `start`, up to the `;` at depth 0
+    (brackets `([{` counted, strings skipped). A type is either an object
+    literal or a combinator call, and an alias of a combinator
+    (`table.X = t.Enum([...]);`) has no `{` of its own to jump to."""
+    d, j, n = 0, start, len(s)
+    while j < n:
+        c = s[j]
+        if c in ("'", '"', "`"):
+            k = j + 1
+            while k < n:
+                if s[k] == chr(92):
+                    k += 2
+                    continue
+                if s[k] == c:
+                    break
+                k += 1
+            j = k + 1
+            continue
+        if c in "{[(":
+            d += 1
+        elif c in "}])":
+            d -= 1
+        elif c == ";" and d == 0:
+            return s[start:j].strip()
+        j += 1
+    raise SystemExit("unterminated expression starting at %d" % start)
+
+
 def entries(body: str) -> list[tuple[str, str]]:
     """The TOP-level key/value pairs of a { ... } block."""
     inner = body[1:-1]
@@ -204,7 +233,7 @@ def parse_type(text: str) -> dict:
     for name in list(tables):
         for m in re.finditer(r"^%s\.(\w+) = " % re.escape(name), s, re.M):
             tables[name][m.group(1)] = parse_type_expr(
-                block(s, m.end() - 1), tables)
+                expression(s, m.end()), tables)
 
     domains: dict = {}
     for m in re.finditer(r"^const ([A-Z]\w*) = \{", s, re.M):

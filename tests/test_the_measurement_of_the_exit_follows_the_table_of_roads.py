@@ -337,8 +337,12 @@ def test_a_road_with_a_udp_relay_starts_the_exchange_and_declares_the_exit_and_o
     _measure(proxy)
     assert bool(_Pending.started) is flag, "udp_relay=%s on the row %r, and the exchange was %s" % (
         flag, key, "started" if _Pending.started else "not started")
-    endpoint = _proxy.parse_proxy(proxy)
-    assert ("udp" in endpoint._replace(udp="coherent").as_engine_command()) is flag, "udp_relay=%s on the row %r" % (flag, key)
+    # What the row says about the declaration is the engine's rule, read from the road of the exit: the UDP leaves by the exit when the
+    # road has a relay and the road is ``whole`` (a coherent probe). Before the road on the pipe it was the presence of the ``udp`` field.
+    from _exit_support import an_exit
+    from invisible_core._exit import UdpProbe
+    coherent = an_exit("203.0.113.7", udp=UdpProbe("mapped", "203.0.113.7", None))
+    assert _udp_exit.webrtc_udp_leaves_by_the_exit(proxy, coherent) is flag, "udp_relay=%s on the row %r" % (flag, key)
     assert (_udp_exit._endpoint_to_measure(proxy) is not None) is flag
 
 

@@ -16,8 +16,9 @@ asserted here so it cannot quietly rot:
      Environment that only the upload job names, and that job declares
      `needs: gate`. Without a green gate the job holding the credential never
      starts. There is no step ordering to get wrong.
-  3. .githooks/pre-push - refuses to push a release tag whose gate is red, so
-     the tag that starts (2) never leaves the machine.
+  3. .githooks/pre-push - a stub that hands over to the shared policy, which
+     runs the name scan, the disclosure scan and the identity check. The publish
+     gate is NOT run there: it runs in (2), on the tag, and only there.
 
 These are structural assertions over files, deliberately: a test that spun up a
 real GitHub Actions run or pushed a real tag would not run anywhere, and a
@@ -159,8 +160,8 @@ def test_the_gate_job_runs_the_gate_and_the_checkout_brings_the_ledger():
 # ------------------------------------------------------------------ layer 3
 #
 # The hook is a STUB now. The policy it hands over to is `invisible_core.hooks`,
-# driven against its own known-bad inputs in test_hook_policy.py - forty-odd
-# cases, none of which spawn a shell. What is left to check here is the handover
+# driven against its own known-bad inputs in test_hook_policy.py - cases none of
+# which spawn a shell. What is left to check here is the handover
 # itself, which is real code and has its own ways of failing silently: finding
 # an interpreter, reaching the policy at all, and passing stdin through. git
 # feeds the refs being pushed on stdin, and a stub that swallowed them would
@@ -170,7 +171,7 @@ def test_the_gate_job_runs_the_gate_and_the_checkout_brings_the_ledger():
 # So these run the REAL stub, through a real shell, against fake repositories.
 
 
-def _fake_repo(tmp_path, *, block="pytest = false\npin = false") -> Path:
+def _fake_repo(tmp_path, *, block="identity = true") -> Path:
     """A checkout carrying the real stub and a policy declaration."""
     repo = tmp_path / "repo"
     (repo / ".githooks").mkdir(parents=True)
@@ -220,30 +221,35 @@ def test_the_stub_passes_the_pushed_refs_through(tmp_path):
     range and reported "no commit messages scanned" on every push - a true
     statement, printed by a gate covering nothing. Nothing downstream can tell
     "there was no range" from "the range never arrived", so it is asserted here,
-    at the only place that can: a release tag is visible ONLY through stdin.
+    at the only place that can: the identity check reads the pushed refs, and
+    the refs are visible ONLY through stdin. With the refs delivered it runs and
+    the summary claims it; with none it says it saw none.
     """
     sh = _find_sh()
     if sh is None:
         pytest.skip("no POSIX shell available to run the hook")
     repo = _fake_repo(tmp_path)
     code, text = _push(repo, sh, "refs/tags/v1.0 aaaa refs/tags/v1.0 0000\n")
-    assert "release tag" in text, (
+    assert code == 0, text
+    assert "no push refs on stdin" not in text, (
         "the refs did not survive the handover, so no range-dependent gate "
         "could have run:\n" + text)
-    # And the gate it starts is the publish gate, which refuses here: this
-    # throwaway repo is not a publishable project.
-    assert code != 0, text
+    claimed = text.partition("push proceeding - ")[2].split(" (SKIPPED:")[0]
+    assert "identity" in claimed, text
 
 
 @requires_checkout
-def test_an_ordinary_push_never_starts_the_publish_gate(tmp_path):
-    """It builds the project twice. A hook that costs a minute on every push is
-    a hook people delete, and deleting it takes every other gate with it."""
+@pytest.mark.parametrize("refs", ["refs/heads/main a refs/heads/main b\n",
+                                  "refs/tags/v1.0 aaaa refs/tags/v1.0 0000\n"])
+def test_no_push_starts_the_publish_gate(tmp_path, refs):
+    """The publish gate builds the project twice and asks the index; it runs in
+    publish.yml, on the tag. A hook that costs a minute on every push is a hook
+    people delete, and deleting it takes every other gate with it: neither a
+    branch push nor a release tag push starts it here."""
     sh = _find_sh()
     if sh is None:
         pytest.skip("no POSIX shell available to run the hook")
-    code, text = _push(_fake_repo(tmp_path), sh,
-                       "refs/heads/main a refs/heads/main b\n")
+    code, text = _push(_fake_repo(tmp_path), sh, refs)
     assert code == 0, text
     assert "release tag" not in text
     assert "publish gate" not in text
@@ -354,35 +360,23 @@ def _env():
 
 
 @requires_checkout
-def test_the_hook_and_the_workflow_agree_on_what_a_release_tag_means(tmp_path):
-    """Both layers ask the INDEX, so neither can block what the other allows.
+def test_the_workflow_asks_the_index_and_runs_the_gate_that_asks_it(tmp_path):
+    """The publish workflow is the only layer that judges a release tag, so it
+    is the one that has to ask the INDEX, and the gate it runs has to ask it too.
 
-    They did not always. The first release tag ever pushed here was refused by
-    this hook and would have been waved through by the workflow: the hook ran
-    the gate against the WORKING TREE, which has legitimately moved on since the
+    The first release tag ever pushed here was refused by a local hook that ran
+    the gate against the WORKING TREE, which had legitimately moved on since the
     tagged version was published, so it read as "the content changed under an
     unmoved version" - for a tag that was simply marking something already
-    shipped. A local layer that blocks what CI would accept is a layer people
-    switch off, and switching this one off disables the rest of it too.
-
-    THE HOOK'S HALF MOVED. It used to curl the index itself and exit 0 on a
-    200, which answers a weaker question than the gate does - present on the
-    index, versus present AND byte-identical - and answers it from a second
-    source of truth. It now runs the gate with `--verify-index` and reads the
-    answer: exit 5 is the no-op, exit 2 is an index it could not reach, and
-    only the first of those lets the tag through. Those two branches are
-    asserted directly, against a policy driven with each code in turn, in
-    test_hook_policy.py. Asserting them here as well would be a second, weaker
-    copy - which is what the deleted half of this test had become.
-
-    What is left here is the workflow, which still asks the index itself, and
-    the claim that the two layers cannot disagree.
+    shipped. The hook no longer runs the gate; the workflow probes the index
+    itself and runs `check --verify-index`, which asks present AND
+    byte-identical rather than present only.
     """
     workflow = WORKFLOW.read_text(encoding="utf-8")
 
     assert "pypi.org/pypi/invisible-core/" in workflow, (
         "the workflow does not ask the index whether the version is already "
-        "published, so the two layers can disagree about a tag again")
+        "published")
     assert '200' in workflow, (
         "the workflow does not branch on the index answering 200 (published)")
 
@@ -391,10 +385,5 @@ def test_the_hook_and_the_workflow_agree_on_what_a_release_tag_means(tmp_path):
     assert "neither" in workflow and "guessing" in workflow, (
         "the workflow treats an unreachable index as a definite answer")
 
-    # The hook's side of the same claim, read from the policy rather than from
-    # its prose: an already-published tag is a no-op, a broken gate is not.
-    from invisible_core import hooks
-
-    assert hooks.GATE_NOTHING_TO_DO == 5, (
-        "the no-op code moved; the hook and the gate now disagree about what a "
-        "re-pushed release tag means")
+    assert "invisible_core.release check --verify-index" in workflow, (
+        "the gate job does not ask the index what the ledger claims")

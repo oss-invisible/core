@@ -34,15 +34,14 @@ from __future__ import annotations
 
 import itertools
 import threading
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional
 
 from invisible_core import SessionLocale, parse_proxy
 from invisible_core._exit import Exit
 from invisible_core.windows_version import windows_version_to_declare
 from invisible_core._geo import GeoTimezoneError
 from invisible_core._offloop import off_the_loop
-from invisible_core._udp_exit import (
-    ExitCache, UdpVerdict, launch_proxy_command, own_proxy_context)
+from invisible_core._udp_exit import ExitCache, launch_proxy_command, own_proxy_context
 
 from invisible_core.juggler import connection
 from invisible_core import write_user_js
@@ -142,8 +141,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
            proxy: Optional[Dict[str, str]] = None,
            ready_timeout: Optional[float] = 60.0,
            udp_stun_servers: Optional[List[str]] = None,
-           udp_exit: Union[str, UdpVerdict, None] = None,
-           exit: Optional[Exit] = None,
+           exit: Optional[Exit],
            # The engine's launch line WITHOUT the profile; used only when the core must GENERATE the security state (a changed engine, no cached generation for it).
            # None is invisible's own launch line, `[executable, -headless, -no-remote]`.
            engine_argv: Optional[List[str]] = None,
@@ -157,16 +155,13 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
     call measures with it; the browser's environment, argv and pipe never carry it (the launch's prefs carry it to the engine,
     in `stealthfox.network.exit_stun_servers`, composed by `prefs.py`).
 
-    `udp_exit` is the FINAL verdict the launch's geo step measured for `proxy` (`SessionGeo.exit.udp_verdict`: `coherent`, `no`,
-    `unmeasured`), or a `UdpVerdict` that is final; it is what `Browser.setBrowserProxy` declares as `udp`. A verdict that
-    is not final refuses the launch (`EngineError`, before the browser starts): the proxy goes to the engine once, with its
-    verdict, never with a promise of one. A launch that composed no session passes none, and the proxy is declared
-    `unmeasured`, never `coherent`.
-
-    `exit` is the exit the launch's geo step measured for `proxy` (`SessionGeo.exit`). When it is given and `udp_exit` is
-    not, `udp_exit` is the verdict of that exit (`exit.udp_verdict`): one fact, never two. The returned `Browser` keeps a
-    conclusive `exit` (one that saw an address) for the life of that browser only, so a context given the same proxy does
-    not measure it again.
+    `exit` is the exit the launch's geo step measured (`SessionGeo.exit`), keyword-only and with no default: a caller that has
+    none says `None`, and the session's first command is then built from `Exit.unmeasured` (`_udp_exit.launch_proxy_command`). The
+    first command, `Browser.setBrowserProxy` or `Browser.setNoBrowserProxy`, carries the road of that exit (`Exit.to_road`: its
+    forms, its families and the UDP road), the one fact; a road that cannot be told to the engine is an `EngineError`, before the
+    browser starts. This core speaks only to an engine that declares `road`: an engine that does not declare it refuses the command. The
+    returned `Browser` keeps a conclusive `exit` (one that saw an address) for the life of that browser only, so a context given
+    the same proxy does not measure it again.
 
     `env` is the WHOLE environment the browser gets, or None to inherit this
     process's. ⛔ A given environment is not a patch on top of `os.environ`:
@@ -202,14 +197,10 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         write_user_js(files.profile, browser_prefs, engine=executable, engine_argv=engine_argv)
         # ⛔ PARSED BEFORE THE BROWSER STARTS, so a proxy we cannot express
         # refuses the launch instead of leaving a process running without one.
-        proxy_command = None
-        if proxy:
-            if udp_exit is None and exit is not None:
-                udp_exit = exit.udp_verdict
-            try:
-                proxy_command = launch_proxy_command(proxy, udp_exit=udp_exit)
-            except ValueError as exc:
-                raise EngineError("the proxy cannot be applied: %s" % exc)
+        try:
+            proxy_command = launch_proxy_command(proxy, exit=exit)
+        except ValueError as exc:
+            raise EngineError("the proxy cannot be applied: %s" % exc)
         # ⛔ THE PROXY IS SET BY THE CORE'S `launch`, before any page exists,
         # and a proxy the engine refuses closes the browser there. ONE
         # DEADLINE, `ready_timeout`, bounds the readiness, the proxy and the
@@ -223,7 +214,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
                                  headless=bool(headless), env=files.env,
                                  argv_extra=list(args or []),
                                  ready_timeout=ready_timeout,
-                                 proxy=proxy_command,
+                                 proxy_command=proxy_command,
                                  locale=browser_prefs.get("intl.locale.requested"),
                                  windows_version=None if seed is None else windows_version_to_declare(seed))
     except connection.ReplyTimeout:

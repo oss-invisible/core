@@ -74,9 +74,23 @@ CASES = [
     ("the-value-is-taken-by-address-when-the-address-is-accepted",
      _road(address4=(None, None, A), name4=(B, None, None)),
      (("accepted", "accepted", "refused"), A, None, False)),
-    ("an-address-accepted-with-no-probe-by-address-in-a-family-answering-takes-that-family-by-name",
+    # CHANGED: an address is accepted only when every family the exit has answered by address; here IPv6 answered by name only, and one
+    # answer by name is not two, so the address is unmeasured; the values are those by name, and IPv4, which no probe by name answered, is the one by address.
+    ("an-address-that-answers-in-one-family-only-is-not-an-accepted-address-so-the-values-are-those-by-name",
      _road(address4=(A, None, None), name6=(X6, None)),
-     (("accepted", "accepted", "refused"), A, X6, None)),
+     (("accepted", "unmeasured", "refused"), A, X6, None)),
+    ("an-address-refused-in-one-family-of-the-exit-the-road-is-the-names",
+     _road(address4=(A, A, A), address6=(None, None), name4=(A, A, A), name6=(X6, X6)),
+     (("accepted", "refused", "refused"), A, X6, True)),
+    ("the-values-of-a-road-of-names-are-those-by-name-even-when-the-address-answered-in-the-other-family",
+     _road(address4=(B, B, B), address6=(None, None), name4=(A, A, A), name6=(X6, X6)),
+     (("accepted", "refused", "refused"), A, X6, False)),
+    ("both-families-answer-by-address-so-the-address-is-accepted-and-the-values-are-those-by-address",
+     _road(address4=(A, A, A), address6=(X6, X6), name4=(B, B, B), name6=(Z6, Z6)),
+     (("accepted", "accepted", "refused"), A, X6, False)),
+    ("an-address-refused-in-one-family-and-one-name-answering-is-unmeasured",
+     _road(address4=(A, A, A), address6=(None, None), name4=(None, None, None), name6=(X6, None)),
+     (("accepted", "unmeasured", "refused"), A, X6, True)),
     ("two-answers-of-one-family-from-two-networks-are-not-stable",
      _road(address4=(A, B, None)),
      (("refused", "accepted", "refused"), A, None, False)),
@@ -131,6 +145,24 @@ def test_a_road_that_cannot_ask_by_name_never_refuses_the_form_name():
     assert forms == ("unmeasured", "accepted", "refused") and (v4, v6, stable) == (A, None, True)
 
 
+def test_an_address_the_proxy_refuses_in_one_family_of_the_exit_is_not_an_accepted_address():
+    """The case of a real proxy over HTTP: it tunnels a ``CONNECT`` to IPv4 addresses (200) but answers 454 with an empty body to every
+    ``CONNECT`` to an IPv6 literal, and it tunnels the names of both families. The engine sends the proxy the first address of the
+    record (the AAAA first) and does not try the next, so declaring the addresses accepted made the page fail where the stock browser,
+    which sends the name, loads. The road is then the names: ``address`` is refused and the values are those by name."""
+    from invisible_core import _geo
+    judged = _geo.judge_probes(_probes(*_road(address4=(A, A, A), address6=(None, None), name4=(A, A, A), name6=(X6, X6))))
+    assert judged.forms.address == "refused"
+    assert judged.forms.name == "accepted"
+    assert judged.v6 == X6
+    assert judged.v4 == A
+    # The values are those by name: the address that answered by IPv4 is not the value of the road of names.
+    by_names = _geo.judge_probes(_probes(*_road(address4=(B, B, B), address6=(None, None), name4=(A, A, A), name6=(X6, X6))))
+    assert by_names.forms.address == "refused"
+    assert by_names.v4 == A and by_names.v4 != B
+    assert by_names.v6 == X6
+
+
 def test_a_road_with_no_probe_answers_nothing():
     assert _record([]) == (("unmeasured", "unmeasured", "unmeasured"), None, None, None)
 
@@ -161,3 +193,78 @@ def test_the_probes_of_each_road_are_the_ones_its_row_allows():
         assert [(p.form, p.question, p.url) for p in _geo._probes_of(_proxy.ROADS[key])] == everything
     assert [(p.form, p.question, p.url) for p in _geo._probes_of(_proxy.ROADS["socks4"])] == [
         ("address", "v4", url) for url in _geo._LITERAL_ECHOES["v4"]]
+
+
+# --- a refusal of the proxy to a probe by address, which the family of the exit makes a refusal of the road of the addresses -----------------
+
+
+def _refused(form, question, order, twin=False):
+    """A probe the proxy answered without opening the tunnel: no address, and ``refused``."""
+    from invisible_core import _geo
+    return _geo._Answer(form, question, order, None, twin, True)
+
+
+def test_a_literal_of_a_family_the_exit_has_not_that_the_proxy_refused_does_not_count():
+    """An exit of IPv4 only, a proxy that tunnels the IPv4 literals and answers the IPv6 literals with an error: the engine sends no IPv6 literal
+    where the exit has no IPv6 (``StealthNextAddrOfTheExit``), so the addresses stay accepted."""
+    from invisible_core import _geo
+    rows = _probes(*[("address", "v4", order, A, False) for order in range(3)], *[("name", "v4", order, A, False) for order in range(3)])
+    rows += [_refused("address", "v6", 0), _refused("address", "v6", 1)]
+    judged = _geo.judge_probes(rows)
+    assert judged.forms.address == "accepted", "a refused literal of a family the exit has not made the road the names: %r" % (judged,)
+    assert judged.v4 == A and judged.v6 is None
+
+
+def test_a_literal_the_proxy_refused_in_a_family_of_the_exit_is_a_refusal_of_the_road_of_the_addresses_and_the_reason_counts_them():
+    """The proxy answered the first two IPv4 literals and refused the third, and the exit has IPv4: the engine may be sent the third."""
+    from invisible_core import _geo
+    rows = _probes(("address", "v4", 0, A, False), ("address", "v4", 1, A, False), *[("name", "v4", order, A, False) for order in range(3)])
+    rows += [_refused("address", "v4", 2)]
+    judged = _geo.judge_probes(rows)
+    assert judged.forms.address == "refused" and judged.forms.name == "accepted", "the forms were %r" % (judged.forms,)
+    assert judged.v4 == A, "the value is the one by name: %r" % (judged,)
+    assert judged.reason == "the proxy refused 1 of 3 CONNECTs to an address of the family v4 of the exit", judged.reason
+
+
+def test_a_probe_by_address_that_ran_out_of_time_is_not_a_refusal():
+    """The same three probes by address, the third one not answered and not refused (the time ran out): the proxy said nothing, and the
+    addresses of the two that answered are accepted."""
+    from invisible_core import _geo
+    rows = _probes(("address", "v4", 0, A, False), ("address", "v4", 1, A, False), ("address", "v4", 2, None, False),
+                   *[("name", "v4", order, A, False) for order in range(3)])
+    judged = _geo.judge_probes(rows)
+    assert judged.forms.address == "accepted", "a probe that ran out of time made the road the names: %r" % (judged,)
+    assert judged.reason is None
+
+
+@pytest.mark.parametrize("kind,refused", [("proxy_rejected", True), ("proxy_auth", False), ("connect_failed", False), ("read_timeout", False),
+                                          ("socks_unanswered", False)])
+def test_only_an_answer_of_the_proxy_that_opens_no_tunnel_is_a_refusal_not_a_407_and_not_a_time_that_ran_out(monkeypatch, kind, refused):
+    """The one place that reads the class of an attempt: the first probe by address of IPv4 fails with an attempt of ``kind`` and the others
+    answer. Only ``proxy_rejected`` (an HTTP status other than a 2xx and a 407, a SOCKS5 reply other than 0) refuses the road of the addresses."""
+    from invisible_core import _geo
+    from invisible_core._proxy import parse_proxy, road_of
+
+    def probe(item, proxies, proxy, timeout, budget, connect_by_http=False):
+        if item.form == "address" and item.question == "v4" and item.order == 0:
+            return None, _geo._Attempt(item.url, 0.0, kind, "the attempt")
+        if item.question == "v4":
+            return A, None
+        return None, _geo._Attempt(item.url, 0.0, "connect_failed", "no route")
+
+    monkeypatch.setattr(_geo, "_probe_through_proxy", probe)
+    monkeypatch.setattr(_geo, "_twin_through_proxy", lambda *args, **kwargs: False)
+    endpoint = parse_proxy({"server": "http://gw.example:8080"})
+    judgement, _, _ = _geo._probe_the_road(endpoint, None, road_of(endpoint), 10.0, 15.0)
+    assert (judgement.forms.address == "refused") is refused, "an attempt of kind %s gave address %s" % (kind, judgement.forms.address)
+
+
+def test_a_road_with_no_probe_by_name_has_no_refusal_of_the_addresses():
+    """SOCKS4 sends the address like the retail and has no probe by name: two literals of IPv4 answer and one is refused, and the road of the
+    addresses stays accepted, the only one it has."""
+    from invisible_core import _geo
+    rows = _probes(("address", "v4", 0, A, False), ("address", "v4", 1, A, False))
+    rows += [_refused("address", "v4", 2)]
+    judged = _geo.judge_probes(rows)
+    assert judged.forms.address == "accepted", "a refusal made the road of the addresses, which a road with no name has not: %r" % (judged,)
+    assert judged.reason is None

@@ -3,7 +3,7 @@
 THE FAKES, all on loopback with port 0 and shut down at the end of each test: a TLS echo (it answers the address its test chose, the same one
 to every connection or another one to each), a plain-text echo for port 80, and a SOCKS5 proxy and an HTTP proxy that follow a policy (tunnel
 addresses, tunnel names, tunnel port 80) and record every request they are sent, with the answer they gave. The echo's certificate (a
-throwaway, valid for two reserved names and for 127.0.0.1) is the only trust anchor of the request (``REQUESTS_CA_BUNDLE``). The only thing of the
+throwaway, valid for two reserved names, for 127.0.0.1 and for the two IPv4 literals of ``LITERALS4``) is the only trust anchor of the request (``REQUESTS_CA_BUNDLE``). The only thing of the
 product that is replaced is the table of echoes (``_geo._LITERAL_ECHOES`` and ``_geo._NAME_ECHOES``, the documented point of injection), so the
 request itself is the real ``_geo._http_get`` through the real ``requests``. No name reaches a resolver: a name is answered by the fake proxy, which
 forwards to the echo. The IPv6 echoes are pointed at a name and a literal that the fakes refuse at once, so the outcome is judged on the IPv4 family.
@@ -18,11 +18,14 @@ import socketserver
 import ssl
 import struct
 import threading
+import time
 from typing import Callable, Iterator, List, NamedTuple, Optional
 
 from invisible_core import _geo
 
 _REAL_HTTP_GET = _geo._http_get   # before the autouse fixture of conftest.py refuses it
+#: and before it puts the name in place of the lookup of the addresses of the proxy (``None``: the file is collected on code that has none)
+_REAL_PROXY_ADDRESSES = getattr(_geo, "_proxy_addresses", None)
 
 #: The address the echo reports as the exit: a documentation address, which the measurement accepts as an egress address.
 EXIT4 = "203.0.113.7"
@@ -35,27 +38,31 @@ LITERAL6 = "3fff::50"
 #: The IPv6 twin, a documentation-range address (3fff::/20, RFC 9637), the one destination on port 80 the fake proxies tunnel besides
 #: ``127.0.0.1``: a test that points the IPv6 literal echo at it reads the ``Host`` line of the twin in this form.
 TWIN6 = "3fff::80"
+#: Two IPv4 literals of the documentation range (TEST-NET-2, RFC 5737) the certificate of the echo is valid for, so that a policy
+#: (``v4_literals``) can tunnel to them and an echo whose URL names one of them is read through the tunnel as 127.0.0.1 is.
+LITERALS4 = ("198.51.100.11", "198.51.100.12")
 
-# A throwaway self-signed certificate (EC P-256, valid 2020 to 2120) for NAME4, NAME6 and 127.0.0.1, and its key. It protects nothing: it
+# A throwaway self-signed certificate (EC P-256, valid 2020 to 2120) for NAME4, NAME6, 127.0.0.1 and LITERALS4, and its key. It protects nothing: it
 # is the trust anchor of the loopback echo of this file and of no other connection. The key header is written in two pieces so that a
 # scanner of secrets does not take the key of a test for one.
 _CERT = """
-MIIB9jCCAZ2gAwIBAgIIEjRWeJCrze8wCgYIKoZIzj0EAwIwITEfMB0GA1UEAwwW
-ZXhpdCBlY2hvIG9mIHRoZSB0ZXN0czAgFw0yMDAxMDEwMDAwMDBaGA8yMTIwMDEw
-MTAwMDAwMFowITEfMB0GA1UEAwwWZXhpdCBlY2hvIG9mIHRoZSB0ZXN0czBZMBMG
-ByqGSM49AgEGCCqGSM49AwEHA0IABI49Q+E71yjPR9Ge8ZKAeXY2WXFo4v9B6MsH
-hUlUlgfQTBWQWtN4YQMTXE5JtcM/42o5zLVFYxjAdmwwR8xoWdGjgbwwgbkwDwYD
-VR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAoQwEwYDVR0lBAwwCgYIKwYBBQUH
-AwEwHQYDVR0OBBYEFNcHsrkuzBpiYDKq6rPZwNDcieIAMB8GA1UdIwQYMBaAFNcH
-srkuzBpiYDKq6rPZwNDcieIAMEEGA1UdEQQ6MDiCF2VjaG80LmV4aXQtdGVzdC5p
-bnZhbGlkghdlY2hvNi5leGl0LXRlc3QuaW52YWxpZIcEfwAAATAKBggqhkjOPQQD
-AgNHADBEAiAtvRslTDFYGE94c2DYzdxh/qJts2FCN+oeaKmBFQ9PSAIgcksu/XTS
-n5soS9Xq170h9iyJBaw9nfATCKQlDUaWluE=
+MIICDjCCAbWgAwIBAgIUMBFNejO7P0ELss21zJZVWwYcPNMwCgYIKoZIzj0EAwIw
+ITEfMB0GA1UEAwwWZXhpdCBlY2hvIG9mIHRoZSB0ZXN0czAgFw0yMDAxMDEwMDAw
+MDBaGA8yMTIwMDEwMTAwMDAwMFowITEfMB0GA1UEAwwWZXhpdCBlY2hvIG9mIHRo
+ZSB0ZXN0czBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABDp8wol3YCYRYa2YIl5O
+3r0xUOqlAZvZjF8lq02Zuhml7eFpYbU9w+AQhzaEhTPN2dhP6o9Jq8aQhfvckuPE
+KZijgcgwgcUwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAoQwEwYDVR0l
+BAwwCgYIKwYBBQUHAwEwHQYDVR0OBBYEFMEYoWnx2dfQX4IteoOT0xCuCQxuMB8G
+A1UdIwQYMBaAFMEYoWnx2dfQX4IteoOT0xCuCQxuME0GA1UdEQRGMESCF2VjaG80
+LmV4aXQtdGVzdC5pbnZhbGlkghdlY2hvNi5leGl0LXRlc3QuaW52YWxpZIcEfwAA
+AYcExjNkC4cExjNkDDAKBggqhkjOPQQDAgNHADBEAiAYdPFsWDDUy3r56MwRbYxG
+YKFDpnOJkc/jSgDHrA7eeQIgcevnrEl+siU9TkjxS1i0Otr1lFwGlFdQIOTYZEGb
+RTs=
 """
 _KEY = """
-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgVbCsQWImJjFi5dsf
-2Ka4RpJy/8/38f1FZlXKkWgGffWhRANCAASOPUPhO9coz0fRnvGSgHl2NllxaOL/
-QejLB4VJVJYH0EwVkFrTeGEDE1xOSbXDP+NqOcy1RWMYwHZsMEfMaFnR
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgjxHaJwnXwTJFp7gU
+j4UC3lwNwy6JKJP6kUbMv2YEoaGhRANCAAQ6fMKJd2AmEWGtmCJeTt69MVDqpQGb
+2YxfJatNmboZpe3haWG1PcPgEIc2hIUzzdnYT+qPSavGkIX73JLjxCmY
 """
 
 
@@ -168,16 +175,22 @@ class _PlainEcho(socketserver.ThreadingTCPServer):
 # --- the proxies ----------------------------------------------------------------------------------------------------------
 
 
+#: The ``answer`` of a request the proxy took and never answered (see ``_Policy.holds``): no SOCKS5 reply or HTTP status is -1.
+HELD = -1
+
+
 class _Request(NamedTuple):
     """One request a fake proxy was sent. ``atyp`` is the SOCKS5 address type of the destination (1 IPv4, 3 name, 4 IPv6), and the
     HTTP proxy's own request is classified the same way (a literal v4, a name, a literal v6). ``answer`` is the reply code (SOCKS5) or
-    the status (HTTP) the proxy gave."""
+    the status (HTTP) the proxy gave. ``at`` is the ``time.monotonic()`` at which the double recorded it: it is the instant its thread had the
+    CPU, and only ``describe`` reads it, for the messages (no outcome of a test depends on it)."""
 
     command: str
     atyp: int
     host: str
     port: int
     answer: int
+    at: float = 0.0
 
     @property
     def destination(self) -> str:
@@ -191,6 +204,19 @@ class _Policy(NamedTuple):
     addresses: bool
     names: bool
     port_80: bool = True
+    #: The hosts (names, and the literal addresses of a proxy that tunnels addresses) a gateway keeps the ``CONNECT`` of OPEN and never
+    #: answers (the exit of such a gateway has not the family of the name: the request is taken and goes nowhere), on port 443 and on port 80
+    #: alike. The handler waits until the proxy is closed.
+    holds: "tuple" = ()
+    #: When not empty, the IPv4 literals the proxy tunnels to, and no other (``127.0.0.1`` is then not one unless it is listed): every other
+    #: IPv4 literal is answered ``rejects`` and no tunnel opens. Empty: the rule of a policy that has none, ``127.0.0.1`` alone.
+    v4_literals: "tuple" = ()
+    #: The HTTP status (HTTP proxy) or the reply code (SOCKS5) of an IPv4 literal that ``v4_literals`` leaves out.
+    rejects: int = 0
+    #: The hosts whose FIRST ``CONNECT`` to each port (the first one to reach the proxy, of whoever sent it) is kept open and never answered,
+    #: as the ``holds`` are; the next ``CONNECT`` to that host and port is answered by the rest of the policy. A proxy that is slow to answer
+    #: the first connection to a destination and prompt with the second.
+    holds_first: "tuple" = ()
 
 
 def _read(sock: socket.socket, count: int) -> bytes:
@@ -233,17 +259,24 @@ def _tunnel(client: socket.socket, echo_port: int) -> None:
 
 
 def _verdict(policy: _Policy, atyp: int, host: str, port: int, echo_port: int) -> str:
-    """``tunnel``, ``refuse`` (the proxy does not tunnel to this kind of destination) or ``unreachable`` (it does, and this one is not
-    reachable)."""
+    """``tunnel``, ``refuse`` (the proxy does not tunnel to this kind of destination), ``unreachable`` (it does, and this one is not
+    reachable), ``reject`` (an IPv4 literal that ``policy.v4_literals`` leaves out: answered ``policy.rejects``) or ``hold`` (it takes the
+    request of a host in ``policy.holds`` and never answers it)."""
     if port == 80 and not policy.port_80:
         return "refuse"
     wanted = 80 if port == 80 else echo_port
     if atyp == 3:
         if not policy.names:
             return "refuse"
+        if host in policy.holds:
+            return "hold"
         return "tunnel" if (host, port) == (NAME4, wanted) else "unreachable"
     if not policy.addresses:
         return "refuse"
+    if host in policy.holds:
+        return "hold"
+    if policy.v4_literals and atyp == 1:
+        return "tunnel" if (host in policy.v4_literals and port == wanted) else "reject"
     return "tunnel" if (host, port) in (("127.0.0.1", wanted), (TWIN6, 80)) else "unreachable"
 
 
@@ -267,22 +300,41 @@ class _Proxy(socketserver.ThreadingTCPServer):
         self.kind, self.policy, self.echo_port, self.plain_port = kind, policy, echo_port, plain_port
         #: The answer that means "the tunnel is open" (SOCKS5 reply 0, HTTP 200) and the one that means "not allowed" (2, 403).
         self.opened, self.refused = (0, 2) if kind == "socks5" else (200, 403)
+        #: Set when the proxy closes: a request the policy holds waits for it, so no handler outlives the test.
+        self.released = threading.Event()
         self.log: List[_Request] = []
         self._lock = threading.Lock()
+        self._asked: "set" = set()
         self._thread = threading.Thread(target=self.serve_forever, daemon=True)
         self._thread.start()
 
     def record(self, command: str, atyp: int, host: str, port: int, answer: int) -> None:
         with self._lock:
-            self.log.append(_Request(command, atyp, host, port, answer))
+            self.log.append(_Request(command, atyp, host, port, answer, time.monotonic()))
+
+    def first_to_reach(self, host: str, port: int) -> bool:
+        """Whether this is the first ``CONNECT`` to ``host`` and ``port`` that reached the proxy (the one ``_Policy.holds_first`` keeps)."""
+        with self._lock:
+            if (host, port) in self._asked:
+                return False
+            self._asked.add((host, port))
+            return True
 
     def connects(self) -> List[_Request]:
         with self._lock:
             return [r for r in self.log if r.command == "CONNECT"]
 
+    def held(self) -> List[_Request]:
+        """The requests the proxy took and never answered (the names of ``_Policy.holds``)."""
+        with self._lock:
+            return [r for r in self.log if r.answer == HELD]
+
     def describe(self) -> str:
         with self._lock:
-            lines = ["  %s %s (atyp %d) -> %d" % (r.command, r.destination, r.atyp, r.answer) for r in self.log]
+            first = self.log[0].at if self.log else 0.0
+            lines = ["  %s %s (atyp %d) -> %s, +%d ms" % (r.command, r.destination, r.atyp, "held, never answered" if r.answer == HELD else r.answer,
+                                                          round((r.at - first) * 1000))
+                     for r in self.log]
         return "\n".join(lines) or "  (nothing)"
 
     @property
@@ -290,6 +342,7 @@ class _Proxy(socketserver.ThreadingTCPServer):
         return {"server": "%s://127.0.0.1:%d" % (self.kind, self.server_address[1])}
 
     def close(self) -> None:
+        self.released.set()
         self.shutdown()
         self.server_close()
         self._thread.join()
@@ -314,7 +367,12 @@ def _serve_socks5(proxy: _Proxy, sock: socket.socket) -> None:
         sock.sendall(b"\x05\x07\x00\x01" + bytes(6))
         return
     verdict = _verdict(proxy.policy, atyp, host, port, proxy.echo_port)
-    reply = {"tunnel": 0, "refuse": 2, "unreachable": 4}[verdict]
+    if verdict == "hold" or (host in proxy.policy.holds_first and proxy.first_to_reach(host, port)):
+        # taken, never answered: the connection stays open until the proxy closes
+        proxy.record("CONNECT", atyp, host, port, HELD)
+        proxy.released.wait()
+        return
+    reply = {"tunnel": 0, "refuse": 2, "unreachable": 4, "reject": proxy.policy.rejects}[verdict]
     proxy.record("CONNECT", atyp, host, port, reply)
     sock.sendall(b"\x05" + bytes([reply]) + b"\x00\x01" + bytes(6))
     if verdict == "tunnel":
@@ -344,7 +402,13 @@ def _serve_http(proxy: _Proxy, sock: socket.socket) -> None:
         sock.sendall(b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         return
     verdict = _verdict(proxy.policy, atyp, host, port, proxy.echo_port)
-    status, text = {"tunnel": (200, "Connection Established"), "refuse": (403, "Forbidden"), "unreachable": (502, "Bad Gateway")}[verdict]
+    if verdict == "hold" or (host in proxy.policy.holds_first and proxy.first_to_reach(host, port)):
+        # taken, never answered: the connection stays open until the proxy closes
+        proxy.record("CONNECT", atyp, host, port, HELD)
+        proxy.released.wait()
+        return
+    status, text = {"tunnel": (200, "Connection Established"), "refuse": (403, "Forbidden"), "unreachable": (502, "Bad Gateway"),
+                    "reject": (proxy.policy.rejects, "Rejected")}[verdict]
     proxy.record("CONNECT", atyp, host, port, status)
     sock.sendall(("HTTP/1.1 %d %s\r\n\r\n" % (status, text)).encode())
     if verdict == "tunnel":
@@ -360,8 +424,10 @@ class _Lab:
         self.plain = plain
         self._proxies: List[_Proxy] = []
 
-    def proxy(self, kind: str, *, addresses: bool, names: bool, port_80: bool = True) -> _Proxy:
-        made = _Proxy(kind, _Policy(addresses, names, port_80), self.echo.port, self.plain.port)
+    def proxy(self, kind: str, *, addresses: bool, names: bool, port_80: bool = True, holds: "tuple" = (), v4_literals: "tuple" = (),
+              rejects: int = 0, holds_first: "tuple" = ()) -> _Proxy:
+        made = _Proxy(kind, _Policy(addresses, names, port_80, tuple(holds), tuple(v4_literals), rejects, tuple(holds_first)),
+                      self.echo.port, self.plain.port)
         self._proxies.append(made)
         return made
 
@@ -384,6 +450,8 @@ def laboratory(monkeypatch, tmp_path, address_of: "Optional[Callable[[int], str]
     made = _Lab(_Echo(context, address_of), _PlainEcho())
     try:
         monkeypatch.setattr(_geo, "_http_get", _REAL_HTTP_GET)
+        if _REAL_PROXY_ADDRESSES is not None:
+            monkeypatch.setattr(_geo, "_proxy_addresses", _REAL_PROXY_ADDRESSES)
         for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "CURL_CA_BUNDLE"):
             monkeypatch.delenv(name, raising=False)
         monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(cert))

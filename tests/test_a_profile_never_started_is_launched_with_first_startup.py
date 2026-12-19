@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from invisible_core.juggler import connection
+from _exit_support import a_session_without_a_proxy
 
 FLAG = "-first-startup"
 STARTED = "compatibility.ini"
@@ -32,7 +33,7 @@ def _argv_of_a_launch(monkeypatch, profile_dir, **kw):
     monkeypatch.setattr(connection, "_spawn_windows", spawn)
     monkeypatch.setattr(connection, "_spawn_posix", spawn)
     with pytest.raises(_Stop):
-        connection.launch("firefox", str(profile_dir), **kw)
+        connection.launch("firefox", str(profile_dir), proxy_command=a_session_without_a_proxy(), **kw)
     assert len(seen) == 1
     return seen[0]
 

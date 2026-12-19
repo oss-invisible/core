@@ -300,7 +300,7 @@ _DEVICE_NAMES = frozenset({"con", "prn", "aux", "nul", "com1", "com2", "com3", "
 
 
 #: The name the engine's generate mode gives the full CRLite filter in `security_state/` (`_security_state_generate.CRLITE_FILTER_FILE_NAME`): an attachment of this name (full or
-#: delta, any case) would be a second file the launch could take for the engine's own, or be taken for one when the filters are left out of a stale profile.
+#: delta, any case) would be a second file the launch could take for the engine's own.
 ENGINE_FILTER_NAME = "crlite.filter"
 
 
