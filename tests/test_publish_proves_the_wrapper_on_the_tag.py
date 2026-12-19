@@ -115,11 +115,11 @@ def test_a_wrapper_job_runs_this_cores_tagged_commit_and_the_wrappers_main(job_n
     assert not (first.get("with") or {}).get("repository") and not (first.get("with") or {}).get("ref"), (
         "the core is not checked out at the commit of the event (`github.sha`)")
     assert (first.get("with") or {}).get("fetch-depth") == 0, "origin/main is not fetched: the list of main cannot be read"
-    # The wrapper: chosen by the script, which gives main for an event that is not a pull request (a tag has no body).
-    chooser = next(s for s in steps if "wrapper_on_this_core.py wrapper-ref" in str(s.get("run", "")))
+    # The wrapper: taken by the script from what the caller handed the leg (on a tag nothing is handed: the commit ci/wrapper-proof.json declares).
+    chooser = next(s for s in steps if "wrapper_on_this_core.py leg-sha --input wrapper-sha" in str(s.get("run", "")))
     assert "--event" in chooser["run"] and "github.event_name" in str((chooser.get("env") or {}).get("EVENT", ""))
     wrapper = [s for s in steps if (s.get("with") or {}).get("repository") == "oss-invisible/playwright"]
-    assert len(wrapper) == 1 and _flat(wrapper[0]["with"]["ref"]) == f"${{{{steps.{chooser['id']}.outputs.ref}}}}"
+    assert len(wrapper) == 1 and _flat(wrapper[0]["with"]["ref"]) == f"${{{{steps.{chooser['id']}.outputs.sha}}}}"
     # THIS checkout's core goes over the wrapper's pin.
     text = "\n".join(str(s.get("run", "")) for s in steps)
     assert "python -m pip install --force-reinstall --no-deps ." in text, "this core is not installed over the wrapper's pin"
