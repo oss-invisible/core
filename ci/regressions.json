@@ -1303,5 +1303,16 @@
   "fix": "oss-invisible/core@c8d553140ef01baebdb49031335fa08f65437dc5",
   "pr": "oss-invisible/core#430",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_probes_of_a_road_say_which_forms_the_proxy_accepts_and_the_value_of_the_exit.py::test_an_address_the_proxy_refuses_in_one_family_of_the_exit_is_not_an_accepted_address",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proxy that tunnels the CONNECT to IPv4 addresses but answers 454 with an empty reply to a CONNECT to an IPv6 literal was declared to accept addresses because one probe by address answered, so the engine sent the first address of the record (the IPv6 one) and the page failed where the stock browser, which sends the name, loads",
+  "fix": "oss-invisible/core@a181f1a96966e3f302e9e8dec229c13e1723dad9",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
  }
 ]
