@@ -1429,5 +1429,27 @@
   "fix": "oss-invisible/core@7429141acf47fd4521f8f6da9c53603eca187f5d",
   "pr": "oss-invisible/core#437",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_profile_to_prefs_dict.py::test_to_prefs_dict_has_the_keys_of_the_base_but_the_ones_the_profile_has_no_field_for",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Profile.to_prefs_dict() of the generator of the 77 dropped app_code_name, product_sub and webdriver, three keys of the base that the consumers of the core read (locked values of the old sampler, which are constants of the core)",
+  "fix": "oss-invisible/core@d5f7ee221ae826b76686f801961bee484146c0fb",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_seed_outside_0_to_2_31_is_refused_by_the_public_calls.py::test_the_hand_refuses_a_seed_that_is_not_an_int_in_range_on_every_way_in",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the hand (Juggler) took a seed outside 0..2**31-1 or of another type (int(seed) on the engine pref, no check in the three personas), so a session could have the profile of one seed and the hand of another",
+  "fix": "oss-invisible/core@4c9895585777c2867c3b276b83d6be23da9bb6c0",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
  }
 ]
