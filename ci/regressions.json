@@ -895,7 +895,7 @@
   "added": "2026-12-14"
  },
  {
-  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_behind_an_http_proxy_the_exit_is_measured_by_literal_and_no_name_is_sent_to_the_proxy",
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_behind_an_http_proxy_the_exit_is_measured_by_address_and_by_name_and_each_probe_is_sent_once",
   "os": [
    "linux",
    "windows"
@@ -903,7 +903,12 @@
   "defect": "behind an http proxy the echoes that measure the exit were asked by name, so the proxy received host names where the browser connects to the address",
   "fix": "oss-invisible/core@f4117b06bcd296f05e0953d1dadc7b45012f8a22",
   "pr": "oss-invisible/core#408",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_behind_an_http_proxy_the_exit_is_measured_by_literal_and_no_name_is_sent_to_the_proxy",
+   "why": "the exit is measured by every form of destination the road allows, so the proxy is sent every echo by address and by name, once each, and the test asserts the two",
+   "pr": "oss-invisible/core#429"
+  }
  },
  {
   "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_an_https_proxy_scheme_is_asked_for_the_same_literals",
@@ -917,7 +922,7 @@
   "added": "2026-12-14"
  },
  {
-  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_a_proxy_that_answers_403_to_every_connect_to_an_address_refuses_the_launch_whatever_the_zone",
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_a_proxy_that_answers_403_to_every_connect_refuses_the_zone_auto_and_says_to_give_the_zone",
   "os": [
    "linux",
    "windows"
@@ -925,10 +930,15 @@
   "defect": "a proxy that refused every CONNECT to an address did not stop the launch",
   "fix": "oss-invisible/core@f4117b06bcd296f05e0953d1dadc7b45012f8a22",
   "pr": "oss-invisible/core#408",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_a_proxy_that_answers_403_to_every_connect_to_an_address_refuses_the_launch_whatever_the_zone",
+   "why": "a proxy that opens no tunnel to the echoes stops the launch only when the zone is auto, which needs the measured exit; a zone written goes on",
+   "pr": "oss-invisible/core#429"
+  }
  },
  {
-  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_behind_a_proxy_that_refuses_the_address_no_name_is_asked_instead",
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_behind_a_proxy_that_refuses_every_tunnel_the_name_is_asked_as_well_as_the_address",
   "os": [
    "linux",
    "windows"
@@ -936,7 +946,12 @@
   "defect": "behind a proxy that refused the CONNECT to an address the exit was asked by name instead, and the launch went on",
   "fix": "oss-invisible/core@f4117b06bcd296f05e0953d1dadc7b45012f8a22",
   "pr": "oss-invisible/core#408",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_behind_a_proxy_that_refuses_the_address_no_name_is_asked_instead",
+   "why": "the road is probed by every form, so behind a proxy that refuses every tunnel the name is asked as well as the address, once each",
+   "pr": "oss-invisible/core#429"
+  }
  },
  {
   "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_a_proxy_that_refuses_only_the_ipv6_address_gives_an_exit_with_no_ipv6_and_the_launch_goes_on",
@@ -1124,6 +1139,28 @@
   "fix": "oss-invisible/core@f77f28b4b5fff6ce360d65f656ae1a03a03dafef",
   "pr": "oss-invisible/core#422",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_a_proxy_that_tunnels_only_to_names_still_measures_the_exit.py::test_behind_a_socks5_proxy_that_tunnels_only_to_names_the_exit_is_measured_by_name",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that opens a tunnel only to a name (SOCKS5 reply 2 to an address and 0 to a name; HTTP 403 to a CONNECT to an address and 200 to a CONNECT to a name) the core asked the echoes of the exit by address only, so the exit was never seen and the launch failed with connect_failed and the false advice that the proxy was down; the exit is now measured by every form of destination the road allows, by address and by name",
+  "fix": "oss-invisible/core@4dd9aa33aa9f56a87780828b7f66cad49409ba7b",
+  "pr": "oss-invisible/core#429",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_behind_an_http_proxy_the_exit_is_measured_by_the_address_the_connect_names.py::test_a_proxy_that_answers_403_to_every_connect_lets_a_zone_written_go_on_with_the_exit_unmeasured",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proxy that answered every echo of the exit without opening the tunnel refused the launch whatever the zone, though it may open the tunnel to the sites of its user (an allowlist) and a retail Firefox starts behind it; with a zone written the launch now goes on with the exit unmeasured, and only the zone auto, which needs the exit, is refused",
+  "fix": "oss-invisible/core@9dd97822ed2e2163eb8d05f5550f290f8c13ac96",
+  "pr": "oss-invisible/core#429",
+  "added": "2026-12-19"
  },
  {
   "test": "tests/test_a_hang_of_the_default_selection_names_its_test.py::test_both_default_selection_jobs_name_a_hung_test_and_keep_their_log",

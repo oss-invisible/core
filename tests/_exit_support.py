@@ -27,23 +27,23 @@ PREFIX6 = "3fff:0:1:2::/64"
 def an_exit(seen: Optional[str] = "203.0.113.7", *, v4: Any = "same", v6: Optional[str] = None,
             udp: Optional[UdpProbe] = None, error: Optional[BaseException] = None) -> Exit:
     """An exit by hand. ``v4`` is ``seen`` unless said otherwise (an IPv4-only exit sees itself by its IPv4 address)."""
-    from invisible_core._exit import Exit
+    from invisible_core._exit import Exit, Forms, UNMEASURED
     if v4 == "same":
         v4 = seen if seen is not None and ":" not in seen else None
-    return Exit(seen, v4, v6, udp, error)
+    return Exit(seen, v4, v6, udp, error, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
 
 
 def fake_measure_exit(result: Any, calls: Optional[list] = None):
     """A replacement for ``_geo.measure_exit``: ``result`` is an :class:`Exit`, an address, or an exception (the failure to see an
     address, as the measurement carries it). Every call is appended to ``calls`` as ``(proxy, kwargs)``."""
     def fake(proxy=None, stun_servers=(), **kw):
-        from invisible_core._exit import Exit
+        from invisible_core._exit import Exit, Forms, UNMEASURED
         if calls is not None:
             calls.append((proxy, kw))
         if isinstance(result, Exit):
             return result
         if isinstance(result, BaseException):
-            return Exit(None, None, None, None, result)
+            return Exit(None, None, None, None, result, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
         return an_exit(result)
     return fake
 
@@ -57,7 +57,7 @@ def only_seen_echoes(monkeypatch, urls=None) -> tuple:
     chosen = tuple(urls) if urls is not None else None
 
     def narrowed(road):
-        if not road.by_name:
+        if road.address_families or road.name_families:    # a road behind a proxy makes probes, not questions
             return original(road)
         return {"v4": (chosen if chosen is not None else _geo._NAME_ECHOES["v4"], False)}
 
@@ -66,10 +66,12 @@ def only_seen_echoes(monkeypatch, urls=None) -> tuple:
 
 
 def only_v4_literal_echoes(monkeypatch, urls=None) -> tuple:
-    """Narrow the by-literal echoes (every road behind a proxy asks them) to the IPv4 ones (``urls``, or the module's own), with no IPv6
-    echo: the measurement behind a proxy then asks one question, the exit's IPv4 address, and ``seen`` is that address."""
+    """Narrow the probes of a road behind a proxy to the IPv4 ones by address (``urls``, or the module's own), with no IPv6 echo and no
+    echo by name: the measurement behind a proxy then asks the exit's IPv4 address by address and nothing else, and ``seen`` is that
+    address. (A test about the probes by name sets ``_geo._NAME_ECHOES`` itself.)"""
     urls = tuple(urls) if urls is not None else _geo._LITERAL_ECHOES["v4"]
     monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": urls, "v6": ()})
+    monkeypatch.setattr(_geo, "_NAME_ECHOES", {"v4": (), "v6": ()})
     return urls
 
 

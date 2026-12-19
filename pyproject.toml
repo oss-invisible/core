@@ -71,10 +71,11 @@ dependencies = [
 # read the workflows with yaml; two tests patch urllib3's connection module):
 # they used to arrive only because `responses` and `requests` depend on them,
 # so an environment installed from a lock without those two lacked them.
+# PySocks is imported by a test that reads the reply texts PySocks writes (`socks.SOCKS5_ERRORS`), the texts `_geo._classify` must recognise.
 # tests/test_every_module_the_tests_import_is_declared.py keeps this list whole.
 dev = ["pytest>=7", "pytest-mock>=3", "responses>=0.24", "build>=1", "ruff>=0.6",
        "pytest-rerunfailures>=14", "pytest-timeout>=2", "pytest-xdist>=3",
-       "pyyaml>=6", "urllib3>=1.26"]
+       "pyyaml>=6", "urllib3>=1.26", "pysocks>=1.7.1"]
 
 [project.scripts]
 invisible-core = "invisible_core.__main__:main"

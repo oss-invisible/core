@@ -162,28 +162,32 @@ class _FakeResp:
 
 
 @pytest.mark.unit
-def test_the_address_seen_first_endpoint_wins(monkeypatch):
-    """CHANGED (was the by-name dual-stack echo through an HTTP proxy): behind an HTTP proxy the echoes are asked by literal, because
-    the engine 74 names the address in the CONNECT (``netwerk/protocol/http/StealthConnectTarget.cpp`` of ``d1ec171b4c``)."""
-    only_v4_literal_echoes(monkeypatch)
+def test_the_address_seen_every_probe_is_asked_once_and_none_waits_for_another(monkeypatch):
+    """CHANGED (was ``test_the_address_seen_first_endpoint_wins``, which asserted ``len(calls) == 1``: the endpoints in turn, stopped at the
+    first success): behind a proxy every probe of the road is made once, side by side (``_geo._probe_the_road``), so no probe stops at
+    another's success and none is asked twice. The 443 probes asked are exactly the by-address echoes of the table, each once."""
+    urls = only_v4_literal_echoes(monkeypatch)
     calls = []
 
     def fake_get(url, **kw):
-        calls.append(url)
+        calls.append((url, kw.get("port_80")))
         return _FakeResp("fl=1\nip=203.0.113.7\nts=0\n")
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     assert seen_of(HTTP) == "203.0.113.7"
-    assert len(calls) == 1  # stopped at the first success
+    assert sorted(url for url, port_80 in calls if port_80 is None) == sorted(urls), "each probe on 443 once"
 
 
 @pytest.mark.unit
-def test_the_address_seen_falls_through_to_next_on_error(monkeypatch):
-    only_v4_literal_echoes(monkeypatch)
-    seq = iter([_FakeResp("junk-not-an-ip"), _FakeResp("fl=1\nip=198.51.100.42\nts=0\n")])
+def test_the_address_seen_is_the_first_probe_of_the_list_that_answers(monkeypatch):
+    """CHANGED (was ``..._falls_through_to_next_on_error``: the replies came from ``next(seq)``, in the order the requests were made,
+    which the probes made side by side no longer have): the probe that answers junk fails, and of those that answer the value is the
+    FIRST of the list (rule 5 of ``_geo.judge_probes``), whichever arrives first."""
+    first, second, third = only_v4_literal_echoes(monkeypatch)
+    replies = {first: "junk-not-an-ip", second: "fl=1\nip=198.51.100.42\nts=0\n", third: "fl=1\nip=198.51.100.43\nts=0\n"}
 
     def fake_get(url, **kw):
-        return next(seq)
+        return _FakeResp(replies[url])
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     assert seen_of(HTTP) == "198.51.100.42"

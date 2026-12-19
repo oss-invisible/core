@@ -25,9 +25,12 @@ cause and the remedy: an explicit IANA zone, or a writable cache.
 """
 from __future__ import annotations
 
+import base64
 import ipaddress
+import os
 import re
 import socket
+import ssl
 import threading
 import time
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
@@ -38,8 +41,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 
-from . import _udp_exit
-from ._exit import Exit, prefix6_of
+from . import _udp_exit, environment
+from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
 from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
 from ._locale import SessionLocale, _decide
@@ -100,9 +103,9 @@ _REMEDY = {
         "something on this network demanded proxy credentials, so a transparent "
         "proxy is intercepting the request"),
     "proxy_rejected": (
-        "the proxy answered but refused to open the tunnel - check the plan, the "
+        "the proxy answered but did not open the tunnel - check the plan, the "
         "target, or an allowlist on the provider side",
-        "something on this network refused to open the tunnel, so a transparent "
+        "something on this network did not open the tunnel, so a transparent "
         "proxy is intercepting the request"),
     # `{install}` is the one command in this table, and it is not written here:
     # `_remedy` fills it in for the tool that installed the core, because the
@@ -149,14 +152,6 @@ _REMEDY = {
         "an IPv6-only host without a proxy is not supported: the machine a session "
         "declares always has an IPv4 adapter, so a direct session needs an exit "
         "that has IPv4. Use a proxy, or run on a network that has IPv4"),
-    # Raised for a road asked by literal behind an HTTP or HTTPS proxy (engine 74: the CONNECT names the address the browser resolved,
-    # `StealthConnectTarget.cpp` of `d1ec171b4c`), when the proxy answers a 4xx other than 407 to the CONNECT of every address asked.
-    # The name of the class does not start with `proxy_`: it is made by `_ask` from what `_classify` called `proxy_rejected`, and
-    # it is the one class that says WHY the engine's tunnel cannot be made.
-    "connect_address_refused": (
-        "the proxy refuses a CONNECT to an IP address, and the engine sends the CONNECT to the address it resolved (DoH through "
-        "the proxy), never to the name: use a proxy that accepts CONNECT to IP addresses",
-        "something on this network refused a tunnel to an IP address, so a transparent proxy is intercepting the request"),
     "no_endpoint_tried": (
         "the budget expired before a single endpoint could be contacted, so "
         "nothing below was measured - raise `budget`, or find what delayed the "
@@ -227,8 +222,20 @@ def _remedy(kind: str, proxied: bool) -> str:
 # other two are the DNS tokens and the SOCKS marker in `_classify`.
 _TUNNEL_STATUS = re.compile(r"Tunnel connection failed:\s*(\d{3})")
 
-#: The class of a proxy that answered a 4xx (not the 407) to the CONNECT to an address (`_ask` makes it, `refusal_of` raises it).
-_ADDRESS_REFUSED = "connect_address_refused"
+# What PySocks makes of the reply of a SOCKS5 proxy that did not open the tunnel (`socks.py`, `SOCKS5_ERRORS`): the reply code and its
+# text, which reach `str(exc)` through the chained cause (`0x02: Connection not allowed by ruleset`). Matched on the pair, so that the
+# text of a refused connection to the PROXY itself (`Error connecting to SOCKS5 proxy ...: [Errno 111] Connection refused`) is not one.
+_SOCKS5_REPLIES = {
+    1: "General SOCKS server failure",
+    2: "Connection not allowed by ruleset",
+    3: "Network unreachable",
+    4: "Host unreachable",
+    5: "Connection refused",
+    6: "TTL expired",
+    7: "Command not supported, or protocol error",
+    8: "Address type not supported",
+}
+_SOCKS5_REPLY = re.compile(r"0x0([1-8]): (%s)" % "|".join(re.escape(text) for text in _SOCKS5_REPLIES.values()))
 
 # The tokens that mean "a name did not resolve". THREE spellings, because the
 # HTTP and the SOCKS paths through urllib3 do not agree, measured 2026-09-02:
@@ -265,21 +272,23 @@ _NOT_ROUTABLE = tuple(ipaddress.ip_network(n) for n in (
 # ⛔ THE ECHOES ARE MODULE CONSTANTS, and they are the injectable point of the measurement: a hermetic test, or a laboratory, sets
 # them to a fake echo (a server on loopback, a documentation address) and the measurement asks that.
 #
-# BY NAME, for a direct session only (the system resolves the name; the answer is the whole text, one address). No dual-stack echo
-# is asked, on any road: `seen`, the address a site sees, is derived from the two families (`_seen_of`). `v4` is asked of echoes that
-# have an A record and no AAAA, `v6` of echoes that have an AAAA record and no A, so the family of the answer is the question
-# (verified 2026-12-10: api.ipify.org, ipv4.icanhazip.com and checkip.amazonaws.com have an A only; api6.ipify.org and
-# ipv6.icanhazip.com an AAAA only).
+# BY NAME (``_NAME_ECHOES``): for a direct session the system resolves the name and the echoes are asked one after the other; behind a
+# proxy each is a probe whose destination is a NAME (``socks5h``, ``CONNECT name:443``), so the proxy resolves it and nothing on this
+# host does. The answer is the whole text, one address. No dual-stack echo is asked, on any road: `seen`, the address a site sees, is
+# derived from the two families (`_seen_of`). `v4` is asked of echoes that have an A record and no AAAA, `v6` of echoes that have an AAAA
+# record and no A, so the family of the answer is the question (verified 2026-12-10: api.ipify.org, ipv4.icanhazip.com and
+# checkip.amazonaws.com have an A only; api6.ipify.org and ipv6.icanhazip.com an AAAA only).
 _NAME_ECHOES: "Dict[str, Tuple[str, ...]]" = {
     "v4": ("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://checkip.amazonaws.com"),
     "v6": ("https://api6.ipify.org", "https://ipv6.icanhazip.com"),
 }
-# BY LITERAL, behind every proxy (an address in the URL, so no name is resolved by anything on the way, and the proxy is sent an
-# address: ``CONNECT 1.1.1.1:443`` and ``CONNECT [2606:4700:4700::1111]:443`` for an HTTP or HTTPS proxy, a destination of type 1
-# or 4 for SOCKS): the answer is lines of ``key=value`` and the address is the ``ip=`` line, from an endpoint whose certificate is
-# valid for the address. Two addresses of each family.
+# BY ADDRESS (``_LITERAL_ECHOES``), behind a proxy only (an address in the URL, so no name is resolved by anything on the way, and the
+# proxy is sent an address: ``CONNECT 1.1.1.1:443`` and ``CONNECT [2606:4700:4700::1111]:443`` for an HTTP or HTTPS proxy, a destination
+# of type 1 or 4 for SOCKS): the answer is lines of ``key=value`` and the address is the ``ip=`` line, from an endpoint whose
+# certificate is valid for the address. Three addresses of IPv4 and two of IPv6 (the third IPv4 one, 162.159.36.1, answers
+# ``/cdn-cgi/trace`` with a certificate that covers the address: verified 2026-12-18).
 _LITERAL_ECHOES: "Dict[str, Tuple[str, ...]]" = {
-    "v4": ("https://1.1.1.1/cdn-cgi/trace", "https://1.0.0.1/cdn-cgi/trace"),
+    "v4": ("https://1.1.1.1/cdn-cgi/trace", "https://1.0.0.1/cdn-cgi/trace", "https://162.159.36.1/cdn-cgi/trace"),
     "v6": ("https://[2606:4700:4700::1111]/cdn-cgi/trace", "https://[2606:4700:4700::1001]/cdn-cgi/trace"),
 }
 
@@ -312,7 +321,7 @@ def _classify(exc: BaseException) -> "tuple[str, str]":
     port behind socks5:// arrives as `ConnectTimeout` instead. What distinguishes
     them lives in the chained cause, which reaches `str(exc)`.
 
-    ORDER IS LOAD-BEARING in three places, and each is marked below. The general
+    ORDER IS LOAD-BEARING in four places, and each is marked below. The general
     rule: any branch testing a SUBCLASS must precede the branch testing its base,
     and `requests.exceptions` has two inheritance edges that are easy to miss -
     `SSLError` and `ProxyError` both subclass `ConnectionError`, and
@@ -326,6 +335,13 @@ def _classify(exc: BaseException) -> "tuple[str, str]":
         if code == "407":
             return "proxy_auth", f"proxy answered {code} to CONNECT"
         return "proxy_rejected", f"proxy answered {code} to CONNECT"
+
+    # ORDER 0: before the arm of the dead port (the `ConnectionError` arm below). The reply of a SOCKS5 proxy that refuses the tunnel
+    # arrives as a `ConnectionError` like a closed port does, and only the text of its cause tells them apart: read as a dead port it
+    # sent the reader to check the proxy host:port, which was answering.
+    reply = _SOCKS5_REPLY.search(text)
+    if reply and _SOCKS5_REPLIES[int(reply.group(1))] == reply.group(2):
+        return "proxy_rejected", f"proxy answered reply {reply.group(1)} to CONNECT"
 
     # ORDER 1: before the bare-ValueError branch. `InvalidSchema` inherits from
     # BOTH RequestException and ValueError, so without this a missing PySocks
@@ -397,18 +413,20 @@ def _proxy_is_set(proxy: Optional[Dict[str, str]]) -> bool:
     return bool(server) and server.lower() != "direct://"
 
 
-def _proxies_for(endpoint: ProxyEndpoint, road: Road) -> Dict[str, str]:
-    """The ``requests`` proxies mapping for ``endpoint``, with the scheme its road names (:data:`invisible_core._proxy.ROADS`).
+def _proxies_for(endpoint: ProxyEndpoint, road: Road, by_name: bool = False) -> Dict[str, str]:
+    """The ``requests`` proxies mapping for ``endpoint``, with the scheme its road names (:data:`invisible_core._proxy.ROADS`):
+    ``Road.scheme`` for a probe whose destination is an address, ``Road.name_scheme`` for one whose destination is a name (``by_name``).
 
-    The scheme is the one that sends what the BROWSER sends: the plain SOCKS spellings hand the proxy the address of the
-    destination (the spellings that resolve at the proxy would hand it a name, which the engine's session road does not do), and
-    an HTTP or HTTPS proxy is given a URL whose host is an address, so ``requests`` writes ``CONNECT <address>:443``, as the
-    engine's tunnel does (``netwerk/protocol/http/nsHttpConnection.cpp:2069`` of commit ``d1ec171b4c``). The endpoint is what :func:`invisible_core._proxy.parse_proxy` read, the one reader of
-    what the caller wrote, so the measurement and the browser cannot disagree on the host, the port or the credentials.
-    Credentials are URL-encoded."""
+    The scheme is the one that sends the proxy what the BROWSER sends for that destination: the plain SOCKS spellings hand it the
+    address of the destination, the spelling that resolves at the proxy hands it the name, and an HTTP or HTTPS proxy is
+    given a URL whose host is an address or a name, so ``requests`` writes ``CONNECT <host>:443``. The endpoint is what
+    :func:`invisible_core._proxy.parse_proxy` read, the one reader of what the caller wrote, so the measurement and the browser cannot
+    disagree on the host, the port or the credentials. Credentials are URL-encoded."""
+    scheme = road.name_scheme if by_name else road.scheme
+    assert scheme is not None, "this road has no probe of that form"
     host = f"[{endpoint.host}]" if ":" in endpoint.host else endpoint.host
     auth = f"{quote(endpoint.username, safe='')}:{quote(endpoint.password, safe='')}@" if endpoint.username else ""
-    url = f"{road.scheme}://{auth}{host}:{endpoint.port}"
+    url = f"{scheme}://{auth}{host}:{endpoint.port}"
     return {"http": url, "https": url}
 
 
@@ -443,14 +461,22 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
 
 
 def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
-              timeout: Any = None, family: int = socket.AF_INET):
+              timeout: Any = None, family: int = socket.AF_INET,
+              port_80: "Optional[tuple[Road, ProxyEndpoint]]" = None):
     """One GET of an echo endpoint. THE seam to the network of this module.
 
     Through a proxy the address family is the proxy's business and the request is
     a plain ``requests.get``; so it is direct with no family asked (``AF_UNSPEC``:
     the system chooses, as it does for a browser). Direct and bound to a family, it
     is made by a private session bound to ``family``, which keeps the choice off
-    every global."""
+    every global.
+
+    ``port_80`` is ``(road, endpoint)`` of the proxy when the request is the probe of the TUNNEL TO PORT 80 (``url`` is an ``http://``
+    URL, :func:`_port_80_url`; the endpoint is what :func:`invisible_core._proxy.parse_proxy` read): it
+    answers with the status of the request whatever it is, and follows no redirect (:func:`_tunnel_to_port_80`)."""
+    if port_80 is not None:
+        assert proxies, "a tunnel to port 80 is asked of a proxy"
+        return _tunnel_to_port_80(url, proxies, timeout, *port_80)
     if proxies or family == socket.AF_UNSPEC:
         return requests.get(url, proxies=proxies, timeout=timeout)
     source = _V6_SOURCE if family == socket.AF_INET6 else _V4_SOURCE
@@ -468,6 +494,105 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
                     f"no route over {'IPv6' if family == socket.AF_INET6 else 'IPv4'} "
                     f"to {urlsplit(url).hostname}") from exc
             raise
+
+
+def _port_80_url(url: str) -> str:
+    """The URL of the same host, in plain text on port 80 (``https://1.1.1.1/cdn-cgi/trace`` -> ``http://1.1.1.1/cdn-cgi/trace``): the
+    destination of the twin of a probe, the same address or name through the same proxy."""
+    host, path = _host_and_path(url)
+    return f"http://{f'[{host}]' if ':' in host else host}{path}"
+
+
+def _host_and_path(url: str) -> tuple[str, str]:
+    """The host (an IPv6 literal without its brackets) and the path (``/`` when empty) of the URL of an echo.
+
+    Built with ``partition`` and not with ``urlsplit``: ``urlsplit`` keeps an ``lru_cache`` of what it parsed, and a launch leaves
+    no state behind in the core. An echo URL has the form ``scheme://authority[/path]``, with an authority ``name``, ``name:port``,
+    ``IPv4``, ``IPv4:port``, ``[IPv6]`` or ``[IPv6]:port``, and never userinfo, query or fragment: the echoes are the module
+    constants ``_LITERAL_ECHOES`` and ``_NAME_ECHOES``, and the doubles the tests put in their place
+    (``https://127.0.0.1:<port>/trace``)."""
+    authority, slash, rest = url.partition("://")[2].partition("/")
+    if authority.startswith("["):
+        host = authority[1:].partition("]")[0]
+    else:
+        host = authority.rpartition(":")[0] if ":" in authority else authority
+    return host, slash + rest if slash else "/"
+
+
+class _TunnelStatus:
+    """What a request to port 80 got back: the status line of the origin, and nothing else (the body is not read)."""
+
+    def __init__(self, status_code: int) -> None:
+        self.status_code = status_code
+        self.text = ""
+
+    def raise_for_status(self) -> None:
+        pass
+
+
+def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Road, endpoint: ProxyEndpoint) -> _TunnelStatus:
+    """Open a tunnel to port 80 of the host of ``url`` through the proxy and read the status line of ``GET <path>``, whatever status
+    it is (a ``301`` is an answer: the tunnel opened and the origin spoke). NO REDIRECT IS EVER FOLLOWED: the question is whether the
+    proxy tunnels to port 80, and a redirect leads to another host.
+
+    A road that is spoken to by HTTP ``CONNECT`` (``Road.http_connect``) is spoken to by hand, because ``requests`` sends a plain
+    ``GET <absolute-URL>`` for an ``http://`` URL and never a ``CONNECT``: this one writes ``CONNECT host:80``, and only a ``2xx`` answer
+    to it opens the tunnel. Any other road goes through ``requests`` with the redirect off. ``timeout`` is the pair of ``requests``:
+    connecting, then each read. The proxy of the ``CONNECT`` is the ``endpoint`` that ``parse_proxy`` read, never the URL that
+    :func:`_proxies_for` built from it."""
+    if road.http_connect:
+        host, path = _host_and_path(url)
+        return _TunnelStatus(_connect_to_port_80(endpoint, host, path, timeout, road.tls_to_proxy))
+    resp = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=False)
+    return _TunnelStatus(resp.status_code)
+
+
+def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: Any, tls_to_proxy: bool) -> int:
+    """The status of ``GET <path>`` on port 80 of ``host`` through the HTTP or HTTPS proxy ``endpoint`` (see
+    :func:`_tunnel_to_port_80`). Raises ``OSError`` or ``ValueError`` when no tunnel opens or no status line comes back."""
+    connect_timeout, read_timeout = timeout if isinstance(timeout, tuple) else (timeout, timeout)
+    authority = f"[{host}]:80" if ":" in host else f"{host}:80"
+    head = f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n"
+    if endpoint.username:     # the rule of `_proxies_for`, so the twin and the probes on 443 send the same credentials
+        credentials = f"{endpoint.username}:{endpoint.password}".encode("utf-8")
+        head += "Proxy-Authorization: Basic %s\r\n" % base64.b64encode(credentials).decode("ascii")
+    sock = socket.create_connection((endpoint.host, endpoint.port), timeout=connect_timeout)
+    try:
+        if tls_to_proxy:
+            bundle = os.environ.get(environment.CA_BUNDLE) or requests.certs.where()
+            sock = ssl.create_default_context(cafile=bundle).wrap_socket(sock, server_hostname=endpoint.host)
+        sock.settimeout(read_timeout)
+        sock.sendall((head + "\r\n").encode("ascii"))
+        answer = _read_head(sock)
+        opened = _status_of(answer)
+        if not 200 <= opened < 300:
+            raise OSError(f"Tunnel connection failed: {opened}")
+        origin = f"[{host}]" if ":" in host else host     # an IPv6 literal is a Host between brackets (RFC 9110 §7.2)
+        sock.sendall(f"GET {path} HTTP/1.1\r\nHost: {origin}\r\nConnection: close\r\n\r\n".encode("ascii"))
+        return _status_of(_read_head(sock, until=b"\r\n"))
+    finally:
+        sock.close()
+
+
+def _read_head(sock: Any, until: bytes = b"\r\n\r\n") -> bytes:
+    """The bytes read from ``sock`` up to the end of the head (or of the status line): what a peer sends before it waits."""
+    data = b""
+    while until not in data:
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+        if len(data) > 65536:
+            raise ValueError("the head of the answer is too long")
+    return data
+
+
+def _status_of(head: bytes) -> int:
+    """The status code of the status line at the start of ``head``; ``ValueError`` when there is none."""
+    match = re.match(rb"HTTP/\d(?:\.\d)? (\d{3})", head)
+    if match is None:
+        raise ValueError("no status line came back")
+    return int(match.group(1))
 
 
 def _bind_refused_the_family(exc: BaseException, url: str, family: int) -> bool:
@@ -512,33 +637,43 @@ def measure_exit(
     *,
     timeout: float = 10.0,
     budget: float = 15.0,
+    known_forms: Optional[Forms] = None,
 ) -> Exit:
     """The exit of a session as ONE fact (:class:`invisible_core._exit.Exit`), measured once, on the road the session uses.
 
-    One round, nothing kept: the echoes for ``v4`` and ``v6`` run side by side on threads, and the UDP exchange
-    through the relay of a SOCKS5 proxy runs beside them (:mod:`invisible_core._udp_exit`; ``stun_servers`` are the servers it
+    One round, nothing kept. WITHOUT A PROXY the echoes for ``v4`` and ``v6`` are asked BY NAME, from the host, side by side (the
+    system resolves the name; one echo after the other inside a question), and every form of destination is ``accepted`` (a home line
+    has no proxy that refuses one). BEHIND A PROXY every PROBE the road allows is made once, all side by side, each on its own
+    connection (:func:`_probe_the_road`): by ADDRESS (``CONNECT 1.1.1.1:443``, a SOCKS5 destination of type 1 or 4), by NAME (``CONNECT
+    name:443``, a destination of type 3, which the proxy resolves and nothing here does), and the twin of each on port 80. What answered
+    is the record of the road (:func:`judge_probes`): the forms the proxy accepts (``Exit.forms``), the families the exit has, the value
+    of each (``v4``, ``v6``), and whether the exit is the same network from one connection to the next (``Exit.stable``). The UDP
+    exchange through the relay of a SOCKS5 proxy runs beside them (:mod:`invisible_core._udp_exit`; ``stun_servers`` are the servers it
     asks, as :func:`invisible_core._udp_exit.stun_servers` returns them, and a road with no relay ignores them). NO SERVER, NO
     EXCHANGE: ``stun_servers=()`` opens no UDP exchange at all (no UDP ASSOCIATE reaches the proxy) and ``Exit.udp`` is ``None``;
     the addresses are measured as always. It is what a caller that only compares addresses asks for (the periodic check of a
-    session, which has no use for the verdict of the relay). Which echoes are
-    asked, how, and through what, is the table of roads (:data:`invisible_core._proxy.ROADS`), read by the same code for every session:
+    session, which has no use for the verdict of the relay). Which probes a road allows is the table of roads
+    (:data:`invisible_core._proxy.ROADS`), read by the same code for every session:
 
-    * ``v4`` and ``v6`` are asked BY NAME when the name is resolved where the request goes: the system, for a direct session. A
-      name-only echo of one family (an A record only, or an AAAA record only) makes the family of the answer the question. ``seen`` is
-      asked of no echo: a direct session derives it like the roads behind a proxy do (:func:`_seen_of`: IPv6 when the exit has it).
-    * They are asked BY LITERAL, through the proxy, when the browser resolves the name itself and the proxy only ever sees an
-      address: every proxy. For SOCKS the engine's proxy info does not ask the proxy to resolve, so the name is resolved by the
-      browser's DoH through the proxy and the proxy gets an IPv4 or IPv6 address; for HTTP and HTTPS, from engine 74, the CONNECT
-      names the address the browser resolved the same way (``netwerk/protocol/http/StealthConnectTarget.cpp`` of commit
-      ``d1ec171b4c``), so the proxy is sent ``CONNECT 1.1.1.1:443`` and ``CONNECT [2606:4700:4700::1111]:443``. Only the families the
-      road carries are asked, and ``seen`` is not asked at all: it is derived (:func:`_seen_of`).
-    * A proxy that answers a 4xx other than 407 to the CONNECT of every address asked, so that no echo answers, is a proxy the
-      engine's tunnel cannot use: the measurement keeps it as ``Exit.seen_error`` of kind ``connect_address_refused``, and
-      :func:`refusal_of` makes the launch refuse it. A proxy that refuses only one family leaves that family absent (``v4`` or
-      ``v6`` is ``None``), as the browser would see it. Nothing falls back to a name.
+    * A SOCKS4 proxy is asked by IPv4 address only (the retail sends it the address). The other proxies, by address and by name, for
+      IPv4 and IPv6. ``seen`` is asked of no echo: it is derived (:func:`_seen_of`).
+    * A family is absent (``v4`` or ``v6`` is ``None``) only when every probe of it failed. A proxy that tunnels to names only (a SOCKS5
+      reply 2 to an address, an HTTP 403 to a ``CONNECT`` to one) has its exit measured by name.
+    * A road on which no probe got through and every one was answered by the proxy without opening the tunnel (a SOCKS5 reply, an HTTP
+      status) is not a refusal of the launch: the measurement keeps it as ``Exit.seen_error`` of kind ``proxy_rejected`` and the exit
+      stays unmeasured (``seen``, ``v4``, ``v6`` ``None``, every form ``unmeasured``), because the proxy opens no tunnel to the echoes
+      and may open one to the sites of its user. :func:`session_geo_of` goes on with a zone written and refuses a zone ``auto``.
+      An exit that rotates (another address for each connection) is not a refusal: ``Exit.stable`` is ``False``.
 
-    So the questions of a session are: direct, ``v4`` and ``v6`` by name; HTTP, HTTPS and SOCKS5, ``v4`` and ``v6`` by literal;
-    SOCKS4, ``v4`` by literal. ``seen`` is derived on every road.
+    So the questions of a session are: direct, ``v4`` and ``v6`` by name; behind a proxy, the probes of its road. ``seen`` is derived
+    on every road.
+
+    ``known_forms`` is the record of a road already measured at its birth (the ``forms`` of the :class:`Exit` of the launch). ``None``
+    is the birth: every probe and every twin. Given, and behind a proxy, only the probes of ONE form are made and no twin: by address
+    when the proxy accepted an address, else by name when it accepted a name; when it accepted neither, the whole measurement. The
+    periodic check of a session passes the forms of the Exit of its launch, so it opens one connection per probe of one form (5 with
+    the real echoes), never the 20 of a birth. ``Exit.forms`` is then ``known_forms`` itself, because a round of one form with no twin
+    says nothing about the others. A direct session ignores it: it is always asked by name and its forms are all accepted.
 
     ``timeout`` bounds ONE request; ``budget`` bounds the whole step, for each question: the remaining budget is handed to
     each request in turn, so a slow first endpoint shortens the second and the step ends within ``budget`` however many
@@ -546,7 +681,9 @@ def measure_exit(
     questions keep the whole ``budget``. THE WORST CASE, by construction: the questions run in parallel, so with IPv6 broken the way
     that hangs (a black hole: the path drops the packets and nothing answers) the launch is made longer by at most
     ``_IPV6_PROBE_BUDGET``, and by nothing else; with no IPv6 (the connect fails at once) or with IPv6 that works it costs
-    nothing. The UDP exchange has its own end and is waited for after.
+    nothing. The UDP exchange has its own end and is waited for after. BEHIND A PROXY a probe is ONE request with that guard (the pair
+    of ``timeout`` halves, and the budget of its family): there is no second try and no other echo, and when the guard ends the probe
+    has failed.
 
     NOTHING IS KEPT: every launch asks again, so what the exit costs is seen on each one. WITHOUT A PROXY, launches that ask at
     the SAME MOMENT wait for the one measurement in flight instead of making their own; the flight ends with the measurement
@@ -556,7 +693,7 @@ def measure_exit(
     It does not raise for a failed measurement: ``Exit.seen`` is ``None`` and ``Exit.seen_error`` is the
     :class:`GeoTimezoneError` that names the cause, one attempt per endpoint, for the caller that needs an address."""
     if _proxy_is_set(proxy):
-        return _measure_exit(proxy, stun_servers, timeout, budget)
+        return _measure_exit(proxy, stun_servers, timeout, budget, known_forms=known_forms)
 
     global _egress_flight
     with _egress_lock:
@@ -572,7 +709,7 @@ def measure_exit(
         return flight.exit
 
     try:
-        flight.exit = _measure_exit(None, stun_servers, timeout, budget)
+        flight.exit = _measure_exit(None, stun_servers, timeout, budget, known_forms=known_forms)
     except BaseException as exc:
         flight.error = exc
         raise
@@ -630,11 +767,12 @@ def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
 
 
 def _question_urls(road: Road) -> "Dict[str, Tuple[Tuple[str, ...], bool]]":
-    """The echoes the road asks: ``{question: (urls, by_literal)}`` (see :data:`invisible_core._proxy.ROADS`). ``seen`` is not a
-    question: every road derives it (:func:`_seen_of`)."""
-    if road.by_name:
-        return {key: (urls, False) for key, urls in _NAME_ECHOES.items()}
-    return {_FAMILY_QUESTION[family]: (_LITERAL_ECHOES[_FAMILY_QUESTION[family]], True) for family in road.literal_families}
+    """The echoes a DIRECT session asks, one after the other: ``{question: (urls, by_literal)}``, always by name (the system resolves
+    it). A road behind a proxy asks no question: it makes probes (:func:`_probes_of`). ``seen`` is not a question: every road derives
+    it (:func:`_seen_of`)."""
+    if road.address_families or road.name_families:
+        return {}
+    return {key: (urls, False) for key, urls in _NAME_ECHOES.items()}
 
 
 def _echo_address(text: str, by_literal: bool) -> str:
@@ -649,20 +787,51 @@ def _echo_address(text: str, by_literal: bool) -> str:
     raise ValueError("the reply has no ip= line")
 
 
-def _connect_refusal(exc: BaseException, url: str) -> Optional[str]:
-    """What the proxy said, when ``exc`` is the proxy answering a 4xx OTHER THAN 407 to the CONNECT of an echo asked by literal
-    (``proxy answered 403 to CONNECT 1.1.1.1:443``), else ``None``. A 407 never gets here (it is ``proxy_auth``, the credentials) and a 5xx
-    is the proxy failing: neither says that the proxy will not tunnel to an address."""
-    status = _TUNNEL_STATUS.search(f"{type(exc).__name__}: {exc}")
-    if status is None or not 400 <= int(status.group(1)) < 500:
-        return None
-    target = urlsplit(url)      # the netloc keeps the brackets of an IPv6 literal, as the CONNECT writes it
-    return f"proxy answered {status.group(1)} to CONNECT {target.netloc if target.port else target.netloc + ':443'}"
+def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[str, str]]", proxy: Optional[Dict[str, str]],
+             timeout: float, remaining: float) -> "Tuple[Optional[str], Optional[_Attempt]]":
+    """ONE request to ONE echo, once: ``(the address it reports, None)``, or ``(None, the attempt that failed)``. The address is of the
+    family ``question`` is about, is routable, and for ``v6`` is one the core accepts as the network of a home; anything else is a
+    failed attempt. ``remaining`` is what is left of the deadline of the question: the request never takes more."""
+    started = time.monotonic()
+    try:
+        # A PAIR, not a scalar. `requests` applies a scalar timeout to the CONNECT phase and then again to the READ
+        # phase, so `timeout=10` can spend twenty seconds in a single call and blow a budget of fifteen on its own
+        # (measured 2026-08-10 with a proxy that had stopped routing: `20.1s` against `budget=15` and "1 of 3
+        # endpoints"). Half per phase guarantees that ONE call cannot exceed what is left, so the loop really does
+        # reach the second and third endpoint when the first goes quiet.
+        slice_ = min(timeout, remaining)
+        # The family of the socket is told only to a request the host makes itself and bound to one family.
+        bound = {} if proxies else {"family": _SOCKET_FAMILY[question]}
+        resp = _http_get(url, proxies=proxies, timeout=(slice_ / 2, slice_ / 2), **bound)
+        resp.raise_for_status()
+        parsed = ipaddress.ip_address(_echo_address(resp.text, by_literal))   # raises ValueError if not an IP
+        wanted = _QUESTION_VERSION[question]
+        if parsed.version != wanted:
+            raise ValueError(f"the reply is an IPv{parsed.version} address, and this echo is asked for IPv{wanted}")
+    except Exception as exc:  # noqa: BLE001 - one failed attempt
+        kind, detail = _classify(exc)
+        return None, _Attempt(url, time.monotonic() - started, kind, _without_credentials(detail, proxy))
+
+    if any(parsed in net for net in _NOT_ROUTABLE):
+        # A well-formed answer that cannot be an egress IP. Recorded as a failed attempt rather than returned, because
+        # until 2026-09-02 it WAS returned: a proxy that had stopped routing answered `10.x.x.x` here, sailed through,
+        # and failed two steps later as "not present in the geoip database" - which blames the database for a proxy
+        # that was not proxying.
+        return None, _Attempt(url, time.monotonic() - started, "not_routing", f"{parsed} is not a routable public address")
+    if question == "v6":
+        try:
+            prefix6_of(str(parsed))
+        except ValueError:
+            # An IPv6 address the engine would refuse as the network of a home (Teredo, 6to4, documentation): not an
+            # IPv6 exit, for the declaration it would have to feed.
+            return None, _Attempt(url, time.monotonic() - started, "not_routing",
+                                  f"{parsed} is not a global unicast address a home could have")
+    return str(parsed), None
 
 
 def _ask(question: str, urls: "Tuple[str, ...]", by_literal: bool, proxies: "Optional[Dict[str, str]]",
          proxy: Optional[Dict[str, str]], timeout: float, budget: float) -> "Tuple[Optional[str], List[_Attempt]]":
-    """One question of the exit (``v4`` or ``v6``): the echoes in turn until one answers with an address of the
+    """One question of the exit of a DIRECT session (``v4`` or ``v6``): the echoes in turn until one answers with an address of the
     family the question is about. ``(address or None, the attempts that failed)``."""
     attempts: "List[_Attempt]" = []
     deadline = time.monotonic() + budget
@@ -670,84 +839,230 @@ def _ask(question: str, urls: "Tuple[str, ...]", by_literal: bool, proxies: "Opt
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
-        started = time.monotonic()
-        try:
-            # A PAIR, not a scalar. `requests` applies a scalar timeout to the CONNECT phase and then again to the READ
-            # phase, so `timeout=10` can spend twenty seconds in a single call and blow a budget of fifteen on its own
-            # (measured 2026-08-10 with a proxy that had stopped routing: `20.1s` against `budget=15` and "1 of 3
-            # endpoints"). Half per phase guarantees that ONE call cannot exceed what is left, so the loop really does
-            # reach the second and third endpoint when the first goes quiet.
-            slice_ = min(timeout, remaining)
-            # The family of the socket is told only to a request the host makes itself and bound to one family.
-            bound = {} if proxies else {"family": _SOCKET_FAMILY[question]}
-            resp = _http_get(url, proxies=proxies, timeout=(slice_ / 2, slice_ / 2), **bound)
-            resp.raise_for_status()
-            parsed = ipaddress.ip_address(_echo_address(resp.text, by_literal))   # raises ValueError if not an IP
-            wanted = _QUESTION_VERSION[question]
-            if parsed.version != wanted:
-                raise ValueError(f"the reply is an IPv{parsed.version} address, and this echo is asked for IPv{wanted}")
-        except Exception as exc:  # noqa: BLE001 - try the next endpoint
-            kind, detail = _classify(exc)
-            # Behind a proxy a literal is asked so that the proxy is sent an address, as the engine's tunnel sends it: a proxy
-            # that answers a 4xx to that CONNECT does not accept an address, which is not the failure `proxy_rejected` says.
-            refusal = _connect_refusal(exc, url) if by_literal and proxies and kind == "proxy_rejected" else None
-            if refusal is not None:
-                kind, detail = _ADDRESS_REFUSED, refusal
-            attempts.append(_Attempt(url, time.monotonic() - started, kind, _without_credentials(detail, proxy)))
-            continue
-
-        if any(parsed in net for net in _NOT_ROUTABLE):
-            # A well-formed answer that cannot be an egress IP. Recorded as a failed attempt rather than returned, because
-            # until 2026-09-02 it WAS returned: a proxy that had stopped routing answered `10.x.x.x` here, sailed through,
-            # and failed two steps later as "not present in the geoip database" - which blames the database for a proxy
-            # that was not proxying.
-            attempts.append(_Attempt(url, time.monotonic() - started, "not_routing",
-                                     f"{parsed} is not a routable public address"))
-            continue
-        if question == "v6":
-            try:
-                prefix6_of(str(parsed))
-            except ValueError:
-                # An IPv6 address the engine would refuse as the network of a home (Teredo, 6to4, documentation): not an
-                # IPv6 exit, for the declaration it would have to feed.
-                attempts.append(_Attempt(url, time.monotonic() - started, "not_routing",
-                                         f"{parsed} is not a global unicast address a home could have"))
-                continue
-        return str(parsed), attempts
+        address, attempt = _ask_one(question, url, by_literal, proxies, proxy, timeout, remaining)
+        if address is not None:
+            return address, attempts
+        assert attempt is not None
+        attempts.append(attempt)
     return None, attempts
 
 
-def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], timeout: float, budget: float) -> Exit:
+# ---------------------------------------------------------------------------------------------------------------------------
+# THE PROBES: what the exit of a session behind a proxy is asked, and what the answers say about the road.
+#
+# ⛔ THIS MEASURES THE ROAD; IT DOES NOT BY ITSELF START THE BROWSER ON A PROXY THAT TUNNELS ONLY TO NAMES. What it gives the launch is
+# the exit of such a proxy (the families, the address a site sees, the zone and the language) and the record of the forms the proxy
+# accepts (``Exit.forms``). What the PROXY IS SENT by the engine (the name or the address in the CONNECT) is decided by the engine, with
+# the record that reaches it on the wire in a later change; until then the engine sends what it sent.
+
+#: The two forms of destination a probe is made with.
+ADDRESS = "address"
+NAME = "name"
+
+
+class _Probe(NamedTuple):
+    """One question to one echo, through the proxy: the form of its destination, the question (``v4`` or ``v6``), the URL, and its
+    position among the echoes of that form and question (the order in which the answers are preferred)."""
+
+    form: str
+    question: str
+    url: str
+    order: int
+
+
+class _Answer(NamedTuple):
+    """What one probe got, as :func:`judge_probes` reads it: ``address`` is what the echo reported (``None``: the probe failed) and
+    ``twin`` whether the twin of the probe, the same destination on port 80, was tunnelled."""
+
+    form: str
+    question: str
+    order: int
+    address: Optional[str]
+    twin: bool
+
+
+class Judgement(NamedTuple):
+    """What the answers of the probes say: the forms the proxy accepts, the address of each family, and whether the exit is stable."""
+
+    forms: Forms
+    v4: Optional[str]
+    v6: Optional[str]
+    stable: Optional[bool]
+
+
+def _probes_of(road: Road, form: Optional[str] = None) -> "List[_Probe]":
+    """Every probe the road allows, in the order the answers are preferred: by ADDRESS (IPv4 then IPv6), then by NAME. A direct session
+    has none. With ``form`` (``address`` or ``name``) only the probes of that form."""
+    probes: "List[_Probe]" = []
+    for this, families, echoes in ((ADDRESS, road.address_families, _LITERAL_ECHOES), (NAME, road.name_families, _NAME_ECHOES)):
+        if form is not None and form != this:
+            continue
+        for family in families:
+            question = _FAMILY_QUESTION[family]
+            probes.extend(_Probe(this, question, url, order) for order, url in enumerate(echoes[question]))
+    return probes
+
+
+def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
+    """The rule: from what the probes answered to the forms, the families and the value of the exit. A PURE function (no network, no
+    clock): the same answers give the same record whatever the order they came in. A probe that is not in ``answers`` was not made.
+
+    * A family is there when ANY probe of it answered: it is absent only when all of them failed.
+    * ``address`` is ``accepted`` when a probe by address answered; ``refused`` when none did and at least two by name did (one answer
+      can be luck, two are the proxy); else ``unmeasured``. ``name`` is the same with the forms swapped, and is ``unmeasured`` when no
+      probe by name was made (SOCKS4 sends no name).
+    * ``port_80`` is ``accepted`` when a twin on port 80 was tunnelled; ``refused`` when none was and at least two probes on 443
+      answered; else ``unmeasured``.
+    * The value of a family comes from the probes by address when the proxy accepts an address, else from those by name; among those
+      that answered, the FIRST in the order of the lists, never the first to arrive: the outcome does not depend on the timing.
+    * ``stable`` is read from the answers already there: ``False`` when two answers of one family name different networks
+      (:func:`invisible_core._exit.network_identity`), ``True`` when a family answered at least twice and no family differs, ``None``
+      when no family answered twice.
+    * The code of a reply (a SOCKS5 reply, an HTTP status) decides nothing here: it is for the message."""
+    made = {form: [a for a in answers if a.form == form] for form in (ADDRESS, NAME)}
+    answered = {form: [a for a in made[form] if a.address is not None] for form in (ADDRESS, NAME)}
+
+    def form_of(this: str, other: str) -> str:
+        if answered[this]:
+            return ACCEPTED
+        return REFUSED if made[this] and len(answered[other]) >= 2 else UNMEASURED
+
+    total = len(answered[ADDRESS]) + len(answered[NAME])
+    if any(a.twin for a in answers):
+        port_80 = ACCEPTED
+    else:
+        port_80 = REFUSED if total >= 2 else UNMEASURED
+    forms = Forms(name=form_of(NAME, ADDRESS), address=form_of(ADDRESS, NAME), port_80=port_80)
+
+    def value(question: str) -> Optional[str]:
+        for form in (ADDRESS, NAME):
+            found = sorted((a for a in answered[form] if a.question == question), key=lambda a: a.order)
+            if found:
+                return found[0].address
+        return None
+
+    identities = {question: {network_identity(a.address) for a in answered[ADDRESS] + answered[NAME] if a.question == question}
+                  for question in ("v4", "v6")}
+    counts = {question: sum(1 for a in answered[ADDRESS] + answered[NAME] if a.question == question) for question in ("v4", "v6")}
+    stable: Optional[bool] = None
+    if any(len(found) > 1 for found in identities.values()):
+        stable = False
+    elif any(count >= 2 for count in counts.values()):
+        stable = True
+    return Judgement(forms, value("v4"), value("v6"), stable)
+
+
+def _probe_through_proxy(probe: _Probe, proxies: "Dict[str, str]", proxy: Optional[Dict[str, str]], timeout: float,
+                         budget: float) -> "Tuple[Optional[str], Optional[_Attempt]]":
+    """One probe, once: no second try and no other echo. Its limit is the guard of a question (the ``timeout`` of each request and
+    the budget of its family, :data:`_QUESTION_BUDGET`); when it runs out the probe has failed."""
+    return _ask_one(probe.question, probe.url, probe.form == ADDRESS, proxies, proxy, timeout,
+                    min(budget, _QUESTION_BUDGET.get(probe.question, budget)))
+
+
+def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, endpoint: ProxyEndpoint, timeout: float,
+                        budget: float) -> bool:
+    """Whether the twin of ``probe`` (the same host on port 80, through the same proxy and with the same form of destination) was
+    tunnelled: the request got a status line, whichever it is. Once, with the guard of the probe it follows."""
+    slice_ = min(timeout, min(budget, _QUESTION_BUDGET.get(probe.question, budget)))
+    try:
+        _http_get(_port_80_url(probe.url), proxies=proxies, timeout=(slice_ / 2, slice_ / 2), port_80=(road, endpoint))
+    except Exception:  # noqa: BLE001 - a twin that fails is a tunnel to port 80 that did not open
+        return False
+    return True
+
+
+def _form_to_ask(known_forms: Optional[Forms]) -> Optional[str]:
+    """The ONE form a road already measured is asked by: ``address`` when the proxy accepted an address, else ``name`` when it accepted
+    a name, else ``None`` (nothing accepted is known, or nothing is known: the whole measurement)."""
+    if known_forms is None:
+        return None
+    if known_forms.address == ACCEPTED:
+        return ADDRESS
+    return NAME if known_forms.name == ACCEPTED else None
+
+
+def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], road: Road, timeout: float,
+                    budget: float, known_forms: Optional[Forms] = None) -> "Tuple[Judgement, List[_Attempt], int]":
+    """Every probe of the road, ONCE, side by side (a thread for each probe and one for each twin, each on its own connection), and
+    what they say (:func:`judge_probes`). ``(judgement, the attempts that failed in the order of the probes, the number of probes)``.
+
+    With ``known_forms`` that accept a form (:func:`_form_to_ask`) only the probes of that form are made, with no twin and no probe of
+    the other form, and the judgement keeps ``known_forms`` as its forms: the record of the road at its birth, which a round of one form
+    says nothing about."""
+    form = _form_to_ask(known_forms)
+    probes = _probes_of(road, form)
+    if not probes:
+        form = None
+        probes = _probes_of(road)
+    proxies = {ADDRESS: _proxies_for(endpoint, road), NAME: _proxies_for(endpoint, road, by_name=True) if road.name_scheme else {}}
+    got: "List[Tuple[Optional[str], Optional[_Attempt]]]" = [(None, None)] * len(probes)
+    twins = [False] * len(probes)
+
+    def ask(index: int) -> None:
+        got[index] = _probe_through_proxy(probes[index], proxies[probes[index].form], proxy, timeout, budget)
+
+    def twin(index: int) -> None:
+        twins[index] = _twin_through_proxy(probes[index], proxies[probes[index].form], road, endpoint, timeout, budget)
+
+    targets = ((ask, "443"),) if form is not None else ((ask, "443"), (twin, "80"))
+    threads = [threading.Thread(target=target, args=(index,), name=f"invisible-exit-{probe.form}-{probe.question}-{probe.order}-{label}",
+                                daemon=True)
+               for index, probe in enumerate(probes) for target, label in targets]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    answers = [_Answer(p.form, p.question, p.order, got[i][0], twins[i]) for i, p in enumerate(probes)]
+    attempts = [attempt for _, attempt in got if attempt is not None]
+    judgement = judge_probes(answers)
+    if form is not None:
+        judgement = judgement._replace(forms=known_forms)
+    return judgement, attempts, len(probes)
+
+
+def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], timeout: float, budget: float, *,
+                  known_forms: Optional[Forms] = None) -> Exit:
     """One round of :func:`measure_exit`; see there."""
     started = time.monotonic()
     try:
         endpoint = parse_proxy(proxy) if _proxy_is_set(proxy) else None
     except ValueError as exc:
         # The one reader of a proxy refuses it: nothing can be asked through it.
-        return Exit(None, None, None, None, exc)
+        return Exit(None, None, None, None, exc, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
     road = road_of(endpoint)
-    proxies = _proxies_for(endpoint, road) if endpoint is not None else None
     # The UDP exchange runs beside the echoes, through the same proxy: the two are independent until they are compared, so
     # a launch pays the longer of the two and not their sum. A road with no relay starts none.
     pending = _udp_exit.start_measurement(proxy, stun_servers) if road.udp_relay and len(stun_servers) else None
 
-    questions = _question_urls(road)
-    answers: "Dict[str, Tuple[Optional[str], List[_Attempt]]]" = {}
+    if endpoint is None:
+        # A direct session: the system resolves the name, one echo after the other, and there is no proxy that refuses a form.
+        questions = _question_urls(road)
+        answers: "Dict[str, Tuple[Optional[str], List[_Attempt]]]" = {}
 
-    def run(question: str) -> None:
-        urls, by_literal = questions[question]
-        answers[question] = _ask(question, urls, by_literal, proxies, proxy, timeout,
-                                 min(budget, _QUESTION_BUDGET.get(question, budget)))
+        def run(question: str) -> None:
+            urls, by_literal = questions[question]
+            answers[question] = _ask(question, urls, by_literal, None, proxy, timeout,
+                                     min(budget, _QUESTION_BUDGET.get(question, budget)))
 
-    threads = [threading.Thread(target=run, args=(question,), name=f"invisible-exit-{question}", daemon=True)
-               for question in questions]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+        threads = [threading.Thread(target=run, args=(question,), name=f"invisible-exit-{question}", daemon=True)
+                   for question in questions]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        v4 = answers.get("v4", (None, []))[0]
+        v6 = answers.get("v6", (None, []))[0]
+        # The attempts of the two families, which are what `seen` is derived from.
+        attempts = [attempt for question in questions for attempt in answers[question][1]]
+        total = sum(len(urls) for urls, _ in questions.values())
+        v4_failed = tuple(answers.get("v4", (None, []))[1])
+        forms, stable = Forms(ACCEPTED, ACCEPTED, ACCEPTED), None
+    else:
+        judgement, attempts, total = _probe_the_road(endpoint, proxy, road, timeout, budget, known_forms)
+        v4, v6, forms, stable = judgement.v4, judgement.v6, judgement.forms, judgement.stable
+        v4_failed = tuple(a for a in attempts if a.url in set(_LITERAL_ECHOES["v4"]) | set(_NAME_ECHOES["v4"]))
 
-    v4 = answers.get("v4", (None, []))[0]
-    v6 = answers.get("v6", (None, []))[0]
     seen = _seen_of(v4, v6)
     udp = None   # a road with no relay, or no server asked: no exchange was made
     if pending is not None:
@@ -755,31 +1070,35 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
         udp = pending.probe()
     error = None
     if seen is None:
-        # The attempts of the two families, which are what `seen` is derived from.
-        attempts = [attempt for question in questions for attempt in answers[question][1]]
-        total = sum(len(urls) for urls, _ in questions.values())
-        if endpoint is not None and all(answers[question][1] and all(a.kind == _ADDRESS_REFUSED for a in answers[question][1])
-                                        for question in questions):
-            # Every family asked was refused a tunnel to an address: nothing falls back to a name, the launch says why.
-            error = _address_refused(endpoint, proxy, attempts)
+        if endpoint is not None and attempts and all(a.kind == "proxy_rejected" for a in attempts):
+            # Every probe made was answered by the proxy without opening the tunnel: it opened no tunnel to any destination asked.
+            error = _proxy_rejected(endpoint, proxy, attempts)
         else:
             error = _unseen(attempts, total, proxy, endpoint is not None, budget, time.monotonic() - started)
-    return Exit(seen, v4, v6, udp, error, tuple(answers.get("v4", (None, []))[1]))
+    return Exit(seen, v4, v6, udp, error, v4_failed, forms=forms, stable=stable)
 
 
-def _address_refused(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], attempts: "List[_Attempt]") -> GeoTimezoneError:
-    """The error of a proxy that refused the CONNECT to an address, for every family asked (``kind="connect_address_refused"``):
-    the proxy (as ``type://host:port``, never its credentials), what it answered to which address, why that matters, and what to do."""
+_REPLY_SEEN = re.compile(r"answered (reply \d|\d{3}) to CONNECT")
+
+
+def _proxy_rejected(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], attempts: "List[_Attempt]") -> GeoTimezoneError:
+    """The error of a proxy that answered without opening the tunnel to any destination asked, names and addresses (``kind="proxy_rejected"``):
+    the proxy (as ``type://host:port``, never its credentials), the codes it answered, what to do, and one line per probe."""
     host = f"[{endpoint.host}]" if ":" in endpoint.host else endpoint.host
+    codes: "List[str]" = []
+    for attempt in attempts:
+        found = _REPLY_SEEN.search(attempt.detail)
+        if found and found.group(1) not in codes:
+            codes.append(found.group(1))
     lines = [
-        f"the proxy {endpoint.type}://{host}:{endpoint.port} refuses a CONNECT to an IP address ({attempts[0].detail})",
-        "why: the engine resolves the name of a site by DoH through the proxy and sends the CONNECT to that address, never to the "
-        "name, so a browser behind this proxy cannot connect to any site",
-        f"what to do: {_remedy(_ADDRESS_REFUSED, True)}",
+        f"the proxy {endpoint.type}://{host}:{endpoint.port} opened no tunnel to any destination asked, names and addresses "
+        f"(answers seen: {', '.join(codes)})",
+        f"what to do: {_remedy('proxy_rejected', True)}",
+        "to go on with this proxy anyway, give an explicit IANA zone (timezone=\"Europe/Rome\"): the exit is then not measured and "
+        "the launch goes on",
     ]
     lines.extend(a.line() for a in attempts)
-    message = "\n".join(lines)
-    return GeoTimezoneError(_without_credentials(message, proxy), kind="connect_address_refused", attempts=tuple(attempts))
+    return GeoTimezoneError(_without_credentials("\n".join(lines), proxy), kind="proxy_rejected", attempts=tuple(attempts))
 
 
 def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, str]], proxied: bool, budget: float,
@@ -814,19 +1133,21 @@ def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, st
 
 
 def refusal_of(exit: Exit, proxied: bool) -> Optional[GeoTimezoneError]:
-    """The refusal a launch makes of this exit, or ``None``. Two shapes, which a launch and a context with a proxy of its own both
-    raise, whatever zone was asked for (an explicit zone does not save a browser that cannot connect):
+    """The refusal a launch makes of this exit, or ``None``. One shape, which a launch and a context with a proxy of its own both
+    raise, whatever zone was asked for (an explicit zone does not save a browser that cannot connect): a direct session whose exit
+    has ``v6`` and no ``v4`` (``kind="ipv6_only_no_proxy"``).
 
-    * a direct session whose exit has ``v6`` and no ``v4`` (``kind="ipv6_only_no_proxy"``);
-    * a session behind a proxy that refused the CONNECT to an address for every family asked (``kind="connect_address_refused"``,
-      kept by the measurement as ``exit.seen_error``): from engine 74 the CONNECT names the address the browser resolved, so such a
-      proxy cannot carry the session, and nothing is asked again by name.
+    A session behind a proxy has NO refusal here. A proxy on which no probe got through and every one was answered without opening
+    the tunnel (``kind="proxy_rejected"``, kept by the measurement as ``exit.seen_error``) says only that it opens no tunnel to the
+    echoes of the measurement: a proxy that lets through an allowlist of sites answers every echo that way and carries the sites of its
+    user, where a retail Firefox starts. So the exit stays unmeasured (``seen``, ``v4`` and ``v6`` are ``None``, every form
+    ``unmeasured``), a zone written goes on with it, and a zone ``auto``, which needs the address of the exit, is refused by
+    :func:`session_geo_of` with that same ``seen_error``.
 
     The message names the IPv4 echoes of THIS measurement that failed (``exit.v4_failed``: URL, class and reason of each, as
     :meth:`_Attempt.line` writes them); nothing is asked again."""
     if proxied:
-        error = exit.seen_error
-        return error if isinstance(error, GeoTimezoneError) and error.kind == _ADDRESS_REFUSED else None
+        return None
     if exit.v4 is not None or exit.v6 is None:
         return None
     lines = [_remedy("ipv6_only_no_proxy", False)]
@@ -1143,7 +1464,8 @@ def prepare_session_geo(
     language. Timezone precedence is the table in the module docstring; the address is best-effort
     (a failure to see it that the timezone path doesn't need won't
     break the launch - but if the timezone path *does* need it behind a proxy,
-    that path still fails loudly). A direct session on a host with IPv6 and no IPv4
+    that path still fails loudly: behind a proxy that opens no tunnel to the echoes, ``auto`` is refused with ``kind="proxy_rejected"``
+    and a zone written goes on with the exit unmeasured). A direct session on a host with IPv6 and no IPv4
     is refused (:func:`refusal_of`), with or without an explicit zone.
 
     ``locale`` is what the caller asked for, a tag or "auto", and the returned
@@ -1194,13 +1516,14 @@ def session_geo_of(
 
     ``timezone``, ``proxy``, ``locale`` and ``seed`` are what :func:`prepare_session_geo` documents. ``proxy`` is the proxy
     ``exit`` was measured through (``None``: the host's own road): it tells a failure which advice to give, and the language
-    where it may not look. An explicit zone does not need the address, so a failure to see one is kept and the zone wins; the
-    ``"auto"`` branch raises with it (:class:`GeoTimezoneError`)."""
+    where it may not look. An explicit zone does not need the address, so a failure to see one is kept and the zone wins, a proxy
+    that answered every echo without opening the tunnel (``kind="proxy_rejected"``) included; the ``"auto"`` branch raises with it
+    (:class:`GeoTimezoneError`)."""
     tz = (timezone or "").strip()
     proxy_set = _proxy_is_set(proxy)
     refusal = refusal_of(exit, proxy_set)
     if refusal is not None:
-        raise refusal  # no route for the browser: not a geo gap an explicit zone covers
+        raise refusal  # a direct session with no IPv4: no route for the browser, not a geo gap an explicit zone covers
     egress_ip, egress_err = exit.seen, exit.seen_error
 
     # Timezone resolution - the precedence of the module docstring.

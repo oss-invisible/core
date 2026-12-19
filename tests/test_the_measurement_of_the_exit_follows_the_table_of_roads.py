@@ -1,7 +1,7 @@
 """The exit is measured by ONE function that reads a TABLE of roads, and the fact it makes has no default.
 
-The roads are data (``_proxy.ROADS``): for each kind of session, who resolves the name of an echo (so whether the core asks by name or by
-literal), which families the road carries to a literal, and whether it has a UDP relay. No line of the core compares a scheme or a type
+The roads are data (``_proxy.ROADS``): for each kind of session, the scheme a probe is made with by address and by name, the families the
+road carries to each, and whether it has a UDP relay. No line of the core compares a scheme or a type
 of proxy: a new kind of proxy is a new row. The static checks below read the source of the module with ``ast``, so they fail when a case per proxy type comes back, when the
 exit gets a default, or when a kind of proxy the core accepts has no row.
 """
@@ -72,26 +72,33 @@ def test_a_direct_session_asks_the_echo_of_each_family_by_name_from_the_host_on_
 
 
 @pytest.mark.parametrize("proxy", [HTTP, HTTPS], ids=["http", "https"])
-def test_an_http_session_asks_by_literal_through_the_proxy_and_never_by_name(monkeypatch, proxy):
-    """CHANGED (was: every echo by name, the proxy resolving it): the engine 74 makes the browser resolve the name by DoH through the
-    proxy and the CONNECT names the address (``netwerk/protocol/http/StealthConnectTarget.cpp`` of ``d1ec171b4c``), so the core asks the
-    echoes the same way as it does behind SOCKS, and ``seen`` is derived (the IPv6 address first)."""
+def test_an_http_session_asks_every_echo_by_address_and_by_name_through_the_proxy(monkeypatch, proxy):
+    """CHANGED (was ``..._asks_by_literal_through_the_proxy_and_never_by_name``: only the by-address echoes, ``urls <= literals``): the
+    road is probed by FORM, so the proxy is sent the address of every by-address echo (``CONNECT 1.1.1.1:443``) and the name of every
+    by-name one (``CONNECT name:443``), each once, all through the scheme of the proxy. ``seen`` is derived (the IPv6 address first)."""
     calls = _record(monkeypatch)
     exit = _measure(proxy)
     assert (exit.seen, exit.v4, exit.v6) == (EXIT6, EXIT4, EXIT6)
-    urls = {url for url, _, _ in calls}
-    assert urls <= {u for echoes in _geo._LITERAL_ECHOES.values() for u in echoes}, "only literals: no name reaches the proxy"
+    urls = [url for url, _, _ in calls]
+    expected = [u for echoes in _geo._LITERAL_ECHOES.values() for u in echoes] + [u for echoes in _geo._NAME_ECHOES.values() for u in echoes]
+    assert sorted(urls) == sorted(expected), "every echo of both tables is asked, each once"
     scheme = proxy["server"].split("://")[0]
     assert all(p == {"http": "%s://gw.example:%s" % (scheme, proxy["server"].rsplit(":", 1)[1]),
                      "https": "%s://gw.example:%s" % (scheme, proxy["server"].rsplit(":", 1)[1])} for _, p, _ in calls)
 
 
-def test_a_socks5_session_asks_by_literal_through_socks5_and_never_by_name(monkeypatch):
+def test_a_socks5_session_asks_by_address_through_socks5_and_by_name_through_the_scheme_that_sends_the_name(monkeypatch):
+    """CHANGED (was ``..._asks_by_literal_through_socks5_and_never_by_name``): the by-address echoes go through ``socks5`` (a destination
+    of type 1 or 4), the by-name ones through the scheme that makes the proxy resolve the name (a destination of type 3,
+    ``Road.name_scheme``): no name passes the resolver of the host."""
     calls = _record(monkeypatch)
     exit = _measure(SOCKS5)
     literals = {u for echoes in _geo._LITERAL_ECHOES.values() for u in echoes}
-    assert {url for url, _, _ in calls} <= literals, "no name of the table is asked behind SOCKS5"
-    assert all(p == {"http": "socks5://gw.example:1080", "https": "socks5://gw.example:1080"} for _, p, _ in calls)
+    names = {u for echoes in _geo._NAME_ECHOES.values() for u in echoes}
+    assert {url for url, _, _ in calls} == literals | names, "the by-address and the by-name echoes are asked"
+    assert all(p == {"http": "socks5://gw.example:1080", "https": "socks5://gw.example:1080"} for url, p, _ in calls if url in literals)
+    named = _proxy.ROADS["socks"].name_scheme
+    assert all(p == {"http": named + "://gw.example:1080", "https": named + "://gw.example:1080"} for url, p, _ in calls if url in names)
     assert (exit.v4, exit.v6) == (EXIT4, EXIT6)
     assert exit.seen == EXIT6, "`seen` is derived from the two families (IPv6 first, as Firefox connects)"
 
@@ -99,7 +106,7 @@ def test_a_socks5_session_asks_by_literal_through_socks5_and_never_by_name(monke
 def test_a_socks4_session_asks_by_ipv4_literal_through_socks4_and_has_no_ipv6(monkeypatch):
     calls = _record(monkeypatch)
     exit = _measure(SOCKS4)
-    assert {url for url, _, _ in calls} == set(_geo._LITERAL_ECHOES["v4"][:1]), "one IPv4 literal, and no IPv6 literal, no name"
+    assert sorted(url for url, _, _ in calls) == sorted(_geo._LITERAL_ECHOES["v4"]), "every IPv4 literal once, and no IPv6 literal, no name"
     assert all(p == {"http": "socks4://gw.example:1080", "https": "socks4://gw.example:1080"} for _, p, _ in calls)
     assert (exit.seen, exit.v4, exit.v6) == (EXIT4, EXIT4, None)
 
@@ -158,9 +165,9 @@ def test_the_questions_of_one_measurement_run_side_by_side(monkeypatch, proxy, p
 @pytest.mark.timeout(120)
 @pytest.mark.parametrize("proxy", [SOCKS5, HTTP, HTTPS], ids=["socks5", "http", "https"])
 def test_the_questions_are_not_asked_one_after_the_other_even_with_a_proxy(monkeypatch, proxy):
-    """Behind every proxy the two questions are by literal (the engine 74 names the address in the CONNECT of HTTP and HTTPS as SOCKS
-    does), and a barrier of two parties is passed only when they are in flight at once."""
-    gate = threading.Barrier(2)
+    """CHANGED (was a barrier of two parties, the two questions): behind every proxy EVERY probe of the road is in flight at once, and a
+    barrier of as many parties as the road has probes is passed only when they are."""
+    gate = threading.Barrier(len(_geo._probes_of(_proxy.road_of(_proxy.parse_proxy(proxy)))))
 
     def fake_get(url, proxies=None, timeout=None, family=None):
         gate.wait()
@@ -181,16 +188,16 @@ def test_an_ipv6_the_engine_would_refuse_is_no_ipv6_exit(monkeypatch, refused):
 
 
 def test_the_prefix_and_the_verdict_are_derived_not_stored():
-    from invisible_core._exit import Exit      # here, not at the top: the file is collected on the code before the change
-    assert {f.name for f in dataclasses.fields(Exit)} == {"seen", "v4", "v6", "udp", "seen_error", "v4_failed"}
-    exit = Exit(EXIT6, EXIT4, EXIT6, None, None)
+    from invisible_core._exit import Exit, Forms, UNMEASURED      # here, not at the top: the file is collected on the code before the change
+    assert {f.name for f in dataclasses.fields(Exit)} == {"seen", "v4", "v6", "udp", "seen_error", "v4_failed", "forms", "stable"}
+    exit = Exit(EXIT6, EXIT4, EXIT6, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
     assert exit.prefix6 == PREFIX6 and exit.udp_verdict is None
-    assert Exit(EXIT4, EXIT4, None, None, None).prefix6 == ""
-    assert Exit(EXIT4, EXIT4, None, None, ValueError("x")) == Exit(EXIT4, EXIT4, None, None, None), "the reason is not compared"
-    assert "seen_error" not in repr(Exit(None, None, None, None, ValueError("x")))
+    assert Exit(EXIT4, EXIT4, None, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None).prefix6 == ""
+    assert Exit(EXIT4, EXIT4, None, None, ValueError("x"), forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None) == Exit(EXIT4, EXIT4, None, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None), "the reason is not compared"
+    assert "seen_error" not in repr(Exit(None, None, None, None, ValueError("x"), forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None))
     failed = (_geo._Attempt("https://echo.invalid/", 0.1, "connect_failed", "no route"),)
-    assert Exit(EXIT6, None, EXIT6, None, None, failed) == Exit(EXIT6, None, EXIT6, None, None), "the failed echoes are not compared"
-    assert "echo.invalid" not in repr(Exit(EXIT6, None, EXIT6, None, None, failed)) and "v4_failed" not in repr(exit)
+    assert Exit(EXIT6, None, EXIT6, None, None, failed, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None) == Exit(EXIT6, None, EXIT6, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None), "the failed echoes are not compared"
+    assert "echo.invalid" not in repr(Exit(EXIT6, None, EXIT6, None, None, failed, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)) and "v4_failed" not in repr(exit)
     with pytest.raises(dataclasses.FrozenInstanceError):
         exit.v6 = None
 
@@ -199,12 +206,14 @@ def test_the_prefix_and_the_verdict_are_derived_not_stored():
 
 
 def test_the_fact_of_the_exit_has_no_default_anywhere():
-    from invisible_core._exit import Exit
+    from invisible_core._exit import Exit, Forms
     from invisible_core._geo import SessionGeo
     from invisible_core._webrtc_network import declared_network, network_to_declare
     assert all(f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING
                for f in dataclasses.fields(Exit) if f.name not in ("seen_error", "v4_failed")), "a field of the exit has a default"
     assert [f.name for f in dataclasses.fields(Exit)][-2:] == ["seen_error", "v4_failed"], "the diagnoses come after the facts"
+    assert Forms._field_defaults == {}, "a form of the proxy has a default"
+    assert _proxy.Road._field_defaults == {}, "a column of the table of roads has a default"
     for function in (network_to_declare, declared_network):
         parameter = inspect.signature(function).parameters["exit"]
         assert parameter.default is inspect.Parameter.empty, "%s gives the exit a default" % function.__name__
@@ -334,17 +343,23 @@ def test_a_road_with_a_udp_relay_starts_the_exchange_and_declares_the_exit_and_o
 
 
 def test_the_old_translation_of_the_scheme_is_gone():
+    """CHANGED: ``socks5h`` is the scheme of the probes by name (``Road.name_scheme``), written once, in the table of roads; it stays out of
+    the code of the measurement. ``socks4a`` and the old names stay gone."""
     source = inspect.getsource(_geo)
     for word in ("socks5h", "socks4a", "_proxies_for_requests", "discover_egress_ip", "_host_is_ipv6_only"):
         code = [line for line in source.splitlines() if word in line and not line.lstrip().startswith("#")]
         assert not code, "%s is back: %r" % (word, code)
+    assert 'name_scheme="socks5h"' in inspect.getsource(_proxy), "the scheme of the probes by name is a column of the table of roads"
 
 
 def test_every_kind_of_proxy_the_core_accepts_has_a_road():
     assert set(_proxy.ROADS) == {None} | set(_proxy._PROXY_TYPES.values())
-    for road in _proxy.ROADS.values():
-        assert road.by_name or road.literal_families, "a road is asked by name or by literal"
-        assert not (road.by_name and road.literal_families)
+    for key, road in _proxy.ROADS.items():
+        if key is None:
+            assert (road.scheme, road.name_scheme, road.address_families, road.name_families) == (None, None, (), ()), "a direct session makes no probe"
+        else:
+            assert road.scheme is not None and road.address_families, "a road behind a proxy is probed by address"
+            assert bool(road.name_scheme) == bool(road.name_families), "a road is probed by name exactly when it has a scheme for it"
 
 
 def test_the_two_measurements_of_one_exit_are_gone():

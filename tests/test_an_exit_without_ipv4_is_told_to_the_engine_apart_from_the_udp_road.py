@@ -42,7 +42,13 @@ _FORM = re.compile(r"^v4=(none|\d+\.\d+\.\d+\.\d+);v6=([01])$")
 
 
 def _exit(v4, v6, udp=None) -> Exit:
-    return Exit(v4 or v6, v4, v6, udp, None)
+    # The facts of the road (``forms``, ``stable``) are passed by name when ``Exit`` has them, as the environment above is composed,
+    # so the file runs on the code before them too.
+    facts = {}
+    if "forms" in inspect.signature(Exit).parameters:
+        from invisible_core._exit import UNMEASURED, Forms
+        facts = {"forms": Forms(UNMEASURED, UNMEASURED, UNMEASURED), "stable": None}
+    return Exit(v4 or v6, v4, v6, udp, None, **facts)
 
 
 #: The four exits of a session. ``relay`` is the probe a SOCKS5 relay that carries exactly the families of the exit would report.
