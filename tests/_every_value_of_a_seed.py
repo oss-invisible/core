@@ -34,7 +34,7 @@ if __name__ == "__main__":
 from invisible_core import generate_profile, translate_profile_to_prefs  # noqa: E402
 from invisible_core._fpforge.generate import REGISTRY  # noqa: E402
 from invisible_core._cookies import persona_cookies  # noqa: E402
-from invisible_core._exit import Exit  # noqa: E402
+from invisible_core._exit import Exit, Forms, UNMEASURED  # noqa: E402
 from invisible_core._geoposition import declared_position  # noqa: E402
 from invisible_core._webrtc_network import network_to_declare  # noqa: E402
 from invisible_core.juggler import _behaviour as hand  # noqa: E402
@@ -67,7 +67,9 @@ PINS = {
 }
 
 LOCALE, ZONE, NOW = "en-US", "America/New_York", 1_700_000_000
-EXIT = Exit(seen="198.51.100.7", v4="198.51.100.7", v6=None, udp=None, seen_error=None)
+#: An exit with IPv4 alone, measured on no form of destination and no stability: the WebRTC network of a direct launch.
+EXIT = Exit(seen="198.51.100.7", v4="198.51.100.7", v6=None, udp=None, seen_error=None,
+            forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
 CITY = (40.7128, -74.006)
 VIEWPORT, BOX = (1280.0, 720.0), (620.0, 240.0, 180.0, 40.0)
 
@@ -128,7 +130,7 @@ def values(seed, pins="no pin"):
         out["prefs on Linux"] = _prefs(profile, "linux")
         out["cookies"] = persona_cookies(profile, LOCALE, now=NOW)
         out["hand"] = _hand(seed)
-        out["webrtc"] = network_to_declare(seed, EXIT)
+        out["webrtc"] = network_to_declare(seed, EXIT, proxy=None)
         out["geoposition"] = declared_position(seed, *CITY)
     else:
         out["profile"] = fields
