@@ -102,9 +102,10 @@ def test_the_integer_logarithm_is_within_2_to_the_minus_90_of_the_exact_one():
 _PACKAGE = Path(draw_module.__file__).parent
 _GENERATOR = sorted(_PACKAGE.glob("*.py")) + [_PACKAGE.parent / "_webgl_personas.py"]
 _RANDOMNESS = {"random", "hashlib", "secrets", "hmac", "zlib", "binascii", "uuid", "numpy", "seedmix"}
-#: What the seed may be handed to: the draws, and the calls that carry it to them.
+#: What the seed may be handed to: the draws, and the calls that carry it to them. `generate_profile` is the loop of
+#: the generator, which reads the seed only with `draw` and `pick`: `_fpforge/possible.py` passes the seed to it.
 _HANDED_TO = {"check_seed", "draw", "pick", "pick_option", "include", "included", "compute", "_one", "_drawn",
-              "_drawn_record"}
+              "_drawn_record", "generate_profile"}
 
 
 def _seed_reads(source):

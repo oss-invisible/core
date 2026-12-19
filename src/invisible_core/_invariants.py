@@ -23,7 +23,6 @@ the generator does not import them.
 from __future__ import annotations
 
 import collections
-import functools
 import re
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Tuple
 
@@ -62,16 +61,11 @@ class Invariant(NamedTuple):
 
 # ── what the invariants read, from the files of the package, once ─────────
 
-@functools.cache
-def _devices() -> Dict[str, List[Dict[str, Any]]]:
-    """{renderer: [device]}, the real devices of each renderer."""
-    return _webgl_personas._gfx_devices()
+_DEVICES: Dict[str, List[Dict[str, Any]]] = _webgl_personas._gfx_devices()
+"""{renderer: [device]}, the real devices of each renderer."""
 
-
-@functools.cache
-def _family_of_device() -> Dict[str, str]:
-    """{the label of a device: its family}."""
-    return {d["label"]: d["family"] for devices in _devices().values() for d in devices}
+_FAMILY_OF_DEVICE: Dict[str, str] = {d["label"]: d["family"] for devices in _DEVICES.values() for d in devices}
+"""{the label of a device: its family}."""
 
 
 def _family_threads(family: str) -> FrozenSet[int]:
@@ -80,9 +74,7 @@ def _family_threads(family: str) -> FrozenSet[int]:
     return frozenset(o.value for o in TABLES["threads"].rows([family]) if o.p)
 
 
-@functools.cache
-def _clean_render_seeds() -> FrozenSet[int]:
-    return frozenset(o.value for o in TABLES["webgl_render_noise_seeds"].rows([]))
+_CLEAN_RENDER_SEEDS: FrozenSet[int] = frozenset(o.value for o in TABLES["webgl_render_noise_seeds"].rows([]))
 
 
 def _screen(prefs: Mapping[str, Any]) -> Tuple[int, int, float]:
@@ -108,7 +100,7 @@ def _software(profile, prefs):
 
 
 def _device(profile, prefs):
-    if profile.gpu.device not in [d["label"] for d in _devices().get(prefs[RENDERER], [])]:
+    if profile.gpu.device not in [d["label"] for d in _DEVICES.get(prefs[RENDERER], [])]:
         return "the device %s behind the renderer %r" % (profile.gpu.device, prefs[RENDERER])
 
 
@@ -131,13 +123,13 @@ def _even(profile, prefs):
 
 
 def _family_has_threads(profile, prefs):
-    family = _family_of_device().get(profile.gpu.device)
+    family = _FAMILY_OF_DEVICE.get(profile.gpu.device)
     if family and prefs[THREADS] not in _family_threads(family):
         return "%r threads with %s, of the family %s" % (prefs[THREADS], profile.gpu.device, family)
 
 
 def _core_ultra(profile, prefs):
-    family = _family_of_device().get(profile.gpu.device) or ""
+    family = _FAMILY_OF_DEVICE.get(profile.gpu.device) or ""
     if family.startswith("gen") and family not in CORE_ULTRA and prefs[THREADS] in CORE_ULTRA_THREADS:
         return "%d threads with %s, of the family %s" % (prefs[THREADS], profile.gpu.device, family)
 
@@ -194,7 +186,7 @@ def _touch(profile, prefs):
 
 def _render_seed(profile, prefs):
     seed = prefs.get(P + "fpp.hw_seed")
-    if type(seed) is not int or seed <= 0 or seed not in _clean_render_seeds():
+    if type(seed) is not int or seed <= 0 or seed not in _CLEAN_RENDER_SEEDS:
         return "the render-noise seed %r" % (seed,)
 
 
@@ -224,7 +216,8 @@ INVARIANTS = (
               "one), and Windows 11 asks for 2 cores", _even),
     Invariant("family", "an integrated GPU comes with a thread count of a processor of its family",
               "scripts/tables/sources/integrated-gpu-processors.json: the processors of each GPU family, with their "
-              "cores and threads, from gpu-db's families and the processor lists of Wikipedia and Intel",
+              "cores and threads, from a public database of GPU families and the processor lists of Wikipedia and "
+              "Intel",
               _family_has_threads),
     Invariant("core-ultra", "no thread count that came with Core Ultra sits beside an older integrated Intel GPU",
               "the lists of Intel's processors (scripts/tables/sources/integrated-gpu-processors.json names them): of "
