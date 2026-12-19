@@ -23,6 +23,10 @@ What a test can make the gateway do:
 * ``v6_destinations``  a map from a destination the client names by IPv6 literal (ATYP 4, a documentation address) to the
                        (host, port) of a ``FakeStun`` on 127.0.0.1 that answers for it; a datagram to any other IPv6 destination is
                        recorded and goes nowhere (a relay that cannot reach it). Without the map nothing is forwarded over IPv6.
+* ``v4_destinations``  the IPv4 twin of ``v6_destinations`` (ATYP 1): when it is given, a datagram the client names by IPv4 literal goes to
+                       the mapped (host, port) of a ``FakeStun`` on 127.0.0.1, an IPv4 destination not in the map is recorded and goes
+                       nowhere (a test can name public literals without a datagram leaving loopback), and the reply is framed with the
+                       address and port the client named. Without it (None) a datagram goes to the address the client named.
 
 Everything it saw is kept: ``associates``, ``datagrams`` (destination, payload, as the relay received
 them), ``credentials_seen``, and ``control_open_during_udp`` (was the TCP control connection still
@@ -119,10 +123,12 @@ class UdpGateway:
                  unspecified_bnd: bool = False, hold: Optional[threading.Event] = None,
                  close_after_associate: bool = False,
                  v6_destinations: Optional[Dict[Tuple[str, int], Tuple[str, int]]] = None,
+                 v4_destinations: Optional[Dict[Tuple[str, int], Tuple[str, int]]] = None,
                  only_ports: Optional[Tuple[int, ...]] = None):
         self.hold, self.close_after_associate = hold, close_after_associate
         self.only_ports = only_ports
         self.v6_destinations = dict(v6_destinations or {})
+        self.v4_destinations = None if v4_destinations is None else dict(v4_destinations)
         self.associate_reply, self.drop_first, self.silent = associate_reply, drop_first, silent
         self.user, self.password = user, password
         self.unspecified_bnd = unspecified_bnd
@@ -260,7 +266,7 @@ class UdpGateway:
         out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         out.bind(("127.0.0.1", 0))
         client: List[Optional[Tuple[str, int]]] = [None]
-        # where an answer came from -> the IPv6 literal the client named for it (its reply is framed with that address)
+        # where an answer came from -> the IPv6 (or, with ``v4_destinations``, IPv4) literal the client named for it (its reply is framed with that address)
         named_by: Dict[Tuple[str, int], Tuple[str, int]] = {}
         bnd = "0.0.0.0" if self.unspecified_bnd else "127.0.0.1"
         self.relay_address = relay.getsockname()
@@ -289,7 +295,7 @@ class UdpGateway:
                     target = self.v6_destinations.get((host, dport))
                 else:
                     host, dport, payload = socket.inet_ntoa(d[4:8]), struct.unpack("!H", d[8:10])[0], d[10:]
-                    target = (host, dport)
+                    target = (host, dport) if self.v4_destinations is None else self.v4_destinations.get((host, dport))
                     if payload == END_OF_THE_COUNT:
                         # A test's own marker: logged, and it is neither the client (the replies go to the product) nor forwarded.
                         self.datagrams.append((host, dport, payload))
@@ -305,7 +311,7 @@ class UdpGateway:
                     continue
                 if self.only_ports is not None and dport not in self.only_ports:
                     continue      # recorded above, goes nowhere: this relay carries UDP to those ports only
-                if d[3] == 4:
+                if d[3] == 4 or self.v4_destinations is not None:
                     named_by[target] = (host, dport)
                 if self.hold is not None:
                     # Recorded now, forwarded when the event is set (a thread each: the relay goes on receiving).
@@ -327,7 +333,9 @@ class UdpGateway:
                     continue
                 named = named_by.get((src[0], src[1]))
                 if named is not None:
-                    hdr = b"\x00\x00\x00\x04" + socket.inet_pton(socket.AF_INET6, named[0]) + struct.pack("!H", named[1])
+                    v6_named = ":" in named[0]
+                    hdr = (b"\x00\x00\x00\x04" if v6_named else b"\x00\x00\x00\x01") \
+                        + socket.inet_pton(socket.AF_INET6 if v6_named else socket.AF_INET, named[0]) + struct.pack("!H", named[1])
                 else:
                     hdr = b"\x00\x00\x00\x01" + socket.inet_aton(src[0]) + struct.pack("!H", src[1])
                 try:

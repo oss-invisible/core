@@ -280,17 +280,19 @@ def test_a_failure_does_not_put_the_credentials_in_the_log(caplog):
 
 
 # the servers: an explicit parameter of the launch ----------------------------------------------------------
-def test_the_default_servers_are_one_constant_of_two_ipv4_literals_and_one_ipv6_with_a_port():
-    """CHANGED (was two IPv4 literals): the measurement is per family, so a server of each family is asked
-    (the AAAA address of the second operator's STUN name, verified to answer a Binding request over IPv6)."""
+def test_the_default_servers_are_one_constant_of_ip_literals_with_a_port_on_3478_and_on_443():
+    """The measurement is per family, so a server of each family is asked: the three servers on port 3478, the port the operator
+    documents (two IPv4 anycast prefixes and the AAAA address of the second operator's STUN name), and then the IPv4 address of that
+    STUN name and the same IPv6 address on port 443, for a relay that carries UDP to port 443 only (an addition: the 3478 ones stay first)."""
     from invisible_core._udp_exit import DEFAULT_STUN_SERVERS
-    assert DEFAULT_STUN_SERVERS == ("141.101.90.1:3478", "162.159.207.1:3478", "[2606:4700:49::]:3478")
+    assert DEFAULT_STUN_SERVERS == ("141.101.90.1:3478", "162.159.207.1:3478", "[2606:4700:49::]:3478",
+                                    "162.159.207.0:443", "[2606:4700:49::]:443")
     versions = []
     for entry in DEFAULT_STUN_SERVERS:
         host, port = _udp_exit._server(entry)
         versions.append(ipaddress.ip_address(host).version)
         assert 0 < port < 65536
-    assert versions == [4, 4, 6]
+    assert versions == [4, 4, 6, 4, 6]
     # The form the launch parameter takes: the constant can be passed back as it is.
     assert _udp_exit.stun_servers(DEFAULT_STUN_SERVERS) == _udp_exit.stun_servers(None)
 
