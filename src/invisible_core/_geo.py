@@ -29,6 +29,7 @@ import base64
 import functools
 import ipaddress
 import os
+import queue
 import re
 import socket
 import ssl
@@ -44,6 +45,8 @@ import requests
 import socks
 import urllib3.connection
 import urllib3.connectionpool
+import urllib3.contrib.socks
+import urllib3.exceptions
 
 from . import _udp_exit, environment
 from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
@@ -128,6 +131,12 @@ _REMEDY = {
     "read_timeout": (
         "the proxy accepted the connection and then never answered",
         "the endpoint accepted the connection and then never answered"),
+    # A SOCKS proxy whose TCP connection opened and whose negotiation got no answer before the deadline, on the connection and on its backup.
+    "socks_unanswered": (
+        "the proxy accepted the connection and never answered the SOCKS negotiation - it is up but opens no tunnel in time, so check "
+        "the proxy and what it is asked to reach",
+        "something on this network accepted the connection and never answered the SOCKS negotiation, so a transparent proxy is "
+        "intercepting the request"),
     "tls_failed": (
         "TLS to the endpoint failed THROUGH the proxy, which is what an "
         "intercepting proxy looks like - check the certificate chain",
@@ -325,7 +334,7 @@ def _classify(exc: BaseException) -> "tuple[str, str]":
     port behind socks5:// arrives as `ConnectTimeout` instead. What distinguishes
     them lives in the chained cause, which reaches `str(exc)`.
 
-    ORDER IS LOAD-BEARING in four places, and each is marked below. The general
+    ORDER IS LOAD-BEARING in five places, and each is marked below. The general
     rule: any branch testing a SUBCLASS must precede the branch testing its base,
     and `requests.exceptions` has two inheritance edges that are easy to miss -
     `SSLError` and `ProxyError` both subclass `ConnectionError`, and
@@ -377,6 +386,15 @@ def _classify(exc: BaseException) -> "tuple[str, str]":
     # ordered branches read as one group.
     if isinstance(exc, requests.exceptions.ReadTimeout):
         return "read_timeout", "connected, then no reply before the deadline"
+
+    # ORDER 4: before the arm of the connection that failed, which a ``ConnectTimeout`` falls in. A SOCKS proxy whose TCP connection OPENED and
+    # whose negotiation was not answered before the deadline reaches here as a ``ConnectTimeout`` too (``urllib3`` makes it from the timeout of
+    # the negotiation, ``_as_connection_error``), and "nothing accepted a connection" is false of it: the proxy accepted it. What tells them
+    # apart is the ``socks.ProxyError`` of the chain: the one of the TCP connection is a ``ProxyConnectionError``, the one of the negotiation a
+    # ``GeneralProxyError`` whose ``socket_err`` is the timeout.
+    unanswered = _socks_error_of(exc)
+    if isinstance(unanswered, socks.GeneralProxyError) and isinstance(unanswered.socket_err, socket.timeout):
+        return "socks_unanswered", "connected, then no answer to the SOCKS negotiation before the deadline"
 
     if isinstance(exc, (requests.exceptions.ProxyError,
                         requests.exceptions.ConnectTimeout,
@@ -435,6 +453,23 @@ def _proxy_addresses(endpoint: ProxyEndpoint) -> "Tuple[str, ...]":
     return tuple(dict.fromkeys(str(entry[4][0]) for entry in found)) or (endpoint.host,)
 
 
+def _socks_error_of(exc: BaseException) -> "Optional[socks.ProxyError]":
+    """The ``socks.ProxyError`` in the chain of ``exc`` (``__cause__``, ``__context__``, the ``reason`` of a ``MaxRetryError`` and the
+    exceptions in ``args``), or ``None``: the exception PySocks raised, whose class and whose ``socket_err`` ``requests`` and ``urllib3`` hide.
+    The chain holds at most one that matters (the first found): see :func:`_tcp_to_proxy_failed`."""
+    pending, seen = [exc], set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, socks.ProxyError):
+            return current
+        pending.extend(link for link in (current.__cause__, current.__context__, getattr(current, "reason", None),
+                                         *current.args) if isinstance(link, BaseException))
+    return None
+
+
 def _tcp_to_proxy_failed(exc: BaseException) -> bool:
     """Whether ``exc``, raised by one request through a SOCKS proxy, says that the TCP connection to the proxy itself did not open: the one
     failure after which the next address of the proxy is tried (:func:`_try_each_address`). Read from the exception chain, because
@@ -443,30 +478,20 @@ def _tcp_to_proxy_failed(exc: BaseException) -> bool:
 
     * ``socks.py:787-800``: ``super().connect(proxy_addr)`` raises ``socket.error`` (a refusal, an unreachable network, and a connect
       TIMEOUT too, ``socket.timeout`` being an ``OSError``) and becomes ``ProxyConnectionError(msg, error)``. This is the only place
-      that class is raised.
-    * ``socks.py:806-820``: once connected, a ``socket.error`` of the negotiation (a read timeout among them) becomes
-      ``GeneralProxyError("Socket error", error)`` (:814), and a ``ProxyError`` of the negotiation itself (``:278`` "Connection closed
-      unexpectedly", a refusal reply) is re-raised as it is (:820). None of them is a ``ProxyConnectionError``.
+      that class is raised, and :func:`_open_through_socks` raises it in the same place: the TCP connection to the proxy, and nothing else.
+    * ``socks.py:806-820``: once connected, an ``OSError`` of the negotiation (a read timeout among them, and a ``ProxyError`` of the
+      negotiation, which is one) becomes ``GeneralProxyError("Socket error", error)`` (:808-814); :func:`_open_through_socks` raises it in the
+      same way. None of them is a ``ProxyConnectionError``.
     * ``urllib3/contrib/socks.py:128-147`` (``_new_conn``) turns every ``socks.ProxyError`` into a urllib3 error and drops its class: a
       ``socket_err`` that is a timeout gives ``ConnectTimeoutError ... from e`` (:134-137), another ``socket_err`` gives
-      ``NewConnectionError`` WITHOUT ``from e`` (:141-143, so the ``ProxyError`` is left only as the implicit ``__context__``), none gives
-      ``NewConnectionError ... from e`` (:145-147). ``urllib3/util/retry.py:555`` raises ``MaxRetryError(...) from reason`` and
-      ``requests/adapters.py:713-729`` raises its own error inside that handler (``__context__`` again).
+      ``NewConnectionError`` (:141-143), none gives ``NewConnectionError ... from e`` (:145-147); :func:`_as_connection_error` makes the same
+      three errors, from the same cases, for the connection of the core (:class:`_SocksBackup`), always ``from`` the ``ProxyError``.
+      ``urllib3/util/retry.py:555`` raises ``MaxRetryError(...) from reason`` and ``requests/adapters.py:713-729`` raises its own error inside
+      that handler (``__context__`` again).
 
-    So the chain (``__cause__``, ``__context__``, the ``reason`` of a ``MaxRetryError`` and the exceptions in ``args``) holds exactly one
-    ``socks.ProxyError``, and its class is the answer. A failure with none in its chain (a failure after the tunnel is open: TLS to the
-    echo, the read of the answer) is not a failed connection to the proxy."""
-    pending, seen = [exc], set()
-    while pending:
-        current = pending.pop()
-        if id(current) in seen:
-            continue
-        seen.add(id(current))
-        if isinstance(current, socks.ProxyError):
-            return isinstance(current, socks.ProxyConnectionError)
-        pending.extend(link for link in (current.__cause__, current.__context__, getattr(current, "reason", None),
-                                         *current.args) if isinstance(link, BaseException))
-    return False
+    So the chain holds exactly one ``socks.ProxyError``, and its class is the answer. A failure with none in its chain (a failure after the
+    tunnel is open: TLS to the echo, the read of the answer) is not a failed connection to the proxy."""
+    return isinstance(_socks_error_of(exc), socks.ProxyConnectionError)
 
 
 def _try_each_address(call: Any, ways: Any) -> Any:
@@ -476,11 +501,13 @@ def _try_each_address(call: Any, ways: Any) -> Any:
 
     THE RULE, ours (the one ``urllib3/util/connection.py:60-85`` and ``socket.create_connection`` already apply to
     an HTTP or an HTTPS proxy and to a connection of the UDP exchange): the next address is tried ONLY when the TCP connection to the
-    previous one failed (:func:`_tcp_to_proxy_failed`). Once the connection to an address is open the negotiation runs once, on it,
-    whatever comes after: a timeout or an error there ends the request, and the last address ends it with its own error. PySocks
-    (``socks.py:180-209``, ``create_connection``) repeats the whole negotiation on every address of a NAME, each with the whole timeout,
-    which is why the proxy is handed to it as one literal at a time. No wait is added: each address has the connect timeout of the
-    request."""
+    previous one failed (:func:`_tcp_to_proxy_failed`). Once the connection to an address is open the negotiation runs on it, whatever
+    comes after: a timeout or an error there ends the request, and the last address ends it with its own error. The negotiation is made
+    on that connection and, when it is slow, on the backup connection to the SAME address that Firefox opens (:class:`_SocksBackup`); it is
+    never made on another address. PySocks (``socks.py:180-209``, ``create_connection``) repeats the whole negotiation on every address of a
+    NAME, each with the whole timeout, which is why the proxy is handed to it as one literal at a time (the connection of the core opens the
+    addresses of the name it is given by the TCP connection alone, :func:`_open_through_socks`). No wait is added: each address has the
+    connect timeout of the request."""
     if not isinstance(ways, list):
         return call(ways)
     for way in ways[:-1]:
@@ -552,14 +579,13 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
 
 
 # ⛔ THE WAIT FOR THE REPLY TO A ``CONNECT`` IS BOUND BY THE TIME LEFT OF THE QUESTION, in ONE place (:func:`_wait_for_the_connect_reply`), read
-# by the two requests that send a ``CONNECT`` to an HTTP or HTTPS proxy: the tunnel to port 443 (:class:`_TimedTunnel`, through
-# :class:`_BoundAdapter`) and the tunnel to port 80 (:func:`_connect_to_port_80`). The TCP connect to the proxy keeps the connect half of the
-# slice, which is what tells a proxy that is not there; but a proxy that is there may take longer than that half to open the tunnel (a real
-# one answered after about 5.25 s, with half of 10 s at 5), and the retail Firefox waits for it. Nothing here adds a request, a connection
-# or a deadline: the budget of the question is still the only one.
-#
-# THE SAME RULE IS OPEN FOR A SOCKS PROXY, not applied: PySocks negotiates the whole exchange (greeting, authentication and the CONNECT) under
-# the ONE timeout of its socket, which is the connect half, and a SOCKS proxy that answers its CONNECT later than that half fails the probe.
+# by the requests that send a ``CONNECT`` to an HTTP or HTTPS proxy (the tunnel to port 443, :class:`_TimedTunnel`, through
+# :class:`_BoundAdapter`, and the tunnel to port 80, :func:`_connect_to_port_80`) and by the ones that negotiate with a SOCKS proxy (the probes
+# on 443 and the twin on port 80, :func:`_open_through_socks`, through :class:`_SocksAdapter`). The TCP connect to the proxy keeps the connect
+# half of the slice, which is what tells a proxy that is not there; but a proxy that is there may take longer than that half to open the
+# tunnel (a real one answered after about 5.25 s, with half of 10 s at 5), and the retail Firefox waits for it. Nothing here adds a
+# deadline: the budget of the question is still the only one. What a SOCKS connection adds is the backup connection of Firefox
+# (:data:`_SOCKS_BACKUP_AFTER`), made inside that same budget.
 class _Bounds(tuple):
     """The ``(connect, read)`` pair of the ``timeout`` of ``requests``, and with it ``until``: the instant (``time.monotonic``) at which the
     budget of the question ends, and ``connect_by_http``: whether the road of the request is spoken to by HTTP ``CONNECT``, the column
@@ -634,6 +660,210 @@ class _TimedHTTPSPool(_TimedPool, urllib3.connectionpool.HTTPSConnectionPool):
     ConnectionCls = _TimedHTTPSConnection
 
 
+# ⛔ A CONNECTION TO A SOCKS PROXY IS MADE AS FIREFOX MAKES IT. The socket of a SOCKS proxy is "connected" only when the negotiation is
+# over (``netwerk/socket/nsSOCKSIOLayer.cpp:1288-1307``, of Firefox 159 as the engine carries it), so what the browser starts with a timer is
+# the whole of it: a transport that has not connected after ``network.http.connection-retry-timeout`` (250 ms,
+# ``modules/libpref/init/all.js:1197``, read into ``mIdleSynTimeout`` at ``netwerk/protocol/http/nsHttpHandler.cpp:1490-1492``) gets a
+# backup transport beside it (``SetupBackupTimer``, ``netwerk/protocol/http/DnsAndConnectSocket.cpp:313-327``), and the rules of the two are
+# those of ``DnsAndConnectSocket.cpp:272-291``: the first connection to SUCCEED is the one used; when one of them fails the other is
+# waited for; a connection that fails before the timer fires opens no backup; and no third is ever made.
+#: The time after which a SOCKS connection (the TCP connection and the negotiation) that has not finished gets a second one to the same
+#: address of the proxy, in seconds. The preference ``network.http.connection-retry-timeout``, 250 ms in Firefox.
+_SOCKS_BACKUP_AFTER = 0.250
+
+
+def _drop(sock: Any) -> None:
+    """Close a socket nobody will use. ``shutdown`` first: on Linux ``close`` alone leaves a thread that is blocked reading the socket blocked."""
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+    sock.close()
+
+
+def _open_through_socks(options: "Dict[str, Any]", destination: "Tuple[str, int]", connect_timeout: Optional[float], until: Optional[float],
+                        source_address: "Optional[Tuple[str, int]]", socket_options: Any, register: Any) -> Any:
+    """ONE connection through a SOCKS proxy: the TCP connection to the proxy (under ``connect_timeout``, and one address of the name of
+    the proxy after the other, when it has several, only after a TCP connection that failed), then the negotiation of ``destination`` on it,
+    which waits for the time left of the question (:func:`_wait_for_the_connect_reply`) and is never repeated on another address. The
+    socket is a ``socks.socksocket`` and the negotiation is its own (``_proxy_negotiators``, ``socks.py:723-728``; what ``connect`` does at
+    ``socks.py:787`` and ``:808-809``, with the two timeouts told apart, which ``connect`` cannot do under the one timeout of its socket).
+    ``register(sock)`` hands every socket to whoever may have to close it. Raises what PySocks raises: ``ProxyConnectionError`` for the
+    TCP connection, ``GeneralProxyError("Socket error", error)`` for the negotiation."""
+    proxy_host, proxy_port, proxy_type = options["proxy_host"], options["proxy_port"], options["socks_version"]
+    if proxy_host.startswith("["):    # an IPv6 literal between brackets, as PySocks takes it (``socks.py:170-175``)
+        proxy_host = proxy_host.strip("[]")
+    failure: "Optional[BaseException]" = None
+    for family, kind, proto, _canonical, address in socket.getaddrinfo(proxy_host, proxy_port, 0, socket.SOCK_STREAM):
+        sock = socks.socksocket(family, kind, proto)
+        try:
+            register(sock)
+            for option in socket_options or ():
+                sock.setsockopt(*option)
+            if connect_timeout is not None:
+                sock.settimeout(connect_timeout)
+            sock.set_proxy(proxy_type, proxy_host, proxy_port, options["rdns"], options["username"], options["password"])
+            if source_address:
+                sock.bind(source_address)
+            try:
+                super(socks.socksocket, sock).connect(address)
+            except OSError as error:
+                sock.close()
+                failure = socks.ProxyConnectionError(
+                    f"Error connecting to {socks.PRINTABLE_PROXY_TYPES[proxy_type]} proxy {proxy_host}:{proxy_port}", error)
+                continue
+            try:
+                left = _wait_for_the_connect_reply(until)
+                if left is not None:
+                    sock.settimeout(left)
+                sock._proxy_negotiators[proxy_type](sock, *destination)
+            except OSError as error:    # a ``socks.ProxyError`` is one: PySocks wraps it the same way (``socks.py:808-814``)
+                raise socks.GeneralProxyError("Socket error", error)
+            sock.settimeout(connect_timeout)
+            return sock
+        except BaseException:
+            sock.close()
+            raise
+    if failure is not None:
+        raise failure
+    raise OSError("the lookup of the proxy gave no address")
+
+
+def _connect_with_backup(open_one: Any, until: Optional[float], after: float = _SOCKS_BACKUP_AFTER) -> Any:
+    """The first connection to succeed of at most two made by ``open_one(register)`` (one of :func:`_open_through_socks`): the primary at once, and
+    a backup, beside it, when the primary has not finished ``after`` seconds later and there is more time than that left before ``until``
+    (the instant, ``time.monotonic``, at which the budget of the question ends; ``None``: unknown). The rules are those of
+    ``DnsAndConnectSocket.cpp:272-291``: the first success wins and the other is closed; when one fails the other is waited for; both
+    failed, the error is the primary's; a primary that fails before ``after`` opens no backup, and nothing is opened after a refusal; never
+    a third. Every socket that is not the winner is closed (``shutdown``, so that a negotiation that is blocked on it ends)."""
+    answers: "queue.Queue" = queue.Queue()
+    lock = threading.Lock()
+    made: "List[Any]" = []
+    decided = threading.Event()
+
+    def register(sock: Any) -> None:
+        with lock:
+            if decided.is_set():
+                raise OSError("this connection was no longer needed")
+            made.append(sock)
+
+    def leg(number: int) -> None:
+        try:
+            answers.put((number, open_one(register), None))
+        except BaseException as exc:  # noqa: BLE001 - the error is handed to the caller, which decides
+            answers.put((number, None, exc))
+
+    threads: "Dict[int, threading.Thread]" = {}
+
+    def start(number: int) -> None:
+        threads[number] = threading.Thread(target=leg, args=(number,), name=f"invisible-exit-socks-{number}", daemon=True)
+        threads[number].start()
+
+    start(0)
+    legs = 1
+    room = None if until is None else until - time.monotonic()
+    try:
+        item: "Optional[Tuple[int, Any, Optional[BaseException]]]" = answers.get(timeout=after if room is None or room > after else None)
+    except queue.Empty:
+        item = None
+        start(1)
+        legs = 2
+    winner, errors = None, {}
+    while winner is None and legs:
+        number, sock, exc = item if item is not None else answers.get()
+        item = None
+        legs -= 1
+        if exc is None:
+            winner = sock
+            threads[number].join()      # it has handed its answer over and ends: nothing of the winner outlives the connection
+        else:
+            errors[number] = exc
+    with lock:
+        decided.set()
+        losers = [sock for sock in made if sock is not winner]
+    for sock in losers:
+        _drop(sock)
+    if winner is None:
+        raise errors[0] if 0 in errors else errors[1]
+    return winner
+
+
+def _as_connection_error(conn: Any, exc: OSError) -> BaseException:
+    """What ``urllib3/contrib/socks.py:128-147`` (``_new_conn``) makes of the error of a connection through a SOCKS proxy, so that the
+    classes of the failure (:func:`_classify`) and the rule of the next address (:func:`_tcp_to_proxy_failed`) read what they always read:
+    a timeout is a ``ConnectTimeoutError``, a ``ProxyError`` with a ``socket_err`` that is a timeout too, another ``socket_err`` or none is a
+    ``NewConnectionError`` that says it."""
+    timed_out = f"Connection to {conn.host} timed out. (connect timeout={conn.timeout})"
+    if isinstance(exc, socket.timeout):
+        return urllib3.exceptions.ConnectTimeoutError(conn, timed_out)
+    if isinstance(exc, socks.ProxyError):
+        if isinstance(exc.socket_err, socket.timeout):
+            return urllib3.exceptions.ConnectTimeoutError(conn, timed_out)
+        return urllib3.exceptions.NewConnectionError(conn, f"Failed to establish a new connection: {exc.socket_err or exc}")
+    return urllib3.exceptions.NewConnectionError(conn, f"Failed to establish a new connection: {exc}")
+
+
+class _SocksBackup:
+    """The mixin of a SOCKS connection of urllib3 (``urllib3.contrib.socks``): the socket is opened by :func:`_connect_with_backup`, so that a
+    connection that does not finish in :data:`_SOCKS_BACKUP_AFTER` has a backup beside it, as Firefox's, and the negotiation waits for the
+    time left of the question (``until``, set by the pool, :class:`_TimedPool`). The errors are those ``urllib3`` makes."""
+
+    until: Optional[float] = None
+
+    def _new_conn(self) -> Any:
+        host = self.host[1:-1] if self.host.startswith("[") else self.host  # type: ignore[attr-defined]
+        connect = self.timeout if isinstance(self.timeout, (int, float)) else None  # type: ignore[attr-defined]
+        options, port = self._socks_options, self.port  # type: ignore[attr-defined]
+        source, socket_options = self.source_address, self.socket_options  # type: ignore[attr-defined]
+        try:
+            return _connect_with_backup(
+                lambda register: _open_through_socks(options, (host, port), connect, self.until, source, socket_options, register),
+                self.until)
+        except OSError as exc:
+            raise _as_connection_error(self, exc) from exc
+
+
+class _SocksHTTPConnection(_SocksBackup, urllib3.contrib.socks.SOCKSConnection):
+    pass
+
+
+class _SocksHTTPSConnection(_SocksBackup, urllib3.contrib.socks.SOCKSHTTPSConnection):
+    pass
+
+
+class _SocksHTTPPool(_TimedPool, urllib3.contrib.socks.SOCKSHTTPConnectionPool):
+    ConnectionCls = _SocksHTTPConnection
+
+
+class _SocksHTTPSPool(_TimedPool, urllib3.contrib.socks.SOCKSHTTPSConnectionPool):
+    ConnectionCls = _SocksHTTPSConnection
+
+
+class _SocksAdapter(requests.adapters.HTTPAdapter):
+    """An adapter whose requests through a SOCKS proxy are connected as Firefox connects (:class:`_SocksBackup`) under the time left of the
+    question (``until``, see :class:`_Bounds`). Made only for a road that is not spoken to by HTTP ``CONNECT``."""
+
+    def __init__(self, until: float, **kwargs: Any) -> None:
+        self._until = until
+        super().__init__(**kwargs)
+
+    def proxy_manager_for(self, proxy, **proxy_kwargs):
+        manager = super().proxy_manager_for(proxy, **proxy_kwargs)
+        manager.pool_classes_by_scheme = {"http": functools.partial(_SocksHTTPPool, until=self._until),
+                                          "https": functools.partial(_SocksHTTPSPool, until=self._until)}
+        return manager
+
+
+def _get_through_socks(url: str, proxies: "Dict[str, str]", timeout: Any, **kwargs: Any) -> Any:
+    """``requests.get`` for a road that is not spoken to by HTTP ``CONNECT``, whose ``timeout`` is the :class:`_Bounds` of the question: the same
+    request, over the SOCKS connection of :class:`_SocksAdapter`."""
+    with requests.Session() as session:
+        adapter = _SocksAdapter(timeout.until)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+        return session.get(url, proxies=proxies, timeout=timeout, **kwargs)
+
+
 def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
               timeout: Any = None, family: int = socket.AF_INET,
               port_80: "Optional[tuple[Road, ProxyEndpoint]]" = None):
@@ -659,6 +889,10 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
             session.mount("https://", adapter)
             session.mount("http://", adapter)
             return session.get(url, proxies=proxies, timeout=timeout)
+    if proxies and getattr(timeout, "until", None) is not None:
+        # The other road behind a proxy, a SOCKS one (the bounds of a probe carry the time left of the question, and the branch above took the
+        # roads spoken to by HTTP CONNECT): connected as Firefox connects (:class:`_SocksBackup`).
+        return _get_through_socks(url, proxies, timeout)
     if proxies or family == socket.AF_UNSPEC:
         return requests.get(url, proxies=proxies, timeout=timeout)
     source = _V6_SOURCE if family == socket.AF_INET6 else _V4_SOURCE
@@ -721,11 +955,15 @@ def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Ro
     ``GET <absolute-URL>`` for an ``http://`` URL and never a ``CONNECT``: this one writes ``CONNECT host:80``, and only a ``2xx`` answer
     to it opens the tunnel. Any other road goes through ``requests`` with the redirect off. ``timeout`` is the pair of ``requests``:
     connecting, then each read. The proxy of the ``CONNECT`` is the ``endpoint`` that ``parse_proxy`` read, never the URL that
-    :func:`_proxies_for` built from it."""
+    :func:`_proxies_for` built from it. Any other road is a SOCKS one, and ``requests`` opens its tunnel through the connection of
+    :class:`_SocksBackup` (``allow_redirects`` is off whatever the connection)."""
     if road.http_connect:
         host, path = _host_and_path(url)
         return _TunnelStatus(_connect_to_port_80(endpoint, host, path, timeout, road.tls_to_proxy))
-    resp = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=False)
+    if getattr(timeout, "until", None) is not None:
+        resp = _get_through_socks(url, proxies, timeout, allow_redirects=False)     # a SOCKS road: connected as Firefox connects
+    else:
+        resp = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=False)
     return _TunnelStatus(resp.status_code)
 
 
@@ -869,8 +1107,10 @@ def measure_exit(
     that hangs (a black hole: the path drops the packets and nothing answers) the launch is made longer by at most
     ``_IPV6_PROBE_BUDGET``, and by nothing else; with no IPv6 (the connect fails at once) or with IPv6 that works it costs
     nothing. The UDP exchange has its own end and is waited for after. BEHIND A PROXY a probe is ONE request with that guard (the pair
-    of ``timeout`` halves, and the budget of its family): there is no second try and no other echo, and when the guard ends the probe
-    has failed.
+    of ``timeout`` halves, and the budget of its family): there is no second request and no other echo, and when the guard ends the probe
+    has failed. Through a SOCKS proxy the request is made on a connection that is opened as Firefox opens it: when the TCP connection and the
+    SOCKS negotiation have not finished after :data:`_SOCKS_BACKUP_AFTER` a second connection to the same address of the proxy is opened
+    beside the first, the first to succeed is used, and a refusal of the proxy opens nothing more (:func:`_connect_with_backup`).
 
     NOTHING IS KEPT: every launch asks again, so what the exit costs is seen on each one. WITHOUT A PROXY, launches that ask at
     the SAME MOMENT wait for the one measurement in flight instead of making their own; the flight ends with the measurement
@@ -976,7 +1216,7 @@ def _echo_address(text: str, by_literal: bool) -> str:
 
 def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[str, str]]", proxy: Optional[Dict[str, str]],
              timeout: float, remaining: float, connect_by_http: bool = False) -> "Tuple[Optional[str], Optional[_Attempt]]":
-    """ONE request to ONE echo, once: ``(the address it reports, None)``, or ``(None, the attempt that failed)``. The address is of the
+    """ONE request to ONE echo, made once: ``(the address it reports, None)``, or ``(None, the attempt that failed)``. The address is of the
     family ``question`` is about, is routable, and for ``v6`` is one the core accepts as the network of a home; anything else is a
     failed attempt. ``remaining`` is what is left of the deadline of the question: a request through a SOCKS proxy takes the connect half
     of that slice for each address whose TCP connect times out. ``proxies`` is one
@@ -1063,23 +1303,28 @@ class _Probe(NamedTuple):
 
 
 class _Answer(NamedTuple):
-    """What one probe got, as :func:`judge_probes` reads it: ``address`` is what the echo reported (``None``: the probe failed) and
-    ``twin`` whether the twin of the probe, the same destination on port 80, was tunnelled."""
+    """What one probe got, as :func:`judge_probes` reads it: ``address`` is what the echo reported (``None``: the probe failed), ``twin``
+    whether the twin of the probe, the same destination on port 80, was tunnelled, and ``refused`` whether the PROXY answered the request
+    without opening the tunnel (a status of HTTP other than a 2xx and a 407, a reply of SOCKS other than 0: the attempt of kind
+    ``proxy_rejected``). A time that ran out is not a refusal, and neither is a 407 (the credentials)."""
 
     form: str
     question: str
     order: int
     address: Optional[str]
     twin: bool
+    refused: bool = False
 
 
 class Judgement(NamedTuple):
-    """What the answers of the probes say: the forms the proxy accepts, the address of each family, and whether the exit is stable."""
+    """What the answers of the probes say: the forms the proxy accepts, the address of each family, whether the exit is stable, and, when the
+    proxy refused the addresses of a family of the exit, why (``reason``; ``None`` otherwise)."""
 
     forms: Forms
     v4: Optional[str]
     v6: Optional[str]
     stable: Optional[bool]
+    reason: Optional[str] = None
 
 
 def _probes_of(road: Road, form: Optional[str] = None) -> "List[_Probe]":
@@ -1100,13 +1345,17 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
     clock): the same answers give the same record whatever the order they came in. A probe that is not in ``answers`` was not made.
 
     * A family is there when ANY probe of it answered, of either form: it is absent only when all of them failed.
-    * ``address`` is ``accepted`` when, for EVERY family the exit has, a probe by address of that family answered; ``refused`` when, for
-      some family the exit has, probes by address were made and none answered, and at least two by name did (one answer can be luck,
-      two are the proxy); else ``unmeasured``. WHY EVERY FAMILY: the engine sends the proxy the FIRST address of the record, with the
-      AAAA first, and does not try the next (the comment of :func:`_seen_of` cites the lines). A proxy that tunnels to the IPv4
-      addresses but refuses the IPv6 ones (a ``CONNECT`` to an IPv6 literal answered 454 with an empty reply) of an exit that has IPv6
-      would make the page fail while the declared road said "addresses accepted". The declared road must be the one the engine can
-      really use, and when an address fails in a family of the exit the road is the names, as the stock browser sends.
+    * ``address`` is ``accepted`` when, for EVERY family the exit has, a probe by address of that family answered AND no probe by address of
+      a family the exit has was refused by the proxy; ``refused`` when some probe by address of a family the exit has was refused (the
+      ``reason`` says how many of how many), and else when, for some family the exit has, probes by address were made and none answered,
+      and at least two by name did (one answer can be luck, two are the proxy); else ``unmeasured``. A family the exit has not does not
+      count: the engine sends no literal of it. WHY EVERY FAMILY AND EVERY REFUSAL: the engine sends the proxy the FIRST address of the
+      record, with the AAAA first, and does not try the next (the comment of :func:`_seen_of` cites the lines). A proxy that tunnels to the
+      IPv4 addresses but refuses the IPv6 ones (a ``CONNECT`` to an IPv6 literal answered 454 with an empty reply) of an exit that has IPv6
+      would make the page fail while the declared road said "addresses accepted"; and so would a proxy that tunnels to some IPv4
+      literals and answers 525 to the others (the address the engine sends is the first of the record, whichever literal it is). The
+      declared road must be the one the engine can really use, and when an address fails in a family of the exit the road is the names, as
+      the stock browser sends.
     * ``name`` is ``accepted`` when a probe by name answered; ``refused`` when none did and at least two by address did; else
       ``unmeasured``, and ``unmeasured`` when no probe by name was made (SOCKS4 sends no name).
     * ``port_80`` is ``accepted`` when a twin on port 80 was tunnelled; ``refused`` when none was and at least two probes on 443
@@ -1117,7 +1366,9 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
     * ``stable`` is read from the answers already there: ``False`` when two answers of one family name different networks
       (:func:`invisible_core._exit.network_identity`), ``True`` when a family answered at least twice and no family differs, ``None``
       when no family answered twice.
-    * The code of a reply (a SOCKS5 reply, an HTTP status) decides nothing here: it is for the message."""
+    * The code of a reply (a SOCKS5 reply, an HTTP status) decides nothing by its value: only whether the proxy ANSWERED without opening the
+      tunnel (``refused``, read from the class of the attempt by whoever builds the answers) counts, for ``address``; a time that ran out
+      and a 407 are not a refusal."""
     made = {form: [a for a in answers if a.form == form] for form in (ADDRESS, NAME)}
     answered = {form: [a for a in made[form] if a.address is not None] for form in (ADDRESS, NAME)}
 
@@ -1125,7 +1376,16 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
     by_address = {a.question for a in answered[ADDRESS]}
     asked_by_address = {a.question for a in made[ADDRESS]}
 
-    if exit_families and exit_families <= by_address:
+    reasons = []
+    for question in sorted(exit_families):
+        asked = [a for a in made[ADDRESS] if a.question == question]
+        refused = sum(1 for a in asked if a.refused)
+        if refused:
+            reasons.append(f"the proxy refused {refused} of {len(asked)} CONNECTs to an address of the family {question} of the exit")
+
+    if reasons:
+        address = REFUSED
+    elif exit_families and exit_families <= by_address:
         address = ACCEPTED
     elif len(answered[NAME]) >= 2 and (exit_families - by_address) & asked_by_address:
         address = REFUSED
@@ -1158,13 +1418,15 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
         stable = False
     elif any(count >= 2 for count in counts.values()):
         stable = True
-    return Judgement(forms, value("v4"), value("v6"), stable)
+    return Judgement(forms, value("v4"), value("v6"), stable, "; ".join(reasons) or None)
 
 
 def _probe_through_proxy(probe: _Probe, proxies: "Dict[str, str]", proxy: Optional[Dict[str, str]], timeout: float,
                          budget: float, connect_by_http: bool = False) -> "Tuple[Optional[str], Optional[_Attempt]]":
-    """One probe, once: no second try and no other echo. Its limit is the guard of a question (the ``timeout`` of each request and
-    the budget of its family, :data:`_QUESTION_BUDGET`); when it runs out the probe has failed."""
+    """One probe: one request to one echo, with no second request and no other echo (through a SOCKS proxy the request is made on the
+    connection of :class:`_SocksBackup`, which has a backup beside it when it is slow, as Firefox's has). Its limit is the guard of a
+    question (the ``timeout`` of each request and the budget of its family, :data:`_QUESTION_BUDGET`); when it runs out the probe has
+    failed."""
     return _ask_one(probe.question, probe.url, probe.form == ADDRESS, proxies, proxy, timeout,
                     min(budget, _QUESTION_BUDGET.get(probe.question, budget)), connect_by_http)
 
@@ -1172,7 +1434,7 @@ def _probe_through_proxy(probe: _Probe, proxies: "Dict[str, str]", proxy: Option
 def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, endpoint: ProxyEndpoint, timeout: float,
                         budget: float) -> bool:
     """Whether the twin of ``probe`` (the same host on port 80, through the same proxy and with the same form of destination) was
-    tunnelled: the request got a status line, whichever it is. Once, with the guard of the probe it follows."""
+    tunnelled: the request got a status line, whichever it is. One request, with the guard of the probe it follows."""
     question = min(budget, _QUESTION_BUDGET.get(probe.question, budget))
     slice_ = min(timeout, question)
     until = time.monotonic() + question
@@ -1197,8 +1459,10 @@ def _form_to_ask(known_forms: Optional[Forms]) -> Optional[str]:
 def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], road: Road, timeout: float,
                     budget: float, known_forms: Optional[Forms] = None,
                     addresses: "Optional[Sequence[str]]" = None) -> "Tuple[Judgement, List[_Attempt], int]":
-    """Every probe of the road, ONCE, side by side (a thread for each probe and one for each twin, each on its own connection), and
-    what they say (:func:`judge_probes`). ``(judgement, the attempts that failed in the order of the probes, the number of probes)``.
+    """Every probe of the road, ONCE, side by side (a thread for each probe and one for each twin, each on its own connection, and through
+    a SOCKS proxy on a backup connection too when it is slow, :class:`_SocksBackup`), and what they say (:func:`judge_probes`).
+    ``(judgement, the attempts that failed in the order of the probes, the number of probes)``. A probe whose attempt is of kind
+    ``proxy_rejected`` (the proxy answered without opening the tunnel) is a ``refused`` answer.
 
     ``addresses`` are those of the name of the proxy (:func:`_proxy_addresses`, looked up once by :func:`_measure_exit`). A road spoken to
     by SOCKS (not ``http_connect``) is asked at them in turn, the next one only when the TCP connection to the previous one failed
@@ -1233,7 +1497,8 @@ def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], ro
         thread.start()
     for thread in threads:
         thread.join()
-    answers = [_Answer(p.form, p.question, p.order, got[i][0], twins[i]) for i, p in enumerate(probes)]
+    answers = [_Answer(p.form, p.question, p.order, got[i][0], twins[i], got[i][1] is not None and got[i][1].kind == "proxy_rejected")
+               for i, p in enumerate(probes)]
     attempts = [attempt for _, attempt in got if attempt is not None]
     judgement = judge_probes(answers)
     if form is not None:
