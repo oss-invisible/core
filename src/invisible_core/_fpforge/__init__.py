@@ -3,7 +3,8 @@
 Private module - do not import from user code. Use
 invisible_playwright.InvisiblePlaywright(seed=..., pin=...) instead.
 """
-from .generate import generate_profile, pin_keys
+from .generate import pin_keys
+from .possible import generate_profile
 from .profile import (
     AudioProfile,
     CodecProfile,

@@ -6,8 +6,9 @@ module takes them, and is the command that takes them wider or says what moved:
 
 It calls only what the rest of the package and its clients call (`generate_profile`, `translate_profile_to_prefs`,
 `persona_cookies`, `network_to_declare`, `declared_position`, the hand as `Actions` builds it), so the generator can be
-rebuilt under it. And it takes nothing the host decides: the prefs are asked for both engines whatever the host is, and
-the one path among them is read from the package's folder.
+rebuilt under it (`generate_profile` here is the generator's loop: the package's refuses some of the pins below). And
+it takes nothing the host decides: the prefs are asked for both engines whatever the host is, and the one path among
+them is read from the package's folder.
 
 The hand is read whole, so it is the one surface that depends on the system. Its plans compute with exp and cos, whose
 last bit is the libm's, and Windows' and Linux' are not the same: over the 2,000 seeds of the gate the plans of 1,045
@@ -31,8 +32,10 @@ HERE = Path(__file__).resolve().parent
 if __name__ == "__main__":
     sys.path.insert(0, str(HERE.parent / "src"))  # the command reads this checkout, not the package that is installed
 
-from invisible_core import generate_profile, translate_profile_to_prefs  # noqa: E402
-from invisible_core._fpforge.generate import REGISTRY  # noqa: E402
+from invisible_core import translate_profile_to_prefs  # noqa: E402
+# The loop of the generator and not `generate_profile` of the package, which refuses a pin that makes an impossible
+# machine: the pins below hold what each pin reaches, the taskbar, a codec and the thread count among them.
+from invisible_core._fpforge.generate import REGISTRY, generate_profile  # noqa: E402
 from invisible_core._cookies import persona_cookies  # noqa: E402
 from invisible_core._exit import Exit, Forms, UNMEASURED  # noqa: E402
 from invisible_core._geoposition import declared_position  # noqa: E402

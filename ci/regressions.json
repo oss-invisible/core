@@ -1396,5 +1396,16 @@
   "fix": "oss-invisible/core@14ae20e997ef939f683a2680197e3f6aa18f62a5",
   "pr": "oss-invisible/core#437",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_pin_that_makes_an_impossible_machine_is_refused.py::test_a_pin_that_breaks_an_invariant_is_refused_with_the_pin_and_the_invariant",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "generate_profile took any pin as given, so a pin could make a machine that breaks an invariant of a real Windows machine (the WebM encoder off, an odd thread count, a work area that does not end at the taskbar, a render-noise seed never measured as clean) and the launch declared it",
+  "fix": "",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
  }
 ]

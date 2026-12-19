@@ -1,7 +1,9 @@
 """No seed gives a value that no real machine has (#419).
 
-The invariants, each with its source, are in `_no_impossible_value.py`. Here they are checked on the 2,000 seeds of
-the gate, and each one is shown red on a machine that breaks it, made with a pin or by changing what a page reads: an
+The invariants, each with its source, are in `src/invisible_core/_invariants.py`, where `generate_profile` reads them
+for a pin. Here they are checked on the 2,000 seeds of the gate, and each one is shown red on a machine that breaks
+it, made with a pin on the loop of the generator (the package refuses it, `test_a_pin_that_makes_an_impossible_
+machine_is_refused.py`) or by changing what a page reads: an
 invariant that has only ever said "it holds" is not known to be able to say anything else. The 200,000 seeds are the
 `wide-judge` job's (`python tests/_no_impossible_value.py wide`).
 """

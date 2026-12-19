@@ -7,6 +7,7 @@
     palette   the colours a profile declares
     profile   the declarations of `Profile`
     generate  one loop over the declarations, and `generate_profile`
+    possible  `generate_profile` of the package: the loop, and a pin that makes an impossible machine is refused
 
 A module of `_fpforge/` imports only modules above it in this list, so there is no cycle. `draw`, `pick`, `tables`,
 `declare` and `generate` import nothing else of invisible_core: what they compute depends on their arguments alone.
@@ -24,7 +25,7 @@ import pytest
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "invisible_core" / "_fpforge"
 #: Lowest first: a module imports only the ones before it.
-LAYERS = ("draw", "pick", "tables", "declare", "palette", "profile", "generate")
+LAYERS = ("draw", "pick", "tables", "declare", "palette", "profile", "generate", "possible")
 #: The layers that know no field and nothing of the rest of invisible_core.
 ENGINE = ("draw", "pick", "tables", "declare", "generate")
 

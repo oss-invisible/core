@@ -1,0 +1,27 @@
+"""`generate_profile` of the package: the loop of `generate`, and a pin that makes an impossible machine is refused (#419).
+
+The machine of a seed keeps every invariant of `_invariants.py`, each a fact about real Windows machines with its
+source, and the 2,000 seeds of the gate and the 200,000 of CI show it. A pin is the one way to a machine that breaks one,
+so only a call with a pin reads them: the ValueError names the pins that moved a value, the invariant and the value that
+breaks it. A call with no pin does nothing more than the loop.
+
+The invariants read the prefs, which import the profile, and the loop imports nothing outside the generator, so they are
+imported when a pin is given and not before.
+"""
+from __future__ import annotations
+
+from typing import Mapping, Optional
+
+from . import generate
+from .profile import Profile
+
+
+def generate_profile(seed: int, pin: Optional[Mapping[str, object]] = None) -> Profile:
+    """The profile of `seed`, as `generate.generate_profile` gives it, with a ValueError for a pin that makes a machine
+    no real one is (`_invariants.check_possible`). A value that no invariant names, such as the dark theme or the
+    audio, stays free to pin."""
+    profile = generate.generate_profile(seed, pin)
+    if pin:
+        from .. import _invariants
+        _invariants.check_possible(profile, pin)
+    return profile
