@@ -799,9 +799,10 @@ jobs:
   # `pull-requests`).
   # THE BASE OF THE EVENT. A pull request: `origin/<base branch>`, and `--event-pr` (this repository and the number). The merge queue: the `base_sha` of the group, and
   # `--event-pr` from the name of its branch (`gh-readonly-queue/<base>/pr-<N>-<sha>`; a name that has no number is red). A push (main, or a branch round that branch.yml calls: the event stays
-  # `push`): the commit before the push, no `--event-pr`; a push that creates a branch or a tag has no such commit, and the step says so ("a new branch has no event base", or "a tag has no event base") and ends green: its rows are
-  # judged in the pull request that opens it. Any other event is red. The judge (the checker and ci_skips.py) is read from `origin/main`, never from the branch
-  # being judged. While main's checker cannot prove (no `def prove(` or no `PROVE_RULE`), a change that adds no row has nothing to prove and one that adds a row is red:
+  # `push`): the commit before the push, no `--event-pr`; a push that creates a branch has no such commit, and the step says so ("a new branch has no event base: nothing was proved here,
+  # its rows are judged in the pull request that opens it") and ends green, having proved nothing. No workflow of this repository starts on a tag and calls this job (`push` here is
+  # `main` only, branch.yml ignores tags, and publish.yml runs the suite itself), so a tag has no case. Any other event is red. The judge (the checker and ci_skips.py) is read from `origin/main`, never from the branch
+  # being judged. While main's checker cannot prove (no line that starts `def prove(` or `PROVE_RULE = `: a comment that names them is no judge), a change that adds no row has nothing to prove and one that adds a row is red:
   # the rows are counted here from the two registries (data, by test id), never with a checker of the branch. History is fetched whole, so the fixes are reachable (a fix
   # that is not on this branch is fetched by its sha). The job runs on both systems and ALWAYS: a leg whose system no new row names prints "no new row" and is green, so
   # `gate` can require `success` and a skip is never a pass.
@@ -840,7 +841,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
-          REF_TYPE: ${{ github.ref_type }}
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           QUEUE_HEAD_REF: ${{ github.event.merge_group.head_ref }}
         run: |
@@ -865,11 +865,7 @@ jobs:
               ;;
             push)
               if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-                if [ "$REF_TYPE" = "tag" ]; then
-                  echo "a tag has no event base: the rows were judged where they were born"
-                  exit 0
-                fi
-                echo "a new branch has no event base: its rows are judged in the pull request that opens it"
+                echo "a new branch has no event base: nothing was proved here, its rows are judged in the pull request that opens it"
                 exit 0
               fi
               if ! git cat-file -e "$BEFORE^{commit}"; then
@@ -884,7 +880,7 @@ jobs:
               ;;
           esac
           has_prove=no
-          if git show origin/main:scripts/ci_regressions.py > "$d/ci_regressions.py" 2>/dev/null && grep -q "def prove(" "$d/ci_regressions.py" && grep -q "PROVE_RULE" "$d/ci_regressions.py"; then
+          if git show origin/main:scripts/ci_regressions.py > "$d/ci_regressions.py" 2>/dev/null && grep -Eq '^def prove\(' "$d/ci_regressions.py" && grep -Eq '^PROVE_RULE = ' "$d/ci_regressions.py"; then
             has_prove=yes
           fi
           if git show "$base:ci/regressions.json" > "$d/main-regressions.json" 2>/dev/null; then

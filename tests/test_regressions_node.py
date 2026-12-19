@@ -447,11 +447,22 @@ def test_a_node_row_whose_file_is_not_in_the_checkout_is_red(toy, capsys):
     assert "the file of the test cannot be run" in out_lines(out)[0]
 
 
-def test_a_node_row_whose_fix_is_in_another_repository_is_listed_and_is_not_red(toy, capsys):
+def test_a_node_row_whose_fix_is_in_another_repository_is_listed_and_is_not_red(toy, tmp_path):
+    """The commit of the fix exists in that repository (the `gh` here answers so), and the row is listed as proved by that repository's pull request."""
     repo, c = toy
-    code, out = run_prove(repo, capsys, [row("node:" + TREE_PATH, c["fix"], repo="oss-invisible/playwright")])
-    assert code == 0, out
-    assert "proved by oss-invisible/playwright's pull request" in out
+    asked = []
+
+    def gh(argv):
+        asked.append(list(argv))
+        assert argv[:2] == ["gh", "api"] and argv[2] == "repos/oss-invisible/playwright/commits/%s" % c["fix"], argv
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"sha": c["fix"]}), "")
+
+    (tmp_path / "r.json").write_text(json.dumps([row("node:" + TREE_PATH, c["fix"], repo="oss-invisible/playwright")]), encoding="utf-8")
+    (tmp_path / "m.json").write_text("[]", encoding="utf-8")
+    lines, problems = reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(repo), sys.executable, None, run=gh)
+    assert problems == [], problems
+    assert any("proved by oss-invisible/playwright's pull request" in ln for ln in lines), lines
+    assert len(asked) == 1
 
 
 # ------------------------------------------------- the form "series": juggler/ is the union of every <folder>/src/juggler/

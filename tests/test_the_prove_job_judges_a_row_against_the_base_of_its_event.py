@@ -6,10 +6,11 @@ against that registry, and a row that is new but carries another pull request is
   * a pull request: `origin/<base branch>` (fetched), and `--event-pr "$GITHUB_REPOSITORY#<number>"`;
   * the merge queue: the `base_sha` of the group, and `--event-pr` from the branch of the group (`gh-readonly-queue/<base>/pr-<N>-<sha>`; a name with no number is red);
   * a push (main, or a branch round that branch.yml calls: the event stays `push`): the commit before the push, no `--event-pr`; a push that creates a branch has no
-    such commit and the step says so and ends green, and a push of a tag (`github.ref_type` is `tag`) says its own sentence and ends green; the commit before the push
-    missing from the history is red;
+    such commit and the step says that nothing was proved here and ends green; the commit before the push missing from the history is red. No workflow of the repository
+    starts this job on a tag (ci.yml pushes only `main`, branch.yml ignores tags), so the step has no case for a tag;
   * any other event is red;
-  * the judge stays origin/main's: a checker with no `def prove(` or no `PROVE_RULE` leaves "nothing to prove" for a change that adds no row, and is red for one that does.
+  * the judge stays origin/main's: a checker with no line that starts `def prove(` or `PROVE_RULE = ` (a comment that names them does not count) leaves "nothing to
+    prove" for a change that adds no row, and is red for one that does.
 
 The job reads what `gh` needs (`actions`, `checks`, `pull-requests`: read) and the step has `GH_TOKEN`; branch.yml, which calls ci.yml for a branch with no pull request, gives
 the calling job at least those permissions (a called workflow cannot have more than its caller gives it). The workflow is read as data (yaml); the step is also run by bash on a
@@ -78,23 +79,26 @@ def job_problems(spec) -> list[str]:
     if env.get("GH_TOKEN") != "${{ github.token }}":
         out.append("the step has no GH_TOKEN: ${{ github.token }} (GH_TOKEN)")
     for name, expr in (("EVENT", "github.event_name"), ("BASE_REF", "github.base_ref"), ("PR_NUMBER", "github.event.pull_request.number"),
-                       ("BEFORE", "github.event.before"), ("REF_TYPE", "github.ref_type"), ("QUEUE_BASE_SHA", "github.event.merge_group.base_sha"),
+                       ("BEFORE", "github.event.before"), ("QUEUE_BASE_SHA", "github.event.merge_group.base_sha"),
                        ("QUEUE_HEAD_REF", "github.event.merge_group.head_ref")):
         if env.get(name) != "${{ %s }}" % expr:
             out.append("the step does not read %s from %s (the base of the event)" % (name, expr))
     if "--start-list" in run:
         out.append("the core has no start list: the step passes --start-list")
     for part, why in (('git show origin/main:scripts/ci_regressions.py', "the judge is read from origin/main"),
-                      ('grep -q "PROVE_RULE"', "a checker with no PROVE_RULE is not a judge of this rule"),
+                      ("grep -Eq '^PROVE_RULE = '", "a checker with no line that starts PROVE_RULE = is not a judge of this rule (a comment is no rule)"),
+                      ("grep -Eq '^def prove\\('", "a checker with no line that starts def prove( is not a judge (a comment is no mode)"),
                       ('base="origin/$BASE_REF"', "a pull request is judged against its base branch"),
                       ('--event-pr "$GITHUB_REPOSITORY#$PR_NUMBER"', "a pull request passes its own number"),
                       ('base="$QUEUE_BASE_SHA"', "a merge group is judged against the base of the group"),
                       ('base="$BEFORE"', "a push is judged against the commit before it"),
                       ('git show "$base:ci/regressions.json"', "the registry the rows are new against is the one at the base of the event"),
-                      ('a new branch has no event base: its rows are judged in the pull request that opens it', "a push that creates a branch says why it proves nothing"),
-                      ('if [ "$REF_TYPE" = "tag" ]', "a push of a tag says its own sentence, not that of a new branch")):
+                      ('a new branch has no event base: nothing was proved here, its rows are judged in the pull request that opens it',
+                       "a push that creates a branch says that it proved nothing and why")):
         if part not in run:
             out.append("the step lacks `%s`: %s" % (part, why))
+    if "REF_TYPE" in run or "REF_TYPE" in env or "a tag" in run:
+        out.append("the step has a case for a tag: no workflow starts this job on a tag, so the case is dead text (tag)")
     if "git show origin/main:ci/regressions.json" in run:
         out.append("the step reads the registry of origin/main as the base of every event")
     if run.count("--event-pr") != 2:
@@ -118,7 +122,10 @@ def test_a_job_that_lacks_a_part_of_the_base_of_the_event_is_red():
         ("the base branch", lambda s: _step(s).__setitem__("run", _step(s)["run"].replace('base="origin/$BASE_REF"', 'base="origin/main"')), "pull request is judged"),
         ("the registry of the base", lambda s: _step(s).__setitem__("run", _step(s)["run"].replace('git show "$base:ci/regressions.json"', "git show origin/main:ci/regressions.json")),
          "registry the rows are new against"),
-        ("the rule of the judge", lambda s: _step(s).__setitem__("run", _step(s)["run"].replace('grep -q "PROVE_RULE"', "true")), "PROVE_RULE"),
+        ("the rule of the judge", lambda s: _step(s).__setitem__("run", _step(s)["run"].replace("grep -Eq '^PROVE_RULE = '", "true")), "PROVE_RULE"),
+        ("the anchor of the mode of the judge", lambda s: _step(s).__setitem__("run", _step(s)["run"].replace("grep -Eq '^def prove\\('", 'grep -q "def prove("')),
+         "def prove("),
+        ("a case for a tag", lambda s: _step(s)["env"].__setitem__("REF_TYPE", "${{ github.ref_type }}"), "case for a tag"),
     ):
         spec = _spec()
         mutate(spec)
@@ -196,7 +203,7 @@ def judged(tmp_path):
         script.write_text(_step(_spec())["run"], encoding="utf-8", newline="\n")
         (tmp_path / "runner").mkdir(exist_ok=True)
         full = {**os.environ, "RUNNER_TEMP": str(tmp_path / "runner"), "GITHUB_REPOSITORY": REPO, "PROVE_OS": "linux", "EVENT": event,
-                "BASE_REF": "", "PR_NUMBER": "", "BEFORE": "", "REF_TYPE": "branch", "QUEUE_BASE_SHA": "", "QUEUE_HEAD_REF": "",
+                "BASE_REF": "", "PR_NUMBER": "", "BEFORE": "", "QUEUE_BASE_SHA": "", "QUEUE_HEAD_REF": "",
                 "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"], **env}
         return subprocess.run([bash, str(script)], cwd=work, env=full, capture_output=True, text=True, timeout=300)
 
@@ -240,15 +247,22 @@ def test_a_push_that_creates_a_branch_has_no_event_base_and_says_so(judged):
     build(judge=STUB_JUDGE)
     out = run("push", BEFORE=ZEROS)
     assert out.returncode == 0, out.stdout + out.stderr
-    assert "a new branch has no event base: its rows are judged in the pull request that opens it" in out.stdout and "STUB" not in out.stdout, out.stdout
+    assert ("a new branch has no event base: nothing was proved here, its rows are judged in the pull request that opens it" in out.stdout
+            and "STUB" not in out.stdout), out.stdout
 
 
-def test_a_push_of_a_tag_has_no_event_base_and_says_so_with_its_own_sentence(judged):
-    build, run, head = judged
-    build(judge=STUB_JUDGE)
-    out = run("push", BEFORE=ZEROS, REF_TYPE="tag")
-    assert out.returncode == 0, out.stdout + out.stderr
-    assert "a tag has no event base: the rows were judged where they were born" in out.stdout and "new branch" not in out.stdout and "STUB" not in out.stdout, out.stdout
+def test_no_workflow_starts_the_prove_job_on_a_tag_so_the_step_has_no_case_for_one():
+    """The case of a tag was dead text: ci.yml pushes only `main` and is called by branch.yml, which ignores tags, and the only other workflow that starts on a
+    tag (publish.yml) does not call ci.yml. The step has no REF_TYPE and no sentence about a tag."""
+    ci, branch = _spec(), yaml.safe_load(BRANCH.read_text(encoding="utf-8"))
+    ci_on, branch_on = ci.get("on", ci.get(True)), branch.get("on", branch.get(True))
+    assert ci_on["push"] == {"branches": ["main"]}, "a push trigger of ci.yml that reaches a tag brings the case of a tag back"
+    assert "tags" not in branch_on["push"] and "tags-ignore" not in branch_on["push"] and "branches-ignore" in branch_on["push"], (
+        "branch.yml starts on branches only (a `branches-ignore` filter alone never matches a tag)")
+    publish = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
+    assert "workflows/ci.yml" not in publish, "publish.yml calls ci.yml: a tag then reaches the prove job"
+    step = _step(ci)
+    assert "REF_TYPE" not in (step.get("env") or {}) and "REF_TYPE" not in step["run"] and "a tag" not in step["run"]
 
 
 def test_an_event_with_no_base_is_red(judged):

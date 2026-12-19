@@ -202,14 +202,15 @@ def test_a_fix_the_clone_lacks_is_fetched_from_origin(toy, tmp_path, capsys):
     assert "it fails on the parent %s" % c["parent"][:12] in out
 
 
-def test_a_pytest_row_whose_fix_is_in_another_repository_is_red_without_red_on_old(toy, capsys):
-    """It was listed as proved by the other repository's pull request and green; it is now a structural row that needs red_on_old (rule R3, case b)."""
+def test_a_pytest_row_whose_fix_is_in_another_repository_is_red_without_red_on_old(toy, tmp_path):
+    """It was listed as proved by the other repository's pull request and green; it is now a structural row that needs red_on_old (rule R3, case b). The fix
+    of a row in another repository is looked up there first, so the `gh` is a table (the commit exists)."""
     repo, c = toy
-    code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], repo="oss-invisible/playwright")])
-    assert code == 1, out
-    (line,) = lines_of(out)
+    lines, problems = prove_with(repo, RunGh(), [row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], repo="oss-invisible/playwright")], tmp_path)
+    assert lines == [] and len(problems) == 1, (lines, problems)
+    line = problems[0]
     assert "its fix is in another repository (oss-invisible/playwright)" in line and "add red_on_old" in line and 'red_kind "test-on-base"' in line
-    assert "proved by" not in out
+    assert not any("proved by" in ln for ln in lines + problems)
 
 
 def test_a_row_that_main_already_has_is_not_run(toy, capsys):
@@ -418,7 +419,9 @@ def test_the_prove_job_reads_the_checker_from_main_and_the_registry_from_the_bas
     step = _prove_step()["run"]
     assert "git show origin/main:scripts/ci_regressions.py" in step and 'git show "$base:ci/regressions.json"' in step
     assert "git show origin/main:ci/regressions.json" not in step, "the registry of main is not the base of a pull request on another branch, of a push or of a queue entry"
-    assert 'grep -q "def prove("' in step and 'grep -q "PROVE_RULE"' in step, "a checker of main with no PROVE_RULE is not a judge of this rule"
+    assert "grep -Eq '^def prove\\('" in step and "grep -Eq '^PROVE_RULE = '" in step, (
+        "a checker of main with no line that starts `PROVE_RULE = ` and `def prove(` is not a judge of this rule: a comment that names them is no judge")
+    assert 'grep -q "def prove("' not in step and 'grep -q "PROVE_RULE"' not in step, "a plain grep is satisfied by a comment"
     assert "git show origin/main:scripts/ci_skips.py" in step, "the checker imports ci_skips from its own folder"
     assert " prove --registry ci/regressions.json --main-registry " in step and '--repo "$GITHUB_REPOSITORY"' in step
     assert '"${event_args[@]}"' in step, "the event pull request reaches the checker"
@@ -504,6 +507,22 @@ def test_main_with_a_prove_and_no_rule_is_no_judge_of_this_rule(judged):
     assert green.returncode == 0 and "nothing to prove" in green.stdout, green.stdout + green.stderr
     red = judged(main_checker=_MAIN_WITH_PROVE_BUT_NO_RULE, main_rows=[], branch_rows=[_new()])
     assert red.returncode == 1 and "a row cannot be proved before main's checker can prove it" in red.stdout, red.stdout + red.stderr
+
+
+_MAIN_WITH_THE_NAMES_ONLY_IN_COMMENTS = (
+    "import sys\n\n# PROVE_RULE = 'a rule that is only a comment'\n# def prove(registry): a mode that is only a comment\n"
+    "\n\nclass Holder:\n    PROVE_RULE = 'indented: an attribute, not the rule of the module'\n\n    def prove(self):\n        pass\n\n\n"
+    "print('a checker of main whose prove and PROVE_RULE are comments and indented names')\nsys.exit(0)\n")
+
+
+def test_a_checker_of_main_that_names_prove_and_the_rule_only_in_comments_is_no_judge(judged):
+    """`grep -q "PROVE_RULE"` and `grep -q "def prove("` were satisfied by a comment or an indented name. The job looks for a line that STARTS with
+    `PROVE_RULE = ` and one that starts with `def prove(`, so such a checker leaves a change that adds no row green (nothing to prove) and one that adds a row red."""
+    green = judged(main_checker=_MAIN_WITH_THE_NAMES_ONLY_IN_COMMENTS, main_rows=[_new()], branch_rows=[_new()])
+    assert green.returncode == 0 and "main's checker has no prove; this change adds no row, nothing to prove" in green.stdout, green.stdout + green.stderr
+    red = judged(main_checker=_MAIN_WITH_THE_NAMES_ONLY_IN_COMMENTS, main_rows=[], branch_rows=[_new()])
+    assert red.returncode == 1 and "a row cannot be proved before main's checker can prove it" in red.stdout, red.stdout + red.stderr
+    assert "a checker of main whose prove" not in red.stdout + green.stdout, "the checker of main was run as a judge"
 
 
 def test_main_with_prove_decides_and_the_branch_checker_is_never_run(judged):
@@ -1362,8 +1381,11 @@ class RunGh:
     """The `gh` of the structural rows: `gh api repos/<o>/<r>/actions/runs/<N>` answers for the runs of the table, and `.../actions/jobs/<M>` for
     the jobs of the table (job id -> the run it belongs to); `git` runs for real."""
 
-    def __init__(self, runs=("777",), jobs=None, fail=False):
+    def __init__(self, runs=("777",), jobs=None, fail=False, commits=None, wrong_sha=False):
+        """`commits`: the commits that `gh api repos/<o>/<r>/commits/<sha>` finds, as `<owner>/<repo>@<sha>` (every commit exists when it is None);
+        `wrong_sha`: the API answers with another commit than the one asked for."""
         self.runs, self.jobs, self.fail, self.calls = {str(r) for r in runs}, jobs or {}, fail, []
+        self.commits, self.wrong_sha = None if commits is None else {c.lower() for c in commits}, wrong_sha
 
     def __call__(self, argv):
         self.calls.append(list(argv))
@@ -1371,6 +1393,11 @@ class RunGh:
             return subprocess.run(argv, capture_output=True, text=True)
         if self.fail:
             return subprocess.CompletedProcess(argv, 1, "", "gh: HTTP 500")
+        got = re.fullmatch(r"repos/([^/]+/[^/]+)/commits/([0-9a-f]{40})", argv[2]) if argv[:2] == ["gh", "api"] else None
+        if got:
+            if self.commits is not None and ("%s@%s" % (got.group(1), got.group(2))).lower() not in self.commits:
+                return subprocess.CompletedProcess(argv, 1, "", "gh: No commit found for SHA (HTTP 422)")
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"sha": "f" * 40 if self.wrong_sha else got.group(2).upper()}), "")
         got = re.fullmatch(r"repos/[^/]+/[^/]+/actions/runs/(\d+)", argv[2]) if argv[:2] == ["gh", "api"] else None
         if got:
             if got.group(1) not in self.runs:
@@ -1390,6 +1417,10 @@ E2E = {
     "function": ("import pytest\nimport toy\n\n\n@pytest.mark.e2e\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
     "function_called": ("import pytest\nimport toy\n\n\n@pytest.mark.e2e()\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
     "class": ("import pytest\nimport toy\n\n\n@pytest.mark.e2e\nclass TestIt:\n    def test_it(self):\n        assert toy.VALUE == 2\n", "TestIt::test_it"),
+    # a name that the module assigns to the marker (`e2e = pytest.mark.e2e`) is the marker
+    "alias_function": ("import pytest\nimport toy\n\ne2e = pytest.mark.e2e\n\n\n@e2e\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
+    "alias_class": ("import pytest\nimport toy\n\ne2e = pytest.mark.e2e\n\n\n@e2e\nclass TestIt:\n    def test_it(self):\n        assert toy.VALUE == 2\n", "TestIt::test_it"),
+    "alias_module": ("import pytest\nimport toy\n\ne2e = pytest.mark.e2e\npytestmark = [pytest.mark.unit, e2e]\n\n\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
 }
 
 
@@ -1523,11 +1554,31 @@ def test_a_row_the_parent_can_run_with_red_on_old_is_red_and_the_run_is_not_look
 PR_HEAD = "b" * 40
 
 
-class PrGh:
-    """The `gh` of a pull request of another event: `pulls/7` and the check-runs of its head commit, in `pages` documents like `gh api --paginate`."""
+BORN_TEST = "tests/test_toy.py::test_the_value_is_a_number"
+REGISTRY_FILE = "ci/regressions.json"
 
-    def __init__(self, merged=True, checks=None, fail=False, pages=2):
+
+def patch_adding(test, key="test"):
+    """The `patch` that the API gives for a registry to which a pull request adds the row `test` (the lines of a row as json.dumps(indent=1) writes them)."""
+    return ('@@ -1,3 +1,10 @@\n [\n+ {\n+  "%s": %s,\n+  "defect": "the value was one",\n+  "fix": "oss-invisible/core@%s"\n+ },\n {\n  "test": "tests/test_old.py::test_o",\n'
+            % (key, json.dumps(test), "a" * 40))
+
+
+def registry_file(patch, status="modified", filename=REGISTRY_FILE):
+    out = {"filename": filename, "status": status}
+    if patch is not None:
+        out["patch"] = patch
+    return out
+
+
+class PrGh:
+    """The `gh` of a pull request of another event: `pulls/7`, the check-runs of its head commit and its files (the registry and what it added to it), in
+    `pages` documents like `gh api --paginate`. By default the pull request adds the row of BORN_TEST to ci/regressions.json."""
+
+    def __init__(self, merged=True, checks=None, fail=False, pages=2, files=None, files_raw=None, files_fail=False):
         self.merged, self.fail, self.pages, self.calls = merged, fail, pages, []
+        self.files = files if files is not None else [{"filename": "README.md", "status": "modified", "patch": "+x"}, registry_file(patch_adding(BORN_TEST))]
+        self.files_raw, self.files_fail = files_raw, files_fail
         self.checks = checks if checks is not None else [("tests", "failure"), ("regressions-prove (ubuntu-latest)", "success"),
                                                           ("regressions-prove (windows-latest)", "success")]
 
@@ -1543,13 +1594,20 @@ class PrGh:
             runs = [{"name": name, "conclusion": conclusion} for name, conclusion in self.checks]
             chunks = [runs[i::self.pages] for i in range(self.pages)]
             return subprocess.CompletedProcess(argv, 0, "".join(json.dumps({"total_count": len(runs), "check_runs": c}) for c in chunks), "")
+        if argv == ["gh", "api", "--paginate", "repos/%s/pulls/7/files" % REPO]:
+            if self.files_fail:
+                return subprocess.CompletedProcess(argv, 1, "", "gh: HTTP 500")
+            if self.files_raw is not None:
+                return subprocess.CompletedProcess(argv, 0, self.files_raw, "")
+            chunks = [self.files[i::self.pages] for i in range(self.pages)]
+            return subprocess.CompletedProcess(argv, 0, "".join(json.dumps(c) for c in chunks), "")
         raise AssertionError("unexpected call %r" % (argv,))
 
 
 def born_in_pr_7(toy):
     """A row that passes on the parent (red if it were run), whose `pr` is #7."""
     repo, c = toy
-    return row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], pr=REPO + "#7")
+    return row(BORN_TEST, c["fix"], pr=REPO + "#7")
 
 
 def test_a_row_born_in_another_event_is_green_when_its_pull_request_is_merged_with_green_prove_checks(toy, tmp_path):
@@ -1562,6 +1620,34 @@ def test_a_row_born_in_another_event_is_green_when_its_pull_request_is_merged_wi
     assert not any(call[0] == "git" and "worktree" in call for call in fake.calls)
 
 
+def test_a_row_born_in_another_event_is_green_only_when_that_pull_request_added_the_row_to_the_registry_of_the_repository(toy, tmp_path):
+    """The registry is judged by its path from the root of the repository (ci/regressions.json by default); a pull request that added the row to another
+    file, or that has the row only in a registry elsewhere, did not add it to this one."""
+    repo, _ = toy
+    elsewhere = Path(repo) / "tools" / "regressions.json"
+    elsewhere.parent.mkdir(parents=True, exist_ok=True)
+    test_row = born_in_pr_7(toy)
+    elsewhere.write_text(json.dumps([test_row]), encoding="utf-8")
+    (tmp_path / "m.json").write_text("[]", encoding="utf-8")
+
+    def judge(fake):
+        return reg.prove(str(elsewhere), str(tmp_path / "m.json"), REPO, Path(repo), sys.executable, None, None, run=fake, event_pr=REPO + "#8")
+
+    lines, problems = judge(PrGh(files=[registry_file(patch_adding(BORN_TEST), filename="tools/regressions.json")]))
+    assert problems == [] and "which adds the row to tools/regressions.json" in lines[0], (lines, problems)
+    lines, problems = judge(PrGh())  # the default PrGh adds the row to ci/regressions.json, which is not this registry
+    assert lines == [] and len(problems) == 1 and "does not touch the registry tools/regressions.json" in problems[0], (lines, problems)
+
+
+def test_a_registry_outside_the_repository_is_taken_as_ci_regressions_json_and_a_new_registry_file_counts(toy, tmp_path):
+    repo, _ = toy
+    lines, problems = prove_with(repo, PrGh(), [born_in_pr_7(toy)], tmp_path, event_pr=REPO + "#8")
+    assert problems == [] and "which adds the row to ci/regressions.json" in lines[0], (lines, problems)
+    created = [registry_file(patch_adding(BORN_TEST), status="added")]  # the pull request that creates the registry file
+    lines, problems = prove_with(repo, PrGh(files=created, pages=1), [born_in_pr_7(toy)], tmp_path, event_pr=REPO + "#8")
+    assert problems == [] and "which adds the row to ci/regressions.json" in lines[0], (lines, problems)
+
+
 @pytest.mark.parametrize("what, make, needle", [
     ("a prove check that failed", lambda: PrGh(checks=[("regressions-prove (ubuntu-latest)", "success"), ("regressions-prove (windows-latest)", "failure")]),
      "has no green regressions-prove check on its head commit %s" % PR_HEAD[:12]),
@@ -1569,6 +1655,17 @@ def test_a_row_born_in_another_event_is_green_when_its_pull_request_is_merged_wi
     ("no check at all", lambda: PrGh(checks=[]), "has no green regressions-prove check on its head commit"),
     ("a pull request that is not merged", lambda: PrGh(merged=False), "%s#7 is not merged" % REPO),
     ("gh failing", lambda: PrGh(fail=True), "gh could not read %s#7" % REPO),
+    # a merged pull request with green prove checks that did not ADD the row (the row of another event was born in the pull request that adds it)
+    ("a pull request that does not touch the registry", lambda: PrGh(files=[{"filename": "README.md", "status": "modified", "patch": "+x"}]),
+     "%s#7 does not touch the registry %s, so it did not add this row" % (REPO, REGISTRY_FILE)),
+    ("a registry that the pull request only removes", lambda: PrGh(files=[registry_file(patch_adding(BORN_TEST), status="removed")]), "does not touch the registry"),
+    ("a patch that adds another row", lambda: PrGh(files=[registry_file(patch_adding("tests/test_toy.py::test_the_value_is_two"))]),
+     "%s#7 did not add this row" % REPO),
+    ("a patch that has the id only as the old id of a replaced row", lambda: PrGh(files=[registry_file(patch_adding(BORN_TEST, key="old"))]), "did not add this row"),
+    ("a patch whose line with the id is not an added line", lambda: PrGh(files=[registry_file(' [\n  {\n   "test": %s,\n' % json.dumps(BORN_TEST))]), "did not add this row"),
+    ("a patch that is missing", lambda: PrGh(files=[registry_file(None)]), "give no patch for %s" % REGISTRY_FILE),
+    ("files that are not the JSON of the API", lambda: PrGh(files_raw="<html>"), "not the JSON that the API returns, so it cannot be decided"),
+    ("gh failing on the files", lambda: PrGh(files_fail=True), "gh could not list the files of %s#7" % REPO),
 ])
 def test_a_row_born_in_another_event_is_red_when_its_pull_request_does_not_prove_it(toy, tmp_path, what, make, needle):
     repo, _ = toy
@@ -1714,3 +1811,223 @@ def test_an_import_that_is_relative_or_inside_a_function_is_a_case_c_import(tmp_
     assert lines == [] and len(problems) == 1 and "the test imports tests/_new_helper.py, which the fix itself adds" in problems[0], (lines, problems)
     lines, problems = prove_with(repo, RunGh(), [row(test, c["fix"], **RED)], tmp_path)
     assert problems == [] and lines[0].startswith("OK %s: red_on_old" % test), (lines, problems)
+
+
+# -------------------------------------------------------------------- a support path under src/ is red first, on every road
+
+SRC_WORDS = "support path 'src/x.py' is under src/: the code under test is never copied from the head"
+SRC_HOW = "remove it; the parent's own src/ is the old code the test must fail on"
+
+
+def test_a_support_path_under_src_is_red_for_an_e2e_with_red_on_old_before_its_run_is_looked_up(toy, tmp_path):
+    """`_support_red` is the check of every road, and the one that refuses `src/` is the first: the row reader said it, the proof did not (an e2e row with
+    red_on_old and `support=["src/x.py"]` was green, and its path was never looked at)."""
+    repo, _ = toy
+    fake = RunGh()
+    lines, problems = prove_with(repo, fake, [e2e_row(toy, "function", support=["src/x.py"], **RED)], tmp_path)
+    assert lines == [] and len(problems) == 1, (lines, problems)
+    assert SRC_WORDS in problems[0] and SRC_HOW in problems[0], problems
+    assert [call for call in fake.calls if call[0] == "gh"] == [], "the run is not looked up for a row that is red already"
+
+
+def test_a_support_path_under_src_is_red_for_a_pytest_row_the_parent_could_run_and_nothing_runs_on_the_parent(toy, tmp_path, monkeypatch):
+    """The path exists in the head and the fix changes it, so the other checks of `support` let it through: the copy of the head's src/ over the parent would
+    make the test pass there. Neither road makes a worktree or runs a test."""
+    repo, c = toy
+    ran = []
+    real_git = reg._git_out
+    monkeypatch.setattr(reg, "_prove_pytest", lambda *a, **k: ran.append("pytest") or (True, "ran on the parent", None))
+    lines, problems = prove_with(repo, RunGh(), [row("tests/test_toy.py::test_the_value_is_two", c["fix"], support=["src/toy/__init__.py"])], tmp_path)
+    assert lines == [] and len(problems) == 1 and "support path 'src/toy/__init__.py' is under src/" in problems[0] and SRC_HOW in problems[0], (lines, problems)
+    assert ran == [], "the test was run on the parent"
+    monkeypatch.undo()
+    seen = []
+    monkeypatch.setattr(reg, "_git_out", lambda root, *args: seen.append(args) or real_git(root, *args))
+    proved, what, how = reg._prove_pytest(row("tests/test_toy.py::test_the_value_is_two", c["fix"], support=["src/toy/__init__.py"]), Path(repo), sys.executable)
+    assert not proved and "support path 'src/toy/__init__.py' is under src/" in what and how == SRC_HOW
+    assert not any(args[:2] == ("worktree", "add") for args in seen), "a worktree of the parent was made"
+
+
+# -------------------------------------------------------------------- a fix in another repository is looked up there, whatever the kind of the row
+
+
+def foreign_rows(toy):
+    """One row of every road that a fix in another repository takes: pytest with and without red_on_old, tree:, node:, gtest:."""
+    _, c = toy
+    return [row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], repo=OTHER_REPO, **OTHER_RUN),
+            row("tests/test_toy.py::test_the_value_is_two", c["fix"], repo=OTHER_REPO),
+            row("tree:tests/test_x.py::test_y", c["fix"], repo=OTHER_REPO),
+            row("node:juggler/tests/x.test.mjs", c["fix"], repo=OTHER_REPO),
+            row("gtest:Suite.Name", c["fix"], repo=OTHER_REPO, **OTHER_RUN)]
+
+
+def run_lookups(fake):
+    return [call for call in fake.calls if call[0] == "gh" and "/actions/" in call[-1]]
+
+
+def test_a_fix_that_is_no_commit_of_its_repository_is_red_for_every_kind_of_row_and_no_run_is_looked_up(toy, tmp_path):
+    """The `proved by <repo>'s pull request` line was green with no look at the fix: a typo in the sha, or a sha of another repository, passed."""
+    repo, _ = toy
+    rows = foreign_rows(toy)
+    fake = RunGh(commits=[])
+    lines, problems = prove_with(repo, fake, rows, tmp_path)
+    assert lines == [] and len(problems) == len(rows), (lines, problems)
+    assert all("is not a commit that gh can read in %s" % OTHER_REPO in p and "Fix: point `fix` at a commit of %s that exists" % OTHER_REPO in p for p in problems), problems
+    assert run_lookups(fake) == [], "a row with a fix that does not exist is red before its run is looked at"
+
+
+def test_a_fix_that_the_api_answers_with_another_sha_is_red(toy, tmp_path):
+    repo, _ = toy
+    lines, problems = prove_with(repo, RunGh(wrong_sha=True), foreign_rows(toy)[:1], tmp_path)
+    assert lines == [] and len(problems) == 1 and "the API answered with commit ffffffffffff for the fix" in problems[0], (lines, problems)
+    lines, problems = prove_with(repo, RunGh(fail=True), foreign_rows(toy)[:1], tmp_path)
+    assert lines == [] and len(problems) == 1 and "is not a commit that gh can read in %s" % OTHER_REPO in problems[0], (lines, problems)
+
+
+def test_a_run_of_another_repository_than_the_fix_is_red_and_the_same_repository_in_other_letters_is_not(toy, tmp_path):
+    repo, c = toy
+    cites_the_core = row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], repo=OTHER_REPO, **RED)  # RED is a run of REPO, the fix is OTHER_REPO's
+    fake = RunGh(runs=["777", "5"])
+    lines, problems = prove_with(repo, fake, [cites_the_core], tmp_path)
+    assert lines == [] and len(problems) == 1, (lines, problems)
+    assert "the run cited by red_on_old is of %s, the fix is of %s" % (REPO, OTHER_REPO) in problems[0], problems
+    assert run_lookups(fake) == [], "the run of the wrong repository is not looked up"
+    capitals = row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], repo=OTHER_REPO,
+                   red_on_old=OTHER_REPO.upper() + "/actions/runs/5", red_kind="test-on-base")
+    lines, problems = prove_with(repo, RunGh(runs=["5"]), [capitals], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: red_on_old" % capitals["test"]), (lines, problems)
+
+
+def test_a_fix_that_exists_and_a_run_of_its_repository_are_judged_as_before_and_a_fix_here_is_not_looked_up(toy, tmp_path):
+    repo, c = toy
+    fake = RunGh(runs=["5"], commits=["%s@%s" % (OTHER_REPO, c["fix"])])
+    rows = foreign_rows(toy)[:1] + foreign_rows(toy)[2:4]
+    lines, problems = prove_with(repo, fake, rows, tmp_path)
+    assert problems == [], problems
+    assert lines[0].startswith("OK %s: red_on_old %s exists" % (rows[0]["test"], OTHER_RUN["red_on_old"]))
+    assert ["%s's pull request" % OTHER_REPO in ln for ln in lines[1:]] == [True, True], lines
+    here = RunGh()
+    lines, problems = prove_with(repo, here, [row("tests/test_toy.py::test_the_value_is_two", c["fix"])], tmp_path)
+    assert problems == [] and not any("/commits/" in call[-1] for call in here.calls if call[0] == "gh"), "a fix in this repository is in the clone"
+
+
+# -------------------------------------------------------------------- an assert of the code under test is no proof
+
+
+PRODUCT = ("VALUE = %d\n\n\ndef check(v):\n    assert v >= 0, 'the product asserts'\n    return v\n\n\n"
+           "def refuse():\n    raise AssertionError('the product refuses')\n")
+PRODUCT_WORDS = "is that code's own `assert`, not an assertion of the test"
+
+
+@pytest.mark.parametrize("name, source", [
+    ("assert_in_src", "import toy\n\n\ndef test_it():\n    toy.check(-1)\n"),
+    ("raise_in_src", "import toy\n\n\ndef test_it():\n    toy.refuse()\n"),
+])
+def test_an_assertion_error_raised_by_the_code_under_src_is_no_proof(tmp_path, capsys, name, source):
+    """The test does not assert anything itself: the AssertionError comes from an `assert` (or a `raise AssertionError`) in the product, whose last frame is
+    under src/. The old plugin counted every AssertionError as the test's proof."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": PRODUCT % 1}, {"src/toy/__init__.py": PRODUCT % 2})
+    put(repo, "tests/test_%s.py" % name, source)
+    commit(repo, "the head: the test")
+    code, out = run_prove(repo, capsys, [row("tests/test_%s.py::test_it" % name, c["fix"])])
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert "raised AssertionError in the call phase, not an assertion" in line and PRODUCT_WORDS in line and "OK " not in out, line
+    assert "assert in the test on what that code returns or does" in line
+
+
+def test_an_assert_of_the_test_after_a_call_into_src_is_a_proof_and_so_is_pytest_fail(tmp_path, capsys):
+    """The control: the frame that raises is the test's, whatever the test called before it."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": PRODUCT % 1}, {"src/toy/__init__.py": PRODUCT % 2})
+    put(repo, "tests/test_own.py", "import pytest\nimport toy\n\n\ndef test_it():\n    assert toy.check(2) == toy.VALUE\n\n\n"
+        "def test_failing():\n    toy.check(1)\n    if toy.VALUE != 2:\n        pytest.fail('the value is not two')\n")
+    commit(repo, "the head: the tests")
+    code, out = run_prove(repo, capsys, [row("tests/test_own.py::test_it", c["fix"]), row("tests/test_own.py::test_failing", c["fix"])])
+    assert code == 0, out
+    assert out.count("it fails on the parent %s (as required)" % c["parent"][:12]) == 2, out
+
+
+def test_an_assert_of_an_installed_core_is_no_proof_either_and_says_so(tmp_path, capsys):
+    """A module called invisible_core outside the src/ of the tree stands for the installed core: its `assert` is the product's, and the line also says that
+    the parent wants another core."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n", "invisible_core/__init__.py": "def check():\n    assert False, 'the old core asserts'\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n"})
+    put(repo, "tests/test_core.py", "import invisible_core\n\n\ndef test_it():\n    invisible_core.check()\n")
+    commit(repo, "the head: the test")
+    code, out = run_prove(repo, capsys, [row("tests/test_core.py::test_it", c["fix"])])
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert PRODUCT_WORDS in line and CORE_SENTENCE in line and "raised AssertionError in the call phase" in line, line
+
+
+def test_the_verdict_of_a_product_assert_names_it_in_the_what_and_the_how():
+    """`_verdict` on the report of the plugin, with no pytest run: an event of kind other with `product` says that the assert is the product's."""
+    report = {"events": [{"when": "call", "kind": "other", "type": "AssertionError", "message": "boom", "core": False, "product": True}], "outcomes": [["call", "failed"]]}
+    proved, what, how = reg._verdict(report, "p" * 40, "f" * 40, "tail", Path("none.xml"), [], None, 1)
+    assert not proved and PRODUCT_WORDS in what and "raised AssertionError in the call phase, not an assertion" in what
+    assert "assert in the test on what that code returns or does" in how
+    report["events"][0].update({"kind": "assertion", "product": False})
+    assert reg._verdict(report, "p" * 40, "f" * 40, "tail", Path("none.xml"), [], None, 1)[0] is True
+
+
+# -------------------------------------------------------------------- e2e through a name that the module assigns to the marker
+
+
+MODULE_PREFIX = "import pytest\n\ne2e = pytest.mark.e2e\n\n\n"
+ALIAS_IS_E2E = {
+    "decorator_on_a_function": (MODULE_PREFIX + "@e2e\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "decorator_on_a_class": (MODULE_PREFIX + "@e2e\nclass TestIt:\n    def test_it(self):\n        pass\n", "tests/test_x.py::TestIt::test_it"),
+    "alias_called": (MODULE_PREFIX + "@e2e()\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "pytestmark_is_the_alias": (MODULE_PREFIX + "pytestmark = e2e\n\n\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "pytestmark_list_holds_the_alias": (MODULE_PREFIX + "pytestmark = [pytest.mark.unit, e2e]\n\n\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "pytestmark_tuple_holds_the_alias": (MODULE_PREFIX + "pytestmark = (e2e,)\n\n\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "pytestmark_in_the_class": (MODULE_PREFIX + "class TestIt:\n    pytestmark = e2e\n\n    def test_it(self):\n        pass\n", "tests/test_x.py::TestIt::test_it"),
+    "alias_of_an_alias": (MODULE_PREFIX + "slow = e2e\n\n\n@slow\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "alias_assigned_to_a_called_marker": ("import pytest\n\nlive = pytest.mark.e2e()\n\n\n@live\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "alias_assigned_to_a_list": ("import pytest\n\nmarks = [pytest.mark.e2e]\npytestmark = marks\n\n\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "annotated_alias": ("import pytest\n\ne2e: object = pytest.mark.e2e\n\n\n@e2e\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+}
+ALIAS_IS_NOT_E2E = {
+    "a_name_that_is_not_assigned": ("import pytest\n\n\n@e2e\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "a_name_assigned_to_another_marker": ("import pytest\n\nslow = pytest.mark.slow\n\n\n@slow\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "the_alias_on_another_function": (MODULE_PREFIX + "@e2e\ndef test_marked():\n    pass\n\n\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "the_alias_on_another_class": (MODULE_PREFIX + "@e2e\nclass TestA:\n    def test_it(self):\n        pass\n\n\nclass TestB:\n    def test_it(self):\n        pass\n",
+                                   "tests/test_x.py::TestB::test_it"),
+    "an_alias_made_inside_a_function": ("import pytest\n\n\ndef helper():\n    e2e = pytest.mark.e2e\n    return e2e\n\n\n@e2e\ndef test_it():\n    pass\n",
+                                        "tests/test_x.py::test_it"),
+    "a_pytestmark_with_another_marker": ("import pytest\n\npytestmark = pytest.mark.unit\n\n\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+    "the_alias_assigned_to_a_function": ("def e2e(f):\n    return f\n\n\n@e2e\ndef test_it():\n    pass\n", "tests/test_x.py::test_it"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(ALIAS_IS_E2E))
+def test_a_name_that_the_module_assigns_to_the_e2e_marker_makes_the_test_an_e2e(name):
+    import ast
+    source, test = ALIAS_IS_E2E[name]
+    assert reg._is_e2e(ast.parse(source), test) is True, name
+
+
+@pytest.mark.parametrize("name", sorted(ALIAS_IS_NOT_E2E))
+def test_a_name_that_is_not_assigned_to_the_e2e_marker_does_not(name):
+    import ast
+    source, test = ALIAS_IS_NOT_E2E[name]
+    assert reg._is_e2e(ast.parse(source), test) is False, name
+
+
+def test_the_e2e_reading_is_one_definition_in_the_script():
+    """One chain (`_is_e2e_marker`, `_marks_e2e`, `_e2e_aliases`, `_body_marks_e2e`, `_is_e2e`), read by `_structural_case`: no second copy of the reading."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert text.count("def _is_e2e_marker(") == 1 and text.count("def _is_e2e(") == 1 and text.count("def _e2e_aliases(") == 1
+    assert text.count('node.attr == "e2e"') == 1, "the marker is recognised in one place"
+    assert text.count("_is_e2e(tree, test)") == 1, "one caller: the structural case"
+
+
+def test_a_row_born_in_another_event_with_a_fix_that_is_no_commit_of_its_repository_is_red_before_its_pull_request_is_read(toy, tmp_path):
+    """The check of a fix in another repository comes before the pull request that names the row: a merged pull request does not make a typo in the sha good."""
+    repo, c = toy
+    born = row("tests/test_toy.py::test_the_value_is_two", c["fix"], repo=OTHER_REPO, pr=REPO + "#7")
+    fake = RunGh(commits=[])
+    lines, problems = prove_with(repo, fake, [born], tmp_path, event_pr=REPO + "#8")
+    assert lines == [] and len(problems) == 1 and "is not a commit that gh can read in %s" % OTHER_REPO in problems[0], (lines, problems)
+    assert not [call for call in fake.calls if "/pulls/" in call[-1]], "the pull request is not read for a fix that does not exist"
+
