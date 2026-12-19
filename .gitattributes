@@ -34,5 +34,11 @@ ci/mozilla-defects.json text eol=lf
 # The gdb text of a real core is evidence read byte for byte by its test, on every system.
 tests/data/known_mozilla_defects/** -text
 
+# The tables of the generator and the sources their scripts read are compared by sha256 and byte for byte
+# (tests/test_the_tables_are_written_by_their_scripts.py), on Linux and on a Windows checkout with autocrlf alike:
+# a table names the sha256 of its source, and the script that writes it reads the source's bytes. No conversion, ever.
+src/invisible_core/_fpforge/data/** -text
+scripts/tables/sources/** -text
+
 # The chain guard bundle is an encrypted binary file, read byte for byte by gpg on every system.
 scripts/chain_guard/data/** -text

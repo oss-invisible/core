@@ -117,7 +117,7 @@ def test_a_classified_pref_that_no_longer_varies_is_red(monkeypatch, pref):
 def test_the_webgl_prefs_are_a_function_of_the_renderer(monkeypatch):
     pc = _pc()
     name = "zoom.stealth.webgl.vendor"
-    _alter(monkeypatch, lambda profile, prefs: prefs.__setitem__(name, "%s/%d" % (prefs[name], prefs["zoom.stealth.hw_concurrency"] % 2)))
+    _alter(monkeypatch, lambda profile, prefs: prefs.__setitem__(name, "%s/%d" % (prefs[name], prefs["zoom.stealth.hw_concurrency"] % 3)))
     problems = pc.classification_problems(pc.sample(SMALL))
     assert [p for p in problems if p.startswith("the prefs under zoom.stealth.webgl. are not a function of the dimension "
                                                 "webgl_renderer") and name in p], problems

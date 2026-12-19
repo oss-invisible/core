@@ -34,9 +34,9 @@ SEEDS = (1, 2, 3, 42, 777, 123456)
 UI = _retail.table("system_fonts")["ui_family"]
 
 
-def emitted(seed: int) -> dict:
+def emitted(seed: int, pin: dict = None) -> dict:
     return dict(compose_session_prefs(
-        generate_profile(seed), locale="en-US", timezone="America/New_York").prefs)
+        generate_profile(seed, pin=pin), locale="en-US", timezone="America/New_York").prefs)
 
 
 def generic_rows(prefs: dict) -> dict:
@@ -108,15 +108,13 @@ def test_a_session_whose_ui_elements_are_not_segoe_ui_is_red():
     assert any("no ui.font.* element answers the retail UI family" in v for v in violations(prefs))
 
 
-def test_the_profile_goes_red_when_the_table_loses_the_x_math_row(monkeypatch):
+def test_the_profile_goes_red_when_the_table_loses_the_x_math_row():
     table = "\n".join(l for l in profile_module.GENERICS.splitlines() if "x-math" not in l)
-    monkeypatch.setattr(profile_module, "GENERICS", table)
-    assert any("serif/x-math" in v for v in violations(emitted(1)))
+    assert any("serif/x-math" in v for v in violations(emitted(1, {"hardware.generics": table})))
 
 
-def test_the_profile_goes_red_when_the_ui_family_changes(monkeypatch):
-    monkeypatch.setattr(profile_module, "FONT_UI_FAMILY", "Sans")
-    assert any(repr(UI) in v for v in violations(emitted(1)))
+def test_the_profile_goes_red_when_the_ui_family_changes():
+    assert any(repr(UI) in v for v in violations(emitted(1, {"font.ui_family": "Sans"})))
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux"])
