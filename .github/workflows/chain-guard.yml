@@ -19,8 +19,10 @@ name: chain-guard
 # is read from main, never from the branch being judged (a branch that lowered its own floor would pass); while main does not have the
 # file yet, the one of this checkout is the floor, and the step says so. The number only grows.
 #
-# `bite` replaces the guard with a file that always exits 0 and requires the test to go red: a test that stays green on a guard that
-# guards nothing checks nothing.
+# `bite` replaces the guard with a file that always exits 0 and requires the test to go red in the right way: it is green only when the
+# test reached its end (a line `casi:` with at least the floor) and found wrong cases (`sbagliati:` above 0) and exited non-zero. A
+# crash, a missing import or an exit without that line is red: a test that stays green on a guard that guards nothing checks nothing,
+# and a test that dies before it checks anything has not shown that it bites.
 #
 # One verdict: the job `verdict` is green only when `tests` (every leg) and `bite` are green, and red for anything else (a failure, a
 # cancelled job, a skipped one).
@@ -56,8 +58,8 @@ jobs:
     timeout-minutes: 20
     # TEMP and TMP on D:\a\_temp (the runner's temp folder), as in ci.yml. On the job, not in a step.
     env:
-      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
     strategy:
       fail-fast: false
       matrix:
@@ -195,7 +197,8 @@ jobs:
           rm -rf "$RUNNER_TEMP/chain-guard" "$RUNNER_TEMP/chain-guard-floor" "$RUNNER_TEMP/chain-guard-out.txt" "$RUNNER_TEMP/chain-guard-out.txt.gpg"
 
   bite:
-    # The test can fail: the guard is replaced by a file that always exits 0 and reads nothing, and the test must go red.
+    # The test can fail: the guard is replaced by a file that always exits 0 and reads nothing, and the test must go red by reaching
+    # its end with wrong cases (not by crashing).
     # On the system where the test is green: a test already red there would prove nothing by going red here.
     runs-on: windows-latest
     # TEMP and TMP on D:\a\_temp (the runner's temp folder), as in ci.yml. On the job, not in a step.
@@ -204,10 +207,32 @@ jobs:
       TMP: 'D:\a\_temp'
     timeout-minutes: 20
     steps:
+      # One commit is enough: the next step fetches the tip of main (one commit) to read the floor from it.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 1
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
+
+      - name: the floor is read from main
+        # The same as in `tests`: the number of cases the test must reach is the one of origin/main, never the one of the branch being
+        # judged. Whether main has the file is read from the listing of its tree; a git command that fails is red, never "not there".
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          d="$RUNNER_TEMP/chain-guard-bite-floor"
+          rm -rf "$d"
+          mkdir -p "$d"
+          blob="$(git ls-tree origin/main scripts/chain_guard/floor.txt | awk '{print $3}')"
+          if [ -n "$blob" ]; then
+            git cat-file blob "$blob" > "$d/floor.txt"
+            echo "floor.txt: read from origin/main"
+            echo "CHAIN_GUARD_FLOOR=$d/floor.txt" >> "$GITHUB_ENV"
+          else
+            echo "scripts/chain_guard/floor.txt is not on origin/main yet: the floor of this checkout judges this run"
+            echo "CHAIN_GUARD_FLOOR=scripts/chain_guard/floor.txt" >> "$GITHUB_ENV"
+          fi
 
       - name: the key of the repository is there
         shell: bash
@@ -232,22 +257,53 @@ jobs:
           echo "CHAIN_GUARD_DIR=$dir" >> "$GITHUB_ENV"
 
       - name: break the guard and require the test to fail
-        # The output of the test goes to a file and is never printed.
+        # The output of the test goes to a file and is never printed; only the numbers are. Green only when the test reached its end
+        # (a line `casi:` with at least the floor, and a `sbagliati:`), found wrong cases and exited non-zero: a crash or an exit
+        # without those lines proves nothing about the test.
         shell: bash
         run: |
           printf 'import sys\nsys.exit(0)\n' > "$CHAIN_GUARD_DIR/guardia_catena.py"
+          out="$RUNNER_TEMP/chain-guard-bite-out.txt"
           rc=0
-          (cd "$CHAIN_GUARD_DIR" && python -I test_guardia_catena.py > "$RUNNER_TEMP/chain-guard-bite-out.txt" 2>&1) || rc=$?
-          if [ "$rc" -eq 0 ]; then
-            echo "the test stayed green with a guard that always exits 0"
-            exit 1
-          fi
-          echo "the test went red (exit code $rc) with a guard that always exits 0"
+          (cd "$CHAIN_GUARD_DIR" && python -I test_guardia_catena.py > "$out" 2>&1) || rc=$?
+          CHAIN_GUARD_OUT="$out" CHAIN_GUARD_RC="$rc" python -I - <<'PY'
+          import os, pathlib, re, sys
+          rc = int(os.environ["CHAIN_GUARD_RC"])
+          text = pathlib.Path(os.environ["CHAIN_GUARD_OUT"]).read_text(encoding="utf-8", errors="replace")
+          try:
+              floor = int(pathlib.Path(os.environ["CHAIN_GUARD_FLOOR"]).read_text(encoding="utf-8").strip())
+          except (OSError, ValueError):
+              print("the floor of cases is not a number", file=sys.stderr)
+              sys.exit(1)
+          lines = [l.strip() for l in text.splitlines() if l.startswith("casi:")]
+          cases = re.fullmatch(r"casi:\s*(\d+)\b.*", lines[-1]) if lines else None
+          wrong = re.search(r"sbagliati:\s*(\d+)", text)
+          problems = []
+          if cases is None:
+              problems.append("the test did not reach its end: it printed no line `casi:`")
+          elif int(cases.group(1)) < floor:
+              problems.append(f"{cases.group(1)} cases ran, fewer than the floor of {floor}")
+          if wrong is None:
+              problems.append("the test did not reach its end: it printed no `sbagliati:`")
+          elif int(wrong.group(1)) == 0:
+              problems.append("the test stayed green with a guard that always exits 0")
+          if rc == 0:
+              problems.append("the test exited with 0 with a guard that always exits 0")
+          if lines:
+              # Only the line of numbers; any other text of the output stays in the file.
+              line = lines[-1]
+              print(line if re.fullmatch(r"casi:(?:[\s,;]*(?:[a-z]+:)?\s*\d+)+[\s,;]*", line) else f"casi: {cases.group(1) if cases else '?'}")
+          print(f"floor: {floor}")
+          if problems:
+              print("; ".join(problems), file=sys.stderr)
+              sys.exit(1)
+          print(f"the test reached its end and went red: {wrong.group(1)} wrong cases with a guard that always exits 0")
+          PY
 
       - name: remove the opened bundle and the output
         if: always()
         shell: bash
-        run: rm -rf "$RUNNER_TEMP/chain-guard-bite" "$RUNNER_TEMP/chain-guard-bite-out.txt"
+        run: rm -rf "$RUNNER_TEMP/chain-guard-bite" "$RUNNER_TEMP/chain-guard-bite-floor" "$RUNNER_TEMP/chain-guard-bite-out.txt"
 
   # The one verdict of this workflow. Green only when the tests (every leg of the matrix) and the proof that they bite both
   # succeeded. Anything else is red: a failure, a cancelled job, a skipped one.
