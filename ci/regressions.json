@@ -1161,5 +1161,60 @@
   "fix": "oss-invisible/core@9dd97822ed2e2163eb8d05f5550f290f8c13ac96",
   "pr": "oss-invisible/core#429",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_hang_of_the_default_selection_names_its_test.py::test_both_default_selection_jobs_name_a_hung_test_and_keep_their_log",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "default-selection-stays-inside-windows sat 34 minutes in its pytest step on windows-2025 and hit the 30-minute limit of the job (run 50347459907): the job was cancelled with no log and nothing named the test, because the two default-selection jobs ran pytest with -q, no stack watchdog, no per-test guard and no step limit below the job's",
+  "fix": "oss-invisible/core@a9bf51c63b1c4167623aa9034095f5aaecc00367",
+  "pr": "oss-invisible/core#423",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_the_round_when_no_pull_request_covers_the_commit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a push of a branch without a pull request ran no round of the core: ci.yml runs on pull requests, on the merge queue and on main only, so a branch was judged only once someone opened a pull request",
+  "fix": "oss-invisible/core@2f8fa040a5a4a122be4b2439ccd2da92a5772935",
+  "pr": "oss-invisible/core#426",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_push_of_a_branch_but_main_compares_with_origin_main_and_never_with_the_commit_before",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "wrapper-on-this-core compared the list of tests of a push with the commit before it on every branch: the first push of a new branch has zeros there and a force-push a commit no ref reaches, so the round of a pushed branch was red or compared with the wrong base",
+  "fix": "oss-invisible/core@2f8fa040a5a4a122be4b2439ccd2da92a5772935",
+  "pr": "oss-invisible/core#426",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_ci_runs_once_per_commit.py::test_every_workflow_cancels_on_pull_requests_and_nowhere_else",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the branch round of #426 started on a push of a release branch, where it would run the wrapper's main against the release's core, red by construction because the wrapper's main pins the previous core",
+  "fix": "oss-invisible/core@650ecda0b8370e7d4af77729a3b6c026a79d26a1",
+  "pr": "oss-invisible/core#426",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "each of the eight legs of wrapper-on-this-core.yml and wrapper-unit-on-this-core.yml resolved the wrapper branch by itself with git ls-remote before its checkout: one leg of run 50389954989 went red on that call alone (120 s), and a branch that moved during a run could give two legs two different commits",
+  "fix": "oss-invisible/core@d1ac460a901e6d9d74e3cfeec2a75fe1d9c5d2bd",
+  "pr": "oss-invisible/core#432",
+  "added": "2026-12-19"
  }
 ]
