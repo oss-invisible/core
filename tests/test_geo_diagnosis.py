@@ -41,6 +41,8 @@ import time
 
 import pytest
 import requests
+import socks
+import urllib3
 
 from _exit_support import only_seen_echoes, only_v4_literal_echoes, seen_of
 from invisible_core import _geo, decide_session_locale
@@ -71,6 +73,29 @@ def _http_error(status: int) -> requests.exceptions.HTTPError:
     response = requests.Response()
     response.status_code = status
     return requests.exceptions.HTTPError(f"{status} Server Error", response=response)
+
+
+def _socks_negotiation_timeout() -> requests.exceptions.ConnectTimeout:
+    """The ConnectTimeout the chain requests/urllib3/PySocks raises for a SOCKS proxy whose TCP connection opened and whose negotiation was
+    never answered: PySocks wraps the timeout in `GeneralProxyError("Socket error", socket.timeout)`, urllib3's `_new_conn` turns it into a
+    `ConnectTimeoutError` `from` it, the retry makes a `MaxRetryError` `from` that, and requests raises its own error inside that handler."""
+    try:
+        try:
+            try:
+                raise socks.GeneralProxyError("Socket error: timed out", socket.timeout("timed out"))
+            except socks.GeneralProxyError as negotiation:
+                raise urllib3.exceptions.ConnectTimeoutError(
+                    None, "Connection to api.ipify.org timed out. (connect timeout=5)") from negotiation
+        except urllib3.exceptions.ConnectTimeoutError as timeout:
+            raise urllib3.exceptions.MaxRetryError(None, "/", timeout) from timeout
+    except urllib3.exceptions.MaxRetryError as retries:
+        try:
+            raise requests.exceptions.ConnectTimeout(
+                "SOCKSHTTPSConnectionPool(host='api.ipify.org', port=443): Max retries exceeded with url: / "
+                "(Caused by ConnectTimeoutError(...))")
+        except requests.exceptions.ConnectTimeout as error:
+            assert error.__context__ is retries
+            return error
 
 
 # Every case: the exception one attempt raised, and the class it must be given.
@@ -112,6 +137,9 @@ _CASES = [
          "SOCKSHTTPSConnectionPool(...): Max retries exceeded "
          "(Caused by ProxyConnectionError(...))"),
      "connect_failed"),
+    ("socks proxy accepts the connection and never answers the negotiation",
+     _socks_negotiation_timeout(),
+     "socks_unanswered"),
     ("proxy accepts and then says nothing",
      requests.exceptions.ReadTimeout("Read timed out. (read timeout=5)"),
      "read_timeout"),
