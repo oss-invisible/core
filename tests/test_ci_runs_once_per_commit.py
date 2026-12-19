@@ -17,6 +17,14 @@ What the workflows promise, checked here on the files themselves:
      on pull requests and on nothing else: a push to main, a tag, a schedule or
      a manual run each get a group of their own and are never cancelled.
      Publish and scheduled workflows never cancel at all.
+  3b. The branch round (branch.yml) calls ci.yml on the push of every branch but
+     main, so a push of the same branch may cancel the round it supersedes: its
+     group is keyed on the ref and cancels, and its `push` trigger ignores main
+     (so it cannot cancel a run of main) and has no `branches` or `tags` list.
+     It also ignores `release/**`: that round would run the wrapper's main, which
+     pins the previous core, against the release's core.
+     ci.yml keys its own group on the literal `ci-`: in a called workflow
+     `github.workflow` is the caller's name.
   4. A hunt workflow has its own group and caps every matrix at 8 parallel
      jobs.
 
@@ -43,6 +51,8 @@ MERGE_GROUP_CLAUSE = "github.event_name=='merge_group'&&github.ref||"
 #: Publishing and scheduled workflows: an upload or a snapshot that has started
 #: is allowed to finish.
 NEVER_CANCEL = {"publish.yml", "publish-wiki.yml", "counters.yml"}
+#: The round of every push of a branch but main: a newer push of the branch replaces it.
+BRANCH_ROUNDS = {"branch.yml"}
 MAX_HUNT_PARALLEL = 8
 
 
@@ -94,6 +104,8 @@ def problems_concurrency(name: str, spec: dict) -> list[str]:
         return out
     if "hunt" in name:
         return out  # judged by problems_hunt
+    if name in BRANCH_ROUNDS:
+        return problems_branch_round(name, spec)
     if "pull_request" not in ev:
         # no pull request to replace: it must not cancel anything, anywhere.
         if cancel not in (None, False) and _flat(cancel) != CANCEL_ONLY_PULL_REQUESTS:
@@ -114,6 +126,21 @@ def problems_concurrency(name: str, spec: dict) -> list[str]:
         out.append(f"{name}: runs on the merge queue and its group is not keyed on the ref of the merge group")
     if "github.ref" in _flat(group).replace(MERGE_GROUP_CLAUSE, "") or "head_ref" in group:
         out.append(f"{name}: the group is keyed on the ref, which is main for every push to main")
+    return out
+
+
+def problems_branch_round(name: str, spec: dict) -> list[str]:
+    out = []
+    push = triggers(spec).get("push")
+    if push is None or "main" not in (push.get("branches-ignore") or []) or push.get("branches") or push.get("tags"):
+        out.append(f"{name}: `push` must ignore main and name no branches or tags, or the round could cancel a run of main")
+    elif "release/**" not in push["branches-ignore"]:
+        out.append(f"{name}: `push` must ignore release/**: the round would run the wrapper's main, which pins the previous core, against the release's core")
+    conc = spec.get("concurrency")
+    if not isinstance(conc, dict) or conc.get("cancel-in-progress") is not True:
+        out.append(f"{name}: a newer push of the branch must cancel the round it supersedes")
+    elif "github.ref" not in str(conc.get("group", "")):
+        out.append(f"{name}: the group is not keyed on the ref of the branch")
     return out
 
 
@@ -167,6 +194,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 """
+BRANCH_ROUND = """
+name: branch
+on:
+  push:
+    branches-ignore: [main, "gh-readonly-queue/**", "release/**"]
+concurrency:
+  group: branch-${{ github.ref }}
+  cancel-in-progress: true
+"""
 HUNT_WITHOUT_CAP = """
 name: e2e hunt
 on:
@@ -190,6 +226,26 @@ def test_the_old_trigger_is_caught():
 def test_a_group_keyed_on_the_ref_that_cancels_everywhere_is_caught():
     assert len(problems_concurrency("ci.yml", load(BAD_CONCURRENCY))) >= 3
     assert problems_concurrency("ci.yml", load(GOOD_CONCURRENCY)) == []
+
+
+def test_a_branch_round_may_cancel_only_on_the_push_of_a_branch_but_main():
+    assert problems_concurrency("branch.yml", load(BRANCH_ROUND)) == []
+    on_main = BRANCH_ROUND.replace('branches-ignore: [main, "gh-readonly-queue/**", "release/**"]', "branches: [main]")
+    assert problems_concurrency("branch.yml", load(on_main))
+    no_cancel = BRANCH_ROUND.replace("cancel-in-progress: true", "cancel-in-progress: false")
+    assert problems_concurrency("branch.yml", load(no_cancel))
+    by_run = BRANCH_ROUND.replace("${{ github.ref }}", "${{ github.run_id }}")
+    assert problems_concurrency("branch.yml", load(by_run))
+    # any other workflow that cancels without a pull request is still refused
+    assert problems_concurrency("other.yml", load(BRANCH_ROUND))
+
+
+def test_a_branch_round_that_starts_on_a_release_branch_is_caught():
+    assert problems_branch_round("branch.yml", load(BRANCH_ROUND)) == []
+    on_release = BRANCH_ROUND.replace(', "release/**"', "")
+    assert on_release != BRANCH_ROUND
+    problems = problems_branch_round("branch.yml", load(on_release))
+    assert len(problems) == 1 and "release/**" in problems[0], problems
 
 
 def test_a_hunt_matrix_without_a_cap_is_caught():
@@ -221,6 +277,20 @@ def test_the_context_the_branch_protection_requires_keeps_its_name():
     spec = load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
     assert "gate" in spec["jobs"] and "name" not in spec["jobs"]["gate"]
     assert spec["name"] == "ci"
+
+
+def test_the_branch_round_calls_the_round_when_no_pull_request_covers_the_commit():
+    branch = load((WORKFLOWS / "branch.yml").read_text(encoding="utf-8"))
+    assert branch["name"] == "branch" and "pull_request" not in triggers(branch)
+    jobs = branch["jobs"]
+    assert jobs["ci"]["uses"] == "./.github/workflows/ci.yml" and jobs["ci"]["needs"] == "route"
+    assert jobs["ci"]["if"] == "needs.route.outputs.run == 'true'"
+    verdict = jobs["verdict"]
+    assert verdict["needs"] == ["route", "ci"] and verdict["if"] == "always()"
+    ci = load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
+    assert "workflow_call" in triggers(ci)
+    # called, `github.workflow` is the caller's name: ci.yml keys its group on its own literal
+    assert str(ci["concurrency"]["group"]).startswith("ci-")
 
 
 def test_every_workflow_cancels_on_pull_requests_and_nowhere_else():

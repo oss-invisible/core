@@ -586,7 +586,12 @@ def test_the_real_list_is_well_formed():
 
 # ----------------------------------------------------------------------------------------------------------------------- every job of the default selection can read main
 
-_DEFAULT_SELECTION = re.compile(r"python -m pytest -q(?: -rs)?(?=\s*(?:\||2>|$))", re.MULTILINE)
+# The options that the jobs of the default selection pass (ci.yml `tests`, `default-selection-stays-inside` and its Windows twin; publish.yml `gate`).
+# None of them changes what is collected. Any other token (a path, -m, -k, --ignore, --deselect) is a narrower selection and is not this one.
+_NON_SELECTING = (
+    r"(?: -q| -v| -rs| -p invisible_core\.testing\.stack_watchdog| -o stack_watchdog_after=\d+| --timeout=\d+| --timeout-method=thread)"
+)
+_DEFAULT_SELECTION = re.compile(r"python -m pytest" + _NON_SELECTING + r"*(?=\s*(?:\||2>|$))", re.MULTILINE)
 
 
 def _jobs_that_run_the_default_selection(workflow_text: str) -> dict[str, dict]:
@@ -603,12 +608,14 @@ def _reads_the_history(job: dict) -> bool:
 def test_every_job_that_runs_the_default_selection_checks_out_the_whole_history():
     # The check above reads origin/main and, in CI, is red when it cannot. A shallow checkout has no origin/main, and the
     # job with a firewall has no network to fetch it with.
-    seen = 0
+    seen = set()
     for name in ("ci.yml", "publish.yml"):
         for job_name, job in _jobs_that_run_the_default_selection((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")).items():
-            seen += 1
+            seen.add((name, job_name))
             assert _reads_the_history(job), "%s job `%s` runs the default selection with a shallow checkout: add `fetch-depth: 0` to its checkout" % (name, job_name)
-    assert seen >= 4, "the jobs that run the default selection were not found (tests, the two default-selection jobs, the publish gate)"
+    expected = {("ci.yml", "tests"), ("ci.yml", "default-selection-stays-inside"), ("ci.yml", "default-selection-stays-inside-windows"), ("publish.yml", "gate")}
+    missing = sorted(expected - seen)
+    assert not missing, "not found: %s. The recogniser `_DEFAULT_SELECTION` must read the command each of them runs" % ", ".join("%s job `%s`" % m for m in missing)
 
 
 def test_a_job_that_runs_the_default_selection_with_a_shallow_checkout_is_seen_and_one_with_the_history_is_not_red():
@@ -616,6 +623,11 @@ def test_a_job_that_runs_the_default_selection_with_a_shallow_checkout_is_seen_a
     deep = "\n".join(["jobs:", "  j:", "    steps:", "      - uses: actions/checkout@v4", "        with:", "          fetch-depth: 0",
                       "      - run: python -m pytest -q"])
     other = "\n".join(["jobs:", "  j:", "    steps:", "      - uses: actions/checkout@v4", "      - run: python -m pytest tests/test_x.py -m e2e"])
+    instrumented = "\n".join(["jobs:", "  j:", "    steps:", "      - uses: actions/checkout@v4", "      - run: |",
+                              "          python -m pytest -v -rs -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread 2>&1 | Tee-Object -FilePath r.txt"])
+    narrowed = "\n".join(["jobs:", "  j:", "    steps:", "      - uses: actions/checkout@v4", "      - run: python -m pytest -v -rs --timeout=900 -m e2e tests/test_x.py"])
     assert [_reads_the_history(j) for j in _jobs_that_run_the_default_selection(shallow).values()] == [False]
     assert [_reads_the_history(j) for j in _jobs_that_run_the_default_selection(deep).values()] == [True]
     assert _jobs_that_run_the_default_selection(other) == {}
+    assert [_reads_the_history(j) for j in _jobs_that_run_the_default_selection(instrumented).values()] == [False]
+    assert _jobs_that_run_the_default_selection(narrowed) == {}

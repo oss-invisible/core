@@ -466,6 +466,20 @@ def test_a_pull_request_still_compares_with_main_and_a_push_with_the_commit_befo
                     BEFORE=_git(tmp_path / "d" / "core", "rev-parse", "origin/main")).returncode == 1
 
 
+def test_a_push_of_a_branch_but_main_compares_with_origin_main_and_never_with_the_commit_before(tmp_path):
+    """The commit before the first push of a branch is zeros, and after a force-push it is one no ref reaches: it cannot be the base there."""
+    branch = {"EVENT": "push", "REF_TYPE": "branch", "REF_NAME": "feature"}
+    # a new branch (zeros): the base is main's script, which computes ONE as the tree does
+    done = _compare(_core_repo(tmp_path / "a", at_tag=ONE, at_main=ONE), BEFORE="0" * 40, **branch)
+    assert done.returncode == 0, done.stderr
+    # the commit before would say MORE (red as SHORTER); main says ONE, and main is the base
+    repo = _core_repo(tmp_path / "b", at_tag=MORE, at_main=ONE)
+    assert _compare(repo, BEFORE=_git(repo, "rev-parse", "v69.82.0"), **branch).returncode == 0
+    # and main's list being longer than the tree's is red on a branch, as on a pull request
+    done = _compare(_core_repo(tmp_path / "c", at_tag=ONE, at_main=MORE), BEFORE="0" * 40, **branch)
+    assert done.returncode == 1 and "SHORTER" in done.stderr, done.stderr
+
+
 def test_an_unknown_event_stays_red(tmp_path):
     done = _compare(_core_repo(tmp_path, at_tag=ONE, at_main=ONE), EVENT="schedule", REF_TYPE="branch", REF_NAME="main")
     assert done.returncode == 1 and "not known" in done.stderr
