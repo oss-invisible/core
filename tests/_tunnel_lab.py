@@ -168,6 +168,10 @@ class _PlainEcho(socketserver.ThreadingTCPServer):
 # --- the proxies ----------------------------------------------------------------------------------------------------------
 
 
+#: The ``answer`` of a request the proxy took and never answered (see ``_Policy.holds``): no SOCKS5 reply or HTTP status is -1.
+HELD = -1
+
+
 class _Request(NamedTuple):
     """One request a fake proxy was sent. ``atyp`` is the SOCKS5 address type of the destination (1 IPv4, 3 name, 4 IPv6), and the
     HTTP proxy's own request is classified the same way (a literal v4, a name, a literal v6). ``answer`` is the reply code (SOCKS5) or
@@ -191,6 +195,9 @@ class _Policy(NamedTuple):
     addresses: bool
     names: bool
     port_80: bool = True
+    #: The names a gateway that tunnels names keeps the ``CONNECT`` of OPEN and never answers (the exit of such a gateway has not the family
+    #: of the name: the request is taken and goes nowhere), on port 443 and on port 80 alike. The handler waits until the proxy is closed.
+    holds: "tuple" = ()
 
 
 def _read(sock: socket.socket, count: int) -> bytes:
@@ -233,14 +240,16 @@ def _tunnel(client: socket.socket, echo_port: int) -> None:
 
 
 def _verdict(policy: _Policy, atyp: int, host: str, port: int, echo_port: int) -> str:
-    """``tunnel``, ``refuse`` (the proxy does not tunnel to this kind of destination) or ``unreachable`` (it does, and this one is not
-    reachable)."""
+    """``tunnel``, ``refuse`` (the proxy does not tunnel to this kind of destination), ``unreachable`` (it does, and this one is not
+    reachable) or ``hold`` (it takes the request of a name in ``policy.holds`` and never answers it)."""
     if port == 80 and not policy.port_80:
         return "refuse"
     wanted = 80 if port == 80 else echo_port
     if atyp == 3:
         if not policy.names:
             return "refuse"
+        if host in policy.holds:
+            return "hold"
         return "tunnel" if (host, port) == (NAME4, wanted) else "unreachable"
     if not policy.addresses:
         return "refuse"
@@ -267,6 +276,8 @@ class _Proxy(socketserver.ThreadingTCPServer):
         self.kind, self.policy, self.echo_port, self.plain_port = kind, policy, echo_port, plain_port
         #: The answer that means "the tunnel is open" (SOCKS5 reply 0, HTTP 200) and the one that means "not allowed" (2, 403).
         self.opened, self.refused = (0, 2) if kind == "socks5" else (200, 403)
+        #: Set when the proxy closes: a request the policy holds waits for it, so no handler outlives the test.
+        self.released = threading.Event()
         self.log: List[_Request] = []
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self.serve_forever, daemon=True)
@@ -280,9 +291,15 @@ class _Proxy(socketserver.ThreadingTCPServer):
         with self._lock:
             return [r for r in self.log if r.command == "CONNECT"]
 
+    def held(self) -> List[_Request]:
+        """The requests the proxy took and never answered (the names of ``_Policy.holds``)."""
+        with self._lock:
+            return [r for r in self.log if r.answer == HELD]
+
     def describe(self) -> str:
         with self._lock:
-            lines = ["  %s %s (atyp %d) -> %d" % (r.command, r.destination, r.atyp, r.answer) for r in self.log]
+            lines = ["  %s %s (atyp %d) -> %s" % (r.command, r.destination, r.atyp, "held, never answered" if r.answer == HELD else r.answer)
+                     for r in self.log]
         return "\n".join(lines) or "  (nothing)"
 
     @property
@@ -290,6 +307,7 @@ class _Proxy(socketserver.ThreadingTCPServer):
         return {"server": "%s://127.0.0.1:%d" % (self.kind, self.server_address[1])}
 
     def close(self) -> None:
+        self.released.set()
         self.shutdown()
         self.server_close()
         self._thread.join()
@@ -314,6 +332,10 @@ def _serve_socks5(proxy: _Proxy, sock: socket.socket) -> None:
         sock.sendall(b"\x05\x07\x00\x01" + bytes(6))
         return
     verdict = _verdict(proxy.policy, atyp, host, port, proxy.echo_port)
+    if verdict == "hold":                                     # taken, never answered: the connection stays open until the proxy closes
+        proxy.record("CONNECT", atyp, host, port, HELD)
+        proxy.released.wait()
+        return
     reply = {"tunnel": 0, "refuse": 2, "unreachable": 4}[verdict]
     proxy.record("CONNECT", atyp, host, port, reply)
     sock.sendall(b"\x05" + bytes([reply]) + b"\x00\x01" + bytes(6))
@@ -344,6 +366,10 @@ def _serve_http(proxy: _Proxy, sock: socket.socket) -> None:
         sock.sendall(b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         return
     verdict = _verdict(proxy.policy, atyp, host, port, proxy.echo_port)
+    if verdict == "hold":                                     # taken, never answered: the connection stays open until the proxy closes
+        proxy.record("CONNECT", atyp, host, port, HELD)
+        proxy.released.wait()
+        return
     status, text = {"tunnel": (200, "Connection Established"), "refuse": (403, "Forbidden"), "unreachable": (502, "Bad Gateway")}[verdict]
     proxy.record("CONNECT", atyp, host, port, status)
     sock.sendall(("HTTP/1.1 %d %s\r\n\r\n" % (status, text)).encode())
@@ -360,8 +386,8 @@ class _Lab:
         self.plain = plain
         self._proxies: List[_Proxy] = []
 
-    def proxy(self, kind: str, *, addresses: bool, names: bool, port_80: bool = True) -> _Proxy:
-        made = _Proxy(kind, _Policy(addresses, names, port_80), self.echo.port, self.plain.port)
+    def proxy(self, kind: str, *, addresses: bool, names: bool, port_80: bool = True, holds: "tuple" = ()) -> _Proxy:
+        made = _Proxy(kind, _Policy(addresses, names, port_80, tuple(holds)), self.echo.port, self.plain.port)
         self._proxies.append(made)
         return made
 
