@@ -3,7 +3,7 @@
     python scripts/tables/windows_version.py
 
 The version a session declares to the engine is `10.0.<build>.<ubr>`, a field of the profile,
-`desktop.windows_version`. Its table is written from sources/windows-version.json: the joint frequency of (build,
+`windows_version`. Its table is written from sources/windows-version.json: the joint frequency of (build,
 UBR) among the installations of Firefox 159 on Windows 11 that sent a crash report in the window its `_meta` names,
 from Mozilla crash-stats (the capture is kept in oss-invisible/DualStack, the file's `_meta.source`).
 

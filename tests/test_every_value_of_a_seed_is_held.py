@@ -6,8 +6,9 @@ every kind, one digest per declared field with no pin. What a surface is, and wh
 same on every host, is in `_every_value_of_a_seed.py`. The machine, the prefs and the cookies were taken on the generator of #419,
 which moved every seed once; the hand, the WebRTC network and the position are main's, which #419 does not touch. The
 hand is read whole, and the last bit of its floats is the libm's, so its digests are one for each system the CI runs.
-The field `desktop.windows_version` (#419) came in later and moved only the `profile` surface of the sets with a pin, which
-holds every field of the registry.
+The field `windows_version` (#419) came in later and moved only the `profile` surface of the sets with a pin, which
+holds every field of the registry: `BEFORE_THE_FIELD` holds their digests from before it, and a test takes the field out of
+the profile and finds them again.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -15,6 +16,8 @@ commit, and says how many seeds move and why.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import replace
 
 import pytest
@@ -91,7 +94,7 @@ HELD = {
         "desktop.hour_cycle": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "desktop.select_on_focus": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "desktop.palette": "65960b25562fad35f3840dde8285dd30568555d417dc0a08c0f312c599152027",
-        "desktop.windows_version": "69fe553481e8d3c2b1c9009b11103669b6a97fb5e638455e6bb3d3baa8a56e54",
+        "windows_version": "cb03ecb334ae9d46220b51a2ef7daf8911a6075b8dd25845b52087c9316a9626",
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "f79c11fa606b0a4e094356492b8802469cdff55e6615f136ff22d3aeb42827cd",
@@ -104,31 +107,31 @@ HELD = {
     },
     "gpu.renderer": {
         "prefs": "ff51e9523fcd79b67118de0ed32f9f09bd257da50d68cdc5a8c1eb755bf3f503",
-        "profile": "8552abfa69ef89e9344cd468dbbc7268f512ff21d4a299012314fbf03424842c",
+        "profile": "c66f957c2de2d74439b78b1e2ef56f05a18b3ffef016814959433c8c05648bb6",
     },
     "screen": {
         "prefs": "f7bf13c3db7837e9ee128ecdff7aa8c6349321bce4733fe326f09d51c167cc9c",
-        "profile": "3a36e63fb780f493efc73eb4af0bb3f51cea5cbbcf1f117a480655461d09c2ba",
+        "profile": "1e324fc4b0e201b9759cdc7fcb44034e7cc495277f8e9f366af0d78f9db37da2",
     },
     "gpu.device": {
         "prefs": "46997ebcd1ebea4d80b5ffdfd65005c09ced8c7d624c8b850180d67ad93489a6",
-        "profile": "1c98ca02a578a96d7d7dcda108ade51f618ac92a51240552db8db30c5a79121d",
+        "profile": "70e30908edc42b3f65c8eca3f49eb668e631b60a64e424142cc4914848d9735c",
     },
     "screen.taskbar_px": {
         "prefs": "d93c5fae26c0b99817576020ebbb5c1c8307512473c7fb2461c4cf1dee2a14dd",
-        "profile": "f0570eadc4300d3e4b229aaa9f18418226cb4863c9b37c76603638710240c0d7",
+        "profile": "9f9395baf73912e2f0254b58a9f824202a829d1c1ffcfc27e3bffbc82157b860",
     },
     "codec": {
         "prefs": "717e00adbe09e4b0ab3ed21f0e0fd3620aa01bf06fe62896b6ee5dfc9936186c",
-        "profile": "1874e04bb2dc399ebf47806a6d2a1c20f5309903577cd11a7b4d730fdf11f7ba",
+        "profile": "90065cab2905a424f46fe5d85cd7c1b59feec9bfba34211675aa8ba94fc86d83",
     },
     "hardware.concurrency": {
         "prefs": "0f7e4878f3857314e5724ba40aeaa591ef5bf29d34b73820681d555ec09293e5",
-        "profile": "f290e790e6f4199781853729751d55392c23e11363cadbb03f5db70af291147c",
+        "profile": "04e715fe5e8ef343b21ca251c12d19aff64538a3a343b511de8ed66e727c16a0",
     },
     "font": {
         "prefs": "824bd109e23ff6d067114bda99f6760ef771a44812a43b4693440b6f3da258a1",
-        "profile": "3017378356e9616e10c01d2063c785d03e973fa417bb3f4770dbcfaf5205112b",
+        "profile": "b2e0a14fae076fb736c1ed5e9a6d9ce93ea19d697941ca4cff0562a55bd44006",
     },
 }
 
@@ -199,7 +202,7 @@ HELD_WIDE = {
     "desktop.hour_cycle": "722a88d14d9413d03d77107de9d32c5f18014998f338b727c1e5caf5e616629e",
     "desktop.select_on_focus": "8a6789c43ee94031d287942b35f7d97d325713d1cfb07bc19baa1fb09134f508",
     "desktop.palette": "e5dc0ffec2fa3146fca76cd719bf8462f0c2c2d65ce3a9ec6f6d04f2ed05a7b4",
-    "desktop.windows_version": "f868e81bd141ff2be97be50f6855aa4bb0437d141a1a69119d7acd42a9252eb4",
+    "windows_version": "9bf5a892eac5e9c99544f94e594ffef2ec1446dc45745c1ace38672265914dc6",
     "dark_theme": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "branding": "dcadc1e4390b538f473946443bf9fdb27203af68f873891d78ae63307bbdd366",
     "browsing_history": "ca41ffc829ead4feb3ef606770e030cfb7cd833608642ae927d5802f0c53b44a",
@@ -211,6 +214,18 @@ HELD_WIDE = {
     "geoposition": "86818f0986ad085ce982335b2e5132c67bde0ea93796acfad9cf3fc2a003e402",
 }
 
+
+
+#: The `profile` digest of each set with a pin as it was before the field `windows_version` (#419), the digests of 3e675b2.
+BEFORE_THE_FIELD = {
+    "gpu.renderer": "03ea93628cdb68197ab9d424a7206fd0d1b378aa5f43e4b1ee49fa9875dff551",
+    "screen": "083dc323c72f1bfee6d27cfad14721f02984392d5a7003d0336f78fed3b43a52",
+    "gpu.device": "6d0b8f89305d78c7ad0c6f2a2a455a86072efbadc153d218d5b5290f004d9415",
+    "screen.taskbar_px": "9e5296957aa28fa013b7961f09f943c9b366e1c1bec3e927e8b1347a0f4115b9",
+    "codec": "9bf13bef6307d0b6285a337d72334c413928877bf0750e10465285f1b849fee5",
+    "hardware.concurrency": "c395f1f18ff3b367030d7b81fe455b59cc769ff5ef1a21d45c61538f759caab8",
+    "font": "763a15ec1b7e223e46cd11a0e7b60d9b4e1a67ab1359c7491e023328d775783f",
+}
 
 
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
@@ -230,9 +245,28 @@ MAIN_WIDE = {
 
 
 def test_the_hand_the_webrtc_network_and_the_position_are_main_s():
-    """What #419 does not touch keeps main's digests, in the gate and in `wide`."""
-    assert {k: HELD["no pin"][k] for k in MAIN} == MAIN
+    """What #419 does not touch gives main's digests: computed from the code over the 2,000 seeds of the gate, and
+    compared with the digests taken on main's code."""
+    got, main = judge.digests(judge.SEEDS), judge.on_this_system(MAIN)
+    assert {k: got[k] for k in MAIN} == main
+
+
+def test_the_wide_digests_of_main_are_fixed_by_hand():
+    """A fixing taken by hand from main: the 200,000 seeds of `wide` are not run in the suite, so HELD_WIDE is held
+    against main's digests as written. `python tests/_every_value_of_a_seed.py wide` computes them from the code."""
     assert {k: HELD_WIDE[k] for k in MAIN_WIDE} == MAIN_WIDE
+
+
+@pytest.mark.parametrize("pins", [pins for pins in judge.PINS if pins != "no pin"])
+def test_the_profile_of_a_set_with_a_pin_moved_only_by_the_field_windows_version(pins):
+    """The profile digest of each set, computed from the code without the key `windows_version`, is the one it had
+    before the field existed."""
+    shas = []
+    for seed in judge.SEEDS:
+        profile = dict(judge.values(seed, pins)["profile"])
+        del profile["windows_version"]
+        shas.append(hashlib.sha256(json.dumps(profile, sort_keys=True).encode("ascii")).digest())
+    assert hashlib.sha256(b"".join(shas)).hexdigest() == BEFORE_THE_FIELD[pins]
 
 
 @pytest.mark.parametrize("pins", judge.PINS)

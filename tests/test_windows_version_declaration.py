@@ -2,7 +2,7 @@
 
 ``windows_version_to_declare(seed)`` answers "what Windows version does this session declare" as ``10.0.<build>.<ubr>``, drawn
 from the joint frequency of (build, UBR) among Firefox 159 installations on Windows 11 (``scripts/tables/sources/windows-version.json``,
-from Mozilla crash-stats, written as the table ``windows_versions`` of the generator: the field ``desktop.windows_version``). ``launch.build_launch_env`` writes ``STEALTHFOX_WINDOWS_VERSION`` (that string) and
+from Mozilla crash-stats, written as the table ``windows_versions`` of the generator: the field ``windows_version``). ``launch.build_launch_env`` writes ``STEALTHFOX_WINDOWS_VERSION`` (that string) and
 ``MOZ_GFX_SPOOF_WINDOWS_VERSION`` (``10,0,<build>,<ubr>``, the form ``widget/windows/GfxInfo.cpp`` reads) from it, over whatever
 the caller's environment says; with no version declared, neither is in the environment.
 """
@@ -79,10 +79,10 @@ def test_the_value_is_the_field_of_the_profile_and_no_pin_can_name_it():
     """One value: the profile of a seed holds it, with any pins, and no pin can set another."""
     for seed in (0, 7, 42):
         pinned = generate_profile(seed, pin={"screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0})
-        assert generate_profile(seed).desktop.windows_version == pinned.desktop.windows_version == windows_version_to_declare(seed)
-    assert "desktop.windows_version" not in pin_keys()
+        assert generate_profile(seed).windows_version == pinned.windows_version == windows_version_to_declare(seed)
+    assert "windows_version" not in pin_keys()
     with pytest.raises(ValueError, match="no pref reads this field"):
-        generate_profile(7, pin={"desktop.windows_version": "10.0.26100.1"})
+        generate_profile(7, pin={"windows_version": "10.0.26100.1"})
 
 
 # --- the shape of the value -------------------------------------------------------------------------------------
@@ -112,8 +112,8 @@ def test_the_frequency_of_every_row_and_every_build_is_its_share_of_the_data():
     # The generator's own pick of the field, over the options of its table, is the whole of the draw; the public function
     # builds a whole profile around it, which 200000 times is minutes. The two are the same over a thousand seeds.
     options = TABLES["windows_versions"].rows([])
-    assert [pick_option(s, "desktop.windows_version", options) for s in range(1000)] == [windows_version_to_declare(s) for s in range(1000)]
-    counts = collections.Counter(pick_option(s, "desktop.windows_version", options) for s in range(N_SEEDS))
+    assert [pick_option(s, "windows_version", options) for s in range(1000)] == [windows_version_to_declare(s) for s in range(1000)]
+    counts = collections.Counter(pick_option(s, "windows_version", options) for s in range(N_SEEDS))
     assert set(counts) <= {"10.0.%d.%d" % (b, u) for b, u, _ in rows}, "a value outside the rows of the data"
     off = []
     for b, u, w in rows:

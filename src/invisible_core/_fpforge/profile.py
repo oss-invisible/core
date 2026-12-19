@@ -1087,9 +1087,6 @@ class DesktopProfile:
     #: records, one per line, the dark part empty where the scheme does not
     #: move it. See `_fpforge.palette` for how each was measured.
     palette: str = constant(PALETTE, source=_RETAIL_DESKTOP)
-    #: The Windows version the engine declares, `10.0.<build>.<ubr>`: what a page reads of the system through
-    #: STEALTHFOX_WINDOWS_VERSION and MOZ_GFX_SPOOF_WINDOWS_VERSION. No pref reads it.
-    windows_version: str = drawn("windows_versions", pref=False)
 
 @dataclass(frozen=True, kw_only=True)
 class Profile:
@@ -1111,3 +1108,6 @@ class Profile:
     #: The sites the persona has visited, {name, category, cookie_profile}, which the cookie pre-seed reads. No pref
     #: reads them.
     browsing_history: List[Dict[str, str]] = drawn("browsing_history", parents=("gpu.class_tier",), pref=False)
+    #: The Windows version the engine declares, `10.0.<build>.<ubr>`: what a page reads of the system through
+    #: STEALTHFOX_WINDOWS_VERSION and MOZ_GFX_SPOOF_WINDOWS_VERSION. No pref reads it.
+    windows_version: str = drawn("windows_versions", pref=False)

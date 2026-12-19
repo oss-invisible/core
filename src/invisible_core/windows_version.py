@@ -14,7 +14,7 @@ four numbers:
 Two spellings of one tuple, never two draws: :func:`gfx_spoof_value` renders the string :func:`windows_version_to_declare` returned, and
 :func:`invisible_core.launch.build_launch_env` writes both from it, over whatever the caller's environment says.
 
-THE FORMULA. The version is the field ``desktop.windows_version`` of the profile (``_fpforge/profile.py``), drawn by the generator like
+THE FORMULA. The version is the field ``windows_version`` of the profile (``_fpforge/profile.py``), drawn by the generator like
 every other field, with its own stream (the key of the field) and no parents. Its table, ``_fpforge/data/windows_versions.json``, is
 written by ``scripts/tables/windows_version.py`` from ``scripts/tables/sources/windows-version.json``: the joint frequency of (build,
 UBR) among the installations of Firefox 159 on Windows 11 that sent a crash report in the window its ``_meta`` names, from Mozilla
@@ -35,9 +35,9 @@ from ._fpforge.generate import generate_profile
 
 def windows_version_to_declare(seed: int) -> str:
     """THE ONE PLACE where the question "what Windows version does this session declare" is answered from a seed: ``10.0.<build>.<ubr>``,
-    the value of ``STEALTHFOX_WINDOWS_VERSION``, which is ``desktop.windows_version`` of the profile of the seed (see the module
+    the value of ``STEALTHFOX_WINDOWS_VERSION``, which is ``windows_version`` of the profile of the seed (see the module
     docstring). Every session declares one."""
-    return str(generate_profile(seed).desktop.windows_version)
+    return str(generate_profile(seed).windows_version)
 
 
 def gfx_spoof_value(declared: str) -> str:
