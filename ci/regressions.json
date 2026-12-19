@@ -1363,5 +1363,16 @@
   "fix": "oss-invisible/core@f47a55089f863ed14dbe92a401d217f100a189eb",
   "pr": "oss-invisible/core#430",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_headless_display_job_runs_the_real_xvfb_cases_behind_the_gate.py::test_a_job_of_ci_runs_the_real_xvfb_cases_of_test_headless_behind_the_gate",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the six e2e cases of tests/test_headless.py that start a real Xvfb (sessions racing for a display, a stop right after a start, a display not on the network, one that does not outlive a killed owner, one that refuses a client without the session cookie, a dual-stack listener on the X port) were run by no job: the tests job leaves e2e out with its addopts and the gate of the series takes only the files that name INVPW_BINARY_PATH; the job headless-display of ci.yml runs them behind the gate, and the test reads ci.yml and is red when the job is missing, is not on Linux, may fail without failing, does not run the e2e cases of that file without rerun, has a floor other than their number, or is not in the needs and the checks of gate",
+  "fix": "oss-invisible/core@4e9d51cfdb3e3d14b928659582677192d0a9a0c0",
+  "pr": "oss-invisible/core#436",
+  "added": "2026-12-19"
  }
 ]
