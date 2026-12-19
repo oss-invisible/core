@@ -4,8 +4,8 @@ A page reads only what the prefs make it read, so the values a seed can make a p
 that VARY across seeds. This module is the one declaration of which prefs those are and how each varies. Every pref
 that differs between two seeds is exactly one of:
 
-  * a member of a DIMENSION: a named group of prefs that are read together (the renderer, the screen panel, the audio
-    chain...). A dimension's value for a seed is the joint value of its prefs, and the values some seed produces are
+  * a member of a DIMENSION: a named group of prefs that are read together (the renderer, the screen panel, the
+    thread count...). A dimension's value for a seed is the joint value of its prefs, and the values some seed produces are
     the persona space of that dimension. A pref may belong to more than one dimension (the scale is in the panel and
     in the window chrome). Every pref under a ``DIMENSION_PREFIXES`` prefix belongs to that dimension too, and the
     group must be a function of the dimension's own prefs (every ``zoom.stealth.webgl.*`` pref per renderer);
@@ -25,8 +25,8 @@ that differs between two seeds is exactly one of:
     problem too: the entry no longer describes the core.
 
 ``SAMPLE_SEEDS`` is the first 2000 seeds. Every value of every dimension that seeds 0..99999 produce is reached within
-the first 475 seeds (the last one, a value of the cores dimension, at seed 474; every other dimension by seed 193), so
-the sample holds the whole space four times over and costs about three seconds. A client that wants more scans more seeds
+the first 832 seeds (the last one, a value of the cores dimension, at seed 831; every other dimension by seed 251), so
+the sample holds the whole space twice over and costs about three seconds. A client that wants more scans more seeds
 with the same declaration and the same rule.
 
 Usage::
@@ -42,7 +42,8 @@ import json
 from typing import Any, Callable, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 from . import prefs as _prefs
-from ._fpforge.profile import Profile, generate_profile
+from ._fpforge.generate import generate_profile
+from ._fpforge.profile import Profile
 from .constants import declared_maximized_ui
 
 __all__ = [
@@ -95,10 +96,6 @@ DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
     "dpr": ("layout.css.devPixelsPerPx", P + "screen.frame_border", P + "screen.popup_ui",
             P + "screen.popup_client_top"),
     "cores": (P + "hw_concurrency",),
-    "audio": (P + "audio.sample_rate", P + "audio.output_latency_ms", P + "audio.max_channel_count"),
-    "codecs": ("media.av1.enabled", "media.encoder.webm.enabled", "media.mp4.enabled", "media.webm.enabled",
-               P + "media.decode_support"),
-    "dark_theme": ("ui.systemUsesDarkTheme", "layout.css.prefers-color-scheme.content-override"),
     "render_noise": (P + "fpp.hw_seed",),
 }
 

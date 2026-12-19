@@ -1,0 +1,1821 @@
+{
+ "_meta": {
+  "what": "For each GPU family a device of win_gfx_devices.json declares: the PCI ids the Firefox report counts in it, and the processors whose integrated GPU is one of them, each with its physical cores, which the report counts, and its threads (the logical processors navigator.hardwareConcurrency reports).",
+  "ids": "jrmuizel/gpu-db, intel.json and amd.json of master, read 2026-12-18 (their last change: 2025-06-11). It is the database the report names its families with (mozilla/firefox-public-data-report-etl, public_data_report/hardware_report/hardware_report.py). It counts 5917, the UHD 620 of Kaby Lake Refresh, in gen9-kabylake-gt1.5.",
+  "processors": "The tables of these Wikipedia pages, read 2026-12-15, each with the sha256 of the page read: List of Intel Core processors (a6d2d19a7b66a6a669e390babcf23e70137b1f150fc023c5c5160aef8add5821), List of Intel Pentium processors (7e62ae35e98461838787d786cd3812d61d0e9e9062eddf8983ec2d70a849e170), List of Intel Celeron processors (46255ebdbabe026793c4e4f4c17455657b30c8f37eb1c173ecd2aff57aab9a1f), List of AMD Ryzen processors (fd0bd37033b8978c801d9a81a49ecf89fe1d453be8a92bdfb04a397e287ea2fa), Arrow Lake (microprocessor) (c3ee739ba44ea17dae02d33b18e45fe8795ad502a2518705d5ef63955a13df7c). The Core i5-1035G1, which the list of Core processors leaves out, is from Intel's specification page (https://www.intel.com/content/www/us/en/products/sku/196603/intel-core-i51035g1-processor-6m-cache-up-to-3-60-ghz/specifications.html). The Core 7 250U and the Core 5 220U have 12 threads on Intel's specification pages (https://www.intel.com/content/www/us/en/products/sku/238771/intel-core-7-processor-250u-12m-cache-up-to-5-40-ghz/specifications.html and .../sku/238776/intel-core-5-processor-220u-12m-cache-up-to-5-00-ghz/specifications.html, read 2026-12-18: 2 performance cores, 8 efficient cores, GPU id A7AC); the list of Core processors gives them 6. The cores are read from the same tables as the threads: the column of the cores, or the performance and efficient cores added. The three processors above have theirs from Intel's pages: 4 for the Core i5-1035G1, 10 for the Core 7 250U and the Core 5 220U.",
+  "left out": [
+   "processors without an integrated GPU (F, KF) and embedded ones (E, TE), such as the Pentium Gold G5600E and the Celeron 6305E",
+   "Kaby Lake's GT1.5 (5913 and 5915): seventh-generation processors, which Windows 11 does not support",
+   "the 13th and 14th generation desktop processors that can run on Alder Lake dies (i3-13100, i3-14100, i5-13400, i5-14400, i5-13500, i5-13600, i5-14500 and i5-14600, with their T, and the Intel Processor 300 and 300T): the pages read do not say whether their GPU id is Raptor Lake's or Alder Lake's. Their counts are in both lists through other processors, except the 4 of the Intel Processor 300, which only Alder Lake's list has",
+   "the Celeron 6505 of the list of Core processors, a name the list of Celeron processors does not have (it has the 6305)",
+   "the Ryzen 3 5125C, a processor of Chromebooks"
+  ],
+  "script": "scripts/tables/processor_threads.py reads it"
+ },
+ "families": {
+  "gen12-tigerlake-gt2": {
+   "ids": [
+    "9a40",
+    "9a49",
+    "9a59",
+    "9a78",
+    "9ac0",
+    "9ac9",
+    "9ad9",
+    "9af8"
+   ],
+   "taken": "Tiger Lake UP3, UP4 and H35, with Iris Xe or UHD G4",
+   "processors": [
+    {
+     "name": "Celeron 6305",
+     "cores": 2,
+     "threads": 2
+    },
+    {
+     "name": "Core i3-1115G4",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold 7505",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-1110G4",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Core i7-11390H",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-11375H",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-11370H",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-11320H",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-11300H",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-1195G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-1185G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-1165G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-1155G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-1145G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-1135G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-1125G4",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-1180G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-1160G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-1140G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-1130G7",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-1120G4",
+     "cores": 4,
+     "threads": 8
+    }
+   ]
+  },
+  "gen12-alderlake-gt2": {
+   "ids": [
+    "4626",
+    "4628",
+    "462a",
+    "46a0",
+    "46a1",
+    "46a2",
+    "46a3",
+    "46a6",
+    "46a8",
+    "46aa",
+    "46b0",
+    "46b1",
+    "46b2",
+    "46b3",
+    "46c0",
+    "46c1",
+    "46c2",
+    "46c3"
+   ],
+   "taken": "Alder Lake H, P and U, with Iris Xe or UHD",
+   "processors": [
+    {
+     "name": "Celeron 7305",
+     "cores": 5,
+     "threads": 5
+    },
+    {
+     "name": "Pentium 8505",
+     "cores": 5,
+     "threads": 6
+    },
+    {
+     "name": "Core i3-1215U",
+     "cores": 6,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-1210U",
+     "cores": 6,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-12450H",
+     "cores": 8,
+     "threads": 12
+    },
+    {
+     "name": "Core i3-1220P",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-1265U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-1255U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-1245U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-1235U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-1260U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-1250U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-1240U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-1230U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-12650H",
+     "cores": 10,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-12600H",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-12500H",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i7-1270P",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i7-1260P",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-1250P",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-1240P",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i9-12900HK",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i9-12900H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-12800H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-12700H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-1280P",
+     "cores": 14,
+     "threads": 20
+    }
+   ]
+  },
+  "gen11-icelake-gt1": {
+   "ids": [
+    "8a56",
+    "8a58",
+    "8a5b",
+    "8a5d"
+   ],
+   "taken": "Ice Lake U with UHD Graphics G1",
+   "processors": [
+    {
+     "name": "Core i3-1005G1",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium 6805",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Core i5-1035G1",
+     "cores": 4,
+     "threads": 8
+    }
+   ]
+  },
+  "gen12-arl": {
+   "ids": [
+    "7d41",
+    "7d51",
+    "7d67",
+    "7dd1",
+    "b640"
+   ],
+   "taken": "Arrow Lake S, HX, H and U, and Arrow Lake Refresh",
+   "processors": [
+    {
+     "name": "Core Ultra 3 205",
+     "cores": 8,
+     "threads": 8
+    },
+    {
+     "name": "Core Ultra 3 205T",
+     "cores": 8,
+     "threads": 8
+    },
+    {
+     "name": "Core Ultra 5 225",
+     "cores": 10,
+     "threads": 10
+    },
+    {
+     "name": "Core Ultra 5 225T",
+     "cores": 10,
+     "threads": 10
+    },
+    {
+     "name": "Core Ultra 5 245K",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 245",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 245T",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 235",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 235T",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 7 265U",
+     "cores": 12,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 7 255U",
+     "cores": 12,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 235U",
+     "cores": 12,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 225U",
+     "cores": 12,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 235H",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 225H",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core 7 245HX",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 245HX",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 5 235HX",
+     "cores": 14,
+     "threads": 14
+    },
+    {
+     "name": "Core Ultra 9 285H",
+     "cores": 16,
+     "threads": 16
+    },
+    {
+     "name": "Core Ultra 7 265H",
+     "cores": 16,
+     "threads": 16
+    },
+    {
+     "name": "Core Ultra 7 255H",
+     "cores": 16,
+     "threads": 16
+    },
+    {
+     "name": "Core Ultra 7 251HX",
+     "cores": 18,
+     "threads": 18
+    },
+    {
+     "name": "Core Ultra 5 250K Plus",
+     "cores": 18,
+     "threads": 18
+    },
+    {
+     "name": "Core Ultra 7 265K",
+     "cores": 20,
+     "threads": 20
+    },
+    {
+     "name": "Core Ultra 7 265",
+     "cores": 20,
+     "threads": 20
+    },
+    {
+     "name": "Core Ultra 7 265T",
+     "cores": 20,
+     "threads": 20
+    },
+    {
+     "name": "Core Ultra 7 265HX",
+     "cores": 20,
+     "threads": 20
+    },
+    {
+     "name": "Core Ultra 7 255HX",
+     "cores": 20,
+     "threads": 20
+    },
+    {
+     "name": "Core Ultra 7 270HX Plus",
+     "cores": 20,
+     "threads": 20
+    },
+    {
+     "name": "Core Ultra 9 285K",
+     "cores": 24,
+     "threads": 24
+    },
+    {
+     "name": "Core Ultra 9 285",
+     "cores": 24,
+     "threads": 24
+    },
+    {
+     "name": "Core Ultra 9 285T",
+     "cores": 24,
+     "threads": 24
+    },
+    {
+     "name": "Core Ultra 9 285HX",
+     "cores": 24,
+     "threads": 24
+    },
+    {
+     "name": "Core Ultra 9 275HX",
+     "cores": 24,
+     "threads": 24
+    },
+    {
+     "name": "Core Ultra 7 270K Plus",
+     "cores": 24,
+     "threads": 24
+    },
+    {
+     "name": "Core Ultra 9 290HX Plus",
+     "cores": 24,
+     "threads": 24
+    }
+   ]
+  },
+  "gen9-kabylake-gt1.5": {
+   "ids": [
+    "5913",
+    "5915",
+    "5917"
+   ],
+   "taken": "Kaby Lake Refresh U, whose UHD 620 is 5917",
+   "processors": [
+    {
+     "name": "Core i3-8130U",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Core i7-8650U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-8550U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-8350U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-8250U",
+     "cores": 4,
+     "threads": 8
+    }
+   ]
+  },
+  "gen9-coffeelake-gt2": {
+   "ids": [
+    "3e91",
+    "3e92",
+    "3e96",
+    "3e98",
+    "3e9a",
+    "3e9b",
+    "3e94",
+    "3ea0",
+    "3ea9",
+    "87ca",
+    "9b41",
+    "9bc0",
+    "9bc2",
+    "9bc4",
+    "9bc5",
+    "9bc6",
+    "9bc8",
+    "9bca",
+    "9bcb",
+    "9bcc",
+    "9be6",
+    "9bf6"
+   ],
+   "taken": "Coffee Lake, Coffee Lake Refresh and Comet Lake, desktop and mobile, with UHD 630; Whiskey Lake U; Comet Lake U and the Amber Lake Y of the tenth generation",
+   "processors": [
+    {
+     "name": "Core i3-8350K",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-8100",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-8100T",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-9350K",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-9320",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-9300",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-9300T",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-9100",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-9100T",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G6600",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G6500",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G6500T",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-8145U",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-8140U",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-8100H",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-8100B",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-10110Y",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G5500",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G5600",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G5620",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G5500T",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G5600T",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G6505",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G6605",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium Gold G6505T",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Core i5-8600K",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-8600",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-8600T",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-8500",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-8500T",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-8400",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-8400T",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-9600K",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-9600",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-9600T",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-9500",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-9500T",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-9400",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-9400T",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-8500B",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i5-8400B",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Core i7-9700K",
+     "cores": 8,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-9700",
+     "cores": 8,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-9700T",
+     "cores": 8,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-10320",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-10300",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-10300T",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-10100",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-10100T",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-8665U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-8565U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-8400H",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-8365U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-8300H",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-8265U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-8260U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-10610U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-10510U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-10510Y",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-10300H",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-10210U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i7-8086K",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-8700K",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-8700",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-8700T",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-10600K",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-10600",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-10600T",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-10500",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-10500T",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-10400",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-10400T",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i9-8950HK",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-8850H",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-8750H",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-8700B",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-10750H",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-10710U",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-10500H",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i9-9900KS",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Core i9-9900K",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Core i9-9900",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Core i9-9900T",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Core i7-10700K",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Core i7-10700",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Core i7-10700T",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Core i9-10900K",
+     "cores": 10,
+     "threads": 20
+    },
+    {
+     "name": "Core i9-10910",
+     "cores": 10,
+     "threads": 20
+    },
+    {
+     "name": "Core i9-10900",
+     "cores": 10,
+     "threads": 20
+    },
+    {
+     "name": "Core i9-10900T",
+     "cores": 10,
+     "threads": 20
+    },
+    {
+     "name": "Core i9-10850K",
+     "cores": 10,
+     "threads": 20
+    }
+   ]
+  },
+  "gen12-alderlake-gt1": {
+   "ids": [
+    "4680",
+    "4681",
+    "4682",
+    "4688",
+    "4689",
+    "4690",
+    "4691",
+    "4692",
+    "4693"
+   ],
+   "taken": "Alder Lake S (UHD 770, 730 and 710) and HX",
+   "processors": [
+    {
+     "name": "Celeron G6900",
+     "cores": 2,
+     "threads": 2
+    },
+    {
+     "name": "Celeron G6900T",
+     "cores": 2,
+     "threads": 2
+    },
+    {
+     "name": "Pentium G7400",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Pentium G7400T",
+     "cores": 2,
+     "threads": 4
+    },
+    {
+     "name": "Core i3-12300",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-12300T",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-12100",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i3-12100T",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-12600",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-12600T",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-12500",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-12500T",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-12400",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-12400T",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-12450HX",
+     "cores": 8,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-12600K",
+     "cores": 10,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-12600HX",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i7-12700K",
+     "cores": 12,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-12700",
+     "cores": 12,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-12700T",
+     "cores": 12,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-12650HX",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i9-12900KS",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i9-12900K",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i9-12900",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i9-12900T",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i9-12950HX",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i9-12900HX",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i7-12850HX",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i7-12800HX",
+     "cores": 16,
+     "threads": 24
+    }
+   ]
+  },
+  "gen12-raptorlake": {
+   "ids": [
+    "a780",
+    "a781",
+    "a782",
+    "a783",
+    "a788",
+    "a789",
+    "a78a",
+    "a78b",
+    "a720",
+    "a721",
+    "a7a0",
+    "a7a1",
+    "a7a8",
+    "a7a9",
+    "a7aa",
+    "a7ab",
+    "a7ac",
+    "a7ad"
+   ],
+   "taken": "Raptor Lake S on its own dies, HX, H, P and U, and the Core 3, 5, 7 and 9 of series 1 and 2 built on them",
+   "processors": [
+    {
+     "name": "Core i3-1305U",
+     "cores": 5,
+     "threads": 6
+    },
+    {
+     "name": "Intel Processor U300",
+     "cores": 5,
+     "threads": 6
+    },
+    {
+     "name": "Core i3-1315U",
+     "cores": 6,
+     "threads": 8
+    },
+    {
+     "name": "Core 3 100U",
+     "cores": 6,
+     "threads": 8
+    },
+    {
+     "name": "Core i5-13420H",
+     "cores": 8,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-1365U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i7-1355U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-1345U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-1335U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-1334U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core 5 210H",
+     "cores": 8,
+     "threads": 12
+    },
+    {
+     "name": "Core 7 150U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core 5 120U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core 7 250U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core 5 220U",
+     "cores": 10,
+     "threads": 12
+    },
+    {
+     "name": "Core i5-14450HX",
+     "cores": 10,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-13450HX",
+     "cores": 10,
+     "threads": 16
+    },
+    {
+     "name": "Core i7-13620H",
+     "cores": 10,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-13600H",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-13500H",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-13505H",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i7-1360P",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-1350P",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-1340P",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core 7 240H",
+     "cores": 10,
+     "threads": 16
+    },
+    {
+     "name": "Core 5 220H",
+     "cores": 12,
+     "threads": 16
+    },
+    {
+     "name": "Core i5-14600K",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i5-13600K",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i5-14500HX",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-13650HX",
+     "cores": 18,
+     "threads": 20
+    },
+    {
+     "name": "Core i5-13600HX",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i5-13500HX",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i9-13900HK",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i9-13900H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-13800H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-13700H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i9-13905H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-13705H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-1370P",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core 9 270H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core 7 250H",
+     "cores": 14,
+     "threads": 20
+    },
+    {
+     "name": "Core i7-13700K",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i7-13700",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i7-13700T",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i7-14650HX",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i7-13700HX",
+     "cores": 16,
+     "threads": 24
+    },
+    {
+     "name": "Core i7-14700K",
+     "cores": 20,
+     "threads": 28
+    },
+    {
+     "name": "Core i7-14700",
+     "cores": 20,
+     "threads": 28
+    },
+    {
+     "name": "Core i7-14700T",
+     "cores": 20,
+     "threads": 28
+    },
+    {
+     "name": "Core i7-14700HX",
+     "cores": 20,
+     "threads": 28
+    },
+    {
+     "name": "Core i7-13850HX",
+     "cores": 20,
+     "threads": 28
+    },
+    {
+     "name": "Core i9-14900KS",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-14900K",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-14900",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-14900T",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-13900KS",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-13900K",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-13900",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-13900T",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-14900HX",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-13980HX",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-13950HX",
+     "cores": 24,
+     "threads": 32
+    },
+    {
+     "name": "Core i9-13900HX",
+     "cores": 24,
+     "threads": 32
+    }
+   ]
+  },
+  "GFX9-RENOIR": {
+   "ids": [
+    "15e7",
+    "1636",
+    "1638",
+    "164c"
+   ],
+   "taken": "Renoir, Lucienne, Cezanne and Barcelo: the Ryzen 4000, 5000 and 7030 with Radeon Graphics",
+   "processors": [
+    {
+     "name": "Ryzen 3 4300U",
+     "cores": 4,
+     "threads": 4
+    },
+    {
+     "name": "Ryzen 5 4500U",
+     "cores": 6,
+     "threads": 6
+    },
+    {
+     "name": "Ryzen 3 4300G",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 3 4300GE",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 3 5305G",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 3 5300G",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 3 5305GE",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 3 5300GE",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 7 4700U",
+     "cores": 8,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 3 5300U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 5 5500H",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 3 5425U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 3 5400U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 3 (PRO) 7330U",
+     "cores": 4,
+     "threads": 8
+    },
+    {
+     "name": "Ryzen 5 4600G",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 4600GE",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5600GT",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5605G",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5600G",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5605GE",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5600GE",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5500GT",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 4600H",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 4600HS",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 4680U",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 4600U",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5500U",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5600H",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5600HS",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5625U",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5600U",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 5560U",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 (PRO) 7530U",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 5 7430U",
+     "cores": 6,
+     "threads": 12
+    },
+    {
+     "name": "Ryzen 7 4700G",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 4700GE",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 5705G",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 5700G",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 5705GE",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 5700GE",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 9 4900H",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 9 4900HS",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 4800H",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 4800HS",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 4980U",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 4800U",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 5700U",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 9 5980HX",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 9 5980HS",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 9 5900HX",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 9 5900HS",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 5800H",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 5800HS",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 5825U",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 5800U",
+     "cores": 8,
+     "threads": 16
+    },
+    {
+     "name": "Ryzen 7 (PRO) 7730U",
+     "cores": 8,
+     "threads": 16
+    }
+   ]
+  }
+ }
+}

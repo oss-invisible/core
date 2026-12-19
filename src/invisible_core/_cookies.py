@@ -8,8 +8,8 @@ the language list this package decides. Now the data is built here, as a pure
 function of the persona and the session language, and each consumer keeps only
 the call that hands the list to its own driver.
 
-Consumes the Bayesian-sampled `browsing_history` from the persona Profile
-(see `_fpforge/_sampler.py:derive_browsing_history`). For each visited site it
+Consumes the `browsing_history` the persona Profile draws (`Profile.browsing_history`,
+from `_fpforge/data/browsing_history.json`). For each visited site it
 builds 1-5 realistic cookies whose composition is chosen by the site's
 `cookie_profile` tag (analytics-only / consent / bot-defense / etc.). All
 values are seeded deterministically from the persona seed, so a given persona
@@ -244,7 +244,7 @@ def _hssrc_cookie(rng: random.Random, now: int, domain: str) -> dict:
 
 def _cookies_for_profile(profile: str, rng: random.Random,
                          now: int, domain: str) -> List[dict]:
-    """Map a cookie_profile tag (from browsing_pool.json) to concrete cookies.
+    """Map a cookie_profile tag (of a site of the browsing history) to concrete cookies.
 
     Each recipe is a realistic combination observed on real production sites
     in that category. Cookie age and sub-recipe variance (e.g., OneTrust vs
