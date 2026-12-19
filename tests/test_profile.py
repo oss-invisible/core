@@ -194,8 +194,11 @@ def test_a_pinned_screen_keeps_the_options_that_agree_and_the_work_area_follows(
 
 @pytest.mark.unit
 def test_a_pinned_taskbar_moves_the_work_area():
-    free, pinned = generate_profile(seed=42), generate_profile(seed=42, pin={"screen.taskbar_px": 72})
-    assert pinned.screen.avail_height == free.screen.height - 72
+    """The pin is in CSS pixels, and a Windows 11 taskbar is 48 of them at every scale, or it hides and the work area
+    is the whole screen: 0 is a taskbar that hides, and 72 is a taskbar no Windows 11 draws, which is refused
+    (https://learn.microsoft.com/dotnet/api/system.windows.forms.screen.workingarea)."""
+    free, pinned = generate_profile(seed=42), generate_profile(seed=42, pin={"screen.taskbar_px": 0})
+    assert pinned.screen.avail_height == free.screen.height - 0
     assert dataclasses.replace(pinned.screen, taskbar_px=free.screen.taskbar_px,
                                avail_height=free.screen.avail_height) == free.screen
 

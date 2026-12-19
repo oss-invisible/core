@@ -14,7 +14,8 @@ There is one list and three readers of it:
                        (`tests/test_no_seed_gives_an_impossible_value.py`, `tests/_no_impossible_value.py wide`):
                        no seed, without a pin, gives a machine that breaks one.
 
-A value that no invariant names, such as the dark theme or the audio, stays free to pin.
+A value that no invariant names, such as the dark theme, the audio or the storage quota (Firefox's quota on a disk under
+100 GiB is a tenth of the disk, so a small disk is a real machine), stays free to pin.
 
 This module reads the prefs, so it is imported when a pin is given and not before: the prefs import the profile, and
 the generator does not import them.
@@ -26,10 +27,11 @@ import functools
 import re
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Tuple
 
-from . import _retail, _webgl_personas
+from . import _webgl_personas
 from ._fpforge import generate
 from ._fpforge.generate import TABLES
 from ._fpforge.profile import Profile
+from .constants import TASKBAR_PX
 from .prefs import translate_profile_to_prefs
 from .window_frame import offers_scale
 
@@ -39,8 +41,8 @@ RENDERER, VENDOR, THREADS = P + "webgl.renderer", P + "webgl.vendor", P + "hw_co
 #: The families of Core Ultra, and the thread counts that came to Intel's processors with it.
 CORE_ULTRA = ("gen12-mtl", "gen12-arl", "gen12-lnl")
 CORE_ULTRA_THREADS = (10, 14, 18, 22)
-#: The taskbar of Windows 11, in CSS pixels at every scale.
-TASKBAR_CSS = 48
+#: The first build of Windows 11. The version a seed declares (`profile.windows_version`) is 10.0.<build>.<revision>.
+WINDOWS_11_BUILD = 22000
 CODECS = ("media.av1.enabled", "media.encoder.webm.enabled", "media.webm.enabled", "media.mp4.enabled")
 
 _ANGLE = re.compile(r"ANGLE \(([^,]+), [^,]+ Direct3D11 vs_5_0 ps_5_0, D3D11\)")
@@ -153,11 +155,23 @@ def _css_size(profile, prefs):
         return "a screen of %dx%d CSS pixels on a panel of %dx%d at %d%%" % (*read, width, height, round(scale * 100))
 
 
+def _taskbar_css(windows_version):
+    """The height of the taskbar of the declared version of Windows, in CSS pixels, or None when none is known."""
+    version = re.fullmatch(r"10\.0\.(\d+)\.\d+", str(windows_version))
+    if version and int(version.group(1)) >= WINDOWS_11_BUILD:
+        return TASKBAR_PX
+
+
 def _work_area(profile, prefs):
     width, height, scale = _screen(prefs)
+    taskbar = _taskbar_css(profile.windows_version)
+    if taskbar is None:
+        return "the Windows version %r, which has no taskbar height known" % (profile.windows_version,)
     read = (prefs[P + "screen.avail_device_width"], prefs[P + "screen.avail_device_height"])
-    if read != (width, height - _half_up(TASKBAR_CSS * scale)):
-        return "a work area of %dx%d on a panel of %dx%d at %d%%" % (*read, width, height, round(scale * 100))
+    docked = (width, height - _half_up(taskbar * scale))
+    if read not in (docked, (width, height)):
+        return "a work area of %dx%d on a panel of %dx%d at %d%%, where a taskbar of %d CSS pixels leaves %dx%d, or " \
+               "the whole panel when it hides" % (*read, width, height, round(scale * 100), taskbar, *docked)
 
 
 def _codecs(profile, prefs):
@@ -169,12 +183,6 @@ def _msaa(profile, prefs):
     samples = (prefs.get("webgl.msaa-samples"), profile.webgl.msaa_samples)
     if samples != (4, 4):
         return "%r samples in the pref, %r in the profile" % samples
-
-
-def _quota(profile, prefs):
-    quota = _retail.table("storage_quota")["quota_mb"]
-    if prefs.get(P + "storage.quota_mb") != quota:
-        return "a quota of %r MB" % (prefs.get(P + "storage.quota_mb"),)
 
 
 def _touch(profile, prefs):
@@ -227,17 +235,19 @@ INVARIANTS = (
               "disassembly)", _scale),
     Invariant("css-size", "a page reads the panel divided by the scale, rounded half up",
               "retail Firefox 151 on Windows, 2026-10-08: a panel of 2048x1280 at 125% reports 1638x1024", _css_size),
-    Invariant("work-area", "the work area is the whole width, and the height down to a taskbar of 48 CSS pixels",
+    Invariant("work-area", "the work area is the whole width, and the height down to the taskbar of the declared "
+              "Windows (48 CSS pixels on Windows 11, whatever the scale) or the whole height when the taskbar hides",
               "retail Firefox 151 on Windows 11: availHeight is 48 CSS pixels under height at every scale "
-              "(src/invisible_core/constants.py, TASKBAR_PX)", _work_area),
+              "(src/invisible_core/constants.py, TASKBAR_PX); the taskbar does not grow, \"Show smaller taskbar "
+              "buttons\" shrinks its icons and not its height "
+              "(https://www.windowscentral.com/microsoft/windows-11/how-to-use-smaller-icons-in-the-taskbar-for-windows-11); "
+              "with \"Automatically hide the taskbar\" the work area is the whole screen "
+              "(https://learn.microsoft.com/dotnet/api/system.windows.forms.screen.workingarea)", _work_area),
     Invariant("codecs", "AV1, WebM, MP4 and the WebM encoder are on",
               "modules/libpref/init/StaticPrefList.yaml of Firefox 159: media.av1.enabled, media.encoder.webm.enabled, "
               "media.webm.enabled and media.mp4.enabled are true, with no condition", _codecs),
     Invariant("msaa", "WebGL asks for 4 MSAA samples",
               "modules/libpref/init/StaticPrefList.yaml of Firefox 159: webgl.msaa-samples is 4", _msaa),
-    Invariant("quota", "the storage quota is the one of a retail Firefox on a large disk",
-              "src/invisible_core/data/retail/storage_quota.json (capture R37): the 10 GiB group cap on a disk of 100 "
-              "GiB or more", _quota),
     Invariant("touch", "the touch points, the Touch interfaces and any-pointer: coarse tell one story",
               "docs/decisions/core-14-screen-scale-and-touch-are-declared-by-the-persona.md: a machine has a "
               "touchscreen on the three surfaces or on none", _touch),

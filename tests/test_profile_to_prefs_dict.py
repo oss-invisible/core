@@ -126,11 +126,13 @@ def test_to_prefs_dict_keeps_the_types_of_the_base():
 
 
 def test_a_pin_shows_in_to_prefs_dict_as_it_does_on_the_profile():
-    p = generate_profile(seed=42, pin={"gpu.renderer": INTEL_400, "screen.taskbar_px": 72, "hardware.concurrency": 6})
+    # The taskbar pin is in CSS pixels: a Windows 11 taskbar is 48 at every scale, or it hides (0) and the work area is the
+    # whole screen; 72 is a taskbar no Windows 11 draws, which the package refuses.
+    p = generate_profile(seed=42, pin={"gpu.renderer": INTEL_400, "screen.taskbar_px": 0, "hardware.concurrency": 6})
     got = p.to_prefs_dict()
     assert got["webgl_renderer"] == INTEL_400 == p.gpu.renderer
-    assert got["taskbar_px"] == 72
-    assert got["screen_avail_h"] == p.screen.height - 72 == p.screen.avail_height
+    assert got["taskbar_px"] == 0
+    assert got["screen_avail_h"] == p.screen.height - 0 == p.screen.avail_height
     assert got["hw_concurrency"] == 6
     assert got["gpu_class"] == p.gpu.class_tier
     assert set(got) == BASE_KEYS - WITHOUT_A_FIELD

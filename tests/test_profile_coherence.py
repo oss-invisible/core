@@ -61,10 +61,12 @@ def test_the_profile_is_still_a_pure_function_of_the_seed():
 
 
 def test_a_pinned_taskbar_moves_availheight():
-    """availHeight and the taskbar describe the same window, so a pin that moves one moves the other."""
-    p = generate_profile(42, pin={"screen.taskbar_px": 72})
-    assert p.screen.taskbar_px == 72
-    assert p.screen.avail_height == p.screen.height - 72
+    """availHeight and the taskbar describe the same window, so a pin that moves one moves the other. The pin is in CSS
+    pixels; a Windows 11 taskbar is 48 at every scale, or it hides (0) and the work area is the whole screen: 72 is a
+    taskbar no Windows 11 draws (https://learn.microsoft.com/dotnet/api/system.windows.forms.screen.workingarea)."""
+    p = generate_profile(42, pin={"screen.taskbar_px": 0})
+    assert p.screen.taskbar_px == 0
+    assert p.screen.avail_height == p.screen.height - 0
 
 
 def test_the_work_area_is_not_a_pin():

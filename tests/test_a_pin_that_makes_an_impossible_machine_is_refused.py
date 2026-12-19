@@ -26,7 +26,7 @@ HD_400 = "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11
     ({"hardware.concurrency": 7}, "hardware.concurrency", "even"),
     ({"gpu.renderer": NVIDIA, "hardware.concurrency": 7}, "hardware.concurrency", "even"),
     ({"screen.taskbar_px": 60}, "screen.taskbar_px", "work-area"),
-    ({"hardware.storage_quota_mb": 2048}, "hardware.storage_quota_mb", "quota"),
+    ({"screen.taskbar_px": 72}, "screen.taskbar_px", "work-area"),
 ])
 def test_a_pin_that_breaks_an_invariant_is_refused_with_the_pin_and_the_invariant(pin, key, invariant):
     with pytest.raises(ValueError) as refused:
@@ -52,6 +52,11 @@ def test_the_pin_named_is_the_one_the_machine_is_possible_without():
     {"hardware.concurrency": 8, "gpu.renderer": NVIDIA},
     {"screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0},
     {"codec.av1_enabled": True},
+    # Firefox's quota on a disk under 100 GiB is a tenth of the disk (tests/test_prefs.py): a small disk is a real machine.
+    {"hardware.storage_quota_mb": 6553},
+    # A Windows 11 taskbar is 48 CSS pixels at every scale, or it hides and the work area is the whole screen.
+    {"screen.taskbar_px": 0},
+    {"screen.taskbar_px": 48},
 ])
 def test_a_pin_that_makes_a_possible_machine_is_accepted(pin):
     from invisible_core import _invariants

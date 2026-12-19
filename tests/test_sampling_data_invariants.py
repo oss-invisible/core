@@ -80,9 +80,11 @@ def test_the_available_screen_rect_matches_what_the_engine_computes():
     for seed in (1, 42, 777):
         p = generate_profile(seed=seed)
         assert translate_profile_to_prefs(p, timezone="America/New_York")["zoom.stealth.screen.taskbar_px"] == TASKBAR_PX
-    pinned = generate_profile(seed=42, pin={"screen.taskbar_px": 60})
-    assert pinned.screen.avail_height == pinned.screen.height - 60
-    assert translate_profile_to_prefs(pinned, timezone="America/New_York")["zoom.stealth.screen.taskbar_px"] == 60
+    # The pin is in CSS pixels; a Windows 11 taskbar is 48 at every scale, or it hides (0) and the work area is the whole
+    # screen: 60 is a taskbar no Windows 11 draws, and the package refuses it (`_invariants.py`, work-area).
+    pinned = generate_profile(seed=42, pin={"screen.taskbar_px": 0})
+    assert pinned.screen.avail_height == pinned.screen.height - 0
+    assert translate_profile_to_prefs(pinned, timezone="America/New_York")["zoom.stealth.screen.taskbar_px"] == 0
 
 
 def test_no_pool_for_any_platform_carries_a_software_renderer():
