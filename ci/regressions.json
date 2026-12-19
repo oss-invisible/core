@@ -1237,5 +1237,16 @@
   "fix": "oss-invisible/core@d1ac460a901e6d9d74e3cfeec2a75fe1d9c5d2bd",
   "pr": "oss-invisible/core#432",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_pre_push_runs_no_test.py::test_an_ordinary_branch_push_runs_neither_pytest_nor_ruff",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pre-push hook of this repository ran pytest and ruff on the machine that pushes, tests outside GitHub that every push waited for, while both already run in the CI job tests",
+  "fix": "oss-invisible/core@e7b1d46eb40fdca89558562625bb5283ff29930f",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
  }
 ]
