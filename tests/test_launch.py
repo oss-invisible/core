@@ -61,6 +61,9 @@ def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
     assert 'user_pref("toolkit.startup.max_resumed_crashes", -1);' in text    # no Safe Mode prompt
     assert 'user_pref("browser.sessionstore.resume_from_crash", false);' in text
     assert plan.env["STEALTHFOX_WEBRTC_NETWORK"].startswith("v4=")  # every session declares its network
+    # and its Windows version, in both variables, from the one draw of the seed
+    assert plan.env["STEALTHFOX_WINDOWS_VERSION"] == "10.0.26300.9711"
+    assert plan.env["MOZ_GFX_SPOOF_WINDOWS_VERSION"] == "10,0,26300,9711"
 
 
 def test_write_user_js_emits_user_pref_lines(tmp_path):

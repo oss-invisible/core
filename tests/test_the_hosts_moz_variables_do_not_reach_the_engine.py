@@ -22,6 +22,9 @@ pytestmark = pytest.mark.unit
 
 #: The declared lists, spelled here too: the test states the contract, the registry must agree with it.
 SET_BY_THE_CORE = ("MOZ_ENABLE_WAYLAND", "MOZ_CRASHREPORTER_DISABLE")
+#: The one the core writes only when the session declares a Windows version (`windows_version_declared`), over the caller's,
+#: and removes when none is declared.
+SET_WITH_A_VERSION = ("MOZ_GFX_SPOOF_WINDOWS_VERSION",)
 DIAGNOSTICS = ("MOZ_LOG", "MOZ_LOG_FILE", "MOZ_LOG_MODULES", "MOZ_UPLOAD_DIR", "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS")
 
 #: Variables of the engine that change what a page reads, or how the browser is built around it.
@@ -77,10 +80,13 @@ def test_every_moz_variable_the_core_writes_is_in_the_declared_list():
                            display_env={"DISPLAY": ":9", "WAYLAND_DISPLAY": None})
     written = {k for k in env if k.upper().startswith("MOZ_")}
     assert written == set(SET_BY_THE_CORE), sorted(written)
+    declared = build_launch_env({}, base_env={}, manifest_path="/m.json", windows_version_declared="10.0.26200.9711",
+                                display_env={"DISPLAY": ":9", "WAYLAND_DISPLAY": None})
+    assert {k for k in declared if k.upper().startswith("MOZ_")} == set(SET_BY_THE_CORE + SET_WITH_A_VERSION)
 
 
 def test_the_registry_declares_exactly_these_lists():
-    assert environment.MOZ_SET_BY_THE_CORE == SET_BY_THE_CORE
+    assert environment.MOZ_SET_BY_THE_CORE == SET_BY_THE_CORE + SET_WITH_A_VERSION
     assert environment.MOZ_DIAGNOSTICS == DIAGNOSTICS
     assert environment.TOOLKIT_SET_BY_THE_CORE == TOOLKIT_SET_BY_THE_CORE
 

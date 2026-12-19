@@ -38,6 +38,7 @@ from typing import Any, Callable, Dict, List, Optional, Union
 
 from invisible_core import SessionLocale, parse_proxy
 from invisible_core._exit import Exit
+from invisible_core.windows_version import windows_version_to_declare
 from invisible_core._geo import GeoTimezoneError
 from invisible_core._offloop import off_the_loop
 from invisible_core._udp_exit import (
@@ -145,7 +146,10 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
            exit: Optional[Exit] = None,
            # The engine's launch line WITHOUT the profile; used only when the core must GENERATE the security state (a changed engine, no cached generation for it).
            # None is invisible's own launch line, `[executable, -headless, -no-remote]`.
-           engine_argv: Optional[List[str]] = None) -> "Browser":
+           engine_argv: Optional[List[str]] = None,
+           # The session's seed, from which the Windows version it declares is drawn (`windows_version.windows_version_to_declare`).
+           # None: no version is declared, and neither variable reaches the engine (not even one `env` carries).
+           seed: Optional[int] = None) -> "Browser":
     """Start the patched Firefox and hand back a `Browser` ready to open pages.
 
     `udp_stun_servers` (`"ip:port"` IPv4 literals and `"[ipv6]:port"` IPv6 literals; None = the public defaults) is where a
@@ -220,7 +224,8 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
                                  argv_extra=list(args or []),
                                  ready_timeout=ready_timeout,
                                  proxy=proxy_command,
-                                 locale=browser_prefs.get("intl.locale.requested"))
+                                 locale=browser_prefs.get("intl.locale.requested"),
+                                 windows_version=None if seed is None else windows_version_to_declare(seed))
     except connection.ReplyTimeout:
         files.remove()
         raise

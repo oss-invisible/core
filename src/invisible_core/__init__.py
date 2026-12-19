@@ -56,6 +56,8 @@ from .seal import EngineMismatch, active_seal, verify_engine
 from .launch import LaunchPlan, build_launch_env, build_launch_plan, write_user_js
 # The host network a session declares to the engine (both env builders call it).
 from ._webrtc_network import network_to_declare
+# The Windows version a session declares to the engine, one draw per seed (`launch.build_launch_env` writes both variables).
+from .windows_version import windows_version_to_declare
 
 # One headline version, and it is the honest one.
 #
@@ -144,6 +146,7 @@ __all__ = [
     "LaunchPlan",
     "build_launch_env",
     "network_to_declare",
+    "windows_version_to_declare",
     "EngineMismatch",
     "active_seal",
     "verify_engine",
