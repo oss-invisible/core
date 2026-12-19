@@ -15,7 +15,7 @@ with the address it OBSERVES: a STUN binding on the exit of the PeerConnection (
 writes in the pref ``stealthfox.network.exit_stun_servers`` (:data:`invisible_core.prefs.EXIT_STUN_SERVERS_PREF`, the list of the UDP
 measurement, :mod:`invisible_core._udp_exit`). A home host's temporary IPv6 address IS the address of its exit, so what the
 engine observes is what a retail Windows PC has, and the core draws nothing for it. The exit of a context that has a proxy of its
-own is told to the engine with ``Browser.setContextProxy`` (its ``road``: ``exit.v6`` is whether the exit of that context has IPv6, ``Exit.families``).
+own is told to the engine with ``Browser.setContextProxy`` (its ``road``: ``exit.v6`` is the IPv6 address of the exit of that context, or ``None`` when it has none; ``Exit.families`` reads the family from it).
 
 IPv6 IS ONE FACT FOR THE WHOLE BROWSER, AND IT IS THE EXIT'S. ``v6=1`` means the exit of the session has IPv6 on the road the
 session uses: an echo that answers over IPv6 only answered, measured once with the rest of the exit
