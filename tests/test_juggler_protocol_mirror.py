@@ -87,10 +87,11 @@ def test_the_three_proxy_commands_declare_the_road_of_the_exit():
     `browserTypes.Road`. The engine is a closed world, so a command sent without `road`, or with it incomplete, is REFUSED. Changed
     with the schema of the engine (Protocol.js: `browserTypes.Road` and the three commands): the field `udp` (an optional enum of
     `coherent`, `no`, `unmeasured`) is now `road.exit.udp`, an enum of `whole`, `none`. Each form writes its enum inline, with no
-    alias of its own, so the generator of a published core reads the protocol: same fields, same values, no `ref` on a form."""
+    alias of its own, so the generator of a published core reads the protocol: same fields, same values, no `ref` on a form.
+    `exit.v6` is the IPv6 address of the exit the core measured (a string), or null for an exit without IPv6: not a boolean."""
     road = {"k": "Object", "ref": "browserTypes.Road", "fields": {
         "forms": {"k": "Object", "fields": {"name": _FORM, "address": _FORM, "port_80": _FORM}},
-        "exit": {"k": "Object", "fields": {"v4": {"k": "Boolean"}, "v6": {"k": "Boolean"},
+        "exit": {"k": "Object", "fields": {"v4": {"k": "Boolean"}, "v6": {"k": "Nullable", "of": {"k": "String"}},
                                            "udp": {"k": "Enum", "values": ["whole", "none"]}}}}}
     for name in _PROXY_COMMANDS:
         assert COMMANDS[name]["params"]["fields"]["road"] == road, name

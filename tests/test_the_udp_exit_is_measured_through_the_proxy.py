@@ -38,7 +38,7 @@ pytestmark = pytest.mark.unit
 
 #: The road of an exit nobody measured behind a proxy (``Exit.unmeasured(proxied=True)``).
 _EXIT_UNMEASURED_BEHIND_A_PROXY = {"forms": {"name": "unmeasured", "address": "unmeasured", "port_80": "unmeasured"},
-                                   "exit": {"v4": True, "v6": False, "udp": "none"}}
+                                   "exit": {"v4": True, "v6": None, "udp": "none"}}
 
 
 def measure_udp_exit(proxy, exit_ip, **kw):
@@ -478,7 +478,7 @@ def test_a_socks5_launch_with_no_exit_says_every_form_unmeasured_and_its_udp_non
     browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, exit=None))
     road = browser.params["Browser.setBrowserProxy"]["road"]
     assert road == {"forms": {"name": "unmeasured", "address": "unmeasured", "port_80": "unmeasured"},
-                    "exit": {"v4": True, "v6": False, "udp": "none"}}
+                    "exit": {"v4": True, "v6": None, "udp": "none"}}
 
 
 def test_a_session_without_a_proxy_says_its_road_is_the_direct_one(monkeypatch):
@@ -486,12 +486,12 @@ def test_a_session_without_a_proxy_says_its_road_is_the_direct_one(monkeypatch):
     assert browser.methods[:2] == ["Browser.setNoBrowserProxy", "Browser.enable"]
     assert browser.params["Browser.setNoBrowserProxy"] == {
         "road": {"forms": {"name": "accepted", "address": "accepted", "port_80": "accepted"},
-                 "exit": {"v4": True, "v6": False, "udp": "whole"}}}
+                 "exit": {"v4": True, "v6": None, "udp": "whole"}}}
 
 
 def test_no_stun_address_reaches_the_browser(declared, monkeypatch, tmp_path):
     """The STUN list reaches the browser in ONE place only: the pref ``stealthfox.network.exit_stun_servers`` of the profile, where the
-    engine observes the IPv6 address of the exit from (the engine of the 74, ``StealthPrefList.yaml``). The pipe commands, the environment
+    engine asks for its STUN observation of the exit (``StealthPrefList.yaml``; the host IPv6 address is the road's, not this answer's). The pipe commands, the environment
     and the argv hold none of it, and the profile holds it nowhere else."""
     from invisible_core import prepare_session_geo
     from invisible_core.launch import build_launch_plan

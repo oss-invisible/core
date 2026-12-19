@@ -1,7 +1,7 @@
-"""The engine observes the IPv6 address of the exit from the STUN servers the core writes, and they are the ones the core measures the exit with.
+"""The engine asks for its STUN observation of the exit from the STUN servers the core writes, and they are the ones the core measures the exit with.
 
-The engine of the 74 takes no IPv6 address from the core: with ``v6=1`` in ``STEALTHFOX_WEBRTC_NETWORK`` it sends a STUN binding on the exit
-of the PeerConnection and reads the address from the answer (``StealthExitStun.cpp``), to the servers of the pref
+The host IPv6 address of a PeerConnection is the address of the exit the core measured, carried by ``road.exit.v6``; it is not taken from
+this observation. With ``v6=1`` in ``STEALTHFOX_WEBRTC_NETWORK`` the engine still sends a STUN binding on the exit (``StealthExitStun.cpp``), to the servers of the pref
 ``stealthfox.network.exit_stun_servers`` (``modules/libpref/init/StealthPrefList.yaml``): ``ip:port`` entries separated by commas, an
 IPv6 literal between brackets; the engine uses the IPv6 literals and ignores the IPv4 ones; an empty list is no binding. There is ONE
 list: the ``udp_stun_servers`` of the launch (``None`` is the defaults of the UDP measurement of the core), and the core writes the pref from
