@@ -47,7 +47,7 @@ def test_there_is_no_way_to_ask_for_a_class_but_the_renderer():
         generate_profile(7, pin={"gpu.class_tier": "low_end"})
 
 
-@pytest.mark.parametrize("persona", _gpu_pool()[:1] + _gpu_pool()[-1:], ids=lambda p: p["gpu_class"])
+@pytest.mark.parametrize("persona", _gpu_pool(), ids=lambda p: p["renderer"])
 def test_a_pinned_renderer_brings_its_class_and_the_bundle_of_that_class(persona):
     for seed in range(40):
         p = generate_profile(seed, pin={"gpu.renderer": persona["renderer"]})
