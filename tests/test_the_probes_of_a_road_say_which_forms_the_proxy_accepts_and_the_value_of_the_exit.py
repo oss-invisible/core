@@ -29,15 +29,15 @@ def _probes(*rows):
     return [_answer(*row) for row in rows]
 
 
-def _record(answers):
+def _record(rows):
     from invisible_core import _geo
-    judged = _geo.judge_probes(answers)
+    judged = _geo.judge_probes(_probes(*rows))
     return (judged.forms.name, judged.forms.address, judged.forms.port_80), judged.v4, judged.v6, judged.stable
 
 
 # Every probe of a proxy road, as the table lists them: by address 3 for IPv4 and 2 for IPv6, by name 3 for IPv4 and 2 for IPv6.
 def _road(address4=(None, None, None), address6=(None, None), name4=(None, None, None), name6=(None, None), twins=()):
-    """The probes of a full road, with the address each reported (``None``: it failed) and the numbers (in the order made: address v4, address
+    """The rows of the probes of a full road, with the address each reported (``None``: it failed) and the numbers (in the order made: address v4, address
     v6, name v4, name v6) of the probes whose twin on port 80 was tunnelled."""
     rows, number = [], 0
     for form, question, answers in (("address", "v4", address4), ("address", "v6", address6),
@@ -45,7 +45,7 @@ def _road(address4=(None, None, None), address6=(None, None), name4=(None, None,
         for order, address in enumerate(answers):
             rows.append((form, question, order, address, number in twins))
             number += 1
-    return _probes(*rows)
+    return rows
 
 
 CASES = [
@@ -127,7 +127,7 @@ def test_a_road_that_cannot_ask_by_name_never_refuses_the_form_name():
     """SOCKS4 sends the address and has no probe by name: ``name`` stays ``unmeasured`` however many probes by address answer, and the
     address is ``accepted``."""
     rows = [("address", "v4", 0, A, False), ("address", "v4", 1, A, False), ("address", "v4", 2, A, False)]
-    forms, v4, v6, stable = _record(_probes(*rows))
+    forms, v4, v6, stable = _record(rows)
     assert forms == ("unmeasured", "accepted", "refused") and (v4, v6, stable) == (A, None, True)
 
 

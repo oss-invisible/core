@@ -14,11 +14,13 @@ The controls: a relay that carries everything, and one that carries the port the
 """
 from __future__ import annotations
 
+import inspect
+
 import pytest
 
 from _udp_gateway import FakeStun, UdpGateway
 from invisible_core import _proxy, _udp_exit
-from invisible_core._exit import Exit, Forms, UNMEASURED
+from invisible_core._exit import Exit
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 
@@ -41,7 +43,16 @@ def _road_through(gateway, stuns):
     servers = _udp_exit.stun_servers(["%s:%d" % s.address for s in stuns])
     endpoint = _proxy.parse_proxy(gateway.proxy)
     probe = _udp_exit.probe_udp_exit(endpoint, servers, END, SCHEDULE, lambda: frozenset({4}))
-    return probe, Exit(EXIT, EXIT, None, probe, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
+    return probe, Exit(EXIT, EXIT, None, probe, None, **_facts())
+
+
+def _facts() -> dict:
+    """The facts of the road (``forms``, ``stable``), passed by name when ``Exit`` has them, so the file is collected on the code before
+    them too, where its tests fail."""
+    if "forms" not in inspect.signature(Exit).parameters:
+        return {}
+    from invisible_core._exit import UNMEASURED, Forms
+    return {"forms": Forms(UNMEASURED, UNMEASURED, UNMEASURED), "stable": None}
 
 
 def test_a_relay_that_grants_the_association_and_swallows_every_datagram_is_a_road_with_no_udp(stuns):
@@ -92,4 +103,4 @@ def test_a_relay_that_answers_from_another_address_is_a_road_with_no_udp(stuns):
 
 def test_a_proxy_with_no_relay_has_no_udp_road():
     """No exchange was made (an exit of an HTTP proxy has ``udp`` None): the road carries no UDP."""
-    assert Exit(EXIT, EXIT, None, None, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None).udp_road == "none"
+    assert Exit(EXIT, EXIT, None, None, None, **_facts()).udp_road == "none"

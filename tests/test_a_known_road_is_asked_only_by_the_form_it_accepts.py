@@ -15,8 +15,11 @@ from __future__ import annotations
 import pytest
 
 from _tunnel_lab import EXIT4, laboratory
-from invisible_core import _geo
-from invisible_core._exit import ACCEPTED, REFUSED, Forms
+from invisible_core import _exit, _geo
+
+# The record of a road (``Forms`` and its two answers) is read by name, so the file is collected on the code before it too, where its
+# tests fail.
+ACCEPTED, REFUSED, Forms = (getattr(_exit, name, None) for name in ("ACCEPTED", "REFUSED", "Forms"))
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 
