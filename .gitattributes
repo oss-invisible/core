@@ -33,3 +33,6 @@ ci/mozilla-defects.json text eol=lf
 
 # The gdb text of a real core is evidence read byte for byte by its test, on every system.
 tests/data/known_mozilla_defects/** -text
+
+# The sheet tools bundle is an encrypted binary file, read byte for byte by gpg on every system.
+scripts/sheets/data/** -text
