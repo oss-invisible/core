@@ -41,7 +41,7 @@ The two diagnoses do not travel. ``from_wire`` accepts exactly that form and ref
 
 THE ROAD ON THE PIPE (:meth:`Exit.to_road`): what the engine is told of the exit of a session, in the one field ``road`` of
 ``Browser.setBrowserProxy``, ``Browser.setContextProxy`` and ``Browser.setNoBrowserProxy``: the three ``forms`` and the ``exit``
-(``v4``, ``v6`` from :attr:`Exit.families`, and ``udp``). This core speaks only to an engine that knows ``road``; an engine that
+(``v4`` from :attr:`Exit.families`, ``v6`` the IPv6 address of the exit the core measured or ``None`` when it has none, and ``udp``). This core speaks only to an engine that knows ``road``; an engine that
 does not declare it refuses these commands. An exit nobody measured is :meth:`Exit.unmeasured`,
 born there and nowhere else.
 """
@@ -234,7 +234,8 @@ class Exit:
     def to_road(self, road: "Road") -> "dict[str, Any]":
         """The ``road`` of the three proxy commands: ``{"forms": {"name", "address", "port_80"}, "exit": {"v4", "v6", "udp"}}``.
 
-        ``forms`` are this exit's. ``exit.v4`` and ``exit.v6`` are :attr:`families`. ``exit.udp`` says what the road of the datagrams
+        ``forms`` are this exit's. ``exit.v4`` is :attr:`families`' ``v4``. ``exit.v6`` is :attr:`v6`, the IPv6 address the core measured
+        (a string), or ``None`` when the exit has no IPv6: the family is read from it, there is no second field for it. ``exit.udp`` says what the road of the datagrams
         the browser sends does: ``whole`` carries them (the direct line, where the engine lets them go, and a SOCKS5 relay measured
         coherent with the exit), ``none`` carries none (a proxy without a coherent relay). It does not say that the UDP was measured.
         ``road`` is the :class:`invisible_core._proxy.Road` of the session (``road_of(endpoint)``, ``ROADS[None]`` for the direct line):
@@ -250,14 +251,14 @@ class Exit:
         families = self.families
         udp = "whole" if road.scheme is None or (road.udp_relay and self.udp_road == "whole") else "none"
         return {"forms": {"name": self.forms.name, "address": self.forms.address, "port_80": self.forms.port_80},
-                "exit": {"v4": families.v4, "v6": families.v6, "udp": udp}}
+                "exit": {"v4": families.v4, "v6": self.v6, "udp": udp}}
 
     @classmethod
     def unmeasured(cls, *, proxied: bool) -> "Exit":
         """The exit that is missing altogether: nobody measured it (a launch that composed no session). BORN HERE AND NOWHERE ELSE, and
         never a default of a parameter: only a caller that has no exit asks for it. No address, no UDP probe, no diagnosis, ``stable``
         unknown. Its forms are ``accepted`` without a proxy (no proxy refuses anything) and ``unmeasured`` behind one (nothing was
-        asked of it); its families are (v4 yes, v6 no) and its UDP road ``whole`` without a proxy, ``none`` behind one."""
+        asked of it); its families are (v4 yes, v6 no, so ``exit.v6`` of its road is ``None``) and its UDP road ``whole`` without a proxy, ``none`` behind one."""
         form = UNMEASURED if proxied else ACCEPTED
         return cls(None, None, None, None, forms=Forms(form, form, form), stable=None, seen_error=None)
 
