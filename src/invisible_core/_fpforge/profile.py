@@ -1091,7 +1091,7 @@ class DesktopProfile:
 
 #: `Profile.to_prefs_dict()`: the key the sampler of the 76 gave it -> the field of the profile it is now. Written once,
 #: here. A dotted path is read off the profile; the desktop group is `desktop_<name>` -> `desktop.<name>` for each of its
-#: fields. The four keys of `_PREFS_DICT_CONSTANTS` were locked values of that sampler and are not fields of the profile:
+#: fields. The seven keys of `_PREFS_DICT_CONSTANTS` were locked values of that sampler and are not fields of the profile:
 #: they are read from the one constant that owns them.
 _PREFS_DICT_FIELDS = {
     "stealth_seed": "seed",
@@ -1149,6 +1149,9 @@ _PREFS_DICT_CONSTANTS = {
     "platform": "PLATFORM_OVERRIDE",
     "oscpu": "OSCPU_OVERRIDE",
     "app_version": "APPVERSION_OVERRIDE",
+    "app_code_name": "APP_CODE_NAME",
+    "product_sub": "PRODUCT_SUB",
+    "webdriver": "WEBDRIVER",
 }
 
 
@@ -1182,10 +1185,11 @@ class Profile:
         The keys are the sampler's (`screen_w`, `webgl_renderer`, `hw_concurrency`, ...) and every value is the field
         of this profile it stands for, so a pin shows here as it does on the profile. The values are those of the
         generator of the 77, which moved once for #419: a seed gives the machine this profile describes, not the one
-        the 76 gave it. The keys the profile has no field for are absent, none is made up: `app_code_name`,
-        `product_sub`, `webdriver` (locked values of the old sampler, which the engine owns) and `intra_tier` (a
-        label of the old draw, which the new one does not make). `user_agent`, `platform`, `oscpu` and `app_version`
-        are the shared constants of the core, which are not fields of the profile. This method is going away: its
+        the 76 gave it. It has 70 of the 71 keys of the sampler. `intra_tier`, the label of the budget, standard or
+        premium draw of the old sampler, is absent: the new generator has no such draw, and none is made up
+        (`gpu_class` is a key). `user_agent`, `platform`, `oscpu`, `app_version`, `app_code_name`, `product_sub` and
+        `webdriver` are the shared constants of the core (`constants.py`, each with its source in Firefox), which are
+        not fields of the profile. This method is going away: its
         removal will be announced before it happens.
         """
         out: Dict[str, Any] = {}

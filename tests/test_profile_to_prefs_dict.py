@@ -30,9 +30,10 @@ storage_enabled storage_quota_mb taskbar_px user_agent voices webdriver webgl_re
 webm_encoder_enabled
 """.split())
 
-# The keys of the base the new profile has no field for, and no constant of the core owns: they are left out, none is
-# made up. The first three were locked values of the old sampler, `intra_tier` a label of its draw.
-WITHOUT_A_FIELD = frozenset({"app_code_name", "product_sub", "webdriver", "intra_tier"})
+# The key of the base the new profile has no field for, and no constant of the core owns: it is left out, none is made
+# up. `intra_tier` was the budget, standard or premium label of the old sampler's draw (`cpt_intra_tier_given_class.json`
+# of the base); the new generator has no such draw (`gpu_class` is a key).
+WITHOUT_A_FIELD = frozenset({"intra_tier"})
 
 SEEDS = (1, 42, 7, 1561645783, 2**31 - 1)
 
@@ -73,6 +74,16 @@ def _expected(p):
         "platform": constants.PLATFORM_OVERRIDE,
         "oscpu": constants.OSCPU_OVERRIDE,
         "app_version": constants.APPVERSION_OVERRIDE,
+        # Written out, not read from the constants of the core. The sources are Firefox's:
+        # navigator.appCodeName: dom/base/Navigator.cpp:292 GetAppCodeName -> nsHttpHandler::GetAppName
+        #   (netwerk/protocol/http/nsHttpHandler.cpp:2283) -> mLegacyAppName{"Mozilla"} (nsHttpHandler.h:640);
+        # navigator.productSub: dom/base/Navigator.cpp:497-499, LEGACY_UA_GECKO_TRAIL "20100101"
+        #   (toolkit/components/resistfingerprinting/nsRFPService.h:63);
+        # navigator.webdriver: dom/base/Navigator.cpp:2378 Navigator::Webdriver() is true only under Marionette or
+        #   the Remote Agent; the Firefox of a user says false.
+        "app_code_name": "Mozilla",
+        "product_sub": "20100101",
+        "webdriver": False,
     }
 
 
