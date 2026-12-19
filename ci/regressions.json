@@ -1473,5 +1473,16 @@
   "fix": "oss-invisible/core@7fe50340efd0b03d254945c95cb120654012387a",
   "pr": "oss-invisible/core#437",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_profile.py::test_the_work_area_of_the_profile_is_the_one_the_engine_is_given_at_every_scale",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the profile field screen.avail_height was the device height less the taskbar in CSS pixels, a second value beside the work area the engine is given at a scale other than 1",
+  "fix": "oss-invisible/core@aab2bb808681529588c2ae5e229497e0a657ac95",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
  }
 ]
