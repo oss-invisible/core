@@ -587,7 +587,7 @@ def _wait_for_the_connect_reply(until: Optional[float]) -> Optional[float]:
 class _TimedTunnel:
     """The mixin of a connection of urllib3: the socket waits for the reply to the ``CONNECT`` (``_tunnel``, which urllib3 calls once the TCP
     connection to the proxy, and the TLS one of an HTTPS proxy, are open) for the time left of the question, and has the bound it had before
-    once the tunnel is open."""
+    once the tunnel is open. ``_tunnel`` is an internal method of ``http.client`` and urllib3, accepted because no public point sits between the open TCP connection and the read of the reply to the ``CONNECT``; the test of the late CONNECT is the guard (a version of the library that no longer calls ``_tunnel`` leaves the read at half of the slice, and the test turns red)."""
 
     until: Optional[float] = None
 
