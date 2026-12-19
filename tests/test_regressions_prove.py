@@ -1228,13 +1228,13 @@ def test_a_test_that_fails_with_pytest_fail_on_the_parent_is_green(toy, capsys):
 @pytest.mark.parametrize("name, source, needle", [
     ("attribute", "import toy\n\n\ndef test_it():\n    toy.double(1)\n", "raised AttributeError in the call phase, not an assertion"),
     ("body_import", "def test_it():\n    from toy import double\n    assert double(1) == 2\n", "raised ImportError in the call phase, not an assertion"),
-    ("setup", "import pytest\nimport toy\n\n\n@pytest.fixture\ndef doubled():\n    return toy.double(1)\n\n\ndef test_it(doubled):\n    assert doubled == 2\n",
+    ("setup", "import pytest\nimport toy\n\n\n" "@pytest.fixture\ndef doubled():\n    return toy.double(1)\n\n\ndef test_it(doubled):\n    assert doubled == 2\n",
      "an error in setup on the parent"),
-    ("teardown", "import pytest\nimport toy\n\n\n@pytest.fixture\ndef late():\n    yield 1\n    raise RuntimeError('boom')\n\n\ndef test_it(late):\n    assert toy.VALUE == 2\n",
+    ("teardown", "import pytest\nimport toy\n\n\n" "@pytest.fixture\ndef late():\n    yield 1\n    raise RuntimeError('boom')\n\n\ndef test_it(late):\n    assert toy.VALUE == 2\n",
      "an error in teardown on the parent"),
-    ("skip", "import pytest\n\n\n@pytest.mark.skip(reason='later')\ndef test_it():\n    assert False\n", "was skipped or xfailed"),
+    ("skip", "import pytest\n\n\n" "@pytest.mark.skip(reason='later')\ndef test_it():\n    assert False\n", "was skipped or xfailed"),
     ("skip_in_body", "import pytest\n\n\ndef test_it():\n    pytest.skip('later')\n", "was skipped or xfailed"),
-    ("xfail", "import pytest\nimport toy\n\n\n@pytest.mark.xfail\ndef test_it():\n    assert toy.VALUE == 2\n", "was skipped or xfailed"),
+    ("xfail", "import pytest\nimport toy\n\n\n" "@pytest.mark.xfail\ndef test_it():\n    assert toy.VALUE == 2\n", "was skipped or xfailed"),
     ("green", "import toy\n\n\ndef test_it():\n    assert isinstance(toy.VALUE, int)\n", "this test does not prove the defect: it passes on the parent of its fix"),
 ])
 def test_what_is_not_a_failure_by_assertion_in_the_call_phase_is_red(toy, capsys, name, source, needle):
@@ -1247,7 +1247,7 @@ def test_what_is_not_a_failure_by_assertion_in_the_call_phase_is_red(toy, capsys
 
 def test_two_cases_one_by_assertion_and_one_by_another_error_are_red(toy, capsys):
     """A parametrized id runs every case: the one that fails by assertion does not make a proof when another raises a TypeError."""
-    source = "import pytest\nimport toy\n\n\n@pytest.mark.parametrize('v', [1, 'a'])\ndef test_it(v):\n    assert toy.VALUE + v == 3\n"
+    source = "import pytest\nimport toy\n\n\n" "@pytest.mark.parametrize('v', [1, 'a'])\ndef test_it(v):\n    assert toy.VALUE + v == 3\n"
     code, out, c = prove_one_test(toy, capsys, "test_params", source)
     assert code == 1, out
     (line,) = lines_of(out)
@@ -1414,9 +1414,9 @@ class RunGh:
 E2E = {
     "module": ("import pytest\nimport toy\n\npytestmark = pytest.mark.e2e\n\n\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
     "module_list": ("import pytest\nimport toy\n\npytestmark = [pytest.mark.unit, pytest.mark.e2e]\n\n\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
-    "function": ("import pytest\nimport toy\n\n\n@pytest.mark.e2e\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
-    "function_called": ("import pytest\nimport toy\n\n\n@pytest.mark.e2e()\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
-    "class": ("import pytest\nimport toy\n\n\n@pytest.mark.e2e\nclass TestIt:\n    def test_it(self):\n        assert toy.VALUE == 2\n", "TestIt::test_it"),
+    "function": ("import pytest\nimport toy\n\n\n" "@pytest.mark.e2e\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
+    "function_called": ("import pytest\nimport toy\n\n\n" "@pytest.mark.e2e()\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
+    "class": ("import pytest\nimport toy\n\n\n" "@pytest.mark.e2e\nclass TestIt:\n    def test_it(self):\n        assert toy.VALUE == 2\n", "TestIt::test_it"),
     # a name that the module assigns to the marker (`e2e = pytest.mark.e2e`) is the marker
     "alias_function": ("import pytest\nimport toy\n\ne2e = pytest.mark.e2e\n\n\n@e2e\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
     "alias_class": ("import pytest\nimport toy\n\ne2e = pytest.mark.e2e\n\n\n@e2e\nclass TestIt:\n    def test_it(self):\n        assert toy.VALUE == 2\n", "TestIt::test_it"),
@@ -1484,7 +1484,7 @@ def test_the_name_of_the_file_does_not_make_an_e2e_and_a_marker_on_another_funct
     """tests/test_e2e_*.py with no marker, and a function without the marker in a module whose other function has it, are run on the parent."""
     repo, c = toy
     put(repo, "tests/test_e2e_unmarked.py", "import toy\n\n\ndef test_it():\n    assert toy.VALUE == 2\n")
-    put(repo, "tests/test_mixed.py", "import pytest\nimport toy\n\n\n@pytest.mark.e2e\ndef test_marked():\n    pass\n\n\ndef test_it():\n    assert toy.VALUE == 2\n")
+    put(repo, "tests/test_mixed.py", "import pytest\nimport toy\n\n\n" "@pytest.mark.e2e\ndef test_marked():\n    pass\n\n\ndef test_it():\n    assert toy.VALUE == 2\n")
     commit(repo, "two tests that are not e2e")
     fake = RunGh()
     lines, problems = prove_with(repo, fake, [row("tests/test_e2e_unmarked.py::test_it", c["fix"]), row("tests/test_mixed.py::test_it", c["fix"])], tmp_path)
