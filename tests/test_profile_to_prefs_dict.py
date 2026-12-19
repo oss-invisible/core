@@ -6,13 +6,16 @@ import dataclasses
 
 import pytest
 
-from invisible_core import constants
+from invisible_core import _webgl_personas, constants
 from invisible_core._fpforge import generate_profile
+from invisible_core._fpforge.generate import TABLES
 from invisible_core.prefs import translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
 
 INTEL_400 = "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
+#: The family of each device behind INTEL_400, from the table `win_gfx_devices`.
+_FAMILY = {d["label"]: d["family"] for d in _webgl_personas._gfx_devices()[INTEL_400]}
 
 # The keys of `generate_profile(seed).to_prefs_dict()` on the base of the 77, e76/road-on-the-wire at 15f4ebc and
 # 9673616: the same 71 keys for every seed measured (300 seeds). Written out here, not read from the code under test.
@@ -129,12 +132,17 @@ def test_to_prefs_dict_keeps_the_types_of_the_base():
 def test_a_pin_shows_in_to_prefs_dict_as_it_does_on_the_profile():
     # The taskbar pin is in CSS pixels: a Windows 11 taskbar is 48 at every scale, or it hides (0) and the work area is the
     # whole screen; 72 is a taskbar no Windows 11 draws, which the package refuses.
-    p = generate_profile(seed=42, pin={"gpu.renderer": INTEL_400, "screen.taskbar_px": 0, "hardware.concurrency": 6})
+    # The family of the device that INTEL_400 gives has the thread counts of `threads`, and 6 is a count of only some of
+    # the families behind this renderer (`gpu_devices`), so the device is pinned with it, whatever the seed draws.
+    device = TABLES["gpu_devices"].rows([INTEL_400])[0].value
+    threads = next(o.value for o in TABLES["threads"].rows([_FAMILY[device]]) if o.p)
+    p = generate_profile(seed=42, pin={"gpu.renderer": INTEL_400, "gpu.device": device, "screen.taskbar_px": 0,
+                                       "hardware.concurrency": threads})
     got = p.to_prefs_dict()
     assert got["webgl_renderer"] == INTEL_400 == p.gpu.renderer
     assert got["taskbar_px"] == 0
     assert got["screen_avail_h"] == p.screen.height - 0 == p.screen.avail_height
-    assert got["hw_concurrency"] == 6
+    assert got["hw_concurrency"] == threads == p.hardware.concurrency
     assert got["gpu_class"] == p.gpu.class_tier
     assert set(got) == BASE_KEYS - WITHOUT_A_FIELD
 

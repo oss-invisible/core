@@ -70,7 +70,8 @@ def test_the_same_seed_gives_the_same_bytes_in_a_fresh_process():
 
 
 def test_the_value_is_pinned_for_a_few_seeds():
-    """Pins the draw (the stream of the field, the weights of the table): a change to any of them moves every persona at once."""
+    """Pins the draw (the stream of the field, the weights of the table): a change to any of them moves every persona at once.
+    The four expected values are fixings taken from the code (what it gives for these seeds), not from a source outside it."""
     assert {s: windows_version_to_declare(s) for s in (0, 3, 7, 42)} == {
         0: "10.0.26200.9711", 3: "10.0.26300.9818", 7: "10.0.26300.9818", 42: "10.0.26300.9818"}
 

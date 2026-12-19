@@ -122,3 +122,4 @@ def test_pin_argument_forces_specific_fields():
     )
     # something in the dict must differ vs the plain seed=42 build
     assert plain != pinned
+    assert pinned["zoom.stealth.hw_concurrency"] == 8
