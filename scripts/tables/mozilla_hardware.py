@@ -1,12 +1,15 @@
 """The GPU tables of the generator from Firefox's public hardware report (#419).
 
-    python scripts/tables/mozilla_hardware.py fetch <week> [--from <file>]   keep the figures of a week of the report
-    python scripts/tables/mozilla_hardware.py                                write the tables from the week kept
+    python scripts/tables/mozilla_hardware.py fetch <week> [--from <file>] [--update]   check the figures kept
+    python scripts/tables/mozilla_hardware.py                                           write the tables from them
 
 The report gives, week by week, the shares of GPU vendors and of GPU families (the primary GPU) among the users of
 Firefox release on every system. It crosses nothing, and it groups the values under 1% as "Other". `fetch` keeps the
 figures of one week, with the sha256 of the whole report, in sources/mozilla-hardware-report.json; the tables are
 written from that file and from the devices of _fpforge/data/win_gfx_devices.json, with nothing else.
+
+Once a snapshot is kept, `fetch` only checks it: it exits with an error if the report or the week is not the kept one,
+and leaves the file as it is when they are. `--update` keeps a new snapshot.
 
 gpu_personas.json: a persona weighs its vendor's share among Intel, AMD and NVIDIA (Apple's GPUs and the others are
 none a Windows persona presents). A vendor with two personas, Intel and the two strings Firefox shows its integrated
@@ -36,14 +39,27 @@ VENDORS = ("Intel", "AMD", "NVIDIA")
 FAMILY_PREFIX = {"Intel": "gen", "AMD": "GFX"}
 
 
-def fetch(week: str, path: str = "") -> None:
-    """Keep the figures of `week` (yyyy-mm-dd) of the report, downloaded or read from `path`."""
+def fetch(week: str, path: str = "", update: bool = False) -> None:
+    """Check the kept snapshot against `week` of the report (downloaded or read from `path`); `update` keeps it anew."""
     raw = Path(path).read_bytes() if path else urllib.request.urlopen(REPORT, timeout=60).read()
     figures = next((w for w in json.loads(raw) if w["date"] == week), None)
     if figures is None:
         raise SystemExit(f"the report has no week {week}")
+    sha256 = hashlib.sha256(raw).hexdigest()
+    if EXTRACT.exists() and not update:
+        kept = json.loads(EXTRACT.read_text(encoding="utf-8"))["_meta"]
+        differs = []
+        if sha256 != kept["sha256 of the report"]:
+            differs.append(f"the report has sha256 {sha256}, the kept one {kept['sha256 of the report']}")
+        if week != kept["week"]:
+            differs.append(f"the week asked is {week}, the kept one {kept['week']}")
+        if differs:
+            raise SystemExit("the report is not the snapshot kept: " + "; ".join(differs)
+                             + ". Add --update to keep a new snapshot.")
+        print(f"the snapshot kept is the same (week {week}, sha256 {sha256})")
+        return
     EXTRACT.parent.mkdir(parents=True, exist_ok=True)
-    kept = {"_meta": {"source": REPORT, "week": week, "sha256 of the report": hashlib.sha256(raw).hexdigest(),
+    kept = {"_meta": {"source": REPORT, "week": week, "sha256 of the report": sha256,
                       "kept on": datetime.date.today().isoformat(), "script": SCRIPT},
             "figures": {k: v for k, v in sorted(figures.items()) if k != "date"}}
     EXTRACT.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8", newline="\n")
@@ -101,7 +117,14 @@ def write(out: Path = DATA) -> None:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["fetch"]:
         args = sys.argv[2:]
-        fetch(args[0], args[2] if len(args) == 3 and args[1] == "--from" else "")
+        update = "--update" in args
+        args = [a for a in args if a != "--update"]
+        if len(args) == 1:
+            fetch(args[0], update=update)
+        elif len(args) == 3 and args[1] == "--from":
+            fetch(args[0], args[2], update)
+        else:
+            raise SystemExit(__doc__)
     elif len(sys.argv) == 1:
         write()
     else:

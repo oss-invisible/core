@@ -1363,5 +1363,16 @@
   "fix": "oss-invisible/core@f47a55089f863ed14dbe92a401d217f100a189eb",
   "pr": "oss-invisible/core#430",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_hardware_report_is_the_snapshot_kept.py::test_a_report_with_other_bytes_than_the_snapshot_kept_is_refused_without_update",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "fetch rewrote the kept snapshot with whatever the report served, so a changed source went unnoticed",
+  "fix": "",
+  "pr": "",
+  "added": "2026-12-19"
  }
 ]
