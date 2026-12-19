@@ -79,14 +79,15 @@ def test_the_commands_the_client_will_use_are_declared():
 
 
 _PROXY_COMMANDS = ("Browser.setBrowserProxy", "Browser.setContextProxy", "Browser.setNoBrowserProxy")
-_FORM = {"k": "Enum", "values": ["accepted", "refused", "unmeasured"], "ref": "browserTypes.RoadForm"}
+_FORM = {"k": "Enum", "values": ["accepted", "refused", "unmeasured"]}
 
 
 def test_the_three_proxy_commands_declare_the_road_of_the_exit():
     """The proxy declaration carries the ROAD of the exit the core measured (`Exit.to_road`): a required field `road`, the one type
     `browserTypes.Road`. The engine is a closed world, so a command sent without `road`, or with it incomplete, is REFUSED. Changed
-    with the schema of the engine (Protocol.js: `browserTypes.RoadForm`, `browserTypes.Road` and the three commands): the field
-    `udp` (an optional enum of `coherent`, `no`, `unmeasured`) is now `road.exit.udp`, an enum of `whole`, `none`."""
+    with the schema of the engine (Protocol.js: `browserTypes.Road` and the three commands): the field `udp` (an optional enum of
+    `coherent`, `no`, `unmeasured`) is now `road.exit.udp`, an enum of `whole`, `none`. Each form writes its enum inline, with no
+    alias of its own, so the generator of a published core reads the protocol: same fields, same values, no `ref` on a form."""
     road = {"k": "Object", "ref": "browserTypes.Road", "fields": {
         "forms": {"k": "Object", "fields": {"name": _FORM, "address": _FORM, "port_80": _FORM}},
         "exit": {"k": "Object", "fields": {"v4": {"k": "Boolean"}, "v6": {"k": "Boolean"},
