@@ -100,6 +100,7 @@ def test_an_empty_registry_is_green(tree, capsys):
     ("added", "25/11/2026"), ("added", "2026-13-40"), ("os", []), ("os", ["macos"]), ("os", "linux"), ("os", ["linux", "linux"]),
     ("replaced", {"old": X, "why": "w"}), ("replaced", "x"), ("replaced", {"old": "zzz", "why": "w", "pr": "o/r#1"}),
     ("replaced", {"old": X, "why": "", "pr": "o/r#1"}), ("replaced", {"old": X, "why": "w", "pr": "o/r"}),
+    ("support", "tests/test_z.py"), ("support", []), ("support", ["src/a.py"]), ("support", ["tests/test_z.py", "tests/test_z.py"]),
     ("surprise", 1),
 ])
 def test_a_bad_field_is_red(tree, capsys, field, value):
@@ -120,6 +121,14 @@ def test_every_valid_form_of_every_field_is_green(tree, capsys):
             row("tree:tests/test_x.py::test_p[a]"), row("gtest:Suite.Name"), row("gtest:Suite.Name/3"), row("xpcshell:dom/x/test_a.js")]
     code, out = run_check(tree, capsys, rows)
     assert code == 0, out
+
+
+def test_a_support_path_that_is_a_file_of_the_checkout_is_green_and_one_that_is_not_is_red(tree, capsys):
+    code, out = run_check(tree, capsys, [row(P, support=["tests/test_z.py"])])
+    assert code == 0, out
+    code, out = run_check(tree, capsys, [row(P, support=["tests/_nowhere.py"])])
+    assert code == 1
+    red(out, "its support path tests/_nowhere.py is no file under")
 
 
 def test_the_registry_that_is_not_an_array_is_red(tree, capsys):

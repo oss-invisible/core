@@ -1,12 +1,16 @@
 """`ci_regressions.py prove` is how GitHub proves a new row of ci/regressions.json red on old (rule ci-14): the rows a branch adds against main are
-run on the parent of their fix, with only the test from the head, and each must FAIL there. A row therefore carries no URL of a red run, and `check`
-refuses one in a new row. The repository is a toy one built in tmp_path (a package `toy` in src/, a fix commit, then the commit that holds the tests);
-the pytest that runs on the parent is the real one. No network: the "origin" of the shallow clone is a local path."""
+run on the parent of their fix, in the parent's own tree with only the test file (and the paths of the row's `support`) copied from the head, and each
+must FAIL BY ASSERTION in the call phase there: any other failure, error, skip or pass is no proof. A pytest row that the parent can run carries no URL
+of a red run; one that it cannot (an e2e, a fix in another repository, a module the fix adds) carries `red_on_old`, whose run must exist. A row born in
+another event is judged by the pull request that carried it, and the rows of a start list are not run again. The repository is a toy one built in
+tmp_path (a package `toy` in src/, a fix commit, then the commit that holds the tests); the pytest that runs on the parent is the real one. No
+network: the "origin" of the shallow clone is a local path, and `gh` is a table."""
 from __future__ import annotations
 
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -121,18 +125,21 @@ def test_a_test_that_fails_on_the_parent_of_its_fix_is_green(toy, capsys):
     assert cases(Path(repo).parent / "prove.xml") == {"tests/test_toy.py::test_the_value_is_two": []}
 
 
-NO_IMPORT_PROOF = "not a proof: the old code fails to import, it does not show the defect; test a boundary that exists on the old code"
+def error_in(where, parent):
+    return "not a proof: an error in %s on the parent %s" % (where, parent[:12])
 
 
 def test_a_test_that_errors_at_import_on_the_parent_is_red(toy, capsys):
-    """The check-12 shape: the test imports a name that the fix adds, so on the parent it errors at collection."""
+    """The check-12 shape: the test imports a name that the fix adds, so on the parent it errors at collection. (Rule of the proof by assertion: the
+    line names the phase, `collection`, where the old line said that the old code fails to import.)"""
     repo, c = toy
     put(repo, "tests/test_double.py", "from toy import double\n\n\ndef test_double():\n    assert double(2) == 4\n")
     commit(repo, "a test of the function the fix added")
     code, out = run_prove(repo, capsys, [row("tests/test_double.py::test_double", c["fix"])])
     assert code == 1, out
     (line,) = lines_of(out)
-    assert NO_IMPORT_PROOF in line and line.endswith("Rule: ci-14 regression registry") and ". Fix: " in line
+    assert error_in("collection", c["parent"]) in line and "ImportError" in line and "the old code fails to import" in line
+    assert line.endswith("Rule: ci-14 regression registry") and ". Fix: " in line
     assert cases(Path(repo).parent / "prove.xml") == {"tests/test_double.py::test_double": ["failure"]}
 
 
@@ -143,17 +150,20 @@ def test_a_test_that_errors_in_a_fixture_at_setup_on_the_parent_is_red(toy, caps
     put(repo, "tests/test_setup.py", "\n".join(source))
     commit(repo, "a test whose fixture uses the function the fix added")
     code, out = run_prove(repo, capsys, [row("tests/test_setup.py::test_setup", c["fix"])])
-    assert code == 1 and NO_IMPORT_PROOF in lines_of(out)[0], out
+    assert code == 1 and error_in("setup", c["parent"]) in lines_of(out)[0], out
 
 
-def test_a_test_that_raises_inside_its_body_on_the_parent_is_green(toy, capsys):
-    """An old function called with a new keyword raises a TypeError in the call phase: the boundary exists on the old code."""
+def test_a_test_that_raises_inside_its_body_on_the_parent_is_red(toy, capsys):
+    """An old function called with a new keyword raises a TypeError in the call phase. It was green when any failure was a proof; the rule now is the
+    failure by assertion, so an exception that is not one is red (core #371 and the rule of the proof by assertion)."""
     repo, c = toy
     put(repo, "tests/test_old_boundary.py", "import toy\n\n\ndef test_value_with_a_keyword():\n    toy.VALUE.bit_length(bogus=True)\n")
     commit(repo, "a test that calls an old function with a new keyword")
     code, out = run_prove(repo, capsys, [row("tests/test_old_boundary.py::test_value_with_a_keyword", c["fix"])])
-    assert code == 0, out
-    assert "it fails on the parent %s" % c["parent"][:12] in out and "TypeError" in out
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert "not a proof: on the parent %s the test raised TypeError in the call phase, not an assertion" % c["parent"][:12] in line
+    assert ". Fix: a proof fails by assertion on the old code" in line and "OK " not in out
 
 
 def test_a_test_that_passes_on_the_parent_is_red(toy, capsys):
@@ -192,12 +202,14 @@ def test_a_fix_the_clone_lacks_is_fetched_from_origin(toy, tmp_path, capsys):
     assert "it fails on the parent %s" % c["parent"][:12] in out
 
 
-def test_a_fix_in_another_repository_is_listed_and_is_not_red(toy, capsys):
+def test_a_pytest_row_whose_fix_is_in_another_repository_is_red_without_red_on_old(toy, capsys):
+    """It was listed as proved by the other repository's pull request and green; it is now a structural row that needs red_on_old (rule R3, case b)."""
     repo, c = toy
     code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], repo="oss-invisible/playwright")])
-    assert code == 0, out
-    assert "tests/test_toy.py::test_the_value_is_a_number: proved by oss-invisible/playwright's pull request" in out
-    assert cases(Path(repo).parent / "prove.xml") == {}, "nothing was proved here, so no case"
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert "its fix is in another repository (oss-invisible/playwright)" in line and "add red_on_old" in line and 'red_kind "test-on-base"' in line
+    assert "proved by" not in out
 
 
 def test_a_row_that_main_already_has_is_not_run(toy, capsys):
@@ -242,16 +254,31 @@ def test_an_id_the_file_does_not_hold_is_red(toy, capsys):
     assert code == 1 and "did not run on the parent" in lines_of(out)[0]
 
 
-def test_the_parents_code_is_what_the_test_imports_and_the_head_files_it_needs_come_along(toy, capsys):
-    """A helper of tests/ that only the head has is copied; `toy` is imported from the parent's src."""
+def test_a_helper_that_only_the_head_has_is_not_copied_and_the_test_is_red(toy, capsys):
+    """Was: the helper of tests/ that only the head has was copied along with the test. The parent's own tree is the tree now (rule R2): a helper that
+    the parent lacks, and that the fix does not add, is an error of collection, red."""
     repo, c = toy
     put(repo, "tests/_helper.py", "WHERE = 'src/toy/__init__.py'\nTWO = 2\n")
     put(repo, "tests/test_uses_both.py",
         "import toy\nfrom _helper import WHERE, TWO\n\n\ndef test_both():\n    assert toy.__file__.replace(chr(92), '/').endswith(WHERE)\n    assert toy.VALUE == TWO\n")
     commit(repo, "a test with a helper")
     code, out = run_prove(repo, capsys, [row("tests/test_uses_both.py::test_both", c["fix"])])
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert error_in("collection", c["parent"]) in line and "_helper" in line and "OK " not in out
+
+
+def test_the_parents_code_and_the_parents_helper_are_what_the_test_imports(tmp_path, capsys):
+    """The helper is on the parent and the fix does not touch it: the parent's version runs, and the head's later one (which would make the test pass on
+    the old code) is not copied."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n", "tests/_h.py": "EXPECTED = 2\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n",
+                        "tests/test_value.py": "import toy\nfrom _h import EXPECTED\n\n\ndef test_value():\n    assert toy.VALUE == EXPECTED\n"})
+    put(repo, "tests/_h.py", "EXPECTED = 1\n")
+    commit(repo, "the head: the helper changed after the fix")
+    code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"])])
     assert code == 0, out
-    assert "it fails on the parent" in out and "1 failed" in out, "it failed on the value, not on a missing helper (an error would say `error`)"
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out
 
 
 def test_a_file_that_the_test_does_not_import_is_not_copied(toy):
@@ -281,7 +308,7 @@ def test_a_bad_usage_exits_two(capsys):
     capsys.readouterr()
 
 
-# -------------------------------------------------------------------- check: a new row carries no URL
+# -------------------------------------------------------------------- check: what a new row carries
 
 
 URLS = {"red_on_old": "oss-invisible/core/actions/runs/123456", "red_kind": "test-on-base"}
@@ -300,11 +327,24 @@ def check(tmp_path, capsys, rows, main):
 FIX = "oss-invisible/core@" + "a" * 40
 
 
-def test_a_new_row_with_red_on_old_is_refused_and_the_message_names_the_job(tmp_path, capsys):
-    code, out = check(tmp_path, capsys, [row("tests/test_x.py::test_y", "a" * 40, **URLS)], main=[])
+def test_a_new_tree_row_with_red_on_old_is_refused_and_the_message_names_the_job(tmp_path, capsys):
+    """Was a pytest row; a pytest row may carry both now (a structural row), a tree: row still carries neither."""
+    code, out = check(tmp_path, capsys, [row("tree:tests/test_x.py::test_y", "a" * 40, **URLS)], main=[])
     assert code == 1
     (line,) = lines_of(out)
     assert "a new row carries red_on_old and red_kind" in line and "regressions-prove" in line and "is the proof" in line
+
+
+def test_a_new_pytest_row_may_carry_red_on_old_with_red_kind_test_on_base(tmp_path, capsys):
+    code, out = check(tmp_path, capsys, [row("tests/test_x.py::test_y", "a" * 40, **URLS)], main=[])
+    assert code == 0, out
+
+
+def test_a_new_pytest_row_with_another_red_kind_or_only_one_of_the_two_is_refused(tmp_path, capsys):
+    code, out = check(tmp_path, capsys, [row("tests/test_x.py::test_y", "a" * 40, red_on_old=URLS["red_on_old"], red_kind="defect-run")], main=[])
+    assert code == 1 and "a new pytest row has red_kind 'defect-run'" in out and "use test-on-base" in out
+    code, out = check(tmp_path, capsys, [row("tests/test_x.py::test_y", "a" * 40, red_on_old=URLS["red_on_old"])], main=[])
+    assert code == 1 and "a new row carries red_on_old without red_kind" in out
 
 
 def test_a_new_row_with_only_red_kind_is_refused(tmp_path, capsys):
@@ -372,11 +412,16 @@ def _prove_step():
     return next(s for s in job["steps"] if "prove" in s.get("run", "") and "git show" in s["run"])
 
 
-def test_the_prove_job_reads_the_checker_and_the_registry_from_main():
+def test_the_prove_job_reads_the_checker_from_main_and_the_registry_from_the_base_of_the_event():
+    """The judge is origin/main's; the registry the rows are new against is the one at the base of the event (the job's other tests are in
+    test_the_prove_job_judges_a_row_against_the_base_of_its_event.py). The job that read the registry of origin/main for every event is red here."""
     step = _prove_step()["run"]
-    assert "git show origin/main:scripts/ci_regressions.py" in step and "git show origin/main:ci/regressions.json" in step
+    assert "git show origin/main:scripts/ci_regressions.py" in step and 'git show "$base:ci/regressions.json"' in step
+    assert "git show origin/main:ci/regressions.json" not in step, "the registry of main is not the base of a pull request on another branch, of a push or of a queue entry"
+    assert 'grep -q "def prove("' in step and 'grep -q "PROVE_RULE"' in step, "a checker of main with no PROVE_RULE is not a judge of this rule"
     assert "git show origin/main:scripts/ci_skips.py" in step, "the checker imports ci_skips from its own folder"
     assert " prove --registry ci/regressions.json --main-registry " in step and '--repo "$GITHUB_REPOSITORY"' in step
+    assert '"${event_args[@]}"' in step, "the event pull request reaches the checker"
     assert "red_on_old" not in step
 
 
@@ -390,11 +435,12 @@ def test_the_prove_job_never_reads_the_judge_from_the_branch():
     assert "ci_regressions.py" in rest, "the control sees the checker the step runs from its own folder"
 
 
-# The step itself, run by bash on a toy repository whose `origin/main` is a ref of its own: the three cases of the job.
+# The step itself, run by bash on a toy repository whose `origin/main` is a ref of its own: the cases of the judge. The event is a push whose base is the commit of main.
 
 import shutil
 
 _MAIN_WITHOUT_PROVE = "import sys\nprint('a checker of main with no prove')\nsys.exit(0)\n"
+_MAIN_WITH_PROVE_BUT_NO_RULE = "import sys\n\n\ndef prove():\n    pass\n\n\nprint('a checker of main with a prove and no rule')\nsys.exit(0)\n"
 _DECOY = "import sys\nprint('THE BRANCH CHECKER RAN')\nsys.exit(0)\n"
 
 
@@ -426,6 +472,7 @@ def judged(tmp_path):
         script = tmp_path / "step.sh"
         script.write_text(_step_script(), encoding="utf-8", newline="\n")
         env = {**os.environ, "RUNNER_TEMP": str(tmp_path / "runner"), "GITHUB_REPOSITORY": REPO, "PROVE_OS": "linux",
+               "EVENT": "push", "BEFORE": main_sha, "BASE_REF": "", "PR_NUMBER": "", "QUEUE_BASE_SHA": "", "QUEUE_HEAD_REF": "",
                "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"]}
         (tmp_path / "runner").mkdir(exist_ok=True)
         return subprocess.run([bash, str(script)], cwd=work, env=env, capture_output=True, text=True, timeout=300)
@@ -449,6 +496,14 @@ def test_main_without_prove_and_a_row_added_is_red(judged):
     assert out.returncode == 1, out.stdout + out.stderr
     assert "a row cannot be proved before main's checker can prove it" in out.stdout
     assert "THE BRANCH CHECKER RAN" not in out.stdout
+
+
+def test_main_with_a_prove_and_no_rule_is_no_judge_of_this_rule(judged):
+    """The job looks for PROVE_RULE as well as `def prove(`: a checker of main that has the mode and not the rule leaves a change that adds a row red."""
+    green = judged(main_checker=_MAIN_WITH_PROVE_BUT_NO_RULE, main_rows=[_new()], branch_rows=[_new()])
+    assert green.returncode == 0 and "nothing to prove" in green.stdout, green.stdout + green.stderr
+    red = judged(main_checker=_MAIN_WITH_PROVE_BUT_NO_RULE, main_rows=[], branch_rows=[_new()])
+    assert red.returncode == 1 and "a row cannot be proved before main's checker can prove it" in red.stdout, red.stdout + red.stderr
 
 
 def test_main_with_prove_decides_and_the_branch_checker_is_never_run(judged):
@@ -551,26 +606,27 @@ def test_the_cwd_is_the_root_of_the_tree():
 
 @pytest.fixture
 def series(tmp_path):
-    """A repository with no src/: tools/engine.py is the code under test (VALUE 1, then 2 at the fix); tools/tests/conftest.py is on the
-    parent; the test and its helper live in tools/tests/ and exist in the head only."""
+    """A repository with no src/: tools/engine.py is the code under test (VALUE 1, then 2 at the fix); tools/tests/conftest.py and the helper
+    tools/tests/_helper.py are on the parent (the helper is the parent's own now: only the test file is copied from the head); the test lives in
+    tools/tests/ and exists in the head only."""
     repo = tmp_path / "series"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
     put(repo, "tools/__init__.py", "")
     put(repo, "tools/engine.py", "VALUE = 1\n")
     put(repo, "tools/tests/conftest.py", "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return 2", ""]))
+    put(repo, "tools/tests/_helper.py", "EXPECTED = 2\n")
     c1 = commit(repo, "the defect")
     put(repo, "tools/engine.py", "VALUE = 2\n")
     c2 = commit(repo, "the fix")
-    put(repo, "tools/tests/_helper.py", "EXPECTED = 2\n")
     put(repo, "tools/tests/test_engine.py", SERIES_TEST)
     commit(repo, "the tests")
     return repo, {"parent": c1, "fix": c2}
 
 
 def test_a_pytest_row_in_tools_tests_runs_on_the_parent_with_its_own_folder_and_the_parents_code(series, capsys):
-    """The helper of tools/tests/ comes from the head and its conftest.py from the parent; `engine` (tools/engine.py, the code under test) is the parent's, also
-    when it is imported through the package: a copy of it from the head would make the test pass on the old code."""
+    """The test file comes from the head; the helper and the conftest.py of tools/tests/ are the parent's own, and so is `engine` (tools/engine.py, the
+    code under test), also when it is imported through the package: a copy of it from the head would make the test pass on the old code."""
     repo, c = series
     code, out = run_prove(repo, capsys, [row("tools/tests/test_engine.py::test_the_engine_value", c["fix"])])
     assert code == 0, out
@@ -670,10 +726,11 @@ def plan_files(sha):
     return {"release-plan": {"release-plan.json": json.dumps({"run_id": 777, "series_commit": sha, "wrapper_commit": "b" * 40, "core_ref": "x", "kind": "candidate"})}}
 
 
-def prove_with(toy_repo, fake, rows, tmp_path, root=None, os_name=None):
+def prove_with(toy_repo, fake, rows, tmp_path, root=None, os_name=None, **kw):
+    """`kw` goes to `reg.prove` (event_pr, start_list)."""
     (tmp_path / "r.json").write_text(json.dumps(rows), encoding="utf-8")
     (tmp_path / "m.json").write_text("[]", encoding="utf-8")
-    return reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(root or toy_repo), sys.executable, None, os_name, run=fake)
+    return reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(root or toy_repo), sys.executable, None, os_name, run=fake, **kw)
 
 
 GT = "gtest:Suite.Name"
@@ -830,11 +887,11 @@ def test_a_new_gtest_or_xpcshell_row_carries_both_fields(tmp_path, capsys):
         assert code == 1 and "has red_kind 'defect-run'" in out and "use test-on-base" in out
 
 
-def test_an_old_gtest_row_keeps_its_fields_and_a_pytest_row_still_cannot_carry_them(tmp_path, capsys):
+def test_an_old_gtest_row_keeps_its_fields_and_a_tree_row_still_cannot_carry_them(tmp_path, capsys):
     old = row("gtest:Other.Row", "a" * 40, red_on_old=URLS["red_on_old"], red_kind="defect-run")
     code, out = check(tmp_path, capsys, [old, row("tests/test_x.py::test_y", "a" * 40)], main=[old])
     assert code == 0, out
-    code, out = check(tmp_path, capsys, [old, row("tests/test_x.py::test_y", "a" * 40, **ON_BASE)], main=[old])
+    code, out = check(tmp_path, capsys, [old, row("tree:tests/test_x.py::test_y", "a" * 40, **ON_BASE)], main=[old])
     assert code == 1 and "a new row carries red_on_old and red_kind" in out
 
 
@@ -1046,15 +1103,17 @@ def test_a_conftest_that_the_fix_changes_stays_at_the_parents_version(tmp_path, 
     assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out
 
 
-def test_a_helper_that_the_fix_adds_and_the_test_imports_is_red(tmp_path, capsys):
+def test_a_helper_that_the_fix_adds_and_the_test_imports_is_red_as_a_structural_row(tmp_path, capsys):
+    """Was an error "the fix adds test infrastructure the test needs". The test imports a module the fix adds and `support` does not name: it is the
+    case (c) of the structural rows, and the line says so and says what to add."""
     repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n"},
                        {"src/toy/__init__.py": "VALUE = 2\n", "tests/_new_helper.py": "EXPECTED = 2\n",
                         "tests/test_value.py": "import toy\nfrom _new_helper import EXPECTED\n\n\ndef test_value():\n    assert toy.VALUE == EXPECTED\n"})
     code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"])])
     assert code == 1, out
     assert len(lines_of(out)) == 1
-    assert "the fix adds test infrastructure the test needs: put the helper in its own commit before the fix" in lines_of(out)[0]
-    assert "tests/_new_helper.py" in lines_of(out)[0] and "Rule: ci-14" in lines_of(out)[0]
+    assert "the test imports tests/_new_helper.py, which the fix itself adds" in lines_of(out)[0]
+    assert "add red_on_old" in lines_of(out)[0] and "name it in `support`" in lines_of(out)[0] and "Rule: ci-14" in lines_of(out)[0]
     assert worktrees(repo) == [ln for ln in worktrees(repo) if ln.startswith("worktree ") and "prove-" not in ln]
 
 
@@ -1069,14 +1128,16 @@ def test_a_helper_that_the_fix_changes_and_the_parent_has_stays_at_the_parents_v
 
 
 def test_a_conftest_that_the_fix_adds_and_the_test_uses_is_red(tmp_path, capsys):
-    """A conftest.py on the way to the test that the parent lacks: the test would error on the fixture, which is no proof."""
+    """A conftest.py on the way to the test that the parent lacks: the test errors on the fixture, which is no proof. It is not copied from the head
+    (the rule of the parent's tree), so the line is the fixture one, with the files that the fix adds and the way to name them in `support`."""
     repo, c = fix_repo(tmp_path, {"README.md": "x\n"},
                        {"tests/conftest.py": "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return 2", ""]),
                         "tests/test_two.py": "def test_two(two):\n    assert two == 2\n"})
     code, out = run_prove(repo, capsys, [row("tests/test_two.py::test_two", c["fix"])])
     assert code == 1, out
     assert len(lines_of(out)) == 1
-    assert "the fix adds test infrastructure the test needs: put the helper in its own commit before the fix (tests/conftest.py)" in lines_of(out)[0]
+    assert "the test needs fixture two, which the parent's conftest does not define" in lines_of(out)[0]
+    assert "the fix adds under tests/: tests/conftest.py" in lines_of(out)[0] and "name it in `support`" in lines_of(out)[0]
 
 
 # -------------------------------------------------------------------- a conftest.py or __init__.py that the fix did not change comes from the parent
@@ -1125,3 +1186,531 @@ def test_a_conftest_that_the_fix_changes_is_the_parents_even_when_the_head_chang
     code, out = run_prove(repo, capsys, [row("tests/test_two.py::test_two", c["fix"])])
     assert code == 0, out
     assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out
+
+
+# -------------------------------------------------------------------- the proof is a failure by assertion in the call phase (and nothing else)
+
+
+def prove_one_test(toy, capsys, name, source):
+    """Add the test file tests/<name>.py (with a test_it) to the head of the toy repository and prove it; returns (code, out, commits)."""
+    repo, c = toy
+    put(repo, "tests/%s.py" % name, source)
+    commit(repo, "the test " + name)
+    code, out = run_prove(repo, capsys, [row("tests/%s.py::test_it" % name, c["fix"])])
+    return code, out, c
+
+
+def test_a_test_that_fails_with_pytest_fail_on_the_parent_is_green(toy, capsys):
+    code, out, c = prove_one_test(toy, capsys, "test_fails", "import pytest\nimport toy\n\n\ndef test_it():\n    if toy.VALUE != 2:\n        pytest.fail('the value is not two')\n")
+    assert code == 0, out
+    assert "it fails on the parent %s (as required)" % c["parent"][:12] in out
+
+
+@pytest.mark.parametrize("name, source, needle", [
+    ("attribute", "import toy\n\n\ndef test_it():\n    toy.double(1)\n", "raised AttributeError in the call phase, not an assertion"),
+    ("body_import", "def test_it():\n    from toy import double\n    assert double(1) == 2\n", "raised ImportError in the call phase, not an assertion"),
+    ("setup", "import pytest\nimport toy\n\n\n@pytest.fixture\ndef doubled():\n    return toy.double(1)\n\n\ndef test_it(doubled):\n    assert doubled == 2\n",
+     "an error in setup on the parent"),
+    ("teardown", "import pytest\nimport toy\n\n\n@pytest.fixture\ndef late():\n    yield 1\n    raise RuntimeError('boom')\n\n\ndef test_it(late):\n    assert toy.VALUE == 2\n",
+     "an error in teardown on the parent"),
+    ("skip", "import pytest\n\n\n@pytest.mark.skip(reason='later')\ndef test_it():\n    assert False\n", "was skipped or xfailed"),
+    ("skip_in_body", "import pytest\n\n\ndef test_it():\n    pytest.skip('later')\n", "was skipped or xfailed"),
+    ("xfail", "import pytest\nimport toy\n\n\n@pytest.mark.xfail\ndef test_it():\n    assert toy.VALUE == 2\n", "was skipped or xfailed"),
+    ("green", "import toy\n\n\ndef test_it():\n    assert isinstance(toy.VALUE, int)\n", "this test does not prove the defect: it passes on the parent of its fix"),
+])
+def test_what_is_not_a_failure_by_assertion_in_the_call_phase_is_red(toy, capsys, name, source, needle):
+    code, out, c = prove_one_test(toy, capsys, "test_" + name, source)
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert needle in line and "OK " not in out, line
+    assert line.endswith("Rule: ci-14 regression registry") and ". Fix: " in line
+
+
+def test_two_cases_one_by_assertion_and_one_by_another_error_are_red(toy, capsys):
+    """A parametrized id runs every case: the one that fails by assertion does not make a proof when another raises a TypeError."""
+    source = "import pytest\nimport toy\n\n\n@pytest.mark.parametrize('v', [1, 'a'])\ndef test_it(v):\n    assert toy.VALUE + v == 3\n"
+    code, out, c = prove_one_test(toy, capsys, "test_params", source)
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert "the test raised TypeError in the call phase, not an assertion" in line and "another case of this id did fail by assertion" in line
+
+
+def test_a_run_that_leaves_no_report_is_red_with_no_green_fallback(tmp_path, capsys):
+    """A conftest.py of the parent that ends the process: the plugin never writes its report, and the row is red, never green on the exit code."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n", "tests/conftest.py": "import os\n\nos._exit(3)\n"}, {"src/toy/__init__.py": "VALUE = 2\n"})
+    put(repo, "tests/test_value.py", "import toy\n\n\ndef test_value():\n    assert toy.VALUE == 2\n")
+    commit(repo, "the head: the test")
+    code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"])])
+    assert code == 1, out
+    assert "no proof: the run left no report on the parent %s (pytest exit 3)" % c["parent"][:12] in lines_of(out)[0]
+
+
+CORE_SENTENCE = "the parent wants another core: this row is only proved in the round in which it is born"
+
+
+def test_the_parent_wants_another_core_is_said_when_the_failure_comes_from_an_installed_core(tmp_path, capsys):
+    """A module called invisible_core outside the src/ of the tree stands for the installed core: a failure that comes from it, by a frame of the
+    traceback or by an ImportError that names it, says that the parent wants another core; one from the parent's own code does not."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n\n\ndef explode():\n    raise RuntimeError('own code')\n",
+                                  "invisible_core/__init__.py": "def explode():\n    raise RuntimeError('the old core')\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n"})
+    sources = {
+        "frame": "import invisible_core\n\n\ndef test_it():\n    invisible_core.explode()\n",
+        "body_import": "def test_it():\n    import invisible_core.missing\n",
+        "collection": "import invisible_core.missing\n\n\ndef test_it():\n    pass\n",
+        "own": "import toy\n\n\ndef test_it():\n    toy.explode()\n",
+    }
+    for name, source in sources.items():
+        put(repo, "tests/test_%s.py" % name, source)
+    commit(repo, "the head: the tests")
+    code, out = run_prove(repo, capsys, [row("tests/test_%s.py::test_it" % name, c["fix"]) for name in sources])
+    assert code == 1, out
+    by_test = {name: next(ln for ln in lines_of(out) if "tests/test_%s.py::test_it" % name in ln) for name in sources}
+    assert "raised RuntimeError in the call phase" in by_test["frame"] and CORE_SENTENCE in by_test["frame"]
+    assert "raised ModuleNotFoundError in the call phase" in by_test["body_import"] and CORE_SENTENCE in by_test["body_import"]
+    assert error_in("collection", c["parent"]) in by_test["collection"] and CORE_SENTENCE in by_test["collection"]
+    assert "raised RuntimeError in the call phase" in by_test["own"] and CORE_SENTENCE not in by_test["own"]
+
+
+# -------------------------------------------------------------------- the parent's own tree, with only the test file and `support` from the head
+
+
+def test_support_names_a_file_that_the_fix_adds_and_the_row_is_proved(tmp_path, capsys):
+    """The helper is added by the fix, so the parent lacks it; `support` copies it from the head with the test, and the test then fails by assertion."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n", "tests/_new_helper.py": "EXPECTED = 2\n",
+                        "tests/test_value.py": "import toy\nfrom _new_helper import EXPECTED\n\n\ndef test_value():\n    assert toy.VALUE == EXPECTED\n"})
+    code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"], support=["tests/_new_helper.py"])])
+    assert code == 0, out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out
+
+
+def test_support_names_a_file_that_the_fix_did_not_touch_and_the_row_is_red(tmp_path, capsys):
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n", "tests/_h.py": "EXPECTED = 2\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n",
+                        "tests/test_value.py": "import toy\nfrom _h import EXPECTED\n\n\ndef test_value():\n    assert toy.VALUE == EXPECTED\n"})
+    code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"], support=["tests/_h.py"])])
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert "support names tests/_h.py, which the fix does not change or add" in line and "the parent's own version is used" in line
+
+
+def test_support_names_a_file_that_does_not_exist_and_the_row_is_red(toy, capsys):
+    repo, c = toy
+    code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_two", c["fix"], support=["tests/_nowhere.py"])])
+    assert code == 1, out
+    assert "support names tests/_nowhere.py, which is no file of the head" in lines_of(out)[0]
+
+
+def test_an_error_of_collection_names_the_files_the_fix_adds_under_the_tests_folder_and_support(tmp_path, capsys):
+    """The test reaches the helper by a way that `ast` does not read (`__import__`), so the row is not structural: it errors at collection on the
+    parent, and the line lists what the fix adds under tests/ and says to name the scaffolding in `support`; with `support` the row is proved."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n", "tests/_new_helper.py": "EXPECTED = 2\n",
+                        "tests/test_value.py": "import toy\n_helper = __import__('_new_helper')\n\n\ndef test_value():\n    assert toy.VALUE == _helper.EXPECTED\n"})
+    code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"])])
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert error_in("collection", c["parent"]) in line and "the fix adds under tests/: tests/_new_helper.py" in line
+    assert "if one is only scaffolding of the test, name it in `support`" in line
+    code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"], support=["tests/_new_helper.py"])])
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("support, needle", [
+    (["src/toy/__init__.py"], "under src/"),
+    (["tests/src/x.py"], "under src/"),
+    (["tests/_h.py", "tests/_h.py"], "more than once"),
+    (["../x.py"], "holds .."),
+    (["tests\\_h.py"], "backslash"),
+    (["/etc/x.py"], "not relative"),
+    (["C:/x.py"], "not relative"),
+    (["./tests/_h.py"], "plain form"),
+    (["tests/test_x.py"], "the test file itself"),
+    ([], "non-empty list"),
+    ([""], "non-empty list"),
+    ("tests/_h.py", "non-empty list"),
+])
+def test_a_bad_support_is_refused_by_the_row_reader(support, needle):
+    problems = reg.validate_row(row("tests/test_x.py::test_y", "a" * 40, support=support), "w")
+    assert any(needle in p for p in problems), problems
+    assert all(p.startswith("FAIL w: ") and p.endswith("Rule: ci-14 regression registry") and ". Fix: " in p for p in problems)
+
+
+def test_support_is_only_for_a_pytest_row_and_a_good_one_is_accepted():
+    assert reg.validate_row(row("tests/test_x.py::test_y", "a" * 40, support=["tests/_h.py", "tests/sub/_g.py"]), "w") == []
+    problems = reg.validate_row(row("gtest:Suite.Name", "a" * 40, support=["tests/_h.py"], **ON_BASE), "w")
+    assert any("field 'support' is only for a pytest row" in p for p in problems), problems
+
+
+def test_check_wants_every_support_path_to_be_a_file_of_the_checkout(tmp_path, capsys):
+    code, out = check(tmp_path, capsys, [row("tests/test_x.py::test_y", "a" * 40, support=["tests/_h.py"])], main=[])
+    assert code == 1 and "its support path tests/_h.py is no file under" in out
+    (tmp_path / "tests" / "_h.py").write_text("", encoding="utf-8")
+    code, out = check(tmp_path, capsys, [row("tests/test_x.py::test_y", "a" * 40, support=["tests/_h.py"])], main=[])
+    assert code == 0, out
+
+
+# -------------------------------------------------------------------- red_on_old only in the three structural cases
+
+
+CORE_RUN = "%s/actions/runs/777" % REPO
+RED = {"red_on_old": CORE_RUN, "red_kind": "test-on-base"}
+
+
+class RunGh:
+    """The `gh` of the structural rows: `gh api repos/<o>/<r>/actions/runs/<N>` answers for the runs of the table, and `.../actions/jobs/<M>` for
+    the jobs of the table (job id -> the run it belongs to); `git` runs for real."""
+
+    def __init__(self, runs=("777",), jobs=None, fail=False):
+        self.runs, self.jobs, self.fail, self.calls = {str(r) for r in runs}, jobs or {}, fail, []
+
+    def __call__(self, argv):
+        self.calls.append(list(argv))
+        if argv[0] == "git":
+            return subprocess.run(argv, capture_output=True, text=True)
+        if self.fail:
+            return subprocess.CompletedProcess(argv, 1, "", "gh: HTTP 500")
+        got = re.fullmatch(r"repos/[^/]+/[^/]+/actions/runs/(\d+)", argv[2]) if argv[:2] == ["gh", "api"] else None
+        if got:
+            if got.group(1) not in self.runs:
+                return subprocess.CompletedProcess(argv, 1, "", "gh: Not Found (HTTP 404)")
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(got.group(1))}), "")
+        got = re.fullmatch(r"repos/[^/]+/[^/]+/actions/jobs/(\d+)", argv[2]) if argv[:2] == ["gh", "api"] else None
+        if got:
+            if got.group(1) not in self.jobs:
+                return subprocess.CompletedProcess(argv, 1, "", "gh: Not Found (HTTP 404)")
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(got.group(1)), "run_id": int(self.jobs[got.group(1)]), "labels": []}), "")
+        raise AssertionError("unexpected call %r" % (argv,))
+
+
+E2E = {
+    "module": ("import pytest\nimport toy\n\npytestmark = pytest.mark.e2e\n\n\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
+    "module_list": ("import pytest\nimport toy\n\npytestmark = [pytest.mark.unit, pytest.mark.e2e]\n\n\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
+    "function": ("import pytest\nimport toy\n\n\n@pytest.mark.e2e\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
+    "function_called": ("import pytest\nimport toy\n\n\n@pytest.mark.e2e()\ndef test_it():\n    assert toy.VALUE == 2\n", "test_it"),
+    "class": ("import pytest\nimport toy\n\n\n@pytest.mark.e2e\nclass TestIt:\n    def test_it(self):\n        assert toy.VALUE == 2\n", "TestIt::test_it"),
+}
+
+
+def e2e_row(toy, name, **kw):
+    """Put the e2e test of `name` in the head of the toy repository and return its row."""
+    repo, c = toy
+    source, node = E2E[name]
+    put(repo, "tests/test_e2e_%s.py" % name, source)
+    commit(repo, "an e2e " + name)
+    return row("tests/test_e2e_%s.py::%s" % (name, node), c["fix"], **kw)
+
+
+@pytest.mark.parametrize("name", sorted(E2E))
+def test_an_e2e_with_a_red_on_old_that_exists_is_green_and_is_not_run(toy, tmp_path, name):
+    """The marker on the module, on the function or on the class makes the row structural (case a): the parent does not run it, the run is looked up."""
+    repo, _ = toy
+    fake = RunGh()
+    test_row = e2e_row(toy, name, **RED)
+    lines, problems = prove_with(repo, fake, [test_row], tmp_path)
+    assert problems == [], problems
+    assert lines == ["OK %s: red_on_old %s exists (%s)" % (test_row["test"], CORE_RUN, reg.CASE_E2E)]
+    assert [call for call in fake.calls if call[0] == "gh"] == [["gh", "api", "repos/%s/actions/runs/777" % REPO]]
+
+
+@pytest.mark.parametrize("name", sorted(E2E))
+def test_an_e2e_without_red_on_old_is_red_and_says_which_case_it_is(toy, tmp_path, name):
+    repo, _ = toy
+    lines, problems = prove_with(repo, RunGh(), [e2e_row(toy, name)], tmp_path)
+    assert lines == [] and len(problems) == 1, (lines, problems)
+    assert "this row cannot be proved on the parent of its fix: the test is an e2e" in problems[0]
+    assert "add red_on_old" in problems[0] and 'red_kind "test-on-base"' in problems[0]
+
+
+def test_an_e2e_whose_run_does_not_exist_or_cannot_be_read_is_red(toy, tmp_path):
+    repo, _ = toy
+    test_row = e2e_row(toy, "function", **RED)
+    _, problems = prove_with(repo, RunGh(runs=["1"]), [test_row], tmp_path)
+    assert len(problems) == 1 and "gh could not read run 777 of %s" % REPO in problems[0], problems
+    _, problems = prove_with(repo, RunGh(fail=True), [test_row], tmp_path)
+    assert len(problems) == 1 and "gh could not read run 777" in problems[0], problems
+
+
+def test_an_e2e_with_a_job_url_needs_the_job_to_belong_to_the_run(toy, tmp_path):
+    repo, _ = toy
+    with_job = e2e_row(toy, "function", red_on_old=CORE_RUN + "/job/55", red_kind="test-on-base")
+    lines, problems = prove_with(repo, RunGh(jobs={"55": "777"}), [with_job], tmp_path)
+    assert problems == [] and lines[0].startswith("OK "), (lines, problems)
+    _, problems = prove_with(repo, RunGh(jobs={"55": "999"}), [with_job], tmp_path)
+    assert len(problems) == 1 and "job 55 belongs to run 999, not to run 777" in problems[0], problems
+    _, problems = prove_with(repo, RunGh(jobs={}), [with_job], tmp_path)
+    assert len(problems) == 1 and "gh could not read job 55" in problems[0], problems
+
+
+def test_a_structural_row_with_another_red_kind_is_red(toy, tmp_path):
+    repo, _ = toy
+    _, problems = prove_with(repo, RunGh(), [e2e_row(toy, "function", red_on_old=CORE_RUN, red_kind="defect-run")], tmp_path)
+    assert len(problems) == 1 and "needs red_on_old" in problems[0] and "red_kind 'test-on-base'" in problems[0], problems
+
+
+def test_the_name_of_the_file_does_not_make_an_e2e_and_a_marker_on_another_function_does_not_either(toy, tmp_path):
+    """tests/test_e2e_*.py with no marker, and a function without the marker in a module whose other function has it, are run on the parent."""
+    repo, c = toy
+    put(repo, "tests/test_e2e_unmarked.py", "import toy\n\n\ndef test_it():\n    assert toy.VALUE == 2\n")
+    put(repo, "tests/test_mixed.py", "import pytest\nimport toy\n\n\n@pytest.mark.e2e\ndef test_marked():\n    pass\n\n\ndef test_it():\n    assert toy.VALUE == 2\n")
+    commit(repo, "two tests that are not e2e")
+    fake = RunGh()
+    lines, problems = prove_with(repo, fake, [row("tests/test_e2e_unmarked.py::test_it", c["fix"]), row("tests/test_mixed.py::test_it", c["fix"])], tmp_path)
+    assert problems == [], problems
+    assert all("it fails on the parent %s" % c["parent"][:12] in ln for ln in lines) and len(lines) == 2, lines
+    assert [call for call in fake.calls if call[0] == "gh"] == []
+
+
+OTHER_REPO = "oss-invisible/playwright"
+OTHER_RUN = {"red_on_old": OTHER_REPO + "/actions/runs/5", "red_kind": "test-on-base"}
+
+
+def test_a_fix_in_another_repository_needs_red_on_old_and_its_run_is_looked_up(toy, tmp_path):
+    """Case b: the row sits here and its fix is in another repository; the case of the letters of the repository does not matter."""
+    repo, c = toy
+    plain = row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], repo=OTHER_REPO)
+    lines, problems = prove_with(repo, RunGh(runs=["5"]), [plain], tmp_path)
+    assert lines == [] and len(problems) == 1 and "its fix is in another repository (%s)" % OTHER_REPO in problems[0] and "add red_on_old" in problems[0], (lines, problems)
+    fake = RunGh(runs=["5"])
+    lines, problems = prove_with(repo, fake, [row(plain["test"], c["fix"], repo=OTHER_REPO, **OTHER_RUN)], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: red_on_old %s exists (its fix is in another repository" % (plain["test"], OTHER_RUN["red_on_old"])), (lines, problems)
+    assert ["gh", "api", "repos/%s/actions/runs/5" % OTHER_REPO] in fake.calls
+    capitals = row("tests/test_toy.py::test_the_value_is_two", c["fix"], **OTHER_RUN)
+    capitals["fix"] = REPO.upper() + "@" + c["fix"]
+    _, problems = prove_with(repo, RunGh(runs=["5"]), [capitals], tmp_path)
+    assert len(problems) == 1 and "a pytest row the parent can prove does not carry red_on_old" in problems[0], "the same repository in capitals is this one"
+
+
+def test_a_test_that_imports_a_module_the_fix_adds_is_structural_with_and_without_red_on_old(tmp_path):
+    """Case c: `from toy.extra import TWO` names src/toy/extra.py, which the fix adds, so the parent has nothing to import."""
+    repo, c = fix_repo(tmp_path, {"README.md": "x\n"}, {"src/toy/__init__.py": "VALUE = 2\n", "src/toy/extra.py": "TWO = 2\n"})
+    put(repo, "tests/test_extra.py", "from toy.extra import TWO\n\n\ndef test_two():\n    assert TWO == 2\n")
+    commit(repo, "the head: the test")
+    test = "tests/test_extra.py::test_two"
+    lines, problems = prove_with(repo, RunGh(), [row(test, c["fix"])], tmp_path)
+    assert lines == [] and len(problems) == 1, (lines, problems)
+    assert "the test imports src/toy/__init__.py, src/toy/extra.py, which the fix itself adds" in problems[0]
+    assert "add red_on_old" in problems[0]
+    lines, problems = prove_with(repo, RunGh(), [row(test, c["fix"], **RED)], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: red_on_old %s exists (the test imports src/toy/__init__.py, src/toy/extra.py" % (test, CORE_RUN)), (lines, problems)
+
+
+def test_a_module_the_fix_adds_that_support_names_makes_the_row_one_the_parent_proves(tmp_path):
+    """A helper that the fix adds and `support` names is no case c: the row is run, and with red_on_old it is red (the parent can prove it)."""
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n", "tests/_new_helper.py": "EXPECTED = 2\n",
+                        "tests/test_value.py": "import toy\nfrom _new_helper import EXPECTED\n\n\ndef test_value():\n    assert toy.VALUE == EXPECTED\n"})
+    test = "tests/test_value.py::test_value"
+    lines, problems = prove_with(repo, RunGh(), [row(test, c["fix"], support=["tests/_new_helper.py"])], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: it fails on the parent" % test), (lines, problems)
+    _, problems = prove_with(repo, RunGh(), [row(test, c["fix"], support=["tests/_new_helper.py"], **RED)], tmp_path)
+    assert len(problems) == 1 and "a pytest row the parent can prove does not carry red_on_old" in problems[0], problems
+
+
+def test_a_row_the_parent_can_run_with_red_on_old_is_red_and_the_run_is_not_looked_up(toy, tmp_path):
+    repo, c = toy
+    fake = RunGh()
+    lines, problems = prove_with(repo, fake, [row("tests/test_toy.py::test_the_value_is_two", c["fix"], **RED)], tmp_path)
+    assert lines == [] and len(problems) == 1, (lines, problems)
+    assert "a pytest row the parent can prove does not carry red_on_old" in problems[0] and "Fix: remove red_on_old and red_kind" in problems[0]
+    assert [call for call in fake.calls if call[0] == "gh"] == []
+
+
+# -------------------------------------------------------------------- the base of the event, the start list and the proof at birth
+
+
+PR_HEAD = "b" * 40
+
+
+class PrGh:
+    """The `gh` of a pull request of another event: `pulls/7` and the check-runs of its head commit, in `pages` documents like `gh api --paginate`."""
+
+    def __init__(self, merged=True, checks=None, fail=False, pages=2):
+        self.merged, self.fail, self.pages, self.calls = merged, fail, pages, []
+        self.checks = checks if checks is not None else [("tests", "failure"), ("regressions-prove (ubuntu-latest)", "success"),
+                                                          ("regressions-prove (windows-latest)", "success")]
+
+    def __call__(self, argv):
+        self.calls.append(list(argv))
+        if argv[0] == "git":
+            return subprocess.run(argv, capture_output=True, text=True)
+        if self.fail:
+            return subprocess.CompletedProcess(argv, 1, "", "gh: HTTP 500")
+        if argv == ["gh", "api", "repos/%s/pulls/7" % REPO]:
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"merged_at": "2026-12-01T10:00:00Z" if self.merged else None, "head": {"sha": PR_HEAD}}), "")
+        if argv == ["gh", "api", "--paginate", "repos/%s/commits/%s/check-runs" % (REPO, PR_HEAD)]:
+            runs = [{"name": name, "conclusion": conclusion} for name, conclusion in self.checks]
+            chunks = [runs[i::self.pages] for i in range(self.pages)]
+            return subprocess.CompletedProcess(argv, 0, "".join(json.dumps({"total_count": len(runs), "check_runs": c}) for c in chunks), "")
+        raise AssertionError("unexpected call %r" % (argv,))
+
+
+def born_in_pr_7(toy):
+    """A row that passes on the parent (red if it were run), whose `pr` is #7."""
+    repo, c = toy
+    return row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], pr=REPO + "#7")
+
+
+def test_a_row_born_in_another_event_is_green_when_its_pull_request_is_merged_with_green_prove_checks(toy, tmp_path):
+    repo, _ = toy
+    fake = PrGh()
+    test_row = born_in_pr_7(toy)
+    lines, problems = prove_with(repo, fake, [test_row], tmp_path, event_pr=REPO + "#8")
+    assert problems == [], problems
+    assert lines[0].startswith("%s: born in %s#7 (merged)" % (test_row["test"], REPO)) and PR_HEAD[:12] in lines[0], lines
+    assert not any(call[0] == "git" and "worktree" in call for call in fake.calls)
+
+
+@pytest.mark.parametrize("what, make, needle", [
+    ("a prove check that failed", lambda: PrGh(checks=[("regressions-prove (ubuntu-latest)", "success"), ("regressions-prove (windows-latest)", "failure")]),
+     "has no green regressions-prove check on its head commit %s" % PR_HEAD[:12]),
+    ("no prove check at all", lambda: PrGh(checks=[("tests", "success")]), "has no green regressions-prove check on its head commit"),
+    ("no check at all", lambda: PrGh(checks=[]), "has no green regressions-prove check on its head commit"),
+    ("a pull request that is not merged", lambda: PrGh(merged=False), "%s#7 is not merged" % REPO),
+    ("gh failing", lambda: PrGh(fail=True), "gh could not read %s#7" % REPO),
+])
+def test_a_row_born_in_another_event_is_red_when_its_pull_request_does_not_prove_it(toy, tmp_path, what, make, needle):
+    repo, _ = toy
+    lines, problems = prove_with(repo, make(), [born_in_pr_7(toy)], tmp_path, event_pr=REPO + "#8")
+    assert lines == [] and len(problems) == 1, (what, lines, problems)
+    assert "a row born in another event is proved by the pull request that carried it" in problems[0] and needle in problems[0], problems
+    assert problems[0].startswith("FAIL ") and problems[0].endswith("Rule: ci-14 regression registry") and ". Fix: " in problems[0]
+
+
+def test_a_row_of_the_pull_request_of_the_event_is_proved_here_and_so_is_every_row_with_no_event_pull_request(toy, tmp_path):
+    repo, _ = toy
+    fake = PrGh()
+    _, problems = prove_with(repo, fake, [born_in_pr_7(toy)], tmp_path, event_pr=REPO + "#7")
+    assert len(problems) == 1 and "this test does not prove the defect" in problems[0], problems
+    _, problems = prove_with(repo, fake, [born_in_pr_7(toy)], tmp_path)
+    assert len(problems) == 1 and "this test does not prove the defect" in problems[0], problems
+    assert not any(call[0] == "gh" for call in fake.calls), "the pull request is not looked up when the row is born here"
+
+
+def write_start_list(tmp_path, data):
+    path = tmp_path / "start.json"
+    path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+    return str(path)
+
+
+def test_a_row_in_the_start_list_is_green_and_is_not_run(toy, tmp_path):
+    repo, _ = toy
+    test_row = born_in_pr_7(toy)  # red if it were run
+    fake = RunGh()
+    entry = {"test": test_row["test"], "fix": test_row["fix"], "pr": test_row["pr"]}
+    lines, problems = prove_with(repo, fake, [test_row], tmp_path, start_list=write_start_list(tmp_path, [entry]))
+    assert problems == [] and lines[0] == "%s: in the start list (proof: %s#7)" % (test_row["test"], REPO), (lines, problems)
+    lines, problems = prove_with(repo, fake, [test_row], tmp_path, start_list=write_start_list(tmp_path, [{**entry, "red_on_old": CORE_RUN}]),
+                                 event_pr=REPO + "#8")
+    assert problems == [] and lines[0] == "%s: in the start list (proof: %s#7, %s)" % (test_row["test"], REPO, CORE_RUN), (lines, problems)
+    assert fake.calls == [], "neither the row nor its pull request is looked at"
+
+
+@pytest.mark.parametrize("data, needle", [
+    ("not json", "missing or not valid JSON"),
+    ({"test": "x"}, "not a JSON array"),
+    ([1], "entry 1 is not an object with a `test` string"),
+    ([{"fix": "x"}], "entry 1 is not an object with a `test` string"),
+    ([{"test": "a"}, {"test": "a"}], "the id a is listed twice"),
+])
+def test_a_start_list_that_is_not_an_array_of_distinct_ids_is_red(toy, tmp_path, data, needle):
+    repo, _ = toy
+    lines, problems = prove_with(repo, RunGh(), [born_in_pr_7(toy)], tmp_path, start_list=write_start_list(tmp_path, data))
+    assert lines == [] and problems and any(needle in p for p in problems), (lines, problems)
+    assert all(p.startswith("FAIL ") and p.endswith("Rule: ci-14 regression registry") for p in problems)
+
+
+def test_start_list_writes_the_new_rows_in_order_with_the_same_bytes_on_every_run(toy, tmp_path, capsys):
+    repo, c = toy
+    old = row("tests/test_o.py::test_o", "c" * 40)
+    new_a = row("tests/test_a.py::test_a", "a" * 40)
+    new_b = row("tests/test_b.py::test_b", "b" * 40, **RED)
+    (tmp_path / "r.json").write_text(json.dumps([new_b, old, new_a]), encoding="utf-8")
+    (tmp_path / "m.json").write_text(json.dumps([old]), encoding="utf-8")
+    outs = []
+    for name in ("one.json", "two.json"):
+        out = tmp_path / "out" / name
+        assert reg.main(["start-list", "--registry", str(tmp_path / "r.json"), "--main-registry", str(tmp_path / "m.json"), "--out", str(out)]) == 0
+        outs.append(out.read_bytes())
+    capsys.readouterr()
+    assert outs[0] == outs[1]
+    wanted = [{"test": new_b["test"], "fix": new_b["fix"], "pr": new_b["pr"], "red_on_old": CORE_RUN},
+              {"test": new_a["test"], "fix": new_a["fix"], "pr": new_a["pr"]}]
+    assert outs[0] == (json.dumps(wanted, indent=1) + "\n").encode("utf-8") and b"\r" not in outs[0] and outs[0].startswith(b'[\n {\n  "test": ')
+    code, out = run_prove(repo, capsys, [new_b, old, new_a], main=[old], extra=["--start-list", str(tmp_path / "out" / "one.json")])
+    assert code == 0, out
+    assert "%s: in the start list (proof: %s, %s)" % (new_b["test"], new_b["pr"], CORE_RUN) in out and "%s: in the start list (proof: %s)" % (new_a["test"], new_a["pr"]) in out
+
+
+def test_a_start_list_of_a_registry_with_a_schema_problem_is_refused(tmp_path, capsys):
+    (tmp_path / "r.json").write_text(json.dumps([{"test": "not an id"}]), encoding="utf-8")
+    code = reg.main(["start-list", "--registry", str(tmp_path / "r.json"), "--out", str(tmp_path / "s.json")])
+    assert code == 1 and "FAIL " in capsys.readouterr().out and not (tmp_path / "s.json").exists()
+
+
+def test_an_event_pull_request_that_is_not_owner_repo_hash_number_is_a_bad_usage(capsys):
+    with pytest.raises(SystemExit) as exc:
+        reg.main(["prove", "--registry", "r", "--repo", "a/b", "--event-pr", "not-a-pr"])
+    assert exc.value.code == 2
+    capsys.readouterr()
+
+
+def test_the_rule_of_the_proof_is_named_for_the_job_that_looks_for_it():
+    assert reg.PROVE_RULE == "assertion-in-call-phase; parent-tree-plus-support; red_on_old-structural; event-base"
+    assert re.search(r'^PROVE_RULE = "', SCRIPT.read_text(encoding="utf-8"), re.M), "a line that starts with PROVE_RULE, for `grep`"
+
+
+# -------------------------------------------------------------------- review: the name of an e2e is its whole path, support is checked first, more import shapes
+
+
+def test_an_e2e_is_judged_by_its_class_and_function_not_by_the_last_name(toy, tmp_path):
+    """TestA::test_it is not marked and TestB::test_it is: the old reading compared only `test_it` and made both structural."""
+    repo, c = toy
+    source = ("import pytest\nimport toy\n\n\nclass TestA:\n    def test_it(self):\n        assert toy.VALUE == 2\n\n\n"
+              "class TestB:\n    @pytest.mark.e2e\n    def test_it(self):\n        assert toy.VALUE == 2\n")
+    put(repo, "tests/test_two_classes.py", source)
+    commit(repo, "two classes with the same method name")
+    fake = RunGh()
+    lines, problems = prove_with(repo, fake, [row("tests/test_two_classes.py::TestA::test_it", c["fix"])], tmp_path)
+    assert problems == [] and lines[0].startswith("OK tests/test_two_classes.py::TestA::test_it: it fails on the parent"), (lines, problems)
+    _, problems = prove_with(repo, fake, [row("tests/test_two_classes.py::TestB::test_it", c["fix"])], tmp_path)
+    assert len(problems) == 1 and "the test is an e2e" in problems[0], problems
+
+
+def test_an_import_error_in_the_call_phase_names_the_files_the_fix_adds_and_support(tmp_path, capsys):
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n", "tests/_new_helper.py": "EXPECTED = 2\n",
+                        "tests/test_value.py": "import toy\n\n\ndef test_value():\n    assert toy.VALUE == __import__('_new_helper').EXPECTED\n"})
+    code, out = run_prove(repo, capsys, [row("tests/test_value.py::test_value", c["fix"])])
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert "raised ModuleNotFoundError in the call phase" in line and "the fix adds under tests/: tests/_new_helper.py" in line
+    assert "if one is only scaffolding of the test, name it in `support`" in line
+
+
+def test_a_bad_support_is_red_before_the_row_is_sorted_as_structural(toy, tmp_path):
+    """An e2e row with red_on_old and a support path that is no file of the head, or that the fix did not touch, is red whatever its run."""
+    repo, c = toy
+    fake = RunGh()
+    missing = e2e_row(toy, "function", support=["tests/_nowhere.py"], **RED)
+    lines, problems = prove_with(repo, fake, [missing], tmp_path)
+    assert lines == [] and len(problems) == 1 and "support names tests/_nowhere.py, which is no file of the head" in problems[0], (lines, problems)
+    untouched = row(missing["test"], c["fix"], support=["tests/test_toy.py"], **RED)
+    lines, problems = prove_with(repo, fake, [untouched], tmp_path)
+    assert lines == [] and len(problems) == 1 and "support names tests/test_toy.py, which the fix does not change or add" in problems[0], (lines, problems)
+    assert [call for call in fake.calls if call[0] == "gh"] == [], "the run is not looked up for a row that is red already"
+
+
+@pytest.mark.parametrize("name, source", [
+    ("relative", "from . import _new_helper\n\n\ndef test_value():\n    assert _new_helper.EXPECTED == 2\n"),
+    ("nested", "import toy\n\n\ndef test_value():\n    from _new_helper import EXPECTED\n    assert toy.VALUE == EXPECTED\n"),
+])
+def test_an_import_that_is_relative_or_inside_a_function_is_a_case_c_import(tmp_path, name, source):
+    repo, c = fix_repo(tmp_path, {"src/toy/__init__.py": "VALUE = 1\n"},
+                       {"src/toy/__init__.py": "VALUE = 2\n", "tests/_new_helper.py": "EXPECTED = 2\n", "tests/test_%s.py" % name: source})
+    test = "tests/test_%s.py::test_value" % name
+    lines, problems = prove_with(repo, RunGh(), [row(test, c["fix"])], tmp_path)
+    assert lines == [] and len(problems) == 1 and "the test imports tests/_new_helper.py, which the fix itself adds" in problems[0], (lines, problems)
+    lines, problems = prove_with(repo, RunGh(), [row(test, c["fix"], **RED)], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: red_on_old" % test), (lines, problems)
