@@ -113,11 +113,12 @@ jobs:
         # The output of pytest is kept in a file and not printed; the report prints only counts and names. The report is red when
         # fewer than 90 tests ran (the suite has 90 today): a selection that shrank, or a folder that left the collection, is no
         # green. The number only grows: raise it with every test added, never lower it.
+        # No test is repeated: the command has no rerun option and refuses the rerun plugin, which the dev extras install.
         shell: bash
         run: |
           junit="$RUNNER_TEMP/sheets-junit.xml"
           rc=0
-          python -m pytest -q --tb=no -rN -p no:cacheprovider --junitxml "$junit" scripts/sheets > "$RUNNER_TEMP/sheets-pytest-output.txt" 2>&1 || rc=$?
+          python -m pytest -q --tb=no -rN -p no:cacheprovider -p no:rerunfailures --junitxml "$junit" scripts/sheets > "$RUNNER_TEMP/sheets-pytest-output.txt" 2>&1 || rc=$?
           python "$SHEETS_REPORT" --at-least 90 "$junit" || rc=$?
           exit $rc
 

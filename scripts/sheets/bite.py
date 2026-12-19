@@ -104,7 +104,7 @@ def copy_here(into):
 def run_tests(folder, test_file):
     """(pytest's exit status, names of the tests that failed or broke). Nothing pytest prints is kept or shown."""
     junit = os.path.join(folder, "junit.xml")
-    cmd = [sys.executable, "-m", "pytest", "-q", "--tb=no", "-rN", "-p", "no:cacheprovider", "--junitxml", junit,
+    cmd = [sys.executable, "-m", "pytest", "-q", "--tb=no", "-rN", "-p", "no:cacheprovider", "-p", "no:rerunfailures", "--junitxml", junit,
            os.path.join(folder, test_file)]
     done = subprocess.run(cmd, cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     names = []
