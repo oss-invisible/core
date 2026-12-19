@@ -8,7 +8,7 @@ list: the ``udp_stun_servers`` of the launch (``None`` is the defaults of the UD
 it at every launch, so the servers the engine asks are the servers the core asked.
 
 What a page cannot see is not the point here; the pref is the boundary between the core and the engine, and a launch without it gives the
-engine no server to observe its address from, so a session with IPv6 has no IPv6 host candidate.
+engine no server to send its STUN binding on the exit to.
 
 The names this change adds are imported inside the tests, so that the file is collected on the code before the change and each test is red
 there by its own assertion.

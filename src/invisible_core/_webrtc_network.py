@@ -97,7 +97,7 @@ NO_IPV4 = "none"
 @dataclass(frozen=True)
 class DeclaredNetwork:
     """One adapter with one private IPv4 address (``none`` for an exit without IPv4, :data:`NO_IPV4`) and, or not, a global IPv6
-    address (the bit; the address is the engine's to observe)."""
+    address (the bit; the address is the exit's, measured by the core and carried by the ``road`` of the proxy commands)."""
 
     v4: str
     v6: bool
