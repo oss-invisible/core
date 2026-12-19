@@ -6,6 +6,8 @@ every kind, one digest per declared field with no pin. What a surface is, and wh
 same on every host, is in `_every_value_of_a_seed.py`. The machine, the prefs and the cookies were taken on the generator of #419,
 which moved every seed once; the hand, the WebRTC network and the position are main's, which #419 does not touch. The
 hand is read whole, and the last bit of its floats is the libm's, so its digests are one for each system the CI runs.
+The field `desktop.windows_version` (#419) came in later and moved only the `profile` surface of the sets with a pin, which
+holds every field of the registry.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -102,31 +104,31 @@ HELD = {
     },
     "gpu.renderer": {
         "prefs": "ff51e9523fcd79b67118de0ed32f9f09bd257da50d68cdc5a8c1eb755bf3f503",
-        "profile": "03ea93628cdb68197ab9d424a7206fd0d1b378aa5f43e4b1ee49fa9875dff551",
+        "profile": "8552abfa69ef89e9344cd468dbbc7268f512ff21d4a299012314fbf03424842c",
     },
     "screen": {
         "prefs": "f7bf13c3db7837e9ee128ecdff7aa8c6349321bce4733fe326f09d51c167cc9c",
-        "profile": "083dc323c72f1bfee6d27cfad14721f02984392d5a7003d0336f78fed3b43a52",
+        "profile": "3a36e63fb780f493efc73eb4af0bb3f51cea5cbbcf1f117a480655461d09c2ba",
     },
     "gpu.device": {
         "prefs": "46997ebcd1ebea4d80b5ffdfd65005c09ced8c7d624c8b850180d67ad93489a6",
-        "profile": "6d0b8f89305d78c7ad0c6f2a2a455a86072efbadc153d218d5b5290f004d9415",
+        "profile": "1c98ca02a578a96d7d7dcda108ade51f618ac92a51240552db8db30c5a79121d",
     },
     "screen.taskbar_px": {
         "prefs": "d93c5fae26c0b99817576020ebbb5c1c8307512473c7fb2461c4cf1dee2a14dd",
-        "profile": "9e5296957aa28fa013b7961f09f943c9b366e1c1bec3e927e8b1347a0f4115b9",
+        "profile": "f0570eadc4300d3e4b229aaa9f18418226cb4863c9b37c76603638710240c0d7",
     },
     "codec": {
         "prefs": "717e00adbe09e4b0ab3ed21f0e0fd3620aa01bf06fe62896b6ee5dfc9936186c",
-        "profile": "9bf13bef6307d0b6285a337d72334c413928877bf0750e10465285f1b849fee5",
+        "profile": "1874e04bb2dc399ebf47806a6d2a1c20f5309903577cd11a7b4d730fdf11f7ba",
     },
     "hardware.concurrency": {
         "prefs": "0f7e4878f3857314e5724ba40aeaa591ef5bf29d34b73820681d555ec09293e5",
-        "profile": "c395f1f18ff3b367030d7b81fe455b59cc769ff5ef1a21d45c61538f759caab8",
+        "profile": "f290e790e6f4199781853729751d55392c23e11363cadbb03f5db70af291147c",
     },
     "font": {
         "prefs": "824bd109e23ff6d067114bda99f6760ef771a44812a43b4693440b6f3da258a1",
-        "profile": "763a15ec1b7e223e46cd11a0e7b60d9b4e1a67ab1359c7491e023328d775783f",
+        "profile": "3017378356e9616e10c01d2063c785d03e973fa417bb3f4770dbcfaf5205112b",
     },
 }
 
@@ -197,7 +199,7 @@ HELD_WIDE = {
     "desktop.hour_cycle": "722a88d14d9413d03d77107de9d32c5f18014998f338b727c1e5caf5e616629e",
     "desktop.select_on_focus": "8a6789c43ee94031d287942b35f7d97d325713d1cfb07bc19baa1fb09134f508",
     "desktop.palette": "e5dc0ffec2fa3146fca76cd719bf8462f0c2c2d65ce3a9ec6f6d04f2ed05a7b4",
-    "desktop.windows_version": "TO BE TAKEN FROM THE CI LOG",
+    "desktop.windows_version": "f868e81bd141ff2be97be50f6855aa4bb0437d141a1a69119d7acd42a9252eb4",
     "dark_theme": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "branding": "dcadc1e4390b538f473946443bf9fdb27203af68f873891d78ae63307bbdd366",
     "browsing_history": "ca41ffc829ead4feb3ef606770e030cfb7cd833608642ae927d5802f0c53b44a",
