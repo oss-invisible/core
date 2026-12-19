@@ -681,6 +681,14 @@ def _drop(sock: Any) -> None:
     sock.close()
 
 
+def _set_timeout(sock: Any, value: Optional[float]) -> None:
+    """The timeout of ``sock``, a ``socks.socksocket``, on the REAL socket and on the one PySocks keeps for itself. ``socksocket.settimeout``
+    (``socks.py:281-288``) only keeps the value for ``connect`` (``socks.py:774``), which applies it; the TCP connection of
+    :func:`_open_through_socks` does not call ``connect``, so the value is put on the socket here."""
+    sock.settimeout(value)
+    super(socks.socksocket, sock).settimeout(value)
+
+
 def _open_through_socks(options: "Dict[str, Any]", destination: "Tuple[str, int]", connect_timeout: Optional[float], until: Optional[float],
                         source_address: "Optional[Tuple[str, int]]", socket_options: Any, register: Any) -> Any:
     """ONE connection through a SOCKS proxy: the TCP connection to the proxy (under ``connect_timeout``, and one address of the name of
@@ -701,7 +709,7 @@ def _open_through_socks(options: "Dict[str, Any]", destination: "Tuple[str, int]
             for option in socket_options or ():
                 sock.setsockopt(*option)
             if connect_timeout is not None:
-                sock.settimeout(connect_timeout)
+                _set_timeout(sock, connect_timeout)
             sock.set_proxy(proxy_type, proxy_host, proxy_port, options["rdns"], options["username"], options["password"])
             if source_address:
                 sock.bind(source_address)
@@ -715,11 +723,11 @@ def _open_through_socks(options: "Dict[str, Any]", destination: "Tuple[str, int]
             try:
                 left = _wait_for_the_connect_reply(until)
                 if left is not None:
-                    sock.settimeout(left)
+                    _set_timeout(sock, left)
                 sock._proxy_negotiators[proxy_type](sock, *destination)
             except OSError as error:    # a ``socks.ProxyError`` is one: PySocks wraps it the same way (``socks.py:808-814``)
                 raise socks.GeneralProxyError("Socket error", error)
-            sock.settimeout(connect_timeout)
+            _set_timeout(sock, connect_timeout)
             return sock
         except BaseException:
             sock.close()
@@ -729,13 +737,15 @@ def _open_through_socks(options: "Dict[str, Any]", destination: "Tuple[str, int]
     raise OSError("the lookup of the proxy gave no address")
 
 
-def _connect_with_backup(open_one: Any, until: Optional[float], after: float = _SOCKS_BACKUP_AFTER) -> Any:
+def _connect_with_backup(open_one: Any, until: Optional[float], after: Optional[float] = None) -> Any:
     """The first connection to succeed of at most two made by ``open_one(register)`` (one of :func:`_open_through_socks`): the primary at once, and
-    a backup, beside it, when the primary has not finished ``after`` seconds later and there is more time than that left before ``until``
+    a backup, beside it, when the primary has not finished ``after`` seconds later (``None``: :data:`_SOCKS_BACKUP_AFTER`, read at the call) and there is more time than that left before ``until``
     (the instant, ``time.monotonic``, at which the budget of the question ends; ``None``: unknown). The rules are those of
     ``DnsAndConnectSocket.cpp:272-291``: the first success wins and the other is closed; when one fails the other is waited for; both
     failed, the error is the primary's; a primary that fails before ``after`` opens no backup, and nothing is opened after a refusal; never
     a third. Every socket that is not the winner is closed (``shutdown``, so that a negotiation that is blocked on it ends)."""
+    if after is None:
+        after = _SOCKS_BACKUP_AFTER
     answers: "queue.Queue" = queue.Queue()
     lock = threading.Lock()
     made: "List[Any]" = []

@@ -29,9 +29,11 @@ collected on the code before the change and the cases of the gateways fail by as
 from __future__ import annotations
 
 import collections
+import socket
 import threading
 
 import pytest
+import socks
 
 from _tunnel_lab import EXIT4, LITERAL6, NAME4, NAME6, laboratory
 from invisible_core import _geo
@@ -41,6 +43,9 @@ pytestmark = pytest.mark.unit
 #: The budget of the measurement behind a gateway that never answers: the question ends when it runs out, and the measurement has failed. It is a
 #: parameter of the measurement and not an outcome of a test: nothing asserts how long it took.
 BUDGET = 4
+
+#: The connect timeout handed to the connection in the case of the TCP connection: a value nothing else uses, so that the one the socket has is its own.
+CONNECT_TIMEOUT = 1.5
 
 
 @pytest.fixture
@@ -199,3 +204,21 @@ def test_a_backup_that_fails_while_the_primary_goes_on_does_not_end_the_wait():
     assert won is opener.opened[0], "the result is not the primary's success"
     assert len(opener.opened) == 2
     assert opener.opened[1].closed.is_set() and not opener.opened[0].closed.is_set(), "the failed backup stays open or the winner was closed"
+
+
+def test_the_tcp_connection_to_the_proxy_is_made_under_the_connect_timeout_of_the_request(monkeypatch):
+    """The TCP connect is not made by ``socksocket.connect`` (which applies the timeout it keeps), so the socket must already have the connect
+    timeout of the request when ``connect`` is called on it: the one thing that tells a proxy that is not there. The connect is replaced by a
+    function that records the timeout of the real socket at the moment it is called and refuses the connection, as a closed port does."""
+    seen = []
+
+    def refuse(self, address):
+        seen.append(socket.socket.gettimeout(self))
+        raise ConnectionRefusedError("nothing listens")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    options = {"socks_version": socks.PROXY_TYPE_SOCKS5, "proxy_host": "127.0.0.1", "proxy_port": 1080, "rdns": False,
+               "username": None, "password": None}
+    with pytest.raises(socks.ProxyConnectionError):
+        _geo._open_through_socks(options, ("203.0.113.9", 443), CONNECT_TIMEOUT, None, None, (), lambda sock: None)
+    assert seen == [CONNECT_TIMEOUT], "the real socket had the timeouts %r when the TCP connection to the proxy was made, not the connect timeout" % (seen,)
