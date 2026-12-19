@@ -1,0 +1,586 @@
+{
+ "_meta": {
+  "source": "an integrated device: the family of the processors that carry it (win_gfx_devices.json, sources/integrated-gpu-processors.json). A card: the family on its own, Intel or AMD by the report's cpuVendor and inside a vendor by the report's gpuModel of each family (sources/mozilla-hardware-report.json)",
+  "sha256": "34b93eff3a033e206914f130f6f6ee4e96aef8c0c19d8d370ec55d793b003954",
+  "sha256 of the report's figures": "b43ef7b4d1974da961416bfbca976e653720a5a56bc295e710971e863f90c6a6",
+  "script": "scripts/tables/processor_threads.py"
+ },
+ "kind": "one",
+ "parents": [
+  "gpu.device"
+ ],
+ "rows": [
+  {
+   "when": {
+    "gpu.device": "rtx3060_62101"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "rtx4060_62101"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "gtx1650_62101"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "gtx980_58278"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "rtx5080l_61742"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "rtx5070_62101"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "rtx5060_62101"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "rtx5060ti_62101"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "irisxe_7085"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "adliris_7085"
+   },
+   "options": [
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "icl_2145"
+   },
+   "options": [
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "arl_6629"
+   },
+   "options": [
+    {
+     "value": "gen12-arl",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "uhd620_2145"
+   },
+   "options": [
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "uhd630_2145"
+   },
+   "options": [
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "uhd770_7092"
+   },
+   "options": [
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "rpl770_7092"
+   },
+   "options": [
+    {
+     "value": "gen12-raptorlake",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "rx580_21925"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "rx6600_32015"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "rx7600_32015"
+   },
+   "options": [
+    {
+     "value": "gen12-tigerlake-gt2",
+     "weight": 0.125523
+    },
+    {
+     "value": "gen12-alderlake-gt2",
+     "weight": 0.092803
+    },
+    {
+     "value": "gen11-icelake-gt1",
+     "weight": 0.030852
+    },
+    {
+     "value": "gen12-arl",
+     "weight": 0.031365
+    },
+    {
+     "value": "gen9-kabylake-gt1.5",
+     "weight": 0.046023
+    },
+    {
+     "value": "gen9-coffeelake-gt2",
+     "weight": 0.263596
+    },
+    {
+     "value": "gen12-alderlake-gt1",
+     "weight": 0.090756
+    },
+    {
+     "value": "gen12-raptorlake",
+     "weight": 0.134697
+    },
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 0.184385
+    }
+   ]
+  },
+  {
+   "when": {
+    "gpu.device": "renoir_21925"
+   },
+   "options": [
+    {
+     "value": "GFX9-RENOIR",
+     "weight": 1
+    }
+   ]
+  }
+ ]
+}

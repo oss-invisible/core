@@ -70,12 +70,22 @@ USER_AGENT: str = _NAVIGATOR["user_agent_template"].format(version=UA_VERSION)
 PLATFORM_OVERRIDE: str = _NAVIGATOR["platform"]
 OSCPU_OVERRIDE: str = _NAVIGATOR["oscpu"]
 APPVERSION_OVERRIDE: str = _NAVIGATOR["app_version"]
+# navigator.appCodeName, which every Firefox answers "Mozilla": dom/base/Navigator.cpp:292 GetAppCodeName ->
+# nsHttpHandler::GetAppName (netwerk/protocol/http/nsHttpHandler.cpp:2283) -> mLegacyAppName{"Mozilla"}
+# (netwerk/protocol/http/nsHttpHandler.h:640).
+APP_CODE_NAME: str = "Mozilla"
+# navigator.productSub: dom/base/Navigator.cpp:497-499 AssignLiteral(LEGACY_UA_GECKO_TRAIL), and
+# #define LEGACY_UA_GECKO_TRAIL "20100101" in toolkit/components/resistfingerprinting/nsRFPService.h:63.
+PRODUCT_SUB: str = "20100101"
+# navigator.webdriver: dom/base/Navigator.cpp:2378 Navigator::Webdriver() is true only while Marionette or the Remote
+# Agent drives the browser; the Firefox of a user says false.
+WEBDRIVER: bool = False
 
 # Height of the Windows taskbar in CSS pixels at 100% DPI, i.e. how much
 # shorter screen.availHeight is than screen.height. It lives here, in the
-# module both the sampler and the profile already import, because it was the
-# same number written out in three places - the generator, nsScreen.cpp and
-# nsGlobalWindowOuter.cpp - with nothing tying them together.
+# module the profile imports, because it was the same number written out in
+# three places - the generator, nsScreen.cpp and nsGlobalWindowOuter.cpp -
+# with nothing tying them together.
 TASKBAR_PX: int = 48
 
 # --- The browser chrome above the page, Firefox 159 -------------------------
@@ -144,7 +154,7 @@ def _frame(scale: float) -> WindowFrame:
 
 
 #: The display scales the persona pool SAMPLES today
-#: (cpt_screen_given_class_tier.json): a subset of what is accepted, kept until a
+#: (_fpforge/data/screens.json): a subset of what is accepted, kept until a
 #: sourced frequency exists for the other scales of WINDOWS_SCALES. It limits
 #: what is drawn, never what is accepted.
 FRAME_SCALES: tuple = (1.0, 1.25, 1.5, 2.0)

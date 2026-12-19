@@ -683,6 +683,17 @@
       ]
     },
     {
+      "id": "ci-gate-wide-judge-is-green",
+      "source": "ci.yml:gate",
+      "check": "wide-judge=success",
+      "kind": "positive",
+      "covers": "job wide-judge (the digests of 200,000 seeds against HELD_WIDE, or one line saying that nothing in the change can move a value of a seed; no `if:`, so it always runs and a skip is red) succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
       "id": "ci-gate-wrapper-on-this-core-did-not-run",
       "source": "ci.yml:gate",
       "check": "wrapper-on-this-core=skipped",

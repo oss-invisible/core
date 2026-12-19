@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from invisible_core._fpforge import profile as P
-from invisible_core._fpforge.profile import generate_profile
+from invisible_core._fpforge.generate import generate_profile
 from invisible_core.prefs import translate_profile_to_prefs
 
 _DATA = Path(P.__file__).resolve().parent / "data" / "coverage_ladders.json"

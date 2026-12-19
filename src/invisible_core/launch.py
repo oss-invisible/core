@@ -15,7 +15,6 @@ from . import _engine_env
 from . import environment
 from ._headless import DESKTOP_ENV
 from ._webrtc_network import network_to_declare
-from .windows_version import windows_version_to_declare
 
 
 def _pref_literal(name: str, v: Any) -> str:
@@ -102,7 +101,7 @@ def build_launch_env(
     #: an environment by hand.
     #: A value already in base_env wins.
     network_declared: Optional[str] = None,
-    #: The Windows version to DECLARE (`windows_version.windows_version_to_declare`, ``10.0.<build>.<ubr>``). Both variables
+    #: The Windows version to DECLARE (`windows_version` of the profile, ``10.0.<build>.<ubr>``). Both variables
     #: the engine reads it from are written from this one value, over whatever `base_env` says; None writes neither and
     #: removes both (no Windows version of the host reaches the engine), for a caller that builds an environment by hand.
     windows_version_declared: Optional[str] = None,
@@ -443,7 +442,7 @@ def build_launch_plan(
     pdir = Path(profile_dir)
     write_user_js(pdir, prefs, engine=binary, engine_argv=engine_argv)
     env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit, proxy=proxy),
-                           windows_version_declared=windows_version_to_declare(seed),
+                           windows_version_declared=fp.windows_version,
                            exit_has_no_ipv4=geo.exit.has_no_ipv4)
     argv = [binary, "-no-remote", "-profile", str(pdir)]
     argv += list(extra_args or [])

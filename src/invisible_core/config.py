@@ -63,9 +63,10 @@ def get_default_stealth_prefs(
     drive ``playwright.firefox.launch()`` yourself.
 
     Args:
-        seed: Integer seed for the Bayesian fingerprint sampler. Same seed
-            produces the same fingerprint. ``None`` generates a fresh
-            random int31 (matches ``InvisiblePlaywright`` default).
+        seed: The seed of the profile, an int in ``0 .. 2**31 - 1``
+            (anything else is a ``ValueError``). Same seed produces the
+            same fingerprint. ``None`` generates a fresh random one
+            (matches ``InvisiblePlaywright`` default).
         pin: Optional dict forcing specific fingerprint fields while the
             rest stays seed-derived. See ``docs/pinning.md``.
         locale: ``"auto"`` (the default), a BCP-47 tag (e.g. ``"en-US"``)
@@ -159,11 +160,6 @@ def get_default_stealth_prefs(
     # Refused before the seed, the profile or the network are touched.
     invisible_libraries_prefs(invisible_libraries)
     resolved_seed = resolve_session_seed(seed)
-    # No `fixed_gpu_class=`: it used to be passed here as
-    # `forced_gpu_class(resolved_seed)`, which restated what `generate_profile`
-    # already derives from the persona it chooses. Passing it made this a second
-    # place that had to be kept in step with the persona choice, and call sites
-    # that forgot it produced a different profile for the same seed.
     profile = generate_profile(resolved_seed, pin=pin)
     # The same decision a launch makes, from the same exit: one call for the
     # zone, the language and the address, so the three cannot disagree.

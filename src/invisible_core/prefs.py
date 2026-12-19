@@ -36,7 +36,7 @@ from ._fpforge import Profile
 from ._fpforge.profile import branding_archive, voices_for
 from ._locale import SessionLocale
 from ._retail import table as _retail_table
-from ._webgl_personas import choose_gfx_device, gfx_device_for, persona_for, render_noise_seed
+from ._webgl_personas import gfx_device_for, persona_for
 from ._proxy import configure_proxy
 from ._udp_exit import server_text, stun_servers
 
@@ -1216,14 +1216,9 @@ def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
     Returns the persona, because `_apply_extension_lists` needs to know whether
     one was applied.
 
-    ⛔ This READS the profile's persona, it does not choose one. It used to call
-    `select_persona(profile.seed)`, which was a second answer to a question
-    `generate_profile` had already answered, and the two diverged as soon as a
-    `pin` arrived: the profile said one GPU and this function wrote another into
-    the prefs, so `pin={"gpu.renderer": ...}` changed the label and never the
-    browser. The choice lives in `_webgl_personas.choose_persona`, called once
-    from `generate_profile`; here we look the chosen entry back up by the
-    renderer+vendor the profile carries.
+    It reads the persona the profile drew, by its renderer and vendor, and does
+    not choose one: a pin of the GPU reaches the browser because the profile and
+    the prefs read one decision.
     """
     persona = persona_for(profile.gpu.renderer, profile.gpu.vendor)
     if persona:
@@ -1241,12 +1236,10 @@ def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
         # it for the real device behind the persona's bucket (NAME|STATUS[|failureId]):
         # the engine answers GetFeatureStatus from it on every host, before the
         # gfx.blacklist.* prefs and both blocklists, so the host adapter decides nothing.
-        # A Profile made before the device existed carries "": the same draw
-        # generate_profile makes, from the seed.
-        _device = (gfx_device_for(profile.gpu.renderer, profile.gpu.device)
-                   or choose_gfx_device(persona, profile.seed))
+        _device = gfx_device_for(profile.gpu.renderer, profile.gpu.device)
         if not _device:
-            raise ValueError("the persona %r has no real device to declare" % profile.gpu.renderer)
+            raise ValueError("the persona %r has no device %r to declare"
+                             % (profile.gpu.renderer, profile.gpu.device))
         prefs["zoom.stealth.gfx.feature_status"] = _declare_software_compositing(
             _device["feature_status"])
         if sys.platform == "win32":
@@ -1280,10 +1273,8 @@ def _apply_msaa(prefs: Dict[str, Any], profile: Profile) -> None:
     # retail Windows, so a divergence between our builds is closed by moving
     # LINUX onto what Windows does, never the reverse.
     #
-    # `profile.webgl.msaa_samples` stays SAMPLED - removing it from the forge
-    # would renormalise the draw and remap every identity - but nothing reads it
-    # any more, which is why it is no longer offered as a pin. The gate that
-    # holds this is `test_every_pinnable_key_reaches_the_browser_or_says_why`.
+    # `profile.webgl.msaa_samples` is the same constant, 4. No pref reads it, so
+    # it is not a pin (`test_every_field_declared_as_read_by_no_pref_reaches_none`).
     _msaa = 4
     # DEAD: appears in NO file of the engine source; MSAA sample counts come from the real GL driver.
     # prefs["zoom.stealth.webgl.msaa"]        = _msaa
@@ -1351,8 +1342,8 @@ def context_geometry(profile: Profile) -> Dict[str, Dict[str, int]]:
 
 
 def _apply_hardware(prefs: Dict[str, Any], profile: Profile) -> None:
-    # Coherent with the sampled gpu_class by construction (the forge draws
-    # hw_concurrency conditioned on the GPU class).
+    # A count the processors of the persona's device have: the profile draws it
+    # for the device (threads.json).
     prefs["zoom.stealth.hw_concurrency"]      = profile.hardware.concurrency
     prefs["zoom.stealth.storage.quota_mb"]    = profile.hardware.storage_quota_mb
     # ── Touch: ONE declaration, three surfaces that must agree ──────────────
@@ -1923,15 +1914,10 @@ def _apply_timezone(prefs: Dict[str, Any], timezone: Optional[str]) -> None:
 
 
 def _apply_render_seed(prefs: Dict[str, Any], profile: Profile) -> None:
-    # Cross-process seed (canvas noise + DWrite gamma share this). Only
-    # zoom.stealth.fpp.hw_seed is read by the C++; the old zoom.stealth.seed
-    # alias was never declared in the yaml and read by nothing - dropped
-    # 2026-06-10. The render-noise seed is DECOUPLED from the identity seed and
-    # drawn from a calibrated CLEAN pool: the canvas/WebGL render HASH it drives
-    # is the studied system's dominant tampering_ml signal, and some hw_seeds yield a
-    # "suspicious" render hash. render_noise_seed() maps to the clean pool while
-    # keeping per-seed determinism + diversity. See _webgl_personas.
-    prefs["zoom.stealth.fpp.hw_seed"] = render_noise_seed(profile.seed)
+    # The seed of the canvas and WebGL readback noise, which the C++ reads from
+    # zoom.stealth.fpp.hw_seed: one of a calibrated clean list, drawn as a field of
+    # the profile (WebGLProfile.render_noise_seed).
+    prefs["zoom.stealth.fpp.hw_seed"] = profile.webgl.render_noise_seed
 
 
 def _apply_extension_lists(prefs: Dict[str, Any], persona) -> None:
