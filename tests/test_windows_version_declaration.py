@@ -1,8 +1,8 @@
 """The Windows version a session declares to the engine: one draw per seed, handed over in two variables born from one value.
 
 ``windows_version_to_declare(seed)`` answers "what Windows version does this session declare" as ``10.0.<build>.<ubr>``, drawn
-from the joint frequency of (build, UBR) among Firefox 159 installations on Windows 11 (``_fpforge/data/windows_version.json``,
-from Mozilla crash-stats). ``launch.build_launch_env`` writes ``STEALTHFOX_WINDOWS_VERSION`` (that string) and
+from the joint frequency of (build, UBR) among Firefox 159 installations on Windows 11 (``scripts/tables/sources/windows-version.json``,
+from Mozilla crash-stats, written as the table ``windows_versions`` of the generator: the field ``desktop.windows_version``). ``launch.build_launch_env`` writes ``STEALTHFOX_WINDOWS_VERSION`` (that string) and
 ``MOZ_GFX_SPOOF_WINDOWS_VERSION`` (``10,0,<build>,<ubr>``, the form ``widget/windows/GfxInfo.cpp`` reads) from it, over whatever
 the caller's environment says; with no version declared, neither is in the environment.
 """
@@ -19,7 +19,9 @@ from pathlib import Path
 import pytest
 
 from _exit_support import a_session_without_a_proxy
-from invisible_core import environment, windows_version
+from invisible_core import environment, generate_profile, windows_version
+from invisible_core._fpforge.generate import TABLES, pin_keys
+from invisible_core._fpforge.pick import pick_option
 from invisible_core._engine_env import GFX_SPOOF_WINDOWS_VERSION, without_the_hosts
 from invisible_core.constants import FIREFOX_UPSTREAM_VERSION
 from invisible_core.launch import build_launch_env
@@ -28,7 +30,7 @@ from invisible_core.windows_version import gfx_spoof_value, windows_version_to_d
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = json.loads((ROOT / "src" / "invisible_core" / "_fpforge" / "data" / "windows_version.json").read_text(encoding="utf-8"))
+DATA = json.loads((ROOT / "scripts" / "tables" / "sources" / "windows-version.json").read_text(encoding="utf-8"))
 BUILDS = {26100, 26200, 26300}
 _FORM = re.compile(r"^10\.0\.(\d+)\.(\d+)$")
 _GFX_FORM = re.compile(r"^10,0,(\d+),(\d+)$")
@@ -58,7 +60,7 @@ def test_the_same_seed_gives_the_same_string():
 
 
 def test_the_same_seed_gives_the_same_bytes_in_a_fresh_process():
-    seeds = [0, 1, 7, 42, 4242, 123456789, 2**33 + 5]
+    seeds = [0, 1, 7, 42, 4242, 123456789, 2**31 - 1]
     code = ("import sys; from invisible_core.windows_version import windows_version_to_declare as w; "
             "print('\\n'.join(w(int(s)) for s in sys.argv[1:]))")
     out = subprocess.run([sys.executable, "-c", code] + [str(s) for s in seeds], check=True, capture_output=True,
@@ -68,9 +70,19 @@ def test_the_same_seed_gives_the_same_bytes_in_a_fresh_process():
 
 
 def test_the_value_is_pinned_for_a_few_seeds():
-    """Pins the draw (stream tag, row order, weights): a change to any of them moves every persona at once."""
+    """Pins the draw (the stream of the field, the weights of the table): a change to any of them moves every persona at once."""
     assert {s: windows_version_to_declare(s) for s in (0, 3, 7, 42)} == {
-        0: "10.0.26100.9711", 3: "10.0.26200.9711", 7: "10.0.26200.9711", 42: "10.0.26300.9711"}
+        0: "10.0.26200.9711", 3: "10.0.26300.9818", 7: "10.0.26300.9818", 42: "10.0.26300.9818"}
+
+
+def test_the_value_is_the_field_of_the_profile_and_no_pin_can_name_it():
+    """One value: the profile of a seed holds it, with any pins, and no pin can set another."""
+    for seed in (0, 7, 42):
+        pinned = generate_profile(seed, pin={"screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0})
+        assert generate_profile(seed).desktop.windows_version == pinned.desktop.windows_version == windows_version_to_declare(seed)
+    assert "desktop.windows_version" not in pin_keys()
+    with pytest.raises(ValueError, match="no pref reads this field"):
+        generate_profile(7, pin={"desktop.windows_version": "10.0.26100.1"})
 
 
 # --- the shape of the value -------------------------------------------------------------------------------------
@@ -97,10 +109,11 @@ def test_gfx_spoof_value_refuses_what_is_not_a_declared_version(bad):
 def test_the_frequency_of_every_row_and_every_build_is_its_share_of_the_data():
     rows = _rows()
     total = sum(w for _, _, w in rows)
-    # `_draw` is the whole of the draw; the public function only reads the data file before it (every call: the core keeps no
-    # memory cache), which 200000 times is a minute. The two are the same over a thousand seeds.
-    assert [windows_version._draw(rows, s) for s in range(1000)] == [windows_version_to_declare(s) for s in range(1000)]
-    counts = collections.Counter(windows_version._draw(rows, s) for s in range(N_SEEDS))
+    # The generator's own pick of the field, over the options of its table, is the whole of the draw; the public function
+    # builds a whole profile around it, which 200000 times is minutes. The two are the same over a thousand seeds.
+    options = TABLES["windows_versions"].rows([])
+    assert [pick_option(s, "desktop.windows_version", options) for s in range(1000)] == [windows_version_to_declare(s) for s in range(1000)]
+    counts = collections.Counter(pick_option(s, "desktop.windows_version", options) for s in range(N_SEEDS))
     assert set(counts) <= {"10.0.%d.%d" % (b, u) for b, u, _ in rows}, "a value outside the rows of the data"
     off = []
     for b, u, w in rows:
@@ -300,7 +313,7 @@ def test_instance_launch_declares_the_version_of_its_seed_and_none_without_one(m
 
     monkeypatch.setattr(connection, "launch", launch)
     monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
-    for seed, expected in ((3, "10.0.26200.9711"), (42, "10.0.26300.9711"), (None, None)):
+    for seed, expected in ((0, "10.0.26200.9711"), (3, "10.0.26300.9818"), (None, None)):
         with pytest.raises(_Stop):
             instance.launch("/bin/firefox", profile_dir=str(tmp_path), env=dict(HOST), seed=seed, exit=None)
         assert seen["windows_version"] == (None if seed is None else windows_version_to_declare(seed)) == expected

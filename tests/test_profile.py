@@ -28,7 +28,7 @@ def test_a_field_a_pref_reads_can_be_pinned(key):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("key", ["webgl.msaa_samples", "gpu.class_tier", "screen.tier", "screen.avail_width",
-                                 "screen.avail_height", "seed", "browsing_history"])
+                                 "screen.avail_height", "seed", "browsing_history", "desktop.windows_version"])
 def test_a_field_no_pref_reads_cannot_be_pinned(key):
     """The pins that only set a label, which nothing downstream reads (#419)."""
     assert key not in pin_keys()
