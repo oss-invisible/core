@@ -1418,5 +1418,16 @@
   "fix": "oss-invisible/core@c7c073e908cc8baede09a7a3869be7fb0c885692",
   "pr": "oss-invisible/core#442",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_engine_holds_a_release_for_its_instant.py::test_no_hold_of_the_client_is_taken_between_a_press_and_its_release_when_the_dwell_is_under_EARLY_MS",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Stroke.send slept on the client until the instant of every tagged input command and wrote it then, so the release of a click was written when a sleeping client thread woke up; on a loaded runner it woke late, the release reached the page more than 5 s after the press, Gecko's transient user activation had run out and the file picker of <input type=file> never opened, although the engine already holds every tagged command until its instant (StrokeBirth)",
+  "fix": "oss-invisible/core@895372b0ecb996b6e9709c1c4503483b5c215502",
+  "pr": "oss-invisible/core#444",
+  "added": "2026-12-19"
  }
 ]
