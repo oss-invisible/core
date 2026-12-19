@@ -844,7 +844,8 @@ def measure_exit(
     * A SOCKS4 proxy is asked by IPv4 address only (the retail sends it the address). The other proxies, by address and by name, for
       IPv4 and IPv6. ``seen`` is asked of no echo: it is derived (:func:`_seen_of`).
     * A family is absent (``v4`` or ``v6`` is ``None``) only when every probe of it failed. A proxy that tunnels to names only (a SOCKS5
-      reply 2 to an address, an HTTP 403 to a ``CONNECT`` to one) has its exit measured by name.
+      reply 2 to an address, an HTTP 403 to a ``CONNECT`` to one), or to the addresses of one family of the exit only, has its exit
+      measured by name.
     * A road on which no probe got through and every one was answered by the proxy without opening the tunnel (a SOCKS5 reply, an HTTP
       status) is not a refusal of the launch: the measurement keeps it as ``Exit.seen_error`` of kind ``proxy_rejected`` and the exit
       stays unmeasured (``seen``, ``v4``, ``v6`` ``None``, every form ``unmeasured``), because the proxy opens no tunnel to the echoes
@@ -1098,14 +1099,21 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
     """The rule: from what the probes answered to the forms, the families and the value of the exit. A PURE function (no network, no
     clock): the same answers give the same record whatever the order they came in. A probe that is not in ``answers`` was not made.
 
-    * A family is there when ANY probe of it answered: it is absent only when all of them failed.
-    * ``address`` is ``accepted`` when a probe by address answered; ``refused`` when none did and at least two by name did (one answer
-      can be luck, two are the proxy); else ``unmeasured``. ``name`` is the same with the forms swapped, and is ``unmeasured`` when no
-      probe by name was made (SOCKS4 sends no name).
+    * A family is there when ANY probe of it answered, of either form: it is absent only when all of them failed.
+    * ``address`` is ``accepted`` when, for EVERY family the exit has, a probe by address of that family answered; ``refused`` when, for
+      some family the exit has, probes by address were made and none answered, and at least two by name did (one answer can be luck,
+      two are the proxy); else ``unmeasured``. WHY EVERY FAMILY: the engine sends the proxy the FIRST address of the record, with the
+      AAAA first, and does not try the next (the comment of :func:`_seen_of` cites the lines). A proxy that tunnels to the IPv4
+      addresses but refuses the IPv6 ones (a ``CONNECT`` to an IPv6 literal answered 454 with an empty reply) of an exit that has IPv6
+      would make the page fail while the declared road said "addresses accepted". The declared road must be the one the engine can
+      really use, and when an address fails in a family of the exit the road is the names, as the stock browser sends.
+    * ``name`` is ``accepted`` when a probe by name answered; ``refused`` when none did and at least two by address did; else
+      ``unmeasured``, and ``unmeasured`` when no probe by name was made (SOCKS4 sends no name).
     * ``port_80`` is ``accepted`` when a twin on port 80 was tunnelled; ``refused`` when none was and at least two probes on 443
       answered; else ``unmeasured``.
-    * The value of a family comes from the probes by address when the proxy accepts an address, else from those by name; among those
-      that answered, the FIRST in the order of the lists, never the first to arrive: the outcome does not depend on the timing.
+    * The value of a family comes from the probes by address when ``address`` is ``accepted``, else from those by name; when that form
+      has no answer for the family it comes from the other form (a family a probe saw is never reported absent); among those that
+      answered, the FIRST in the order of the lists, never the first to arrive: the outcome does not depend on the timing.
     * ``stable`` is read from the answers already there: ``False`` when two answers of one family name different networks
       (:func:`invisible_core._exit.network_identity`), ``True`` when a family answered at least twice and no family differs, ``None``
       when no family answered twice.
@@ -1113,20 +1121,30 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
     made = {form: [a for a in answers if a.form == form] for form in (ADDRESS, NAME)}
     answered = {form: [a for a in made[form] if a.address is not None] for form in (ADDRESS, NAME)}
 
-    def form_of(this: str, other: str) -> str:
-        if answered[this]:
-            return ACCEPTED
-        return REFUSED if made[this] and len(answered[other]) >= 2 else UNMEASURED
+    exit_families = {a.question for a in answered[ADDRESS] + answered[NAME]}
+    by_address = {a.question for a in answered[ADDRESS]}
+    asked_by_address = {a.question for a in made[ADDRESS]}
+
+    if exit_families and exit_families <= by_address:
+        address = ACCEPTED
+    elif len(answered[NAME]) >= 2 and (exit_families - by_address) & asked_by_address:
+        address = REFUSED
+    else:
+        address = UNMEASURED
+    if answered[NAME]:
+        name = ACCEPTED
+    else:
+        name = REFUSED if made[NAME] and len(answered[ADDRESS]) >= 2 else UNMEASURED
 
     total = len(answered[ADDRESS]) + len(answered[NAME])
     if any(a.twin for a in answers):
         port_80 = ACCEPTED
     else:
         port_80 = REFUSED if total >= 2 else UNMEASURED
-    forms = Forms(name=form_of(NAME, ADDRESS), address=form_of(ADDRESS, NAME), port_80=port_80)
+    forms = Forms(name=name, address=address, port_80=port_80)
 
     def value(question: str) -> Optional[str]:
-        for form in (ADDRESS, NAME):
+        for form in ((ADDRESS, NAME) if address == ACCEPTED else (NAME, ADDRESS)):
             found = sorted((a for a in answered[form] if a.question == question), key=lambda a: a.order)
             if found:
                 return found[0].address
@@ -1167,8 +1185,8 @@ def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, en
 
 
 def _form_to_ask(known_forms: Optional[Forms]) -> Optional[str]:
-    """The ONE form a road already measured is asked by: ``address`` when the proxy accepted an address, else ``name`` when it accepted
-    a name, else ``None`` (nothing accepted is known, or nothing is known: the whole measurement)."""
+    """The ONE form a road already measured is asked by: ``address`` when the proxy accepted the addresses of every family of the exit,
+    else ``name`` when it accepted a name, else ``None`` (nothing accepted is known, or nothing is known: the whole measurement)."""
     if known_forms is None:
         return None
     if known_forms.address == ACCEPTED:

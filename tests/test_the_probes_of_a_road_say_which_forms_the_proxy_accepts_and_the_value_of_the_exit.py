@@ -74,9 +74,23 @@ CASES = [
     ("the-value-is-taken-by-address-when-the-address-is-accepted",
      _road(address4=(None, None, A), name4=(B, None, None)),
      (("accepted", "accepted", "refused"), A, None, False)),
-    ("an-address-accepted-with-no-probe-by-address-in-a-family-answering-takes-that-family-by-name",
+    # CHANGED: an address is accepted only when every family the exit has answered by address; here IPv6 answered by name only, and one
+    # answer by name is not two, so the address is unmeasured; the values are those by name, and IPv4, which no probe by name answered, is the one by address.
+    ("an-address-that-answers-in-one-family-only-is-not-an-accepted-address-so-the-values-are-those-by-name",
      _road(address4=(A, None, None), name6=(X6, None)),
-     (("accepted", "accepted", "refused"), A, X6, None)),
+     (("accepted", "unmeasured", "refused"), A, X6, None)),
+    ("an-address-refused-in-one-family-of-the-exit-the-road-is-the-names",
+     _road(address4=(A, A, A), address6=(None, None), name4=(A, A, A), name6=(X6, X6)),
+     (("accepted", "refused", "refused"), A, X6, True)),
+    ("the-values-of-a-road-of-names-are-those-by-name-even-when-the-address-answered-in-the-other-family",
+     _road(address4=(B, B, B), address6=(None, None), name4=(A, A, A), name6=(X6, X6)),
+     (("accepted", "refused", "refused"), A, X6, False)),
+    ("both-families-answer-by-address-so-the-address-is-accepted-and-the-values-are-those-by-address",
+     _road(address4=(A, A, A), address6=(X6, X6), name4=(B, B, B), name6=(Z6, Z6)),
+     (("accepted", "accepted", "refused"), A, X6, False)),
+    ("an-address-refused-in-one-family-and-one-name-answering-is-unmeasured",
+     _road(address4=(A, A, A), address6=(None, None), name4=(None, None, None), name6=(X6, None)),
+     (("accepted", "unmeasured", "refused"), A, X6, True)),
     ("two-answers-of-one-family-from-two-networks-are-not-stable",
      _road(address4=(A, B, None)),
      (("refused", "accepted", "refused"), A, None, False)),
@@ -129,6 +143,24 @@ def test_a_road_that_cannot_ask_by_name_never_refuses_the_form_name():
     rows = [("address", "v4", 0, A, False), ("address", "v4", 1, A, False), ("address", "v4", 2, A, False)]
     forms, v4, v6, stable = _record(rows)
     assert forms == ("unmeasured", "accepted", "refused") and (v4, v6, stable) == (A, None, True)
+
+
+def test_an_address_the_proxy_refuses_in_one_family_of_the_exit_is_not_an_accepted_address():
+    """The case of a real proxy over HTTP: it tunnels a ``CONNECT`` to IPv4 addresses (200) but answers 454 with an empty body to every
+    ``CONNECT`` to an IPv6 literal, and it tunnels the names of both families. The engine sends the proxy the first address of the
+    record (the AAAA first) and does not try the next, so declaring the addresses accepted made the page fail where the stock browser,
+    which sends the name, loads. The road is then the names: ``address`` is refused and the values are those by name."""
+    from invisible_core import _geo
+    judged = _geo.judge_probes(_probes(*_road(address4=(A, A, A), address6=(None, None), name4=(A, A, A), name6=(X6, X6))))
+    assert judged.forms.address == "refused"
+    assert judged.forms.name == "accepted"
+    assert judged.v6 == X6
+    assert judged.v4 == A
+    # The values are those by name: the address that answered by IPv4 is not the value of the road of names.
+    by_names = _geo.judge_probes(_probes(*_road(address4=(B, B, B), address6=(None, None), name4=(A, A, A), name6=(X6, X6))))
+    assert by_names.forms.address == "refused"
+    assert by_names.v4 == A and by_names.v4 != B
+    assert by_names.v6 == X6
 
 
 def test_a_road_with_no_probe_answers_nothing():
