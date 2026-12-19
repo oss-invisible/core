@@ -30,8 +30,11 @@ them out of the collection, so the default suite does not run them.
 
 They run in the `sheets.yml` workflow, which opens the bundle with the secret, runs the tests on Linux and on Windows, and
 prints only the number of tests and the names of the failing ones (never an assertion, a traceback or any text of the
-bundle). The full report of a failing run is encrypted with the same key before it is uploaded. A second job, `bite`,
-breaks each tool on purpose and requires its tests to fail (`bite.py`).
+bundle). The report is red when fewer tests ran than expected (`report.py --at-least N`), and the report that judges
+is the one of `main`, not the one of the branch. The full report of a failing run is encrypted with the same key before
+it is uploaded. A second job, `bite`, first checks that the report itself is red when it must be (`bite.py --check-judge`),
+then breaks each tool on purpose and requires its tests to fail (`bite.py`). A last job, `verdict`, is the one verdict of
+the workflow: green only when `tests` and `bite` are both green.
 
 A pull request from a fork has no access to the secret: the workflow stops at once, and a maintainer runs the tests on a
 branch of this repository.
