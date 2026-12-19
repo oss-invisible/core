@@ -1371,8 +1371,8 @@
    "windows"
   ],
   "defect": "fetch rewrote the kept snapshot with whatever the report served, so a changed source went unnoticed",
-  "fix": "",
-  "pr": "",
+  "fix": "oss-invisible/core@14ae20e997ef939f683a2680197e3f6aa18f62a5",
+  "pr": "oss-invisible/core#437",
   "added": "2026-12-19"
  }
 ]
