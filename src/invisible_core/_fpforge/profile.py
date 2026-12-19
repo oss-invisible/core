@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 
 from .. import _retail
 from .._webgl_personas import classify_gpu
+from .. import constants
 from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import max_offered_scale, offers_scale
 from .declare import constant, derived, drawn, part, the_seed
@@ -1088,6 +1089,69 @@ class DesktopProfile:
     #: move it. See `_fpforge.palette` for how each was measured.
     palette: str = constant(PALETTE, source=_RETAIL_DESKTOP)
 
+#: `Profile.to_prefs_dict()`: the key the sampler of the 76 gave it -> the field of the profile it is now. Written once,
+#: here. A dotted path is read off the profile; the desktop group is `desktop_<name>` -> `desktop.<name>` for each of its
+#: fields. The four keys of `_PREFS_DICT_CONSTANTS` were locked values of that sampler and are not fields of the profile:
+#: they are read from the one constant that owns them.
+_PREFS_DICT_FIELDS = {
+    "stealth_seed": "seed",
+    "webgl_vendor": "gpu.vendor",
+    "webgl_renderer": "gpu.renderer",
+    "gpu_class": "gpu.class_tier",
+    "gfx_device": "gpu.device",
+    "screen_w": "screen.width",
+    "screen_h": "screen.height",
+    "screen_avail_w": "screen.avail_width",
+    "screen_avail_h": "screen.avail_height",
+    "dpr": "screen.dpr",
+    "screen_tier": "screen.tier",
+    "screen_refresh_hz": "screen.refresh_hz",
+    "screen_color_depth": "screen.color_depth",
+    "taskbar_px": "screen.taskbar_px",
+    "hw_concurrency": "hardware.concurrency",
+    "storage_quota_mb": "hardware.storage_quota_mb",
+    "max_touch_points": "hardware.max_touch_points",
+    "voices": "hardware.voices",
+    "fake_media_devices": "hardware.fake_media_devices",
+    "media_enumeration_ms": "hardware.media_enumeration_ms",
+    "storage_enabled": "hardware.storage_enabled",
+    "generics": "hardware.generics",
+    "accessibility_overrides": "hardware.accessibility_overrides",
+    "audio_sample_rate": "audio.sample_rate",
+    "audio_output_latency_ms": "audio.output_latency_ms",
+    "audio_max_channel_count": "audio.max_channel_count",
+    "av1_enabled": "codec.av1_enabled",
+    "webm_encoder_enabled": "codec.webm_encoder_enabled",
+    "mediasource_webm": "codec.mediasource_webm",
+    "mediasource_mp4": "codec.mediasource_mp4",
+    "msaa_samples": "webgl.msaa_samples",
+    "font_ui_family": "font.ui_family",
+    "font_ui_size": "font.ui_size",
+    "font_dialog_family": "font.dialog_family",
+    "font_monospace_size": "font.monospace_size",
+    "font_alpha_ladder": "font.alpha_ladder",
+    "font_manifest": "font.manifest",
+    "font_cleartype_gamma": "font.cleartype_gamma",
+    "font_cleartype_contrast": "font.cleartype_contrast",
+    "font_cleartype_level": "font.cleartype_level",
+    "font_cleartype_pixel_structure": "font.cleartype_pixel_structure",
+    "font_cleartype_rendering_mode": "font.cleartype_rendering_mode",
+    "font_freetype_gamma": "font.freetype_gamma",
+    "font_freetype_contrast": "font.freetype_contrast",
+    "font_system_text_quality": "font.system_text_quality",
+    "dark_theme": "dark_theme",
+    "branding": "branding",
+    "browsing_history": "browsing_history",
+    **{"desktop_" + f.name: "desktop." + f.name for f in fields(DesktopProfile)},
+}
+_PREFS_DICT_CONSTANTS = {
+    "user_agent": "USER_AGENT",
+    "platform": "PLATFORM_OVERRIDE",
+    "oscpu": "OSCPU_OVERRIDE",
+    "app_version": "APPVERSION_OVERRIDE",
+}
+
+
 @dataclass(frozen=True, kw_only=True)
 class Profile:
     """The machine a seed describes: `generate_profile(seed)`, with pins `generate_profile(seed, pin={...})`."""
@@ -1111,3 +1175,25 @@ class Profile:
     #: The Windows version the engine declares, `10.0.<build>.<ubr>`: what a page reads of the system through
     #: STEALTHFOX_WINDOWS_VERSION and MOZ_GFX_SPOOF_WINDOWS_VERSION. No pref reads it.
     windows_version: str = drawn("windows_versions", pref=False)
+
+    def to_prefs_dict(self) -> Dict[str, Any]:
+        """The flat dict of the sampler of the 76, kept for the consumers of the core that read it.
+
+        The keys are the sampler's (`screen_w`, `webgl_renderer`, `hw_concurrency`, ...) and every value is the field
+        of this profile it stands for, so a pin shows here as it does on the profile. The values are those of the
+        generator of the 77, which moved once for #419: a seed gives the machine this profile describes, not the one
+        the 76 gave it. The keys the profile has no field for are absent, none is made up: `app_code_name`,
+        `product_sub`, `webdriver` (locked values of the old sampler, which the engine owns) and `intra_tier` (a
+        label of the old draw, which the new one does not make). `user_agent`, `platform`, `oscpu` and `app_version`
+        are the shared constants of the core, which are not fields of the profile. This method is going away: its
+        removal will be announced before it happens.
+        """
+        out: Dict[str, Any] = {}
+        for key, path in _PREFS_DICT_FIELDS.items():
+            value: Any = self
+            for part_name in path.split("."):
+                value = getattr(value, part_name)
+            out[key] = list(value) if key == "browsing_history" else value
+        for key, name in _PREFS_DICT_CONSTANTS.items():
+            out[key] = getattr(constants, name)
+        return out
