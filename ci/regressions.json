@@ -1398,6 +1398,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_every_test_file_the_series_gate_gives_the_binary_reads_it.py::test_every_test_file_that_names_the_binary_variable_reads_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a core test file named the binary variable of the series gate only in its docstring: the gate chose it with a text search and ran it with the binary in an environment without pyyaml, the collection failed (exit 2) and gate-win and gate-linux were red",
+  "fix": "oss-invisible/core@9ed39bf270818a8c5b9249d8fa798b8b1a9ffd17",
+  "pr": "oss-invisible/core#441",
+  "added": "2026-12-19"
+ },
+ {
   "test": "tests/test_the_proxy_commands_carry_the_road_of_the_exit.py::test_the_road_carries_the_ipv6_address_of_the_exit_or_none",
   "os": [
    "linux",
