@@ -43,6 +43,7 @@ def _exit(*, v4=V4, v6=None, udp=None, forms=ALL_ACCEPTED) -> Exit:
 
 
 def _road(forms, v4, v6, udp) -> dict:
+    """``v6`` is the IPv6 address of the exit the core measured, or ``None`` when the exit has none (never a boolean)."""
     return {"forms": {"name": forms[0], "address": forms[1], "port_80": forms[2]}, "exit": {"v4": v4, "v6": v6, "udp": udp}}
 
 
@@ -56,46 +57,46 @@ def _checked(command):
 def test_a_socks5_whose_relay_is_coherent_with_its_exit_declares_the_udp_road_whole():
     exit = _exit(udp=UdpProbe("mapped", V4, None))
     assert _checked(_udp_exit.launch_proxy_command(SOCKS5, exit=exit)) == (
-        "Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(ALL_ACCEPTED, True, False, "whole")))
+        "Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(ALL_ACCEPTED, True, None, "whole")))
 
 
 def test_a_dual_stack_socks5_whose_relay_carries_both_families_declares_both_and_whole():
     exit = _exit(v6=V6, udp=UdpProbe("mapped", V4, V6))
     assert _checked(_udp_exit.launch_proxy_command(SOCKS5, exit=exit)) == (
-        "Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(ALL_ACCEPTED, True, True, "whole")))
+        "Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(ALL_ACCEPTED, True, V6, "whole")))
 
 
 # (b) UDP refused, and a road with no relay ----------------------------------------------------------------------------------------------
 def test_a_socks5_whose_udp_is_refused_declares_the_udp_road_none():
     exit = _exit(udp=UdpProbe("refused"))
     assert _checked(_udp_exit.launch_proxy_command(SOCKS5, exit=exit)) == (
-        "Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(ALL_ACCEPTED, True, False, "none")))
+        "Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(ALL_ACCEPTED, True, None, "none")))
 
 
 def test_an_http_proxy_declares_the_udp_road_none():
     assert _checked(_udp_exit.launch_proxy_command(HTTP, exit=_exit())) == (
-        "Browser.setBrowserProxy", dict(HTTP_PARAMS, road=_road(ALL_ACCEPTED, True, False, "none")))
+        "Browser.setBrowserProxy", dict(HTTP_PARAMS, road=_road(ALL_ACCEPTED, True, None, "none")))
 
 
 # (c) a proxy that tunnels to names only -------------------------------------------------------------------------------------------------
 def test_a_proxy_that_tunnels_to_names_only_says_so_in_its_forms():
     forms = Forms(ACCEPTED, REFUSED, UNMEASURED)
     assert _checked(_udp_exit.launch_proxy_command(HTTP, exit=_exit(forms=forms))) == (
-        "Browser.setBrowserProxy", dict(HTTP_PARAMS, road=_road(forms, True, False, "none")))
+        "Browser.setBrowserProxy", dict(HTTP_PARAMS, road=_road(forms, True, None, "none")))
 
 
 # (d) no proxy ---------------------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("proxy", [None, {}, {"server": "direct://"}], ids=["none", "empty", "direct"])
 def test_a_session_without_a_proxy_says_no_proxy_and_the_direct_road(proxy):
     assert _checked(_udp_exit.launch_proxy_command(proxy, exit=_exit())) == (
-        "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, False, "whole")})
+        "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, None, "whole")})
 
 
 def test_a_direct_session_is_whole_whatever_the_probe_of_its_exit_says():
     """A direct line has no relay to be coherent or not: the datagrams of the browser go where the engine lets them go."""
     exit = _exit(udp=UdpProbe("refused"))
     assert _udp_exit.launch_proxy_command(None, exit=exit) == (
-        "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, False, "whole")})
+        "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, None, "whole")})
 
 
 @pytest.mark.parametrize("scheme", ["http", "https", "socks4"])
@@ -106,7 +107,7 @@ def test_a_proxy_with_no_udp_relay_says_none_even_for_a_coherent_probe_at_the_la
     exit = _exit(udp=UdpProbe("mapped", V4, None))
     assert exit.udp_road == "whole" and not ROADS[scheme].udp_relay
     method, launch = _checked(_udp_exit.launch_proxy_command(proxy, exit=exit))
-    assert method == "Browser.setBrowserProxy" and launch["road"] == _road(ALL_ACCEPTED, True, False, "none")
+    assert method == "Browser.setBrowserProxy" and launch["road"] == _road(ALL_ACCEPTED, True, None, "none")
     command = _udp_exit.context_proxy_command(proxy, exit)
     check_command("Browser.setContextProxy", command)
     assert command["road"] == launch["road"]
@@ -129,29 +130,29 @@ def test_a_measured_exit_that_saw_nothing_is_the_line_of_a_home_direct_and_behin
     nothing = _exit(v4=None, v6=None)
     assert nothing.v4 is None and nothing.v6 is None and nothing.seen is None
     assert _checked(_udp_exit.launch_proxy_command(None, exit=nothing)) == (
-        "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, False, "whole")})
+        "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, None, "whole")})
     judged = Forms(REFUSED, ACCEPTED, UNMEASURED)
     behind = _exit(v4=None, v6=None, forms=judged)
     assert _checked(_udp_exit.launch_proxy_command(SOCKS5, exit=behind)) == (
-        "Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(judged, True, False, "none")))
+        "Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(judged, True, None, "none")))
 
 
 # (g) the exit nobody measured: born in one place ----------------------------------------------------------------------------------------
 def test_the_exit_nobody_measured_direct_is_the_accepted_whole_line_of_a_home():
     exit = Exit.unmeasured(proxied=False)
     assert (exit.seen, exit.v4, exit.v6, exit.udp, exit.stable, exit.seen_error) == (None,) * 6
-    assert exit.to_road(ROADS[None]) == _road(ALL_ACCEPTED, True, False, "whole")
+    assert exit.to_road(ROADS[None]) == _road(ALL_ACCEPTED, True, None, "whole")
     assert _udp_exit.launch_proxy_command(None, exit=None) == (
-        "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, False, "whole")})
+        "Browser.setNoBrowserProxy", {"road": _road(ALL_ACCEPTED, True, None, "whole")})
 
 
 def test_the_exit_nobody_measured_behind_a_proxy_is_unmeasured_and_none():
     exit = Exit.unmeasured(proxied=True)
     unmeasured = Forms(UNMEASURED, UNMEASURED, UNMEASURED)
     assert exit.forms == unmeasured
-    assert exit.to_road(ROADS["socks"]) == _road(unmeasured, True, False, "none")
+    assert exit.to_road(ROADS["socks"]) == _road(unmeasured, True, None, "none")
     command = _checked(_udp_exit.launch_proxy_command(SOCKS5, exit=None))
-    assert command == ("Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(unmeasured, True, False, "none")))
+    assert command == ("Browser.setBrowserProxy", dict(SOCKS5_PARAMS, road=_road(unmeasured, True, None, "none")))
     assert command == _udp_exit.launch_proxy_command(SOCKS5, exit=Exit.unmeasured(proxied=True))
 
 
@@ -170,9 +171,37 @@ def test_the_declared_network_and_the_road_say_the_same_families(name, proxy):
     exit = EXITS[name]
     road = _udp_exit.launch_proxy_command(proxy, exit=exit)[1]["road"]["exit"]
     declared = declared_network(7, exit, proxy=proxy)
-    assert declared.v6 is road["v6"] and road["v6"] is exit.families.v6
+    assert declared.v6 is (road["v6"] is not None) and (road["v6"] is not None) is exit.families.v6
+    assert road["v6"] == exit.v6 and (road["v6"] is None or isinstance(road["v6"], str)), "the road carries the address the core measured"
     assert road["v4"] is (not exit.has_no_ipv4) is exit.families.v4
-    assert road["v4"] or road["v6"], "an exit with neither family reached the engine"
+    assert road["v4"] or road["v6"] is not None, "an exit with neither family reached the engine"
+
+
+@pytest.mark.parametrize("name", list(EXITS))
+@pytest.mark.parametrize("proxy", [None, SOCKS5, HTTP], ids=["direct", "socks5", "http"])
+def test_the_road_carries_the_ipv6_address_of_the_exit_or_none(name, proxy):
+    """The known-bad input: ``exit.v6`` was a boolean, and the engine knew only that the exit had IPv6, not which address. It is the
+    address the core measured (``Exit.v6``), or ``None`` for an exit without IPv6: one field, the family is read from it."""
+    exit = EXITS[name]
+    method, params = _checked(_udp_exit.launch_proxy_command(proxy, exit=exit))
+    assert params["road"]["exit"]["v6"] == exit.v6
+    assert params["road"]["exit"]["v6"] == (V6 if exit.v6 else None)
+    assert exit.to_road(road_of(parse_proxy(proxy))) == params["road"]
+    if proxy is not None:
+        check_command("Browser.setContextProxy", _udp_exit.context_proxy_command(proxy, exit))
+
+
+@pytest.mark.parametrize("boolean", [True, False])
+@pytest.mark.parametrize("method,params", [
+    ("Browser.setBrowserProxy", SOCKS5_PARAMS), ("Browser.setContextProxy", dict(SOCKS5_PARAMS)), ("Browser.setNoBrowserProxy", {})],
+    ids=["browser", "context", "no-proxy"])
+def test_a_road_with_a_boolean_v6_is_refused_by_the_closed_world(method, params, boolean):
+    """The engine reads ``exit.v6`` as a string or null: the old boolean is refused, as the engine would refuse it."""
+    road = _road(ALL_ACCEPTED, True, V6, "whole")
+    road["exit"]["v6"] = boolean
+    with pytest.raises(AssertionError, match="v6"):
+        check_command(method, dict(params, road=road))
+    check_command(method, dict(params, road=_road(ALL_ACCEPTED, True, V6, "whole")))
 
 
 # the refusals ---------------------------------------------------------------------------------------------------------------------------
@@ -243,8 +272,8 @@ def test_a_road_that_cannot_be_told_is_an_engine_error_and_no_process_is_born(sp
 @pytest.mark.parametrize("command", [
     ("Browser.setBrowserProxy", dict(SOCKS5_PARAMS)),                       # a proxy with no road
     ("Browser.setNoBrowserProxy", {}),                                      # no proxy with no road
-    ("Browser.enable", {"road": _road(ALL_ACCEPTED, True, False, "whole")}),  # another method
-    ("Browser.setContextProxy", dict(SOCKS5_PARAMS, road=_road(ALL_ACCEPTED, True, False, "whole"))),   # the one of a context
+    ("Browser.enable", {"road": _road(ALL_ACCEPTED, True, None, "whole")}),  # another method
+    ("Browser.setContextProxy", dict(SOCKS5_PARAMS, road=_road(ALL_ACCEPTED, True, None, "whole"))),   # the one of a context
     ("Browser.setBrowserProxy", None),
     "Browser.setNoBrowserProxy",
     None,

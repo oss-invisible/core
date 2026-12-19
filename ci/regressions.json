@@ -1484,5 +1484,27 @@
   "fix": "oss-invisible/core@aab2bb808681529588c2ae5e229497e0a657ac95",
   "pr": "oss-invisible/core#437",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_proxy_commands_carry_the_road_of_the_exit.py::test_the_road_carries_the_ipv6_address_of_the_exit_or_none",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the road of the proxy commands carried only the family of the IPv6 of the exit (exit.v6 a boolean), so the engine took the IPv6 host address of a PeerConnection from a STUN observation over UDP, and on an exit with IPv6 that carries no UDP a page read one host candidate (IPv4) where the retail reads two (wrapper cells direct-cli46u and e1e-permission-no-udp)",
+  "fix": "oss-invisible/core@ba6fb9d321b38fe28ec5fc3b31e7e5d4ac1978f5",
+  "pr": "oss-invisible/core#443",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_proxy_commands_carry_the_road_of_the_exit.py::test_a_road_with_a_boolean_v6_is_refused_by_the_closed_world",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the road of the proxy commands carried only the family of the IPv6 of the exit (exit.v6 a boolean), so the engine took the IPv6 host address of a PeerConnection from a STUN observation over UDP, and on an exit with IPv6 that carries no UDP a page read one host candidate (IPv4) where the retail reads two (wrapper cells direct-cli46u and e1e-permission-no-udp)",
+  "fix": "oss-invisible/core@ba6fb9d321b38fe28ec5fc3b31e7e5d4ac1978f5",
+  "pr": "oss-invisible/core#443",
+  "added": "2026-12-19"
  }
 ]
