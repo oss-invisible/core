@@ -471,7 +471,7 @@ def _try_each_address(call: Any, ways: Any) -> Any:
     per address of its name (:func:`_proxy_addresses`; the mapping of :func:`_proxies_for` with that address as its host). A mapping that
     is not a list (a direct session, a proxy spoken to by name) is called once.
 
-    THE RULE (that of Firefox, and the one ``urllib3/util/connection.py:60-85`` and ``socket.create_connection`` already apply to
+    THE RULE, ours (the one ``urllib3/util/connection.py:60-85`` and ``socket.create_connection`` already apply to
     an HTTP or an HTTPS proxy and to a connection of the UDP exchange): the next address is tried ONLY when the TCP connection to the
     previous one failed (:func:`_tcp_to_proxy_failed`). Once the connection to an address is open the negotiation runs once, on it,
     whatever comes after: a timeout or an error there ends the request, and the last address ends it with its own error. PySocks
@@ -869,7 +869,8 @@ def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[
              timeout: float, remaining: float) -> "Tuple[Optional[str], Optional[_Attempt]]":
     """ONE request to ONE echo, once: ``(the address it reports, None)``, or ``(None, the attempt that failed)``. The address is of the
     family ``question`` is about, is routable, and for ``v6`` is one the core accepts as the network of a home; anything else is a
-    failed attempt. ``remaining`` is what is left of the deadline of the question: the request never takes more. ``proxies`` is one
+    failed attempt. ``remaining`` is what is left of the deadline of the question: a request through a SOCKS proxy takes the connect half
+    of that slice for each address whose TCP connect times out. ``proxies`` is one
     mapping, or the LIST of the mappings of a SOCKS proxy, one per address of its name (:func:`_try_each_address`)."""
     started = time.monotonic()
     try:

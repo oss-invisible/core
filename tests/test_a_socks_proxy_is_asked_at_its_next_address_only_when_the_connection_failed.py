@@ -114,8 +114,9 @@ def test_the_next_address_is_asked_when_the_tcp_connection_to_the_first_was_refu
 
 def test_the_next_address_is_not_asked_when_the_first_accepted_the_connection_and_the_negotiation_failed(lab):
     first = _AcceptsAndCloses()
-    second = _Silent("127.0.0.2", first.port)
+    second = None
     try:
+        second = _Silent("127.0.0.2", first.port)
         ways = _ways(first.port, "127.0.0.1", "127.0.0.2")
         address, attempt = _geo._ask_one("v4", _geo._LITERAL_ECHOES["v4"][0], True, ways, None, 10.0, 15.0)
         reached = second.connected()
@@ -125,7 +126,8 @@ def test_the_next_address_is_not_asked_when_the_first_accepted_the_connection_an
         assert first.accepted == 1, "the negotiation was not made exactly once on the first address: " + saw
         assert not reached, "a failed negotiation on the first address went on to the second: " + saw
     finally:
-        second.close()
+        if second is not None:
+            second.close()
         first.close()
 
 
