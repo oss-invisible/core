@@ -1404,7 +1404,7 @@
    "windows"
   ],
   "defect": "generate_profile took any pin as given, so a pin could make a machine that breaks an invariant of a real Windows machine (the WebM encoder off, an odd thread count, a work area that does not end at the taskbar, a render-noise seed never measured as clean) and the launch declared it",
-  "fix": "",
+  "fix": "oss-invisible/core@aff15fe9556ec3efc6c636fa3406195c8b06c0d0",
   "pr": "oss-invisible/core#437",
   "added": "2026-12-19"
  }
