@@ -1387,6 +1387,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_udp_exit_is_measured_on_port_443_where_a_relay_carries_only_443.py::test_a_relay_that_carries_udp_to_port_443_only_is_coherent_and_whole_with_the_default_servers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a SOCKS5 relay that carries UDP to port 443 only (a class of real providers) answered none of the default STUN servers, which were all on port 3478, so the UDP verdict of the exit was unmeasured and its road none: behind it a page had no HTTP/3, no host IPv6 and no WebRTC UDP where the home line has them",
+  "fix": "oss-invisible/core@b801761ddb98e2cd37c1da74138474fba8c04c8a",
+  "pr": "oss-invisible/core#440",
+  "added": "2026-12-19"
+ },
+ {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_the_proxy_of_a_context_is_the_last_command_about_it_before_its_first_page",
   "os": [
    "linux",

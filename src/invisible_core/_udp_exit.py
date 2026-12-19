@@ -58,9 +58,9 @@ ATYP 0x01 and an IPv4 address, or ATYP 0x04 and an IPv6 one, then the port) and 
 association dies with it.
 
 RETRANSMISSION is nICEr's (:func:`nicer_schedule`): at 0, 100, 300, 700, 1500, 3100 and 6300 ms, the same transaction
-id each time, so a lost first datagram still gives ``coherent``. EVERY transmission goes to BOTH servers, and not
+id each time, so a lost first datagram still gives ``coherent``. EVERY transmission goes to EVERY server, and not
 alternately: alternating would give each server fewer transmissions and a dead server would cost a round; sending to
-both gives each transmission two independent chances (a server down, a datagram lost, one anycast site slow). The
+all gives each transmission an independent chance per server (a server down, a datagram lost, one anycast site slow). The
 transaction id is per server and constant across retransmissions, so a reply says which server it came from and a
 duplicate is harmless. The clock of the schedule starts with the exchange, connect and handshake included: what is due
 while the association is not made goes out ONCE when it is (the engine holds its datagrams the same way). The exchange
@@ -71,6 +71,8 @@ association, and keeps the mapped address each family gave. It ends when every f
 for) has answered, or at the end of the schedule: a relay that carries IPv4 only behind an exit with IPv6 therefore costs the
 whole schedule, and answers ``no``. The comparison is on the address after ``ipaddress`` normalisation
 (an IPv4-mapped IPv6 result never equals either family).
+A family is answered when ANY server of that family answers, on any port, so a server the relay does not carry (a port it drops)
+costs nothing once another server of the family has answered.
 
 THE SERVERS ARE AN EXPLICIT PARAMETER OF THE LAUNCH, never an environment variable and never a browser declaration.
 :data:`DEFAULT_STUN_SERVERS` are the defaults; ``udp_stun_servers`` (a list of ``"ip:port"`` IPv4 literals and
@@ -101,14 +103,17 @@ from ._proxy import UDP_EXIT_VALUES, ProxyEndpoint, parse_proxy, road_of
 
 log = logging.getLogger(__name__)
 
-#: The STUN servers asked when the launch names none: two public anycast IPv4 addresses and one IPv6, in the form the
-#: ``udp_stun_servers`` parameter takes (``"ip:port"`` and ``"[ipv6]:port"``: an IP literal and a port, the core never
-#: resolves a name). The IPv4 pair is two different anycast prefixes, so a lost datagram, a slow site or one prefix refused
-#: by the proxy's network does not make the measurement blind. The IPv6 one is the AAAA record of the STUN name of the second anycast operator,
-#: which answers a Binding request over IPv6 (verified 2026-12-10). Source and date of verification are recorded in the
-#: study notes (invisible_WebRTC/notes), not here. The addresses are not guaranteed by their operator: a change makes the
-#: answer ``unmeasured`` or ``no``, never a wrong ``coherent``.
-DEFAULT_STUN_SERVERS: Tuple[str, ...] = ("141.101.90.1:3478", "162.159.207.1:3478", "[2606:4700:49::]:3478")
+#: The STUN servers asked when the launch names none, in the form the ``udp_stun_servers`` parameter takes (``"ip:port"`` and
+#: ``"[ipv6]:port"``: an IP literal and a port, the core never resolves a name). The first three are the two public anycast IPv4
+#: prefixes and the IPv6 address of the second operator's STUN name, on port 3478, the port the operator documents: the two IPv4
+#: prefixes are different, so a lost datagram, a slow site or one prefix refused by the proxy's network does not make the
+#: measurement blind. The last two are the IPv4 address of the operator's STUN name and the same IPv6 address, on port 443, for a
+#: relay that carries UDP to port 443 only (a class of providers seen in the survey of real proxies). The 443 entries are an
+#: addition, never a substitute. Source and date of verification are recorded in the study notes (invisible_WebRTC/notes), not
+#: here. The addresses are not guaranteed by their operator: if the 443 entries stop answering, the measurement gives what it gave
+#: without them, and a change makes the answer ``unmeasured`` or ``no``, never a wrong ``coherent``.
+DEFAULT_STUN_SERVERS: Tuple[str, ...] = ("141.101.90.1:3478", "162.159.207.1:3478", "[2606:4700:49::]:3478",
+                                         "162.159.207.0:443", "[2606:4700:49::]:443")
 
 # ── the schedule: nICEr's, not ours ─────────────────────────────────────────
 #: The STUN client of the engine (nICEr, `stun_client_ctx.cpp`, read at engine commit 2f8d1d70a7) retransmits a Binding
