@@ -111,14 +111,11 @@ def test_both_builds_write_the_same_theme_and_desktop_byte_for_byte(monkeypatch)
 
 
 def test_the_desktop_defaults_are_their_only_copy():
-    """The group is seeded from its dataclass defaults and nothing else: a
-    profile without pins carries exactly `DesktopProfile()`, and no raw key of
-    the group is also injected by the sampler, which would win over it."""
-    from invisible_core._fpforge import _sampler
-    from invisible_core._fpforge.profile import DesktopProfile, _DESKTOP_RAW
+    """Every field of the group is a constant whose value is its dataclass default, so a profile without pins
+    carries exactly `DesktopProfile()`."""
+    from invisible_core._fpforge.profile import DesktopProfile
 
     assert generate_profile(42).desktop == DesktopProfile()
-    assert not set(_DESKTOP_RAW.values()) & set(_sampler._LOCKED)
 
 
 @pytest.mark.parametrize("record", [

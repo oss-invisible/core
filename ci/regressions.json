@@ -1409,6 +1409,50 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_hardware_report_is_the_snapshot_kept.py::test_a_report_with_other_bytes_than_the_snapshot_kept_is_refused_without_update",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "fetch rewrote the kept snapshot with whatever the report served, so a changed source went unnoticed",
+  "fix": "oss-invisible/core@14ae20e997ef939f683a2680197e3f6aa18f62a5",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_pin_that_makes_an_impossible_machine_is_refused.py::test_a_pin_that_breaks_an_invariant_is_refused_with_the_pin_and_the_invariant",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "generate_profile took any pin as given, so a pin could make a machine that breaks an invariant of a real Windows machine (the WebM encoder off, an odd thread count, a work area that does not end at the taskbar, a render-noise seed never measured as clean) and the launch declared it",
+  "fix": "oss-invisible/core@7429141acf47fd4521f8f6da9c53603eca187f5d",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_profile_to_prefs_dict.py::test_to_prefs_dict_has_the_keys_of_the_base_but_the_ones_the_profile_has_no_field_for",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Profile.to_prefs_dict() of the generator of the 77 dropped app_code_name, product_sub and webdriver, three keys of the base that the consumers of the core read (locked values of the old sampler, which are constants of the core)",
+  "fix": "oss-invisible/core@d5f7ee221ae826b76686f801961bee484146c0fb",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_seed_outside_0_to_2_31_is_refused_by_the_public_calls.py::test_the_hand_refuses_a_seed_that_is_not_an_int_in_range_on_every_way_in",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the hand (Juggler) took a seed outside 0..2**31-1 or of another type (int(seed) on the engine pref, no check in the three personas), so a session could have the profile of one seed and the hand of another",
+  "fix": "oss-invisible/core@4c9895585777c2867c3b276b83d6be23da9bb6c0",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
+ },
+ {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_the_proxy_of_a_context_is_the_last_command_about_it_before_its_first_page",
   "os": [
    "linux",
@@ -1417,6 +1461,28 @@
   "defect": "a new context's own proxy (Browser.setContextProxy) was sent FIRST, before every other option of the context (setIgnoreHTTPSErrors, setOnlineOverride, the credentials, the headers and the rest), while Playwright's FFBrowserContext.initialize sends it last; the engine opens the context's DoH connection (the warm one) when it receives Browser.setContextProxy, so that connection was opened by a context whose options were not in place yet: in the lab the warm reached the DoH server before the context's certificate exception and the server saw the handshake refused with bad_certificate (final 1, run 50524884022, job 155917421919: one refused handshake on each gateway of its own, gw-1/2/4/6)",
   "fix": "oss-invisible/core@c7c073e908cc8baede09a7a3869be7fb0c885692",
   "pr": "oss-invisible/core#442",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_profile_to_prefs_dict.py::test_screen_avail_h_is_the_height_the_engine_is_given_at_a_scale_other_than_1",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "to_prefs_dict gave screen_avail_h as the device height less the taskbar in CSS pixels, while the engine is given the height less the taskbar at the scale: two values for one work area at a scale other than 1",
+  "fix": "oss-invisible/core@7fe50340efd0b03d254945c95cb120654012387a",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_profile.py::test_the_work_area_of_the_profile_is_the_one_the_engine_is_given_at_every_scale",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the profile field screen.avail_height was the device height less the taskbar in CSS pixels, a second value beside the work area the engine is given at a scale other than 1",
+  "fix": "oss-invisible/core@aab2bb808681529588c2ae5e229497e0a657ac95",
+  "pr": "oss-invisible/core#437",
   "added": "2026-12-19"
  }
 ]

@@ -113,8 +113,13 @@ def test_timezone_argument_changes_prefs():
 def test_pin_argument_forces_specific_fields():
     """Pin forces a specific field while the rest stays seed-derived."""
     plain = get_default_stealth_prefs(seed=42, timezone="America/New_York", locale="en-US")
+    # 8 threads: seed 42 draws 12, and 8 is a thread count of the processors of its integrated GPU family (GFX9-RENOIR:
+    # 4, 6, 8, 12, 16 in scripts/tables/sources/integrated-gpu-processors.json), so no invariant refuses it. The 999 of
+    # before is an odd count, which the invariant `even` of `_invariants.py` refuses (no Windows machine under Firefox
+    # has an odd one: a public dataset of real browser fingerprints, 1,092 machines).
     pinned = get_default_stealth_prefs(
-        seed=42, pin={"hardware.concurrency": 999}, timezone="America/New_York", locale="en-US"
+        seed=42, pin={"hardware.concurrency": 8}, timezone="America/New_York", locale="en-US"
     )
     # something in the dict must differ vs the plain seed=42 build
     assert plain != pinned
+    assert pinned["zoom.stealth.hw_concurrency"] == 8
