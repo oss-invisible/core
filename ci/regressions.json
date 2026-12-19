@@ -1396,5 +1396,16 @@
   "fix": "oss-invisible/core@b801761ddb98e2cd37c1da74138474fba8c04c8a",
   "pr": "oss-invisible/core#440",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_the_proxy_of_a_context_is_the_last_command_about_it_before_its_first_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a new context's own proxy (Browser.setContextProxy) was sent FIRST, before every other option of the context (setIgnoreHTTPSErrors, setOnlineOverride, the credentials, the headers and the rest), while Playwright's FFBrowserContext.initialize sends it last; the engine opens the context's DoH connection (the warm one) when it receives Browser.setContextProxy, so that connection was opened by a context whose options were not in place yet: in the lab the warm reached the DoH server before the context's certificate exception and the server saw the handshake refused with bad_certificate (final 1, run 50524884022, job 155917421919: one refused handshake on each gateway of its own, gw-1/2/4/6)",
+  "fix": "oss-invisible/core@c7c073e908cc8baede09a7a3869be7fb0c885692",
+  "pr": "oss-invisible/core#442",
+  "added": "2026-12-19"
  }
 ]
