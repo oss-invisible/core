@@ -26,6 +26,7 @@ cause and the remedy: an explicit IANA zone, or a writable cache.
 from __future__ import annotations
 
 import base64
+import functools
 import ipaddress
 import os
 import re
@@ -41,6 +42,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 import socks
+import urllib3.connection
+import urllib3.connectionpool
 
 from . import _udp_exit, environment
 from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
@@ -522,20 +525,109 @@ _V6_SOURCE = ("::", 0)
 
 
 class _BoundAdapter(requests.adapters.HTTPAdapter):
-    """An adapter whose pool opens every socket bound to ``source_address``.
+    """An adapter whose pool opens every socket bound to ``source_address`` (when given), and whose tunnels through an HTTP or HTTPS proxy
+    wait for the reply to the ``CONNECT`` under the time left of the question (``until``, see :class:`_Bounds`).
 
     ``source_address`` reaches ``create_connection`` for plain and for TLS
     connections alike: urllib3 hands the pool's connection keywords to both."""
 
-    def __init__(self, source_address: "tuple[str, int]", **kwargs: Any) -> None:
+    def __init__(self, source_address: "Optional[tuple[str, int]]" = None, until: Optional[float] = None, **kwargs: Any) -> None:
         # Before the base class: its __init__ builds the pool manager, which
         # asks for this.
         self._source_address = source_address
+        self._until = until
         super().__init__(**kwargs)
 
     def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
-        pool_kwargs["source_address"] = self._source_address
+        if self._source_address is not None:
+            pool_kwargs["source_address"] = self._source_address
         super().init_poolmanager(connections, maxsize, block, **pool_kwargs)
+
+    def proxy_manager_for(self, proxy, **proxy_kwargs):
+        manager = super().proxy_manager_for(proxy, **proxy_kwargs)
+        if self._until is not None and proxy.lower().startswith(("http://", "https://")):
+            manager.pool_classes_by_scheme = {"http": functools.partial(_TimedHTTPPool, until=self._until),
+                                              "https": functools.partial(_TimedHTTPSPool, until=self._until)}
+        return manager
+
+
+# ⛔ THE WAIT FOR THE REPLY TO A ``CONNECT`` IS BOUND BY THE TIME LEFT OF THE QUESTION, in ONE place (:func:`_wait_for_the_connect_reply`), read
+# by the two requests that send a ``CONNECT`` to an HTTP or HTTPS proxy: the tunnel to port 443 (:class:`_TimedTunnel`, through
+# :class:`_BoundAdapter`) and the tunnel to port 80 (:func:`_connect_to_port_80`). The TCP connect to the proxy keeps the connect half of the
+# slice, which is what tells a proxy that is not there; but a proxy that is there may take longer than that half to open the tunnel (a real
+# one answered after about 5.25 s, with half of 10 s at 5), and the retail Firefox waits for it. Nothing here adds a request, a connection
+# or a deadline: the budget of the question is still the only one.
+#
+# THE SAME RULE IS OPEN FOR A SOCKS PROXY, not applied: PySocks negotiates the whole exchange (greeting, authentication and the CONNECT) under
+# the ONE timeout of its socket, which is the connect half, and a SOCKS proxy that answers its CONNECT later than that half fails the probe.
+class _Bounds(tuple):
+    """The ``(connect, read)`` pair of the ``timeout`` of ``requests``, and with it ``until``: the instant (``time.monotonic``) at which the
+    budget of the question ends. A pair like any other for ``requests``; the code that waits for the reply to a ``CONNECT`` reads ``until``."""
+
+    until: float
+
+    def __new__(cls, connect: float, read: float, until: float) -> "_Bounds":
+        pair = super().__new__(cls, (connect, read))
+        pair.until = until
+        return pair
+
+
+def _wait_for_the_connect_reply(until: Optional[float]) -> Optional[float]:
+    """THE RULE: the time the socket of a proxy waits for the reply to a ``CONNECT`` is what is left of the budget of the question, which is
+    ``until - now`` (``None``: no budget is known, and the socket keeps the bound it has). Raises ``socket.timeout`` when nothing is left,
+    as the socket would after waiting."""
+    if until is None:
+        return None
+    left = until - time.monotonic()
+    if left <= 0:
+        raise socket.timeout("the budget of the question ran out before the proxy answered the CONNECT")
+    return left
+
+
+class _TimedTunnel:
+    """The mixin of a connection of urllib3: the socket waits for the reply to the ``CONNECT`` (``_tunnel``, which urllib3 calls once the TCP
+    connection to the proxy, and the TLS one of an HTTPS proxy, are open) for the time left of the question, and has the bound it had before
+    once the tunnel is open."""
+
+    until: Optional[float] = None
+
+    def _tunnel(self) -> None:
+        left = _wait_for_the_connect_reply(self.until)
+        if left is None:
+            return super()._tunnel()  # type: ignore[misc]
+        bound = self.sock.gettimeout()  # type: ignore[attr-defined]
+        self.sock.settimeout(left)  # type: ignore[attr-defined]
+        super()._tunnel()  # type: ignore[misc]
+        self.sock.settimeout(bound)  # type: ignore[attr-defined]
+
+
+class _TimedHTTPConnection(_TimedTunnel, urllib3.connection.HTTPConnection):
+    pass
+
+
+class _TimedHTTPSConnection(_TimedTunnel, urllib3.connection.HTTPSConnection):
+    pass
+
+
+class _TimedPool:
+    """The mixin of a pool of urllib3: every connection it makes knows the ``until`` of the request."""
+
+    def __init__(self, *args: Any, until: Optional[float] = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[call-arg]
+        self._until = until
+
+    def _new_conn(self) -> Any:
+        conn = super()._new_conn()  # type: ignore[misc]
+        conn.until = self._until
+        return conn
+
+
+class _TimedHTTPPool(_TimedPool, urllib3.connectionpool.HTTPConnectionPool):
+    ConnectionCls = _TimedHTTPConnection
+
+
+class _TimedHTTPSPool(_TimedPool, urllib3.connectionpool.HTTPSConnectionPool):
+    ConnectionCls = _TimedHTTPSConnection
 
 
 def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
@@ -555,6 +647,14 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
     if port_80 is not None:
         assert proxies, "a tunnel to port 80 is asked of a proxy"
         return _tunnel_to_port_80(url, proxies, timeout, *port_80)
+    until = getattr(timeout, "until", None)
+    if proxies and until is not None and urlsplit(proxies.get("https", "")).scheme in ("http", "https"):
+        # An HTTP or HTTPS proxy: the wait for the reply to its CONNECT is bound by the time left of the question (`_wait_for_the_connect_reply`).
+        with requests.Session() as session:
+            adapter = _BoundAdapter(until=until)
+            session.mount("https://", adapter)
+            session.mount("http://", adapter)
+            return session.get(url, proxies=proxies, timeout=timeout)
     if proxies or family == socket.AF_UNSPEC:
         return requests.get(url, proxies=proxies, timeout=timeout)
     source = _V6_SOURCE if family == socket.AF_INET6 else _V4_SOURCE
@@ -639,12 +739,16 @@ def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: 
         if tls_to_proxy:
             bundle = os.environ.get(environment.CA_BUNDLE) or requests.certs.where()
             sock = ssl.create_default_context(cafile=bundle).wrap_socket(sock, server_hostname=endpoint.host)
-        sock.settimeout(read_timeout)
+        # The reply to the CONNECT is waited for under the time left of the question (`_wait_for_the_connect_reply`); the status line of the
+        # origin, after it, under the read half.
+        left = _wait_for_the_connect_reply(getattr(timeout, "until", None))
+        sock.settimeout(read_timeout if left is None else left)
         sock.sendall((head + "\r\n").encode("ascii"))
         answer = _read_head(sock)
         opened = _status_of(answer)
         if not 200 <= opened < 300:
             raise OSError(f"Tunnel connection failed: {opened}")
+        sock.settimeout(read_timeout)
         origin = f"[{host}]" if ":" in host else host     # an IPv6 literal is a Host between brackets (RFC 9110 §7.2)
         sock.sendall(f"GET {path} HTTP/1.1\r\nHost: {origin}\r\nConnection: close\r\n\r\n".encode("ascii"))
         return _status_of(_read_head(sock, until=b"\r\n"))
@@ -882,7 +986,8 @@ def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[
         slice_ = min(timeout, remaining)
         # The family of the socket is told only to a request the host makes itself and bound to one family.
         bound = {} if proxies else {"family": _SOCKET_FAMILY[question]}
-        resp = _try_each_address(lambda way: _http_get(url, proxies=way, timeout=(slice_ / 2, slice_ / 2), **bound), proxies)
+        resp = _try_each_address(lambda way: _http_get(url, proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, started + remaining), **bound),
+                                 proxies)
         resp.raise_for_status()
         parsed = ipaddress.ip_address(_echo_address(resp.text, by_literal))   # raises ValueError if not an IP
         wanted = _QUESTION_VERSION[question]
@@ -1044,9 +1149,11 @@ def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, en
                         budget: float) -> bool:
     """Whether the twin of ``probe`` (the same host on port 80, through the same proxy and with the same form of destination) was
     tunnelled: the request got a status line, whichever it is. Once, with the guard of the probe it follows."""
-    slice_ = min(timeout, min(budget, _QUESTION_BUDGET.get(probe.question, budget)))
+    question = min(budget, _QUESTION_BUDGET.get(probe.question, budget))
+    slice_ = min(timeout, question)
+    until = time.monotonic() + question
     try:
-        _try_each_address(lambda way: _http_get(_port_80_url(probe.url), proxies=way, timeout=(slice_ / 2, slice_ / 2),
+        _try_each_address(lambda way: _http_get(_port_80_url(probe.url), proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, until),
                                                 port_80=(road, endpoint)), proxies)
     except Exception:  # noqa: BLE001 - a twin that fails is a tunnel to port 80 that did not open
         return False
