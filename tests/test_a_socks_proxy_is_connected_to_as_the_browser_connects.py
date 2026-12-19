@@ -18,9 +18,12 @@ THE CASES, each on the real ``requests``, ``urllib3`` and PySocks over loopback 
 and, on the function that decides it (``_geo._connect_with_backup``), with fake connections that block on events and no socket:
 
   * a primary that fails at once opens no backup, and its error is the one raised;
+  * a primary that finishes before the time of the backup opens no backup, and the wait for it is the whole time of Firefox (the timer of the
+    function is replaced by one that never expires before the primary ends, and records what it was asked to wait);
   * a primary that is slow gets a backup, the first success wins and the connection that lost is closed;
   * both failed: the error is the primary's, and the connection was opened twice, not three times;
-  * the failure of the backup, while the primary goes on, does not end the wait: the primary's success is the result.
+  * the failure of the backup, while the primary goes on, does not end the wait: the primary's success is the result;
+  * the time of the backup is the preference ``network.http.connection-retry-timeout`` of Firefox, 250 ms, with its source cited beside the constant.
 
 No case reads a clock: the time of the backup is an argument of the function (``after``), the blocked connections wait on events, and the
 gateways keep a request open until the test closes them. The names of the code under test are read inside the tests, so that the file is
@@ -29,8 +32,11 @@ collected on the code before the change and the cases of the gateways fail by as
 from __future__ import annotations
 
 import collections
+import inspect
+import queue
 import socket
 import threading
+import types
 
 import pytest
 import socks
@@ -147,6 +153,44 @@ def test_a_primary_that_fails_at_once_opens_no_backup_and_its_error_is_raised():
     with pytest.raises(ConnectionRefusedError, match="the proxy answered no"):
         _geo._connect_with_backup(opener, None, after=3600)    # the time of the backup is never reached: the primary ends first
     assert len(opener.opened) == 1, "a primary that failed before the time of the backup opened %d connections" % len(opener.opened)
+
+
+class _TimedQueue:
+    """The queue of ``_geo._connect_with_backup`` with a timer that never expires before the answer: ``get`` records the ``timeout`` it was asked
+    and waits for the answer without a limit, so a primary that finishes before the time of the backup (shortly before or long before is the same)
+    ends the wait on its own, and the one thing left to read is how long the code asked to wait."""
+
+    def __init__(self) -> None:
+        self._real: "queue.Queue" = queue.Queue()
+        self.waits: list = []
+
+    def put(self, item) -> None:
+        self._real.put(item)
+
+    def get(self, block=True, timeout=None):
+        self.waits.append(timeout)
+        return self._real.get()
+
+
+def test_a_primary_that_finishes_before_the_time_of_the_backup_opens_no_backup_and_the_wait_is_the_time_of_firefox(monkeypatch):
+    """Red when a backup is opened before the wait ends, when the wait is shorter than ``_geo._SOCKS_BACKUP_AFTER``, or when it has another value.
+    ``after`` is not given: its default is read from the constant at the call. The timer is the wait on the queue, replaced by one that does not
+    expire before the primary ends, which is a primary that finishes before the time of the backup."""
+    timed = _TimedQueue()
+    monkeypatch.setattr(_geo, "queue", types.SimpleNamespace(Queue=lambda: timed, Empty=queue.Empty))
+    opener = _Opener(lambda connection: connection, lambda connection: pytest.fail("a backup was opened"))
+    won = _geo._connect_with_backup(opener, None)
+    assert timed.waits == [_geo._SOCKS_BACKUP_AFTER], "the waits asked were %r, not one of the whole time of the backup of Firefox" % (timed.waits,)
+    assert len(opener.opened) == 1, "a primary that finished before the time of the backup opened %d connections" % len(opener.opened)
+    assert won is opener.opened[0], "the connection that won is not the primary"
+
+
+def test_the_time_of_the_backup_is_the_preference_connection_retry_timeout_of_firefox():
+    """Firefox 159, ``modules/libpref/init/all.js:1197``: ``pref("network.http.connection-retry-timeout", 250);``, in milliseconds."""
+    assert _geo._SOCKS_BACKUP_AFTER == 250 / 1000, "the time of the backup is %r s, not the 250 ms of the preference" % (_geo._SOCKS_BACKUP_AFTER,)
+    source = inspect.getsource(_geo)
+    assert "modules/libpref/init/all.js:1197" in source and "network.http.connection-retry-timeout" in source, \
+        "the source of the time of the backup is not cited beside the constant"
 
 
 def test_a_slow_primary_gets_a_backup_the_first_success_wins_and_the_connection_that_lost_is_closed():
