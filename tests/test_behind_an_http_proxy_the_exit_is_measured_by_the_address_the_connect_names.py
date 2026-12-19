@@ -1,4 +1,4 @@
-"""Behind an HTTP or HTTPS proxy the exit is measured by ADDRESS and by NAME, and a proxy that tunnels to nothing stops the launch.
+"""Behind an HTTP or HTTPS proxy the exit is measured by ADDRESS and by NAME, and a proxy that tunnels to none of the echoes leaves the exit unmeasured.
 
 THE FACT (engine 74, commit ``d1ec171b4c`` of the engine, read with ``git show``): behind an HTTP or HTTPS proxy the browser resolves a
 name by DoH through the proxy and the CONNECT names the address it got, not the name (``netwerk/protocol/http/StealthConnectTarget.cpp``:
@@ -8,9 +8,11 @@ brackets, ``StealthConnectTarget.cpp:57-68``). The core measures the exit by eve
 sent ``CONNECT 1.1.1.1:443`` and ``CONNECT [2606:4700:4700::1111]:443`` (by address), ``CONNECT name:443`` (by name), and the twin of each on
 port 80.
 
-A proxy that answers a refusal to the CONNECT of every probe, by address and by name, is a proxy that tunnels to nothing: the launch is
-refused with the class ``proxy_rejected``, whatever zone was asked for. A proxy that refuses one family only leaves that family absent, as
-the browser would see it. The proxy here is a fake on loopback (port 0, shut down at the end of each test) that records every request
+A proxy that answers a refusal to the CONNECT of every probe, by address and by name, opens no tunnel to the echoes of the measurement, and
+a proxy that lets through only an allowlist of sites answers every echo that way: the exit stays unmeasured and the error is kept as
+``seen_error`` of the class ``proxy_rejected``. A zone written goes on (the retail Firefox starts behind such a proxy); the zone ``auto``,
+which needs the address of the exit, is refused with that error. A proxy that refuses one family only leaves that family absent, as the
+browser would see it. The proxy here is a fake on loopback (port 0, shut down at the end of each test) that records every request
 target it is sent; no name reaches a resolver and no real address is asked.
 
 The names of the code under test are read inside the tests: the file is collected on the code before the change too, where every
@@ -28,6 +30,7 @@ import requests
 
 from _exit_support import EXIT6
 from invisible_core import _geo, _udp_exit
+from invisible_core._exit import UNMEASURED
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 
@@ -193,23 +196,45 @@ def test_an_https_proxy_scheme_is_asked_for_the_same_literals():
     assert (http.name_scheme, https.name_scheme) == ("http", "https"), "the proxy is sent the name by the same scheme"
 
 
-# --- (b) a proxy that refuses the address stops the launch ----------------------------------------------------------
+# --- (b) a proxy that opens no tunnel to any echo: a zone written goes on, the zone auto is refused ---------------------
 
 
-@pytest.mark.parametrize("timezone", ["Europe/Rome", "auto"], ids=["explicit-zone", "auto-zone"])
-def test_a_proxy_that_answers_403_to_every_connect_refuses_the_launch_whatever_the_zone(proxy_of, timezone):
+def test_a_proxy_that_answers_403_to_every_connect_lets_a_zone_written_go_on_with_the_exit_unmeasured(proxy_of):
+    """CHANGED (was ``test_a_proxy_that_answers_403_to_every_connect_refuses_the_launch_whatever_the_zone``, parametrized over ``Europe/Rome``
+    and ``auto``: ``error.kind == "proxy_rejected"`` for both): a proxy that answers every echo without opening the tunnel says only that it
+    opens none to OUR echoes. A proxy that lets through an allowlist of sites answers that way and carries the sites of its user, and the
+    retail Firefox starts behind it, so the launch with a zone written goes on (the fourth question of ``CLAUDE.md``: where the retail starts,
+    ours starts; the refusal of a zone written was born with no census of the proxies it excludes, ``f4117b0``, 2026-12-10). The exit is
+    not measured, and the error is kept for the report."""
     proxy = proxy_of(_refuse_every_connect)
-    error, geo = _launch(proxy.proxy, timezone)
-    assert error is not None, "the launch went on behind a proxy that refuses every tunnel to an address"
+    error, geo = _launch(proxy.proxy, "Europe/Rome")
+    assert error is None, "the launch with a zone written was refused behind a proxy that opens no tunnel to the echoes: %s" % error
+    assert geo.timezone == "Europe/Rome", "the zone of the session is the one written: %r" % geo.timezone
+    exit = geo.exit
+    assert exit.seen is None and (exit.v4, exit.v6) == (None, None), "an exit was seen where every tunnel was refused: %r" % (exit,)
+    assert (exit.forms.name, exit.forms.address, exit.forms.port_80) == (UNMEASURED,) * 3, "the forms were %r" % (exit.forms,)
+    assert exit.seen_error is not None and exit.seen_error.kind == "proxy_rejected", "the report lost the error: %r" % exit.seen_error
+
+
+def test_a_proxy_that_answers_403_to_every_connect_refuses_the_zone_auto_and_says_to_give_the_zone(proxy_of):
+    """CHANGED (was ``test_a_proxy_that_answers_403_to_every_connect_refuses_the_launch_whatever_the_zone``, the case ``auto`` of it): the
+    zone ``auto`` needs the address of the exit, which is not measured, so it is still refused with ``proxy_rejected``; the message now also
+    says that an explicit zone goes on."""
+    proxy = proxy_of(_refuse_every_connect)
+    error, geo = _launch(proxy.proxy, "auto")
+    assert error is not None, "the zone auto went on behind a proxy that opens no tunnel to the echoes: %r" % (geo,)
     assert error.kind == "proxy_rejected", "the launch was refused as %r: %s" % (error.kind, error)
+    assert "give an explicit IANA zone" in str(error), "the way out is not said: %r" % str(error)
 
 
 def test_the_refusal_names_the_proxy_the_destinations_and_the_status_and_what_to_do_and_no_credentials(proxy_of):
     """CHANGED (was ``..._names_the_proxy_the_address_and_the_status_the_reason_and_what_to_do...``: the class ``connect_address_refused``
     and its text about DoH and IP addresses are gone): the refusal says the proxy refuses a tunnel to every destination asked, names and
-    addresses, with the codes it answered and the advice of the class ``proxy_rejected``."""
+    addresses, with the codes it answered and the advice of the class ``proxy_rejected``.
+    CHANGED (was asked with the zone ``Europe/Rome``): a zone written is no longer refused, so the refusal whose message is read is the
+    one of the zone ``auto``; every assertion on the message is the same."""
     proxy = proxy_of(_refuse_every_connect)
-    error, _ = _launch(proxy.proxy, "Europe/Rome")
+    error, _ = _launch(proxy.proxy, "auto")
     assert error is not None and error.kind == "proxy_rejected", "no refusal of this class was raised"
     message = str(error)
     assert proxy.server in message, message
@@ -223,9 +248,11 @@ def test_the_refusal_names_the_proxy_the_destinations_and_the_status_and_what_to
 
 def test_behind_a_proxy_that_refuses_every_tunnel_the_name_is_asked_as_well_as_the_address(proxy_of):
     """CHANGED (was ``..._that_refuses_the_address_no_name_is_asked_instead``, which asserted every CONNECT was an address): the refusal
-    of the launch is a road on which NO form got through, so the name is asked too, once, before the launch is refused."""
+    of the launch is a road on which NO form got through, so the name is asked too, once, before the launch is refused.
+    CHANGED (was asked with the zone ``Europe/Rome``): a zone written is no longer refused, so the launch that is refused is the one of the
+    zone ``auto``; the probes asserted are the same."""
     proxy = proxy_of(_refuse_every_connect)
-    error, _ = _launch(proxy.proxy, "Europe/Rome")
+    error, _ = _launch(proxy.proxy, "auto")
     assert error is not None, "the launch was not refused"
     on_443 = [t for t in proxy.connects if t.endswith(":443")]
     assert [t for t in on_443 if _is_an_address(t)] and [t for t in on_443 if not _is_an_address(t)], (
@@ -234,14 +261,20 @@ def test_behind_a_proxy_that_refuses_every_tunnel_the_name_is_asked_as_well_as_t
     assert not proxy.gets, proxy.gets
 
 
-def test_the_refusal_is_read_from_the_exit_by_whoever_holds_a_proxy_and_not_for_a_direct_session(proxy_of):
-    """A context with a proxy of its own raises what a launch raises: both read ``refusal_of(exit, proxy_set)``."""
+def test_the_zone_decides_what_is_made_of_the_refusal_of_the_exit_by_whoever_holds_a_proxy_and_a_direct_session_has_none(proxy_of):
+    """CHANGED (was ``test_the_refusal_is_read_from_the_exit_by_whoever_holds_a_proxy_and_not_for_a_direct_session``: ``refusal_of(exit, True)``
+    was the ``proxy_rejected`` error of the exit, whatever the zone): a context with a proxy of its own and a launch both decide with
+    ``session_geo_of``, and ``refusal_of`` has no refusal behind a proxy (the proxy that opens no tunnel to the echoes may open one to the sites
+    of its user, where the retail Firefox starts): the zone ``auto`` raises the error of the exit, a zone written goes on."""
     proxy = proxy_of(_refuse_every_connect)
     exit = _measure(proxy.proxy)
     assert exit.seen is None and (exit.v4, exit.v6) == (None, None)
-    refusal = _geo.refusal_of(exit, True)
-    assert refusal is not None and refusal.kind == "proxy_rejected", "refusal_of did not return the refusal of the exit"
-    assert refusal is exit.seen_error
+    assert exit.seen_error.kind == "proxy_rejected"
+    assert _geo.refusal_of(exit, True) is None, "a proxy that opens no tunnel to the echoes is no refusal of the launch"
+    with pytest.raises(_geo.GeoTimezoneError) as refused:
+        _geo.session_geo_of(exit, "auto", proxy.proxy, "it-IT")
+    assert refused.value is exit.seen_error, "the zone auto did not raise the error of the exit"
+    assert _geo.session_geo_of(exit, "Europe/Rome", proxy.proxy, "it-IT").timezone == "Europe/Rome"
     assert _geo.refusal_of(exit, False) is None, "a direct session has no proxy to refuse"
 
 
@@ -254,15 +287,22 @@ def test_a_407_is_the_credentials_and_not_a_refusal_of_the_launch(proxy_of):
     assert _geo.refusal_of(exit, True) is None
 
 
-def test_a_502_to_every_probe_is_a_proxy_that_rejects_the_tunnel_and_the_launch_is_refused(proxy_of):
+def test_a_502_to_every_probe_is_a_proxy_that_rejects_the_tunnel_and_follows_the_rule_of_every_such_proxy(proxy_of):
     """CHANGED (was ``test_only_a_4xx_other_than_407_is_the_refusal_of_an_address``, parametrized with 502: ``refusal_of(...) is None``):
-    the one refusal of a proxy is a road on which no probe got through and every one was answered ``proxy_rejected``, whatever the code
-    (the code decides nothing, it is for the message), so a proxy that fails with a 502 to every destination is refused too."""
+    a road on which no probe got through and every one was answered ``proxy_rejected``, whatever the code (the code decides nothing, it is
+    for the message), so a proxy that fails with a 502 to every destination is the same as one that answers 403.
+    CHANGED again (was ``test_a_502_to_every_probe_is_a_proxy_that_rejects_the_tunnel_and_the_launch_is_refused``: ``refusal_of(exit, True) is
+    exit.seen_error``): the rule of every such proxy is the one of the 403: the zone ``auto`` is refused, a zone written goes on with the exit
+    unmeasured (the retail Firefox starts behind a proxy that opens no tunnel to the echoes but opens one to the sites of its user)."""
     proxy = proxy_of(lambda authority: _reply("502 Bad Gateway"))
     exit = _measure(proxy.proxy)
     assert exit.seen is None
     assert exit.seen_error.kind == "proxy_rejected"
-    assert _geo.refusal_of(exit, True) is exit.seen_error
+    assert _geo.refusal_of(exit, True) is None
+    refused, _ = _launch(proxy.proxy, "auto")
+    assert refused is not None and refused.kind == "proxy_rejected", "the zone auto was not refused as proxy_rejected: %r" % refused
+    error, geo = _launch(proxy.proxy, "Europe/Rome")
+    assert error is None and geo.exit.seen is None, "the launch with a zone written did not go on: %r" % error
 
 
 # --- (c) a family that is refused is absent, and the launch goes on ---------------------------------------------------

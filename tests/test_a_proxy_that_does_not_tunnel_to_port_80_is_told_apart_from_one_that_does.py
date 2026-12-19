@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from _tunnel_lab import EXIT4, NAME4, laboratory
+from _tunnel_lab import EXIT4, NAME4, TWIN6, laboratory
 from invisible_core import _geo
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
@@ -67,3 +67,17 @@ def test_a_proxy_that_tunnels_to_names_only_gets_the_twin_by_name_only(lab, kind
     exit = _measure(proxy)
     assert exit.forms.port_80 == "accepted"
     assert len(lab.plain.requests) == 1, "only the twin by name reached the origin: %r" % lab.plain.requests
+
+
+def test_the_twin_of_an_ipv6_literal_is_a_connect_to_it_in_brackets_and_a_host_in_brackets_without_a_port(lab, monkeypatch):
+    """The twin of the probe by IPv6 address through an HTTP proxy: the proxy is sent ``CONNECT [addr]:80``, and inside the tunnel the
+    request names the origin by ``Host: [addr]``, between brackets and with no port, the way a browser writes it for port 80
+    (RFC 9110 section 7.2)."""
+    monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": _geo._LITERAL_ECHOES["v4"],
+                                                  "v6": ("https://[%s]:%d/trace" % (TWIN6, lab.echo.port),)})
+    proxy = lab.proxy("http", addresses=True, names=True, port_80=True)
+    _measure(proxy)
+    twins = [(r.atyp, r.host, r.answer) for r in proxy.connects() if r.port == 80 and r.atyp == 4]
+    assert twins == [(4, TWIN6, proxy.opened)], "the proxy was sent CONNECT [%s]:80 and opened it: %r\n%s" % (TWIN6, twins, proxy.describe())
+    hosts = {h for h in lab.plain.hosts if TWIN6 in h}
+    assert hosts == {"[%s]" % TWIN6}, "the origin read the Host lines %r for the IPv6 twin (every Host line read: %r)" % (sorted(hosts), lab.plain.hosts)
