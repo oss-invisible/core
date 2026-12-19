@@ -59,7 +59,9 @@ import ipaddress
 import json
 import os
 import re
+import importlib.util
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -67,6 +69,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "ci_regressions.py"
 LIST_PATH = "ci/real-sites-exceptions.json"
 LIST_FILE = ROOT / LIST_PATH
 ROW_KEYS = {"file", "function", "kind", "why"}
@@ -186,6 +189,19 @@ class Case:
         return (self.file, self.function, self.kind)
 
 
+def _load_script():
+    """scripts/ci_regressions.py: the one reading of the e2e marker (`_e2e_aliases`, `_marks_e2e`, `_body_marks_e2e`) is that of the script; this file does
+    not read the marker a second way."""
+    spec = importlib.util.spec_from_file_location("ci_regressions_under_the_real_site_check", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+regressions = _load_script()
+
+
 def _dotted(node: ast.AST) -> list[str] | None:
     parts: list[str] = []
     while isinstance(node, ast.Attribute):
@@ -195,15 +211,6 @@ def _dotted(node: ast.AST) -> list[str] | None:
         parts.append(node.id)
         return list(reversed(parts))
     return None
-
-
-def _is_e2e(node: ast.AST) -> bool:
-    """`pytest.mark.e2e`, `mark.e2e`, either called, or a list or tuple holding one."""
-    if isinstance(node, (ast.List, ast.Tuple)):
-        return any(_is_e2e(e) for e in node.elts)
-    if isinstance(node, ast.Call):
-        return _is_e2e(node.func)
-    return isinstance(node, ast.Attribute) and node.attr == MARKER and (_dotted(node.value) or [""])[-1] == "mark"
 
 
 def _is_test_name(name: str) -> bool:
@@ -217,7 +224,7 @@ class _Scan:
         self.module_env: dict[str, set[str]] = {}
         self.returns: dict[str, set[str]] = {}
         self.helpers: dict[str, bool] = {}                   # function of the file that hands a parameter to a sink -> its strings need a scheme
-        self.aliases: set[str] = set()                       # names assigned `pytest.mark.e2e`
+        self.aliases: set[str] = regressions._e2e_aliases(self.tree)   # names that the module assigns to the marker
         self.module_marked = False
         self.units: list[tuple[str, ast.AST, bool, bool]] = []   # (name, node, is_test, marked)
 
@@ -425,14 +432,7 @@ class _Scan:
     def run(self) -> tuple[list[Use], dict[str, tuple[bool, bool]], bool]:
         """(the uses, unit name -> (is a test function, carries the marker), the module carries the marker)."""
         body = self.tree.body
-        for stmt in body:
-            if isinstance(stmt, ast.Assign):
-                for target in stmt.targets:
-                    if isinstance(target, ast.Name):
-                        if target.id == "pytestmark" and _is_e2e(stmt.value):
-                            self.module_marked = True
-                        elif _is_e2e(stmt.value):
-                            self.aliases.add(target.id)
+        self.module_marked = regressions._body_marks_e2e(body, self.aliases)
         self.find_helpers()
         # module-level env and the values that functions return (fixtures that hand out a URL)
         for stmt in body:
@@ -455,7 +455,7 @@ class _Scan:
         units: dict[str, tuple[bool, bool]] = {}
 
         def marked(decos: list[ast.AST]) -> bool:
-            return any(_is_e2e(d) or (isinstance(d, ast.Name) and d.id in self.aliases) for d in decos)
+            return any(regressions._marks_e2e(d, self.aliases) for d in decos)
 
         def unit(name: str, node: ast.AST, is_test: bool, carries: bool) -> None:
             env = self.build_env(node, self.module_env)
@@ -679,6 +679,11 @@ def test_a_real_site_rule_broken_is_red(source, expected):
     _src("import pytest", "@pytest.mark.e2e", "def test_real(page):", "    page.goto('https://github.com/')"),
     _src("import pytest", "@pytest.mark.e2e", "class TestK:", "    def test_real(self, page):", "        page.goto('https://github.com/')"),
     _src("import pytest", "e2e = pytest.mark.e2e", "@e2e", "def test_real(page):", "    page.goto('https://github.com/')"),
+    # the three readings of the marker that this file did not have before it used the one of scripts/ci_regressions.py: `pytestmark = <alias>`, an annotated
+    # alias and a called alias
+    _src("import pytest", "e2e = pytest.mark.e2e", "pytestmark = e2e", "def test_real(page):", "    page.goto('https://github.com/')"),
+    _src("import pytest", "e2e: object = pytest.mark.e2e", "@e2e", "def test_real(page):", "    page.goto('https://github.com/')"),
+    _src("import pytest", "e2e = pytest.mark.e2e", "@e2e()", "def test_real(page):", "    page.goto('https://github.com/')"),
     _src("import pytest", "pytestmark = [pytest.mark.e2e, pytest.mark.wall_clock]", "def test_real(page):", "    page.goto('https://github.com/')"),
     # a file that holds only local checks, and a function with no host at all beside a real attempt under the marker
     _src("def test_a(page):", "    page.goto('http://127.0.0.1:8000/')", "def test_b(page):", "    page.goto('http://a.test/')"),

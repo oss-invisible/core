@@ -120,12 +120,14 @@ one test in it; without a title every test of the file counts).
              among its files (`gh api --paginate repos/<o>/<r>/pulls/<N>/files`) the one whose `filename` is the registry (its path from the
              root, `ci/regressions.json` when the registry is not under --root) has `status` added or modified and a `patch` with a line that
              starts with `+` and whose text, without the leading spaces, starts with `"test": ` and the id as JSON (a `"old":` line of a
-             `replaced` is not one); a pull request that does not touch the registry, a patch that is missing (too big) or an answer that is not
-             the JSON of the API is red. Anything else, or a `gh` that fails, is red;
+             `replaced` is not one) and NO line that starts with `-` and has the same text (a row that the patch removes and adds again, in a
+             rename, a reorder or a rewrite, was already there: it is not a birth, and the message says so); a pull request that does not touch
+             the registry, a patch that is missing (too big) or an answer that is not the JSON of the API is red. Anything else, or a `gh` that fails, is red;
           3. otherwise the row is born here (no --event-pr, or the same `pr`) and is proved as follows. First of all, whatever its kind, a
              row whose `fix` is in another repository than --repo needs that fix to exist: `gh api repos/<fix repo>/commits/<sha>` must answer
-             with that `sha` (in lower case), and a row that carries `red_on_old` must cite a run of the fix's repository (the letters of the
-             name do not matter: "the run cited by red_on_old is of <X>, the fix is of <Y>"); else it is red, before anything below.
+             with that `sha` (in lower case), and a row that carries `red_on_old` must cite a run of the fix's repository or of --repo, the one that carries
+             the registry (the letters of the name do not matter: "the run cited by red_on_old is of <X>, neither the repository of the fix (<Y>) nor the
+             one of the registry (<Z>)"); else it is red, before anything below.
         PYTEST ROW (`PROVE_RULE`). First the structural cases decide (see the rows above): (a) the test carries `pytest.mark.e2e` (an `ast`
         reading of the test file of the head: the names after the file (`Class::function`, whole), without `[..]`, on the function, its class or the module's
         `pytestmark`, also through a name that the module assigns to the marker at its top level: `e2e = pytest.mark.e2e`, then `@e2e` or
@@ -2128,8 +2130,9 @@ def _registry_path(registry: str, root: Path) -> str:
 def _adds_the_row(run, repo: str, number: str, pr: str, test: str, registry_path: str) -> tuple[bool, str]:
     """(True, "") when the pull request `pr` ADDED the row `test` to the registry: among its files (`gh api --paginate repos/<repo>/pulls/<N>/files`) the one
     whose `filename` is `registry_path`, with `status` added or modified, has a line in its `patch` that starts with `+` and whose text, without the
-    leading spaces, starts with `"test": ` and the id as JSON (a line `"old": ...` of a `replaced` is not one). (False, why) otherwise; what cannot be
-    decided (no patch, an answer that is not the JSON of the API, a `gh` that fails) is red."""
+    leading spaces, starts with `"test": ` and the id as JSON (a line `"old": ...` of a `replaced` is not one), and NO line that starts with `-` and
+    has the same text: only a NET addition is a birth, a row that the patch also removes (a rename, a reorder or a rewrite of the row) was already there.
+    (False, why) otherwise; what cannot be decided (no patch, an answer that is not the JSON of the API, a `gh` that fails) is red."""
     prefix = "a row born in another event is proved by the pull request that carried it: "
     got = _call(run, ["gh", "api", "--paginate", "repos/%s/pulls/%s/files" % (repo, number)])
     if got.returncode != 0:
@@ -2145,8 +2148,13 @@ def _adds_the_row(run, repo: str, number: str, pr: str, test: str, registry_path
     if not isinstance(patch, str):
         return False, prefix + "the files of %s give no patch for %s (the diff is too big for the API), so it cannot be decided whether it added the row" % (pr, registry_path)
     wanted = '"test": ' + json.dumps(test)
-    if not any(ln.startswith("+") and not ln.startswith("+++") and ln[1:].lstrip().startswith(wanted) for ln in patch.splitlines()):
+    lines = patch.splitlines()
+    if not any(ln.startswith("+") and not ln.startswith("+++") and ln[1:].lstrip().startswith(wanted) for ln in lines):
         return False, prefix + "%s did not add this row: no line that it adds to %s starts with %s" % (pr, registry_path, wanted)
+    if any(ln.startswith("-") and not ln.startswith("---") and ln[1:].lstrip().startswith(wanted) for ln in lines):
+        return False, (prefix + "%s both removes and adds the line that starts with %s in %s, so the row was already there and it is not new in that pull request "
+                       "(a rename, a reorder or a rewrite of the row is not a birth): prove the row in the pull request that first added it, or add it again "
+                       "in the pull request that proves it" % (pr, wanted, registry_path))
     return True, ""
 
 
@@ -2186,7 +2194,8 @@ def _born_elsewhere(run, pr: str, test: str, registry_path: str = DEFAULT_REGIST
 def _foreign_fix(run, row: dict, repo: str) -> tuple[bool, str]:
     """(True, "") when the fix of the row is in `repo` (nothing to check here: the parent is in this clone) or, when it is in another repository, when
     (1) the commit exists there (`gh api repos/<fix repo>/commits/<sha>` answers and its `sha` is the row's, in lower case) and (2) a row that carries
-    `red_on_old` cites a run of the same repository as the fix (the letters of the name do not matter). (False, why) otherwise."""
+    `red_on_old` cites a run of the repository of the fix OR of `repo`, the one that carries the registry (the letters of the name do not matter in
+    either). (False, why) otherwise."""
     fix_repo, _, sha = row["fix"].partition("@")
     if fix_repo.lower() == repo.lower():
         return True, ""
@@ -2204,9 +2213,10 @@ def _foreign_fix(run, row: dict, repo: str) -> tuple[bool, str]:
     if red is not None:
         m = _RUN_URL.match(red) if isinstance(red, str) else None
         if m is None:
-            return False, "red_on_old (%r) is not the URL of a run, so it cannot be told whether it is a run of %s, the repository of the fix" % (red, fix_repo)
-        if m.group(1).lower() != fix_repo.lower():
-            return False, "the run cited by red_on_old is of %s, the fix is of %s" % (m.group(1), fix_repo)
+            return False, "red_on_old (%r) is not the URL of a run, so it cannot be told whether it is a run of %s (the repository of the fix) or of %s (the one of the registry)" % (red, fix_repo, repo)
+        if m.group(1).lower() not in (fix_repo.lower(), repo.lower()):
+            return False, ("the run cited by red_on_old is of %s, neither the repository of the fix (%s) nor the one of the registry (%s)"
+                           % (m.group(1), fix_repo, repo))
     return True, ""
 
 
@@ -2217,7 +2227,7 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
     is in the start list is green and is not run again; with `event_pr` (`<owner>/<repo>#<N>`), a new row whose `pr` is another one was born in
     another event and is green when that pull request is merged, has green regressions-prove checks on its head commit and ADDED the row to the registry;
     any other new row is proved here (`_judge_pytest` for a pytest row). Before either, a new row whose fix is in another repository is checked by `_foreign_fix`
-    (the commit exists there, and the run of `red_on_old` is of that repository)."""
+    (the commit exists there, and the run of `red_on_old` is of the repository of the fix or of the one of the registry)."""
     rows, load_problems = load_registry(registry)
     if rows is None:
         return [], load_problems
@@ -2249,8 +2259,8 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
         # a fix in another repository is checked before any other verdict, whatever the kind of the row (pytest, e2e or not) and in which event the row was born
         exists, why = _foreign_fix(run, row, repo)
         if not exists:
-            problems.append(_line(where, why, "point `fix` at a commit of %s that exists and, when the row carries red_on_old, at a run of %s (the repository of the fix)"
-                                  % (fix_repo, fix_repo)))
+            problems.append(_line(where, why, "point `fix` at a commit of %s that exists and, when the row carries red_on_old, at a run of %s (the repository of the fix) or of %s (the one of the registry)"
+                                  % (fix_repo, fix_repo, repo)))
             cases.append((test, why))
             continue
         pr = row.get("pr")

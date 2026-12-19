@@ -1675,6 +1675,30 @@ def test_a_row_born_in_another_event_is_red_when_its_pull_request_does_not_prove
     assert problems[0].startswith("FAIL ") and problems[0].endswith("Rule: ci-14 regression registry") and ". Fix: " in problems[0]
 
 
+def patch_removing_and_adding(test, removed=None):
+    """The `patch` of a pull request that moves the row `test` (a reorder or a rewrite): the lines of a row `removed` (default: the same id) go out with `-` and
+    the lines of the row `test` come in with `+`."""
+    removed = test if removed is None else removed
+    return ('@@ -1,8 +1,8 @@\n [\n- {\n-  "test": %s,\n-  "defect": "the value was one"\n- },\n+ {\n+  "test": %s,\n+  "defect": "the value was one",\n'
+            '+  "fix": "oss-invisible/core@%s"\n+ },\n {\n  "test": "tests/test_old.py::test_o",\n' % (json.dumps(removed), json.dumps(test), "a" * 40))
+
+
+def test_a_row_that_the_pull_request_removes_and_adds_again_is_not_new_in_it_and_a_removal_of_another_id_is(toy, tmp_path):
+    """Only a NET addition is a birth: a rename, a reorder or a rewrite takes the line out and puts it back, and the row was already there."""
+    repo, _ = toy
+    lines, problems = prove_with(repo, PrGh(files=[registry_file(patch_removing_and_adding(BORN_TEST))]), [born_in_pr_7(toy)], tmp_path, event_pr=REPO + "#8")
+    assert lines == [] and len(problems) == 1, (lines, problems)
+    assert "a row born in another event is proved by the pull request that carried it" in problems[0], problems
+    assert ("%s#7 both removes and adds the line that starts with \"test\": %s in %s, so the row was already there and it is not new in that pull request"
+            % (REPO, json.dumps(BORN_TEST), REGISTRY_FILE)) in problems[0], problems
+    assert "prove the row in the pull request that first added it, or add it again in the pull request that proves it" in problems[0], problems
+    # a `-` line of ANOTHER id with the `+` of this one is a net addition: the pull request deleted another row and added this one
+    other = "tests/test_toy.py::test_the_value_is_two"
+    lines, problems = prove_with(repo, PrGh(files=[registry_file(patch_removing_and_adding(BORN_TEST, removed=other))]), [born_in_pr_7(toy)], tmp_path,
+                                 event_pr=REPO + "#8")
+    assert problems == [] and "which adds the row to %s" % REGISTRY_FILE in lines[0], (lines, problems)
+
+
 def test_a_row_of_the_pull_request_of_the_event_is_proved_here_and_so_is_every_row_with_no_event_pull_request(toy, tmp_path):
     repo, _ = toy
     fake = PrGh()
@@ -1884,18 +1908,31 @@ def test_a_fix_that_the_api_answers_with_another_sha_is_red(toy, tmp_path):
     assert lines == [] and len(problems) == 1 and "is not a commit that gh can read in %s" % OTHER_REPO in problems[0], (lines, problems)
 
 
-def test_a_run_of_another_repository_than_the_fix_is_red_and_the_same_repository_in_other_letters_is_not(toy, tmp_path):
+def test_a_run_of_the_fix_or_of_the_registry_is_green_a_run_of_a_third_repository_is_red_and_other_letters_of_either_are_the_same(toy, tmp_path):
+    """The run cited by red_on_old is of the repository of the fix OR of the one that carries the registry (decision of the docs session: a fix in
+    another repository is proved red by a run of the registry's own repository too), with one condition and one message for every other repository."""
     repo, c = toy
-    cites_the_core = row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], repo=OTHER_REPO, **RED)  # RED is a run of REPO, the fix is OTHER_REPO's
-    fake = RunGh(runs=["777", "5"])
-    lines, problems = prove_with(repo, fake, [cites_the_core], tmp_path)
+    test = "tests/test_toy.py::test_the_value_is_a_number"
+    third = "oss-invisible/third"
+    # a run of REPO, the registry's repository, for a fix of OTHER_REPO: it was red before the rule changed, and it is looked up like every red_on_old
+    cites_the_registry = row(test, c["fix"], repo=OTHER_REPO, **RED)
+    fake = RunGh(runs=["777"])
+    lines, problems = prove_with(repo, fake, [cites_the_registry], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: red_on_old %s exists" % (test, CORE_RUN)), (lines, problems)
+    assert run_lookups(fake) == [["gh", "api", "repos/%s/actions/runs/777" % REPO]], "the run of the registry's repository is looked up like any other"
+    # a run of a third repository (neither the fix's nor the registry's) is red with the one message, and its run is not looked up
+    cites_a_third = row(test, c["fix"], repo=OTHER_REPO, red_on_old=third + "/actions/runs/9", red_kind="test-on-base")
+    fake = RunGh(runs=["777", "5", "9"])
+    lines, problems = prove_with(repo, fake, [cites_a_third], tmp_path)
     assert lines == [] and len(problems) == 1, (lines, problems)
-    assert "the run cited by red_on_old is of %s, the fix is of %s" % (REPO, OTHER_REPO) in problems[0], problems
-    assert run_lookups(fake) == [], "the run of the wrong repository is not looked up"
-    capitals = row("tests/test_toy.py::test_the_value_is_a_number", c["fix"], repo=OTHER_REPO,
-                   red_on_old=OTHER_REPO.upper() + "/actions/runs/5", red_kind="test-on-base")
-    lines, problems = prove_with(repo, RunGh(runs=["5"]), [capitals], tmp_path)
-    assert problems == [] and lines[0].startswith("OK %s: red_on_old" % capitals["test"]), (lines, problems)
+    assert ("the run cited by red_on_old is of %s, neither the repository of the fix (%s) nor the one of the registry (%s)" % (third, OTHER_REPO, REPO)
+            in problems[0]), problems
+    assert run_lookups(fake) == [], "the run of a third repository is not looked up"
+    # the same repository in other letters is the same repository, for the fix's and for the registry's
+    for cited in (OTHER_REPO.upper() + "/actions/runs/5", REPO.upper() + "/actions/runs/777"):
+        capitals = row(test, c["fix"], repo=OTHER_REPO, red_on_old=cited, red_kind="test-on-base")
+        lines, problems = prove_with(repo, RunGh(runs=["5", "777"]), [capitals], tmp_path)
+        assert problems == [] and lines[0].startswith("OK %s: red_on_old" % test), (cited, lines, problems)
 
 
 def test_a_fix_that_exists_and_a_run_of_its_repository_are_judged_as_before_and_a_fix_here_is_not_looked_up(toy, tmp_path):
@@ -2020,6 +2057,21 @@ def test_the_e2e_reading_is_one_definition_in_the_script():
     assert text.count("def _is_e2e_marker(") == 1 and text.count("def _is_e2e(") == 1 and text.count("def _e2e_aliases(") == 1
     assert text.count('node.attr == "e2e"') == 1, "the marker is recognised in one place"
     assert text.count("_is_e2e(tree, test)") == 1, "one caller: the structural case"
+
+
+def test_the_real_site_check_reads_the_e2e_marker_with_the_definition_of_the_script_and_has_no_second_reading():
+    """tests/test_a_real_site_is_attempted_in_a_file_of_its_own.py read the marker with a copy of its own (`Assign` only, no called or annotated alias, no
+    `pytestmark = <alias>`): it now calls `_e2e_aliases`, `_marks_e2e` and `_body_marks_e2e` of the script, and holds no `_is_e2e` or `.attr == "e2e"` of its own."""
+    import ast
+    text = (ROOT / "tests" / "test_a_real_site_is_attempted_in_a_file_of_its_own.py").read_text(encoding="utf-8")
+    tree = ast.parse(text)
+    assert not [n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in ("_is_e2e", "_is_e2e_marker", "_marks_e2e")], \
+        "a second reading of the e2e marker (a function of its own) in the real-site check"
+    comparisons = [n for n in ast.walk(tree) if isinstance(n, ast.Compare) and isinstance(n.left, ast.Attribute) and n.left.attr == "attr"
+                   and any(isinstance(c, ast.Name) and c.id == "MARKER" or isinstance(c, ast.Constant) and c.value == "e2e" for c in n.comparators)]
+    assert comparisons == [], "the real-site check compares an `.attr` with the marker itself: that is a second reading"
+    for name in ("_e2e_aliases", "_marks_e2e", "_body_marks_e2e"):
+        assert "regressions.%s(" % name in text, "the real-site check does not call %s of the script" % name
 
 
 def test_a_row_born_in_another_event_with_a_fix_that_is_no_commit_of_its_repository_is_red_before_its_pull_request_is_read(toy, tmp_path):
