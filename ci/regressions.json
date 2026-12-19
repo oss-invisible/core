@@ -1292,5 +1292,16 @@
   "fix": "oss-invisible/core@04f35d39f4352a750a994f4645be187f826251ff",
   "pr": "oss-invisible/core#430",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_proxy_that_answers_the_connect_late_is_waited_for_by_the_time_left_of_the_question.py::test_behind_an_http_proxy_that_answers_the_connect_late_the_exit_is_measured_with_the_time_left_of_the_question",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a real HTTP proxy that answers the CONNECT after about 5.25 s failed every probe of the exit with read_timeout (the reply was waited for under the connect half of the slice of the question), so the launch failed where the stock browser waits for the proxy and loads",
+  "fix": "oss-invisible/core@c8d553140ef01baebdb49031335fa08f65437dc5",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
  }
 ]
