@@ -567,13 +567,6 @@ class Browser:
         # and going nowhere. They share one property: they are sent ONCE, as
         # context options, and never again - so a place that forgets one is a
         # feature that silently does not exist rather than one that fails.
-        #
-        # A context may carry its OWN proxy, overriding the browser-level one.
-        # Same refusal as the launch path: a context whose proxy cannot be
-        # expressed must not come back usable.
-        if own_proxy_command is not None:
-            self.context_send("Browser.setContextProxy",
-                              dict(own_proxy_command, browserContextId=context_id))
         headers = options.get("extraHTTPHeaders")
         if headers:
             self.context_send("Browser.setExtraHTTPHeaders",
@@ -652,6 +645,17 @@ class Browser:
             self.context_send("Browser.setDefaultViewport",
                               {"browserContextId": context_id,
                                "viewport": wanted})
+        # A context may carry its OWN proxy, overriding the browser-level one.
+        # Same refusal as the launch path: a context whose proxy cannot be
+        # expressed must not come back usable.
+        #
+        # ⛔ LAST, AFTER EVERY OTHER COMMAND ABOUT THE CONTEXT, as Playwright's own FFBrowserContext.initialize sends it. The engine opens
+        # the context's DoH connection (the warm one) when it receives `Browser.setContextProxy`, so the context must already be complete
+        # by then: the certificate errors, offline, the credentials, the zone and the rest are in place before it opens, and not after.
+        # Only the MEASUREMENT of the exit stays first (above): it decides the zone, the language and the position that are sent before.
+        if own_proxy_command is not None:
+            self.context_send("Browser.setContextProxy",
+                              dict(own_proxy_command, browserContextId=context_id))
 
     def context_send(self, command: str, params: Dict,
                      timeout: Optional[float] = None) -> Any:

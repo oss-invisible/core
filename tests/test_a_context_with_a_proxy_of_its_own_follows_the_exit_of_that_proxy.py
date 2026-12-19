@@ -386,3 +386,20 @@ def test_the_command_of_a_context_proxy_always_says_v4_whatever_the_exit_and_the
             command = _udp_exit.context_proxy_command(dict(proxy, v4=not has_ipv4), exit)
             assert command["road"]["exit"]["v4"] is has_ipv4, "v4 of the command is not the exit's (%r): %r" % (exit, command)
             assert "v4" not in command, "a v4 the caller wrote was carried beside the road: %r" % (command,)
+
+
+# (e) the proxy is the LAST command about the context ----------------------------------------------------------------
+def test_the_proxy_of_a_context_is_the_last_command_about_it_before_its_first_page(monkeypatch):
+    """The engine opens the DoH connection of a context (the warm one) when it receives ``Browser.setContextProxy``, as Playwright's own
+    ``FFBrowserContext.initialize`` sends it last: the certificate errors, offline and every other option of the context must already be in place."""
+    _exits(monkeypatch, {HTTP_ROME["server"]: an_exit(ROME)})
+    browser, conn = _browser()
+    browser.new_context({
+        "proxy": HTTP_ROME, "ignoreHTTPSErrors": True, "offline": True, "bypassCSP": True, "hasTouch": True,
+        "extraHTTPHeaders": [{"name": "X-A", "value": "b"}], "httpCredentials": {"username": "u", "password": "p"},
+        "viewport": {"width": 800, "height": 600}, "permissions": ["geolocation"], "javaScriptEnabled": False,
+        "downloadOptions": {"behavior": "saveToDisk", "downloadsDir": "downloads"}})
+    about_the_context = [c for c, p in conn.sent if c.startswith("Browser.") and p.get("browserContextId") == "ctx-1"]
+    assert "Browser.setIgnoreHTTPSErrors" in about_the_context and "Browser.setOnlineOverride" in about_the_context, about_the_context
+    assert about_the_context.count("Browser.setContextProxy") == 1, about_the_context
+    assert about_the_context[-1] == "Browser.setContextProxy", "the proxy is not the last command about the context: %r" % about_the_context
