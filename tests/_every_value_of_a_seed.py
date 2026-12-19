@@ -1,0 +1,248 @@
+"""Every value a seed gives, as one sha256 per surface. `test_every_value_of_a_seed_is_held.py` holds the digests; this
+module takes them, and is the command that takes them wider or says what moved:
+
+    python tests/_every_value_of_a_seed.py wide                 200,000 seeds, in parallel, against their own digests
+    python tests/_every_value_of_a_seed.py against <checkout>   how many seeds differ from that checkout's, and in what
+
+It calls only what the rest of the package and its clients call (`generate_profile`, `translate_profile_to_prefs`,
+`persona_cookies`, `network_to_declare`, `declared_position`, the hand as `Actions` builds it), so the generator can be
+rebuilt under it. And it takes nothing the host decides: the prefs are asked for both engines whatever the host is, and
+the one path among them is read from the package's folder.
+
+The hand is read whole, so it is the one surface that depends on the system. Its plans compute with exp and cos, whose
+last bit is the libm's, and Windows' and Linux' are not the same: over the 2,000 seeds of the gate the plans of 1,045
+differ between the two, every difference a float within 32 units in the last place, which no page reads. The hand's
+digests are held for each system, {sys.platform: digest}, and `on_this_system` reads the one of the system it runs on.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import random
+import subprocess
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import fields, is_dataclass
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+if __name__ == "__main__":
+    sys.path.insert(0, str(HERE.parent / "src"))  # the command reads this checkout, not the package that is installed
+
+from invisible_core import generate_profile, translate_profile_to_prefs  # noqa: E402
+from invisible_core._fpforge.generate import REGISTRY  # noqa: E402
+from invisible_core._cookies import persona_cookies  # noqa: E402
+from invisible_core._exit import Exit  # noqa: E402
+from invisible_core._geoposition import declared_position  # noqa: E402
+from invisible_core._webrtc_network import network_to_declare  # noqa: E402
+from invisible_core.juggler import _behaviour as hand  # noqa: E402
+from invisible_core.juggler.actions import Actions  # noqa: E402
+
+
+def _seeds(count):
+    """Small seeds, then the edges where a seed's arithmetic wraps, up to the last seed (a seed outside 0 .. 2**31 - 1 is
+    refused, #419), then seeds as a session without one draws them. A longer list starts with the shorter one."""
+    edges = [1_000_003, 2**31 - 1]
+    drawn = random.Random(412)
+    return [*range(1000), *edges, *(drawn.getrandbits(31) for _ in range(count - 1000 - len(edges)))]
+
+
+SEEDS = _seeds(2_000)
+
+#: Pins that the draws of other fields read (the GPU; the device, which the thread count is drawn for), one that keeps
+#: the options that agree with it (the whole screen), two that replace a value (a codec, the thread count), and two
+#: that other values are derived from (the taskbar, the gamma of the text).
+PINS = {
+    "no pin": {},
+    "gpu.renderer": {"gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"},
+    "screen": {"screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0},
+    "gpu.device": {"gpu.renderer": "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)",
+                   "gpu.device": "arl_6629"},
+    "screen.taskbar_px": {"screen.taskbar_px": 60},
+    "codec": {"codec.av1_enabled": False},
+    "hardware.concurrency": {"hardware.concurrency": 6},
+    "font": {"font.cleartype_gamma": 2200},
+}
+
+LOCALE, ZONE, NOW = "en-US", "America/New_York", 1_700_000_000
+EXIT = Exit(seen="198.51.100.7", v4="198.51.100.7", v6=None, udp=None, seen_error=None)
+CITY = (40.7128, -74.006)
+VIEWPORT, BOX = (1280.0, 720.0), (620.0, 240.0, 180.0, 40.0)
+
+
+# ── the values ─────────────────────────────────────────────────────────────
+
+def _prefs(profile, platform):
+    with mock.patch.object(sys, "platform", platform):
+        prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
+    prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
+    return prefs
+
+
+def _hand(seed):
+    """Who the two hands of a session are, and one plan from every stream they draw from. The acts are numbered as a
+    page numbers them, and the page is a popup, because the number of a popup comes out of the seeds' mixer too."""
+    acts = hand.PageActs(hand.popup_number(0, 1))
+    session = Actions(None, "judge", None, None, acts=acts, session_seed=seed)
+    pointer, typist, latency, motion = (session.pointer_persona, session.typing_persona, session.input_latency,
+                                        session.motion)
+
+    def render(start, end, *, kind, lead_ms, bounds=None, target_w=None):
+        return hand.steps_from_waypoints(motion.path(*start, *end, target_w=target_w), kind=kind, lead_ms=lead_ms,
+                                         bounds=bounds)
+
+    at = hand.initial_pointer(seed, VIEWPORT)
+    plans = {
+        "origin": at,
+        "idle": hand.plan_idle(seed, pointer, at, VIEWPORT, 8000.0, nonce=acts.next("idle"), render=render),
+        "scroll": hand.plan_scroll(seed, pointer, at, VIEWPORT, ticks=3, nonce=acts.next("scroll"), render=render),
+        "approach": hand.plan_approach(seed, pointer, at, BOX, VIEWPORT, nonce=acts.next("approach"), render=render),
+        "aimless": hand.plan_aimless_move(seed, pointer, at, VIEWPORT, avoid=[BOX], nonce=acts.next("aimless"),
+                                          render=render),
+        "click": hand.plan_click(pointer, 2, nonce=acts.next("click")),
+        "press": hand.plan_press_settle(pointer, nonce=acts.next("press-settle")),
+        "typing": hand.plan_typing("A hand, 12", typist, nonce=acts.next("typing")),
+        "shift": hand.plan_shift(typist, 2, nonce=acts.next("typing-shift")),
+        "hesitation": hand.plan_hesitation(typist, "field", nonce=acts.next("field")),
+        "latency": latency.draw(acts.next("latency")),
+    }
+    return {"pointer": pointer, "typist": typist, "latency": latency, "style": motion.style,
+            "plans": _plain(plans)}
+
+
+def _field(profile, f):
+    return getattr(getattr(profile, f.group), f.name) if f.group else getattr(profile, f.name)
+
+
+def values(seed, pins="no pin"):
+    """{surface: its value} for a seed. The fields are read from their declarations: with no pin each is a surface of
+    its own, so a red names the field, with the prefs of the Linux engine, which differ from Windows' by the platform
+    alone, and what a seed gives outside its profile; with a pin the fields are one surface, the profile."""
+    profile = generate_profile(seed, pin=PINS[pins])
+    fields = {f.key: _field(profile, f) for f in REGISTRY.fields}
+    out = {"prefs": _prefs(profile, "win32")}
+    if pins == "no pin":
+        out.update(fields)
+        out["prefs on Linux"] = _prefs(profile, "linux")
+        out["cookies"] = persona_cookies(profile, LOCALE, now=NOW)
+        out["hand"] = _hand(seed)
+        out["webrtc"] = network_to_declare(seed, EXIT)
+        out["geoposition"] = declared_position(seed, *CITY)
+    else:
+        out["profile"] = fields
+    return {surface: _plain(value) for surface, value in out.items()}
+
+
+def _plain(value):
+    """What JSON writes without losing a type: a dataclass by its fields, a tuple told apart from a list."""
+    if is_dataclass(value):
+        return {f.name: _plain(getattr(value, f.name)) for f in fields(value)}
+    if isinstance(value, dict):
+        return {key: _plain(v) for key, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        plain = [_plain(v) for v in value]
+        return plain if isinstance(value, list) else {"tuple": plain}
+    return value
+
+
+def on_this_system(held):
+    """{surface: digest} of the system this runs on, from digests that are the same everywhere or held for each system
+    ({sys.platform: digest}, the hand's). A system with no digest of its own reads None, which matches no digest."""
+    return {surface: digest.get(sys.platform) if isinstance(digest, dict) else digest for surface, digest in held.items()}
+
+
+# ── the digests ────────────────────────────────────────────────────────────
+
+def _chunk(seeds, pins):
+    """{surface: the sha256 of every seed, one after the other}. 1, 1.0, true and "1" are four texts, as they are four
+    prefs; the keys are sorted, because an order is no value."""
+    out = {}
+    for seed in seeds:
+        for surface, value in values(seed, pins).items():
+            text = json.dumps(value, sort_keys=True).encode("ascii")
+            out.setdefault(surface, []).append(hashlib.sha256(text).digest())
+    return {surface: b"".join(shas) for surface, shas in out.items()}
+
+
+def _each(seeds, pins, jobs=None):
+    if jobs == 1:
+        return _chunk(seeds, pins)
+    cuts = [seeds[i:i + 100] for i in range(0, len(seeds), 100)]
+    with ProcessPoolExecutor(jobs) as pool:
+        chunks = list(pool.map(_chunk, cuts, [pins] * len(cuts)))
+    return {surface: b"".join(chunk[surface] for chunk in chunks) for surface in chunks[0]}
+
+
+def digests(seeds, pins="no pin", jobs=1):
+    """{surface: the sha256 of the sha256 of every seed, in order}, the same for any number of jobs (None: one for each
+    processor)."""
+    return {surface: hashlib.sha256(shas).hexdigest() for surface, shas in _each(seeds, pins, jobs).items()}
+
+
+# ── the command ────────────────────────────────────────────────────────────
+
+def wide():
+    from test_every_value_of_a_seed_is_held import HELD_WIDE
+    got, held = digests(_seeds(200_000), jobs=None), on_this_system(HELD_WIDE)
+    for surface, digest in got.items():
+        print("%-15s %s  %s" % (surface, digest, "as held" if held.get(surface) == digest else "MOVED"))
+    return got == held
+
+
+def each():
+    """{pin set: {surface: the sha256 of every seed of the gate, in hex}}."""
+    return {pins: {surface: shas.hex() for surface, shas in _each(SEEDS, pins).items()} for pins in PINS}
+
+
+def against(checkout):
+    """For each pin set and surface, how many seeds differ from another checkout's, and the values of the first one."""
+    source = Path(checkout).resolve() / "src"
+    if not (source / "invisible_core").is_dir():
+        raise SystemExit("%s is not a checkout of this repository" % checkout)
+
+    def there(call):
+        code = ("import json, sys; sys.path[:0] = [%r, %r]; import _every_value_of_a_seed as judge; "
+                "print(json.dumps(judge.%s))" % (str(source), str(HERE), call))
+        return json.loads(subprocess.run([sys.executable, "-c", code], check=True, stdout=subprocess.PIPE).stdout)
+
+    ours, theirs = each(), there("each()")
+    for pins in PINS:
+        for surface, a in ours[pins].items():
+            b = theirs[pins][surface]
+            moved = [seed for i, seed in enumerate(SEEDS) if a[64 * i:64 * i + 64] != b[64 * i:64 * i + 64]]
+            if moved:
+                print("%s, %s: %d of %d seeds. The first is %d:" % (pins, surface, len(moved), len(SEEDS), moved[0]))
+                _show(values(moved[0], pins)[surface], there("values(%r, %r)" % (moved[0], pins))[surface])
+    if ours == theirs:
+        print("every value of %d seeds is the same" % len(SEEDS))
+    return ours == theirs
+
+
+def _show(here, there):
+    """The values that differ, each from a little before the first character that does."""
+    here, there = _flat(here), _flat(there)
+    paths = sorted(path for path in here.keys() | there.keys() if here.get(path) != there.get(path))
+    for path in paths[:20]:
+        a, b = here.get(path, "nothing"), there.get(path, "nothing")
+        start = max(0, len(os.path.commonprefix([a, b])) - 20)
+        print("    %s: here %.80s, there %.80s" % (path, a[start:], b[start:]))
+    if len(paths) > 20:
+        print("    and %d more" % (len(paths) - 20))
+
+
+def _flat(value, at=""):
+    """{path: text} of every value inside `value`."""
+    if isinstance(value, (dict, list)) and value:
+        parts = value.items() if isinstance(value, dict) else enumerate(value)
+        return {path: text for key, part in parts for path, text in _flat(part, "%s/%s" % (at, key)).items()}
+    return {at: json.dumps(value)}
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["wide"]:
+        raise SystemExit(not wide())
+    if sys.argv[1:2] == ["against"] and len(sys.argv) == 3:
+        raise SystemExit(not against(sys.argv[2]))
+    raise SystemExit(__doc__)

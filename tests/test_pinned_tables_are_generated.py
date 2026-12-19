@@ -348,12 +348,11 @@ def test_the_tables_load_in_the_shape_the_core_reads():
     assert Path(invisible_core.__file__).parent.joinpath("data", "retail", "webgpu.json").is_file()
 
 
-def test_the_pool_and_the_sampler_hold_no_value_of_a_generated_table():
-    """The two data files that used to carry retail values keep their own part only: the Windows personas
-    of the GPU pool hold no extension list (the loader puts the generated pair in), and the cells of the
-    storage table hold probabilities, not the quota."""
+def test_the_pool_and_the_profile_hold_no_value_of_a_generated_table():
+    """The Windows personas of the GPU pool hold no extension list (the loader puts the generated pair in), and
+    the profile declares the quota as the constant the retail table generates."""
     from invisible_core import _webgl_personas
-    from invisible_core._fpforge import _sampler
+    from invisible_core._fpforge import profile as P
 
     data = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
     pool = json.loads((data / "webgl_gpu_pool.json").read_text(encoding="utf-8"))
@@ -365,19 +364,17 @@ def test_the_pool_and_the_sampler_hold_no_value_of_a_generated_table():
         assert persona["prefs"]["zoom.stealth.webgl2.extensions"] == ",".join(lists["webgl2"])
         keys = list(persona["prefs"])
         assert keys.index("zoom.stealth.webgl.extensions") == keys.index("zoom.stealth.webgl.vendor") + 1
-    cells = json.loads((data / "cpt_storage_given_class_tier.json").read_text(encoding="utf-8"))["table"]
-    assert all(set(row) == {"prob"} for rows in cells.values() for row in rows)
     quota = _retail.table("storage_quota")["quota_mb"]
-    assert {row["value"] for rows in _sampler._CPT_STORAGE.values() for row in rows} == {quota}
-    assert {k: [r["prob"] for r in rows] for k, rows in _sampler._CPT_STORAGE.items()} == {
-        k: [r["prob"] for r in rows] for k, rows in cells.items()}
+    from invisible_core._fpforge.generate import REGISTRY
+    field = REGISTRY.field("hardware.storage_quota_mb")
+    assert (field.declared.kind, field.value, P.STORAGE_QUOTA_MB) == ("constant", quota, quota)
 
 
-def test_the_sampler_reads_the_appversion_from_constants():
-    from invisible_core import constants
-    from invisible_core._fpforge import _sampler
+def test_the_prefs_read_the_appversion_from_constants():
+    from invisible_core import constants, generate_profile, translate_profile_to_prefs
 
-    assert _sampler._LOCKED["app_version"] is constants.APPVERSION_OVERRIDE
+    prefs = translate_profile_to_prefs(generate_profile(42), timezone="America/New_York")
+    assert prefs["general.appversion.override"] is constants.APPVERSION_OVERRIDE
 
 
 def test_the_voices_and_the_fonts_are_the_tables():

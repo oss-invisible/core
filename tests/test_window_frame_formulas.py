@@ -329,7 +329,8 @@ def test_every_accepted_scale_has_prefs_equal_to_the_functions(scale):
 @pytest.mark.parametrize("scale", [1.33, 1.1, 1.8, 0.75, 2.75, 3.25, 5.5])
 def test_a_scale_windows_does_not_offer_has_no_frame(scale):
     assert scale not in WINDOW_FRAME_BY_DPR
-    p = generate_profile(seed=5, pin={"screen.dpr": scale})
+    s = generate_profile(seed=5).screen
+    p = generate_profile(seed=5, pin={"screen.width": s.width, "screen.height": s.height, "screen.dpr": scale})
     with pytest.raises(ValueError, match="Windows does not offer"):
         p.screen.frame
 
@@ -404,14 +405,12 @@ def test_a_scale_the_screen_does_not_offer_is_refused(w, h, scale, offered):
 
 @pytest.mark.unit
 def test_the_persona_pool_only_draws_screens_at_scales_windows_offers():
-    """Every (screen, scale) of cpt_screen_given_class_tier.json is offered by Windows: the
-    refusal never breaks a seed. Known-bad if the table gains e.g. 1920x1080 at 200%."""
-    import json
-    from importlib import resources
+    """Every (screen, scale) of the screen table is offered by Windows: the refusal never breaks a
+    seed. Known-bad if the table gains e.g. 1920x1080 at 200%."""
+    from invisible_core._fpforge.generate import TABLES
 
-    table = json.loads((resources.files("invisible_core._fpforge") / "data"
-                        / "cpt_screen_given_class_tier.json").read_text(encoding="utf-8"))["table"]
-    pairs = {(e["value"]["w"], e["value"]["h"], e["value"]["dpr"]) for rows in table.values() for e in rows}
+    pairs = {(o.value["width"], o.value["height"], o.value["dpr"])
+             for rows in TABLES["screens"].options.values() for o in rows}
     assert len(pairs) == 15
     not_offered = sorted(c for c in pairs if not wf.offers_scale(c[2], c[0], c[1]))
     assert not_offered == []
