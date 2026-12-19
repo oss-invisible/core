@@ -11,3 +11,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 - The values of `Profile.to_prefs_dict()` come from the new generator: a seed gives a different machine than before. The method will be removed, with a notice before it is.
+- A pin that makes a machine no real Windows machine is is refused with a `ValueError` that names the pin and the invariant (`invisible_core/_invariants.py`, each with its source).
+- A seed must be an int in 0..2**31-1 on every road, the profile and the hand: a seed outside the range or of another type (`42.0`, `"42"`, `True`) is refused instead of converted.

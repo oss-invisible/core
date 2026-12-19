@@ -219,7 +219,7 @@ INVARIANTS = (
               "docs/decisions/core-02-identity-is-declared-by-the-core.md: the prefs are the profile, read once",
               _page),
     Invariant("even", "the thread count is even, and at least 2",
-              "apify-fingerprint-datapoints, releases of 2025-03 to 2026-11: none of the 1,092 Windows machines under "
+              "a public dataset of real browser fingerprints, releases of 2025-03 to 2026-11: none of the 1,092 Windows machines under "
               "Firefox's userAgent has an odd count (the odd counts under Chrome's are Brave's, which reports a random "
               "one), and Windows 11 asks for 2 cores", _even),
     Invariant("family", "an integrated GPU comes with a thread count of a processor of its family",
