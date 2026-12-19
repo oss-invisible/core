@@ -3,7 +3,7 @@
 The e2e cases of tests/test_headless.py start the real X server of the Linux headless launch (sessions racing for a display, a stop right
 after a start, a display that is not on the network, one that does not outlive a killed owner, one that refuses a client without the
 session's cookie, a dual-stack listener on the X port). For weeks no job ran them: the `tests` job leaves e2e out with the addopts of
-pyproject.toml, and the gate of the series takes only the test files that name INVPW_BINARY_PATH, which this one does not. A case that no
+pyproject.toml, and the gate of the series takes only the test files that name the variable through which it hands them the engine binary, which this one does not. A case that no
 job runs cannot be told from one that passes. The job `headless-display` of ci.yml runs them now, and nothing but this file would notice if
 it went away or stopped deciding.
 
