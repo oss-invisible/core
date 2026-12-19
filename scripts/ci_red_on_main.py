@@ -27,10 +27,14 @@ What it does, from git alone (the working tree of --root is never read: the shas
      (`ast.dump`, decorators included) differs from the merge base's: those are the node ids.
   4. THE RUN. Main's code (a worktree at the merge base) gets the pull request's version of those test files, of every file the change
      adds or modifies under tests/, and of the conftest.py and the helpers the test files import from tests/
-     (`ci_regressions._files_to_copy`, the same overlay as `prove`). The node ids run there with pytest, which writes a junit.
-  5. THE VERDICT, read from the junit and nothing else. At least one node id must have a <failure> in the call phase. An <error>
+     (`ci_regressions._files_to_copy`, the same overlay as `prove`). The node ids run there with pytest, one run per test module, each with
+     its own junit, all on the same worktree: a module that cannot be collected on main's code (the pull request's version imports a name
+     main does not have) makes pytest exit 2 or 4 and run nothing, and that must not hide the proof of another module. The runs share one
+     deadline of `ci_regressions.PROVE_TIMEOUT` seconds. With --junit, the file written holds the testcases of every module that wrote a junit.
+  5. THE VERDICT, read from the junits and nothing else. At least one node id must have a <failure> in the call phase. An <error>
      (collection, import, setup), a failure whose message is an ImportError or a ModuleNotFoundError, a skip or a pass is no proof, and
-     neither is a pytest that exits 2 or 4: "an import error is no proof" (core PR #371).
+     neither is a module whose pytest exits 2 or 4: its ids are `not collected` and its junit is never read, "an import error is no proof"
+     (core PR #371). Only that module is lost: the others are judged on their own runs.
 
 Exit codes: 0 green, not run or skipped by the label; 1 red; 2 the check could not be made (a sha that git does not know, a junit that
 was not written): the job is red too, never "nothing to prove".
@@ -47,6 +51,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -164,9 +169,22 @@ def read_outcomes(junit: Path, tree: Path, ids: list[str]) -> dict[str, str]:
     return out
 
 
+def _merge_junits(paths: list[Path], out: str) -> None:
+    """One junit file, a <testsuites> root with the suite of each run inside: what reads or uploads it sees every case."""
+    merged = ET.Element("testsuites")
+    for path in paths:
+        try:
+            root = ET.parse(path).getroot()
+        except (OSError, ET.ParseError):
+            continue
+        merged.extend([root] if root.tag == "testsuite" else list(root.iter("testsuite")))
+    ET.ElementTree(merged).write(out, encoding="utf-8", xml_declaration=True)
+
+
 def run_on_main(root: Path, merge_base: str, head: str, rows: list[tuple[str, str]], ids: list[str], python: str,
                 junit_out: str | None) -> tuple[dict[str, str], str]:
-    """(the outcome of each id on main's code, a note). Main's worktree holds the head's tests over it."""
+    """(the outcome of each id on main's code, a note). Main's worktree holds the head's tests over it; pytest runs once per test module,
+    so a module that cannot be collected there (exit 2 or 4: its ids are `not collected`) hides no other module's proof."""
     base = Path(tempfile.mkdtemp(prefix="red-on-main-"))
     trees = [base / "main", base / "head"]
     made: list[Path] = []
@@ -191,29 +209,48 @@ def run_on_main(root: Path, merge_base: str, head: str, rows: list[tuple[str, st
         else:
             env.pop("PYTHONPATH", None)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-        junit = base / "red-on-main.xml"
-        targets = ids if sum(len(i) + 1 for i in ids) <= MAX_ARGV else sorted({i.split("::", 1)[0] for i in ids})
-        cmd = [python, "-m", "pytest", *targets, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(main_tree),
-               "--junit-xml", str(junit), "-o", "junit_family=xunit2"]
-        try:
-            run = subprocess.run(cmd, cwd=str(main_tree), env=env, capture_output=True, text=True, encoding="utf-8",
-                                 errors="replace", timeout=reg.PROVE_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            raise CannotJudge("the tests did not finish in %d seconds on main's code" % reg.PROVE_TIMEOUT)
-        except OSError as exc:
-            raise CannotJudge("could not run %s (%s)" % (python, exc))
-        tail = " | ".join([ln.strip() for ln in (run.stdout + chr(10) + run.stderr).splitlines() if ln.strip()][-2:])
-        note = "pytest exit %d: %s" % (run.returncode, tail)
+        modules: dict[str, list[str]] = {}
+        for node in ids:
+            modules.setdefault(node.split("::", 1)[0], []).append(node)
+        deadline = time.monotonic() + reg.PROVE_TIMEOUT  # one limit for the whole check: each run gets what is left
         outcomes: dict[str, str] = {}
-        if junit.is_file():
-            if run.returncode not in (2, 4):  # exit 2 or 4 (interrupted, no collectors) is no proof: the rule of `prove` (core PR #371)
-                outcomes = read_outcomes(junit, main_tree, ids)
-            failed, errored = reg._junit_phases(junit)  # the same count `prove` reads
+        notes: list[str] = []
+        junits: list[Path] = []
+        failed = errored = 0
+        for number, (file, wanted) in enumerate(modules.items()):
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise CannotJudge("the tests did not finish in %d seconds on main's code" % reg.PROVE_TIMEOUT)
+            junit = base / ("red-on-main-%d.xml" % number)
+            targets = wanted if sum(len(i) + 1 for i in wanted) <= MAX_ARGV else [file]
+            cmd = [python, "-m", "pytest", *targets, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(main_tree),
+                   "--junit-xml", str(junit), "-o", "junit_family=xunit2"]
+            try:
+                run = subprocess.run(cmd, cwd=str(main_tree), env=env, capture_output=True, text=True, encoding="utf-8",
+                                     errors="replace", timeout=left)
+            except subprocess.TimeoutExpired:
+                raise CannotJudge("the tests did not finish in %d seconds on main's code" % reg.PROVE_TIMEOUT)
+            except OSError as exc:
+                raise CannotJudge("could not run %s (%s)" % (python, exc))
+            tail = " | ".join([ln.strip() for ln in (run.stdout + chr(10) + run.stderr).splitlines() if ln.strip()][-2:])
+            note = "%s: pytest exit %d: %s" % (file, run.returncode, tail)
+            if run.returncode in (2, 4):  # interrupted, no collectors: no proof, the rule of `prove` (core PR #371); the other modules still count
+                outcomes.update({node: "not collected" for node in wanted})
+            elif not junit.is_file():
+                raise CannotJudge("pytest wrote no junit (%s)" % note)
+            else:
+                outcomes.update(read_outcomes(junit, main_tree, wanted))
+            if junit.is_file():
+                junits.append(junit)
+                more_failed, more_errored = reg._junit_phases(junit)  # the same count `prove` reads
+                failed += more_failed
+                errored += more_errored
+            notes.append(note)
+        note = "; ".join(notes)
+        if junits:
             note += " (junit: %d failure(s), %d error(s))" % (failed, errored)
             if junit_out:
-                shutil.copyfile(junit, junit_out)
-        elif run.returncode not in (2, 4):
-            raise CannotJudge("pytest wrote no junit (%s)" % note)
+                _merge_junits(junits, junit_out)
         return outcomes, note
     finally:
         for tree in made:
@@ -259,7 +296,7 @@ def check(root: Path, base: str, head: str, labels: list[str], python: str, juni
     tally = ", ".join("%d %s" % (sum(1 for _, o in got if o == k), k) for k in dict.fromkeys(o for _, o in got))
     seen = "; ".join("%s: %s" % x for x in got[:SHOWN]) + ("; and %d more (%s)" % (len(got) - SHOWN, tally) if len(got) > SHOWN else "")
     proofs = [i for i in names if outcomes.get(i) == "failed"]
-    import_only = all(o in ("import-error", "not run") for _, o in got)
+    import_only = all(o in ("import-error", "not run", "not collected") for _, o in got)
     if proofs:
         return 0, ["OK %s: it fails on main's code %s (as required)" % (i, merge_base[:12]) for i in proofs]
     where = "%s:%d" % (names[0].split("::", 1)[0], ids[0][1])
@@ -275,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--head", required=True, help="the commit of the pull request")
     ap.add_argument("--labels", default=os.environ.get("LABELS"), help="a JSON list of the label names (default: $LABELS)")
     ap.add_argument("--python", default=sys.executable)
-    ap.add_argument("--junit", default=None, help="where to copy the junit of the run on main")
+    ap.add_argument("--junit", default=None, help="where to write the junit of the runs on main (one file, every module)")
     args = ap.parse_args(argv)
     try:
         code, lines = check(Path(args.root).resolve(), args.base, args.head, parse_labels(args.labels), args.python, args.junit)

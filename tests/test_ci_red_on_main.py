@@ -14,6 +14,8 @@ pytest that runs on main is the real one. What is held:
      boundary that exists on main; a label list that cannot be read is exit 2, never a pass.
   5. The helpers a test imports from tests/ come from the pull request, so a test that needs one is judged on its assertion.
   6. ci.yml runs the check on a pull request, with the labels of the event payload and the judge read from origin/main.
+  7. pytest runs once per test module: a module that cannot be collected on main's code is `not collected` (no proof) and the proof of
+     another module still counts, wherever the broken one sorts; the junit given to --junit holds the cases of every module.
 """
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -249,7 +252,7 @@ def test_a_new_test_that_only_fails_to_import_on_main_is_red(toy, capsys):
     code, out, _ = run(repo, main, head, capsys)
     assert code == 1, out
     (line,) = fail_lines(out)
-    assert "tests/test_double.py::test_double: not run" in line, "a collection error is no testcase of the id: it is not a failure"
+    assert "tests/test_double.py::test_double: not collected" in line, "a module that does not collect has no testcase of the id: it is not a failure"
     assert ". Fix: %s (only the pm sets it, and the pm is the one who merges). Rule: T33" % FIX_AT_THE_BOUNDARY in line
 
 
@@ -281,15 +284,74 @@ def test_uses_it(broken):
     assert "tests/test_setup.py::test_uses_it: error" in out
 
 
-def test_a_collection_error_beside_a_failing_test_is_no_proof_either(toy, capsys):
-    """pytest exits 2 or 4 and runs nothing when one file does not collect: the rule of `prove` (exit 2 or 4 is no proof)."""
+def test_a_collection_error_beside_a_failing_test_hides_nothing(toy, capsys):
+    """A module that does not collect on main (pytest exits 2 or 4 for it) is no proof, and it does not hide the proof of the module beside it."""
     repo, main = toy
     unimportable = "from toy import double\n\n\ndef test_double():\n    assert double(2) == 4\n"
     head = pull_request(repo, {**FIX, "tests/test_good.py": NEW_TWO, "tests/test_bad.py": unimportable})
     code, out, _ = run(repo, main, head, capsys)
+    assert code == 0, out
+    assert "OK tests/test_good.py::test_the_value_is_two: it fails on main's code" in out
+    assert "test_bad.py" not in out, "the module that does not collect is no proof, so no line names it"
+
+
+BROKEN = "from toy import double\n\n\ndef test_double():\n    assert double(2) == 4\n"
+
+
+def test_a_module_that_cannot_be_collected_on_main_hides_no_other_module(toy, capsys):
+    """The case seen: a module that exists on main gains two tests and an import main does not have; another module holds the proof."""
+    repo, main = toy
+    broken = "from toy import VALUE, double\n" + OLD_TEST.split("\n", 1)[1] + (
+        "\n\ndef test_double_of_two():\n    assert double(2) == 4\n\n\ndef test_double_of_three():\n    assert double(3) == 6\n")
+    head = pull_request(repo, {**FIX, "tests/test_old.py": broken, "tests/test_b.py": NEW_TWO})
+    code, out, _ = run(repo, main, head, capsys)
+    assert code == 0, out
+    assert out.count("OK ") == 1 and "OK tests/test_b.py::test_the_value_is_two: it fails on main's code %s (as required)" % main[:12] in out
+    assert "test_old.py" not in out
+    assert len(worktrees(repo)) == 1
+
+
+@pytest.mark.parametrize("name", ["test_aaa_broken", "test_zzz_broken"])
+def test_the_module_that_cannot_be_collected_hides_the_proof_whether_it_sorts_first_or_last(toy, capsys, name):
+    repo, main = toy
+    head = pull_request(repo, {**FIX, "tests/%s.py" % name: BROKEN, "tests/test_mid.py": NEW_TWO})
+    code, out, _ = run(repo, main, head, capsys)
+    assert code == 0, out
+    assert "OK tests/test_mid.py::test_the_value_is_two: it fails on main's code" in out and name not in out
+
+
+def test_when_the_only_module_that_changes_cannot_be_collected_every_id_is_not_collected(toy, capsys):
+    repo, main = toy
+    broken = "from toy import VALUE, double\n" + OLD_TEST.split("\n", 1)[1] + (
+        "\n\ndef test_double_of_two():\n    assert double(2) == 4\n\n\ndef test_double_of_three():\n    assert double(3) == 6\n")
+    head = pull_request(repo, {**FIX, "tests/test_old.py": broken})
+    code, out, _ = run(repo, main, head, capsys)
     assert code == 1, out
-    assert re.search(r"pytest exit [24]:", out), out
-    assert "test_good.py::test_the_value_is_two: not run" in out, "the failing test beside the broken file is not counted: exit 2 or 4 is no proof"
+    (line,) = fail_lines(out)
+    assert "tests/test_old.py::test_double_of_two: not collected" in line and "tests/test_old.py::test_double_of_three: not collected" in line
+    assert "(2 not collected)" not in line and "pytest exit " in line
+    assert ". Fix: %s (only the pm sets it, and the pm is the one who merges). Rule: T33" % FIX_AT_THE_BOUNDARY in line
+
+
+def test_a_module_that_passes_on_main_is_no_proof_beside_one_that_fails_by_assertion(toy, capsys):
+    repo, main = toy
+    head = pull_request(repo, {**FIX, "tests/test_passes.py": NEW_NUMBER, "tests/test_fails.py": NEW_TWO})
+    code, out, _ = run(repo, main, head, capsys)
+    assert code == 0, out
+    assert out.count("OK ") == 1 and "OK tests/test_fails.py::test_the_value_is_two" in out and "test_passes.py" not in out
+
+
+def test_the_junit_given_holds_the_cases_of_every_module_that_ran(toy, capsys, tmp_path):
+    repo, main = toy
+    head = pull_request(repo, {**FIX, "tests/test_one.py": NEW_TWO, "tests/test_two.py": NEW_NUMBER, "tests/test_zzz_broken.py": BROKEN})
+    out_xml = tmp_path / "red-on-main.xml"
+    assert red.main(["--root", str(repo), "--base", main, "--head", head, "--python", sys.executable, "--junit", str(out_xml)]) == 0
+    capsys.readouterr()
+    root = ET.parse(out_xml).getroot()
+    assert root.tag == "testsuites"
+    cases = {(c.get("classname"), c.get("name")): c for c in root.iter("testcase")}
+    assert cases[("tests.test_one", "test_the_value_is_two")].find("failure") is not None
+    assert cases[("tests.test_two", "test_the_value_is_a_number")].find("failure") is None
 
 
 def test_a_change_of_the_product_with_no_test_is_red(toy, capsys):
