@@ -1102,7 +1102,7 @@ _PREFS_DICT_FIELDS = {
     "screen_w": "screen.width",
     "screen_h": "screen.height",
     "screen_avail_w": "screen.avail_width",
-    "screen_avail_h": "screen.avail_height",
+    "screen_avail_h": "screen.avail_device_height",
     "dpr": "screen.dpr",
     "screen_tier": "screen.tier",
     "screen_refresh_hz": "screen.refresh_hz",
@@ -1183,7 +1183,8 @@ class Profile:
         """The flat dict of the sampler of the 76, kept for the consumers of the core that read it.
 
         The keys are the sampler's (`screen_w`, `webgl_renderer`, `hw_concurrency`, ...) and every value is the field
-        of this profile it stands for, so a pin shows here as it does on the profile. The values are those of the
+        of this profile it stands for, so a pin shows here as it does on the profile. `screen_avail_h` is the work
+        area's height that the engine is given: the screen's height less the taskbar at the scale. The values are those of the
         generator of the 77, which moved once for #419: a seed gives the machine this profile describes, not the one
         the 76 gave it. It has 70 of the 71 keys of the sampler. `intra_tier`, the label of the budget, standard or
         premium draw of the old sampler, is absent: the new generator has no such draw, and none is made up

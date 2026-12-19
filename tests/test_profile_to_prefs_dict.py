@@ -8,6 +8,7 @@ import pytest
 
 from invisible_core import constants
 from invisible_core._fpforge import generate_profile
+from invisible_core.prefs import translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
 
@@ -49,7 +50,7 @@ def _expected(p):
         "screen_w": p.screen.width,
         "screen_h": p.screen.height,
         "screen_avail_w": p.screen.avail_width,
-        "screen_avail_h": p.screen.avail_height,
+        "screen_avail_h": p.screen.avail_device_height,
         "dpr": p.screen.dpr,
         "screen_tier": p.screen.tier,
         "taskbar_px": p.screen.taskbar_px,
@@ -145,3 +146,15 @@ def test_to_prefs_dict_is_a_copy_a_caller_may_change():
     got["browsing_history"].clear()
     assert p.to_prefs_dict()["screen_w"] == p.screen.width
     assert p.to_prefs_dict()["browsing_history"] == p.browsing_history != []
+
+
+def test_screen_avail_h_is_the_height_the_engine_is_given_at_a_scale_other_than_1():
+    # A 1920x1080 screen at 125% with the 48 CSS pixel taskbar: the engine is given 1080 less round(48 * 1.25) = 60, that
+    # is 1020, while the height less 48 is 1032. The dict had the second, so a consumer of the core read a work area
+    # the engine does not have. Windows offers 125% on 1920x1080 (src/invisible_core/window_frame.py).
+    p = generate_profile(seed=42, pin={"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.25,
+                                       "screen.taskbar_px": 48})
+    assert (p.screen.dpr, p.screen.taskbar_px) == (1.25, 48)
+    engine = translate_profile_to_prefs(p, timezone="America/New_York")["zoom.stealth.screen.avail_device_height"]
+    assert p.to_prefs_dict()["screen_avail_h"] == engine == 1020
+    assert engine != p.screen.height - p.screen.taskbar_px
