@@ -1929,6 +1929,14 @@ def _apply_render_seed(prefs: Dict[str, Any], profile: Profile) -> None:
     prefs["zoom.stealth.fpp.hw_seed"] = render_noise_seed(profile.seed)
 
 
+def _apply_ids_seed(prefs: Dict[str, Any], profile: Profile) -> None:
+    # The identity seed itself, as a string, for every launch (a persistent
+    # profile and a throwaway one alike): the values the engine derives from
+    # the seed at its birth (the ids a stock browser would have drawn and
+    # stored) read it here instead of being written into the profile folder.
+    prefs["zoom.stealth.ids.seed"] = str(profile.seed)
+
+
 def _apply_extension_lists(prefs: Dict[str, Any], persona) -> None:
     """Windows/mac extension list.
 
@@ -2012,6 +2020,7 @@ def translate_profile_to_prefs(
     _apply_voices(prefs, profile, session_locale)
     _apply_timezone(prefs, timezone)
     _apply_render_seed(prefs, profile)
+    _apply_ids_seed(prefs, profile)
     _apply_extension_lists(prefs, persona)
     _apply_caller_overlay(prefs, extra_prefs)
 
