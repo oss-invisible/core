@@ -11,18 +11,24 @@ THE CASES, each on the real ``requests``, ``urllib3`` and PySocks over loopback,
 the fake of ``tests/_tunnel_lab.py``, used where a tunnel must open; where it must not, the listener says nothing at all):
 
   * the first address refuses the TCP connection (nothing listens there) and the second is the gateway: the request goes on to the second and
-    gets its answer; the gateway is sent its CONNECT once;
+    gets its answer; the gateway is sent its CONNECT once, or twice with the backup connection Firefox opens when the negotiation is slow
+    (``_geo._SOCKS_BACKUP_AFTER``), never three times, and always to the same destination;
   * the first address accepts the TCP connection and closes it at once (a negotiation that fails): the request stops there, the probe has
-    failed, and the second address is never connected to (a count per address, on the side of the listeners);
+    failed, and the first address is connected to once, or twice with that backup connection, never three times, and the second address is never
+    connected to (a count per address, on the side of the listeners);
   * the lookup of the addresses itself: each address once in the order of the system, an IP literal with no lookup, a lookup that fails
     giving the name.
 
-No case reads a clock: a refusal and a close are events of the sockets.
+No outcome depends on a clock: a refusal and a close are events of the sockets, and the instants the listeners record only go into the messages.
+Whether the backup connection was due cannot be read from the doubles (the instant a double sees a connection is the one at which its thread had
+the CPU, and the instant the code reads a reply is the one of its own thread): the time and the order of the backup are proved on the function with
+fake connections, in ``tests/test_a_socks_proxy_is_connected_to_as_the_browser_connects.py``.
 """
 from __future__ import annotations
 
 import socket
 import threading
+import time
 
 import pytest
 
@@ -62,6 +68,8 @@ class _AcceptsAndCloses:
         self._sock.listen(8)
         self.port = self._sock.getsockname()[1]
         self.accepted = 0
+        #: ``time.monotonic()`` of each accept: only for the messages of the tests.
+        self.at: list = []
         threading.Thread(target=self._serve, daemon=True).start()
 
     def _serve(self) -> None:
@@ -71,6 +79,7 @@ class _AcceptsAndCloses:
             except OSError:
                 return
             self.accepted += 1
+            self.at.append(time.monotonic())
             conn.close()
 
     def close(self) -> None:
@@ -109,7 +118,9 @@ def test_the_next_address_is_asked_when_the_tcp_connection_to_the_first_was_refu
     address, attempt = _geo._ask_one("v4", _geo._LITERAL_ECHOES["v4"][0], True, ways, None, 10.0, 15.0)
     saw = "the gateway was sent:\n%s\nthe attempt was %r" % (gateway.describe(), attempt)
     assert attempt is None and address == EXIT4, "the request did not go on to the second address after a refused connection: " + saw
-    assert len(gateway.connects()) == 1, "the gateway was sent its CONNECT other than once: " + saw
+    sent = gateway.connects()
+    assert len({r.destination for r in sent}) == 1 and len(sent) in (1, 2), \
+        "the gateway was sent %d CONNECT, to one destination, once or twice (the connection and its backup) and never three times: %s" % (len(sent), saw)
 
 
 def test_the_next_address_is_not_asked_when_the_first_accepted_the_connection_and_the_negotiation_failed(lab):
@@ -120,10 +131,11 @@ def test_the_next_address_is_not_asked_when_the_first_accepted_the_connection_an
         ways = _ways(first.port, "127.0.0.1", "127.0.0.2")
         address, attempt = _geo._ask_one("v4", _geo._LITERAL_ECHOES["v4"][0], True, ways, None, 10.0, 15.0)
         reached = second.connected()
-        saw = "the first address accepted %d connections, the second was %sconnected to; the attempt was %r" % (
-            first.accepted, "" if reached else "not ", attempt)
+        started = first.at[0] if first.at else 0.0
+        saw = "the first address accepted %d connections (at +%s ms), the second was %sconnected to; the attempt was %r" % (
+            first.accepted, ", ".join("%d" % round((at - started) * 1000) for at in first.at), "" if reached else "not ", attempt)
         assert address is None and attempt is not None, "a proxy that closes the connection during the negotiation gave an exit: " + saw
-        assert first.accepted == 1, "the negotiation was not made exactly once on the first address: " + saw
+        assert first.accepted in (1, 2), "the first address was not connected to once, or twice with the backup connection of Firefox: " + saw
         assert not reached, "a failed negotiation on the first address went on to the second: " + saw
     finally:
         if second is not None:
