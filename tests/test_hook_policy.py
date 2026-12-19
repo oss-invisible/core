@@ -207,9 +207,14 @@ def test_every_repo_that_uses_this_hook_declares_its_policy(repo):
     if not here.is_file():
         pytest.skip("not the workbench - the sibling repos are not here")
     cfg = hooks.hook_config(here.parent)
-    assert cfg["pytest"] is True, (
-        f"{repo} does not run its tests before a push. That is how this repo "
-        f"pushed red: hard rule 3 names this hook as what prevents it.")
+    # The rule: the pre-push runs no test and no lint; the suite and ruff run on GitHub
+    # (ci.yml, job `tests`). This repository declares it so; the wrapper keeps its own declaration.
+    expected = False if repo == "invisible_core" else True
+    assert cfg["pytest"] is expected, (
+        f"{repo} declares pytest = {cfg['pytest']!r} for its pre-push, not {expected!r}: "
+        f"the core's suite runs on GitHub, no longer on the machine that pushes.")
+    if repo == "invisible_core":
+        assert cfg["lint"] == "", f"{repo} declares lint = {cfg['lint']!r}: ruff runs on GitHub"
     assert isinstance(cfg["release_tags"], list) and cfg["release_tags"]
 
 
