@@ -1250,7 +1250,7 @@
   "added": "2026-12-19"
  },
  {
-  "test": "tests/test_a_gateway_that_holds_the_ipv6_name_does_not_hold_the_measurement.py::test_behind_a_socks5_gateway_that_holds_the_ipv6_name_the_gateway_is_asked_it_once",
+  "test": "tests/test_a_gateway_that_holds_the_ipv6_name_does_not_hold_the_measurement.py::test_behind_a_socks5_gateway_that_holds_the_ipv6_name_the_gateway_is_asked_it_twice_as_the_browser_connects",
   "os": [
    "linux",
    "windows"
@@ -1312,6 +1312,39 @@
   ],
   "defect": "a proxy that tunnels the CONNECT to IPv4 addresses but answers 454 with an empty reply to a CONNECT to an IPv6 literal was declared to accept addresses because one probe by address answered, so the engine sent the first address of the record (the IPv6 one) and the page failed where the stock browser, which sends the name, loads",
   "fix": "oss-invisible/core@a181f1a96966e3f302e9e8dec229c13e1723dad9",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_proxy_that_refuses_some_addresses_of_a_family_of_the_exit_has_the_road_of_the_names.py::test_behind_a_proxy_that_tunnels_two_ipv4_literals_and_refuses_the_others_the_road_is_the_names",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that opened the tunnel to two of the IPv4 literals the measurement asked and answered the others with an error (HTTP 525, a SOCKS5 reply), judge_probes declared the road of the addresses accepted because every family of the exit had an answer by address, so the engine was sent the first address of the record, whichever it was, and a page whose name resolved to a refused literal did not load where the stock browser, which sends the name, does; a refused CONNECT to an address of a family of the exit now makes the road the names",
+  "fix": "oss-invisible/core@f47a55089f863ed14dbe92a401d217f100a189eb",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_socks_proxy_is_connected_to_as_the_browser_connects.py::test_a_socks5_gateway_that_keeps_the_first_connect_to_each_destination_open_is_asked_a_second_time_and_the_exit_is_measured",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a probe through a SOCKS proxy made one connection and gave up on it, so a proxy that kept the first CONNECT to a destination open and served the second left the exit unmeasured and the launch with the zone auto failed, where Firefox opens a backup connection to the same address after 250 ms (network.http.connection-retry-timeout) and uses the first that succeeds",
+  "fix": "oss-invisible/core@f47a55089f863ed14dbe92a401d217f100a189eb",
+  "pr": "oss-invisible/core#430",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_socks_proxy_is_connected_to_as_the_browser_connects.py::test_a_socks5_gateway_that_never_answers_the_negotiation_is_asked_twice_never_three_times_and_the_error_says_so",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a SOCKS proxy that accepted the TCP connection and never answered the negotiation was reported as nothing accepted a connection at the proxy host:port, which is false, and was sent one CONNECT where Firefox sends two (the connection and its backup); the class is now socks_unanswered and says that the proxy accepted the connection and never answered the SOCKS negotiation",
+  "fix": "oss-invisible/core@f47a55089f863ed14dbe92a401d217f100a189eb",
   "pr": "oss-invisible/core#430",
   "added": "2026-12-19"
  }
