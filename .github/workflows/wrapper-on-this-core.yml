@@ -27,10 +27,10 @@ jobs:
         include:
           - {os: linux, runner: ubuntu-24.04, part: 1, parts: 2}
           - {os: linux, runner: ubuntu-24.04, part: 2, parts: 2}
-          - {os: windows, runner: windows-2022, part: 1, parts: 4}
-          - {os: windows, runner: windows-2022, part: 2, parts: 4}
-          - {os: windows, runner: windows-2022, part: 3, parts: 4}
-          - {os: windows, runner: windows-2022, part: 4, parts: 4}
+          - {os: windows, runner: windows-2025, part: 1, parts: 4}
+          - {os: windows, runner: windows-2025, part: 2, parts: 4}
+          - {os: windows, runner: windows-2025, part: 3, parts: 4}
+          - {os: windows, runner: windows-2025, part: 4, parts: 4}
     defaults:
       run:
         shell: bash
@@ -102,13 +102,17 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           # The list of the base is what the base's copy of the script computes on THIS wrapper tree. A base that cannot be read is
-          # red, not "the base has nothing". The base of a pull request is main, of a push the commit before it; the base of a
+          # red, not "the base has nothing". The base of a pull request, of a merge group and of a push to a branch other than main is
+          # origin/main (the checkout has every branch): the commit before a push of a NEW branch is zeros, and after a force-push it is a
+          # commit no ref reaches, so it cannot be the base there. The base of a push to main is the commit before it; the base of a
           # RELEASE (a tag, a manual run) is the previous PUBLISHED release of the tagged tree's PUBLISHED.json (a release is cut
           # from a release branch, which main does not have); none, or a tag that cannot be read, is red.
           RELEASE=""
           case "$EVENT" in
             push)
-              if [ "$REF_TYPE" = "tag" ]; then RELEASE=1; else BASE="$BEFORE"; fi ;;
+              if [ "$REF_TYPE" = "tag" ]; then RELEASE=1
+              elif [ "$REF_NAME" = "main" ]; then BASE="$BEFORE"
+              else BASE="origin/main"; fi ;;
             workflow_dispatch) RELEASE=1 ;;
             pull_request|merge_group) BASE="origin/main" ;;
             *) echo "event $EVENT: it is not known what the base has" >&2; exit 1 ;;
