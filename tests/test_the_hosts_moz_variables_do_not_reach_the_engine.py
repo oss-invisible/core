@@ -22,6 +22,9 @@ pytestmark = pytest.mark.unit
 
 #: The declared lists, spelled here too: the test states the contract, the registry must agree with it.
 SET_BY_THE_CORE = ("MOZ_ENABLE_WAYLAND", "MOZ_CRASHREPORTER_DISABLE")
+#: The one the core writes only when the session declares a Windows version (`windows_version_declared`), over the caller's,
+#: and removes when none is declared.
+SET_WITH_A_VERSION = ("MOZ_GFX_SPOOF_WINDOWS_VERSION",)
 DIAGNOSTICS = ("MOZ_LOG", "MOZ_LOG_FILE", "MOZ_LOG_MODULES", "MOZ_UPLOAD_DIR", "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS")
 
 #: Variables of the engine that change what a page reads, or how the browser is built around it.
@@ -44,29 +47,29 @@ HOST_MOZ = {
 @pytest.mark.parametrize("name", sorted(HOST_MOZ))
 def test_a_moz_variable_of_the_host_does_not_reach_the_engine(name, monkeypatch):
     monkeypatch.setenv(name, HOST_MOZ[name])
-    env = build_launch_env({})                  # starts from os.environ, as every launch does
+    env = build_launch_env({}, exit_has_no_ipv4=False)                  # starts from os.environ, as every launch does
     assert name not in env, "%s=%s of the host reached the engine" % (name, HOST_MOZ[name])
 
 
 def test_the_same_holds_for_the_environment_a_caller_hands_in():
-    env = build_launch_env({}, base_env={"PATH": "/usr/bin", **HOST_MOZ})
+    env = build_launch_env({}, base_env={"PATH": "/usr/bin", **HOST_MOZ}, exit_has_no_ipv4=False)
     assert not [k for k in env if k in HOST_MOZ], sorted(k for k in env if k in HOST_MOZ)
     assert env["PATH"] == "/usr/bin", "only the MOZ_ family is filtered here"
 
 
 def test_a_name_in_another_case_is_the_same_name():
-    env = build_launch_env({}, base_env={"moz_disable_socket_process": "1", "Moz_Force_Disable_E10s": "1"})
+    env = build_launch_env({}, base_env={"moz_disable_socket_process": "1", "Moz_Force_Disable_E10s": "1"}, exit_has_no_ipv4=False)
     assert not [k for k in env if k.upper().startswith("MOZ_") and k.upper() not in SET_BY_THE_CORE + DIAGNOSTICS], env
 
 
 @pytest.mark.parametrize("name", DIAGNOSTICS)
 def test_the_diagnostics_pass(name):
-    env = build_launch_env({}, base_env={name: "x"})
+    env = build_launch_env({}, base_env={name: "x"}, exit_has_no_ipv4=False)
     assert env[name] == "x"
 
 
 def test_what_the_core_sets_is_set_over_the_hosts_value():
-    env = build_launch_env({}, base_env={"MOZ_ENABLE_WAYLAND": "1", "MOZ_CRASHREPORTER_DISABLE": "0"})
+    env = build_launch_env({}, base_env={"MOZ_ENABLE_WAYLAND": "1", "MOZ_CRASHREPORTER_DISABLE": "0"}, exit_has_no_ipv4=False)
     assert env["MOZ_ENABLE_WAYLAND"] == "0"
     assert env["MOZ_CRASHREPORTER_DISABLE"] == "1"
 
@@ -74,13 +77,16 @@ def test_what_the_core_sets_is_set_over_the_hosts_value():
 def test_every_moz_variable_the_core_writes_is_in_the_declared_list():
     """The list of what the core sets is what the core really sets: nothing else of the family leaves it."""
     env = build_launch_env({}, base_env={}, manifest_path="/m.json",
-                           display_env={"DISPLAY": ":9", "WAYLAND_DISPLAY": None})
+                           display_env={"DISPLAY": ":9", "WAYLAND_DISPLAY": None}, exit_has_no_ipv4=False)
     written = {k for k in env if k.upper().startswith("MOZ_")}
     assert written == set(SET_BY_THE_CORE), sorted(written)
+    declared = build_launch_env({}, base_env={}, manifest_path="/m.json", windows_version_declared="10.0.26200.9711",
+                                display_env={"DISPLAY": ":9", "WAYLAND_DISPLAY": None}, exit_has_no_ipv4=False)
+    assert {k for k in declared if k.upper().startswith("MOZ_")} == set(SET_BY_THE_CORE + SET_WITH_A_VERSION)
 
 
 def test_the_registry_declares_exactly_these_lists():
-    assert environment.MOZ_SET_BY_THE_CORE == SET_BY_THE_CORE
+    assert environment.MOZ_SET_BY_THE_CORE == SET_BY_THE_CORE + SET_WITH_A_VERSION
     assert environment.MOZ_DIAGNOSTICS == DIAGNOSTICS
     assert environment.TOOLKIT_SET_BY_THE_CORE == TOOLKIT_SET_BY_THE_CORE
 
@@ -121,7 +127,7 @@ WRITTEN_BY_THE_CORE = TOOLKIT_SET_BY_THE_CORE + ("XDG_CONFIG_HOME", "XDG_CONFIG_
 @pytest.mark.parametrize("name", sorted(HOST_TOOLKIT))
 def test_a_gl_or_toolkit_variable_of_the_host_does_not_reach_the_engine(name, monkeypatch):
     monkeypatch.setenv(name, HOST_TOOLKIT[name])
-    env = build_launch_env({})
+    env = build_launch_env({}, exit_has_no_ipv4=False)
     if name in WRITTEN_BY_THE_CORE:
         assert name in env and env[name] != HOST_TOOLKIT[name], "%s of the host reached the engine, or the core's was not written" % name
     else:
@@ -129,20 +135,20 @@ def test_a_gl_or_toolkit_variable_of_the_host_does_not_reach_the_engine(name, mo
 
 
 def test_the_toolkit_families_are_dropped_from_a_callers_environment_too():
-    env = build_launch_env({}, base_env={"PATH": "/usr/bin", "HOME": "/home/x", **HOST_TOOLKIT})
+    env = build_launch_env({}, base_env={"PATH": "/usr/bin", "HOME": "/home/x", **HOST_TOOLKIT}, exit_has_no_ipv4=False)
     assert not [k for k in env if k in HOST_TOOLKIT and k not in WRITTEN_BY_THE_CORE], sorted(k for k in env if k in HOST_TOOLKIT)
     assert not [k for k in WRITTEN_BY_THE_CORE if k not in env or env[k] == HOST_TOOLKIT.get(k)], "the core's value replaces the host's"
     assert env["PATH"] == "/usr/bin" and env["HOME"] == "/home/x", "only the declared families are filtered"
 
 
 def test_the_one_toolkit_variable_the_core_writes_is_written_over_the_hosts():
-    env = build_launch_env({}, base_env={"GDK_BACKEND": "wayland"})
+    env = build_launch_env({}, base_env={"GDK_BACKEND": "wayland"}, exit_has_no_ipv4=False)
     assert env["GDK_BACKEND"] == "x11"
 
 
 def test_the_display_of_a_session_is_not_a_family_variable():
     """DISPLAY and XAUTHORITY are the session's surface (`display_env`), not the host's."""
-    env = build_launch_env({}, base_env={"DISPLAY": ":0"}, display_env={"DISPLAY": ":99", "XAUTHORITY": "/tmp/x"})
+    env = build_launch_env({}, base_env={"DISPLAY": ":0"}, display_env={"DISPLAY": ":99", "XAUTHORITY": "/tmp/x"}, exit_has_no_ipv4=False)
     assert env["DISPLAY"] == ":99" and env["XAUTHORITY"] == "/tmp/x"
 
 
@@ -150,14 +156,14 @@ def test_the_display_of_a_session_is_not_a_family_variable():
 
 def test_the_scale_of_the_host_does_not_reach_the_engine():
     """GDK_SCALE and GDK_DPI_SCALE set the scale GTK reports, so `devicePixelRatio` and every CSS length."""
-    env = build_launch_env({}, base_env={"GDK_SCALE": "2", "GDK_DPI_SCALE": "1.5"})
+    env = build_launch_env({}, base_env={"GDK_SCALE": "2", "GDK_DPI_SCALE": "1.5"}, exit_has_no_ipv4=False)
     assert "GDK_SCALE" not in env and "GDK_DPI_SCALE" not in env, env
 
 
 def test_the_theme_of_the_host_does_not_reach_the_engine():
     """GTK_THEME decides the system colors (`CSS system colors`, `prefers-color-scheme`) of a GTK engine: the core's
     theme is the one that arrives."""
-    env = build_launch_env({}, base_env={"GTK_THEME": "Adwaita:dark"})
+    env = build_launch_env({}, base_env={"GTK_THEME": "Adwaita:dark"}, exit_has_no_ipv4=False)
     assert env["GTK_THEME"] == "Adwaita", env
 
 
@@ -170,12 +176,12 @@ HOST_LOCALE = {"TZ": "Asia/Tokyo", "LANG": "ja_JP.UTF-8", "LC_ALL": "ja_JP.UTF-8
 @pytest.mark.parametrize("name", sorted(HOST_LOCALE))
 def test_the_zone_and_the_language_of_the_host_do_not_reach_the_engine(name, monkeypatch):
     monkeypatch.setenv(name, HOST_LOCALE[name])
-    env = build_launch_env({})
+    env = build_launch_env({}, exit_has_no_ipv4=False)
     assert name not in env, "%s=%s of the host reached the engine" % (name, HOST_LOCALE[name])
 
 
 def test_the_core_writes_the_language_of_the_session_over_the_hosts():
-    env = build_launch_env({"intl.locale.requested": "it-IT"}, base_env=dict(HOST_LOCALE))
+    env = build_launch_env({"intl.locale.requested": "it-IT"}, base_env=dict(HOST_LOCALE), exit_has_no_ipv4=False)
     assert env["LANG"] == env["LC_ALL"] == "it_IT.UTF-8"
     assert env["LANGUAGE"] == "it"
     assert "TZ" not in env and "LC_CTYPE" not in env and "LC_TIME" not in env
@@ -191,16 +197,16 @@ def test_the_core_writes_the_language_of_the_session_over_the_hosts():
     ("sr-Latn-RS", "sr_RS.UTF-8", "sr"),
 ])
 def test_the_language_of_the_session_as_the_machine_declares_it(tag, posix, language):
-    env = build_launch_env({"intl.locale.requested": tag}, base_env={})
+    env = build_launch_env({"intl.locale.requested": tag}, base_env={}, exit_has_no_ipv4=False)
     assert (env["LANG"], env["LC_ALL"], env["LANGUAGE"]) == (posix, posix, language)
 
 
 def test_a_session_that_declares_no_language_writes_none_and_inherits_none():
-    env = build_launch_env({}, base_env=dict(HOST_LOCALE, PATH="/usr/bin"))
+    env = build_launch_env({}, base_env=dict(HOST_LOCALE, PATH="/usr/bin"), exit_has_no_ipv4=False)
     assert not [k for k in env if k.upper() in HOST_LOCALE or k.upper() in ("LANG", "LC_ALL", "LANGUAGE")], env
     assert env["PATH"] == "/usr/bin"
 
 
 def test_a_name_that_only_starts_like_the_zone_is_not_the_zone():
-    env = build_launch_env({}, base_env={"TZDIR": "/usr/share/zoneinfo", "LANGEXT": "x"})
+    env = build_launch_env({}, base_env={"TZDIR": "/usr/share/zoneinfo", "LANGEXT": "x"}, exit_has_no_ipv4=False)
     assert env["TZDIR"] == "/usr/share/zoneinfo" and env["LANGEXT"] == "x"

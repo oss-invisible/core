@@ -453,18 +453,23 @@ _BASELINE: Dict[str, Any] = {
     "network.parental_controls_cached_state":             False,
 
     # NAMES: the DNS-over-HTTPS PROVIDER is the core's declaration; the STATE is the engine's.
-    #   The engine (Juggler) derives `network.trr.mode` (3 behind a proxy, the default 0 without one),
-    #   `network.trr.exclude-etc-hosts` and `network.trr.excluded-domains` from the proxies it is given (the browser proxy
-    #   and every context proxy), so the core declares none of those three. The provider is one declaration for every
-    #   session: without a proxy the engine never turns TRR on, so these two keys are inert there.
-    #   Why TRR at all: a name THE PAGE chooses (`iceServers`) must not reach the resolver of the machine, and must still
-    #   resolve: the exit decides where it points. Mode 3 sends every lookup to DoH with no fallback to the system
-    #   resolver, and a DoH request is an ordinary channel, so the proxy road the session already has carries it.
+    #   The engine (Juggler, `TrrPrefs.js`) never writes `network.trr.mode`: the global mode keeps Firefox's default, 0, with
+    #   and without a proxy. WHICH lookups go over DoH is decided by the engine's resolver hook, per lookup, from the
+    #   context of the lookup: a context that has a proxy (the browser proxy or its own) resolves TRR_ONLY, with no fallback
+    #   to the system resolver; a context without one resolves natively, as in retail. What Juggler does write, from the
+    #   proxies it is given, are four transport prefs: `network.trr.exclude-etc-hosts`, `network.trr.excluded-domains`,
+    #   `network.trr.stealth.contexts` (which contexts have a proxy) and `network.trr.stealth.contexts-without-ipv6`; with
+    #   no proxy anywhere it clears all four. So the core declares none of those, nor the mode. The provider is one
+    #   declaration for every session: without a proxy no lookup is DoH, so these two keys are inert there.
+    #   Why DoH at all: a name THE PAGE chooses (`iceServers`) must not reach the resolver of the machine, and must still
+    #   resolve: the exit decides where it points. A DoH request is an ordinary channel, so the proxy road the session
+    #   already has carries it.
     #   `bootstrapAddr` is the address of the DoH host, so that finding it needs no DNS. 162.159.61.4 is one of the
     #   addresses `mozilla.cloudflare-dns.com` answered with on 2026-11-11 (172.64.41.4 is the other); it is Cloudflare's
     #   anycast and the certificate is still checked against the host name. Both are USER values on purpose: Firefox's DoH
-    #   heuristics (`DoHController`) stand down when `network.trr.mode` or `network.trr.uri` has a user value. A caller
-    #   (an e2e with a local DoH) overrides them through `extra_prefs`, which is applied last.
+    #   heuristics (`DoHController`) stand down when `network.trr.uri` has a user value (and when `network.trr.mode` has
+    #   one, which the engine does not write). A caller (an e2e with a local DoH) overrides them through `extra_prefs`,
+    #   which is applied last.
     "network.trr.uri":                                    "https://mozilla.cloudflare-dns.com/dns-query",
     "network.trr.bootstrapAddr":                          "162.159.61.4",
     # Names the DoH service never sends over DoH: `localhost` only (Firefox answers it itself, 127.0.0.1 and ::1, and no

@@ -20,11 +20,18 @@ Why the core writes these four prefs as it does (the engine's code runs unchange
     connections, so they are no remedy for those.
 
 The test reads the user.js the launch writes, as written, and never a comment or the dict literal of the module.
+
+It reads it for a session with no proxy and for one behind a SOCKS5 and behind an HTTP proxy: the engine relies on
+`privacy.partition.network_state.connection_with_proxy` (one key for the prefetch, the core's lookup and the transport), so the pref has to stay
+true where a proxy is. A session behind a proxy is composed by `compose_session_prefs` (what the client that holds the protocol connection
+writes: `build_launch_plan` refuses a proxy, because it has no connection to send the proxy command on) and written by the same `write_user_js`;
+the geo step is the fake of this module, so nothing asks a network.
 """
 from __future__ import annotations
 
 import json
 import re
+import types
 
 import pytest
 
@@ -52,15 +59,31 @@ def _written_prefs(plan):
     return out
 
 
-@pytest.fixture
-def written(tmp_path, monkeypatch):
+PROXIES = {"no-proxy": None,
+           "socks5": {"server": "socks5://192.0.2.3:1080"},
+           "http": {"server": "http://192.0.2.1:8080"}}
+
+
+@pytest.fixture(params=list(PROXIES))
+def written(request, tmp_path, monkeypatch):
     monkeypatch.setattr(_dl, "ensure_binary", lambda ver=None: "/fake/firefox")
     from invisible_core._locale import decide_session_locale
 
     monkeypatch.setattr(_geo, "prepare_session_geo",
                         lambda tz, proxy, locale="auto", **_kw: SessionGeo(
                             TZ, an_exit("198.51.100.4"), locale=decide_session_locale(locale)))
-    return _written_prefs(build_launch_plan(SEED, profile_dir=tmp_path / "profile", timezone=TZ, locale=LOCALE))
+    proxy = PROXIES[request.param]
+    if proxy is None:
+        return _written_prefs(build_launch_plan(SEED, profile_dir=tmp_path / "profile", timezone=TZ, locale=LOCALE))
+    from invisible_core._fpforge import generate_profile
+    from invisible_core.launch import write_user_js
+    from invisible_core.prefs import compose_session_prefs
+
+    geo = _geo.prepare_session_geo(TZ, proxy, LOCALE, seed=SEED)
+    prefs = compose_session_prefs(generate_profile(seed=SEED), locale=geo.locale, timezone=geo.timezone, proxy=proxy,
+                                  survive_hard_kill=True).prefs
+    write_user_js(tmp_path / "profile", prefs, engine="/fake/firefox")
+    return _written_prefs(types.SimpleNamespace(profile_dir=tmp_path / "profile"))
 
 
 def test_the_launch_does_not_turn_the_dns_prefetch_off(written):

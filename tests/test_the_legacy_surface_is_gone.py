@@ -93,7 +93,7 @@ def test_build_launch_env_takes_no_timezone():
 
     assert "timezone" not in inspect.signature(build_launch_env).parameters
     with pytest.raises(TypeError):
-        build_launch_env({}, timezone="Europe/Rome", base_env={})
+        build_launch_env({}, timezone="Europe/Rome", base_env={}, exit_has_no_ipv4=False)
     assert "timezone" in inspect.signature(build_launch_plan).parameters  # another thing, and it stays
 
 

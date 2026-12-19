@@ -13,7 +13,7 @@ import secrets
 import pytest
 
 from invisible_core.juggler import connection
-from test_a_launch_has_one_deadline import PROXY, _Browser, _launch
+from test_a_launch_has_one_deadline import PROXY, _Browser, _launch, first_command
 
 pytestmark = pytest.mark.unit
 
@@ -53,7 +53,7 @@ def test_the_credentials_are_on_the_pipe_and_nowhere_else(monkeypatch):
 
     monkeypatch.setattr(connection, "_spawn_posix", spawn)
     monkeypatch.setattr(connection, "_spawn_windows", spawn)
-    c = connection.launch("firefox", "profile", ready_timeout=3.0, proxy=_WITH_AUTH)
+    c = connection.launch("firefox", "profile", ready_timeout=3.0, proxy_command=first_command(_WITH_AUTH))
     try:
         pass
     finally:

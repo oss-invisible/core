@@ -175,7 +175,7 @@ def test_a_launch_keeps_the_first_run_record_in_the_profile(tmp_path, monkeypatc
     monkeypatch.setattr(instance.connection, "launch", lambda *a, **kw: _Conn())
     prefs = translate_profile_to_prefs(generate_profile(seed=42),
                                        timezone="America/New_York")
-    browser = instance.launch("x", prefs=prefs, env={})
+    browser = instance.launch("x", prefs=prefs, env={}, exit=None)
     try:
         user_js = pathlib.Path(browser._files.profile, "user.js").read_text(
             encoding="utf-8")

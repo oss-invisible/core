@@ -13,6 +13,8 @@ What a test can make the gateway do:
 * ``silent``           the relay swallows everything (a firewall that drops UDP);
 * ``user``/``password`` the gateway demands them (method 0x02); without them it offers only 0x00 and
                        answers 0xFF to a client that does not offer it;
+* ``only_ports``       the relay forwards only the datagrams addressed to one of these ports and records, without forwarding, the
+                       others (a provider that carries UDP to port 443 and to no other, as two of the proxies of the survey do);
 * ``unspecified_bnd``  BND.ADDR of the grant is 0.0.0.0, so the client must use the address it
                        reached the proxy at;
 * ``hold``             a ``threading.Event``: the relay receives and records a datagram but forwards it (and so
@@ -116,8 +118,10 @@ class UdpGateway:
                  user: Optional[str] = None, password: Optional[str] = None,
                  unspecified_bnd: bool = False, hold: Optional[threading.Event] = None,
                  close_after_associate: bool = False,
-                 v6_destinations: Optional[Dict[Tuple[str, int], Tuple[str, int]]] = None):
+                 v6_destinations: Optional[Dict[Tuple[str, int], Tuple[str, int]]] = None,
+                 only_ports: Optional[Tuple[int, ...]] = None):
         self.hold, self.close_after_associate = hold, close_after_associate
+        self.only_ports = only_ports
         self.v6_destinations = dict(v6_destinations or {})
         self.associate_reply, self.drop_first, self.silent = associate_reply, drop_first, silent
         self.user, self.password = user, password
@@ -299,6 +303,8 @@ class UdpGateway:
                 self._per_destination[(host, dport)] = seen
                 if self.silent or seen <= self.drop_first or target is None:
                     continue
+                if self.only_ports is not None and dport not in self.only_ports:
+                    continue      # recorded above, goes nowhere: this relay carries UDP to those ports only
                 if d[3] == 4:
                     named_by[target] = (host, dport)
                 if self.hold is not None:

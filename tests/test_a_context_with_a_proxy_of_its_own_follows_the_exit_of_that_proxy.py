@@ -7,7 +7,8 @@ travelled with no ``v6`` at all, which the engine reads as an exit without IPv6,
 
 The rule now, one fact for the whole context (:class:`invisible_core._exit.Exit`, measured once per endpoint per browser):
 
-* ``Browser.setContextProxy`` always carries ``v6``: true when the exit of THAT proxy has IPv6, false when it has none;
+* ``Browser.setContextProxy`` always carries ``v6`` in the ``road`` of its exit (``road.exit.v6``): true when the exit of THAT proxy has IPv6,
+  false when it has none;
 * the zone, the language and the position of the context, when the caller wrote none, are decided from that exit by the function the
   launch decides them with (``session_geo_of``), and what the caller wrote wins;
 * a context whose exit could not be seen is decided as the launch decides it (``session_geo_of``, through ``own_proxy_context``):
@@ -102,7 +103,7 @@ def test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv6(monkeypatch, 
     browser, conn = _browser()
     browser.new_context({"proxy": proxy, "timezoneId": "Europe/Rome", "locale": "it-IT"})
     (params,) = conn.of("Browser.setContextProxy")
-    assert params.get("v6") is (exit_v6 is not None), "v6 of the declared network is not the exit's: %r" % (params,)
+    assert params["road"]["exit"]["v6"] is (exit_v6 is not None), "v6 of the declared network is not the exit's: %r" % (params,)
 
 
 def test_two_contexts_behind_two_exits_declare_each_its_own_ipv6(monkeypatch):
@@ -110,8 +111,29 @@ def test_two_contexts_behind_two_exits_declare_each_its_own_ipv6(monkeypatch):
     browser, conn = _browser()
     browser.new_context({"proxy": HTTP_ROME})
     browser.new_context({"proxy": HTTP_TOKYO})
-    assert conn.of("Browser.setContextProxy", "ctx-1")[0].get("v6") is True
-    assert conn.of("Browser.setContextProxy", "ctx-2")[0].get("v6") is False
+    assert conn.of("Browser.setContextProxy", "ctx-1")[0]["road"]["exit"]["v6"] is True
+    assert conn.of("Browser.setContextProxy", "ctx-2")[0]["road"]["exit"]["v6"] is False
+
+
+# (a2) the exit without IPv4 is told to the engine: its DNS-over-HTTPS bootstrap names an IPv4 literal that exit cannot reach -----
+@pytest.mark.parametrize("proxy", [HTTP_ROME, SOCKS_ROME], ids=["http", "socks5"])
+@pytest.mark.parametrize("exit_v4", [ROME, None], ids=["exit-with-ipv4", "exit-without-ipv4"])
+def test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv4(monkeypatch, proxy, exit_v4):
+    exit = an_exit(ROME, v6=None) if exit_v4 else an_exit(EXIT6, v4=None, v6=EXIT6)
+    _exits(monkeypatch, {proxy["server"]: exit})
+    browser, conn = _browser()
+    browser.new_context({"proxy": proxy, "timezoneId": "Europe/Rome", "locale": "it-IT"})
+    (params,) = conn.of("Browser.setContextProxy")
+    assert params["road"]["exit"]["v4"] is (exit_v4 is not None), "v4 of the declared network is not the exit's: %r" % (params,)
+
+
+def test_two_contexts_behind_two_exits_declare_each_its_own_ipv4(monkeypatch):
+    _exits(monkeypatch, {HTTP_ROME["server"]: an_exit(ROME), HTTP_TOKYO["server"]: an_exit(TOKYO, v4=None, v6=EXIT6)})
+    browser, conn = _browser()
+    browser.new_context({"proxy": HTTP_ROME})
+    browser.new_context({"proxy": HTTP_TOKYO})
+    assert conn.of("Browser.setContextProxy", "ctx-1")[0]["road"]["exit"]["v4"] is True
+    assert conn.of("Browser.setContextProxy", "ctx-2")[0]["road"]["exit"]["v4"] is False
 
 
 # (b) the zone, the language and the position are the exit's -----------------------------------------------------------
@@ -178,7 +200,7 @@ def test_a_context_whose_exit_cannot_be_seen_is_refused_with_the_cause_and_is_no
     assert conn.of("Browser.setContextProxy") == [] and conn.of("Browser.setTimezoneOverride") == []
     # written by the caller, the zone and the language need no exit: the context goes on, and declares an exit with no IPv6
     browser.new_context({"proxy": HTTP_ROME, "timezoneId": "Europe/Rome", "locale": "it-IT"})
-    assert conn.of("Browser.setContextProxy", "ctx-2")[0].get("v6") is False
+    assert conn.of("Browser.setContextProxy", "ctx-2")[0]["road"]["exit"]["v6"] is False
     assert conn.of("Browser.setTimezoneOverride", "ctx-2")[0]["timezoneId"] == "Europe/Rome"
 
 
@@ -224,11 +246,7 @@ def test_an_endpoint_is_measured_once_per_browser_whatever_the_kind_of_the_proxy
 
 
 def _launch(monkeypatch, proxy, exit):
-    """`instance.launch` against a fake pipe. It hands the browser the exit of its proxy when the launch has the way to
-    (``exit=``); on the code before that, only the verdict (``udp_exit``), and what the test asserts about the context is then what
-    fails."""
-    import inspect
-
+    """`instance.launch` against a fake pipe. It hands the browser the exit of its proxy (``exit=``), as the launch's geo step does."""
     from invisible_core.juggler import instance
     conn = _Conn()
 
@@ -243,8 +261,7 @@ def _launch(monkeypatch, proxy, exit):
     monkeypatch.setattr(instance, "SessionFiles", lambda *a, **k: _Files())
     monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
     monkeypatch.setattr(instance, "read_version", lambda executable: "70.0")
-    kept = {"exit": exit} if "exit" in inspect.signature(instance.launch).parameters else {}
-    browser = instance.launch("firefox", prefs={}, profile_dir="p", proxy=proxy, udp_exit="no", **kept)
+    browser = instance.launch("firefox", prefs={}, profile_dir="p", proxy=proxy, exit=exit)
     return browser, conn
 
 
@@ -254,7 +271,7 @@ def test_the_proxy_of_the_launch_is_not_measured_again_for_its_context(monkeypat
     browser, conn = _launch(monkeypatch, HTTP_ROME, an_exit(ROME, v6=EXIT6))
     browser.new_context({"proxy": dict(HTTP_ROME), "timezoneId": "Europe/Rome", "locale": "it-IT"})
     assert calls == [], "the exit the launch measured for its proxy was measured again for a context given the same proxy"
-    assert conn.of("Browser.setContextProxy")[0].get("v6") is True, "the context did not take the exit the launch measured"
+    assert conn.of("Browser.setContextProxy")[0]["road"]["exit"]["v6"] is True, "the context did not take the exit the launch measured"
 
 
 # the same function as the launch ---------------------------------------------------------------------------------------
@@ -286,14 +303,18 @@ def test_the_command_of_a_context_proxy_is_pure_and_always_says_v6(monkeypatch):
         raise AssertionError("the command is built from the exit and asks the network nothing")
 
     monkeypatch.setattr(_geo, "measure_exit", refuse)
+    unmeasured = {"name": "unmeasured", "address": "unmeasured", "port_80": "unmeasured"}     # what ``an_exit`` gives
     http = _udp_exit.context_proxy_command({"server": "http://u:p@192.0.2.1:8080"}, an_exit(ROME, v6=EXIT6))
-    assert http == {"type": "http", "host": "192.0.2.1", "port": 8080, "bypass": [], "username": "u", "password": "p", "v6": True}
-    socks = _udp_exit.context_proxy_command(
-        {"server": "socks5://192.0.2.3:1080"}, an_exit(ROME, udp=UdpProbe("mapped", ROME, None)))
-    assert socks["udp"] == "coherent" and socks["v6"] is False
-    assert _udp_exit.context_proxy_command({"server": "socks5://192.0.2.3:1080"}, an_exit(ROME))["udp"] == "unmeasured"
-    launch = _udp_exit.launch_proxy_command({"server": "socks5://192.0.2.3:1080"}, udp_exit="coherent")
-    assert "v6" not in launch, "Browser.setBrowserProxy declares no v6: the engine is a closed world"
+    assert http == {"type": "http", "host": "192.0.2.1", "port": 8080, "bypass": [], "username": "u", "password": "p",
+                    "road": {"forms": unmeasured, "exit": {"v4": True, "v6": True, "udp": "none"}}}
+    coherent = an_exit(ROME, udp=UdpProbe("mapped", ROME, None))
+    socks = _udp_exit.context_proxy_command({"server": "socks5://192.0.2.3:1080"}, coherent)
+    assert socks["road"] == {"forms": unmeasured, "exit": {"v4": True, "v6": False, "udp": "whole"}}
+    assert _udp_exit.context_proxy_command(
+        {"server": "socks5://192.0.2.3:1080"}, an_exit(ROME))["road"]["exit"]["udp"] == "none"
+    method, launch = _udp_exit.launch_proxy_command({"server": "socks5://192.0.2.3:1080"}, exit=coherent)
+    assert method == "Browser.setBrowserProxy" and launch["road"] == socks["road"]
+    assert "v6" not in launch, "Browser.setBrowserProxy declares no v6 beside its road: the engine is a closed world"
 
 
 # one function for the context, whoever calls it ------------------------------------------------------------------------------
@@ -323,7 +344,7 @@ def test_own_proxy_context_returns_the_command_and_a_copy_of_the_options_with_th
     _exits(monkeypatch, {HTTP_TOKYO["server"]: an_exit(TOKYO, v6=EXIT6)})
     options = {"proxy": HTTP_TOKYO, "timezoneId": "auto", "locale": "", "viewport": {"width": 800, "height": 600}}
     command, decided = own_proxy_context(options, None, None, SEED)
-    assert command["v6"] is True and "browserContextId" not in command
+    assert command["road"]["exit"]["v6"] is True and "browserContextId" not in command
     assert (decided["timezoneId"], decided["viewport"]) == ("Asia/Tokyo", {"width": 800, "height": 600})
     assert decided["locale"] is not None and decided["geolocation"]["latitude"] and decided is not options
     assert options == {"proxy": HTTP_TOKYO, "timezoneId": "auto", "locale": "", "viewport": {"width": 800, "height": 600}}, \
@@ -340,7 +361,7 @@ def test_own_proxy_context_follows_the_launch_on_the_border_cases_and_says_its_r
     # zone written, language "auto", exit not seen: the language is the fallback the launch announces, no refusal
     command, decided = own_proxy_context({"proxy": HTTP_ROME, "timezoneId": "Europe/Rome", "locale": "auto"}, None, None, SEED)
     launch = session_geo_of(unseen, "Europe/Rome", HTTP_ROME, "auto", seed=SEED)
-    assert decided["locale"] == launch.locale and "geolocation" not in decided and command["v6"] is False
+    assert decided["locale"] == launch.locale and "geolocation" not in decided and command["road"]["exit"]["v6"] is False
     # zone "auto" without an address: GeoTimezoneError with the cause, as at the launch
     with pytest.raises(GeoTimezoneError, match="no route to the echo through the proxy"):
         own_proxy_context({"proxy": HTTP_ROME, "locale": "it-IT"}, None, None, SEED)
@@ -349,3 +370,19 @@ def test_own_proxy_context_follows_the_launch_on_the_border_cases_and_says_its_r
         own_proxy_context({"proxy": {"server": "ftp://192.0.2.1:21"}}, None, None, SEED)
     with pytest.raises(ValueError):
         own_proxy_context({"proxy": HTTP_ROME}, ["not-an-address"], None, SEED)
+
+
+def test_the_command_of_a_context_proxy_always_says_v4_whatever_the_exit_and_the_road():
+    """``v4`` is a key of EVERY command, like ``v6``: the engine reads an absent ``v4`` as an exit WITH IPv4 (the opposite of ``v6``), so
+    an exit without IPv4 is told with ``False`` and never by leaving the key out. ``False`` is for an exit KNOWN to have no IPv4 (it has
+    IPv6 and no IPv4); an exit of which nothing is known (neither family) is told ``True``, as the engine reads it absent. Whatever the
+    caller wrote under ``v4`` is not read."""
+    from invisible_core import _udp_exit
+    from invisible_core._exit import UdpProbe
+
+    for proxy in (HTTP_ROME, SOCKS_ROME):
+        for exit, has_ipv4 in ((an_exit(ROME), True), (an_exit(EXIT6, v4=None, v6=EXIT6), False), (an_exit(ROME, v6=EXIT6), True),
+                               (an_exit(ROME, udp=UdpProbe("mapped", ROME, None)), True), (an_exit(None, v4=None, v6=None), True)):
+            command = _udp_exit.context_proxy_command(dict(proxy, v4=not has_ipv4), exit)
+            assert command["road"]["exit"]["v4"] is has_ipv4, "v4 of the command is not the exit's (%r): %r" % (exit, command)
+            assert "v4" not in command, "a v4 the caller wrote was carried beside the road: %r" % (command,)

@@ -55,11 +55,22 @@ FONT_MANIFEST = "STEALTHFOX_FONT_MANIFEST"
 WEBRTC_NETWORK = "STEALTHFOX_WEBRTC_NETWORK"
 #: "off" leaves the system timer resolution alone (`juggler._pacing`).
 CURSOR_TIMER = "INVPW_CURSOR_TIMER"
+#: The certificates trusted for a proxy spoken to over TLS when the core writes the `CONNECT` itself
+#: (`_geo._connect_to_port_80`): the same variable `requests` reads for every other request through that proxy.
+CA_BUNDLE = "REQUESTS_CA_BUNDLE"
 
 # --- handoffs: what the library sets for a process it starts ----------------
 
 #: Set before a pin repair, so a repaired process does not start another (`pin`).
 CORE_AUTOFIX_ATTEMPTED = "INVISIBLE_CORE_AUTOFIX_ATTEMPTED"
+#: The Windows version the session declares, `10.0.<build>.<ubr>`, read by the engine; written by the core for every session,
+#: over whatever the caller's environment says, and removed when none is declared (`launch.build_launch_env`).
+WINDOWS_VERSION = "STEALTHFOX_WINDOWS_VERSION"
+#: ``1`` when the exit of the session has no IPv4 (``Exit.has_no_ipv4``: it has IPv6 and the IPv4-only echoes found no address),
+#: read by the engine to know that an IPv4 literal cannot be reached from the exit (the DNS-over-HTTPS bootstrap). Written by the
+#: core for every session, over whatever the caller's environment says, and removed when the exit has IPv4 or nothing is known of
+#: it (`launch.build_launch_env`). Born once, from the exit: a value of the host or of the caller never wins.
+EXIT_HAS_NO_IPV4 = "STEALTHFOX_EXIT_HAS_NO_IPV4"
 #: The session a process belongs to, for the reaper (`process`).
 SESSION_TOKEN = "INVPW_SESSION_TOKEN"
 #: The hidden desktop the spawner starts the browser on (`_headless`).
@@ -68,8 +79,8 @@ DESKTOP = "INVPW_DESKTOP"
 SETTINGS = (ENGINE_DIR, CACHE_DIR, DOWNLOAD_DEADLINE, GITHUB_TOKEN_OWN,
             GITHUB_TOKEN, SEAL_FILE, CORE_PIN, CORE_AUTOFIX,
             CORE_AUTOFIX_TIMEOUT, UV, GEOIP_MMDB, SECURITY_STATE, FONT_MANIFEST,
-            WEBRTC_NETWORK, CURSOR_TIMER)
-HANDOFFS = (CORE_AUTOFIX_ATTEMPTED, SESSION_TOKEN, DESKTOP)
+            WEBRTC_NETWORK, CURSOR_TIMER, CA_BUNDLE)
+HANDOFFS = (CORE_AUTOFIX_ATTEMPTED, WINDOWS_VERSION, EXIT_HAS_NO_IPV4, SESSION_TOKEN, DESKTOP)
 #: Everything the library reads from the environment.
 READ = SETTINGS + HANDOFFS
 
@@ -87,8 +98,10 @@ READ = SETTINGS + HANDOFFS
 # the whole of what the engine's environment may carry of the `MOZ_` family.
 
 #: Written by the core, always, over whatever the caller's environment says
-#: (`_engine_env.DISPLAY_BACKEND`, `_engine_env.NO_CRASH_REPORTER`).
-MOZ_SET_BY_THE_CORE = ("MOZ_ENABLE_WAYLAND", "MOZ_CRASHREPORTER_DISABLE")
+#: (`_engine_env.DISPLAY_BACKEND`, `_engine_env.NO_CRASH_REPORTER`, and `MOZ_GFX_SPOOF_WINDOWS_VERSION`, the Windows
+#: version of the session in the form the engine's graphics blocklist reads, born with `WINDOWS_VERSION` from one value
+#: in `launch.build_launch_env`; with no version declared it is removed, so a host's value never reaches the engine).
+MOZ_SET_BY_THE_CORE = ("MOZ_ENABLE_WAYLAND", "MOZ_CRASHREPORTER_DISABLE", "MOZ_GFX_SPOOF_WINDOWS_VERSION")
 #: Diagnostics no page reads: the engine's log (`xpcom/base/Logging.cpp`;
 #: `MOZ_LOG_MODULES` is its deprecated name for `MOZ_LOG`), the folder some of
 #: its tests write to, and `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS`, which only opens the

@@ -61,6 +61,9 @@ def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
     assert 'user_pref("toolkit.startup.max_resumed_crashes", -1);' in text    # no Safe Mode prompt
     assert 'user_pref("browser.sessionstore.resume_from_crash", false);' in text
     assert plan.env["STEALTHFOX_WEBRTC_NETWORK"].startswith("v4=")  # every session declares its network
+    # and its Windows version, in both variables, from the one draw of the seed
+    assert plan.env["STEALTHFOX_WINDOWS_VERSION"] == "10.0.26300.9711"
+    assert plan.env["MOZ_GFX_SPOOF_WINDOWS_VERSION"] == "10,0,26300,9711"
 
 
 def test_write_user_js_emits_user_pref_lines(tmp_path):
@@ -105,7 +108,7 @@ def test_build_launch_env_no_font_env_but_webrtc():
     # so build_launch_env must NOT set any STEALTHFOX_FONTLIST/SYSTEMUI env - even
     # when legacy font prefs are passed. The declared network is still wired.
     prefs = {"zoom.stealth.font.fontlist": "Arial,Calibri", "zoom.stealth.font.system_ui": "Segoe UI"}
-    env = build_launch_env(prefs, network_declared="v4=192.168.1.5;v6=0", base_env={})
+    env = build_launch_env(prefs, network_declared="v4=192.168.1.5;v6=0", base_env={}, exit_has_no_ipv4=False)
     assert "STEALTHFOX_FONTLIST" not in env
     assert "STEALTHFOX_SYSTEMUI" not in env
     assert env["STEALTHFOX_WEBRTC_NETWORK"] == "v4=192.168.1.5;v6=0"
@@ -120,7 +123,7 @@ def test_the_launch_writes_no_tz(zone):
     America/Phoenix gave the machine's zone in a Worker ([B334]). The engine
     now takes the zone from juggler.timezone.override in every realm. The
     known-bad input is a session WITH a zone, the only case that wrote one."""
-    env = build_launch_env({"juggler.timezone.override": zone}, base_env={})
+    env = build_launch_env({"juggler.timezone.override": zone}, base_env={}, exit_has_no_ipv4=False)
     assert "TZ" not in env, "the launch wrote TZ: %r" % env.get("TZ")
     prefs = compose_session_prefs(generate_profile(seed=7), locale="en-US",
                                   timezone=zone).prefs
@@ -140,7 +143,7 @@ def test_build_launch_env_applies_the_surface_env_over_a_cleared_slot():
             "INVPW_DESKTOP": "invpw_stale", "DISPLAY": ":0"}
     env = build_launch_env({}, base_env=base,
                            display_env={"DISPLAY": ":123", "GDK_BACKEND": "x11",
-                                        "WAYLAND_DISPLAY": None})
+                                        "WAYLAND_DISPLAY": None}, exit_has_no_ipv4=False)
     assert env["DISPLAY"] == ":123"
     assert env["GDK_BACKEND"] == "x11"
     assert "WAYLAND_DISPLAY" not in env
@@ -149,9 +152,9 @@ def test_build_launch_env_applies_the_surface_env_over_a_cleared_slot():
     assert base["WAYLAND_DISPLAY"] == "wayland-0", "the caller's mapping was written into"
 
     windows = build_launch_env({}, base_env={"INVPW_DESKTOP": "invpw_stale"},
-                               display_env={"INVPW_DESKTOP": "invpw_fresh"})
+                               display_env={"INVPW_DESKTOP": "invpw_fresh"}, exit_has_no_ipv4=False)
     assert windows["INVPW_DESKTOP"] == "invpw_fresh"
-    assert "INVPW_DESKTOP" not in build_launch_env({}, base_env={"INVPW_DESKTOP": "x"})
+    assert "INVPW_DESKTOP" not in build_launch_env({}, base_env={"INVPW_DESKTOP": "x"}, exit_has_no_ipv4=False)
 
 
 @pytest.mark.parametrize("display_env", [
@@ -167,18 +170,18 @@ def test_every_session_declares_the_x11_backend(display_env):
     and the Windows one has no GTK to read it."""
     base = {"PATH": "/usr/bin", "GDK_BACKEND": "wayland", "MOZ_ENABLE_WAYLAND": "1",
             "WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}
-    env = build_launch_env({}, base_env=base, display_env=display_env)
+    env = build_launch_env({}, base_env=base, display_env=display_env, exit_has_no_ipv4=False)
     assert env["GDK_BACKEND"] == "x11"
     assert env["MOZ_ENABLE_WAYLAND"] == "0"
 
 
 def test_build_launch_env_no_proxy_no_webrtc_no_tz():
-    env = build_launch_env({}, base_env={})
+    env = build_launch_env({}, base_env={}, exit_has_no_ipv4=False)
     assert "STEALTHFOX_WEBRTC_NETWORK" not in env
     assert "TZ" not in env
 
 
 def test_build_launch_env_caller_webrtc_wins():
     env = build_launch_env({}, network_declared="v4=192.168.1.9;v6=0",
-                           base_env={"STEALTHFOX_WEBRTC_NETWORK": "v4=10.0.0.2;v6=0"})
+                           base_env={"STEALTHFOX_WEBRTC_NETWORK": "v4=10.0.0.2;v6=0"}, exit_has_no_ipv4=False)
     assert env["STEALTHFOX_WEBRTC_NETWORK"] == "v4=10.0.0.2;v6=0"

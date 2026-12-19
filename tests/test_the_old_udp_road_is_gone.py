@@ -36,7 +36,7 @@ def test_a_proxied_session_writes_no_udp_switch():
 
 
 def test_the_launch_environment_carries_only_the_network_declaration():
-    env = build_launch_env({}, network_declared="v4=192.168.1.5;v6=0", base_env={})
+    env = build_launch_env({}, network_declared="v4=192.168.1.5;v6=0", base_env={}, exit_has_no_ipv4=False)
     assert env[environment.WEBRTC_NETWORK] == "v4=192.168.1.5;v6=0"
     for name in _GONE_ENV:
         assert name not in env, name

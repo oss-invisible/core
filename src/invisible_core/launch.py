@@ -15,6 +15,7 @@ from . import _engine_env
 from . import environment
 from ._headless import DESKTOP_ENV
 from ._webrtc_network import network_to_declare
+from .windows_version import windows_version_to_declare
 
 
 def _pref_literal(name: str, v: Any) -> str:
@@ -82,8 +83,9 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     # HERE: this is the one writer, so every launch of the core and of the wrapper passes through it exactly once, and the directory has one author. It is COPIED
     # into the profile (`<profile>/security_state/`, generated once by the engine and kept in the cache), never linked: the engine rewrites those files in place, and a
     # link would write into the cache and into every other profile. NO PREF carries it: the engine finds the directory where cert_storage always looks. A warm cache
-    # is answered with no request and no thread, whatever its age (a newer state is looked for only by `fetch`, `_security_state.update_security_state`); a cold
-    # cache, or an engine the cache has no generation for, generates in line; with nothing to copy and no network there is NO directory, one warning is said once, and
+    # is answered with no request, no engine and no thread, whatever its age or the build that generated it (a newer state is looked for only by `fetch`,
+    # `_security_state.update_security_state`, and an engine the cache has no generation for gets the newest generation there is, whole); a cold cache generates in line;
+    # with nothing ever generated, nothing to copy and no network there is NO directory, one warning is said once, and
     # the browser starts like a retail one with a new profile (`_security_state.place_security_state`). `engine` is the binary this launch will run, when the caller
     # chose it; `engine_argv` is its launch line without the profile (None: the invisible one, `[engine, -headless, -no-remote]`).
     from ._security_state import place_security_state
@@ -100,6 +102,14 @@ def build_launch_env(
     #: an environment by hand.
     #: A value already in base_env wins.
     network_declared: Optional[str] = None,
+    #: The Windows version to DECLARE (`windows_version.windows_version_to_declare`, ``10.0.<build>.<ubr>``). Both variables
+    #: the engine reads it from are written from this one value, over whatever `base_env` says; None writes neither and
+    #: removes both (no Windows version of the host reaches the engine), for a caller that builds an environment by hand.
+    windows_version_declared: Optional[str] = None,
+    #: Whether the exit of the session has no IPv4 (``Exit.has_no_ipv4``, ``SessionGeo.exit``): written as
+    #: ``STEALTHFOX_EXIT_HAS_NO_IPV4=1`` and, when False, removed. Required, by name: a caller that has not asked the exit has no
+    #: environment to compose, and a default would be a quiet "the exit has IPv4".
+    exit_has_no_ipv4: bool,
     manifest_path: "Optional[str | os.PathLike[str]]" = None,
     base_env: Optional[Dict[str, str]] = None,
     #: What the session's hidden surface wants in the browser's environment
@@ -122,6 +132,15 @@ def build_launch_env(
     STEALTHFOX_WEBRTC_NETWORK is the one WebRTC variable: the host network a
     session declares, proxied or not (``network_declared``); an already-set value in
     base_env wins.
+
+    ``STEALTHFOX_EXIT_HAS_NO_IPV4`` is the opposite too: ``"1"`` when ``exit_has_no_ipv4``, written with ``env[...] = ...``, and the variable
+    is REMOVED otherwise, whatever the host or ``base_env`` carried. It says a fact of the exit (TCP from it cannot reach an IPv4 literal),
+    which is not the same fact as the ``v4`` of ``network_declared`` (the adapter ICE can use).
+
+    The Windows version is the opposite: ``STEALTHFOX_WINDOWS_VERSION`` and ``MOZ_GFX_SPOOF_WINDOWS_VERSION`` are BOTH
+    written from ``windows_version_declared`` (``windows_version.gfx_spoof_value`` renders the second from the first), with
+    ``env[...] = ...`` and never ``setdefault``: the value is born once, and a caller's value of either never wins. With
+    ``windows_version_declared=None`` both are removed, so a value of the host (or of the caller) never reaches the engine.
 
     No ``TZ``: the engine takes the session's zone from the prefs
     (``juggler.timezone.override``) in every realm.
@@ -148,6 +167,13 @@ def build_launch_env(
         env.setdefault(environment.FONT_MANIFEST, str(manifest_path))
     if network_declared:
         env.setdefault(environment.WEBRTC_NETWORK, network_declared)
+    env = _engine_env.with_the_windows_version(env, windows_version_declared)
+    # Born once, from the exit, like the Windows version: a value of the host or of the caller never wins, and an exit with IPv4 (or
+    # one of which nothing is known) carries no variable at all.
+    for name in [k for k in env if k.upper() == environment.EXIT_HAS_NO_IPV4]:
+        del env[name]
+    if exit_has_no_ipv4:
+        env[environment.EXIT_HAS_NO_IPV4] = "1"
     env.update(_engine_env.declared(prefs.get("intl.locale.requested")))
     env.pop(DESKTOP_ENV, None)
     for k, v in (display_env or {}).items():
@@ -416,7 +442,9 @@ def build_launch_plan(
     ).prefs
     pdir = Path(profile_dir)
     write_user_js(pdir, prefs, engine=binary, engine_argv=engine_argv)
-    env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit))
+    env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit, proxy=proxy),
+                           windows_version_declared=windows_version_to_declare(seed),
+                           exit_has_no_ipv4=geo.exit.has_no_ipv4)
     argv = [binary, "-no-remote", "-profile", str(pdir)]
     argv += list(extra_args or [])
     if url:

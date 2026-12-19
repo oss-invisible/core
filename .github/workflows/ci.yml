@@ -672,8 +672,9 @@ jobs:
   # package and is published AFTER it, so its own CI installs the PINNED core from
   # the index: for a release of the core, no test of the wrapper that stands on the
   # core's Juggler client (Lifecycle, InjectedScript, Connection, the protocol) had
-  # ever run on the code that was about to go out. This job checks out the wrapper's
-  # main (or the branch the pull request declares), installs it, puts THIS checkout's
+  # ever run on the code that was about to go out. This job checks out the wrapper commit
+  # `wrapper-job-needed` resolved once for the run (the head of the wrapper's main, or of the
+  # branch the pull request declares), installs it, puts THIS checkout's
   # core over the pin, fetches the engine the seal names and runs those test files, on
   # Linux and Windows.
   #
@@ -709,6 +710,9 @@ jobs:
     timeout-minutes: 5
     outputs:
       run: ${{ steps.decide.outputs.run }}
+      # The wrapper commit this run tries, resolved ONCE below and handed to every leg (empty where `run` is not true).
+      wrapper-sha: ${{ steps.wrapper.outputs.sha }}
+      wrapper-main-sha: ${{ steps.wrapper.outputs.main_sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -755,18 +759,41 @@ jobs:
         # The rules, and why, are in scripts/wrapper_job_needed.py (tested by tests/test_wrapper_job_needed.py). A diff that
         # cannot be read is red there, never "nothing changed". The body is untrusted: it comes through `env:` only.
         run: python3 scripts/wrapper_job_needed.py
+      # WHICH COMMIT OF THE WRAPPER THIS RUN TRIES, resolved ONCE for the whole run, here, and handed to the eight legs of the two jobs below as a
+      # sha of 40 characters (`wrapper-sha`; `wrapper-main-sha` is the head of the wrapper's main, the judge of the unit suite is read from it).
+      # The wrapper's `main`, unless the body of a pull request DECLARES another branch with ONE line, `wrapper-ref: <branch>` (grammar and checks:
+      # `wrapper-sha` of scripts/wrapper_on_this_core.py). A leg never asks the network for a branch: one that did could fail on that call alone
+      # (run 50389954989) and, if the branch moved in the middle of the run, two legs could try different commits. A merge group has no body: its
+      # wrapper is main. The body is untrusted: it reaches the script through `env:` and a file, never through an interpolation in `run:`.
+      - id: wrapper
+        name: which commit of the wrapper this run tries (resolved once, for every leg)
+        if: steps.decide.outputs.run == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ "$EVENT" = "merge_group" ]; then : > "$RUNNER_TEMP/pr_body.txt"; else printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"; fi
+          python3 scripts/wrapper_on_this_core.py wrapper-sha --event "$EVENT" --ref-type "$REF_TYPE" --body-file "$RUNNER_TEMP/pr_body.txt"
 
-  # The job lives in wrapper-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here.
+  # The job lives in wrapper-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here, and so does the choice
+  # of the wrapper commit: the legs check out the one `wrapper-job-needed` resolved.
   wrapper-on-this-core:
     needs: [wrapper-job-needed]
     if: needs.wrapper-job-needed.outputs.run == 'true'
     uses: ./.github/workflows/wrapper-on-this-core.yml
+    with:
+      wrapper-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
 
-  # The job lives in wrapper-unit-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here.
+  # The job lives in wrapper-unit-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here, and so does the choice
+  # of the wrapper commit (and of the commit of the wrapper's main its judge is read from).
   wrapper-unit-on-this-core:
     needs: [wrapper-job-needed]
     if: needs.wrapper-job-needed.outputs.run == 'true'
     uses: ./.github/workflows/wrapper-unit-on-this-core.yml
+    with:
+      wrapper-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
+      wrapper-main-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-main-sha }}
 
   # RULE ci-14: A NEW ROW OF ci/regressions.json IS PROVED RED ON OLD BY GITHUB, NOT BY A PERSON. For every row this branch adds against main (a test id that main's
   # registry does not have), the job checks out the parent of the row's `fix` commit, runs only that row's test there (the test file from the head, over the old

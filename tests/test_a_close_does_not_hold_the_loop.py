@@ -258,7 +258,7 @@ def launch(name):
             open(os.path.join(folder, mark), "w").close()
     NEXT[0] = name
     token = SessionToken.mint()
-    browser = instance.launch("engine", prefs={"a": True}, env=token.stamp(dict(os.environ)), ready_timeout=NET)
+    browser = instance.launch("engine", prefs={"a": True}, env=token.stamp(dict(os.environ)), ready_timeout=NET, exit=None)
     # the engine and its two children are running (and, in the stuck run, its sender and its late child too)
     wait_for(lambda: len(pids_of(browser)[0]) >= (5 if name == "a" and STUCK else 3))
     return token, browser
