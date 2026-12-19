@@ -38,6 +38,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from invisible_core import SessionLocale, parse_proxy
 from invisible_core._exit import Exit
+from invisible_core._fpforge.draw import check_seed
 from invisible_core.windows_version import windows_version_to_declare
 from invisible_core._geo import GeoTimezoneError
 from invisible_core._offloop import off_the_loop
@@ -103,6 +104,13 @@ def take_session_motion(prefs: Dict) -> tuple:
     writing a session identifier into the profile, which no test that drives a
     browser would notice.
 
+    ⛔ THE SEED IS CHECKED HERE, ONCE, WHERE THE ENGINE'S PREF ENTERS THE HAND,
+    with the same `check_seed` as the profile: an int in 0 .. 2**31 - 1. A float
+    or a str is not converted, and a seed the profile would refuse does not get
+    a hand of its own. (`CursorMotion` takes a stream seed derived with
+    `sub_seed`, up to 64 bits, so it cannot hold this check; the session seed
+    reaches it only through here and `from_seed`.)
+
     ⛔ A MALFORMED VALUE RAISES rather than falling back to no rhythm. Emitting
     input at pipe speed is precisely the failure these personae exist to
     remove, and a fallback would make it the quiet default whenever the
@@ -112,7 +120,7 @@ def take_session_motion(prefs: Dict) -> tuple:
     seed = rest.pop(SESSION_SEED_PREF, None)
     budget_ms = rest.pop(MOTION_BUDGET_PREF, None)
     return (rest,
-            (None if seed is None else int(seed)),
+            (None if seed is None else check_seed(seed)),
             (None if budget_ms is None else int(budget_ms) / 1000.0))
 
 
