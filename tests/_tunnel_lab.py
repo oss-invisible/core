@@ -23,6 +23,8 @@ from typing import Callable, Iterator, List, NamedTuple, Optional
 from invisible_core import _geo
 
 _REAL_HTTP_GET = _geo._http_get   # before the autouse fixture of conftest.py refuses it
+#: and before it puts the name in place of the lookup of the addresses of the proxy (``None``: the file is collected on code that has none)
+_REAL_PROXY_ADDRESSES = getattr(_geo, "_proxy_addresses", None)
 
 #: The address the echo reports as the exit: a documentation address, which the measurement accepts as an egress address.
 EXIT4 = "203.0.113.7"
@@ -410,6 +412,8 @@ def laboratory(monkeypatch, tmp_path, address_of: "Optional[Callable[[int], str]
     made = _Lab(_Echo(context, address_of), _PlainEcho())
     try:
         monkeypatch.setattr(_geo, "_http_get", _REAL_HTTP_GET)
+        if _REAL_PROXY_ADDRESSES is not None:
+            monkeypatch.setattr(_geo, "_proxy_addresses", _REAL_PROXY_ADDRESSES)
         for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "CURL_CA_BUNDLE"):
             monkeypatch.delenv(name, raising=False)
         monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(cert))
