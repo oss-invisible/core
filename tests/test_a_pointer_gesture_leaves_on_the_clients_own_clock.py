@@ -1,4 +1,4 @@
-"""A mouse path, a click and a wheel notch are strokes: each command leaves at its planned instant, whatever the engine answers late.
+"""A mouse path, a click and a wheel notch are strokes: each command carries its planned instant, and the client writes it at that instant less EARLY_MS (a paced one: at that instant), whatever the engine answers late.
 
 THE KNOWN-BAD, the pointer's side of the defect the keyboard had (`test_typing_is_on_the_plan_not_on_the_replies.py`): every mouse event
 was sent and its reply waited for before the next one, and the plan's dwell and gap slept after that reply. The engine holds the reply
@@ -6,7 +6,10 @@ of an input event for its `latency` and answers late under load, so the press-to
 the page saw a click held, and a path drawn, that the plan does not have.
 
 A path, a click (and a double click) and a wheel notch each carry one `stroke` and, per command, its `at` (ms from the start of the
-gesture). The replies are collected when the gesture ends: the landing an event reports (`landsOn`) is kept then, before the commit that
+gesture). The engine holds a tagged command until its `at` (StrokeBirth), so the client writes a press or a release of a click at `at`
+less EARLY_MS (5000 ms, below the engine's cap on an early wait: the red-on-old test is
+`test_the_engine_holds_a_release_for_its_instant.py`), and a path's points at their instants, because the pointer's `Pacer` owns that
+clock (`paced`). The replies are collected when the gesture ends: the landing an event reports (`landsOn`) is kept then, before the commit that
 sent it returns, and the error of any command is the call's, raised then.
 
 No browser starts here: the real `Actions` and the real plans, over the clock and the engine of `_stroke_fakes.py`.
@@ -25,6 +28,8 @@ from invisible_core.juggler.connection import ProtocolError
 pytestmark = pytest.mark.unit
 
 POINT = (120.0, 80.0)
+#: How long before its instant the client writes a tagged command that is not paced: the pm's decision, below the engine's cap (10000).
+EARLY_MS = 5000.0
 
 
 def _actions(monkeypatch, **engine_kw):
@@ -61,16 +66,18 @@ def test_a_click_leaves_each_press_and_release_at_its_planned_instant(monkeypatc
     assert [k for k, _ in got] == [k for k, _ in want] == ["mousedown", "mouseup", "mousedown", "mouseup"]
     assert [at for _, at in got] == pytest.approx([at for _, at in want])
     assert len({p["stroke"] for _t, p in _mouse(engine)}) == 1
-    assert [t * 1000.0 for t in (t - start for t, _p in _mouse(engine))] == pytest.approx([at for _, at in want], abs=0.5)
+    assert [t * 1000.0 for t in (t - start for t, _p in _mouse(engine))] == pytest.approx([max(0.0, at - EARLY_MS) for _, at in want], abs=0.5)
 
 
 def test_a_press_answered_1_7_s_late_does_not_move_the_release(monkeypatch):
-    """The release is the press plus the dwell on the client's clock; it was sent behind the press's reply, 1.7 s later."""
+    """The release carries the press plus the dwell and is written with the press (the engine holds it for the dwell); it was sent behind
+    the press's reply, 1.7 s later."""
     a, engine, clock = _actions(monkeypatch, late={0: 1700.0})
     start = clock.t
     a._click_at_point(POINT)
+    assert _mouse(engine)[1][1]["at"] == pytest.approx(_plan(1)[0][0])
     release = (_mouse(engine)[1][0] - start) * 1000.0
-    assert release == pytest.approx(_plan(1)[0][0], abs=50.0)
+    assert release == pytest.approx(max(0.0, _plan(1)[0][0] - EARLY_MS), abs=50.0)
     assert release < 500.0
 
 

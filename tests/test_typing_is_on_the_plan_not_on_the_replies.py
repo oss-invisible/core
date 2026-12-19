@@ -1,4 +1,4 @@
-"""A key is sent at its planned instant from the start of the text, on the client's own clock, and no reply is waited for until the text ends.
+"""A key carries its planned instant from the start of the text, is written by the client at that instant less EARLY_MS (never before the start) on its own clock, and no reply is waited for until the text ends.
 
 THE KNOWN-BAD, measured on GitHub runners: the engine held the reply of a key event for its `latency` (PageAgent `_dispatchKeyEvent`:
 `await setTimeout(latency)`) and a loaded host answered later still. The core slept the plan AFTER each reply, so the schedule was the
@@ -6,9 +6,11 @@ engine's: the first key reached the page at once and was answered 1.7 s later; t
 sent when that reply came (columns planned / sent / reply / page timeStamp, ms from the first send: 1st 0 / 0 / 1728 / -10; 2nd 276 /
 1753 / 1756 / 1740), and every key after it slipped. The page saw a pause the plan does not have.
 
-A text is one stroke (`_stroke.Stroke`): each command leaves at `t0 + at` and carries its stroke's id and its `at` (ms, from the stroke's
-start; no clock is shared with the engine), the replies are collected when the text has been typed, and the error of any one command is
-the error of the call, raised then.
+A text is one stroke (`_stroke.Stroke`): each command carries its stroke's id and its `at` (ms, from the stroke's start; no clock is shared
+with the engine) and is written at `t0 + max(0, at - EARLY_MS)`: the ENGINE holds it until its `at` (StrokeBirth), so the client sleeps only
+for what is further than EARLY_MS (5000 ms, below the engine's cap on an early wait; `test_the_engine_holds_a_release_for_its_instant.py`
+is the red-on-old test of that). The replies are collected when the text has been typed, and the error of any one command is the error
+of the call, raised then.
 
 No browser starts here: the real `Keyboard`, the real plan, a clock that only moves when something sleeps or a reply is waited for, and
 a connection whose replies take the event's own `latency` plus a round trip the test picks. The fake answers `send` (what the code did
@@ -28,6 +30,8 @@ pytestmark = pytest.mark.unit
 TEXT = "someone@example.com"
 SEED = 2
 RTTS = [0.0, 5.0, 60.0]
+#: How long before its instant the client writes a tagged command: the pm's decision, below the engine's MAX_EARLY_WAIT_MS (10000).
+EARLY_MS = 5000.0
 
 
 def _type(monkeypatch, text=TEXT, rtt_ms=5.0, late=None, fail=None, delay_ms=0.0, persona=True):
@@ -91,17 +95,20 @@ def test_every_command_leaves_at_its_planned_instant_whatever_the_replies_cost(m
     engine, start = _type(monkeypatch, rtt_ms=rtt_ms, late=STALLS[stall])
     expected = _expected(TEXT)
     assert len(engine.sent) == len(expected)
+    assert expected[-1][2] > EARLY_MS, "the text must outlast EARLY_MS or the test does not reach the case where the client sleeps"
     for (t, _m, _params), (typ, key, at) in zip(engine.sent, expected):
-        assert (t - start) * 1000.0 == pytest.approx(at, abs=0.5), "%s %s sent %.1f ms from the start, planned %.1f" % (typ, key, (t - start) * 1000.0, at)
+        assert (t - start) * 1000.0 == pytest.approx(max(0.0, at - EARLY_MS), abs=0.5), "%s %s sent %.1f ms from the start, planned %.1f" % (typ, key, (t - start) * 1000.0, at)
 
 
 def test_a_first_keydown_answered_1_7_s_late_does_not_move_the_second_command(monkeypatch):
     """The measured case: the engine answers the first keydown after 1.7 s. The second command (that key's keyup) leaves at its planned
-    instant, one dwell after the first; sent behind that reply it went out at 1.75 s."""
+    instant, one dwell after the first, and is written with it (the engine holds it for the dwell); sent behind that reply it went out at
+    1.75 s."""
     engine, start = _type(monkeypatch, rtt_ms=5.0, late={0: 1700.0})
     planned = _expected(TEXT)[1][2]
     second = (engine.sent[1][0] - start) * 1000.0
-    assert second == pytest.approx(planned, abs=50.0), "the second command left at %.0f ms, planned %.0f" % (second, planned)
+    assert engine.sent[1][2]["at"] == pytest.approx(planned), "the second command no longer carries its planned instant"
+    assert second == pytest.approx(max(0.0, planned - EARLY_MS), abs=50.0), "the second command left at %.0f ms, planned %.0f" % (second, planned)
     assert second < 500.0
 
 
@@ -178,7 +185,10 @@ def test_the_same_seed_is_sent_at_the_same_times_twice(monkeypatch):
 
 
 def test_humanize_off_with_a_delay_is_on_the_callers_delay_whatever_a_reply_costs(monkeypatch):
-    """`type("abcd", delay=150)` with no persona: a keydown every 150 ms from the start, on the client's clock, one reply 300 ms late."""
+    """`type("abcd", delay=150)` with no persona: a keydown planned every 150 ms from the start (the `at` it carries), written at that
+    instant less EARLY_MS (so at once, here), one reply 300 ms late."""
     engine, start = _type(monkeypatch, text="abcd", rtt_ms=5.0, late={2: 300.0}, delay_ms=150.0, persona=False)
+    planned = [0.0, 150.0, 300.0, 450.0]
+    assert [p["at"] for _t, _m, p in engine.sent if p["type"] == "keydown"] == pytest.approx(planned, abs=0.5)
     downs = [(t - start) * 1000.0 for t, _m, p in engine.sent if p["type"] == "keydown"]
-    assert downs == pytest.approx([0.0, 150.0, 300.0, 450.0], abs=0.5)
+    assert downs == pytest.approx([max(0.0, at - EARLY_MS) for at in planned], abs=0.5)

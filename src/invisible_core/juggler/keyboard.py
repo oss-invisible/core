@@ -382,8 +382,9 @@ class Keyboard:
         #: (`_behaviour.InputLatency`, [B299]), drawn per key event; None
         #: sends none, and the engine hands the key over as it is born.
         self.latency = latency
-        #: ⛔ THE STROKE THE KEY EVENTS GO OUT IN (`_stroke.Stroke`), None outside one. Each event leaves at its planned instant on this
-        #: class's own clock and its reply is collected when the stroke ends: the schedule is never the engine's. `_at` is the instant
+        #: ⛔ THE STROKE THE KEY EVENTS GO OUT IN (`_stroke.Stroke`), None outside one. Each event carries its planned instant and is
+        #: written at once, or EARLY_MS before it when that is further (`_stroke.Stroke.send`): the engine holds it for the instant, and
+        #: its reply is collected when the stroke ends, so the schedule is never the engine's replies. `_at` is the instant
         #: (ms from the start of the stroke) of the last event sent, `_mark` the earliest instant the next one may have: `_hold` and
         #: `_due` only raise it, they do not sleep.
         self._stroke = None
@@ -643,7 +644,7 @@ class Keyboard:
 
         ⛔ ON THE PLAN, NOT ON ANY REPLY. The engine answers a key event after it has held it for its `latency` (PageAgent
         `_dispatchKeyEvent`), and a loaded host answers later still; the hold counts from the instant the event was PLANNED, and
-        nothing here sleeps: the stroke does, on the client's clock, until the instant comes."""
+        nothing here sleeps: the instant is carried by the command, and the engine holds it until it comes."""
         self._mark = max(self._mark, self._at + ms)
 
     def _due(self, planned_ms: float) -> None:
@@ -793,7 +794,7 @@ class Keyboard:
                 lead_at[i], lag = next(timing)
             if ends[i]:
                 lag_at[i] = lag
-        # ⛔ EVERY EVENT IS SENT AT ITS PLANNED TIME FROM THE START OF THE ACTION, on this client's clock, and none waits for the reply of
+        # ⛔ EVERY EVENT CARRIES ITS PLANNED TIME FROM THE START OF THE ACTION, the engine holds it until then, and none waits for the reply of
         # another. The engine holds the reply of a key event for its `latency` (about 11 ms, PageAgent `_dispatchKeyEvent`) and a loaded
         # host answers later still (1.7 s, measured, with the page already holding the key): sending the next key behind that reply
         # made every key after it late, and what a page read as the rhythm was the host's. Key i goes down at `start`, the sum of the
@@ -859,7 +860,8 @@ class Keyboard:
         """The text goes in without key events. This is what is needed for
         a character that is not on the layout."""
         # No `stroke` and no `at`: the command does not declare them, and the protocol rejects what it does not declare. Inside a
-        # stroke it still goes at its instant, and its reply is collected with the others. The engine keeps it in the page's one
+        # stroke it is still written AT its instant (the client sleeps for it, where a tagged command goes up to EARLY_MS earlier), and its
+        # reply is collected with the others. The engine keeps it in the page's one
         # order of input commands, so it never overtakes a key still waiting for its birth.
         # ⛔ KNOWN LIMIT: an input event with no key (this one) is born at its delivery, not at the plan's instant: after a stall it
         # carries the delivery's time, where a key of the same stroke carries the plan's.
