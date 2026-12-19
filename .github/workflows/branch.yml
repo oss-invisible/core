@@ -60,8 +60,9 @@ jobs:
           fi
 
   # The permissions of ci.yml and of every workflow it calls (wrapper-on-this-core, wrapper-unit-on-this-core,
-  # noreply-identity): each declares `contents: read` and no job of them declares more. A called workflow cannot
-  # have more than its caller gives it.
+  # noreply-identity): they declare `contents: read`, except the job `regressions-prove` of ci.yml, which also reads `actions`, `checks` and
+  # `pull-requests` (`gh` reads the pull request a row names and the check runs of its head commit). A called workflow cannot
+  # have more than its caller gives it, so this is the union; tests/test_the_prove_job_judges_a_row_against_the_base_of_its_event.py holds it.
   ci:
     needs: route
     if: needs.route.outputs.run == 'true'
@@ -69,6 +70,9 @@ jobs:
     secrets: inherit
     permissions:
       contents: read
+      actions: read
+      checks: read
+      pull-requests: read
 
   # The one verdict of this workflow. Green only when the routing succeeded and either a pull request round covers the
   # commit (ci skipped) or the round that started here succeeded. Anything else is red, a skipped round included.

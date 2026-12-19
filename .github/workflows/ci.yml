@@ -789,16 +789,31 @@ jobs:
       wrapper-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
       wrapper-main-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-main-sha }}
 
-  # RULE ci-14: A NEW ROW OF ci/regressions.json IS PROVED RED ON OLD BY GITHUB, NOT BY A PERSON. For every row this branch adds against main (a test id that main's
-  # registry does not have), the job checks out the parent of the row's `fix` commit, runs only that row's test there (the test file from the head, over the old
-  # code) and requires it to FAIL; a test that passes there is red ("this test does not prove the defect"). So a row carries no URL of a red run: if a row is on
-  # main, this job saw it red, in the pull request and again in the merge queue. The checker and the registry of main are read from origin/main, never from the
-  # branch being judged: the judge is main's and nothing else. While main's checker has no `prove` yet, a change that adds no row is green ("nothing to prove") and one that adds a row is red. History
-  # is fetched whole, so the fixes are reachable (a fix that is not on this branch is fetched by its sha). The job runs on both systems and ALWAYS: a leg whose
-  # system no new row names prints "no new row" and is green, so `gate` can require `success` and a skip is never a pass.
+  # RULE ci-14: A NEW ROW OF ci/regressions.json IS PROVED RED ON OLD BY GITHUB, NOT BY A PERSON. For every row this event adds against ITS BASE (a test id that the registry
+  # at that base does not have), the job checks out the parent of the row's `fix` commit, lays the test file of the row (and the paths its `support` names) from the head
+  # over it, runs only that row's test there and requires it to FAIL BY AN ASSERTION in the call phase (`AssertionError` or `pytest.fail`; R1). Any other end is no proof
+  # and is red: another exception in the call, an error of setup, teardown, collection or import, a skip, an xfail, a pass ("this test does not prove the defect"). The
+  # tree is the parent plus that file and `support` (R2). A row the parent cannot prove (an e2e, a fix in another repository, a test that imports a module the fix adds)
+  # carries `red_on_old`, and the job only verifies that the run exists (R3). So a row of a pull request is seen red here, and a row born in another pull request is not
+  # run again: it is green if that pull request is merged and had a green `regressions-prove` on its head commit (R5; that is why the job reads `actions`, `checks` and
+  # `pull-requests`).
+  # THE BASE OF THE EVENT. A pull request: `origin/<base branch>`, and `--event-pr` (this repository and the number). The merge queue: the `base_sha` of the group, and
+  # `--event-pr` from the name of its branch (`gh-readonly-queue/<base>/pr-<N>-<sha>`; a name that has no number is red). A push (main, or a branch round that branch.yml calls: the event stays
+  # `push`): the commit before the push, no `--event-pr`; a push that creates a branch or a tag has no such commit, and the step says so ("a new branch has no event base", or "a tag has no event base") and ends green: its rows are
+  # judged in the pull request that opens it. Any other event is red. The judge (the checker and ci_skips.py) is read from `origin/main`, never from the branch
+  # being judged. While main's checker cannot prove (no `def prove(` or no `PROVE_RULE`), a change that adds no row has nothing to prove and one that adds a row is red:
+  # the rows are counted here from the two registries (data, by test id), never with a checker of the branch. History is fetched whole, so the fixes are reachable (a fix
+  # that is not on this branch is fetched by its sha). The job runs on both systems and ALWAYS: a leg whose system no new row names prints "no new row" and is green, so
+  # `gate` can require `success` and a skip is never a pass.
   regressions-prove:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    # `gh` reads the pull request a row names and the check runs of its head commit (a row born in another event is proved by that pull request).
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
     # TEMP and TMP on D:\a\_temp (the runner's temp folder), as in `tests`; the worktrees of the parents are made there.
     env:
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -816,21 +831,66 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
-      - name: prove the rows this branch adds, on the parent of their fix
+      - name: prove the rows this event adds, on the parent of their fix
         shell: bash
         env:
           PROVE_OS: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+          REF_TYPE: ${{ github.ref_type }}
+          QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          QUEUE_HEAD_REF: ${{ github.event.merge_group.head_ref }}
         run: |
           d="$RUNNER_TEMP/ci14-prove"
           mkdir -p "$d"
+          # The base of the event: the commit whose registry the rows are new against.
+          event_args=()
+          case "$EVENT" in
+            pull_request)
+              git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+              base="origin/$BASE_REF"
+              event_args=(--event-pr "$GITHUB_REPOSITORY#$PR_NUMBER")
+              ;;
+            merge_group)
+              base="$QUEUE_BASE_SHA"
+              queue_pr="$(printf '%s' "$QUEUE_HEAD_REF" | sed -nE 's#^.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')"
+              if [ -z "$queue_pr" ]; then
+                echo "FAIL the branch of the merge group ($QUEUE_HEAD_REF) has no pull request number (gh-readonly-queue/<base>/pr-<N>-<sha>), so a row born in another pull request cannot be told from one born here. Rule: ci-14 regression registry"
+                exit 1
+              fi
+              event_args=(--event-pr "$GITHUB_REPOSITORY#$queue_pr")
+              ;;
+            push)
+              if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+                if [ "$REF_TYPE" = "tag" ]; then
+                  echo "a tag has no event base: the rows were judged where they were born"
+                  exit 0
+                fi
+                echo "a new branch has no event base: its rows are judged in the pull request that opens it"
+                exit 0
+              fi
+              if ! git cat-file -e "$BEFORE^{commit}"; then
+                echo "FAIL the commit before this push ($BEFORE) is not in the history that was fetched, so the rows cannot be judged against it. Fix: open a pull request for this branch. Rule: ci-14 regression registry"
+                exit 1
+              fi
+              base="$BEFORE"
+              ;;
+            *)
+              echo "FAIL the event $EVENT has no base for the registry. Rule: ci-14 regression registry"
+              exit 1
+              ;;
+          esac
           has_prove=no
-          if git show origin/main:scripts/ci_regressions.py > "$d/ci_regressions.py" 2>/dev/null && grep -q "def prove(" "$d/ci_regressions.py"; then
+          if git show origin/main:scripts/ci_regressions.py > "$d/ci_regressions.py" 2>/dev/null && grep -q "def prove(" "$d/ci_regressions.py" && grep -q "PROVE_RULE" "$d/ci_regressions.py"; then
             has_prove=yes
           fi
-          if git show origin/main:ci/regressions.json > "$d/main-regressions.json" 2>/dev/null; then
-            echo "regression registry of main: read from origin/main"
+          if git show "$base:ci/regressions.json" > "$d/main-regressions.json" 2>/dev/null; then
+            echo "regression registry of the base of the event ($base): read from there"
           else
-            echo "ci/regressions.json is not on origin/main yet: every row is new"
+            echo "ci/regressions.json is not at the base of the event ($base) yet: every row is new"
             echo '[]' > "$d/main-regressions.json"
           fi
           if [ "$has_prove" = no ]; then
@@ -852,7 +912,7 @@ jobs:
           fi
           echo "ci_regressions.py: read from origin/main"
           git show origin/main:scripts/ci_skips.py > "$d/ci_skips.py"
-          python "$d/ci_regressions.py" prove --registry ci/regressions.json --main-registry "$d/main-regressions.json"             --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"
+          python "$d/ci_regressions.py" prove --registry ci/regressions.json --main-registry "$d/main-regressions.json" --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml" "${event_args[@]}"
       # RULE T33: A PULL REQUEST THAT TOUCHES THE CORE'S PRODUCT HAS A TEST THAT IS RED ON MAIN'S CODE ("every PR that touches the product has a test red on main's code",
       # .claude/rules/test.md). A check of the server imposes it, not the author. scripts/ci_red_on_main.py decides from git alone: it runs when the change touches what the
       # installed core is made of (wrapper_job_needed.core_change: src/, pyproject.toml, a lock file of the root), collects the test functions the pull request adds or
