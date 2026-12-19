@@ -1359,7 +1359,9 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
       a family the exit has was refused by the proxy; ``refused`` when some probe by address of a family the exit has was refused (the
       ``reason`` says how many of how many), and else when, for some family the exit has, probes by address were made and none answered,
       and at least two by name did (one answer can be luck, two are the proxy); else ``unmeasured``. A family the exit has not does not
-      count: the engine sends no literal of it. WHY EVERY FAMILY AND EVERY REFUSAL: the engine sends the proxy the FIRST address of the
+      count: the engine sends no literal of it. A refusal counts only on a road that has a form by name, that is, when probes by name were
+      made: on one that has none (SOCKS4, which the retail sends the address, ``_proxy.py:59`` and ``:92``) the road of the addresses is the
+      only one, as the retail's, and the verdict stays the one the answers by address give. WHY EVERY FAMILY AND EVERY REFUSAL: the engine sends the proxy the FIRST address of the
       record, with the AAAA first, and does not try the next (the comment of :func:`_seen_of` cites the lines). A proxy that tunnels to the
       IPv4 addresses but refuses the IPv6 ones (a ``CONNECT`` to an IPv6 literal answered 454 with an empty reply) of an exit that has IPv6
       would make the page fail while the declared road said "addresses accepted"; and so would a proxy that tunnels to some IPv4
@@ -1387,7 +1389,7 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
     asked_by_address = {a.question for a in made[ADDRESS]}
 
     reasons = []
-    for question in sorted(exit_families):
+    for question in sorted(exit_families if made[NAME] else ()):
         asked = [a for a in made[ADDRESS] if a.question == question]
         refused = sum(1 for a in asked if a.refused)
         if refused:

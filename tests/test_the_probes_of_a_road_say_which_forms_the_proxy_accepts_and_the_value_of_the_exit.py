@@ -257,3 +257,14 @@ def test_only_an_answer_of_the_proxy_that_opens_no_tunnel_is_a_refusal_not_a_407
     endpoint = parse_proxy({"server": "http://gw.example:8080"})
     judgement, _, _ = _geo._probe_the_road(endpoint, None, road_of(endpoint), 10.0, 15.0)
     assert (judgement.forms.address == "refused") is refused, "an attempt of kind %s gave address %s" % (kind, judgement.forms.address)
+
+
+def test_a_road_with_no_probe_by_name_has_no_refusal_of_the_addresses():
+    """SOCKS4 sends the address like the retail and has no probe by name: two literals of IPv4 answer and one is refused, and the road of the
+    addresses stays accepted, the only one it has."""
+    from invisible_core import _geo
+    rows = _probes(("address", "v4", 0, A, False), ("address", "v4", 1, A, False))
+    rows += [_refused("address", "v4", 2)]
+    judged = _geo.judge_probes(rows)
+    assert judged.forms.address == "accepted", "a refusal made the road of the addresses, which a road with no name has not: %r" % (judged,)
+    assert judged.reason is None
