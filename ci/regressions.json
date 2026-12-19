@@ -1462,5 +1462,16 @@
   "fix": "oss-invisible/core@c7c073e908cc8baede09a7a3869be7fb0c885692",
   "pr": "oss-invisible/core#442",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_profile_to_prefs_dict.py::test_screen_avail_h_is_the_height_the_engine_is_given_at_a_scale_other_than_1",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "to_prefs_dict gave screen_avail_h as the device height less the taskbar in CSS pixels, while the engine is given the height less the taskbar at the scale: two values for one work area at a scale other than 1",
+  "fix": "oss-invisible/core@7fe50340efd0b03d254945c95cb120654012387a",
+  "pr": "oss-invisible/core#437",
+  "added": "2026-12-19"
  }
 ]
