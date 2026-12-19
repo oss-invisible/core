@@ -12,21 +12,21 @@ when the code breaks it.
 ## Commands
 
 ```
-python -m pytest -q                       # the default suite: no browser, no network (excludes `slow` and `e2e`)
+python -m pytest <test file>              # the test file you changed; the job `tests` of `.github/workflows/ci.yml` runs the default suite (no browser, no network, excludes `slow` and `e2e`)
 python -m invisible_core doctor [--deep]  # every cached engine and the core pin against the seal
 python -m invisible_core seal --binary <dir> [--tag <tag>] [-o <file>]   # a local seal from an unpacked build
-python -m invisible_core.release check --verify-index   # the version gate: wheel and sdist against PUBLISHED.json
+python -m invisible_core.release check --verify-index   # the version gate: wheel and sdist against PUBLISHED.json (`publish.yml` runs it on a release tag)
 python -m invisible_core.release show     # the digests, no verdict
-git config core.hooksPath .githooks       # the pre-push hook: name scan, disclosure scan, identity; tests and lint run on GitHub (policy in src/invisible_core/hooks.py)
+git config core.hooksPath .githooks       # the pre-push hook: name scan, disclosure scan and identity check, no test and no lint (the job `tests` of `ci.yml` runs those; policy in src/invisible_core/hooks.py)
 ```
 
-`python -m pytest -m unit` alone is not the default suite and passes on less than it covers. Run the default.
+`python -m pytest -m unit` alone is not the default suite and passes on less than it covers: the verdict is the default selection, which the job `tests` of `ci.yml` runs.
 
 ## Every change
 
 1. A branch, the change and its test. A defect is closed by a test that fails on the old code and passes on the fix,
    with a row in `ci/regressions.json`.
-2. `python -m pytest -q`, then a pull request: the `gate` job of `.github/workflows/ci.yml` decides. Pull requests to
-   `main` go through the merge queue.
+2. Push the branch and open a pull request: the `gate` job of `.github/workflows/ci.yml` decides. Pull requests to
+   `main` go through the merge queue. While writing, `python -m pytest <test file>` runs the file you changed.
 3. A value a page can read is declared here and read by the engine; it never comes from the machine the session runs
    on. The decisions under `docs/decisions/page-*` say which value, and the engine side is in the series.
