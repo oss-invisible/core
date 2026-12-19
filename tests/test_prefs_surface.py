@@ -144,7 +144,7 @@ def _names_the_binary_reads(source: EngineSource = _SOURCE) -> set[str] | None:
 
     `git grep` and not a walk of the files: on the workbench the tree is 412,691
     files, and walking them from Python took 189 s warm and over ten minutes cold
-    (measured 2026-07-28), in the suite the pre-push hook runs. And at a commit
+    (measured 2026-07-28), in the default suite. And at a commit
     there is nothing to walk - the files are objects, not a checkout.
 
     ⛔ None, never an empty set, when the search found nothing: the commit is a

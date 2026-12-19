@@ -154,21 +154,14 @@ include = ["src/invisible_core", "tests", "README.md", "LICENSE", "LICENSE-APACH
 # of it. Declared rather than defaulted on purpose: the wrong default silently
 # skips a gate, and a skipped gate reads exactly like a passed one.
 #
-# `pin = false` because this IS the package the other two pin. There is nothing
-# here to compare against.
-#
-# The pre-push runs no test and no lint: `pytest = false` and `lint = false`.
-# The suite and ruff run on GitHub (`.github/workflows/ci.yml`, job `tests`:
-# pytest, and the ruff step with `--select F821,F811,F601`). The hook keeps the
-# name scan, the disclosure scan, the identity check, the language gate
-# (`english`, on by default) and the release-tag version gate (`release_tags`).
-#
-# `release-` is accepted alongside `v` because this repo's tag history has both.
+# Retired keys, written with their off values (an older invisible-core accepts them): ruff, pytest and the English gate run in
+# ci.yml job `tests`, the pin check in ci.yml `wrapper-job-needed` and the wrapper's tests.yml, the publish gate in publish.yml.
 [tool.invisible.hooks]
 pytest = false
 pin = false
+english = false
 lint = false
-release_tags = ["v", "release-"]
+release_tags = []
 
 # `python -m mypy` checks the generator, `_fpforge`, and nothing else: it is the part of the package that is typed.
 # The modules it imports are read for their types and not judged (`follow_imports = "silent"`).
