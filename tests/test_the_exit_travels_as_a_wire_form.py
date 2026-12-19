@@ -89,22 +89,31 @@ def _udp(**changes):
     return wire
 
 
-@pytest.mark.parametrize("wire", [
-    _without("seen"), _without("v4"), _without("v6"), _without("udp"), _without("forms"), _without("stable"),
-    _with(extra=1), _with(seen_error="x"),
-    _with(forms="accepted"), _with(forms=None), _with(forms={"name": "accepted", "address": "accepted"}),
-    _with(forms={"name": "accepted", "address": "accepted", "port_80": "accepted", "extra": "accepted"}),
-    _with(forms={"name": "yes", "address": "accepted", "port_80": "accepted"}),
-    _with(forms={"name": None, "address": "accepted", "port_80": "accepted"}),
-    _with(forms={"name": True, "address": "accepted", "port_80": "accepted"}),
-    _with(stable="yes"), _with(stable=1), _with(stable=0),
-    _with(seen="not an address"), _with(seen=4), _with(v4=V6), _with(v6=V4), _with(v4="203.0.113.7/24"), _with(v4=""),
-    _with(udp="mapped"), _with(udp=[]),
-    _udp(outcome="coherent"), _udp(outcome=None), _udp(v4="x"), _udp(v6=V4), _udp(v4=V6), _udp(extra=1),
-    {"seen": V4, "v4": V4, "v6": None, "udp": {"outcome": "mapped", "v4": V4}},
-    None, "an exit", [V4],
-], ids=lambda w: repr(w)[:60])
-def test_a_wire_form_that_is_not_the_one_written_is_refused(wire):
+def _wire(kind, value):
+    """Builds the wire form of one case; a kind that is not here is a KeyError."""
+    return {"without": _without, "with": lambda changes: _with(**changes), "udp": lambda changes: _udp(**changes),
+            "as written": lambda written: written}[kind](value)
+
+
+@pytest.mark.parametrize("case", [
+    ("without", "seen"), ("without", "v4"), ("without", "v6"), ("without", "udp"), ("without", "forms"), ("without", "stable"),
+    ("with", {"extra": 1}), ("with", {"seen_error": "x"}),
+    ("with", {"forms": "accepted"}), ("with", {"forms": None}), ("with", {"forms": {"name": "accepted", "address": "accepted"}}),
+    ("with", {"forms": {"name": "accepted", "address": "accepted", "port_80": "accepted", "extra": "accepted"}}),
+    ("with", {"forms": {"name": "yes", "address": "accepted", "port_80": "accepted"}}),
+    ("with", {"forms": {"name": None, "address": "accepted", "port_80": "accepted"}}),
+    ("with", {"forms": {"name": True, "address": "accepted", "port_80": "accepted"}}),
+    ("with", {"stable": "yes"}), ("with", {"stable": 1}), ("with", {"stable": 0}),
+    ("with", {"seen": "not an address"}), ("with", {"seen": 4}), ("with", {"v4": V6}), ("with", {"v6": V4}),
+    ("with", {"v4": "203.0.113.7/24"}), ("with", {"v4": ""}),
+    ("with", {"udp": "mapped"}), ("with", {"udp": []}),
+    ("udp", {"outcome": "coherent"}), ("udp", {"outcome": None}), ("udp", {"v4": "x"}), ("udp", {"v6": V4}), ("udp", {"v4": V6}),
+    ("udp", {"extra": 1}),
+    ("as written", {"seen": V4, "v4": V4, "v6": None, "udp": {"outcome": "mapped", "v4": V4}}),
+    ("as written", None), ("as written", "an exit"), ("as written", [V4]),
+], ids=lambda c: repr(c)[:60])
+def test_a_wire_form_that_is_not_the_one_written_is_refused(case):
     from invisible_core._exit import Exit
+    wire = _wire(*case)
     with pytest.raises(ValueError):
         Exit.from_wire(wire)
