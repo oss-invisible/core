@@ -10,7 +10,7 @@ from .. import _retail
 from .._webgl_personas import _gfx_devices
 from .. import constants
 from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
-from ..window_frame import WINDOWS_SCALES, check_panel, max_offered_scale, offers_scale
+from ..window_frame import WINDOWS_SCALES, check_panel, css_of_device, max_offered_scale, offers_scale
 from .declare import Content, between, constant, derived, drawn, matching, one_of, part, the_seed
 from .palette import PALETTE
 from .tables import read
@@ -838,8 +838,9 @@ class GPUProfile:
 
 
 def _css_pixels(device: int, dpr: float) -> int:
-    """Device pixels to CSS pixels, rounded as Gecko rounds them."""
-    return int(device / dpr + 0.5)
+    """Device pixels to CSS pixels as a page reads them: by the scale it lives (60 / app units per device pixel), not by
+    the scale Windows names (`window_frame.css_of_device`)."""
+    return css_of_device(device, dpr)
 
 
 def _frame_at(dpr: float, width: int, height: int) -> "WindowFrame":
@@ -881,8 +882,10 @@ def _panel_content_area(panel: "Panel", taskbar_px: int) -> Tuple[int, int]:
 class ScreenProfile:
     """The screen in device pixels: the panel, its scale and the taskbar.
 
-    A page reads CSS pixels, the panel divided by the scale as Windows Firefox divides it (retail 151, 2026-10-08: a
-    2048x1280 panel reports 1638x1024 at 125%), and every CSS size is derived here and nowhere else.
+    A page reads CSS pixels, the panel divided by the scale it lives as Windows Firefox divides it (retail 151,
+    2026-10-08: a 2048x1280 panel reports 1638x1024 at 125%; retail 159, r14: a 1600x1200 panel reports 907x680 at
+    175%, where the scale a page lives is 60 / 34 = 1.7647, not 1.75), and every CSS size is derived here and nowhere
+    else.
     """
     #: The panel and its scale, one value: an option of the table is a screen that exists. Nothing public crosses the
     #: screen with the GPU, so it is drawn on its own. It is pinned through its three parts, and a pin of some of
