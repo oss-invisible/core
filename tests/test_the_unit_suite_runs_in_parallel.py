@@ -8,7 +8,9 @@ may not move with it:
     kept always, the floor of 600 "passed");
   * the step that runs the suite still writes the junit by name (`--junitxml`, xunit2), still prints why a test skipped (`-rs`), and takes no option
     that selects less (`-k`, `-m`, `--deselect`, `--ignore`, `--maxfail`, `-x`, `--lf`, `--ff`, `-p no:xdist`);
-  * it runs parallel: `-n 4` and `--dist loadfile` (a file's tests stay together on one worker: the files hold module state and tmp folders of their own);
+  * it runs parallel: `-n 4` and `--dist loadfile` (a file's tests stay together on one worker: the files hold module state and tmp folders of their own),
+    with `--max-worker-restart 0`: under `loadfile` a replacement for a dead worker (pytest-timeout ends one at its deadline) is handed a file already
+    run and nothing after it, and the run waits for it forever (24 minutes measured: tests/test_e2e_run_ends_with_a_verdict.py); with 0 the run ends red;
   * the two jobs that run the default selection with nothing outside the process (`default-selection-stays-inside`, and `-windows`) run it the same way
     and keep their guards: the stack watchdog, the per-test limit (`--timeout`, `--timeout-method=thread`) and `-v` stay, which
     tests/test_a_hang_of_the_default_selection_names_its_test.py holds in full.
@@ -78,6 +80,8 @@ def problems(workflow: dict) -> list[str]:
         found.append("the suite does not run on 4 workers (`-n 4`): %r" % options)
     if _value(options, "--dist") != "loadfile":
         found.append("the suite is not distributed by file (`--dist loadfile`): %r" % options)
+    if _value(options, "--max-worker-restart") != "0":
+        found.append("the suite may replace a dead worker (`--max-worker-restart 0` is missing), and a replacement under loadfile waits forever: %r" % options)
     for flag in SELECTS_LESS:
         if flag in options or any(t.startswith(flag + "=") for t in options):
             found.append("the suite runs with `%s`, which takes tests out of the run or stops it early" % flag)
@@ -114,13 +118,14 @@ def _with_run(workflow: dict, edit) -> dict:
 @pytest.mark.parametrize("edit, needle", [
     (lambda run: run.replace("-n 4 ", ""), "4 workers"),
     (lambda run: run.replace("--dist loadfile", "--dist load"), "by file"),
+    (lambda run: run.replace(" --max-worker-restart 0", ""), "dead worker"),
     (lambda run: run.replace("-rs", "-rs -k not_this"), "`-k`"),
     (lambda run: run.replace("-rs", "-rs -x"), "`-x`"),
     (lambda run: run.replace("-rs", "-rs --deselect tests/test_x.py"), "`--deselect`"),
     (lambda run: run.replace("-rs", "-rs -p no:xdist"), "turns xdist off"),
     (lambda run: run.replace("--junitxml", "--junit-prefix"), "no junit"),
     (lambda run: run.replace("-rs", "-q"), "why a test skipped"),
-], ids=["no-n", "dist-load", "k", "x", "deselect", "no-xdist", "no-junit", "no-rs"])
+], ids=["no-n", "dist-load", "restart", "k", "x", "deselect", "no-xdist", "no-junit", "no-rs"])
 def test_a_speed_up_that_takes_something_out_of_the_run_is_found(workflow, edit, needle):
     assert any(needle in line for line in problems(_with_run(workflow, edit))), needle
 
@@ -148,6 +153,8 @@ def twin_problems(workflow: dict) -> list[str]:
             found.append("%s: the default selection does not run on 4 workers (`-n 4`)" % name)
         if _value(options, "--dist") != "loadfile":
             found.append("%s: the default selection is not distributed by file (`--dist loadfile`)" % name)
+        if _value(options, "--max-worker-restart") != "0":
+            found.append("%s: the default selection may replace a dead worker (`--max-worker-restart 0` is missing): a hung test would not end the run" % name)
         for flag in SELECTS_LESS:
             if flag in options or any(t.startswith(flag + "=") for t in options):
                 found.append("%s: the default selection runs with `%s`, which takes tests out of the run or stops it early" % (name, flag))
@@ -166,10 +173,11 @@ def test_the_two_default_selection_jobs_run_in_parallel_and_keep_their_guards(wo
 @pytest.mark.parametrize("edit, needle", [
     (lambda run: run.replace("-n 4 ", ""), "4 workers"),
     (lambda run: run.replace("--dist loadfile", "--dist load"), "by file"),
+    (lambda run: run.replace(" --max-worker-restart 0", ""), "dead worker"),
     (lambda run: run.replace("-rs", "-rs -k not_this"), "`-k`"),
     (lambda run: run.replace("-rs", "-rs -p no:xdist"), "turns xdist off"),
     (lambda run: run.replace("--timeout=900", ""), "per-test limit"),
-], ids=["no-n", "dist-load", "k", "no-xdist", "no-timeout"])
+], ids=["no-n", "dist-load", "restart", "k", "no-xdist", "no-timeout"])
 def test_a_default_selection_that_loses_a_test_or_a_guard_is_found(workflow, name, edit, needle):
     changed = copy.deepcopy(workflow)
     step = next(s for s in changed["jobs"][name]["steps"] if "python -m pytest" in str(s.get("run") or ""))

@@ -148,13 +148,16 @@ jobs:
       # instead of being indistinguishable from a pass.
       # `-n 4 --dist loadfile`: the 4 processors of a runner of this public repository, one test FILE per worker at a time. The same tests, on the
       # same 8 legs, with the same verdict (the junit below holds every test by name); only how many run at once changed (about 16 to 20 minutes
-      # in series). A test that shares a port or a path with another file is made independent of it (its own tmp_path, port 0), never taken
-      # out of the run and never given a longer wait (tests/test_the_unit_suite_runs_in_parallel.py).
+      # in series). `--max-worker-restart 0`: under `--dist loadfile` a replacement for a worker that died (pytest-timeout ends it at its deadline)
+      # is handed a file already run and nothing after it, and the run waits for it forever (24 minutes measured, tests/test_e2e_run_ends_with_a_verdict.py,
+      # src/invisible_core/testing/e2e.py); with 0 a dead worker ends the run red and xdist says "worker crashed". A test that shares a port or a path with
+      # another file is made independent of it (its own tmp_path, port 0), never taken out of the run and never given a longer wait
+      # (tests/test_the_unit_suite_runs_in_parallel.py).
       - name: Run the suite
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest -q -rs -n 4 --dist loadfile -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" | tee ci-report.txt
+          python -m pytest -q -rs -n 4 --dist loadfile --max-worker-restart 0 -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" | tee ci-report.txt
 
       # The junit of the leg, kept whether the leg is green or red: what a reader confirms "these tests PASSED, by name" from (the step output of
       # `pytest -q` has no names). The attempt is in the name: upload-artifact v4 answers 409 for a name the run already holds, which a re-run of the
@@ -624,6 +627,9 @@ jobs:
         # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
         # `--timeout=900 --timeout-method=thread` (pytest-timeout) ends a test still running after 900 s: the run fails with the name of the test and its stacks, a declared
         # red and never a silent kill (thread method: a hung test may never reach the bytecode boundary a signal handler needs).
+        # Under xdist (-n 4) the last line of -v no longer names the running test (a line comes when a test ends, from any of 4 workers): the name of a hung
+        # test comes from the stack watchdog's dump (the real stderr of its worker) and from xdist's "worker crashed" line, and --max-worker-restart 0 makes the
+        # run end red when the guard kills the worker, at 900 s and not at the limit of the step.
         # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
         # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
         # 30-minute limit of the job, cancelled with no log (core #423).
@@ -640,7 +646,7 @@ jobs:
               exit 3
             fi
             exec sudo -u "$1" env -u DISPLAY PATH="$2" HOME="$3" \
-              python -m pytest -v -rs -n 4 --dist loadfile -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread
+              python -m pytest -v -rs -n 4 --dist loadfile --max-worker-restart 0 -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread
           ' _ "$USER" "$PATH" "$empty" 2>&1 | tee deprived-report.txt
       - name: keep the report of the default selection
         if: always()
@@ -699,6 +705,9 @@ jobs:
         # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
         # `--timeout=900 --timeout-method=thread` (pytest-timeout) ends a test still running after 900 s: the run fails with the name of the test and its stacks, a declared
         # red and never a silent kill (thread method: a hung test may never reach the bytecode boundary a signal handler needs).
+        # Under xdist (-n 4) the last line of -v no longer names the running test (a line comes when a test ends, from any of 4 workers): the name of a hung
+        # test comes from the stack watchdog's dump (the real stderr of its worker) and from xdist's "worker crashed" line, and --max-worker-restart 0 makes the
+        # run end red when the guard kills the worker, at 900 s and not at the limit of the step.
         # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
         # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
         # 30-minute limit of the job, cancelled with no log (core #423).
@@ -712,7 +721,7 @@ jobs:
             New-Item -ItemType Directory -Force (Join-Path $empty "AppData\Roaming"), (Join-Path $empty "AppData\Local") | Out-Null
             $env:USERPROFILE = $empty; $env:HOME = $empty
             $env:APPDATA = Join-Path $empty "AppData\Roaming"; $env:LOCALAPPDATA = Join-Path $empty "AppData\Local"
-            python -m pytest -v -rs -n 4 --dist loadfile -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread 2>&1 | Tee-Object -FilePath deprived-report.txt
+            python -m pytest -v -rs -n 4 --dist loadfile --max-worker-restart 0 -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread 2>&1 | Tee-Object -FilePath deprived-report.txt
             $code = $LASTEXITCODE
           } finally {
             Remove-NetFirewallRule -DisplayName "invisible-no-net" -ErrorAction SilentlyContinue
