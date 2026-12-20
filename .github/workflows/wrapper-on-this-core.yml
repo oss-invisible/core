@@ -13,6 +13,11 @@ on:
         type: string
         required: false
         default: ""
+      wrapper-branch:
+        description: "The branch of the wrapper that commit is the head of (`main`, or the branch of the line), resolved once by the caller (ci.yml: `wrapper-job-needed`). `main` runs the e2e on the published engine, any other branch on the engine of the candidate that ci/engine-candidate.json names. Empty only on a release, where wrapper-proof.yml passes nothing and the engine is the published one."
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -160,13 +165,50 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb
           sudo "$(which python)" -m playwright install-deps firefox
+      # THE ENGINE OF THE ROUND. A round whose wrapper is a branch of a line (`wrapper-branch` is not `main`) runs the e2e on the engine of the candidate that
+      # ci/engine-candidate.json names (decision of 20/12): the zip of the artifact of the candidate's run is downloaded, its sha256 is checked against the pointer BEFORE anything
+      # is unpacked, the browser is sealed with the tag of the candidate (the seal the gate of the series gives its binary under test) and FF, INVPW_BINARY_PATH and
+      # INVISIBLE_SEAL_FILE are set. A round whose wrapper is main, and a release (a tag, a manual run), runs on the engine the seal of this core names, published or red. A pointer that
+      # is missing, a run without the artifact, a digest that differs, or a core of the engine this checkout does not contain is red, with where, what and how
+      # (scripts/ci_engine_candidate.py): there is no silent return to the published engine. The token reads the artifacts of the series (a public repository).
+      - id: engine_plan
+        name: which engine this round runs on (the candidate of the pointer, or the published one)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          WRAPPER_BRANCH: ${{ inputs.wrapper-branch }}
+        run: |
+          python scripts/ci_engine_candidate.py resolve --os "${{ matrix.os }}" --event "$EVENT" --ref-type "$REF_TYPE" --wrapper-branch "$WRAPPER_BRANCH" --core-ref HEAD \
+            --out "$RUNNER_TEMP/engine-plan.json" >> "$GITHUB_OUTPUT"
       - name: the engine the seal names (published, or red)
+        if: steps.engine_plan.outputs.mode == 'published'
         run: |
           # An assignment, not `echo "FF=$(...)"`: a failure inside a command
           # substitution that is only an argument is lost, and "the engine is not
           # published" must stop the job here.
           OUT="$(cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/scripts/wrapper_on_this_core.py" engine)"
           echo "FF=$(echo "$OUT" | tail -1)" >> "$GITHUB_ENV"
+      - name: the engine of the candidate the pointer names
+        if: steps.engine_plan.outputs.mode == 'candidate'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEAL_TAG: ${{ steps.engine_plan.outputs.seal_tag }}
+        run: |
+          TEMP_DIR="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+          FF="$(python scripts/ci_engine_candidate.py download --plan "$TEMP_DIR/engine-plan.json" --dest "$TEMP_DIR/engine" | tail -n 1 | tr -d '\r')"
+          [ -f "$FF" ] || { echo "FAIL .github/workflows/wrapper-on-this-core.yml: the download printed no browser (got '$FF')"; exit 1; }
+          SEAL="$TEMP_DIR/engine.seal.json"
+          python -m invisible_core seal --binary "$FF" --tag "$SEAL_TAG" -o "$SEAL"
+          {
+            echo "FF=$FF"
+            echo "INVISIBLE_SEAL_FILE=$SEAL"
+          } >> "$GITHUB_ENV"
+      - name: the engine of the round is one engine (FF is set)
+        run: |
+          [ -n "$FF" ] || { echo "FAIL .github/workflows/wrapper-on-this-core.yml: no step set FF (mode '${{ steps.engine_plan.outputs.mode }}'): the e2e have no engine"; exit 1; }
+          echo "the e2e of this leg run on: $FF (mode ${{ steps.engine_plan.outputs.mode }})"
       - name: the GeoIP database (made by the wrapper, same bytes every run)
         working-directory: wrapper
         run: python scripts/ci_lab_geoip.py build

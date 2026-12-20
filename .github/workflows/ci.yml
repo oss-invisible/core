@@ -768,6 +768,9 @@ jobs:
       # The wrapper commit this run tries, resolved ONCE below and handed to every leg (empty where `run` is not true).
       wrapper-sha: ${{ steps.wrapper.outputs.sha }}
       wrapper-main-sha: ${{ steps.wrapper.outputs.main_sha }}
+      # The branch of the wrapper that commit is the head of (`main`, or the one a line names): the legs of the e2e run on the engine of the line's candidate
+      # when it is not `main` (ci/engine-candidate.json, scripts/ci_engine_candidate.py).
+      wrapper-branch: ${{ steps.wrapper.outputs.branch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -848,6 +851,7 @@ jobs:
     uses: ./.github/workflows/wrapper-on-this-core.yml
     with:
       wrapper-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
+      wrapper-branch: ${{ needs.wrapper-job-needed.outputs.wrapper-branch }}
 
   # The job lives in wrapper-unit-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here, and so does the choice
   # of the wrapper commit (and of the commit of the wrapper's main its judge is read from).
