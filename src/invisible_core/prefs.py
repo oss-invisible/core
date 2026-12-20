@@ -457,10 +457,12 @@ _BASELINE: Dict[str, Any] = {
     #   and without a proxy. WHICH lookups go over DoH is decided by the engine's resolver hook, per lookup, from the
     #   context of the lookup: a context that has a proxy (the browser proxy or its own) resolves TRR_ONLY, with no fallback
     #   to the system resolver; a context without one resolves natively, as in retail. What Juggler does write, from the
-    #   proxies it is given, are four transport prefs: `network.trr.exclude-etc-hosts`, `network.trr.excluded-domains`,
-    #   `network.trr.stealth.contexts` (which contexts have a proxy) and `network.trr.stealth.contexts-without-ipv6`; with
-    #   no proxy anywhere it clears all four. So the core declares none of those, nor the mode. The provider is one
-    #   declaration for every session: without a proxy no lookup is DoH, so these two keys are inert there.
+    #   proxies and the roads it is given, are three prefs: `network.trr.exclude-etc-hosts`, `network.trr.excluded-domains`
+    #   and `network.trr.stealth.roads` (the road of the browser and of each context with a proxy of its own: the kind of
+    #   proxy, the forms it accepts and what the exit has); with no proxy anywhere it clears the first two, and the third
+    #   keeps the direct entry of the browser once its road is decided (`TrrPrefs.js:280-289`). So the core declares none of
+    #   those, nor the mode. The provider is one declaration for every session: without a proxy no lookup is DoH, so these
+    #   two keys are inert there.
     #   Why DoH at all: a name THE PAGE chooses (`iceServers`) must not reach the resolver of the machine, and must still
     #   resolve: the exit decides where it points. A DoH request is an ordinary channel, so the proxy road the session
     #   already has carries it.
@@ -2023,8 +2025,12 @@ def translate_profile_to_prefs(
 #     get_default_stealth_prefs  humanize
 #
 # Measured consequence: a caller using `get_default_stealth_prefs` with a SOCKS
-# proxy got no `network.proxy.*` pref at all, so the auth prefs the patched
-# binary reads were simply absent. Nothing compared the three dicts.
+# proxy got no `network.proxy.*` pref at all, and at that time the routing and
+# the authentication of a SOCKS proxy were such prefs, so they were simply
+# absent. Today no scheme is routed by a pref (the road is the engine's
+# `Browser.setBrowserProxy` command); the one proxy pref of the composed dict
+# is `network.proxy.allow_bypass` false (`configure_proxy`, called by
+# `compose_session_prefs`). Nothing compared the three dicts.
 #
 # The layers and their order are the union of what the three did, unchanged:
 #
@@ -2046,12 +2052,14 @@ HUMANIZE_MAX_SECONDS = 1.5
 
 
 class ComposedPrefs(NamedTuple):
-    """The prefs, and the proxy Playwright still has to be told about.
+    """The prefs, and the proxy the engine still has to be told about.
 
-    Two returns because `configure_proxy` has two outputs: it writes the SOCKS
-    auth prefs (which the binary reads) and hands back the HTTP/HTTPS dict
-    (which only Playwright can act on). A composer that returned prefs alone
-    would force every caller to run the proxy step a second time to recover it.
+    Two returns because `configure_proxy` has two outputs: it writes
+    `network.proxy.allow_bypass` false (the only proxy pref, for every scheme)
+    and hands back the validated endpoint dict, which goes to the engine in
+    its `Browser.setBrowserProxy` command (the field keeps its old name,
+    `playwright_proxy`). A composer that returned prefs alone would force every
+    caller to run the proxy step a second time to recover it.
     """
     prefs: Dict[str, Any]
     playwright_proxy: Optional[Dict[str, str]]
