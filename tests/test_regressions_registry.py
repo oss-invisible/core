@@ -278,7 +278,7 @@ def test_the_checker_never_builds_a_command_line_over_the_windows_limit(monkeypa
     commands = []
     _fake_pytest(monkeypatch, commands)
     found, missing, errors = reg.collect(ids, sys.executable, tmp_path)
-    assert commands and all(len(subprocess.list2cmdline(c)) <= 32767 for c in commands), [len(subprocess.list2cmdline(c)) for c in commands]
+    assert commands and all(len(subprocess.list2cmdline(c)) < 32767 for c in commands), [len(subprocess.list2cmdline(c)) for c in commands]
     assert found == set(ids) and not missing and not errors
 
 
@@ -289,7 +289,7 @@ def test_an_id_not_found_in_one_piece_of_a_long_list_does_not_hide_the_others(mo
     _fake_pytest(monkeypatch, commands, not_found={gone})
     found, missing, errors = reg.collect(ids, sys.executable, tmp_path)
     assert missing == {gone} and found == set(ids) - {gone} and not errors
-    assert all(len(subprocess.list2cmdline(c)) <= 32767 for c in commands)
+    assert all(len(subprocess.list2cmdline(c)) < 32767 for c in commands)
 
 
 def test_a_file_that_does_not_import_is_red(tree, capsys):
