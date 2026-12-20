@@ -2023,8 +2023,12 @@ def translate_profile_to_prefs(
 #     get_default_stealth_prefs  humanize
 #
 # Measured consequence: a caller using `get_default_stealth_prefs` with a SOCKS
-# proxy got no `network.proxy.*` pref at all, so the auth prefs the patched
-# binary reads were simply absent. Nothing compared the three dicts.
+# proxy got no `network.proxy.*` pref at all, and at that time the routing and
+# the authentication of a SOCKS proxy were such prefs, so they were simply
+# absent. Today no scheme is routed by a pref (the road is the engine's
+# `Browser.setBrowserProxy` command); the one proxy pref of the composed dict
+# is `network.proxy.allow_bypass` false (`configure_proxy`, called by
+# `compose_session_prefs`). Nothing compared the three dicts.
 #
 # The layers and their order are the union of what the three did, unchanged:
 #
@@ -2046,12 +2050,14 @@ HUMANIZE_MAX_SECONDS = 1.5
 
 
 class ComposedPrefs(NamedTuple):
-    """The prefs, and the proxy Playwright still has to be told about.
+    """The prefs, and the proxy the engine still has to be told about.
 
-    Two returns because `configure_proxy` has two outputs: it writes the SOCKS
-    auth prefs (which the binary reads) and hands back the HTTP/HTTPS dict
-    (which only Playwright can act on). A composer that returned prefs alone
-    would force every caller to run the proxy step a second time to recover it.
+    Two returns because `configure_proxy` has two outputs: it writes
+    `network.proxy.allow_bypass` false (the only proxy pref, for every scheme)
+    and hands back the validated endpoint dict, which goes to the engine in
+    its `Browser.setBrowserProxy` command (the field keeps its old name,
+    `playwright_proxy`). A composer that returned prefs alone would force every
+    caller to run the proxy step a second time to recover it.
     """
     prefs: Dict[str, Any]
     playwright_proxy: Optional[Dict[str, str]]

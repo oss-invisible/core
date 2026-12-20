@@ -17,13 +17,16 @@ produced the defect. So the other roads are DELETED, not fixed.
 
 **The one road is the engine's ``Browser.setBrowserProxy``.** It has always been
 there, it carries credentials, and it covers ``http``, ``https``, ``socks`` and
-``socks4`` alike - so the scheme decides nothing any more. ``parse_proxy`` reads
+``socks4`` alike - so the scheme no longer picks a way to route: it picks the
+kind of proxy of the road the command carries (``ROADS``, ``Exit.to_road``),
+which the engine reads for what the proxy is sent. ``parse_proxy`` reads
 the endpoint once; whoever holds the protocol connection sends the command. A
 caller with no connection is not given a second road: ``build_launch_plan``
 refuses a proxy and names the wrapper.
 
-What stays here is what was never routing: the prefs that close the channels a
-proxied session can still leak through.
+What stays here is what was never routing: the one pref that closes the channel
+a proxied session can still leak through (``network.proxy.allow_bypass``,
+``configure_proxy``).
 """
 from __future__ import annotations
 
