@@ -1627,5 +1627,38 @@
   "fix": "oss-invisible/core@3942c197ad688d5743820d4de148438830573ce4",
   "pr": "oss-invisible/core#449",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_auto_locale_refuses_without_the_geoip_database.py::test_auto_without_the_database_refuses_and_declares_no_language",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with locale=\"auto\" and a known exit, a geoip database that could not be obtained or read was swallowed by _egress_country into the en-US fallback (a warning on stderr), so navigator.languages and Accept-Language said en-US next to a timezone that the same database refuses: a declared language the exit does not have",
+  "fix": "oss-invisible/core@cfbe51c899264d37fd1e68251824b8a0d35f36e7",
+  "pr": "oss-invisible/core#451",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_auto_locale_refuses_without_the_geoip_database.py::test_auto_with_an_unreadable_database_refuses_and_declares_no_language",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with locale=\"auto\" and a known exit, a geoip database that could not be obtained or read was swallowed by _egress_country into the en-US fallback (a warning on stderr), so navigator.languages and Accept-Language said en-US next to a timezone that the same database refuses: a declared language the exit does not have",
+  "fix": "oss-invisible/core@cfbe51c899264d37fd1e68251824b8a0d35f36e7",
+  "pr": "oss-invisible/core#451",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_auto_locale_refuses_without_the_geoip_database.py::test_an_explicit_timezone_with_auto_language_refuses_without_the_database",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with locale=\"auto\" and a known exit, a geoip database that could not be obtained or read was swallowed by _egress_country into the en-US fallback (a warning on stderr), so navigator.languages and Accept-Language said en-US next to a timezone that the same database refuses: a declared language the exit does not have",
+  "fix": "oss-invisible/core@cfbe51c899264d37fd1e68251824b8a0d35f36e7",
+  "pr": "oss-invisible/core#451",
+  "added": "2026-12-20"
  }
 ]
