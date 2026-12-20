@@ -1928,7 +1928,7 @@ def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
                     *, may_discover: bool = True,
                     discovery_failure: Optional[BaseException] = None) -> Optional[_Egress]:
     """The egress address and country, for ``locale="auto"``; None when the
-    country cannot be known.
+    egress address or its country cannot be known.
 
     PRIVATE, and only :func:`invisible_core._locale.decide_session_locale`
     calls it: the country is an INPUT to the decision, not a value any consumer
@@ -1938,10 +1938,16 @@ def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
 
     Behind a proxy it reuses the already-discovered ``egress_ip`` (no extra
     round-trip); without a proxy it discovers the host's public IP when it was
-    not handed one and ``may_discover`` allows it. On any failure it returns
-    None and says so on stderr; the decision then takes en-US (never breaks
-    launch - locale is cosmetic, unlike timezone which traps a foreign-proxy
-    mismatch).
+    not handed one and ``may_discover`` allows it.
+
+    Two things are NOT the same failure. No address (discovery failed, or there
+    is nothing to discover from) and an address the database has no country for
+    return None and say so on stderr; the decision then takes en-US, as a
+    session with no country has no other language to declare. A geoip database
+    that cannot be obtained or read RAISES :class:`GeoTimezoneError`
+    (``geoip_unavailable``, ``geoip_unreadable``) with the remedy the timezone
+    gives: the exit is known, so a language declared without the database would
+    be a made-up one, next to a timezone that the same database decides.
     """
     try:
         # ⛔ WHAT THE CALLER ALREADY HAS IS REUSED: `prepare_session_geo` has
@@ -1963,37 +1969,36 @@ def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
             if found.seen is None:
                 raise found.seen_error
             ip = found.seen
-        if ip is None:
-            why = (f"{type(discovery_failure).__name__}: {discovery_failure}"
-                   if discovery_failure is not None
-                   else "no egress IP was resolved")
-            _warn_locale_fallback(proxy, why)
-            return None
-        country = ip_to_country(ip, ensure_geoip_mmdb())
-        if country is None:
-            _warn_locale_fallback(proxy, f"the geo DB has no country for {ip}")
-            return None
-        return _Egress(ip, country)
     except Exception as exc:  # noqa: BLE001
         _warn_locale_fallback(proxy, f"{type(exc).__name__}: {exc}")
         return None
+    if ip is None:
+        why = (f"{type(discovery_failure).__name__}: {discovery_failure}"
+               if discovery_failure is not None
+               else "no egress IP was resolved")
+        _warn_locale_fallback(proxy, why)
+        return None
+    # The address is known: from here on a failure is the DATABASE's, and it
+    # refuses like the timezone (`_geoip_database`, `_geo_record`), never en-US.
+    country = ip_to_country(ip, _geoip_database(ip, _proxy_is_set(proxy)))
+    if country is None:
+        _warn_locale_fallback(proxy, f"the geo DB has no country for {ip}")
+        return None
+    return _Egress(ip, country)
 
 
 def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
     """Say that the locale was NOT resolved, on stderr, every time.
 
-    This used to be two bare returns. The docstring called locale "cosmetic",
-    and for a lone session it nearly is - but the timezone is resolved from the
-    SAME egress IP and does not fall back, so a failure here produces a session
-    whose timezone says one country and whose language says the United States.
-    That pairing is a cross-field inconsistency of exactly the kind the
-    timezone trap exists to prevent, and it was reaching users with no signal
-    at all.
+    Only for a session with no country to declare a language from: no egress
+    address, or an address the geoip database has no country for. A database
+    that cannot be obtained or read is not this case: it refuses the launch
+    (:func:`_egress_country`).
 
-    The OUTCOME is deliberately unchanged: raising here would break launches
-    that work today, on a field that is recoverable by passing `locale=`
-    explicitly. What changes is that it stops being invisible - an absent
-    signal must be loud, never silent.
+    The OUTCOME is en-US, and the timezone is resolved from the SAME egress IP,
+    so with an explicit timezone this can pair a non-US timezone with a US
+    language - recoverable by passing `locale=` explicitly. That is why the
+    signal is loud and never silent.
     """
     import sys
 
@@ -2074,7 +2079,8 @@ def _geoip_database(ip: str, proxied: bool) -> Any:
     wearing the face of a proxy that would not answer, and the reflex it invited
     was to go and check the proxy, which was working.
 
-    Both TIMEZONE resolvers go through here rather than keeping a copy each.
+    Both TIMEZONE resolvers and the language of ``locale="auto"``
+    (:func:`_egress_country`) go through here rather than keeping a copy each.
     `_coordinate` in `prepare_session_geo` still acquires the database on its own
     line, and that is deliberate: coordinates are best-effort and swallow their
     own failure, so routing them through a helper that RAISES would turn a
@@ -2110,7 +2116,9 @@ def prepare_session_geo(
     is refused (:func:`refusal_of`), with or without an explicit zone.
 
     ``locale`` is what the caller asked for, a tag or "auto", and the returned
-    ``SessionGeo.locale`` is the decision (`decide_session_locale`). It is
+    ``SessionGeo.locale`` is the decision (`decide_session_locale`); "auto" needs
+    the geoip database, with an explicit timezone too, and refuses without it
+    (``geoip_unavailable``, ``geoip_unreadable``). It is
     decided HERE so that a consumer makes one call and gets the three facts
     that must agree with one another, instead of repeating an
     ``if locale == "auto"`` branch of its own: until 36.x every consumer did,
@@ -2188,7 +2196,8 @@ def session_geo_of(
     if tz and tz.lower() != "auto":
         where = _coordinate(egress_ip)
         # The address was asked once above; the language reuses it and never
-        # asks again, and a failure there is the en-US fallback it announces.
+        # asks again. A missing address there is the en-US fallback it announces;
+        # a geoip database that cannot be obtained or read refuses, as for "auto".
         return SessionGeo(tz, exit,  # explicit IANA wins
                           where.latitude if where else None,
                           where.longitude if where else None,

@@ -492,8 +492,10 @@ def _decide(requested: Optional[str], *, egress_ip: Optional[str],
 
     ``may_discover=False`` is for a caller that has ALREADY tried to discover
     the egress and failed: asking the network a second time in the same launch
-    would double the wait for nothing, so the warned en-US fallback is taken at
-    once, naming ``discovery_failure`` as the cause.
+    would double the wait for nothing, so the warned en-US fallback (no address
+    to decide from) is taken at once, naming ``discovery_failure`` as the cause.
+    A geoip database that cannot be obtained or read is not that case: it raises
+    :class:`invisible_core._geo.GeoTimezoneError`.
     """
     if not _is_auto(requested):
         return _from_tag(requested)
@@ -525,8 +527,12 @@ def decide_session_locale(
       address there means discovery failed, and the direct address would give
       the HOME country's language next to the proxy country's timezone. Without
       a proxy it reuses ``egress_ip`` when given and discovers the host's
-      public address otherwise. Any failure falls back to en-US with a warning
-      on stderr, never silently and never by raising.
+      public address otherwise. No egress address, or an address the database
+      has no country for, falls back to en-US with a warning on stderr, never
+      silently. A geoip database that cannot be obtained or read raises
+      :class:`invisible_core._geo.GeoTimezoneError` (``geoip_unavailable``,
+      ``geoip_unreadable``), as the timezone does: the language is never
+      declared without the database.
 
     A launch normally does not call this directly: :func:`prepare_session_geo`
     calls it with the egress it has already paid for and returns the result as
