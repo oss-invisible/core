@@ -294,6 +294,39 @@ def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name
     assert {surface: got[surface] for surface in held} == held
 
 
+#: The `profile` digests of the sets with a pin as they were on main of the 77 before the persona file (K5, 96865cb5): the profile held ONE flag
+#: `hardware.accessibility_overrides`, and the file of the persona has it as four fields.
+BEFORE_THE_FOUR_FIELDS = {
+    "gpu.renderer": "bafe3becd5d969ad4f2377d0595e6ec9e9a5f50709327d5ef3932113d25f1ef7",
+    "screen": "9e3cc4c127b0b9b116aa706055334922d485da827d47324f9b106a0b5535799d",
+    "gpu.device": "ec1dff03540e652d5e82a2e1a49ecd857e8d0f1f9b1ae7b7a0dbedf997dfdae4",
+    "screen.taskbar_px": "dd88eedc0726860132e6f8ca66fd30ed5eac2f687106681d04079fd84ced036d",
+    "codec": "8a7ee50ec9dc690c9e6bb82ad5682dc8993abd76e89a76964367c6154ab0b8a6",
+    "hardware.concurrency": "d94cb2c7c21402961e0c8c4a5450c3de73275081c07eb98356bba886436781f1",
+    "font": "6c8b86958e2436f62c73971ae1bd502bbd6ba735d30f062c756ceac8a095200b",
+}
+FOUR_FIELDS = ("hardware.reduced_motion", "hardware.reduced_transparency", "hardware.inverted_colors", "hardware.accessibility_theme")
+
+
+@pytest.mark.parametrize("pins", list(BEFORE_THE_FOUR_FIELDS))
+def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibility_fields_but_for_their_names(pins, monkeypatch):
+    """The `profile` surface of a set with a pin is every field of the profile of each seed. With the four accessibility fields folded back into the
+    one flag they were (all four are the same value for every seed of the gate, which this asserts), the digest is the one of K5: only those
+    keys moved, no seed has another value of any other field."""
+    real = judge.values
+
+    def as_before(seed, pins="no pin"):
+        out = real(seed, pins)
+        profile = dict(out["profile"])
+        flags = {profile.pop(name) for name in FOUR_FIELDS}
+        assert len(flags) == 1, (seed, flags)
+        profile["hardware.accessibility_overrides"] = flags.pop()
+        return dict(out, profile=profile)
+
+    monkeypatch.setattr(judge, "values", as_before)
+    assert judge.digests(judge.SEEDS, pins)["profile"] == BEFORE_THE_FOUR_FIELDS[pins]
+
+
 @pytest.mark.parametrize("pins", judge.PINS)
 def test_every_value_of_a_seed_is_held(pins):
     """Known-bad: a draw added to the network's stream or taken out of it, a row of a table re-weighted, a seed masked

@@ -483,7 +483,10 @@ def test_voices_no_windows_retail_gives_are_refused_and_the_reason_is_said(voice
     (lambda ip: ip + ",36183|8", "exactly one"),
 ], ids=["no MAX_SAMPLES", "3 samples", "64 samples", "2 samples", "MAX_SAMPLES twice"])
 def test_a_gpu_with_no_antialiasing_of_a_windows_gpu_is_refused_and_the_reason_is_said(int_params, why):
-    """MAX_SAMPLES (`36183`) is a power of two from 4 to 32 on a Direct3D 11 device; the file names the GPU, so the file holds it."""
+    """MAX_SAMPLES (`36183`) is a power of two from 4 to 32 on a Direct3D 11 device; the file names the GPU, so the file holds it.
+    Source of the bounds: a sample count of D3D11 is a power of two and the API tops at 32 (`D3D11_MAX_MULTISAMPLE_SAMPLE_COUNT`); the GPUs of the
+    pool declare 8 or 16 (checked against the values derived at feature level 11) and the WARP adapter reads 16. The floor of 4 and the ceiling of
+    32 are the limit of the API, a decision of the product (antialiasing of WebGL2 as the retail reads it): no adapter measured reads 2 or 32."""
     gpu = dict(_values().to_json()["gpu"])
     gpu["int_params"] = int_params(gpu["int_params"])
     with pytest.raises(PersonaFileError, match=why):
