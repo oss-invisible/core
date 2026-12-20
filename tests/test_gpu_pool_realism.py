@@ -20,6 +20,7 @@ import re
 import pytest
 
 from invisible_core import get_default_stealth_prefs
+from _gpu_prefs import gpu_of
 
 pytestmark = pytest.mark.unit
 
@@ -93,8 +94,7 @@ def test_no_seed_in_a_wide_sweep_draws_a_software_renderer():
     """
     drawn = {}
     for seed in range(_SWEEP):
-        renderer = get_default_stealth_prefs(seed=seed, timezone="America/New_York", locale="en-US").get(
-            "zoom.stealth.webgl.renderer", "")
+        renderer = gpu_of(get_default_stealth_prefs(seed=seed, timezone="America/New_York", locale="en-US"))["renderer"]
         if _SOFTWARE.search(renderer):
             drawn[seed] = renderer
     assert not drawn, (
@@ -108,7 +108,7 @@ def test_the_seeds_that_appear_in_documentation_are_clean(seed):
     constraint that only holds on average is no use to the reader who copies the
     example - they get the one draw everyone else can reproduce."""
     prefs = get_default_stealth_prefs(seed=seed, timezone="America/New_York", locale="en-US")
-    renderer = prefs.get("zoom.stealth.webgl.renderer", "")
+    renderer = gpu_of(prefs)["renderer"]
     assert renderer, f"seed {seed} produced no renderer at all"
     assert not _SOFTWARE.search(renderer), (
         f"seed {seed}, which appears in documentation, draws {renderer!r}")
@@ -127,8 +127,7 @@ def test_every_seed_written_into_the_packages_own_source_is_clean():
     assert seeds, "no example seed found in the package source - has the pattern changed?"
     bad = {}
     for seed in sorted(seeds):
-        renderer = get_default_stealth_prefs(seed=seed, timezone="America/New_York", locale="en-US").get(
-            "zoom.stealth.webgl.renderer", "")
+        renderer = gpu_of(get_default_stealth_prefs(seed=seed, timezone="America/New_York", locale="en-US"))["renderer"]
         if _SOFTWARE.search(renderer):
             bad[seed] = renderer
     assert not bad, (

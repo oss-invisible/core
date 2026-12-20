@@ -10,6 +10,7 @@ import pytest
 from invisible_core._fpforge import generate_profile
 from invisible_core._fpforge.generate import REGISTRY, TABLES, pin_keys
 from invisible_core._fpforge.profile import Profile
+from _gpu_prefs import gpu_of
 
 CLASSES = {"low_end", "mid_range", "high_end", "integrated_old", "integrated_modern", "workstation"}
 INTEL_400 = "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
@@ -156,7 +157,7 @@ def test_generate_profile_pin_gpu_renderer_propagates():
         assert (p.gpu.renderer, p.gpu.vendor) == (INTEL_400, "Google Inc. (Intel)")
         assert p.gpu.device in {o.value for o in TABLES["gpu_devices"].rows([INTEL_400])}
         prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-        assert prefs["zoom.stealth.webgl.renderer"] == INTEL_400
+        assert gpu_of(prefs)["renderer"] == INTEL_400
 
 
 @pytest.mark.unit

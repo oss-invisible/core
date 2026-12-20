@@ -18,6 +18,7 @@ import pytest
 from invisible_core._fpforge import generate_profile
 from invisible_core._fpforge.palette import _WIN_DARK_COLORS, _WIN_LIGHT_COLORS
 from invisible_core.prefs import translate_profile_to_prefs
+from _gpu_prefs import gpu_of
 
 
 @pytest.mark.unit
@@ -28,10 +29,10 @@ def test_translate_includes_gpu_renderer_windows(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    assert prefs["zoom.stealth.webgl.renderer"] == p.gpu.renderer
-    assert prefs["zoom.stealth.webgl.renderer"].endswith(", D3D11)")
-    assert prefs["zoom.stealth.webgl.vendor"] == p.gpu.vendor
-    assert "Google Inc." in prefs["zoom.stealth.webgl.vendor"]
+    assert gpu_of(prefs)["renderer"] == p.gpu.renderer
+    assert gpu_of(prefs)["renderer"].endswith(", D3D11)")
+    assert gpu_of(prefs)["vendor"] == p.gpu.vendor
+    assert "Google Inc." in gpu_of(prefs)["vendor"]
 
 
 @pytest.mark.unit
@@ -214,9 +215,9 @@ def test_gpu_renderer_persona_on_windows(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    r = prefs["zoom.stealth.webgl.renderer"]
+    r = gpu_of(prefs)["renderer"]
     assert r and r.startswith("ANGLE (") and r.rstrip().endswith(", D3D11)")
-    assert prefs["zoom.stealth.webgl.vendor"].startswith("Google Inc. (")
+    assert gpu_of(prefs)["vendor"].startswith("Google Inc. (")
 
 
 @pytest.mark.unit
@@ -479,9 +480,9 @@ def test_gpu_renderer_set_from_profile_on_linux(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    assert prefs["zoom.stealth.webgl.renderer"] == p.gpu.renderer
-    assert prefs["zoom.stealth.webgl.renderer"].endswith(", D3D11)")
-    assert prefs["zoom.stealth.webgl.vendor"] == p.gpu.vendor
+    assert gpu_of(prefs)["renderer"] == p.gpu.renderer
+    assert gpu_of(prefs)["renderer"].endswith(", D3D11)")
+    assert gpu_of(prefs)["vendor"] == p.gpu.vendor
 
 
 @pytest.mark.unit

@@ -32,6 +32,7 @@ from ._fpforge import generate
 from ._fpforge.generate import TABLES
 from ._fpforge.profile import Profile
 from .constants import TASKBAR_PX
+from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona
 from .prefs import translate_profile_to_prefs
 from .window_frame import offers_scale
 
@@ -272,10 +273,19 @@ def prefs_read(profile: Profile) -> Dict[str, Any]:
     return translate_profile_to_prefs(profile, locale="en-US", timezone="America/New_York")
 
 
+def _as_read(prefs: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The prefs as the invariants read them: the GPU a page reads is ONE pref (`WEBGL_PERSONA_PREF`), and the invariants name its renderer,
+    its vendor and its integer parameters; they are taken out of it here, once."""
+    if WEBGL_PERSONA_PREF not in prefs:
+        return prefs
+    gpu = parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])
+    return {**prefs, RENDERER: gpu["renderer"], VENDOR: gpu["vendor"], P + "webgl.int_params": gpu["int_params"]}
+
+
 def broken_invariants(profile: Profile, prefs: Optional[Mapping[str, Any]] = None) -> List[Tuple[Invariant, str]]:
     """[(the invariant, the value of the machine that breaks it)]; empty on a possible machine. `prefs` are those of
     the profile unless a caller reads others."""
-    read = prefs_read(profile) if prefs is None else prefs
+    read = _as_read(prefs_read(profile) if prefs is None else prefs)
     return [(i, value) for i in INVARIANTS for value in [i.broken(profile, read)] if value]
 
 

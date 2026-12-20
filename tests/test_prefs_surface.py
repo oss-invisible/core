@@ -51,8 +51,7 @@ def test_it_emits_the_stealth_namespace_rather_than_an_empty_dict():
     # emitted, that spoof is silently off and nothing else in the suite knows.
     "zoom.stealth.screen.width",
     "zoom.stealth.screen.height",
-    "zoom.stealth.webgl.renderer",
-    "zoom.stealth.webgl.vendor",
+    "zoom.stealth.webgl.persona",
     "zoom.stealth.fpp.hw_seed",
     "zoom.stealth.audio.max_channel_count",
     "general.platform.override",

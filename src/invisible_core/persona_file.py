@@ -53,6 +53,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 from ._fpforge.draw import check_seed
+from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_for, webgl_persona_of
 
 #: The file, inside a profile directory.
 PERSONA_FILE = "persona.json"
@@ -85,6 +86,7 @@ FIELDS: Mapping[str, FieldSpec] = {
     "reduced_motion": FieldSpec(("hardware.reduced_motion",), ("ui.prefersReducedMotion",)),
     "reduced_transparency": FieldSpec(("hardware.reduced_transparency",), ("ui.prefersReducedTransparency",)),
     "voices": FieldSpec(("hardware.voices",), ("zoom.stealth.voices.list",)),
+    "gpu": FieldSpec(("gpu.renderer", "gpu.vendor"), ("zoom.stealth.webgl.persona",)),
 }
 
 #: THE VALUES that change while the browser runs, and nothing else.
@@ -131,6 +133,19 @@ class Location(NamedTuple):
         return {"latitude": self.latitude, "longitude": self.longitude, "accuracy": self.accuracy}
 
 
+class Gpu(NamedTuple):
+    """The GPU a page reads (``getParameter(RENDERER)``, ``UNMASKED_VENDOR_WEBGL``, the integer limits): the three values that change together, in
+    ONE pref (``_webgl_personas.WEBGL_PERSONA_PREF``). The device behind them (``gpu.device``) and the blocklist outcome of the graphics features
+    (``zoom.stealth.gfx.feature_status``) are NOT here: they hold from the next start."""
+
+    renderer: str
+    vendor: str
+    int_params: str
+
+    def as_json(self) -> Dict[str, str]:
+        return self._asdict()
+
+
 @dataclass(frozen=True)
 class PersonaValues:
     """Every value the file holds. ``seed`` and ``pin`` make the machine and are fixed while the browser runs; the rest is ``LIVE_FIELDS``.
@@ -150,6 +165,7 @@ class PersonaValues:
     reduced_motion: Optional[bool] = None
     reduced_transparency: Optional[bool] = None
     voices: Optional[str] = None
+    gpu: Optional[Gpu] = None
 
     def live(self) -> Dict[str, Any]:
         """The changeable values, by name."""
@@ -169,8 +185,7 @@ class PersonaValues:
 
     def machine_pin(self) -> Dict[str, Any]:
         """The pin of the profile that the machine's values written in the file stand for."""
-        return {key: getattr(self, name) for name in MACHINE_FIELDS for key in FIELDS[name].pins
-                if getattr(self, name) is not None}
+        return _pins_of(self)
 
     def to_json(self) -> Dict[str, Any]:
         doc: Dict[str, Any] = {
@@ -181,7 +196,7 @@ class PersonaValues:
         for name in MACHINE_FIELDS:
             value = getattr(self, name)
             if value is not None:
-                doc[name] = value
+                doc[name] = value.as_json() if isinstance(value, Gpu) else value
         return doc
 
 
@@ -200,11 +215,26 @@ class Machine:
     reduced_motion: Optional[bool] = None
     reduced_transparency: Optional[bool] = None
     voices: Optional[str] = None
+    gpu: Optional[Gpu] = None
 
     def machine_pin(self) -> Dict[str, Any]:
         """The pin of the profile that the machine's values written in the file stand for."""
-        return {key: getattr(self, name) for name in MACHINE_FIELDS for key in FIELDS[name].pins
-                if getattr(self, name) is not None}
+        return _pins_of(self)
+
+
+def _pins_of(machine: Any) -> Dict[str, Any]:
+    """The pin of the profile for the machine's values of ``machine`` (a ``Machine`` or ``PersonaValues``) that were written: the GPU pins its
+    renderer and its vendor (the integer parameters follow from the persona they name), every other value its one key."""
+    pin: Dict[str, Any] = {}
+    for name in MACHINE_FIELDS:
+        value = getattr(machine, name)
+        if value is None:
+            continue
+        if isinstance(value, Gpu):
+            pin.update({"gpu.renderer": value.renderer, "gpu.vendor": value.vendor})
+        else:
+            pin[FIELDS[name].pins[0]] = value
+    return pin
 
 
 # ── the values of a launch, and the file ────────────────────────────────────
@@ -234,7 +264,8 @@ def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mappi
         # 0 is the stock value of a session with real devices: nothing to write, and nothing the table has
         media_devices_delay_ms=delay or None, storage_quota_mb=read("storage_quota_mb", int),
         reduced_motion=read("reduced_motion", bool), reduced_transparency=read("reduced_transparency", bool),
-        voices=read("voices", str) if "hardware.voices" in pin else None)
+        voices=read("voices", str) if "hardware.voices" in pin else None,
+        gpu=Gpu(**parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])) if prefs.get(WEBGL_PERSONA_PREF) else None)
 
 
 def _location_of(value: Any) -> Location:
@@ -307,6 +338,16 @@ def _machine_value(name: str, value: Any) -> Any:
         if type(value) is not bool:
             raise PersonaFileError("%s must be true or false, got %r" % (name, value))
         return value
+    if name == "gpu":
+        if not isinstance(value, dict) or set(value) != {"renderer", "vendor", "int_params"} or not all(
+                isinstance(v, str) and v for v in value.values()):
+            raise PersonaFileError("gpu must be exactly {renderer, vendor, int_params}, each a text, got %r" % (value,))
+        persona = persona_for(value["renderer"], value["vendor"])
+        if persona is None or webgl_persona_of(persona) != "renderer=%s\nvendor=%s\nint_params=%s" % (
+                value["renderer"], value["vendor"], value["int_params"]):
+            raise PersonaFileError("gpu: no GPU of the pool declares this renderer, this vendor and these integer parameters together "
+                                   "(the three are one persona, and a name beside the parameters of another GPU is what a page tells apart)")
+        return Gpu(**value)
     if name == "voices":
         if not isinstance(value, str) or value not in {VOICES, *VOICES_BY_LANGUAGE.values()}:
             raise PersonaFileError("voices must be the voices of one language of the table (`voices_for`), got %r" % (value,))
@@ -441,16 +482,27 @@ def _check_keyboard(value: Any) -> None:
         raise PersonaFileError("keyboard %r names an input profile Windows does not have" % (value,)) from None
 
 
-def machine_profile(values: PersonaValues):
+#: The pins that keep the screen a running machine has when its GPU changes: the panel is drawn for the GPU's class (`gpu.class_tier`), so a new
+#: GPU would draw another one, and the screen is not a value that changes while the browser runs.
+KEPT_WITH_A_NEW_GPU = ("screen.width", "screen.height", "screen.dpr", "screen.refresh_hz", "screen.color_depth", "screen.taskbar_px")
+
+
+def machine_profile(values: PersonaValues, like: Optional[PersonaValues] = None):
     """The profile of the machine these values describe: the seed and the pin, and the values of the machine the file holds as pins. A pin
     makes ``generate_profile`` read the invariants (``check_possible``) over the WHOLE machine, so a thread count that no processor of the
-    GPU's family has, a quota over the cap or a seed no one measured clean is a ValueError here."""
+    GPU's family has, a quota over the cap or a seed no one measured clean is a ValueError here. The device behind a GPU is the seed's own
+    draw for that GPU (it holds from the next start), so a GPU with processors of another family is refused here, as a start would refuse it.
+
+    ``like`` is the machine that is running: when ``values`` change its GPU, the screen it has stays (``KEPT_WITH_A_NEW_GPU``)."""
     from ._fpforge import generate_profile
     pin = {**values.pin, **values.machine_pin()}
+    if like is not None and values.gpu is not None and values.gpu != like.gpu:
+        running = machine_profile(like)
+        pin.update({key: getattr(getattr(running, key.split(".")[0]), key.split(".")[1]) for key in KEPT_WITH_A_NEW_GPU})
     return generate_profile(values.seed, pin=pin or None)
 
 
-def live_prefs(values: PersonaValues) -> Dict[str, Any]:
+def live_prefs(values: PersonaValues, like: Optional[PersonaValues] = None) -> Dict[str, Any]:
     """The prefs of ``LIVE_PREFS`` for these values, from the composition the launch uses (``translate_profile_to_prefs``) and nothing after
     it: the zone through ``_apply_timezone`` (refuses a name that is not an IANA zone), the language lists and the language of Firefox through
     ``_apply_locale`` (the session's locale carries both), and the machine's values through the profile they pin (each pref is written by
@@ -459,7 +511,7 @@ def live_prefs(values: PersonaValues) -> Dict[str, Any]:
     from ._locale import SessionLocale
     from .prefs import translate_profile_to_prefs
     try:
-        profile = machine_profile(values)
+        profile = machine_profile(values, like)
         locale = SessionLocale(tuple(values.languages), firefox_language=values.firefox_language)
         prefs = translate_profile_to_prefs(profile, locale=locale, timezone=values.timezone)
     except (ValueError, KeyError, TypeError) as exc:
@@ -490,7 +542,7 @@ def diff(applied: PersonaValues, new: PersonaValues, *, default_location: Option
     not a change."""
     effective = applied.with_live_of(new)
     fields = tuple(name for name in LIVE_FIELDS if getattr(applied, name) != getattr(effective, name))
-    old_prefs, new_prefs = live_prefs(applied), live_prefs(effective)
+    old_prefs, new_prefs = live_prefs(applied), live_prefs(effective, like=applied)
     prefs = {name: new_prefs[name] for name in LIVE_PREFS
              if PREF_FIELD[name] in fields and new_prefs[name] != old_prefs[name]}
     return LiveChange(fields=fields, prefs=prefs, values=effective, location=effective.location or default_location)

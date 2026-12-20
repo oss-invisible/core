@@ -36,7 +36,7 @@ from ._fpforge import Profile
 from ._fpforge.profile import branding_archive, voices_for
 from ._locale import SessionLocale
 from ._retail import table as _retail_table
-from ._webgl_personas import gfx_device_for, persona_for
+from ._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_device_for, persona_for, webgl_persona_of
 from ._proxy import configure_proxy
 from ._udp_exit import server_text, stun_servers
 
@@ -1021,7 +1021,7 @@ _BASELINE: Dict[str, Any] = {
     # WebGL numeric param overrides - kept empty (A/B test 2026-04-22 showed
     # mismatches between the values we shipped and ANGLE's real envelope
     # raised the studied system's ML tampering score). Slot kept for future experiments.
-    "zoom.stealth.webgl.int_params":                      "",
+    "zoom.stealth.webgl.persona":                         "",
     "zoom.stealth.webgl.int2_params":                     "",
     "zoom.stealth.webgl.shader_precisions":               "",
     "zoom.stealth.webgl.float_params":                    "",
@@ -1231,6 +1231,12 @@ def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
         for _k, _v in persona["prefs"].items():
             if _k == "zoom.stealth.webgl2.enabled":
                 prefs["webgl.enable-webgl2"] = bool(_v)
+            elif _k == PERSONA_RECORD_KEYS[0]:
+                # The renderer, the vendor and the integer parameters are ONE pref (`WEBGL_PERSONA_PREF`): the engine reads the three in one
+                # take, and a change of the GPU while the session runs (the persona file) is one write of it.
+                prefs[WEBGL_PERSONA_PREF] = webgl_persona_of(persona)
+            elif _k in PERSONA_RECORD_KEYS:
+                continue
             else:
                 prefs[_k] = _v
         _route_float_pairs(prefs)

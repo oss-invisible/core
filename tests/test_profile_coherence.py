@@ -12,6 +12,7 @@ import pytest
 
 from invisible_core import generate_profile, translate_profile_to_prefs
 from invisible_core._webgl_personas import _gpu_pool
+from _gpu_prefs import gpu_of
 
 pytestmark = pytest.mark.unit
 
@@ -32,7 +33,7 @@ def test_every_seed_gets_a_bundle_matching_the_persona_it_will_expose():
     for seed in range(_SWEEP):
         profile = generate_profile(seed=seed)
         prefs = translate_profile_to_prefs(profile, timezone=ZONE)
-        exposed = _class_of(prefs["zoom.stealth.webgl.renderer"], prefs["zoom.stealth.webgl.vendor"])
+        exposed = _class_of(gpu_of(prefs)["renderer"], gpu_of(prefs)["vendor"])
         if exposed != profile.gpu.class_tier:
             bad.append((seed, exposed, profile.gpu.class_tier))
     assert not bad, f"{len(bad)} of {_SWEEP} seeds: (seed, exposed class, bundle class) {bad[:3]}"
@@ -93,8 +94,8 @@ def test_the_reported_gpu_name_and_vendor_are_the_ones_the_page_receives():
     for seed in range(200):
         p = generate_profile(seed)
         prefs = translate_profile_to_prefs(p, timezone=ZONE)
-        if (p.gpu.renderer, p.gpu.vendor) != (prefs["zoom.stealth.webgl.renderer"], prefs["zoom.stealth.webgl.vendor"]):
-            disagreements.append((seed, p.gpu.renderer, prefs["zoom.stealth.webgl.renderer"]))
+        if (p.gpu.renderer, p.gpu.vendor) != (gpu_of(prefs)["renderer"], gpu_of(prefs)["vendor"]):
+            disagreements.append((seed, p.gpu.renderer, gpu_of(prefs)["renderer"]))
     assert not disagreements, "%d seeds out of 200, the first %r" % (len(disagreements), disagreements[:1])
 
 
@@ -110,7 +111,7 @@ def test_an_explicit_pin_outranks_the_seed_s_persona():
     wanted = next(p for p in _gpu_pool() if p["renderer"] != generate_profile(42).gpu.renderer)
     p = generate_profile(42, pin={"gpu.renderer": wanted["renderer"]})
     prefs = translate_profile_to_prefs(p, timezone=ZONE)
-    assert (p.gpu.renderer, prefs["zoom.stealth.webgl.renderer"], prefs["zoom.stealth.webgl.vendor"]) == (
+    assert (p.gpu.renderer, gpu_of(prefs)["renderer"], gpu_of(prefs)["vendor"]) == (
         wanted["renderer"], wanted["renderer"], wanted["vendor"])
 
 
@@ -136,7 +137,7 @@ def test_the_label_and_the_page_agree_for_every_seed_pinned_or_not():
         for pin in pins:
             p = generate_profile(seed, pin=pin)
             prefs = translate_profile_to_prefs(p, timezone=ZONE)
-            if (p.gpu.renderer, p.gpu.vendor) != (prefs["zoom.stealth.webgl.renderer"],
-                                                  prefs["zoom.stealth.webgl.vendor"]):
-                disagreements.append((seed, pin, p.gpu.renderer, prefs["zoom.stealth.webgl.renderer"]))
+            if (p.gpu.renderer, p.gpu.vendor) != (gpu_of(prefs)["renderer"],
+                                                  gpu_of(prefs)["vendor"]):
+                disagreements.append((seed, pin, p.gpu.renderer, gpu_of(prefs)["renderer"]))
     assert not disagreements, "%d profile/page disagreements, first: %r" % (len(disagreements), disagreements[:1])

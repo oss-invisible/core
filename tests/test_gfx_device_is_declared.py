@@ -25,6 +25,7 @@ from invisible_core._fpforge import generate_profile
 from invisible_core.prefs import translate_profile_to_prefs
 
 from _engine_source import EngineSource
+from _gpu_prefs import gpu_of
 
 pytestmark = pytest.mark.unit
 
@@ -334,7 +335,7 @@ def test_every_session_emits_a_value_the_engine_accepts(monkeypatch, platform):
         prefs = translate_profile_to_prefs(generate_profile(seed=seed), timezone="America/New_York")
         assert contract_violations(prefs["zoom.stealth.gfx.feature_status"]) == [], seed
         # the engine's gate also refuses an empty renderer or vendor
-        assert prefs["zoom.stealth.webgl.renderer"] and prefs["zoom.stealth.webgl.vendor"], seed
+        assert gpu_of(prefs)["renderer"] and gpu_of(prefs)["vendor"], seed
 
 
 def test_a_session_without_a_persona_is_refused_not_emptied():

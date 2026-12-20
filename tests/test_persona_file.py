@@ -20,6 +20,8 @@ import pytest
 from invisible_core import generate_profile, translate_profile_to_prefs
 from invisible_core._fpforge.generate import TABLES
 from invisible_core._fpforge.profile import VOICES as _VOICES, VOICES_BY_LANGUAGE
+from invisible_core import _webgl_personas
+from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, compose_webgl_persona, parse_webgl_persona
 from invisible_core._invariants import _CLEAN_RENDER_SEEDS, _family_threads
 from invisible_core._locale import SessionLocale
 from invisible_core.juggler import instance as module
@@ -28,7 +30,7 @@ from invisible_core.juggler.instance import launch
 from invisible_core.juggler.keyboard import KEYBOARD_LAYOUT_PREF, Keyboard
 from invisible_core import persona_file as pf
 from invisible_core.persona_file import (APPLY_PERSONA_LIVE, FIELDS, LIVE_FIELDS, LIVE_PREFS, MACHINE_FIELDS, MACHINE_PINS, PERSONA_PREF,
-                                         PREF_FIELD, SET_GEOLOCATION, LiveContext, LiveState, Location, PersonaFileError,
+                                         PREF_FIELD, SET_GEOLOCATION, Gpu, LiveContext, LiveState, Location, PersonaFileError,
                                          PersonaWatcher, diff, follows, live_commands, live_prefs, parse_persona, persona_pref,
                                          pin_of_profile, read_machine, take_persona, values_of_launch, write_persona)
 
@@ -68,6 +70,16 @@ OTHER = {
 }
 
 
+def _persona_gpu(persona):
+    return Gpu(persona["renderer"], persona["vendor"], persona["prefs"][PERSONA_RECORD_KEYS[2]])
+
+
+#: The GPUs of the pool that are not the machine's own, each as the file writes it.
+OTHER_GPUS = [_persona_gpu(p) for p in _webgl_personas._gpu_pool()
+              if (p["renderer"], p["vendor"]) != (_MACHINE.gpu.renderer, _MACHINE.gpu.vendor)]
+OTHER["gpu"] = next(g for g in OTHER_GPUS if "NVIDIA" in g.renderer)          # a card: any thread count goes with it
+
+
 def _bytes(values):
     return (json.dumps(values.to_json()) + "\n").encode("utf-8")
 
@@ -77,17 +89,26 @@ def test_the_five_are_one_list_and_every_pref_of_the_message_belongs_to_one_of_t
     """The name stays (core-07 cites it): the table has grown from five values to twelve, and it is still ONE table."""
     session = ("timezone", "languages", "firefox_language", "keyboard", "location")
     machine = ("processors", "canvas_noise_seed", "media_devices_delay_ms", "storage_quota_mb", "reduced_motion",
-               "reduced_transparency", "voices")
+               "reduced_transparency", "voices", "gpu")
     assert LIVE_FIELDS == session + machine == tuple(FIELDS) and MACHINE_FIELDS == machine
     assert set(PREF_FIELD.values()) <= set(LIVE_FIELDS) and tuple(PREF_FIELD) == LIVE_PREFS
     assert set(live_prefs(_values())) == set(LIVE_PREFS)
     # what is not in the table is a constant of the machine: nothing of the GPU, the screen, the text, the theme, the fonts, the codecs or
     # the high-contrast settings can reach the message, and the audio has no seed of its own
-    assert not {"seed", "pin", "gpu", "screen", "scale", "text"} & set(LIVE_FIELDS)
-    assert not [p for p in LIVE_PREFS if "audio" in p or "webgl" in p or "screen" in p or "font" in p or "webgpu" in p
-                or p in ("ui.invertedColors", "ui.useAccessibilityTheme")]
+    assert not {"seed", "pin", "screen", "scale", "text", "device"} & set(LIVE_FIELDS)
+    # of the GPU, a page reads the renderer, the vendor and the integer limits and they change together; the device behind them and the
+    # blocklist outcome of the graphics features hold from the next start (`elenco-vivi.md`)
+    assert Gpu._fields == ("renderer", "vendor", "int_params") and not [k for spec in FIELDS.values() for k in spec.pins if "device" in k]
+    assert not [p for p in LIVE_PREFS if "audio" in p or "screen" in p or "font" in p or "webgpu" in p or "feature_status" in p
+                or "webgl" in p and p != WEBGL_PERSONA_PREF or p in ("ui.invertedColors", "ui.useAccessibilityTheme")]
+    # the engine's closed list (`interfaccia.md`, `PersonaLive.js`): exactly these twelve names, written once more where the engine reads them
+    assert set(LIVE_PREFS) == {
+        "juggler.timezone.override", "juggler.locale.override", "intl.locale.requested", "intl.accept_languages",
+        "zoom.stealth.hw_concurrency", "zoom.stealth.fpp.hw_seed", "zoom.stealth.media.enumeration_ms", "zoom.stealth.storage.quota_mb",
+        "ui.prefersReducedMotion", "ui.prefersReducedTransparency", "zoom.stealth.voices.list", "zoom.stealth.webgl.persona"}
     assert MACHINE_PINS == {"hardware.concurrency", "webgl.render_noise_seed", "hardware.media_enumeration_ms",
-                            "hardware.storage_quota_mb", "hardware.voices", "hardware.reduced_motion", "hardware.reduced_transparency"}
+                            "hardware.storage_quota_mb", "hardware.voices", "hardware.reduced_motion", "hardware.reduced_transparency",
+                            "gpu.renderer", "gpu.vendor"}
 
 
 def test_the_file_a_launch_writes_holds_every_declared_value(tmp_path):
@@ -105,6 +126,8 @@ def test_the_file_a_launch_writes_holds_every_declared_value(tmp_path):
     assert doc["media_devices_delay_ms"] == machine.hardware.media_enumeration_ms
     assert doc["storage_quota_mb"] == machine.hardware.storage_quota_mb
     assert doc["reduced_motion"] is False and doc["reduced_transparency"] is False
+    assert doc["gpu"] == {"renderer": machine.gpu.renderer, "vendor": machine.gpu.vendor,
+                          "int_params": parse_webgl_persona(_prefs()[WEBGL_PERSONA_PREF])["int_params"]}
     assert parse_persona(path.read_bytes()) == values
     assert b"\r" not in path.read_bytes() and not list(tmp_path.glob("*.tmp"))
 
@@ -526,7 +549,8 @@ def test_the_next_start_makes_the_machine_the_file_describes_with_a_person_s_edi
     pin = pin_of_profile(profile_dir, None, seed=SEED)
     assert pin == {"dark_theme": True, "hardware.concurrency": OTHER["processors"], "webgl.render_noise_seed": _MACHINE.webgl.render_noise_seed,
                    "hardware.media_enumeration_ms": _MACHINE.hardware.media_enumeration_ms, "hardware.storage_quota_mb": 5000,
-                   "hardware.reduced_motion": False, "hardware.reduced_transparency": False}
+                   "hardware.reduced_motion": False, "hardware.reduced_transparency": False,
+                   "gpu.renderer": _MACHINE.gpu.renderer, "gpu.vendor": _MACHINE.gpu.vendor}
     machine = generate_profile(SEED, pin=pin)
     assert machine.hardware.concurrency == OTHER["processors"] and machine.hardware.storage_quota_mb == 5000 and machine.dark_theme
 
@@ -656,3 +680,111 @@ def test_an_adapter_is_given_the_defaults_the_session_declares_now_only_after_a_
     assert context.follows == {"timezone", "languages", "location"}
     stale = browser.new_context({"timezoneId": "Europe/Rome", "locale": "it-IT"})
     assert "timezone" not in stale.follows and "languages" not in stale.follows
+
+
+# ── the GPU a page reads ────────────────────────────────────────────────────
+def test_the_gpu_a_page_reads_is_one_pref_of_three_lines_and_the_three_old_prefs_are_gone():
+    prefs = _prefs()
+    assert not [k for k in prefs if k in PERSONA_RECORD_KEYS]
+    assert prefs[WEBGL_PERSONA_PREF].split("\n")[0].startswith("renderer=") and prefs[WEBGL_PERSONA_PREF].count("\n") == 2
+    gpu = parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])
+    assert compose_webgl_persona(gpu["renderer"], gpu["vendor"], gpu["int_params"]) == prefs[WEBGL_PERSONA_PREF]
+    for bad in ("", "renderer=a\nvendor=b", "vendor=b\nrenderer=a\nint_params=1|2", "renderer=a\nvendor=b\nint_params=1|2\nx=1",
+                "renderer=\nvendor=b\nint_params=1|2", "renderer=a\nrenderer=a\nint_params=1|2"):
+        with pytest.raises(ValueError):
+            parse_webgl_persona(bad)
+    with pytest.raises(ValueError):
+        compose_webgl_persona("a\nb", "v", "1|2")
+
+
+def test_the_pref_holds_the_three_values_of_the_persona_of_the_pool_for_every_persona_of_it():
+    """The three values a page reads are the ones the persona's record holds (the pool file's renderer, vendor and integer parameters): the
+    prefs of every machine of the pool carry them, whole."""
+    for persona in _webgl_personas._gpu_pool():
+        pin = {"gpu.renderer": persona["renderer"], "gpu.vendor": persona["vendor"]}
+        prefs = translate_profile_to_prefs(generate_profile(SEED, pin=pin), locale="en-US", timezone="Europe/Rome")
+        assert parse_webgl_persona(prefs[WEBGL_PERSONA_PREF]) == {
+            "renderer": persona["prefs"][PERSONA_RECORD_KEYS[0]], "vendor": persona["prefs"][PERSONA_RECORD_KEYS[1]],
+            "int_params": persona["prefs"][PERSONA_RECORD_KEYS[2]]}
+
+
+def test_a_change_of_gpu_is_one_pref_holding_the_three_values_together_and_nothing_of_the_device():
+    old = _values()
+    change = diff(old, dataclasses.replace(old, gpu=OTHER["gpu"]))
+    assert change.fields == ("gpu",) and set(change.prefs) == {WEBGL_PERSONA_PREF}
+    assert parse_webgl_persona(change.prefs[WEBGL_PERSONA_PREF]) == OTHER["gpu"]._asdict()
+    commands = live_commands(change, [LiveContext(None, frozenset())])
+    assert commands == [(APPLY_PERSONA_LIVE, {"contexts": [], "prefs": {WEBGL_PERSONA_PREF: change.prefs[WEBGL_PERSONA_PREF]}})]
+    assert not [k for k in change.prefs if "device" in k or "feature_status" in k or "webgpu" in k]
+
+
+def test_the_renderer_beside_the_parameters_of_another_gpu_is_refused_whole():
+    a, b = OTHER_GPUS[0], OTHER_GPUS[-1]
+    assert a.int_params != b.int_params or a.vendor != b.vendor
+    mixed = dataclasses.replace(_values(), gpu=Gpu(a.renderer, a.vendor, b.int_params if a.int_params != b.int_params else a.int_params + ",1|2"))
+    with pytest.raises(PersonaFileError, match="no GPU of the pool"):
+        parse_persona(json.dumps(mixed.to_json()).encode())
+    unknown = dataclasses.replace(_values(), gpu=Gpu("ANGLE (Nobody, Nothing Direct3D11 vs_5_0 ps_5_0, D3D11)", a.vendor, a.int_params))
+    with pytest.raises(PersonaFileError, match="no GPU of the pool"):
+        parse_persona(json.dumps(unknown.to_json()).encode())
+
+
+THREADS = (2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32)
+
+
+def _try(values, like):
+    try:
+        live_prefs(values, like=like)
+        return True
+    except PersonaFileError:
+        return False
+
+
+def test_a_gpu_with_processors_of_another_family_is_refused_whole_and_the_family_is_named_and_with_theirs_it_goes():
+    """A GPU of the pool and a thread count that the machine's own family has and the GPU's has not: the file is refused (the invariant
+    `family`, over the whole machine), and the same GPU with a count of its family is applied, the two changing in one save."""
+    old = _values()
+    gpu, bad = next((g, n) for g in OTHER_GPUS for n in THREADS
+                    if _try(dataclasses.replace(old, processors=n), old) and not _try(dataclasses.replace(old, gpu=g, processors=n), old))
+    with pytest.raises(PersonaFileError, match="family"):
+        diff(old, dataclasses.replace(old, gpu=gpu, processors=bad))
+    with pytest.raises(PersonaFileError, match="family"):
+        parse_persona(json.dumps(dataclasses.replace(old, gpu=gpu, processors=bad).to_json()).encode())
+    good = next(n for n in THREADS if n != old.processors and _try(dataclasses.replace(old, gpu=gpu, processors=n), old))
+    change = diff(old, dataclasses.replace(old, gpu=gpu, processors=good))
+    assert set(change.fields) == {"gpu", "processors"} and set(change.prefs) == {WEBGL_PERSONA_PREF, "zoom.stealth.hw_concurrency"}
+
+
+def test_the_screen_of_the_running_machine_stays_when_its_gpu_changes_and_the_next_start_pins_the_gpu(tmp_path):
+    old = _values()
+    running = generate_profile(SEED, pin=old.machine_pin())
+    for gpu in OTHER_GPUS:
+        new = dataclasses.replace(old, gpu=gpu)
+        if not _try(new, old):
+            continue
+        from invisible_core.persona_file import machine_profile
+        kept = machine_profile(new, like=old)
+        assert (kept.screen.width, kept.screen.height, kept.screen.dpr) == (running.screen.width, running.screen.height, running.screen.dpr)
+        assert (kept.gpu.renderer, kept.gpu.vendor) == (gpu.renderer, gpu.vendor)
+    write_persona(tmp_path, dataclasses.replace(old, gpu=OTHER["gpu"]))
+    pin = pin_of_profile(tmp_path, None, seed=SEED)
+    assert (pin["gpu.renderer"], pin["gpu.vendor"]) == (OTHER["gpu"].renderer, OTHER["gpu"].vendor) and "gpu.device" not in pin
+    machine = generate_profile(SEED, pin=pin)
+    assert (machine.gpu.renderer, machine.gpu.vendor) == (OTHER["gpu"].renderer, OTHER["gpu"].vendor)
+
+
+def test_the_panel_of_a_running_machine_stays_when_its_gpu_changes_though_a_new_gpu_would_draw_another():
+    """Seed 5 has a 2560x1440 panel at 1.25 and a card; a GPU of another class draws 1920x1080 at 1: the running machine keeps its own."""
+    from invisible_core.persona_file import machine_profile
+    prefs = translate_profile_to_prefs(generate_profile(5), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+    old = values_of_launch(prefs, seed=5)
+    running = machine_profile(old)
+    moved = [g for g in OTHER_GPUS if (lambda m: (m.screen.width, m.screen.height, m.screen.dpr) != (running.screen.width, running.screen.height,
+                                                                                                  running.screen.dpr))(
+        machine_profile(dataclasses.replace(old, gpu=g)))]
+    assert moved, "no GPU of the pool draws another panel for seed 5: the test no longer tests the keeping"
+    for gpu in moved:
+        new = dataclasses.replace(old, gpu=gpu)
+        kept = machine_profile(new, like=old)
+        assert (kept.screen.width, kept.screen.height, kept.screen.dpr) == (running.screen.width, running.screen.height, running.screen.dpr)
+        assert (kept.gpu.renderer, kept.gpu.vendor) == (gpu.renderer, gpu.vendor)

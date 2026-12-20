@@ -116,7 +116,7 @@ def test_a_classified_pref_that_no_longer_varies_is_red(monkeypatch, pref):
 
 def test_the_webgl_prefs_are_a_function_of_the_renderer(monkeypatch):
     pc = _pc()
-    name = "zoom.stealth.webgl.vendor"
+    name = "zoom.stealth.webgl.int2_params"        # a pref under the prefix that is not the dimension's own (the GPU pref is)
     _alter(monkeypatch, lambda profile, prefs: prefs.__setitem__(name, "%s/%d" % (prefs[name], prefs["zoom.stealth.hw_concurrency"] % 3)))
     problems = pc.classification_problems(pc.sample(SMALL))
     assert [p for p in problems if p.startswith("the prefs under zoom.stealth.webgl. are not a function of the dimension "
@@ -131,6 +131,6 @@ def test_the_declaration_is_consistent():
     assert all(d.dimension in pc.DIMENSIONS or d.dimension in pc.PROFILE_DIMENSIONS for d in pc.DERIVED.values())
     assert set(pc.DIMENSION_PREFIXES) <= set(pc.DIMENSIONS)
     assert all(pc.EXCLUDED[k] for k in pc.EXCLUDED) and all(d.reason for d in pc.DERIVED.values())
-    assert pc.classify("zoom.stealth.webgl.int_params").dimensions == ("webgl_renderer",)
+    assert pc.classify("zoom.stealth.webgl.persona").dimensions == ("webgl_renderer",)
     assert pc.classify("layout.css.devPixelsPerPx").dimensions == ("screen_panel", "dpr")
     assert pc.classify("zoom.stealth.not_a_pref") is None

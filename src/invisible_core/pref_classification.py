@@ -89,7 +89,7 @@ class SeedSample(NamedTuple):
 
 #: dimension -> the prefs that are read together.
 DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
-    "webgl_renderer": (P + "webgl.renderer",),
+    "webgl_renderer": (P + "webgl.persona",),
     "gfx_feature_status": (P + "gfx.feature_status",),
     "screen_panel": (P + "screen.width", P + "screen.height", P + "screen.avail_device_width",
                      P + "screen.avail_device_height", "layout.css.devPixelsPerPx"),

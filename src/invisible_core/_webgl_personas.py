@@ -108,6 +108,40 @@ def classify_gpu(gpu_value: Dict[str, str]) -> str:
 
 
 
+#: The pref that carries the GPU a page reads: ONE pref in place of the three (renderer, vendor, int_params) the persona's record holds, so the
+#: engine takes the three in one read and a worker never reads a renderer of one GPU beside the parameters of another. Three lines separated by
+#: ``\n``, each key once and in this order: ``renderer=<text>``, ``vendor=<text>``, ``int_params=ENUM|value,ENUM|value,...``.
+WEBGL_PERSONA_PREF = "zoom.stealth.webgl.persona"
+_RENDERER_KEY, _VENDOR_KEY, _INT_PARAMS_KEY = ("zoom.stealth.webgl.renderer", "zoom.stealth.webgl.vendor",
+                                               "zoom.stealth.webgl.int_params")
+#: The three keys of the persona's record (the pool file's own names) that the pref stands for: the record keeps them, the prefs never do.
+PERSONA_RECORD_KEYS = (_RENDERER_KEY, _VENDOR_KEY, _INT_PARAMS_KEY)
+_PERSONA_LINES = ("renderer", "vendor", "int_params")
+
+
+def compose_webgl_persona(renderer: str, vendor: str, int_params: str) -> str:
+    """The value of ``WEBGL_PERSONA_PREF`` for a GPU. A ValueError for a value the engine would refuse: a line break or a missing value."""
+    for name, value in zip(_PERSONA_LINES, (renderer, vendor, int_params)):
+        if not isinstance(value, str) or not value or "\n" in value or "\r" in value:
+            raise ValueError("the GPU's %s must be one non-empty line, got %r" % (name, value))
+    return "renderer=%s\nvendor=%s\nint_params=%s" % (renderer, vendor, int_params)
+
+
+def parse_webgl_persona(text: str) -> Dict[str, str]:
+    """``{renderer, vendor, int_params}`` of a ``WEBGL_PERSONA_PREF`` value; a ValueError for any other shape (the order, the keys and their
+    number are the format)."""
+    lines = text.split("\n") if isinstance(text, str) else []
+    keys = [line.partition("=")[0] for line in lines]
+    if keys != list(_PERSONA_LINES) or not all(line.partition("=")[2] for line in lines):
+        raise ValueError("the GPU pref must be the lines renderer=, vendor= and int_params=, each once, in that order, got %r" % (text,))
+    return {key: line.partition("=")[2] for key, line in zip(keys, lines)}
+
+
+def webgl_persona_of(persona: Dict) -> str:
+    """The pref for a persona of the pool (its record's three prefs)."""
+    return compose_webgl_persona(persona["prefs"][_RENDERER_KEY], persona["prefs"][_VENDOR_KEY], persona["prefs"][_INT_PARAMS_KEY])
+
+
 def _with_retail_extensions(prefs: Dict, lists: Dict) -> Dict:
     """The persona's prefs with the two extension lists the retail captures give (R23 of
     captures/pinned.json, `data/retail/webgl_extensions.json`), put where the pool file used
