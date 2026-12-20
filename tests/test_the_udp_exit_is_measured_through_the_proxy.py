@@ -343,6 +343,8 @@ def test_the_environment_is_not_a_way_to_name_the_servers(stuns, monkeypatch):
 def declared(stuns, monkeypatch):
     """A fake STUN pair that maps to `mapped_ip`, as the launch parameter takes it; the TCP exit is EXIT."""
     echoes(monkeypatch, v4=EXIT)
+    # The language of "auto" refuses without the database, so these tests, about the UDP verdict, are given one with a country.
+    monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: "IT")
     return lambda mapped_ip: _addrs(stuns(mapped_ip))
 
 
