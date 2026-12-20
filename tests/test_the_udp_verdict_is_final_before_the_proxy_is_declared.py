@@ -562,3 +562,38 @@ def test_a_launch_that_measured_a_proxy_spares_its_first_context_the_wait(stuns,
         browser.new_context({"proxy": gw.proxy})
         assert gw.associates == 0, "the launch's verdict was measured again for its own proxy"
     assert [p["road"]["exit"]["udp"] for c, p in browser.conn.proxy_commands()] == ["whole"]
+
+
+def _measure_counter(monkeypatch, result):
+    """``_geo.measure_exit`` replaced by one that counts its calls and gives ``result``: the measurements a test asks for."""
+    from _exit_support import fake_measure_exit
+    calls = []
+    monkeypatch.setattr(_geo, "measure_exit", fake_measure_exit(result, calls))
+    return calls
+
+
+def test_the_default_context_of_a_launch_takes_the_exit_the_launch_measured_even_unseen(stuns, monkeypatch):
+    """RED ON THE OLD CODE (one measurement): a proxy that shows no address (one that answers every CONNECT with a 525 after 10 s) gives an exit
+    that SAW nothing, which the cache did not keep, so the default context, the launch's own and behind the same proxy in the same
+    instant, measured it a second time in a row. It takes the exit the launch measured: no measurement, no second exchange, and the
+    road it declares is the one of the first command."""
+    from _exit_support import an_exit
+    proxy = {"server": "http://127.0.0.1:9"}
+    calls = _measure_counter(monkeypatch, an_exit(None, error=ConnectionError("525")))
+    unseen = an_exit(None, error=ConnectionError("525"))
+    browser, captured = _launch(monkeypatch, proxy, unseen, stuns(EXIT))
+    browser.default_context({"proxy": proxy, "timezoneId": "Europe/Rome", "locale": "it-IT"})
+    assert calls == [], "the default context measured the exit of the launch's proxy again (%d measurement)" % len(calls)
+    own = [p for c, p in browser.conn.proxy_commands() if c == "Browser.setContextProxy"]
+    assert len(own) == 1
+    assert own[0]["road"] == captured["proxy_command"][1]["road"], "the default context declared another road than the launch's"
+
+
+def test_a_context_born_after_the_launch_measures_an_exit_the_launch_did_not_see(stuns, monkeypatch):
+    """The rule of a context that is not the launch's: an exit that saw no address is not kept, so the next context asks again."""
+    from _exit_support import an_exit
+    proxy = {"server": "http://127.0.0.1:9"}
+    calls = _measure_counter(monkeypatch, an_exit(None, error=ConnectionError("525")))
+    browser, _ = _launch(monkeypatch, proxy, an_exit(None, error=ConnectionError("525")), stuns(EXIT))
+    browser.new_context({"proxy": proxy, "timezoneId": "Europe/Rome", "locale": "it-IT"})
+    assert len(calls) == 1, "a context born after the launch did not measure the exit the launch had not seen"

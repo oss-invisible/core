@@ -699,12 +699,15 @@ class ExitCache:
     language and position, its IPv6, its UDP verdict), and those are one fact (:class:`invisible_core._exit.Exit`), so what is
     kept is the whole fact and not one field of it. The key is the endpoint's scheme, host and port and the IDENTITY of its
     credentials (a digest: the secret itself is never a key, a log line or a repr). Only an exit that SAW an address is kept
-    (``seen`` is not ``None``): one that saw none says nothing of the proxy and the next context asks again. Two contexts given
-    the same endpoint at the same time run ONE measurement: the second waits for the first and reuses its exit."""
+    for the contexts born later (``seen`` is not ``None``): one that saw none says nothing of the proxy and the next context
+    asks again. The exit the LAUNCH measured is kept apart, whatever it saw, for the one context that is the launch's own (the
+    default one): it lives in the same instant, behind the same proxy, so it takes that exit and does not measure it again. Two
+    contexts given the same endpoint at the same time run ONE measurement: the second waits for the first and reuses its exit."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._exits: Dict[Tuple[Any, ...], Exit] = {}
+        self._launch: Optional[Tuple[Tuple[Any, ...], Exit]] = None
         self._flights: Dict[Tuple[Any, ...], threading.Lock] = {}
 
     @staticmethod
@@ -715,19 +718,34 @@ class ExitCache:
         return None if endpoint is None else _key_of(endpoint)
 
     def remember(self, proxy: Optional[Dict[str, Any]], exit: Exit) -> None:
-        """Keep a CONCLUSIVE exit measured elsewhere: the launch's geo step measured the exit of the session's own proxy
-        (``SessionGeo.exit``), and a context given the same proxy reuses it."""
+        """Keep the exit the launch's geo step measured for the session's own proxy (``SessionGeo.exit``). It is kept in two
+        ways. As the LAUNCH's exit, whatever it saw (even no address: a proxy that answers every CONNECT with a 525 after 10 s), for the default
+        context, which is the launch's own and lives in the same instant behind the same proxy (``exit_for(...,
+        launch_context=True)``). And, only when it is CONCLUSIVE, with the exits a context born later reuses (and a follower of
+        the exit): one that saw no address says nothing of the proxy, and those ask again."""
         key = self.key(proxy)
-        if key is not None and exit.seen is not None:
-            with self._lock:
+        if key is None:
+            return
+        with self._lock:
+            self._launch = (key, exit)
+            if exit.seen is not None:
                 self._exits.setdefault(key, exit)
 
-    def exit_for(self, proxy: Dict[str, Any], measure: Callable[[], Exit]) -> Exit:
+    def exit_for(self, proxy: Dict[str, Any], measure: Callable[[], Exit], *, launch_context: bool = False) -> Exit:
         """The exit of ``proxy``: the kept one at once, else ``measure()`` (one at a time per endpoint; it waits for the end
-        of the exchange) and kept when conclusive. ValueError for a proxy that names none or cannot be read."""
+        of the exchange) and kept when conclusive. ``launch_context`` is True for the default context only: it is the
+        launch's own, so with the endpoint of the launch it takes the exit the launch measured, conclusive or not, and does not
+        measure the same proxy a second time in the same instant (a proxy that shows no address would be asked for its whole
+        budget twice in a row). A context born after the launch measures when no conclusive exit is kept. ValueError for a proxy
+        that names none or cannot be read."""
         key = self.key(proxy)
         if key is None:
             raise ValueError("the proxy names no server")
+        if launch_context:
+            with self._lock:
+                launched = self._launch
+            if launched is not None and launched[0] == key:
+                return launched[1]
         with self._lock:
             kept = self._exits.get(key)
             if kept is not None:
@@ -749,19 +767,22 @@ class ExitCache:
 
 
 def context_exit(proxy: Dict[str, Any], udp_stun_servers: Optional[Sequence[Any]] = None,
-                 cache: Optional[ExitCache] = None) -> Exit:
+                 cache: Optional[ExitCache] = None, *, launch_context: bool = False) -> Exit:
     """The exit of a context's own ``proxy``, as ONE fact: :func:`invisible_core._geo.measure_exit` on the road of that proxy
     (the echoes through it and, for SOCKS5, the UDP exchange beside them), with the STUN servers of the launch. It waits for the
     exchange to end, so nothing is declared before its verdict; through the browser's ``cache`` only the first context with an
-    endpoint measures (and the proxy of the launch is already there: :meth:`ExitCache.remember`). ValueError for a proxy that
-    cannot be read or names no server, and for a bad ``udp_stun_servers``, before any network."""
+    endpoint measures (and the proxy of the launch is already there: :meth:`ExitCache.remember`). ``launch_context`` is True for
+    the default context, the launch's own: behind the proxy of the launch it takes the exit the launch measured, conclusive or
+    not, since it lives in the same instant and a second measurement would ask the same proxy again for its whole budget; with no
+    ``cache`` it changes nothing. ValueError for a proxy that cannot be read or names no server, and for a bad
+    ``udp_stun_servers``, before any network."""
     servers = stun_servers(udp_stun_servers)
     if parse_proxy(proxy) is None:
         raise ValueError("the proxy names no server")
     from . import _geo
     if cache is None:
         return _geo.measure_exit(proxy, servers)
-    return cache.exit_for(proxy, lambda: _geo.measure_exit(proxy, servers))
+    return cache.exit_for(proxy, lambda: _geo.measure_exit(proxy, servers), launch_context=launch_context)
 
 
 def webrtc_udp_leaves_by_the_exit(proxy: Optional[Dict[str, Any]], exit: Exit) -> bool:
@@ -797,26 +818,32 @@ def _written(value: Any) -> bool:
 
 
 def own_proxy_context(options: Mapping[str, Any], udp_stun_servers: Optional[Sequence[Any]],
-                      cache: Optional[ExitCache], seed: Optional[int]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+                      cache: Optional[ExitCache], seed: Optional[int], *,
+                      launch_context: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """For a context given a proxy of its own (``options["proxy"]``): ``(the params of Browser.setContextProxy without the
     context id, a COPY of the options with the exit's facts)``. It is the ONE function of the core for that context, and every
     adapter (the Juggler client, the Playwright wrapper) calls it and translates its exceptions.
 
     The exit of THAT proxy is measured once per endpoint per browser (:func:`context_exit`, through ``cache``; it waits for the
-    UDP exchange, so the engine is never told a proxy without its verdict) and :func:`context_proxy_command` turns it into the
+    UDP exchange, so the engine is never told a proxy without its verdict). ``launch_context`` is True only for the default
+    context, the launch's own: with the proxy of the launch it takes the exit the launch measured, even one that saw no address,
+    and does not measure it again (the same proxy, the same instant); every context born later measures when no conclusive
+    exit is kept. :func:`context_proxy_command` turns the exit into the
     command, ``v6`` and ``udp`` included. The ``timezoneId``, the ``locale`` and the ``geolocation`` the caller did not write
     (absent, empty or ``"auto"``: :func:`_written`) are the exit's, decided by the function the launch decides them with
     (:func:`invisible_core._geo.session_geo_of`), so the edge cases are the launch's and are not decided twice: a zone asked
     as ``"auto"`` with no address to read it from is a :class:`invisible_core._geo.GeoTimezoneError`, a zone written needs no
     address and a language asked as ``"auto"`` with none is the fallback the launch announces. What the caller wrote is
-    untouched and wins; nothing is borrowed from the launch's own exit. ``options`` is never changed.
+    untouched and wins. The default context (``launch_context``), the launch's own, takes the exit the launch measured, whatever it
+    saw; a context created later reuses it only when it saw an address (:meth:`ExitCache.remember`) and otherwise measures, and a
+    context given another proxy has the exit of that proxy. ``options`` is never changed.
 
     ``ValueError`` for a proxy that cannot be read or names no server and for a bad ``udp_stun_servers`` (before any network);
     :class:`invisible_core._geo.GeoTimezoneError` for a zone asked as ``"auto"`` of an exit that cannot be seen or resolved (a proxy that
     opens no tunnel to the echoes is one: a zone written goes on with the exit unmeasured)."""
     from ._geo import session_geo_of
     proxy = options["proxy"]
-    exit = context_exit(proxy, udp_stun_servers, cache)
+    exit = context_exit(proxy, udp_stun_servers, cache, launch_context=launch_context)
     command = context_proxy_command(proxy, exit)
     decided = dict(options)
     zone, language = decided.get("timezoneId"), decided.get("locale")

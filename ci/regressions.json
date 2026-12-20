@@ -1616,5 +1616,16 @@
   "fix": "oss-invisible/core@a39bb021bbba5a8b432f1885cd17887c6533fa92",
   "pr": "oss-invisible/core#448",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_the_default_context_of_a_launch_takes_the_exit_the_launch_measured_even_unseen",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy whose exit shows no address (one that answers every CONNECT with a 525 after 10 s) a launch measured the exit twice in a row, each up to the 15 s budget of measure_exit: in its geo step (prepare_session_geo) and again for its default context (own_proxy_context -> context_exit -> ExitCache.exit_for), because ExitCache.remember kept only an exit that saw an address; the launch took 23.3 s on Linux and 23.7 s on Windows against 6.7 s and 3.4 s for retail (cell http-525-late of the dual-stack matrix)",
+  "fix": "oss-invisible/core@3942c197ad688d5743820d4de148438830573ce4",
+  "pr": "oss-invisible/core#449",
+  "added": "2026-12-20"
  }
 ]
