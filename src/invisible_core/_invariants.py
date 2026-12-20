@@ -249,9 +249,10 @@ INVARIANTS = (
               "Windows (48 pixels for the scale Windows names on Windows 11, rounded to device pixels) or the whole "
               "height when the taskbar hides",
               "retail Firefox 151 on Windows 11: the taskbar is 48 pixels for the scale Windows names, rounded to "
-              "device pixels (84 at 1.75, measured on the raw captures of round r14; 108 at 2.25), and a page reads "
-              "the difference after the conversion with the scale it lives, so availHeight is about 48 CSS pixels "
-              "under height and not always exactly 48 (2880x1800 at 2.25: height 810, availHeight 761) "
+              "device pixels (84 at 1.75, measured on the raw captures of round r14; 108 at 2.25 by the same "
+              "formula), and a page reads the difference after the conversion with the scale it lives, so "
+              "availHeight is about 48 CSS pixels under height and not always exactly 48 (2880x1800 at 2.25: "
+              "height 810, availHeight 761, by the same formula) "
               "(src/invisible_core/constants.py, TASKBAR_PX); the taskbar does not grow, \"Show smaller taskbar "
               "buttons\" shrinks its icons and not its height "
               "(https://www.windowscentral.com/microsoft/windows-11/how-to-use-smaller-icons-in-the-taskbar-for-windows-11); "
