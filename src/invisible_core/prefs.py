@@ -1425,10 +1425,10 @@ def _apply_hardware(prefs: Dict[str, Any], profile: Profile) -> None:
     # BEFORE the per-platform native code (nsXPLookAndFeel), so declaring them
     # needs no patch at all - they were simply never declared, and answered from
     # the host on both platforms.
-    _a11y = 1 if profile.hardware.accessibility_overrides else 0
-    prefs["ui.prefersReducedMotion"]          = _a11y
-    prefs["ui.prefersReducedTransparency"]    = _a11y
-    prefs["ui.invertedColors"]                = _a11y
+    # Each from its own field of the profile (a person may change the first two while the session runs: `persona_file.FIELDS`).
+    prefs["ui.prefersReducedMotion"]          = int(profile.hardware.reduced_motion)
+    prefs["ui.prefersReducedTransparency"]    = int(profile.hardware.reduced_transparency)
+    prefs["ui.invertedColors"]                = int(profile.hardware.inverted_colors)
     # The fourth of the family, added 2026-08-24. It governs `forced-colors`
     # and, on the rebound, `prefers-contrast`: Gecko DERIVES the latter from the
     # contrast ratio of the effective colours and it has no override at all, but
@@ -1440,7 +1440,7 @@ def _apply_hardware(prefs: Dict[str, Any], profile: Profile) -> None:
     # gone, without this line the decision would not have come back here - it
     # would have gone to the HOST, via
     # LookAndFeel::GetInt(IntID::UseAccessibilityTheme).
-    prefs["ui.useAccessibilityTheme"]         = _a11y
+    prefs["ui.useAccessibilityTheme"]         = int(profile.hardware.accessibility_theme)
 
 
 def _apply_audio(prefs: Dict[str, Any], profile: Profile) -> None:
@@ -1835,7 +1835,7 @@ def _apply_locale(prefs: Dict[str, Any], locale: SessionLocale) -> None:
     # it since the requested locale moved to intl.locale.requested, and the
     # pinned engine names it only to translate a distribution.ini
     # (tests/test_pref_types.py).
-    prefs["intl.locale.requested"]     = locale.primary
+    prefs["intl.locale.requested"]     = locale.firefox_language or locale.primary
     prefs["privacy.spoof_english"]     = 0
     # juggler.locale.override seeds the BrowsingContext LanguageOverride FIELD in
     # the parent process (BrowsingContext::Attach), whose DidSet drives BOTH

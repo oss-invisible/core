@@ -381,6 +381,10 @@ def build_launch_plan(
     one place (mirrors the wrapper's __aenter__) - the profile manager did,
     until its 2026-08-18 deletion.
     ``proxy`` must already be a concrete endpoint dict (SOCKS/HTTP), not an intent.
+
+    The profile gets its persona file (`persona_file`), and this path reads it at its start (the machine it describes is the pin). It holds
+    NO connection to the browser, so NOTHING WATCHES the file here: a change of it while the browser runs is not sent, and holds from the next
+    start. A client that drives the browser over Juggler (`juggler.instance.launch`, the Playwright wrapper) watches it.
     """
     # Lazy imports keep launch.py free of import-order coupling with the rest of
     # the package (this module is imported near the end of invisible_core/__init__).
@@ -426,8 +430,8 @@ def build_launch_plan(
     geo = prepare_session_geo(timezone, proxy, locale, seed=seed,
                                udp_stun_servers=udp_stun_servers)
     # ⛔ THE PROFILE'S PERSONA FILE IS READ BEFORE THE MACHINE IS MADE: the machine's values it holds (and a person's edit of them while the
-    # browser was closed) are the pin of this start, under the caller's own; the two media features it holds are written over the prefs.
-    from .persona_file import pin_of_profile, prefs_of_profile
+    # browser was closed) are the pin of this start, under the caller's own.
+    from .persona_file import pin_of_profile
     pin = pin_of_profile(profile_dir, pin, seed=seed)
     fp = generate_profile(seed=seed, pin=pin)
     # One composition for all three entry points (prefs.py). This path takes the
@@ -435,7 +439,6 @@ def build_launch_plan(
     # which is what humanize=None means - see compose_session_prefs.
     prefs = compose_session_prefs(
         fp, locale=geo.locale, timezone=geo.timezone,
-        extra_prefs=prefs_of_profile(profile_dir, None, seed=seed),
         proxy=proxy, survive_hard_kill=True,
         show_cursor=show_cursor,
         invisible_libraries=invisible_libraries,

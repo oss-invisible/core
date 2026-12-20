@@ -56,7 +56,10 @@ HELD = {
         "hardware.fake_media_devices": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "hardware.media_enumeration_ms": "66ac82398aaed77b31bcbd08a5fb08f820e2299f2e9efcd536bc7a5cb5a0e945",
         "hardware.storage_enabled": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
-        "hardware.accessibility_overrides": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
+        "hardware.reduced_motion": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
+        "hardware.reduced_transparency": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
+        "hardware.inverted_colors": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
+        "hardware.accessibility_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "hardware.generics": "0e7008cc3afd2df227a2fa2336cf1adff8fa03d90f8033f3e7e7c659b5969688",
         "audio.sample_rate": "fcac6aacbf869e12ce3ed558f9e7bdd83098ffe740fcb255adb23e7bbf50121c",
         "audio.output_latency_ms": "f76f0724e9eb15a77bc94437d6b667b72127fcc024c28e357a8b950147602a99",
@@ -109,31 +112,31 @@ HELD = {
     },
     "gpu.renderer": {
         "prefs": "ff51e9523fcd79b67118de0ed32f9f09bd257da50d68cdc5a8c1eb755bf3f503",
-        "profile": "17f85155244021ca5f1ba48c4207372784a82d2dcbf7edaf6834a0fbe9e69626",
+        "profile": "8c571d0fc1a22e3ec3827868c790e46276ba511137c4e961b127934745a62c3c",
     },
     "screen": {
         "prefs": "f7bf13c3db7837e9ee128ecdff7aa8c6349321bce4733fe326f09d51c167cc9c",
-        "profile": "1e324fc4b0e201b9759cdc7fcb44034e7cc495277f8e9f366af0d78f9db37da2",
+        "profile": "f4859bff5b41f97f84999346945e2c44c3efaaf7ac24d325bfd8954d83ac0a85",
     },
     "gpu.device": {
         "prefs": "46997ebcd1ebea4d80b5ffdfd65005c09ced8c7d624c8b850180d67ad93489a6",
-        "profile": "e99bad46cb2b8e43b54d8552e7d941661d32d1a78ba75a420404bd65cce427b6",
+        "profile": "50333a7b8b271a95fb797d319b060064e8936682fe286f11b73cbcb67748b394",
     },
     "screen.taskbar_px": {
         "prefs": "d93c5fae26c0b99817576020ebbb5c1c8307512473c7fb2461c4cf1dee2a14dd",
-        "profile": "8f41a816658335ae3a126551760e7c09fb73ef689005d857cb58c0537079d8f3",
+        "profile": "b62366779f0c97387da1cb513952d6cef7e084e242c02d45628d82939e17a446",
     },
     "codec": {
         "prefs": "717e00adbe09e4b0ab3ed21f0e0fd3620aa01bf06fe62896b6ee5dfc9936186c",
-        "profile": "5264162c25855b860ff19bd79bdadf8cea9cbf5078ac562abee58ece2ac8f86b",
+        "profile": "384d5cc2f2cd04741e6106a9b2fdaef81ddaf0d0ef3591656f60e713149860d8",
     },
     "hardware.concurrency": {
         "prefs": "0f7e4878f3857314e5724ba40aeaa591ef5bf29d34b73820681d555ec09293e5",
-        "profile": "dfe1f1c8eb607b2939665639963779bed334a4611ed79625f0cef9fb501607b7",
+        "profile": "7a1b020d1f2b911c659bd88761b7fa9d111f8c0f4117384c037e83f07a3dc832",
     },
     "font": {
         "prefs": "824bd109e23ff6d067114bda99f6760ef771a44812a43b4693440b6f3da258a1",
-        "profile": "c1d86576f2ec3b3c2ca8412b7047ffacbc7b7df7fb18868c504e37ea9b215f24",
+        "profile": "c82930a927e0828958d371f3e4820d8369d4e6c06d056046afa75f0f73180bea",
     },
 }
 
@@ -164,7 +167,10 @@ HELD_WIDE = {
     "hardware.fake_media_devices": "8a6789c43ee94031d287942b35f7d97d325713d1cfb07bc19baa1fb09134f508",
     "hardware.media_enumeration_ms": "aa37652f063c1b70051c42331750b9edb872c631d7678755c8d3606ee17db029",
     "hardware.storage_enabled": "8a6789c43ee94031d287942b35f7d97d325713d1cfb07bc19baa1fb09134f508",
-    "hardware.accessibility_overrides": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
+    "hardware.reduced_motion": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
+    "hardware.reduced_transparency": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
+    "hardware.inverted_colors": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
+    "hardware.accessibility_theme": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "hardware.generics": "06edf70efc65ec334998e9b5027fb9f59d8dbbe51816e70bb31fae6f9864e04d",
     "audio.sample_rate": "db37c23576b613da674332f9dd7d6ee02698bb0352c011c2771cad5d8888725d",
     "audio.output_latency_ms": "51deb7a2e8b954e5c933aa1699a2b32e4dc34f74216fa0a466edd4d7b9701c8c",
@@ -218,6 +224,9 @@ HELD_WIDE = {
 
 
 
+#: The four fields that replaced the one flag `hardware.accessibility_overrides`: constants, False for every seed.
+THE_FOUR_FACTS = ("hardware.reduced_motion", "hardware.reduced_transparency", "hardware.inverted_colors", "hardware.accessibility_theme")
+
 #: The `profile` digest of each set with a pin as it was before the field `windows_version` (#419), the digests of 3e675b2.
 BEFORE_THE_FIELD = {
     "gpu.renderer": "03ea93628cdb68197ab9d424a7206fd0d1b378aa5f43e4b1ee49fa9875dff551",
@@ -260,16 +269,20 @@ def test_the_wide_digests_of_main_are_fixed_by_hand():
 
 
 @pytest.mark.parametrize("pins", [pins for pins in judge.PINS if pins != "no pin"])
-def test_the_profile_of_a_set_with_a_pin_moved_only_by_the_field_windows_version_and_the_work_area(pins):
+def test_the_profile_of_a_set_with_a_pin_moved_only_by_the_field_windows_version_the_work_area_and_the_four_accessibility_facts(pins):
     """The profile digest of each set, computed from the code without the key `windows_version` and with the field
     `screen.avail_height` as it was (the height less the taskbar in CSS pixels, a value that was wrong at a scale other
     than 1: the engine is given the height less the taskbar at the scale, `prefs.py`), is the one it had before the
-    field `windows_version` existed. So the digests of before move for these two facts and for no other."""
+    field `windows_version` existed, and with the four fields `hardware.reduced_motion`, `reduced_transparency`, `inverted_colors` and
+    `accessibility_theme` put back as the one flag `hardware.accessibility_overrides` they replace (on when any of them is). So the digests
+    of before move for these three facts and for no other."""
     shas = []
     for seed in judge.SEEDS:
         profile = dict(judge.values(seed, pins)["profile"])
         del profile["windows_version"]
         profile["screen.avail_height"] = profile["screen.height"] - profile["screen.taskbar_px"]
+        # and the one flag of the four accessibility facts, which the profile held before they were fields of their own
+        profile["hardware.accessibility_overrides"] = any(profile.pop(key) for key in THE_FOUR_FACTS)
         shas.append(hashlib.sha256(json.dumps(profile, sort_keys=True).encode("ascii")).digest())
     assert hashlib.sha256(b"".join(shas)).hexdigest() == BEFORE_THE_FIELD[pins]
 

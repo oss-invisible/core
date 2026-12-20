@@ -565,6 +565,16 @@ class Browser:
             persona_path(profile_dir), self.live, self.apply_persona_change,
             log=lambda message: print("invisible_core: " + message, file=sys.stderr), interval=interval).start()
 
+    def live_defaults(self) -> Dict[str, Any]:
+        """The context options a context made NOW follows the session in, for an adapter that makes contexts with defaults of its own
+        (Selenium's, Puppeteer's): ``timezoneId``, ``locale`` and ``geolocation`` as the session declares them after a change of its persona
+        file, and nothing before one (the adapter's own defaults are then the launch's). A context made with the options an adapter took at
+        its launch, after a change, would be taken for a context with a value of its own and left alone by the next change: the adapter
+        merges these over its launch defaults, under what its caller wrote for the context."""
+        if self.live is None or not self.live.changed():
+            return {}
+        return self.live.defaults()
+
     def apply_persona_change(self, change: Any) -> None:
         """Carry a change of the five values to the engine, and the keyboard to the pages: one message for the zone and the languages, the
         existing position command for the position, and for the keyboard the layout this client types on (no pref)."""

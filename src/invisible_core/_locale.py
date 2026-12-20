@@ -57,6 +57,9 @@ class SessionLocale:
 
     languages: Tuple[str, ...]
     region: Optional[str] = None
+    #: The language of Firefox itself (``intl.locale.requested``), when it is not the first of the list: the persona file holds it as a
+    #: value of its own (`persona_file`, ``firefox_language``). None is the first language, as a launch decides it.
+    firefox_language: Optional[str] = None
 
     def __post_init__(self) -> None:
         if not self.languages or not all(

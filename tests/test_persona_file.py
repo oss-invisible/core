@@ -30,7 +30,7 @@ from invisible_core import persona_file as pf
 from invisible_core.persona_file import (APPLY_PERSONA_LIVE, FIELDS, LIVE_FIELDS, LIVE_PREFS, MACHINE_FIELDS, MACHINE_PINS, PERSONA_PREF,
                                          PREF_FIELD, SET_GEOLOCATION, LiveContext, LiveState, Location, PersonaFileError,
                                          PersonaWatcher, diff, follows, live_commands, live_prefs, parse_persona, persona_pref,
-                                         pin_of_profile, prefs_of_profile, read_machine, take_persona, values_of_launch, write_persona)
+                                         pin_of_profile, read_machine, take_persona, values_of_launch, write_persona)
 
 pytestmark = pytest.mark.unit
 
@@ -87,7 +87,7 @@ def test_the_five_are_one_list_and_every_pref_of_the_message_belongs_to_one_of_t
     assert not [p for p in LIVE_PREFS if "audio" in p or "webgl" in p or "screen" in p or "font" in p or "webgpu" in p
                 or p in ("ui.invertedColors", "ui.useAccessibilityTheme")]
     assert MACHINE_PINS == {"hardware.concurrency", "webgl.render_noise_seed", "hardware.media_enumeration_ms",
-                            "hardware.storage_quota_mb", "hardware.voices"}
+                            "hardware.storage_quota_mb", "hardware.voices", "hardware.reduced_motion", "hardware.reduced_transparency"}
 
 
 def test_the_file_a_launch_writes_holds_every_declared_value(tmp_path):
@@ -155,8 +155,6 @@ def test_a_value_of_the_machine_that_changes_is_the_value_the_prefs_of_the_profi
     new = dataclasses.replace(old, **{field: OTHER[field]})
     sent = diff(old, new).prefs
     fresh = translate_profile_to_prefs(generate_profile(SEED, pin=new.machine_pin()), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
-    if field in ("reduced_motion", "reduced_transparency"):          # the two flags of the file are written over the profile's
-        fresh[FIELDS[field].prefs[0]] = int(OTHER[field])
     assert sent and all(fresh[name] == value for name, value in sent.items())
 
 
@@ -527,7 +525,8 @@ def test_the_next_start_makes_the_machine_the_file_describes_with_a_person_s_edi
     path.write_bytes(json.dumps(edited).encode())
     pin = pin_of_profile(profile_dir, None, seed=SEED)
     assert pin == {"dark_theme": True, "hardware.concurrency": OTHER["processors"], "webgl.render_noise_seed": _MACHINE.webgl.render_noise_seed,
-                   "hardware.media_enumeration_ms": _MACHINE.hardware.media_enumeration_ms, "hardware.storage_quota_mb": 5000}
+                   "hardware.media_enumeration_ms": _MACHINE.hardware.media_enumeration_ms, "hardware.storage_quota_mb": 5000,
+                   "hardware.reduced_motion": False, "hardware.reduced_transparency": False}
     machine = generate_profile(SEED, pin=pin)
     assert machine.hardware.concurrency == OTHER["processors"] and machine.hardware.storage_quota_mb == 5000 and machine.dark_theme
 
@@ -554,11 +553,39 @@ def test_a_file_that_cannot_be_read_at_the_start_refuses_the_start_naming_the_fi
         read_machine(profile_dir)
 
 
-def test_the_two_media_features_of_the_file_are_prefs_written_over_the_profile_under_the_callers_own(tmp_path):
+def test_the_two_media_features_of_the_file_are_pins_of_the_profile_and_every_pref_is_written_from_its_own_field(tmp_path):
     profile_dir = _profile_with_file(tmp_path, reduced_motion=True, reduced_transparency=False)
-    assert prefs_of_profile(profile_dir, None, seed=SEED) == {"ui.prefersReducedMotion": 1, "ui.prefersReducedTransparency": 0}
-    assert prefs_of_profile(profile_dir, {"ui.prefersReducedMotion": 0, "a": 1}, seed=SEED)["ui.prefersReducedMotion"] == 0
-    assert prefs_of_profile(tmp_path / "no-such-profile", None) is None
+    pin = pin_of_profile(profile_dir, None, seed=SEED)
+    assert pin["hardware.reduced_motion"] is True and pin["hardware.reduced_transparency"] is False
+    machine = generate_profile(SEED, pin=pin)
+    prefs = translate_profile_to_prefs(machine, locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+    assert (prefs["ui.prefersReducedMotion"], prefs["ui.prefersReducedTransparency"]) == (1, 0)
+    assert (prefs["ui.invertedColors"], prefs["ui.useAccessibilityTheme"]) == (0, 0)
+    # nothing is written over the profile's prefs: the live prefs are the profile's own, whole
+    values = dataclasses.replace(_values(), reduced_motion=True, reduced_transparency=False)
+    assert live_prefs(values) == {name: prefs[name] for name in LIVE_PREFS}
+
+
+def test_the_language_of_firefox_is_written_by_the_locale_of_the_session_and_not_after_it():
+    profile = generate_profile(SEED)
+    assert translate_profile_to_prefs(profile, locale=SessionLocale(("it-IT", "it", "en-US", "en")), timezone="Europe/Rome"
+                                      )["intl.locale.requested"] == "it-IT"
+    other = SessionLocale(("it-IT", "it"), firefox_language="de")
+    assert translate_profile_to_prefs(profile, locale=other, timezone="Europe/Rome")["intl.locale.requested"] == "de"
+    assert other.primary == "it-IT"
+    assert live_prefs(dataclasses.replace(_values(), firefox_language="de"))["intl.locale.requested"] == "de"
+
+
+def test_reading_the_machine_for_the_next_start_holds_no_value_of_the_session_at_all(tmp_path):
+    from invisible_core.persona_file import Machine
+    profile_dir = _profile_with_file(tmp_path)
+    machine = read_machine(profile_dir)
+    assert isinstance(machine, Machine) and machine.seed == SEED and machine.processors == _MACHINE.hardware.concurrency
+    for name in ("timezone", "languages", "firefox_language", "keyboard", "location"):
+        assert not hasattr(machine, name), name
+    path = profile_dir / "persona.json"                      # a file that holds nothing usable of the session is read all the same
+    path.write_bytes(json.dumps(dict(json.loads(path.read_bytes()), timezone=7, languages="no", keyboard=None)).encode())
+    assert read_machine(profile_dir) == machine
 
 
 def test_the_seed_of_a_profile_is_the_one_its_persona_file_records_then_the_old_record(tmp_path):
@@ -598,3 +625,34 @@ def test_a_machine_that_the_change_would_make_impossible_is_refused_and_the_brow
     path.write_bytes(json.dumps(dict(json.loads(path.read_bytes()), processors=7)).encode())
     assert browser._persona_watcher.poll() is None and conn.sent == []
     assert browser.live.values.processors == _MACHINE.hardware.concurrency
+
+
+# ── the four accessibility facts, and the adapters' defaults ────────────────
+@pytest.mark.parametrize("field, pref", [
+    ("reduced_motion", "ui.prefersReducedMotion"), ("reduced_transparency", "ui.prefersReducedTransparency"),
+    ("inverted_colors", "ui.invertedColors"), ("accessibility_theme", "ui.useAccessibilityTheme"),
+])
+def test_each_accessibility_fact_is_a_field_of_the_profile_and_moves_its_own_pref_alone(field, pref):
+    prefs = lambda **pin: translate_profile_to_prefs(generate_profile(SEED, pin=pin or None), locale="en-US", timezone="Europe/Rome")
+    base, moved = prefs(), prefs(**{"hardware." + field: True})
+    assert {k for k in base if base[k] != moved[k]} == {pref} and moved[pref] == 1 and base[pref] == 0
+    assert generate_profile(SEED, pin={"hardware." + field: True}).hardware.accessibility_overrides is True
+    assert generate_profile(SEED).hardware.accessibility_overrides is False
+
+
+def test_the_one_flag_the_four_replaced_is_no_longer_a_pin():
+    with pytest.raises(ValueError, match="accessibility_overrides"):
+        generate_profile(SEED, pin={"hardware.accessibility_overrides": True})
+
+
+def test_an_adapter_is_given_the_defaults_the_session_declares_now_only_after_a_change(running):
+    browser, conn = running
+    assert browser.live_defaults() == {}                                   # before a change, the adapter's own defaults are the launch's
+    _edit(browser, timezone="Asia/Tokyo", languages=("ja", "en-US"))
+    defaults = browser.live_defaults()
+    assert defaults["timezoneId"] == "Asia/Tokyo" and defaults["locale"] == "ja" and defaults["geolocation"] == ROME.as_override()
+    # a context made with them follows the session, so the next change reaches it
+    context = browser.new_context(dict(defaults))
+    assert context.follows == {"timezone", "languages", "location"}
+    stale = browser.new_context({"timezoneId": "Europe/Rome", "locale": "it-IT"})
+    assert "timezone" not in stale.follows and "languages" not in stale.follows

@@ -17,6 +17,11 @@ THE VALUES THAT CHANGE WHILE THE BROWSER RUNS (``FIELDS``, the one table: field 
   ``reduced_motion`` and ``reduced_transparency`` (the two media features), and ``voices`` (the ``speechSynthesis`` voices; absent from
   the file unless it was written, and never computed by a change of language).
 
+THE FILE IS LOOKED AT BY ITS BYTES: a look reads it and compares its SHA-256 with the last one, at every look (``PersonaWatcher.poll``), because a
+modification time and a size that did not move do not say that two saves inside the clock's resolution were one. The watcher belongs to a client
+that holds a connection to the browser (``juggler.instance.launch``, the Playwright wrapper's server); ``launch.build_launch_plan`` starts no browser
+connection and watches nothing: a change made while that browser runs holds from the next start.
+
 Everything else the file holds (the seed, the pin, and what the machine's GPU, screen, scale, text, theme, fonts, codecs, desktop or
 high-contrast settings are) is a constant of the machine: a change to it is not sent, and holds from the next start. ``gpu.device`` and the
 feature status of the GPU are in that group too.
@@ -77,8 +82,8 @@ FIELDS: Mapping[str, FieldSpec] = {
     "canvas_noise_seed": FieldSpec(("webgl.render_noise_seed",), ("zoom.stealth.fpp.hw_seed",)),
     "media_devices_delay_ms": FieldSpec(("hardware.media_enumeration_ms",), ("zoom.stealth.media.enumeration_ms",)),
     "storage_quota_mb": FieldSpec(("hardware.storage_quota_mb",), ("zoom.stealth.storage.quota_mb",)),
-    "reduced_motion": FieldSpec((), ("ui.prefersReducedMotion",)),
-    "reduced_transparency": FieldSpec((), ("ui.prefersReducedTransparency",)),
+    "reduced_motion": FieldSpec(("hardware.reduced_motion",), ("ui.prefersReducedMotion",)),
+    "reduced_transparency": FieldSpec(("hardware.reduced_transparency",), ("ui.prefersReducedTransparency",)),
     "voices": FieldSpec(("hardware.voices",), ("zoom.stealth.voices.list",)),
 }
 
@@ -97,11 +102,6 @@ MACHINE_PINS = frozenset(key for spec in FIELDS.values() for key in spec.pins)
 #: each one follows. Read from ``FIELDS``; the engine's list and this one are the same names (``interfaccia.md`` of the work).
 PREF_FIELD: Mapping[str, str] = {pref: name for name, spec in FIELDS.items() for pref in spec.prefs}
 LIVE_PREFS = tuple(PREF_FIELD)
-
-#: The two media features are no field of the profile (the profile has one flag, ``hardware.accessibility_overrides``, that turns four
-#: features on together, and the other two stay as the machine's): the file's value is written over the pref after the profile's.
-OVERLAY_PREFS: Mapping[str, str] = {"reduced_motion": "ui.prefersReducedMotion",
-                                    "reduced_transparency": "ui.prefersReducedTransparency"}
 
 #: The Juggler command that carries a change: the context fields first, then the prefs of ``LIVE_PREFS``, in one task of the browser.
 APPLY_PERSONA_LIVE = "Browser.applyPersonaLive"
@@ -183,6 +183,28 @@ class PersonaValues:
             if value is not None:
                 doc[name] = value
         return doc
+
+
+@dataclass(frozen=True)
+class Machine:
+    """What a file says of the MACHINE alone: the seed, the pin and the machine's values it holds. The next start reads this and nothing else of
+    the file: the session's values (zone, languages, keyboard, position) are decided again by every launch, so a reading for the machine
+    has no session value to hold, and none to be mistaken for the session's."""
+
+    seed: int
+    pin: Mapping[str, Any]
+    processors: Optional[int] = None
+    canvas_noise_seed: Optional[int] = None
+    media_devices_delay_ms: Optional[int] = None
+    storage_quota_mb: Optional[int] = None
+    reduced_motion: Optional[bool] = None
+    reduced_transparency: Optional[bool] = None
+    voices: Optional[str] = None
+
+    def machine_pin(self) -> Dict[str, Any]:
+        """The pin of the profile that the machine's values written in the file stand for."""
+        return {key: getattr(self, name) for name in MACHINE_FIELDS for key in FIELDS[name].pins
+                if getattr(self, name) is not None}
 
 
 # ── the values of a launch, and the file ────────────────────────────────────
@@ -305,11 +327,7 @@ _BASE_KEYS = frozenset(("format", "seed", "pin", "timezone", "languages", "firef
 _OPTIONAL_KEYS = frozenset(("voices",))
 
 
-def parse_persona(data: bytes, *, whole: bool = True) -> PersonaValues:
-    """The values in the bytes of a file (format 1 or 2), or a ``PersonaFileError`` saying what is wrong. A machine no real one is (the
-    seed, the pin and the machine's values refused by ``_invariants.check_possible``) is refused here, with the invariant it breaks. With
-    ``whole`` false the machine is not made here: a start that reads the file for its pin makes the machine itself, and ``generate_profile``
-    reads the invariants over it."""
+def _json_doc(data: bytes) -> Dict[str, Any]:
     try:
         doc = json.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as exc:
@@ -320,13 +338,17 @@ def parse_persona(data: bytes, *, whole: bool = True) -> PersonaValues:
         raise PersonaFileError("format %r is not a format this core reads (%s)" % (doc.get("format"), READ_FORMATS))
     machine = frozenset(MACHINE_FIELDS) - _OPTIONAL_KEYS if doc["format"] == FORMAT else frozenset()
     allowed = _BASE_KEYS | (frozenset(MACHINE_FIELDS) if doc["format"] == FORMAT else frozenset())
-    required = _BASE_KEYS | machine
     unknown = sorted(set(doc) - allowed)
-    missing = sorted(required - set(doc))
+    missing = sorted((_BASE_KEYS | machine) - set(doc))
     if unknown or missing:
         raise PersonaFileError("the persona file has %s%s%s" % (
             "unknown keys %s" % unknown if unknown else "", " and " if unknown and missing else "",
             "no %s" % missing if missing else ""))
+    return doc
+
+
+def _machine_of(doc: Mapping[str, Any]) -> Machine:
+    """The seed, the pin and the machine's values of a document whose keys were checked, or a PersonaFileError saying which is wrong."""
     try:
         seed = check_seed(doc["seed"])
     except ValueError as exc:
@@ -337,6 +359,14 @@ def parse_persona(data: bytes, *, whole: bool = True) -> PersonaValues:
     stood_for = sorted(set(pin) & MACHINE_PINS)
     if stood_for:
         raise PersonaFileError("pin names %s, which the file holds in their own fields" % stood_for)
+    return Machine(seed, dict(pin), **{name: _machine_value(name, doc[name]) for name in MACHINE_FIELDS if name in doc})
+
+
+def parse_persona(data: bytes) -> PersonaValues:
+    """The values in the bytes of a file (format 1 or 2), or a ``PersonaFileError`` saying what is wrong. A machine no real one is (the
+    seed, the pin and the machine's values refused by ``_invariants.check_possible``) is refused here, with the invariant it breaks."""
+    doc = _json_doc(data)
+    machine = _machine_of(doc)
     zone = doc["timezone"]
     if not isinstance(zone, str) or not zone:
         raise PersonaFileError("timezone must be an IANA zone name")
@@ -350,32 +380,24 @@ def parse_persona(data: bytes, *, whole: bool = True) -> PersonaValues:
     keyboard = doc["keyboard"]
     _check_keyboard(keyboard)
     location = None if doc["location"] is None else _location_of(doc["location"])
-    values = PersonaValues(seed, dict(pin), zone, tuple(languages), firefox, keyboard, location,
-                           **{name: _machine_value(name, doc[name]) for name in MACHINE_FIELDS if name in doc})
-    _check_machine(values)
+    values = PersonaValues(machine.seed, dict(machine.pin), zone, tuple(languages), firefox, keyboard, location,
+                           **{name: getattr(machine, name) for name in MACHINE_FIELDS})
+    live_prefs(values)          # the machine is made, and the invariants read over it whole
     return values
 
 
 # ── the next start ──────────────────────────────────────────────────────────
-#: What the session's values are replaced with when the next start reads the file for the MACHINE: the session's values (zone, languages,
-#: keyboard, position) are decided again by every launch, from its exit or its caller, so a value of them that is wrong in the file blocks nothing.
-_NEUTRAL_SESSION = {"timezone": "America/New_York", "languages": ["en-US", "en"], "firefox_language": "en-US",
-                    "keyboard": "0409:00000409", "location": None}
-
-
-def read_machine(profile_dir) -> Optional[PersonaValues]:
+def read_machine(profile_dir) -> Optional[Machine]:
     """The machine a profile's persona file describes (the seed, the pin and the machine's values), or None when the profile has none. A
-    file that cannot be read, or that describes a machine no real one is, is a ``PersonaFileError`` naming the file: the next start does not
-    guess what the person meant. The session's values in it are not looked at."""
+    file that cannot be read is a ``PersonaFileError`` naming the file: the next start does not guess what the person meant. The session's
+    values in it are not read at all (see ``Machine``); the machine they make is validated whole by ``generate_profile`` when the start
+    makes it, with the values as the pin."""
     path = persona_path(profile_dir)
     if not path.is_file():
         return None
     try:
-        doc = json.loads(path.read_bytes().decode("utf-8"))
-        if not isinstance(doc, dict):
-            raise ValueError("it must hold one object")
-        return parse_persona(json.dumps(dict(doc, **_NEUTRAL_SESSION)).encode("utf-8"), whole=False)
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        return _machine_of(_json_doc(path.read_bytes()))
+    except (OSError, PersonaFileError) as exc:
         raise PersonaFileError("%s: %s; fix it, or delete it to start the profile again with the seed it records" % (path, exc)) from None
 
 
@@ -406,21 +428,6 @@ def pin_of_profile(profile_dir, caller_pin: Optional[Mapping[str, Any]] = None, 
     return merged or (dict(caller_pin) if caller_pin is not None else None)
 
 
-def prefs_of_profile(profile_dir, extra_prefs: Optional[Mapping[str, Any]] = None, *,
-                     seed: Optional[int] = None) -> Optional[Dict[str, Any]]:
-    """``extra_prefs`` with the two media features the profile's persona file holds (they are no field of the profile: a pref written over
-    it) under what the caller wrote. None when there is nothing to write."""
-    merged: Dict[str, Any] = {}
-    if profile_dir is not None:
-        values = read_machine(profile_dir)
-        if values is not None and (seed is None or values.seed == seed):
-            for name, pref in OVERLAY_PREFS.items():
-                if getattr(values, name) is not None:
-                    merged[pref] = int(getattr(values, name))
-    merged.update(extra_prefs or {})
-    return merged or (dict(extra_prefs) if extra_prefs is not None else None)
-
-
 def _check_keyboard(value: Any) -> None:
     from .juggler.keyboard import _parse_profiles, closure_for
     if not isinstance(value, str) or not value.strip():
@@ -434,12 +441,6 @@ def _check_keyboard(value: Any) -> None:
         raise PersonaFileError("keyboard %r names an input profile Windows does not have" % (value,)) from None
 
 
-def _check_machine(values: PersonaValues) -> None:
-    """The machine of the seed, the pin and the machine's values is one a real Windows is, and the zone and the languages are ones the
-    prefs accept."""
-    live_prefs(values)
-
-
 def machine_profile(values: PersonaValues):
     """The profile of the machine these values describe: the seed and the pin, and the values of the machine the file holds as pins. A pin
     makes ``generate_profile`` read the invariants (``check_possible``) over the WHOLE machine, so a thread count that no processor of the
@@ -450,21 +451,19 @@ def machine_profile(values: PersonaValues):
 
 
 def live_prefs(values: PersonaValues) -> Dict[str, Any]:
-    """The prefs of ``LIVE_PREFS`` for these values, from the composition the launch uses (``translate_profile_to_prefs``): the zone
-    through ``_apply_timezone`` (refuses a name that is not an IANA zone), the language lists through ``_apply_locale``, the machine's
-    values through the profile they pin, and the language of Firefox and the two media features as the file says them (their own values).
-    The voices follow the file only when it wrote them: a change of language never gives the pref a new value of its own."""
+    """The prefs of ``LIVE_PREFS`` for these values, from the composition the launch uses (``translate_profile_to_prefs``) and nothing after
+    it: the zone through ``_apply_timezone`` (refuses a name that is not an IANA zone), the language lists and the language of Firefox through
+    ``_apply_locale`` (the session's locale carries both), and the machine's values through the profile they pin (each pref is written by
+    ``prefs.py`` from its own field). The voices follow the file only when it wrote them: a change of language never gives the pref a new
+    value of its own (``diff`` sends the prefs of the fields that changed)."""
     from ._locale import SessionLocale
     from .prefs import translate_profile_to_prefs
     try:
         profile = machine_profile(values)
-        prefs = translate_profile_to_prefs(profile, locale=SessionLocale(tuple(values.languages)), timezone=values.timezone)
+        locale = SessionLocale(tuple(values.languages), firefox_language=values.firefox_language)
+        prefs = translate_profile_to_prefs(profile, locale=locale, timezone=values.timezone)
     except (ValueError, KeyError, TypeError) as exc:
         raise PersonaFileError(str(exc)) from None
-    prefs["intl.locale.requested"] = values.firefox_language
-    for name, pref in OVERLAY_PREFS.items():
-        if getattr(values, name) is not None:
-            prefs[pref] = int(getattr(values, name))
     return {name: prefs[name] for name in LIVE_PREFS}
 
 

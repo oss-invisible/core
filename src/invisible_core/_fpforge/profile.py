@@ -119,8 +119,12 @@ FAKE_MEDIA_DEVICES = True
 #: what a real desktop Firefox reports.
 STORAGE_ENABLED = True
 
-#: An ordinary desktop with no accessibility overrides turned on.
-ACCESSIBILITY_OVERRIDES = False
+#: An ordinary desktop with no accessibility setting turned on: Windows' animation effects and transparency effects on, no inverted colours,
+#: no high-contrast theme. Four independent facts (`HardwareProfile`), each a boolean the media feature it names reads.
+REDUCED_MOTION = False
+REDUCED_TRANSPARENCY = False
+INVERTED_COLORS = False
+ACCESSIBILITY_THEME = False
 
 #: The files a page can ask the branding for, under chrome://branding/content/
 #: and resource://usercontext-content/branding/ - every name the branding
@@ -957,10 +961,22 @@ class HardwareProfile:
     media_enumeration_ms: int = drawn("media_enumeration_ms")
     #: Cookies, localStorage, sessionStorage and indexedDB all work, as on a desktop Firefox.
     storage_enabled: bool = constant(STORAGE_ENABLED, source="a desktop Firefox")
-    #: Reduced motion, reduced transparency and inverted colours, all off.
-    accessibility_overrides: bool = constant(ACCESSIBILITY_OVERRIDES, source="an ordinary Windows desktop")
+    #: `prefers-reduced-motion`: Windows' "Show animations in Windows" off. Off on an ordinary desktop.
+    reduced_motion: bool = constant(REDUCED_MOTION, source="an ordinary Windows desktop")
+    #: `prefers-reduced-transparency`: Windows' "Transparency effects" off. Off on an ordinary desktop.
+    reduced_transparency: bool = constant(REDUCED_TRANSPARENCY, source="an ordinary Windows desktop")
+    #: `inverted-colors`: the display's colours inverted by an accessibility setting. Off on an ordinary desktop.
+    inverted_colors: bool = constant(INVERTED_COLORS, source="an ordinary Windows desktop")
+    #: The Windows high-contrast theme (`ui.useAccessibilityTheme`): it governs `forced-colors` and `prefers-contrast`. Off on an ordinary desktop.
+    accessibility_theme: bool = constant(ACCESSIBILITY_THEME, source="an ordinary Windows desktop")
     #: The CSS generic families, "generic|lang|family" records, one per line.
     generics: str = constant(GENERICS, source="Windows Firefox 159 (gfxDWriteFontList.cpp)")
+
+    @property
+    def accessibility_overrides(self) -> bool:
+        """The one flag the dict of `Profile.to_prefs_dict` has always carried: whether any of the four accessibility facts is on. Read
+        only; it is no field, so it is no pin: each of the four is pinned by its own key."""
+        return bool(self.reduced_motion or self.reduced_transparency or self.inverted_colors or self.accessibility_theme)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1062,7 +1078,7 @@ class DesktopProfile:
     scroll_to_click: bool = constant(False, source=_RETAIL_DESKTOP)
     #: browser.display.document_color_use: 0 on Windows ("only with the OS
     #: high-contrast theme"), 1 on Linux ("never"); with
-    #: `hardware.accessibility_overrides` on, Windows forces its colours onto
+    #: `hardware.accessibility_theme` on, Windows forces its colours onto
     #: the page and `forced-colors: active` matches.
     document_colors: int = constant(0, source=_RETAIL_DESKTOP)
     #: A page may style a <select>'s popup (dom.forms.select.customstyling):
