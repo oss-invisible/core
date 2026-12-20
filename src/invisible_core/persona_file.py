@@ -121,6 +121,11 @@ class PersonaFileError(ValueError):
     """The file cannot be used: unreadable, malformed, or a machine no real one is. The message says which and why."""
 
 
+class MachineNotDeclared(PersonaFileError):
+    """The prefs of a launch hold no value for a field of the machine: they were not composed from a profile (a caller wrote them by hand),
+    so there is no machine to describe and no file to write."""
+
+
 class Location(NamedTuple):
     latitude: float
     longitude: float
@@ -147,7 +152,8 @@ class Gpu(NamedTuple):
 @dataclass(frozen=True)
 class PersonaValues:
     """Every value the file holds. ``seed`` and ``pin`` make the machine and are fixed while the browser runs; the rest is ``LIVE_FIELDS``.
-    A value of the machine that is None was not written: it is not looked at, and stays as it is."""
+    Every value of the machine is written by a launch and is there in a file that is read, but the voices: they are written only when the launch
+    pinned them, and a ``voices`` that is None was not written (it is not looked at, and stays as it is). ``location`` None is the exit's own."""
 
     seed: int
     pin: Mapping[str, Any]
@@ -155,22 +161,22 @@ class PersonaValues:
     languages: Tuple[str, ...]
     firefox_language: str
     keyboard: str
-    location: Optional[Location] = None
-    processors: Optional[int] = None
-    canvas_noise_seed: Optional[int] = None
-    media_devices_delay_ms: Optional[int] = None
-    storage_quota_mb: Optional[int] = None
-    reduced_motion: Optional[bool] = None
-    reduced_transparency: Optional[bool] = None
+    location: Optional[Location]
+    processors: int
+    canvas_noise_seed: int
+    media_devices_delay_ms: int
+    storage_quota_mb: int
+    reduced_motion: bool
+    reduced_transparency: bool
+    gpu: Gpu
     voices: Optional[str] = None
-    gpu: Optional[Gpu] = None
 
     def live(self) -> Dict[str, Any]:
         """The changeable values, by name."""
         return {name: getattr(self, name) for name in LIVE_FIELDS}
 
     def with_live_of(self, other: "PersonaValues") -> "PersonaValues":
-        """These values with the changeable ones of ``other``: the fixed values stay, and so does a value ``other`` did not write. The
+        """These values with the changeable ones of ``other``: the fixed values stay, and so do the voices ``other`` did not write. The
         position is the one value whose None means something (the exit's own)."""
         changes = {name: getattr(other, name) for name in LIVE_FIELDS
                    if name == "location" or getattr(other, name) is not None}
@@ -193,8 +199,9 @@ class PersonaValues:
         }
         for name in MACHINE_FIELDS:
             value = getattr(self, name)
-            if value is not None:
-                doc[name] = value.as_json() if isinstance(value, Gpu) else value
+            if value is None and name == "voices":
+                continue
+            doc[name] = value.as_json() if isinstance(value, Gpu) else value
         return doc
 
 
@@ -206,14 +213,14 @@ class Machine:
 
     seed: int
     pin: Mapping[str, Any]
-    processors: Optional[int] = None
-    canvas_noise_seed: Optional[int] = None
-    media_devices_delay_ms: Optional[int] = None
-    storage_quota_mb: Optional[int] = None
-    reduced_motion: Optional[bool] = None
-    reduced_transparency: Optional[bool] = None
+    processors: int
+    canvas_noise_seed: int
+    media_devices_delay_ms: int
+    storage_quota_mb: int
+    reduced_motion: bool
+    reduced_transparency: bool
+    gpu: Gpu
     voices: Optional[str] = None
-    gpu: Optional[Gpu] = None
 
     def machine_pin(self) -> Dict[str, Any]:
         """The pin of the profile that the machine's values written in the file stand for."""
@@ -241,7 +248,9 @@ def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mappi
                      keyboard: Optional[str] = None) -> PersonaValues:
     """The values a launch declares, read from the prefs it composed (the state the browser really starts with, not a second
     computation of it). The machine's values the file stands for are taken out of the pin (they are written once, in their own field), and
-    the voices are written only when the pin named them."""
+    the voices are written only when the pin named them. Every other value of the machine is written as the prefs have it (a launch with real
+    devices has a media time of 0, the stock value), so the file a launch writes is a file that is read back as the same values; a pref that is
+    missing is a ``MachineNotDeclared``."""
     from .juggler.keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
     pin = dict(pin or {})
     accept = str(prefs.get("intl.accept_languages") or "")
@@ -250,20 +259,22 @@ def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mappi
 
     def read(name: str, kind: Callable[[Any], Any]) -> Any:
         pref = FIELDS[name].prefs[0]
-        return kind(prefs[pref]) if prefs.get(pref) is not None else None
+        if prefs.get(pref) is None:
+            raise MachineNotDeclared("the prefs of the launch hold no %s" % pref)
+        return kind(prefs[pref])
 
-    delay = read("media_devices_delay_ms", int)
+    if not prefs.get(WEBGL_PERSONA_PREF):
+        raise MachineNotDeclared("the prefs of the launch hold no %s" % WEBGL_PERSONA_PREF)
     return PersonaValues(
         seed=check_seed(seed), pin={k: v for k, v in pin.items() if k not in MACHINE_PINS},
         timezone=str(prefs.get("juggler.timezone.override") or ""),
         languages=languages, firefox_language=str(prefs.get("intl.locale.requested") or ""), keyboard=str(layout),
         location=_location_of(location) if location else None,
         processors=read("processors", int), canvas_noise_seed=read("canvas_noise_seed", int),
-        # 0 is the stock value of a session with real devices: nothing to write, and nothing the table has
-        media_devices_delay_ms=delay or None, storage_quota_mb=read("storage_quota_mb", int),
+        media_devices_delay_ms=read("media_devices_delay_ms", int), storage_quota_mb=read("storage_quota_mb", int),
         reduced_motion=read("reduced_motion", bool), reduced_transparency=read("reduced_transparency", bool),
         voices=read("voices", str) if "hardware.voices" in pin else None,
-        gpu=Gpu(**parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])) if prefs.get(WEBGL_PERSONA_PREF) else None)
+        gpu=Gpu(**parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])))
 
 
 def _location_of(value: Any) -> Location:
@@ -318,12 +329,16 @@ def persona_pref(seed: int, pin: Optional[Mapping[str, Any]], location: Optional
 def values_from_declaration(prefs: Mapping[str, Any], carried: Optional[Mapping[str, Any]], *,
                             seed: Optional[int] = None, keyboard: Optional[str] = None) -> Optional[PersonaValues]:
     """The values of a launch from its prefs and what the launcher carried (``take_persona``); None when there is no seed to
-    declare (a launch that composed no session: nothing is written)."""
+    declare, or the prefs hold no machine (a launch that composed no session, or prefs a caller wrote by hand: nothing is written, since a
+    file with no value of the machine is a file the next start cannot read)."""
     carried = carried or {}
     which = carried.get("seed", seed)
     if which is None:
         return None
-    return values_of_launch(prefs, seed=which, pin=carried.get("pin"), location=carried.get("location"), keyboard=keyboard)
+    try:
+        return values_of_launch(prefs, seed=which, pin=carried.get("pin"), location=carried.get("location"), keyboard=keyboard)
+    except MachineNotDeclared:
+        return None
 
 
 def _machine_value(name: str, value: Any) -> Any:
@@ -357,8 +372,9 @@ def _machine_value(name: str, value: Any) -> Any:
         if value not in known:
             raise PersonaFileError("processors %r is a thread count no processor of the table has (%s)" % (value, sorted(known)))
     elif name == "media_devices_delay_ms":
-        if value not in {o.value for o in TABLES["media_enumeration_ms"].rows([])}:
-            raise PersonaFileError("media_devices_delay_ms %r is not a time of the table of the first enumeration" % (value,))
+        # 0 is the stock time, which a launch with real devices declares (`prefs._apply_hardware`)
+        if value != 0 and value not in {o.value for o in TABLES["media_enumeration_ms"].rows([])}:
+            raise PersonaFileError("media_devices_delay_ms %r is not 0 (real devices) or a time of the table of the first enumeration" % (value,))
     return value
 
 

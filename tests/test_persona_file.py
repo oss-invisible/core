@@ -32,7 +32,8 @@ from invisible_core import persona_file as pf
 from invisible_core.persona_file import (APPLY_PERSONA_LIVE, FIELDS, LIVE_FIELDS, LIVE_PREFS, MACHINE_FIELDS, MACHINE_PINS, PERSONA_PREF,
                                          PREF_FIELD, SET_GEOLOCATION, Gpu, LiveContext, LiveState, Location, PersonaFileError,
                                          PersonaWatcher, diff, follows, live_commands, live_prefs, parse_persona, persona_pref,
-                                         pin_of_profile, read_machine, take_persona, values_of_launch, write_persona)
+                                         pin_of_profile, read_machine, take_persona, values_from_declaration, values_of_launch,
+                                         write_persona)
 
 pytestmark = pytest.mark.unit
 
@@ -139,6 +140,61 @@ def test_the_pin_of_the_file_never_holds_what_has_a_field_of_its_own_and_the_voi
     assert values_of_launch(_prefs(), seed=SEED, pin={"dark_theme": True}).voices is None
     with pytest.raises(PersonaFileError, match="own fields"):
         parse_persona(json.dumps(dict(_values().to_json(), pin={"hardware.concurrency": 8})).encode())
+
+
+#: The options of a launch that change what the file writes: the caller's pin of the machine (`pin` of the launchers) and of the devices
+#: (real devices declare a media time of 0, the stock one).
+LAUNCH_OPTIONS = [
+    {},
+    {"hardware.fake_media_devices": False},
+    {"hardware.media_enumeration_ms": 0},
+    {"hardware.reduced_motion": True, "hardware.reduced_transparency": True},
+    {"hardware.storage_quota_mb": 5000},
+    {"hardware.voices": _VOICES},
+    {"dark_theme": True},
+]
+
+
+def _launched(seed, pin):
+    prefs = translate_profile_to_prefs(generate_profile(seed, pin=pin or None), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+    return values_of_launch(prefs, seed=seed, pin=pin, location=ROME._asdict())
+
+
+def test_what_a_launch_writes_is_read_back_as_the_same_values_for_many_seeds(tmp_path):
+    for seed in range(1, 241):
+        values = _launched(seed, {})
+        path = write_persona(tmp_path, values)
+        assert parse_persona(path.read_bytes()) == values, seed
+        machine = read_machine(tmp_path)
+        assert machine.machine_pin() == values.machine_pin() and machine.seed == seed, seed
+
+
+@pytest.mark.parametrize("pin", LAUNCH_OPTIONS, ids=lambda pin: ",".join(sorted(pin)) or "no pin")
+def test_what_a_launch_writes_is_read_back_as_the_same_values_for_each_option_of_the_launch(tmp_path, pin):
+    for seed in (3, 42, 101, 777, 2024):
+        values = _launched(seed, pin)
+        path = write_persona(tmp_path, values)
+        assert parse_persona(path.read_bytes()) == values, (seed, pin)
+        # and the next start makes the machine the launch had: the pin that file gives makes the same prefs
+        again = pin_of_profile(tmp_path, None, seed=seed)
+        prefs = translate_profile_to_prefs(generate_profile(seed, pin=again), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+        assert values_of_launch(prefs, seed=seed, pin=pin, location=ROME._asdict()) == values, (seed, pin)
+
+
+def test_a_launch_with_real_devices_writes_the_media_time_it_has_and_not_a_missing_one(tmp_path):
+    values = _launched(7, {"hardware.fake_media_devices": False})
+    assert values.media_devices_delay_ms == 0 and json.loads(write_persona(tmp_path, values).read_bytes())["media_devices_delay_ms"] == 0
+    assert parse_persona(write_persona(tmp_path, values).read_bytes()) == values
+
+
+def test_prefs_that_hold_no_machine_write_no_file_and_the_voices_a_file_did_not_write_are_not_a_change():
+    prefs = {"intl.accept_languages": "it-IT, it", "juggler.timezone.override": "Europe/Rome", "intl.locale.requested": "it-IT"}
+    assert values_from_declaration(prefs, None, seed=SEED) is None
+    assert values_from_declaration(_prefs(), None, seed=SEED) is not None
+    with pytest.raises(PersonaFileError, match="hold no"):
+        values_of_launch(prefs, seed=SEED)
+    pinned = _values(voices=OTHER["voices"])
+    assert diff(pinned, dataclasses.replace(pinned, voices=None, timezone="Asia/Tokyo")).fields == ("timezone",)
 
 
 # ── a change: the five and nothing else ─────────────────────────────────────
