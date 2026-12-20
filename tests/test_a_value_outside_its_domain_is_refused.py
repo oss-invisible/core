@@ -76,7 +76,11 @@ def test_a_pin_outside_the_domain_of_its_field_is_refused_with_the_field_and_the
     assert domain is not None
     outside = _outside(domain, _value_of(profile, key))
     if outside is None:
-        pytest.skip("no value of its type is outside the domain of %s: the type check refuses the others" % key)
+        # A bool is True or False and the domain holds both: no value of its type is outside it, so what is refused is a value of another type (never a skip).
+        assert isinstance(_value_of(profile, key), bool), "%s: a field with no value outside its domain is a bool, not a %s" % (key, type(_value_of(profile, key)).__name__)
+        with pytest.raises(ValueError, match=re.escape("%s: 2 is not a bool" % key)):
+            generate_profile(SEED, pin={k: _value_of(profile, k) for k in _the_record_of(key)} | {key: 2})
+        return
     assert not domain.holds(outside)
     # A part of a record is given with the others at their values: a pin of some of the parts only is the options
     # of the table that agree, which a value outside the domain has none of.
