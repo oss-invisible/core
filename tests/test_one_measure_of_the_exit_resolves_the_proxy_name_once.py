@@ -479,3 +479,12 @@ def test_a_system_that_refuses_the_flag_of_the_lookup_is_asked_again_without_it_
     assert found == (_ADDRESS_OF_A_NAME,), "the addresses were %r after the calls %r" % (found, calls)
     assert [flags for *_rest, flags in calls] == [int(socket.AI_ADDRCONFIG), 0], (
         "the retail asks again without AI_ADDRCONFIG when the system answers EAI_BADFLAGS (and only then); the calls were %r" % (calls,))
+
+
+def test_the_names_of_localhost_are_compared_exactly_as_the_retail_does_not_by_case(monkeypatch):
+    """NSPR compares the host with ``strcmp`` (``nsprpub/pr/src/misc/prnetdb.c``, ``PR_GetAddrInfoByName``): ``LOCALHOST`` is not one of the four names, so
+    it is asked with ``AI_ADDRCONFIG`` like any other name (the retail lowercases a name before it gets there, which the lookup of the core does not do)."""
+    calls = _resolver_that_answers(monkeypatch)
+    _geo._lookup_as_the_retail_does("LOCALHOST", 1080)
+    assert [flags for *_rest, flags in calls] == [int(socket.AI_ADDRCONFIG)], (
+        "a name written LOCALHOST is not one of the four names NSPR leaves AI_ADDRCONFIG out for (an exact comparison); the calls were %r" % (calls,))
