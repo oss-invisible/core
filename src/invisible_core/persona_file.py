@@ -377,6 +377,7 @@ def _machine_value(name: str, value: Any) -> Any:
         if not isinstance(value, dict) or set(value) != {"renderer", "vendor", "int_params"} or not all(
                 isinstance(v, str) and v for v in value.values()):
             raise PersonaFileError("gpu must be exactly {renderer, vendor, int_params}, each a text, got %r" % (value,))
+        _check_antialiasing(value["int_params"])
         persona = persona_for(value["renderer"], value["vendor"])
         if persona is None or webgl_persona_of(persona) != "renderer=%s\nvendor=%s\nint_params=%s" % (
                 value["renderer"], value["vendor"], value["int_params"]):
@@ -384,6 +385,7 @@ def _machine_value(name: str, value: Any) -> Any:
                                    "(the three are one persona, and a name beside the parameters of another GPU is what a page tells apart)")
         return Gpu(**value)
     if name == "voices":
+        _check_voice_records(value)
         if not isinstance(value, str) or value not in {VOICES, *VOICES_BY_LANGUAGE.values()}:
             raise PersonaFileError("voices must be the voices of one language of the table (`voices_for`), got %r" % (value,))
         return value
@@ -398,6 +400,40 @@ def _machine_value(name: str, value: Any) -> Any:
         if value != 0 and value not in {o.value for o in TABLES["media_enumeration_ms"].rows([])}:
             raise PersonaFileError("media_devices_delay_ms %r is not 0 (real devices) or a time of the table of the first enumeration" % (value,))
     return value
+
+
+#: ``MAX_SAMPLES`` (0x8D57), the most samples a multisampled WebGL2 renderbuffer has: the antialiasing a page can ask for.
+MAX_SAMPLES_ENUM = "36183"
+
+
+def _check_antialiasing(int_params: str) -> None:
+    """The integer parameters of a GPU hold ``36183|M`` (``MAX_SAMPLES``) with M a power of two from 4 to 32: the antialiasing of a GPU with a
+    Direct3D 11 device. A GPU with no such entry, or another M, is a machine no Windows has, and is refused whole."""
+    samples = [part.partition("|")[2] for part in int_params.split(",") if part.partition("|")[0] == MAX_SAMPLES_ENUM]
+    if len(samples) != 1:
+        raise PersonaFileError("gpu: the integer parameters hold %d entries %s|M (MAX_SAMPLES), and a GPU holds exactly one" % (len(samples), MAX_SAMPLES_ENUM))
+    try:
+        m = int(samples[0])
+    except ValueError:
+        m = 0
+    if m not in (4, 8, 16, 32):
+        raise PersonaFileError("gpu: %s|%s is not a power of two from 4 to 32 (the antialiasing of a Windows GPU)" % (MAX_SAMPLES_ENUM, samples[0]))
+
+
+def _check_voice_records(value: Any) -> None:
+    """A voice list no Windows retail gives is refused with the reason, before the table is looked at: an empty list, and a record that is the
+    default voice (``default`` 1) or not a local one (``localService`` 0). The SAPI service of Firefox registers every voice local
+    (``dom/media/webspeech/synth/windows/SapiService.cpp:315-316``, ``AddVoice(..., true, true)``) and sets no default voice."""
+    if not isinstance(value, str) or not value:
+        raise PersonaFileError("voices must be the voices of one language of the table (`voices_for`), and not an empty list, got %r" % (value,))
+    for record in value.split(","):
+        fields = record.split("|")
+        if len(fields) != 4:
+            continue  # the table decides what a record is
+        if fields[2] != "0":
+            raise PersonaFileError("voices: %r is the default voice, and no Windows retail has one (default is 0)" % (record,))
+        if fields[3] != "1":
+            raise PersonaFileError("voices: %r is not a local voice, and every voice of a Windows retail is (localService is 1)" % (record,))
 
 
 def _check_media_devices(pin: Mapping[str, Any], delay_ms: int) -> None:
