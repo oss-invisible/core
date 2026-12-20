@@ -705,6 +705,37 @@ def test_an_engine_that_has_been_reaped_does_not_name_a_process_that_reuses_its_
     assert tree.members() == []
 
 
+@pytest.mark.unit
+@pytest.mark.skipif(not WINDOWS, reason="the list of pids that outlives a process is Windows's")
+def test_an_engine_that_has_ended_is_not_a_member_while_the_system_still_lists_its_pid(monkeypatch):
+    """On Windows psutil reads a process whose exit code is set but whose pid `EnumProcesses` still lists as running
+    (`psutil_check_phandle`: `GetExitCodeProcess` is not STILL_ACTIVE, then `psutil_pid_in_pids`), so `is_running()` stays True for
+    a while after `kill` + `wait` returned (measured under load: 4 of 1600, for 11 to 394 reads, with the handle signalled and exit
+    code 1). The tree does not take that for a member: the process object is the authority (`process._has_exited`).
+
+    The window is stood in for by the answer psutil gives in it (`is_running` True); the process is really ended, and the test
+    holds its handle (`engine`), so its pid cannot be given to another process meanwhile."""
+    import psutil
+
+    engine = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        tree = P.EngineTree(engine.pid)
+        seen = psutil.Process(engine.pid)
+        assert P._running(seen) and P.alive(seen), "a live engine is seen live"
+        assert [p.pid for p in tree.members()] == [engine.pid]
+        engine.kill()
+        engine.wait()
+        assert P._has_exited(engine.pid)
+        monkeypatch.setattr(seen, "is_running", lambda: True)
+        monkeypatch.setattr(tree._root, "is_running", lambda: True)
+        assert P._running(seen) is False
+        assert P.alive(seen) is False
+        assert tree.members() == []
+    finally:
+        engine.kill()
+        engine.wait()
+
+
 #: A process that says its pid and stays until its stdin closes (nothing in it counts a time). Where the interpreter is a venv's
 #: launcher (Windows) the process the test creates is the launcher and the one that says its pid is its child: the tree of a launch
 #: is what its processes said, never "the one process created" and never how many exist at an instant.
