@@ -104,7 +104,7 @@ def test_a_value_of_another_type_is_refused_before_the_domain():
     ({"screen.width": 1366, "screen.height": 768, "screen.dpr": 1.5}, "does not offer 150% on a 1366x768 screen"),
     ({"screen.width": 1920, "screen.height": 1080, "screen.dpr": 2.0}, "does not offer 200% on a 1920x1080 screen"),
     ({"screen.width": 3840, "screen.height": 2160, "screen.dpr": 4.0}, "does not offer 400% on a 3840x2160 screen"),
-])
+], ids=["1366x768-at-150", "1920x1080-at-200", "3840x2160-at-400"])
 def test_a_screen_whose_scale_the_panel_does_not_offer_is_refused_whole(pin, why):
     """Each of the three is a possible value alone (a width Windows runs, a scale it offers somewhere): the record is
     what Windows does not draw."""
