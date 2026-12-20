@@ -195,3 +195,64 @@ def test_one_check_of_a_known_road_asks_the_resolver_for_the_name_of_the_proxy_o
     assert exit.seen_error is None, "the check did not measure the exit, the count below is of another road: %r\n%s" % (exit.seen_error, proxy.describe())
     assert len(lookups.calls) == 1, ("one check of a known road behind a %s proxy by name must ask the resolver for the name once; " % kind
                                      + lookups.saw())
+
+
+# (5) a proxy that cannot be reached is told as it was told before: the class of the failure and its remedy ------------------------------------
+#
+# The lookup of the name is made once and shared by the connections of the measure, which must not change what the reader of the error is told:
+# a name that does not resolve, a connection that is refused and a connection that times out are classes of ``_geo._classify``, each with its
+# remedy (``_geo._REMEDY``), on every road. These cases hold on the code before the lookup was shared too: they are the guard of that change.
+
+#: The class (``_geo._classify``) of every attempt of the measure, by the road and the failure of the proxy.
+CLASS_OF_THE_FAILURE = {
+    ("http", "unresolvable"): "dns_failure",
+    ("http", "refused"): "connect_failed",
+    ("http", "timeout"): "connect_failed",
+    ("socks5", "unresolvable"): "connect_failed",
+    ("socks5", "refused"): "connect_failed",
+    ("socks5", "timeout"): "connect_failed",
+}
+
+
+def _port_nobody_listens_on() -> int:
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+    finally:
+        probe.close()
+
+
+def _every_connect_to_times_out(monkeypatch, port: int) -> None:
+    """A TCP connection to ``port`` of any address times out (the error of a connect that no one answers): ``socket.socket.connect`` is the one call
+    every road makes (``urllib3``, PySocks and ``socket.create_connection`` alike)."""
+    real = socket.socket.connect
+
+    def connect(self, address):
+        if isinstance(address, tuple) and address[1] == port:
+            raise socket.timeout("timed out")
+        return real(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+
+
+@pytest.mark.parametrize("failure", ["unresolvable", "refused", "timeout"])
+@pytest.mark.parametrize("kind", ["http", "socks5"])
+def test_a_proxy_that_cannot_be_reached_is_told_by_its_class_and_its_remedy(monkeypatch, kind, failure):
+    _real_roads(monkeypatch)
+    port = _port_nobody_listens_on()
+    if failure == "unresolvable":
+        _recording(monkeypatch, UNRESOLVABLE, unresolvable=True)
+        host = UNRESOLVABLE
+    else:
+        host = NAME      # an address of each family on a host with IPv6 (one on a host without): every one of them fails
+        if failure == "timeout":
+            _every_connect_to_times_out(monkeypatch, port)
+    exit = _geo.measure_exit({"server": "%s://%s:%d" % (kind, host, port)}, ())
+    error = exit.seen_error
+    assert exit.seen is None and error is not None, "an exit was seen behind a proxy that cannot be reached: %r" % (exit,)
+    expected = CLASS_OF_THE_FAILURE[(kind, failure)]
+    classes = sorted({attempt.kind for attempt in error.attempts})
+    assert classes == [expected] and error.kind == expected, "the probes were told as %s and the measure as %r, not as %r: %s" % (
+        classes, error.kind, expected, error)
+    assert _geo._remedy(expected, True) in str(error), "the remedy of %r is not in the error: %s" % (expected, error)
