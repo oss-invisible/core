@@ -141,6 +141,8 @@ def _a_normal_launch(spawn_to, tmp_path, engine_tree, servers, proxy):
 def test_a_normal_launch_changes_nothing_the_core_keeps(monkeypatch, tmp_path, engine_tree):
     from invisible_core.juggler import connection
     monkeypatch.setattr(_geo, "_http_get", lambda *a, **kw: _Echo())
+    # The language of "auto" refuses without the database: the stub one has a country for the exit.
+    monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: "JP")
     # The seams of the spawn are put in place BEFORE the first snapshot: they are the test's, not the core's.
     spawn_to = [None]
     monkeypatch.setattr(connection, "_spawn_windows", lambda *a: spawn_to[0].spawn(*a))
@@ -176,6 +178,8 @@ def test_two_launches_without_a_proxy_ask_for_the_exit_twice(monkeypatch, tmp_pa
         return _Echo()
 
     monkeypatch.setattr(_geo, "_http_get", echo)
+    # The language of "auto" refuses without the database: the stub one has a country for the exit.
+    monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: "JP")
     _geo.prepare_session_geo("Asia/Tokyo", None, "auto", seed=1)
     _geo.prepare_session_geo("Asia/Tokyo", None, "auto", seed=1)
     # a direct session asks one echo per family; it is the IPv4 one that is counted (the first that answers), once per launch

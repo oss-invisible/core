@@ -349,6 +349,9 @@ def stub_egress(monkeypatch):
 
     monkeypatch.setattr(_geo, "measure_exit", fake_measure)
     monkeypatch.setattr(_geo, "ip_to_timezone", lambda ip, mmdb: "America/New_York")
+    # The language of "auto" reads the country from the same database, and
+    # refuses without it: the stub database has a country for the address.
+    monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: "US")
     # ensure_geoip_mmdb is a name of _geo, where the launch reads it
     import invisible_core._geo as dl
 
