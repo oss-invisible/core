@@ -211,6 +211,9 @@ CLASS_OF_THE_FAILURE = {
     ("socks5", "unresolvable"): "connect_failed",
     ("socks5", "refused"): "connect_failed",
     ("socks5", "timeout"): "connect_failed",
+    # A name with a label of 64 characters (the limit is 63) is refused by the encoding of the name, before any question to the resolver.
+    ("http", "long_label"): "endpoint_not_an_ip",
+    ("socks5", "long_label"): "endpoint_not_an_ip",
 }
 
 
@@ -221,6 +224,30 @@ def _port_nobody_listens_on() -> int:
         return probe.getsockname()[1]
     finally:
         probe.close()
+
+
+def _resolver_is_asked(monkeypatch, name: str) -> list:
+    """Wrap ``socket.getaddrinfo`` and keep every call for ``name`` that reached the resolver: one that the encoding of the name refused (a
+    ``UnicodeError``, raised before any question) did not."""
+    real = socket.getaddrinfo
+    reached: list = []
+
+    def getaddrinfo(host, port, *args, **kwargs):
+        text = host.decode("ascii", "replace") if isinstance(host, bytes) else host
+        if not (isinstance(text, str) and text.strip("[]").lower() == name):
+            return real(host, port, *args, **kwargs)
+        try:
+            found = real(host, port, *args, **kwargs)
+        except UnicodeError:
+            raise
+        except BaseException:
+            reached.append(host)
+            raise
+        reached.append(host)
+        return found
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    return reached
 
 
 def _every_connect_to_times_out(monkeypatch, port: int) -> None:
@@ -236,14 +263,18 @@ def _every_connect_to_times_out(monkeypatch, port: int) -> None:
     monkeypatch.setattr(socket.socket, "connect", connect)
 
 
-@pytest.mark.parametrize("failure", ["unresolvable", "refused", "timeout"])
+@pytest.mark.parametrize("failure", ["unresolvable", "refused", "timeout", "long_label"])
 @pytest.mark.parametrize("kind", ["http", "socks5"])
 def test_a_proxy_that_cannot_be_reached_is_told_by_its_class_and_its_remedy(monkeypatch, kind, failure):
     _real_roads(monkeypatch)
     port = _port_nobody_listens_on()
+    reached = None
     if failure == "unresolvable":
         _recording(monkeypatch, UNRESOLVABLE, unresolvable=True)
         host = UNRESOLVABLE
+    elif failure == "long_label":
+        host = "a" * 64 + ".invalid"
+        reached = _resolver_is_asked(monkeypatch, host)
     else:
         host = NAME      # an address of each family on a host with IPv6 (one on a host without): every one of them fails
         if failure == "timeout":
@@ -256,3 +287,5 @@ def test_a_proxy_that_cannot_be_reached_is_told_by_its_class_and_its_remedy(monk
     assert classes == [expected] and error.kind == expected, "the probes were told as %s and the measure as %r, not as %r: %s" % (
         classes, error.kind, expected, error)
     assert _geo._remedy(expected, True) in str(error), "the remedy of %r is not in the error: %s" % (expected, error)
+    if reached is not None:
+        assert reached == [], "the name with a label of 64 characters reached the resolver %d time(s): %r" % (len(reached), reached)
