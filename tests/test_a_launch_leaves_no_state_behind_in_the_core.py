@@ -129,7 +129,7 @@ def _a_normal_launch(spawn_to, tmp_path, engine_tree, servers, proxy):
     if proxy:
         sent = []
         fake_browser = types.SimpleNamespace(
-            ENGINE_OPTIONS=instance.Browser.ENGINE_OPTIONS, udp_stun_servers=servers,
+            ENGINE_OPTIONS=instance.Browser.ENGINE_OPTIONS, live=None, udp_stun_servers=servers,
             context_send=lambda method, params, **kw: sent.append((method, params)))
         # (the zone and the language an exit decides are written, so that this stays about what the core KEEPS)
         instance.Browser.apply_context_options(

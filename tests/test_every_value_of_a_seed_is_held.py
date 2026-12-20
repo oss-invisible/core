@@ -20,7 +20,7 @@ not the panel divided by the scale Windows names (6 of the 2,000 seeds of the ga
 
 The persona file of the 77 moved two things, and `BEFORE_THE_GPU_PREF` holds the digests from before the first: the GPU a page reads
 is ONE pref (`zoom.stealth.webgl.persona`) in place of `.renderer`, `.vendor` and `.int_params` (the surfaces `prefs` and `prefs on
-Linux` of every set and of the 200,000 seeds of `HELD_WIDE`, taken again from the wide judge of CI, where only these two surfaces moved; a test puts the three back and finds the digests of before, so no seed gives a page another GPU), and the one
+Linux` of every set and of the 200,000 seeds of `HELD_WIDE`, taken again from the wide judge of CI, where only these two surfaces moved; a test puts the three back and finds the digests of before, and the wide judge does the same over the 200,000 seeds with `wide-as-before`, so no seed gives a page another GPU), and the one
 flag `hardware.accessibility_overrides` is four fields, `reduced_motion`, `reduced_transparency`, `inverted_colors` and
 `accessibility_theme` (the `profile` of the sets with a pin; no pref moved for it).
 
@@ -232,6 +232,13 @@ HELD_WIDE = {
 
 
 
+#: The same two surfaces over the 200,000 seeds of `HELD_WIDE`, as the wide judge of CI gave them before the GPU pref (main of the 77, `1495820^`):
+#: `python tests/_every_value_of_a_seed.py wide-as-before`, a step of the wide judge, puts the three back and finds them again.
+BEFORE_THE_GPU_PREF_WIDE = {
+    "prefs": "3069f50e110623f76f54f1fade4b9c611694c6498f4eafacd45e1b54fd6d1717",
+    "prefs on Linux": "e58c1eafa855c6098b78021c3482f4e02e3584856587789ff06cc30002e2d77d",
+}
+
 #: The `prefs` digests of each set as they were before the GPU a page reads became ONE pref (`zoom.stealth.webgl.persona`, in place of `.renderer`,
 #: `.vendor` and `.int_params`): the same prefs but for that name, which a test below puts back to find them again.
 BEFORE_THE_GPU_PREF = {
@@ -279,14 +286,10 @@ def test_the_wide_digests_of_main_are_fixed_by_hand():
 def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name(pins, monkeypatch):
     """The three prefs `zoom.stealth.webgl.renderer`, `.vendor` and `.int_params` became ONE, `zoom.stealth.webgl.persona`. With the one put back as the
     three, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU, and no other pref moved."""
-    from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
     real = judge._prefs
 
     def as_before(profile, platform):
-        prefs = dict(real(profile, platform))
-        gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
-        prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
-        return prefs
+        return judge.gpu_pref_as_three(real(profile, platform))
 
     monkeypatch.setattr(judge, "_prefs", as_before)
     got = judge.digests(judge.SEEDS, pins)
