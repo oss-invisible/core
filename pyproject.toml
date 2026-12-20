@@ -155,18 +155,17 @@ include = ["src/invisible_core", "tests", "README.md", "LICENSE", "LICENSE-APACH
 # `pin = false` because this IS the package the other two pin. There is nothing
 # here to compare against.
 #
-# `pytest = true` is new as of 2026-07-27. This repo's hook ran no tests at all,
-# which is why it is the one that pushed red (56b2af2, fourteen tests red on
-# main for two hours) while the two repos that depend on it could not.
+# The pre-push runs no test and no lint: `pytest = false` and `lint = false`.
+# The suite and ruff run on GitHub (`.github/workflows/ci.yml`, job `tests`:
+# pytest, and the ruff step with `--select F821,F811,F601`). The hook keeps the
+# name scan, the disclosure scan, the identity check, the language gate
+# (`english`, on by default) and the release-tag version gate (`release_tags`).
 #
 # `release-` is accepted alongside `v` because this repo's tag history has both.
-# `lint`: the ruff rules the CI `ruff check` step refuses on, run by the hook
-# before the suite. tests/test_lint_gate_matches_ci.py keeps this string equal to
-# that step's `--select` in .github/workflows/ci.yml.
 [tool.invisible.hooks]
-pytest = true
+pytest = false
 pin = false
-lint = "F821,F811,F601"
+lint = false
 release_tags = ["v", "release-"]
 
 # What this repository declares about ITSELF to the shared language gate

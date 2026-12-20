@@ -1,17 +1,13 @@
-"""The pre-push lint gate checks exactly what the CI job checks.
+"""CI lints with exactly the rules this repository chose, and the pre-push lints nothing.
 
 A test file with F811 (an argument named like an imported fixture) once passed
-the local pre-push hook and turned the wrapper's CI job red on a release branch: the
-hook ran pytest, which does not look at that, and CI ran ruff, which does. The
-hook now runs ruff too, with the rules this repository declares under
-`[tool.invisible.hooks] lint` in pyproject.toml; the command itself is the
-core's. What nothing else holds together is the two copies of the rule list -
-the one the hook reads and the one the workflow spells - so this does.
-
-The pyproject key is the source the hook reads, so it is the one the workflow
-is compared to rather than the other way round: the hook cannot parse a
-workflow, and a rule list that exists in only one of the two places is exactly
-the drift this guards.
+pytest and turned the CI `tests` job red under ruff, which looks at what pytest
+does not. The rule now (the pre-push runs no test and no lint; the suite and
+ruff run on GitHub, `.github/workflows/ci.yml`, job `tests`): the rules CI
+refuses on live in the workflow alone, and `[tool.invisible.hooks]` declares no
+`lint`. This file holds both halves: CI's step is the one `ruff check` of the
+job with `--select F821,F811,F601`, and the hook declares no lint, so no second
+copy of the rule list can drift from the workflow.
 """
 from __future__ import annotations
 
@@ -27,17 +23,9 @@ pytestmark = pytest.mark.unit
 _REPO = pathlib.Path(__file__).resolve().parents[1]
 _WORKFLOW = _REPO / ".github" / "workflows" / "ci.yml"
 
-#: What `invisible_core.hooks` appends after `--select <rules>`. If the core's
-#: command changes, this is where this repository notices.
+#: What the CI step spells after `--select <rules>`: no cache, concise output, the
+#: whole tree.
 _THE_REST = ["--no-cache", "--output-format", "concise", "."]
-
-
-def _declared() -> str:
-    data = tomllib.loads((_REPO / "pyproject.toml").read_text(encoding="utf-8"))
-    value = data["tool"]["invisible"]["hooks"].get("lint")
-    assert value, ("[tool.invisible.hooks] declares no `lint`, so the pre-push "
-                   "hook does not run the rules CI refuses on")
-    return ",".join(value) if isinstance(value, list) else value.replace(" ", "")
 
 
 def _ci_commands() -> list[list[str]]:
@@ -46,20 +34,36 @@ def _ci_commands() -> list[list[str]]:
             re.finditer(r"python -m ruff check [^\r\n]*", text)]
 
 
-def test_the_hook_lints_the_rules_the_ci_job_lints():
+#: What CI refuses on. The source of this string is the workflow step itself, never
+#: the hook's block (the hook declares no lint any more).
+_CI_RULES = "F821,F811,F601"
+
+
+def test_the_ci_job_lints_exactly_the_rules_this_repository_chose():
     if not _WORKFLOW.is_file():
         pytest.skip("an installed copy has no workflow")
     commands = _ci_commands()
     assert len(commands) == 1, (
         f"expected exactly one `ruff check` step in ci.yml, found "
-        f"{len(commands)}: the gate would be compared against the wrong one")
+        f"{len(commands)}: the lint rules of CI would be read from the wrong one")
     cmd = commands[0]
     select = cmd[cmd.index("--select") + 1]
-    assert select == _declared(), (
-        f"ci.yml selects {select!r} but pyproject.toml declares lint = "
-        f"{_declared()!r}. The pre-push hook runs the declared one; change both "
-        f"together, or a push passes the hook and fails CI.")
+    # The rule: the pre-push runs no lint, the ruff step of the CI `tests` job is where it runs,
+    # so the rule list is asserted against the workflow, no longer against the hook's block.
+    assert select == _CI_RULES, (
+        f"ci.yml selects {select!r}, not {_CI_RULES!r}: the lint CI refuses on changed")
     rest = cmd[cmd.index("--select") + 2:]
     assert rest == _THE_REST, (
-        f"ci.yml runs ruff with {rest} after --select; the hook runs "
-        f"{_THE_REST}. They must be the same command.")
+        f"ci.yml runs ruff with {rest} after --select, not {_THE_REST}")
+
+
+def test_the_pre_push_hook_of_this_repository_declares_no_lint():
+    data = tomllib.loads((_REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    declared = data["tool"]["invisible"]["hooks"].get("lint", False)
+    # The rule: the pre-push runs no test and no lint (ruff runs in the CI `tests` job).
+    assert declared in (False, "", []), (
+        f"[tool.invisible.hooks] declares lint = {declared!r}: the pre-push would run "
+        f"ruff on the machine that pushes, while the CI `tests` job already runs it")
+    from invisible_core import hooks
+    assert hooks.hook_config(_REPO)["lint"] == "", (
+        "the hook configuration of this repository resolves to a lint gate")

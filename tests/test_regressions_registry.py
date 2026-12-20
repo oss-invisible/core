@@ -5,6 +5,7 @@ only then; `candidate` is red on a row with no result, a failed or skipped case,
 real trees in tmp_path (pytest really collects them); the junit files are written by hand. No network."""
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -251,6 +252,44 @@ def test_a_parametrized_id_is_collected_with_and_without_brackets(tree, capsys):
     code, out = run_check(tree, capsys, [row(P + "[zzz]")])
     assert code == 1
     red(out, "not collected")
+
+
+def _fake_pytest(monkeypatch, commands, not_found=()):
+    """Stands in for `python -m pytest --collect-only`: records every command line the checker builds and answers like pytest (the ids it
+    is given are collected; an id in not_found aborts the run with exit 4 and `ERROR: not found`)."""
+    def fake_run(cmd, **kwargs):
+        commands.append(list(cmd))
+        args = cmd[cmd.index("--rootdir") + 2:]
+        gone = [a for a in args if a in not_found]
+        if gone:
+            return subprocess.CompletedProcess(cmd, 4, "", "ERROR: not found: %s\n" % gone[0])
+        return subprocess.CompletedProcess(cmd, 0, "\n".join(args) + "\n", "")
+
+    monkeypatch.setattr(reg.subprocess, "run", fake_run)
+
+
+def _many_ids(n=400):
+    return ["tests/test_a_regression_with_a_long_descriptive_file_name_%04d.py::test_the_case_with_a_long_name_%04d" % (i, i) for i in range(n)]
+
+
+def test_the_checker_never_builds_a_command_line_over_the_windows_limit(monkeypatch, tmp_path):
+    ids = _many_ids()
+    assert sum(len(i) + 1 for i in ids) > 32767, "the ids alone must be over the limit of CreateProcess"
+    commands = []
+    _fake_pytest(monkeypatch, commands)
+    found, missing, errors = reg.collect(ids, sys.executable, tmp_path)
+    assert commands and all(len(subprocess.list2cmdline(c)) < 32767 for c in commands), [len(subprocess.list2cmdline(c)) for c in commands]
+    assert found == set(ids) and not missing and not errors
+
+
+def test_an_id_not_found_in_one_piece_of_a_long_list_does_not_hide_the_others(monkeypatch, tmp_path):
+    ids = _many_ids()
+    gone = ids[-1]
+    commands = []
+    _fake_pytest(monkeypatch, commands, not_found={gone})
+    found, missing, errors = reg.collect(ids, sys.executable, tmp_path)
+    assert missing == {gone} and found == set(ids) - {gone} and not errors
+    assert all(len(subprocess.list2cmdline(c)) < 32767 for c in commands)
 
 
 def test_a_file_that_does_not_import_is_red(tree, capsys):
