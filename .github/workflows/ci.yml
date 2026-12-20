@@ -564,6 +564,37 @@ jobs:
             echo "Rule: a constant the core duplicates from the Juggler changes together with the engine's, and a check that did not run is not a pass."
             exit 1
           fi
+      # THE CLOSED LIST OF PREFS A CHANGE OF THE PERSONA FILE SENDS IS THE ENGINE'S. The core's LIVE_PREFS and the LIVE_PREFS of the engine's
+      # juggler/PersonaLive.js are two copies, and this test is the one that reads the engine's. The seal pins an engine that predates the persona file
+      # (the step above reads that one), so the tree here is the one of the series line named in ci/engine-line, rebuilt the way the first step of this
+      # job rebuilds the sealed one. A skip here is a guard that did not run, and fails the step; so does a ref that does not exist and a file that is
+      # empty or names two lines.
+      - name: the closed list of persona-file prefs the core sends is the engine's, and its test does not skip
+        run: |
+          set -o pipefail
+          ref="$(grep -Ev '^[[:space:]]*(#|$)' ci/engine-line || true)"
+          if [ -z "$ref" ] || [ "$(printf '%s\n' "$ref" | wc -l)" -ne 1 ]; then
+            echo "ci/engine-line must hold exactly one line that is not a comment (the ref of the patch series whose engine this core is compared with); it holds: '$ref'"
+            exit 1
+          fi
+          ref="$(printf '%s' "$ref" | tr -d '[:space:]')"
+          case "$ref" in
+            *[!A-Za-z0-9._/-]*) echo "ci/engine-line names '$ref', which is not a ref"; exit 1 ;;
+          esac
+          git init -q series-line
+          git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "$ref" || {
+            echo "ci/engine-line names '$ref' and the patch series has no such ref: change the line to the branch of the engine line of the release"
+            exit 1; }
+          git -C series-line checkout -q FETCH_HEAD
+          # The closed directories of the series are not in this tree (materialize says so and compares the rest with the series' exported_tree_open):
+          # juggler/PersonaLive.js is in the open part.
+          python series-line/tools/engine.py materialize --into engine-line
+          STEALTH_FIREFOX_SRC="$PWD/engine-line" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py | tee live-prefs.out
+          if grep -Eq "[0-9]+ skipped|^SKIPPED" live-prefs.out || ! grep -Eq "[0-9]+ passed" live-prefs.out; then
+            echo "tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py: a test skipped or none passed in the job that has the tree of the series at '$ref' (see the SKIPPED line above for why)."
+            echo "Fix: the tree of that ref must hold juggler/PersonaLive.js (the line of the release must be one that has the persona file); a guard that skips on every round checks nothing."
+            exit 1
+          fi
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 (v4.3.0)
         with:
           path: ~/.cache/stealth-retail
