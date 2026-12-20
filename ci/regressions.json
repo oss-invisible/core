@@ -1703,5 +1703,16 @@
   "fix": "oss-invisible/core@8a7cdd072ae49bc73a463459fd311e305b7d2e91",
   "pr": "oss-invisible/core#457",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_persona_file.py::test_prefs_that_declare_a_machine_outside_its_domain_write_no_file_and_the_next_start_is_not_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch whose machine prefs were written by hand outside the domain of their field (a thread count no processor has, 0 beside the fake devices, a quota over the cap, voices or a GPU of no table) wrote a persona file the reader refuses, and the next start of that profile did not start; the file a launch writes now goes through the reader's own checks, and a machine it refuses writes no file, says why once, and the launch goes on",
+  "fix": "oss-invisible/core@fbe1e35a15dbaf6fc8c7c53fee2d59051aff9ddd",
+  "pr": "oss-invisible/core#457",
+  "added": "2026-12-20"
  }
 ]
