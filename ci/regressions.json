@@ -1694,6 +1694,325 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_the_screen_has_no_parent",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the screen of a seed was drawn from a table written by hand (the shares of main's cpt_screen_given_class_tier.json, 62/24/14 at 1920x1080) with the class of the GPU as its parent, a source no public data supports; the screen is now the formula of the Mozilla report and StatCounter that scripts/tables/mozilla_hardware.py computes, with no parent, and the tests hold the table and the seeds to that formula",
+  "fix": "oss-invisible/core@239647644aee6e3327c8d13fa1ea9c3793bbf2cb",
+  "pr": "oss-invisible/core#454",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_the_quotes_of_the_table_are_those_of_the_formula_of_its_script",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the screen of a seed was drawn from a table written by hand (the shares of main's cpt_screen_given_class_tier.json, 62/24/14 at 1920x1080) with the class of the GPU as its parent, a source no public data supports; the screen is now the formula of the Mozilla report and StatCounter that scripts/tables/mozilla_hardware.py computes, with no parent, and the tests hold the table and the seeds to that formula",
+  "fix": "oss-invisible/core@239647644aee6e3327c8d13fa1ea9c3793bbf2cb",
+  "pr": "oss-invisible/core#454",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_a_resolution_weighs_the_share_of_the_report",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the screen of a seed was drawn from a table written by hand (the shares of main's cpt_screen_given_class_tier.json, 62/24/14 at 1920x1080) with the class of the GPU as its parent, a source no public data supports; the screen is now the formula of the Mozilla report and StatCounter that scripts/tables/mozilla_hardware.py computes, with no parent, and the tests hold the table and the seeds to that formula",
+  "fix": "oss-invisible/core@239647644aee6e3327c8d13fa1ea9c3793bbf2cb",
+  "pr": "oss-invisible/core#454",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_every_scale_of_the_table_is_one_windows_offers_for_that_resolution",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the screen of a seed was drawn from a table written by hand (the shares of main's cpt_screen_given_class_tier.json, 62/24/14 at 1920x1080) with the class of the GPU as its parent, a source no public data supports; the screen is now the formula of the Mozilla report and StatCounter that scripts/tables/mozilla_hardware.py computes, with no parent, and the tests hold the table and the seeds to that formula",
+  "fix": "oss-invisible/core@239647644aee6e3327c8d13fa1ea9c3793bbf2cb",
+  "pr": "oss-invisible/core#454",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_the_two_sources_are_the_files_the_table_names",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the screen of a seed was drawn from a table written by hand (the shares of main's cpt_screen_given_class_tier.json, 62/24/14 at 1920x1080) with the class of the GPU as its parent, a source no public data supports; the screen is now the formula of the Mozilla report and StatCounter that scripts/tables/mozilla_hardware.py computes, with no parent, and the tests hold the table and the seeds to that formula",
+  "fix": "oss-invisible/core@239647644aee6e3327c8d13fa1ea9c3793bbf2cb",
+  "pr": "oss-invisible/core#454",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_screen_dpr_pool.py::test_1080p_panels_follow_the_fleet_scale_mix",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the screen of a seed was drawn from a table written by hand (the shares of main's cpt_screen_given_class_tier.json, 62/24/14 at 1920x1080) with the class of the GPU as its parent, a source no public data supports; the screen is now the formula of the Mozilla report and StatCounter that scripts/tables/mozilla_hardware.py computes, with no parent, and the tests hold the table and the seeds to that formula",
+  "fix": "oss-invisible/core@239647644aee6e3327c8d13fa1ea9c3793bbf2cb",
+  "pr": "oss-invisible/core#454",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_screen_dpr_pool.py::test_the_shares_of_the_screens_of_the_seeds_follow_the_table",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the screen of a seed was drawn from a table written by hand (the shares of main's cpt_screen_given_class_tier.json, 62/24/14 at 1920x1080) with the class of the GPU as its parent, a source no public data supports; the screen is now the formula of the Mozilla report and StatCounter that scripts/tables/mozilla_hardware.py computes, with no parent, and the tests hold the table and the seeds to that formula",
+  "fix": "oss-invisible/core@239647644aee6e3327c8d13fa1ea9c3793bbf2cb",
+  "pr": "oss-invisible/core#454",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_sites_of_the_fleet_are_visited_as_often_as_when_the_gpu_had_a_class.py::test_every_site_is_visited_as_often_in_the_fleet_as_it_was_with_the_class_of_the_gpu",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the sites a persona had visited were drawn from a history table with the class of its GPU as a parent; with the class gone the history is one row whose weights are the old ones averaged over the class shares, so each site is as frequent in the fleet as before",
+  "fix": "oss-invisible/core@c7703caa7321f65648ec86c4df979b41955e8762",
+  "pr": "oss-invisible/core#454",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_sites_of_the_fleet_are_visited_as_often_as_when_the_gpu_had_a_class.py::test_the_history_has_one_row_and_no_parent",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the sites a persona had visited were drawn from a history table with the class of its GPU as a parent; with the class gone the history is one row whose weights are the old ones averaged over the class shares, so each site is as frequent in the fleet as before",
+  "fix": "oss-invisible/core@c7703caa7321f65648ec86c4df979b41955e8762",
+  "pr": "oss-invisible/core#454",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_every_field_a_pin_may_name_declares_its_domain[screen.width]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin, a table row or a constant outside the domain of its field gave a profile: generate_profile(7, pin={'screen.width': 100, ...}) and a screen of 1366x768 at 150% (a scale Windows does not offer on that panel) were accepted and refused only later, at the frame or the prefs, or by an invariant after the fact",
+  "fix": "oss-invisible/core@ebda09db7e0a754de26d7e8b9926d556783fb4ad",
+  "pr": "oss-invisible/core#455",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_every_field_a_pin_may_name_declares_its_domain[hardware.concurrency]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin, a table row or a constant outside the domain of its field gave a profile: generate_profile(7, pin={'screen.width': 100, ...}) and a screen of 1366x768 at 150% (a scale Windows does not offer on that panel) were accepted and refused only later, at the frame or the prefs, or by an invariant after the fact",
+  "fix": "oss-invisible/core@ebda09db7e0a754de26d7e8b9926d556783fb4ad",
+  "pr": "oss-invisible/core#455",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_a_pin_outside_the_domain_of_its_field_is_refused_with_the_field_and_the_domain[screen.width]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin, a table row or a constant outside the domain of its field gave a profile: generate_profile(7, pin={'screen.width': 100, ...}) and a screen of 1366x768 at 150% (a scale Windows does not offer on that panel) were accepted and refused only later, at the frame or the prefs, or by an invariant after the fact",
+  "fix": "oss-invisible/core@ebda09db7e0a754de26d7e8b9926d556783fb4ad",
+  "pr": "oss-invisible/core#455",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_a_screen_whose_scale_the_panel_does_not_offer_is_refused_whole[1366x768-at-150]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin, a table row or a constant outside the domain of its field gave a profile: generate_profile(7, pin={'screen.width': 100, ...}) and a screen of 1366x768 at 150% (a scale Windows does not offer on that panel) were accepted and refused only later, at the frame or the prefs, or by an invariant after the fact",
+  "fix": "oss-invisible/core@ebda09db7e0a754de26d7e8b9926d556783fb4ad",
+  "pr": "oss-invisible/core#455",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_a_row_of_a_table_outside_the_domain_of_its_field_does_not_load",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin, a table row or a constant outside the domain of its field gave a profile: generate_profile(7, pin={'screen.width': 100, ...}) and a screen of 1366x768 at 150% (a scale Windows does not offer on that panel) were accepted and refused only later, at the frame or the prefs, or by an invariant after the fact",
+  "fix": "oss-invisible/core@ebda09db7e0a754de26d7e8b9926d556783fb4ad",
+  "pr": "oss-invisible/core#455",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_a_constant_outside_the_domain_of_its_field_does_not_load",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin, a table row or a constant outside the domain of its field gave a profile: generate_profile(7, pin={'screen.width': 100, ...}) and a screen of 1366x768 at 150% (a scale Windows does not offer on that panel) were accepted and refused only later, at the frame or the prefs, or by an invariant after the fact",
+  "fix": "oss-invisible/core@ebda09db7e0a754de26d7e8b9926d556783fb4ad",
+  "pr": "oss-invisible/core#455",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_an_option_that_no_seed_picks_does_not_load",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin, a table row or a constant outside the domain of its field gave a profile: generate_profile(7, pin={'screen.width': 100, ...}) and a screen of 1366x768 at 150% (a scale Windows does not offer on that panel) were accepted and refused only later, at the frame or the prefs, or by an invariant after the fact",
+  "fix": "oss-invisible/core@ebda09db7e0a754de26d7e8b9926d556783fb4ad",
+  "pr": "oss-invisible/core#455",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_a_row_for_values_of_the_parents_that_no_seed_reaches_does_not_load",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin, a table row or a constant outside the domain of its field gave a profile: generate_profile(7, pin={'screen.width': 100, ...}) and a screen of 1366x768 at 150% (a scale Windows does not offer on that panel) were accepted and refused only later, at the frame or the prefs, or by an invariant after the fact",
+  "fix": "oss-invisible/core@ebda09db7e0a754de26d7e8b9926d556783fb4ad",
+  "pr": "oss-invisible/core#455",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_the_screen_of_a_seed_holds_the_viewport_the_client_asks_for[1280-720]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the viewport a client asks for was no input of the generator: the screen was drawn first and a viewport larger than its declared content area passed unchecked (innerHeight 720 with outerHeight 736, which no retail gives); generate_profile now draws the screen only among the options whose content area holds the viewport, and refuses a viewport no screen holds",
+  "fix": "oss-invisible/core@01c349562fc8bf0d0385e6244e33824f0b0662a3",
+  "pr": "oss-invisible/core#456",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_the_screen_of_a_seed_holds_the_viewport_the_client_asks_for[1366-600]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the viewport a client asks for was no input of the generator: the screen was drawn first and a viewport larger than its declared content area passed unchecked (innerHeight 720 with outerHeight 736, which no retail gives); generate_profile now draws the screen only among the options whose content area holds the viewport, and refuses a viewport no screen holds",
+  "fix": "oss-invisible/core@01c349562fc8bf0d0385e6244e33824f0b0662a3",
+  "pr": "oss-invisible/core#456",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_a_viewport_no_screen_holds_is_refused_with_the_largest_screen_offered[3441-1000]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the viewport a client asks for was no input of the generator: the screen was drawn first and a viewport larger than its declared content area passed unchecked (innerHeight 720 with outerHeight 736, which no retail gives); generate_profile now draws the screen only among the options whose content area holds the viewport, and refuses a viewport no screen holds",
+  "fix": "oss-invisible/core@01c349562fc8bf0d0385e6244e33824f0b0662a3",
+  "pr": "oss-invisible/core#456",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_the_pin_of_a_screen_that_does_not_hold_the_viewport_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the viewport a client asks for was no input of the generator: the screen was drawn first and a viewport larger than its declared content area passed unchecked (innerHeight 720 with outerHeight 736, which no retail gives); generate_profile now draws the screen only among the options whose content area holds the viewport, and refuses a viewport no screen holds",
+  "fix": "oss-invisible/core@01c349562fc8bf0d0385e6244e33824f0b0662a3",
+  "pr": "oss-invisible/core#456",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_the_taskbar_a_pin_gives_is_the_one_the_viewport_is_held_against",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the viewport a client asks for was no input of the generator: the screen was drawn first and a viewport larger than its declared content area passed unchecked (innerHeight 720 with outerHeight 736, which no retail gives); generate_profile now draws the screen only among the options whose content area holds the viewport, and refuses a viewport no screen holds",
+  "fix": "oss-invisible/core@01c349562fc8bf0d0385e6244e33824f0b0662a3",
+  "pr": "oss-invisible/core#456",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_a_viewport_that_is_not_two_ints_above_zero_is_refused[viewport0]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the viewport a client asks for was no input of the generator: the screen was drawn first and a viewport larger than its declared content area passed unchecked (innerHeight 720 with outerHeight 736, which no retail gives); generate_profile now draws the screen only among the options whose content area holds the viewport, and refuses a viewport no screen holds",
+  "fix": "oss-invisible/core@01c349562fc8bf0d0385e6244e33824f0b0662a3",
+  "pr": "oss-invisible/core#456",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1600x1200]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#459",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1680x1050]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#459",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1920x1080]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#459",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_the_declared_screen_is_the_pref_the_engine_returns_to_the_page_and_the_scale_pref_stays_windows_own[1600x1200]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#459",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_the_declared_screen_is_the_pref_the_engine_returns_to_the_page_and_the_scale_pref_stays_windows_own[1680x1050]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#459",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_the_declared_screen_is_the_pref_the_engine_returns_to_the_page_and_the_scale_pref_stays_windows_own[1920x1080]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#459",
+  "added": "2026-12-20"
+ },
+ {
   "test": "tests/test_persona_file.py::test_a_profile_with_real_devices_starts_twice_and_the_file_it_writes_the_second_time_is_the_first_one",
   "os": [
    "linux",

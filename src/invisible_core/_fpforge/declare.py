@@ -11,12 +11,19 @@ Each field of a group of `Profile` (gpu, screen, ...) and each field of `Profile
 - `constant(value, source=...)`: one truth, with its source. It is the dataclass's default.
 - `the_seed()`: the seed itself.
 
+Each of them takes `domain=`, the values the field can take on a real Windows machine: `one_of(...)`, `between(lo, hi)`
+or `matching(pattern)`. A value outside it, given by a pin, a table, a derivation or a constant, is refused by the
+generator with the field and the domain in the message (`generate._typed`, `generate.check_tables`). Every field a pin
+may name has one (`tests/test_a_value_outside_its_domain_is_refused.py`). A field of a tuple has the domain of each
+element. `check=` is for what a domain cannot say: a record's `check` reads the whole record.
+
 The declarations are the registry: the order of the computation, the keys a pin may name, the construction of the
 profile and the judge's list of fields come from them. `pref=False` declares a field no pref reads; it is not pinned.
 """
 from __future__ import annotations
 
 import dataclasses
+import re
 import typing
 from dataclasses import MISSING, dataclass, field, is_dataclass
 from types import MappingProxyType
@@ -31,6 +38,69 @@ T = TypeVar("T")
 Check = Callable[[Any], Any]
 
 
+def _same(a: object, b: object) -> bool:
+    """Equal, and both bools or neither: for Python True is 1."""
+    return isinstance(a, bool) == isinstance(b, bool) and a == b
+
+
+@dataclass(frozen=True)
+class Domain:
+    """The values a field can take: `one_of` its `values`, `between` `lo` and `hi`, or `matching` a pattern."""
+    kind: str  # "one_of", "between" or "matching"
+    values: Tuple[Any, ...] = ()
+    lo: Optional[float] = None
+    hi: Optional[float] = None
+    pattern: str = ""
+
+    def holds(self, value: object) -> bool:
+        """Whether `value` is in the domain; for a tuple or a list, whether each element is."""
+        if isinstance(value, (tuple, list)):
+            return all(self.holds(v) for v in value)
+        if self.kind == "one_of":
+            return any(_same(value, v) for v in self.values)
+        if self.kind == "between":
+            return (isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and self.lo is not None and self.hi is not None and self.lo <= value <= self.hi)
+        return isinstance(value, str) and re.fullmatch(self.pattern, value, re.DOTALL) is not None
+
+    def __str__(self) -> str:
+        if self.kind == "one_of":
+            return "one of " + ", ".join(repr(v) for v in self.values)
+        if self.kind == "between":
+            return f"between {self.lo!r} and {self.hi!r}"
+        return f"a text that matches {self.pattern!r}"
+
+
+def one_of(*values: Any) -> Domain:  # noqa: ANN401
+    """The domain of the listed values, and only them."""
+    if not values:
+        raise ValueError("one_of names at least one value")
+    return Domain("one_of", values=tuple(values))
+
+
+def between(lo: float, hi: float) -> Domain:
+    """The domain of the numbers from `lo` to `hi`, both included."""
+    if not lo <= hi:
+        raise ValueError(f"between {lo!r} and {hi!r}: the first is not above the second")
+    return Domain("between", lo=lo, hi=hi)
+
+
+def matching(pattern: str) -> Domain:
+    """The domain of the texts that `pattern` matches whole (a newline is matched by `.`). For a text that has a
+    format and no list of values: a manifest, a palette, a list of voices."""
+    re.compile(pattern)
+    return Domain("matching", pattern=pattern)
+
+
+@dataclass(frozen=True)
+class Content:
+    """The content area a record gives a page, in CSS pixels, so that a client that asks for a viewport can be given a
+    record that holds it. `area_of(record, *read)` is the one derivation of that area, the one the profile declares it
+    with; `reads` are keys of constants it also reads, which a pin of the same key moves."""
+    area_of: Callable[..., Tuple[int, int]]
+    reads: Tuple[str, ...] = ()
+
+
 @dataclass(frozen=True)
 class Declared:
     kind: str  # "drawn", "part", "derived", "constant" or "seed"
@@ -40,32 +110,40 @@ class Declared:
     source: str = ""
     pref: bool = True
     check: Optional[Check] = None
+    domain: Optional[Domain] = None
+    content: Optional[Content] = None
 
 
 # A declaration is the default of its field, as `dataclasses.field` is, so `drawn`, `part`, `derived` and `the_seed`
 # are typed as that field's own type, which is any type: `Any`. A constant is typed as its value.
 
-def drawn(table: str, *, parents: Sequence[str] = (), pref: bool = True,
-          check: Optional[Check] = None) -> Any:  # noqa: ANN401
-    """A field drawn from `table`. A field whose type is a record is pinned through its parts: `pref=False`."""
-    return field(metadata={_KEY: Declared("drawn", tuple(parents), table=table, pref=pref, check=check)})
+def drawn(table: str, *, parents: Sequence[str] = (), pref: bool = True, check: Optional[Check] = None,
+          domain: Optional[Domain] = None, content: Optional[Content] = None) -> Any:  # noqa: ANN401
+    """A field drawn from `table`. A field whose type is a record is pinned through its parts: `pref=False`, and its
+    `check` reads the whole record. `content` says what area of the page a record gives: a viewport asked for is
+    drawn only among the records that hold it."""
+    return field(metadata={_KEY: Declared("drawn", tuple(parents), table=table, pref=pref, check=check,
+                                          domain=domain, content=content)})
 
 
-def part(of: str, *, pref: bool = True, check: Optional[Check] = None) -> Any:  # noqa: ANN401
+def part(of: str, *, pref: bool = True, check: Optional[Check] = None,
+         domain: Optional[Domain] = None) -> Any:  # noqa: ANN401
     """A field that is one value of the record `of`: the attribute of the field's own name."""
-    return field(metadata={_KEY: Declared("part", (of,), pref=pref, check=check)})
+    return field(metadata={_KEY: Declared("part", (of,), pref=pref, check=check, domain=domain)})
 
 
 def derived(fn: Callable[..., Any], *, parents: Sequence[str], source: str, pref: bool = True,
-            check: Optional[Check] = None) -> Any:  # noqa: ANN401
+            check: Optional[Check] = None, domain: Optional[Domain] = None) -> Any:  # noqa: ANN401
     """A field that is `fn` of its parents' values, in the order of `parents`."""
     return field(metadata={_KEY: Declared("derived", tuple(parents), fn=fn, source=source, pref=pref,
-                                          check=check)})
+                                          check=check, domain=domain)})
 
 
-def constant(value: T, *, source: str, pref: bool = True, check: Optional[Check] = None) -> T:
+def constant(value: T, *, source: str, pref: bool = True, check: Optional[Check] = None,
+             domain: Optional[Domain] = None) -> T:
     """A field with one truth, `value`, from `source`."""
-    declared: T = field(default=value, metadata={_KEY: Declared("constant", source=source, pref=pref, check=check)})
+    declared: T = field(default=value, metadata={_KEY: Declared("constant", source=source, pref=pref, check=check,
+                                                                domain=domain)})
     return declared
 
 

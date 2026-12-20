@@ -14,6 +14,10 @@ There is one list and three readers of it:
                        (`tests/test_no_seed_gives_an_impossible_value.py`, `tests/_no_impossible_value.py wide`):
                        no seed, without a pin, gives a machine that breaks one.
 
+A value outside the domain of its own field (`_fpforge/declare.py`: `one_of`, `between`, `matching`) is refused earlier,
+by the generator, and so is a screen whose scale its panel does not offer; an invariant is about the machine as a whole,
+what no field says alone.
+
 A value that no invariant names, such as the dark theme or the audio, stays free to pin. The storage quota is not free:
 a small disk is a real machine (under 100 GiB Firefox's quota is a tenth of the disk), but zero, a negative or more than
 the 10 GiB cap is not.
@@ -34,7 +38,7 @@ from ._fpforge.profile import Profile
 from .constants import TASKBAR_PX
 from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona
 from .prefs import translate_profile_to_prefs
-from .window_frame import offers_scale
+from .window_frame import css_of_device, offers_scale
 
 P = "zoom.stealth."
 RENDERER, VENDOR, THREADS = P + "webgl.renderer", P + "webgl.vendor", P + "hw_concurrency"
@@ -148,7 +152,7 @@ def _scale(profile, prefs):
 def _css_size(profile, prefs):
     width, height, scale = _screen(prefs)
     read = (prefs[P + "screen.width"], prefs[P + "screen.height"])
-    if read != (_half_up(width / scale), _half_up(height / scale)):
+    if read != (css_of_device(width, scale), css_of_device(height, scale)):
         return "a screen of %dx%d CSS pixels on a panel of %dx%d at %d%%" % (*read, width, height, round(scale * 100))
 
 
@@ -237,11 +241,18 @@ INVARIANTS = (
               "src/invisible_core/window_frame.py: Windows offers 100% to 500% in fixed steps, and on a screen only "
               "those that leave 800x600 effective pixels (win32kfull.sys and dxgkrnl.sys 10.0.26100.9974, by "
               "disassembly)", _scale),
-    Invariant("css-size", "a page reads the panel divided by the scale, rounded half up",
-              "retail Firefox 151 on Windows, 2026-10-08: a panel of 2048x1280 at 125% reports 1638x1024", _css_size),
+    Invariant("css-size", "a page reads the panel divided by the scale it lives (60 / app units per device pixel), "
+              "rounded half up",
+              "retail Firefox 151 on Windows, 2026-10-08: a panel of 2048x1280 at 125% reports 1638x1024; retail 159, "
+              "r14: a panel of 1600x1200 at 175% reports 907x680 (gfx/src/nsDeviceContext.cpp L52-55, L202-217)",
+              _css_size),
     Invariant("work-area", "the work area is the whole width, and the height down to the taskbar of the declared "
-              "Windows (48 CSS pixels on Windows 11, whatever the scale) or the whole height when the taskbar hides",
-              "retail Firefox 151 on Windows 11: availHeight is 48 CSS pixels under height at every scale "
+              "Windows (48 pixels for the scale Windows names on Windows 11, rounded to device pixels) or the whole "
+              "height when the taskbar hides",
+              "retail Firefox 151 on Windows 11: the taskbar is 48 pixels for the scale Windows names, rounded to "
+              "device pixels (84 at 1.75, measured on the raw captures of round r14; 108 at 2.25), and a page reads "
+              "the difference after the conversion with the scale it lives, so availHeight is about 48 CSS pixels "
+              "under height and not always exactly 48 (2880x1800 at 2.25: height 810, availHeight 761) "
               "(src/invisible_core/constants.py, TASKBAR_PX); the taskbar does not grow, \"Show smaller taskbar "
               "buttons\" shrinks its icons and not its height "
               "(https://www.windowscentral.com/microsoft/windows-11/how-to-use-smaller-icons-in-the-taskbar-for-windows-11); "

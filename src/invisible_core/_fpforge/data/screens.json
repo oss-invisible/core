@@ -1,383 +1,211 @@
 {
  "_meta": {
-  "source": "the generator of main 7e81d82: cpt_screen_given_class_tier.json summed over cpt_intra_tier_given_class.json",
-  "sha256": "7d45314c7ff61c59c351ba53644641abddab997609bfb3c1a69522e6af5f085d",
-  "script": "scripts/tables/from_the_tables_of_main.py"
+  "source": "Firefox Public Data Report, hardware, week of 2026-12-07 (https://analysis-output.telemetry.mozilla.org/public-data-report/hardware/hwsurvey-weekly.json): the share of each of the 13 monitor resolutions it names (device pixels, first monitor, every system, `Other` left out, renormalised), times the scale of each, fitted by EM to the desktop screen resolutions of StatCounter, worldwide, Nov 2026 (https://gs.statcounter.com/chart.php?device=Desktop&device_hidden=desktop&multi-device=true&statType_hidden=resolution&region_hidden=ww&granularity=monthly&statType=Screen%20Resolution&region=Worldwide&fromInt=202611&toInt=202611&fromMonthYear=2026-11&toMonthYear=2026-11&csv=1, sha256 618c1fd2a402856897ae7545342bbd10fac9727ed68bb8a72b6602c01dfb32d4, CC BY-SA 3.0) on the scales Windows offers for the resolution (window_frame.offered_scales); a pair under 1e-06 of the screens is left out",
+  "sha256": "b43ef7b4d1974da961416bfbca976e653720a5a56bc295e710971e863f90c6a6",
+  "script": "scripts/tables/mozilla_hardware.py"
  },
  "kind": "one",
- "parents": [
-  "gpu.class_tier"
- ],
+ "parents": [],
  "rows": [
   {
-   "when": {
-    "gpu.class_tier": "integrated_old"
+   "value": {
+    "width": 1024,
+    "height": 768,
+    "dpr": 1.0
    },
-   "options": [
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.0
-     },
-     "weight": 0.58158
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.25
-     },
-     "weight": 0.22516
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.5
-     },
-     "weight": 0.131325
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1200,
-      "dpr": 1.0
-     },
-     "weight": 0.061935
-    }
-   ]
+   "weight": 0.012912417763852864
   },
   {
-   "when": {
-    "gpu.class_tier": "integrated_modern"
+   "value": {
+    "width": 1280,
+    "height": 1024,
+    "dpr": 1.0
    },
-   "options": [
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.0
-     },
-     "weight": 0.455415
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.25
-     },
-     "weight": 0.211095
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.5
-     },
-     "weight": 0.10851
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1200,
-      "dpr": 1.0
-     },
-     "weight": 0.08012
-    },
-    {
-     "value": {
-      "width": 2560,
-      "height": 1440,
-      "dpr": 1.0
-     },
-     "weight": 0.10306
-    },
-    {
-     "value": {
-      "width": 2560,
-      "height": 1600,
-      "dpr": 1.25
-     },
-     "weight": 0.0418
-    }
-   ]
+   "weight": 0.02510933659746139
   },
   {
-   "when": {
-    "gpu.class_tier": "low_end"
+   "value": {
+    "width": 1366,
+    "height": 768,
+    "dpr": 1.0
    },
-   "options": [
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.0
-     },
-     "weight": 0.46716
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.25
-     },
-     "weight": 0.1808
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.5
-     },
-     "weight": 0.10546
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1200,
-      "dpr": 1.0
-     },
-     "weight": 0.09236
-    },
-    {
-     "value": {
-      "width": 2560,
-      "height": 1440,
-      "dpr": 1.0
-     },
-     "weight": 0.15422
-    }
-   ]
+   "weight": 0.1457709010158568
   },
   {
-   "when": {
-    "gpu.class_tier": "mid_range"
+   "value": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 1.0
    },
-   "options": [
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.0
-     },
-     "weight": 0.33345
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.25
-     },
-     "weight": 0.1291
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.5
-     },
-     "weight": 0.0753
-    },
-    {
-     "value": {
-      "width": 2560,
-      "height": 1440,
-      "dpr": 1.0
-     },
-     "weight": 0.259975
-    },
-    {
-     "value": {
-      "width": 2560,
-      "height": 1080,
-      "dpr": 1.0
-     },
-     "weight": 0.044025
-    },
-    {
-     "value": {
-      "width": 2560,
-      "height": 1440,
-      "dpr": 1.25
-     },
-     "weight": 0.058025
-    },
-    {
-     "value": {
-      "width": 3840,
-      "height": 2160,
-      "dpr": 1.0
-     },
-     "weight": 0.04885
-    },
-    {
-     "value": {
-      "width": 3840,
-      "height": 2160,
-      "dpr": 1.5
-     },
-     "weight": 0.051275
-    }
-   ]
+   "weight": 0.02139186605702832
   },
   {
-   "when": {
-    "gpu.class_tier": "high_end"
+   "value": {
+    "width": 1600,
+    "height": 900,
+    "dpr": 1.0
    },
-   "options": [
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.0
-     },
-     "weight": 0.128705
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.25
-     },
-     "weight": 0.049845
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.5
-     },
-     "weight": 0.02908
-    },
-    {
-     "value": {
-      "width": 2560,
-      "height": 1440,
-      "dpr": 1.0
-     },
-     "weight": 0.27226
-    },
-    {
-     "value": {
-      "width": 2560,
-      "height": 1440,
-      "dpr": 1.25
-     },
-     "weight": 0.04924
-    },
-    {
-     "value": {
-      "width": 3440,
-      "height": 1440,
-      "dpr": 1.0
-     },
-     "weight": 0.08492
-    },
-    {
-     "value": {
-      "width": 3840,
-      "height": 2160,
-      "dpr": 1.0
-     },
-     "weight": 0.170805
-    },
-    {
-     "value": {
-      "width": 3840,
-      "height": 2160,
-      "dpr": 1.5
-     },
-     "weight": 0.121565
-    },
-    {
-     "value": {
-      "width": 3840,
-      "height": 2160,
-      "dpr": 2.0
-     },
-     "weight": 0.038785
-    },
-    {
-     "value": {
-      "width": 5120,
-      "height": 1440,
-      "dpr": 1.0
-     },
-     "weight": 0.054795
-    }
-   ]
+   "weight": 0.02275159350343968
   },
   {
-   "when": {
-    "gpu.class_tier": "workstation"
+   "value": {
+    "width": 1600,
+    "height": 900,
+    "dpr": 1.25
    },
-   "options": [
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.0
-     },
-     "weight": 0.11055
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.25
-     },
-     "weight": 0.04279
-    },
-    {
-     "value": {
-      "width": 1920,
-      "height": 1080,
-      "dpr": 1.5
-     },
-     "weight": 0.02496
-    },
-    {
-     "value": {
-      "width": 2560,
-      "height": 1440,
-      "dpr": 1.0
-     },
-     "weight": 0.22174
-    },
-    {
-     "value": {
-      "width": 3840,
-      "height": 2160,
-      "dpr": 1.0
-     },
-     "weight": 0.26523
-    },
-    {
-     "value": {
-      "width": 3840,
-      "height": 2160,
-      "dpr": 1.5
-     },
-     "weight": 0.18522
-    },
-    {
-     "value": {
-      "width": 3840,
-      "height": 2400,
-      "dpr": 1.5
-     },
-     "weight": 0.07042
-    },
-    {
-     "value": {
-      "width": 5120,
-      "height": 2880,
-      "dpr": 1.0
-     },
-     "weight": 0.07909
-    }
-   ]
+   "weight": 0.020779026376355397
+  },
+  {
+   "value": {
+    "width": 1680,
+    "height": 1050,
+    "dpr": 1.0
+   },
+   "weight": 0.01243113616286173
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1080,
+    "dpr": 1.0
+   },
+   "weight": 0.41391519464133464
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1080,
+    "dpr": 1.25
+   },
+   "weight": 0.11442706746057381
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1080,
+    "dpr": 1.5
+   },
+   "weight": 0.03517678070945754
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1200,
+    "dpr": 1.0
+   },
+   "weight": 0.013465337534262756
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1200,
+    "dpr": 1.25
+   },
+   "weight": 0.01995143632040397
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1200,
+    "dpr": 1.5
+   },
+   "weight": 0.023655322695326414
+  },
+  {
+   "value": {
+    "width": 2560,
+    "height": 1440,
+    "dpr": 1.0
+   },
+   "weight": 0.036745779725951944
+  },
+  {
+   "value": {
+    "width": 2560,
+    "height": 1440,
+    "dpr": 1.25
+   },
+   "weight": 0.007759213969381171
+  },
+  {
+   "value": {
+    "width": 2560,
+    "height": 1440,
+    "dpr": 2.0
+   },
+   "weight": 0.003299761486778365
+  },
+  {
+   "value": {
+    "width": 2560,
+    "height": 1600,
+    "dpr": 1.0
+   },
+   "weight": 0.013740733330952666
+  },
+  {
+   "value": {
+    "width": 2880,
+    "height": 1800,
+    "dpr": 1.5
+   },
+   "weight": 0.0013978130131439741
+  },
+  {
+   "value": {
+    "width": 2880,
+    "height": 1800,
+    "dpr": 2.0
+   },
+   "weight": 0.018511006583516818
+  },
+  {
+   "value": {
+    "width": 2880,
+    "height": 1800,
+    "dpr": 2.25
+   },
+   "weight": 0.0024556174555232456
+  },
+  {
+   "value": {
+    "width": 3440,
+    "height": 1440,
+    "dpr": 1.0
+   },
+   "weight": 0.011393706008952944
+  },
+  {
+   "value": {
+    "width": 3840,
+    "height": 2160,
+    "dpr": 1.5
+   },
+   "weight": 0.009414967786807216
+  },
+  {
+   "value": {
+    "width": 3840,
+    "height": 2160,
+    "dpr": 2.0
+   },
+   "weight": 0.009948307448758303
+  },
+  {
+   "value": {
+    "width": 3840,
+    "height": 2160,
+    "dpr": 2.5
+   },
+   "weight": 0.002750214687199351
+  },
+  {
+   "value": {
+    "width": 3840,
+    "height": 2160,
+    "dpr": 3.0
+   },
+   "weight": 0.0008454616648187394
   }
  ]
 }

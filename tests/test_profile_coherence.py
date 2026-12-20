@@ -1,10 +1,8 @@
-"""The bundle is drawn for the GPU class the browser will report, and the profile and the page name one GPU.
+"""The profile and the page name one GPU, and the GPU is chosen by its renderer alone.
 
-`generate_profile` draws one validated persona, its vendor and renderer together, and derives the class from it; the
-screen and the browsing history are drawn for that class, and `translate_profile_to_prefs` reads the persona back by
-its renderer and vendor. What the identification service cross-checks against the renderer (screen size,
-devicePixelRatio) comes from the bundle, so a bundle drawn for another class than the persona's contradicts itself. The class is not a pin: no pref reads it (#419), and a caller asks for one by pinning a
-renderer, which the class, and the bundle, follow.
+`generate_profile` draws one validated persona, its vendor and renderer together, and `translate_profile_to_prefs` reads
+the persona back by its renderer and vendor. The screen and the browsing history do not depend on the GPU (no public
+source crosses them with it), and the class the 76 gave a GPU is gone: a caller asks for a GPU by pinning a renderer.
 """
 from __future__ import annotations
 
@@ -18,41 +16,26 @@ pytestmark = pytest.mark.unit
 
 ZONE = "America/New_York"
 
-#: Wide enough to catch a per-class regression.
-_SWEEP = 500
 
-
-def _class_of(renderer, vendor):
-    return {(e["renderer"], e["vendor"]): e["gpu_class"] for e in _gpu_pool()}.get((renderer, vendor))
-
-
-def test_every_seed_gets_a_bundle_matching_the_persona_it_will_expose():
-    """Read through the emitted prefs: take the renderer the browser is told, find the pool entry that carries it,
-    and compare that entry's class with the one the bundle was drawn for. Profile, prefs and pool are three reads."""
-    bad = []
-    for seed in range(_SWEEP):
-        profile = generate_profile(seed=seed)
-        prefs = translate_profile_to_prefs(profile, timezone=ZONE)
-        exposed = _class_of(gpu_of(prefs)["renderer"], gpu_of(prefs)["vendor"])
-        if exposed != profile.gpu.class_tier:
-            bad.append((seed, exposed, profile.gpu.class_tier))
-    assert not bad, f"{len(bad)} of {_SWEEP} seeds: (seed, exposed class, bundle class) {bad[:3]}"
+def _in_the_pool(renderer, vendor):
+    return (renderer, vendor) in {(e["renderer"], e["vendor"]) for e in _gpu_pool()}
 
 
 def test_there_is_no_way_to_ask_for_a_class_but_the_renderer():
+    """Known-bad: the field `gpu.class_tier` of the 76 and 77.0, whose pin picked a persona of that class."""
     import inspect
     assert "fixed_gpu_class" not in inspect.signature(generate_profile).parameters
     with pytest.raises(TypeError):
         generate_profile(42, fixed_gpu_class="mid_range")
-    with pytest.raises(ValueError, match="no pref reads this field"):
+    with pytest.raises(ValueError, match="no field has this key"):
         generate_profile(7, pin={"gpu.class_tier": "low_end"})
 
 
 @pytest.mark.parametrize("persona", _gpu_pool(), ids=lambda p: p["renderer"])
-def test_a_pinned_renderer_brings_its_class_and_the_bundle_of_that_class(persona):
+def test_a_pinned_renderer_brings_its_vendor(persona):
     for seed in range(40):
         p = generate_profile(seed, pin={"gpu.renderer": persona["renderer"]})
-        assert (p.gpu.vendor, p.gpu.class_tier) == (persona["vendor"], persona["gpu_class"])
+        assert p.gpu.vendor == persona["vendor"]
 
 
 def test_the_profile_is_still_a_pure_function_of_the_seed():
@@ -103,7 +86,7 @@ def test_the_vendor_and_the_renderer_come_out_of_one_persona():
     """The vendor is cross-checked against the renderer, so the two are one option of one table."""
     for seed in range(200):
         p = generate_profile(seed)
-        assert _class_of(p.gpu.renderer, p.gpu.vendor) is not None, (seed, p.gpu)
+        assert _in_the_pool(p.gpu.renderer, p.gpu.vendor), (seed, p.gpu)
 
 
 def test_an_explicit_pin_outranks_the_seed_s_persona():

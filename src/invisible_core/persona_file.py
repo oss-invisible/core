@@ -535,28 +535,19 @@ def _check_keyboard(value: Any) -> None:
         raise PersonaFileError("keyboard %r names an input profile Windows does not have" % (value,)) from None
 
 
-#: The pins that keep the screen a running machine has when its GPU changes: the panel is drawn for the GPU's class (`gpu.class_tier`), so a new
-#: GPU would draw another one, and the screen is not a value that changes while the browser runs.
-KEPT_WITH_A_NEW_GPU = ("screen.width", "screen.height", "screen.dpr", "screen.refresh_hz", "screen.color_depth", "screen.taskbar_px")
-
-
-def machine_profile(values: PersonaValues, like: Optional[PersonaValues] = None):
+def machine_profile(values: PersonaValues):
     """The profile of the machine these values describe: the seed and the pin, and the values of the machine the file holds as pins. A pin
     makes ``generate_profile`` read the invariants (``check_possible``) over the WHOLE machine, so a thread count that no processor of the
     GPU's family has, a quota over the cap or a seed no one measured clean is a ValueError here. The device behind a GPU is the seed's own
     draw for that GPU (it holds from the next start), so a GPU with processors of another family is refused here, as a start would refuse it.
-
-    ``like`` is the machine that is running: when ``values`` change its GPU, the screen it has stays (``KEPT_WITH_A_NEW_GPU``)."""
+    No field of the screen has the GPU as a parent, so a new GPU leaves the screen of the running machine as it is."""
     from ._fpforge import generate_profile
     _check_media_devices(values.pin, values.media_devices_delay_ms)
     pin = {**values.pin, **values.machine_pin()}
-    if like is not None and values.gpu is not None and values.gpu != like.gpu:
-        running = machine_profile(like)
-        pin.update({key: getattr(getattr(running, key.split(".")[0]), key.split(".")[1]) for key in KEPT_WITH_A_NEW_GPU})
     return generate_profile(values.seed, pin=pin or None)
 
 
-def live_prefs(values: PersonaValues, like: Optional[PersonaValues] = None) -> Dict[str, Any]:
+def live_prefs(values: PersonaValues) -> Dict[str, Any]:
     """The prefs of ``LIVE_PREFS`` for these values, from the composition the launch uses (``translate_profile_to_prefs``) and nothing after
     it: the zone through ``_apply_timezone`` (refuses a name that is not an IANA zone), the language lists and the language of Firefox through
     ``_apply_locale`` (the session's locale carries both), and the machine's values through the profile they pin (each pref is written by
@@ -565,7 +556,7 @@ def live_prefs(values: PersonaValues, like: Optional[PersonaValues] = None) -> D
     from ._locale import SessionLocale
     from .prefs import translate_profile_to_prefs
     try:
-        profile = machine_profile(values, like)
+        profile = machine_profile(values)
         locale = SessionLocale(tuple(values.languages), firefox_language=values.firefox_language)
         prefs = translate_profile_to_prefs(profile, locale=locale, timezone=values.timezone)
     except (ValueError, KeyError, TypeError) as exc:
@@ -596,7 +587,7 @@ def diff(applied: PersonaValues, new: PersonaValues, *, default_location: Option
     not a change."""
     effective = applied.with_live_of(new)
     fields = tuple(name for name in LIVE_FIELDS if getattr(applied, name) != getattr(effective, name))
-    old_prefs, new_prefs = live_prefs(applied), live_prefs(effective, like=applied)
+    old_prefs, new_prefs = live_prefs(applied), live_prefs(effective)
     prefs = {name: new_prefs[name] for name in LIVE_PREFS
              if PREF_FIELD[name] in fields and new_prefs[name] != old_prefs[name]}
     return LiveChange(fields=fields, prefs=prefs, values=effective, location=effective.location or default_location)

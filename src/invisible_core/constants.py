@@ -27,8 +27,8 @@ from ._version import CORE_REVISION, __version__ as PKG_VERSION
 from .seal import active_seal, normalize_arch
 from .window_frame import (  # noqa: F401  (re-exported: the frame functions live in window_frame.py)
     CONTENT_BORDER_CSS, NAVBAR_CSS_COMPACT, NAVBAR_CSS_NORMAL, TABSTRIP_CSS_COMPACT,
-    TABSTRIP_CSS_NORMAL, WINDOWS_SCALES, apd, border, caption, chrome_height_device, dpi_of_scale, popup_client_top,
-    popup_toolbar, popup_ui,
+    TABSTRIP_CSS_NORMAL, WINDOWS_SCALES, apd, border, caption, chrome_height_device, css_of_device, dpi_of_scale,
+    effective_scale, popup_client_top, popup_toolbar, popup_ui,
 )
 
 _SEAL = active_seal()

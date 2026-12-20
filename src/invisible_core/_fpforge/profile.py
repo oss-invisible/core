@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from .. import _retail
-from .._webgl_personas import classify_gpu
+from .._webgl_personas import _gfx_devices
 from .. import constants
 from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
-from ..window_frame import max_offered_scale, offers_scale
-from .declare import constant, derived, drawn, part, the_seed
+from ..window_frame import WINDOWS_SCALES, check_panel, css_of_device, max_offered_scale, offers_scale
+from .declare import Content, between, constant, derived, drawn, matching, one_of, part, the_seed
 from .palette import PALETTE
 from .tables import read
 
@@ -760,10 +760,6 @@ def _render_noise_seed(value: object) -> object:
     return value
 
 
-def _gpu_class(renderer: str) -> str:
-    return classify_gpu({"renderer": renderer})
-
-
 def _whole_width(width: int) -> int:
     return width
 
@@ -799,6 +795,24 @@ _FIREFOX_159 = "on in Firefox 159 (StaticPrefList.yaml)"
 _RETAIL_DESKTOP = "retail Firefox 151 on Windows 11, measured 2026-10-17 (28-valori-dell-host.md, group A)"
 
 
+def _panel(panel: "Panel") -> "Panel":
+    """The record of a screen, whole: the scale is one Windows offers on a panel of that size."""
+    check_panel(panel.width, panel.height, panel.dpr)
+    return panel
+
+
+#: The renderers and the devices of `win_gfx_devices.json` (retail Firefox 159): the GPUs a page can read, and the
+#: vendor each renderer names in its own text ("ANGLE (<vendor>, ...").
+_RENDERERS = tuple(_gfx_devices())
+_VENDORS = tuple(sorted({"Google Inc. (%s)" % r.split("(", 1)[1].split(",", 1)[0] for r in _RENDERERS}))
+_DEVICE_LABELS = tuple(sorted({d["label"] for devices in _gfx_devices().values() for d in devices}))
+#: A pref is an int32: the bounds of a value that no narrower fact bounds, where an invariant (`_invariants.py`) holds
+#: the narrower one.
+_INT32 = between(-2**31, 2**31 - 1)
+#: A line of the declared text of a font, a palette or a list of voices: `|` separates the fields of a record.
+_NAME = r"[^\n|]+"
+
+
 @dataclass(frozen=True)
 class Persona:
     """The vendor and the renderer a page reads of one GPU: one option of `gpu_personas`."""
@@ -816,54 +830,99 @@ class Panel:
 
 @dataclass(frozen=True, kw_only=True)
 class GPUProfile:
-    """The GPU a page reads: a persona, its class and the real device behind it."""
+    """The GPU a page reads: a persona and the real device behind it."""
     #: The persona: the vendor and renderer strings a page reads, one value. Its WebGL parameters come with it
     #: (`_webgl_personas.persona_for`). It is pinned through its two parts.
     persona: Persona = drawn("gpu_personas", pref=False)
-    vendor: str = part("gpu.persona")
-    renderer: str = part("gpu.persona")
-    #: "low_end", "mid_range", "high_end", "integrated_old" or "integrated_modern": the class the screen and the
-    #: browsing history are drawn for. No pref reads it.
-    class_tier: str = derived(_gpu_class, parents=("gpu.renderer",), source="classify_gpu of the renderer",
-                              pref=False)
+    vendor: str = part("gpu.persona", domain=one_of(*_VENDORS))
+    renderer: str = part("gpu.persona", domain=one_of(*_RENDERERS))
     #: The real device behind the renderer's bucket, a label of win_gfx_devices.json, whose blocklist outcomes the
     #: engine declares.
-    device: str = drawn("gpu_devices", parents=("gpu.renderer",))
+    device: str = drawn("gpu_devices", parents=("gpu.renderer",), domain=one_of(*_DEVICE_LABELS))
+
+
+def _css_pixels(device: int, dpr: float) -> int:
+    """Device pixels to CSS pixels as a page reads them: by the scale it lives (60 / app units per device pixel), not by
+    the scale Windows names (`window_frame.css_of_device`)."""
+    return css_of_device(device, dpr)
+
+
+def _frame_at(dpr: float, width: int, height: int) -> "WindowFrame":
+    """The window frame at this scale, in device pixels. Refuses a scale Windows does not offer: the domain is finite
+    and known (engine rule 2), and a frame interpolated between two scales is a frame no Windows machine draws."""
+    try:
+        frame: WindowFrame = WINDOW_FRAME_BY_DPR[dpr]
+    except KeyError:
+        raise ValueError(
+            "Windows does not offer the display scale %r: the scales it "
+            "offers are %s (constants.WINDOW_FRAME_BY_DPR)"
+            % (dpr, ", ".join(str(k) for k in WINDOW_FRAME_BY_DPR))
+        ) from None
+    if not offers_scale(dpr, width, height):
+        raise ValueError(
+            "Windows does not offer %d%% on a %dx%d screen: it keeps at "
+            "least 800x600 effective pixels, so this screen offers up to "
+            "%d%% (window_frame.max_offered_scale)"
+            % (round(dpr * 100), width, height, max_offered_scale(width, height)))
+    return frame
+
+
+def _content_area(width: int, height: int, dpr: float, taskbar_px: int) -> Tuple[int, int]:
+    """The content area of the maximized window of a screen, in CSS pixels: the work area's full width, and its height
+    minus the UI above the content. The one derivation of `ScreenProfile.viewport`, which is also what the generator
+    reads to keep the screens that hold the viewport a client asks for."""
+    frame = _frame_at(dpr, width, height)
+    avail = _above_the_taskbar(height, taskbar_px, dpr)
+    return (_css_pixels(width, dpr),
+            _css_pixels(avail - declared_maximized_ui(frame, _css_pixels(avail, dpr)), dpr))
+
+
+def _panel_content_area(panel: "Panel", taskbar_px: int) -> Tuple[int, int]:
+    """The content area of a panel at its scale (`_content_area`), read by the generator for each screen of the table."""
+    return _content_area(panel.width, panel.height, panel.dpr, taskbar_px)
 
 
 @dataclass(frozen=True, kw_only=True)
 class ScreenProfile:
     """The screen in device pixels: the panel, its scale and the taskbar.
 
-    A page reads CSS pixels, the panel divided by the scale as Windows Firefox divides it (retail 151, 2026-10-08: a
-    2048x1280 panel reports 1638x1024 at 125%), and every CSS size is derived here and nowhere else.
+    A page reads CSS pixels, the panel divided by the scale it lives as Windows Firefox divides it (retail 151,
+    2026-10-08: a 2048x1280 panel reports 1638x1024 at 125%; retail 159, r14: a 1600x1200 panel reports 907x680 at
+    175%, where the scale a page lives is 60 / 34 = 1.7647, not 1.75), and every CSS size is derived here and nowhere
+    else.
     """
-    #: The panel and its scale, one value: a row of the table is a screen that exists. It is pinned through its three
-    #: parts, and a pin of some of them keeps the screens that agree.
-    panel: Panel = drawn("screens", parents=("gpu.class_tier",), pref=False)
-    width: int = part("screen.panel")
-    height: int = part("screen.panel")
+    #: The panel and its scale, one value: an option of the table is a screen that exists. Nothing public crosses the
+    #: screen with the GPU, so it is drawn on its own. It is pinned through its three parts, and a pin of some of
+    #: them keeps the screens that agree.
+    panel: Panel = drawn("screens", pref=False, check=_panel,
+                         content=Content(_panel_content_area, reads=("screen.taskbar_px",)))
+    #: The long side of a screen Windows runs is at least 800 and the short side at least 600
+    #: (`window_frame.MIN_EFFECTIVE_LONG_SIDE`), and a Direct3D 11 texture, so a framebuffer, is at most 16384.
+    width: int = part("screen.panel", domain=between(800, 16384))
+    height: int = part("screen.panel", domain=between(600, 16384))
     #: The work area: the whole width, and the height down to the taskbar. No pref reads them; the engine derives the
     #: available rectangle from the width, the height and the taskbar.
     avail_width: int = derived(_whole_width, parents=("screen.width",), source="the work area takes the whole width",
                                pref=False)
     avail_height: int = derived(_above_the_taskbar, parents=("screen.height", "screen.taskbar_px", "screen.dpr"),
                                 source="the work area ends at the taskbar, at the scale", pref=False)
-    dpr: float = part("screen.panel")
+    dpr: float = part("screen.panel", domain=one_of(*WINDOWS_SCALES))
     #: "1080p", "1440p", "2160p" or "ultrawide", a label of the panel. No pref reads it.
     tier: str = derived(_screen_tier, parents=("screen.width", "screen.height"),
                         source="the width of the panel and its aspect", pref=False)
     #: The cadence of requestAnimationFrame, emitted as layout.frame_rate, which otherwise follows the host's display.
     refresh_hz: int = constant(SCREEN_REFRESH_HZ,
-                               source="an office monitor: no distribution of Windows refresh rates is measured")
+                               source="an office monitor: no distribution of Windows refresh rates is measured",
+                               domain=between(24, 1000))
     #: The colour depth nsScreen::PixelDepth reports, which otherwise reads the panel.
-    color_depth: int = constant(SCREEN_COLOR_DEPTH, source="every ordinary Windows desktop")
+    color_depth: int = constant(SCREEN_COLOR_DEPTH, source="every ordinary Windows desktop", domain=one_of(24, 30))
     #: How much shorter availHeight is than height, in CSS pixels, at every scale.
-    taskbar_px: int = constant(TASKBAR_PX, source="the Windows 11 taskbar, retail Firefox 151 (constants.TASKBAR_PX)")
+    taskbar_px: int = constant(TASKBAR_PX, source="the Windows 11 taskbar, retail Firefox 151 (constants.TASKBAR_PX)",
+                               domain=between(0, 200))
 
     def _css(self, device: int) -> int:
         """Device pixels to CSS pixels, rounded as Gecko rounds them."""
-        return int(device / self.dpr + 0.5)
+        return _css_pixels(device, self.dpr)
 
     @property
     def css_width(self) -> int:
@@ -881,22 +940,7 @@ class ScreenProfile:
         Windows does not offer: the domain is finite and known (engine rule 2),
         and a frame interpolated between two scales is a frame no Windows
         machine draws."""
-        try:
-            frame: WindowFrame = WINDOW_FRAME_BY_DPR[self.dpr]
-        except KeyError:
-            raise ValueError(
-                "Windows does not offer the display scale %r: the scales it "
-                "offers are %s (constants.WINDOW_FRAME_BY_DPR)"
-                % (self.dpr, ", ".join(str(k) for k in WINDOW_FRAME_BY_DPR))
-            ) from None
-        if not offers_scale(self.dpr, self.width, self.height):
-            raise ValueError(
-                "Windows does not offer %d%% on a %dx%d screen: it keeps at "
-                "least 800x600 effective pixels, so this screen offers up to "
-                "%d%% (window_frame.max_offered_scale)"
-                % (round(self.dpr * 100), self.width, self.height,
-                   max_offered_scale(self.width, self.height)))
-        return frame
+        return _frame_at(self.dpr, self.width, self.height)
 
     @property
     def device_width(self) -> int:
@@ -935,9 +979,7 @@ class ScreenProfile:
     def viewport(self) -> Tuple[int, int]:
         """The content area of the maximized window, in CSS pixels: the work
         area's full width, and its height minus the UI above the content."""
-        return (self.css_width,
-                self._css(self.avail_device_height
-                          - declared_maximized_ui(self.frame, self.css_avail_height)))
+        return _content_area(self.width, self.height, self.dpr, self.taskbar_px)
 
 @dataclass(frozen=True, kw_only=True)
 class HardwareProfile:
@@ -947,30 +989,33 @@ class HardwareProfile:
     #: No pref reads it.
     cpu_family: str = drawn("cpu_families", parents=("gpu.device",), pref=False)
     #: navigator.hardwareConcurrency: a thread count of the processors of the family.
-    concurrency: int = drawn("threads", parents=("hardware.cpu_family",))
+    concurrency: int = drawn("threads", parents=("hardware.cpu_family",), domain=between(1, 256))
     #: navigator.storage.estimate().quota, in MB.
-    storage_quota_mb: int = constant(STORAGE_QUOTA_MB, source="data/retail/storage_quota.json (R37)")
+    storage_quota_mb: int = constant(STORAGE_QUOTA_MB, source="data/retail/storage_quota.json (R37)", domain=_INT32)
     #: navigator.maxTouchPoints: a desktop Windows machine reports 0, and no share of touchscreens is measured.
-    max_touch_points: int = constant(0, source="a desktop Windows machine")
+    max_touch_points: int = constant(0, source="a desktop Windows machine", domain=between(0, 255))
     #: The speechSynthesis voices, "name|lang|default|localService" records. Empty is the voices of the session's
     #: language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
-    voices: str = constant("", source="voices_for, from data/retail/voices.json (R36)")
+    voices: str = constant("", source="voices_for, from data/retail/voices.json (R36)",
+                           domain=matching(r"(?:%s\|[^,|]*\|[01]\|[01](?:,%s\|[^,|]*\|[01]\|[01])*)?" % ("[^,|]+", "[^,|]+")))
     #: One fake audio input and one fake video input, on every host (media.navigator.streams.fake).
-    fake_media_devices: bool = constant(FAKE_MEDIA_DEVICES, source="the pair every host answers with")
+    fake_media_devices: bool = constant(FAKE_MEDIA_DEVICES, source="the pair every host answers with",
+                                        domain=one_of(True, False))
     #: How long the session's first enumerateDevices() takes, in ms, with the fake devices ([B300]).
-    media_enumeration_ms: int = drawn("media_enumeration_ms")
+    media_enumeration_ms: int = drawn("media_enumeration_ms", domain=between(0, 60000))
     #: Cookies, localStorage, sessionStorage and indexedDB all work, as on a desktop Firefox.
-    storage_enabled: bool = constant(STORAGE_ENABLED, source="a desktop Firefox")
+    storage_enabled: bool = constant(STORAGE_ENABLED, source="a desktop Firefox", domain=one_of(True, False))
     #: `prefers-reduced-motion`: Windows' "Show animations in Windows" off. Off on an ordinary desktop.
-    reduced_motion: bool = constant(REDUCED_MOTION, source="an ordinary Windows desktop")
+    reduced_motion: bool = constant(REDUCED_MOTION, source="an ordinary Windows desktop", domain=one_of(True, False))
     #: `prefers-reduced-transparency`: Windows' "Transparency effects" off. Off on an ordinary desktop.
-    reduced_transparency: bool = constant(REDUCED_TRANSPARENCY, source="an ordinary Windows desktop")
+    reduced_transparency: bool = constant(REDUCED_TRANSPARENCY, source="an ordinary Windows desktop", domain=one_of(True, False))
     #: `inverted-colors`: the display's colours inverted by an accessibility setting. Off on an ordinary desktop.
-    inverted_colors: bool = constant(INVERTED_COLORS, source="an ordinary Windows desktop")
+    inverted_colors: bool = constant(INVERTED_COLORS, source="an ordinary Windows desktop", domain=one_of(True, False))
     #: The Windows high-contrast theme (`ui.useAccessibilityTheme`): it governs `forced-colors` and `prefers-contrast`. Off on an ordinary desktop.
-    accessibility_theme: bool = constant(ACCESSIBILITY_THEME, source="an ordinary Windows desktop")
+    accessibility_theme: bool = constant(ACCESSIBILITY_THEME, source="an ordinary Windows desktop", domain=one_of(True, False))
     #: The CSS generic families, "generic|lang|family" records, one per line.
-    generics: str = constant(GENERICS, source="Windows Firefox 159 (gfxDWriteFontList.cpp)")
+    generics: str = constant(GENERICS, source="Windows Firefox 159 (gfxDWriteFontList.cpp)",
+                             domain=matching(r"[^|\n]*\|[^|\n]*\|[^|\n]+(?:\n[^|\n]*\|[^|\n]*\|[^|\n]+)*"))
 
     @property
     def accessibility_overrides(self) -> bool:
@@ -983,31 +1028,38 @@ class HardwareProfile:
 class AudioProfile:
     """The audio output a page reads: one for every persona, until a share of Windows outputs is measured (#419)."""
     #: AudioContext.sampleRate, in Hz.
-    sample_rate: int = constant(48000, source="#419: one output for every Windows persona, 48 kHz")
+    sample_rate: int = constant(48000, source="#419: one output for every Windows persona, 48 kHz",
+                                domain=one_of(44100, 48000, 88200, 96000, 176400, 192000))
     #: The output latency a page reads, in ms.
     output_latency_ms: int = constant(20, source="the latency main's cpt_audio_given_class.json gave most often "
-                                                 "at 48 kHz")
+                                                 "at 48 kHz", domain=between(0, 1000))
     #: The channels of the output.
-    max_channel_count: int = constant(2, source="#419: one output for every Windows persona, stereo")
+    max_channel_count: int = constant(2, source="#419: one output for every Windows persona, stereo",
+                                      domain=between(1, 32))
 
 
 @dataclass(frozen=True, kw_only=True)
 class CodecProfile:
     """The codecs a page reads with canPlayType, MediaRecorder and MediaSource: on, as Firefox ships them."""
-    av1_enabled: bool = constant(True, source="media.av1.enabled, " + _FIREFOX_159)
-    webm_encoder_enabled: bool = constant(True, source="media.encoder.webm.enabled, " + _FIREFOX_159)
+    av1_enabled: bool = constant(True, source="media.av1.enabled, " + _FIREFOX_159,
+                               domain=one_of(True, False))
+    webm_encoder_enabled: bool = constant(True, source="media.encoder.webm.enabled, " + _FIREFOX_159,
+                               domain=one_of(True, False))
     #: WebM and MP4, in MediaSource too: the prefs are media.webm.enabled and media.mp4.enabled.
-    mediasource_webm: bool = constant(True, source="media.webm.enabled, " + _FIREFOX_159)
-    mediasource_mp4: bool = constant(True, source="media.mp4.enabled, " + _FIREFOX_159)
+    mediasource_webm: bool = constant(True, source="media.webm.enabled, " + _FIREFOX_159,
+                               domain=one_of(True, False))
+    mediasource_mp4: bool = constant(True, source="media.mp4.enabled, " + _FIREFOX_159,
+                               domain=one_of(True, False))
 
 
 @dataclass(frozen=True, kw_only=True)
 class WebGLProfile:
     #: The MSAA sample count: webgl.msaa-samples is 4 on both platforms (page-10), and no pref reads this field.
-    msaa_samples: int = constant(4, source="webgl.msaa-samples, 4 on both platforms", pref=False)
+    msaa_samples: int = constant(4, source="webgl.msaa-samples, 4 on both platforms", pref=False,
+                                 domain=one_of(0, 2, 4, 8, 16))
     #: zoom.stealth.fpp.hw_seed, the seed of the canvas and WebGL readback noise, one of a calibrated clean list. A pin
     #: may name another seed, never 0.
-    render_noise_seed: int = drawn("webgl_render_noise_seeds", check=_render_noise_seed)
+    render_noise_seed: int = drawn("webgl_render_noise_seeds", check=_render_noise_seed, domain=between(1, 2**31 - 1))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1018,31 +1070,37 @@ class FontProfile:
     pinnable and inspectable like every other surface. `ui_size` is a str: nsXPLookAndFeel reads it with
     Preferences::GetFloat, which parses the text of a float pref, and an int pref there is ignored.
     """
-    ui_family: str = constant(FONT_UI_FAMILY, source=_SYSTEM_FONTS_SOURCE)
-    ui_size: str = constant(FONT_UI_SIZE, source=_SYSTEM_FONTS_SOURCE)
+    ui_family: str = constant(FONT_UI_FAMILY, source=_SYSTEM_FONTS_SOURCE, domain=matching(_NAME))
+    ui_size: str = constant(FONT_UI_SIZE, source=_SYSTEM_FONTS_SOURCE, domain=matching(r"\d+(?:\.\d+)?"))
     #: The family of -moz-button, -moz-field and -moz-list: Windows Firefox draws them in "MS Shell Dlg 2"
     #: (nsLookAndFeel.cpp, GetLookAndFeelFont), which the bundle resolves to Tahoma.
-    dialog_family: str = constant(FONT_DIALOG_FAMILY, source=_SYSTEM_FONTS_SOURCE)
-    monospace_size: int = constant(FONT_MONOSPACE_SIZE, source=_SYSTEM_FONTS_SOURCE)
+    dialog_family: str = constant(FONT_DIALOG_FAMILY, source=_SYSTEM_FONTS_SOURCE, domain=matching(_NAME))
+    monospace_size: int = constant(FONT_MONOSPACE_SIZE, source=_SYSTEM_FONTS_SOURCE, domain=between(6, 72))
     #: The grayscale coverage levels a Windows glyph edge produces, ascending, for the ClearType gamma and contrast
     #: ([B361]). An empty tuple disables the snap.
     alpha_ladder: Tuple[int, ...] = derived(coverage_ladder, parents=("font.cleartype_gamma", "font.cleartype_contrast"),
-                                  source="data/coverage_ladders.json, measured on retail Firefox 151")
+                                  source="data/coverage_ladders.json, measured on retail Firefox 151",
+                                  domain=between(0, 255))
     #: The font manifest the binary parses: families, per-face metrics, aliases and fallback lists.
-    manifest: str = constant(FONT_MANIFEST, source="scripts/gen_bundle_font_manifest.py over the bundled fonts")
+    manifest: str = constant(FONT_MANIFEST, source="scripts/gen_bundle_font_manifest.py over the bundled fonts",
+                             domain=matching(r"# bundle-fonts\.list v3.*"))
     #: The glyph rasterisation parameters, in the units of their prefs, read once at startup. The ClearType tuning
     #: is a user's choice whose shares are not measured, so every persona is the untuned machine (#419).
-    cleartype_gamma: int = constant(FONT_CLEARTYPE_GAMMA, source=_UNTUNED)
-    cleartype_contrast: int = constant(FONT_CLEARTYPE_CONTRAST, source=_UNTUNED)
-    cleartype_level: int = constant(FONT_CLEARTYPE_LEVEL, source=_UNTUNED)
-    cleartype_pixel_structure: int = constant(FONT_CLEARTYPE_PIXEL_STRUCTURE, source=_UNTUNED)
-    cleartype_rendering_mode: int = constant(FONT_CLEARTYPE_RENDERING_MODE, source=_UNTUNED)
-    freetype_gamma: int = constant(FONT_FREETYPE_GAMMA, source="the FreeType curve that matches DirectWrite's")
-    freetype_contrast: int = constant(FONT_FREETYPE_CONTRAST, source="the FreeType curve that matches DirectWrite's")
+    cleartype_gamma: int = constant(FONT_CLEARTYPE_GAMMA, source=_UNTUNED, domain=between(1000, 2200))
+    cleartype_contrast: int = constant(FONT_CLEARTYPE_CONTRAST, source=_UNTUNED, domain=between(0, 1000))
+    cleartype_level: int = constant(FONT_CLEARTYPE_LEVEL, source=_UNTUNED, domain=between(0, 100))
+    #: DWRITE_PIXEL_GEOMETRY: flat, RGB, BGR.
+    cleartype_pixel_structure: int = constant(FONT_CLEARTYPE_PIXEL_STRUCTURE, source=_UNTUNED, domain=one_of(0, 1, 2))
+    #: DWRITE_RENDERING_MODE: DEFAULT (0) to NATURAL_SYMMETRIC (5), and OUTLINE (6).
+    cleartype_rendering_mode: int = constant(FONT_CLEARTYPE_RENDERING_MODE, source=_UNTUNED, domain=between(0, 6))
+    freetype_gamma: int = constant(FONT_FREETYPE_GAMMA, source="the FreeType curve that matches DirectWrite's",
+                                   domain=between(50, 500))
+    freetype_contrast: int = constant(FONT_FREETYPE_CONTRAST, source="the FreeType curve that matches DirectWrite's",
+                                      domain=between(0, 1000))
     #: The text quality the engine would otherwise ask the host for: 0 none, 4 standard antialiasing, 5 ClearType
     #: ([B362]).
     system_text_quality: int = constant(FONT_SYSTEM_TEXT_QUALITY, source="an untuned Windows desktop",
-                                        check=_text_quality)
+                                        check=_text_quality, domain=one_of(*SYSTEM_TEXT_QUALITIES))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1056,62 +1114,63 @@ class DesktopProfile:
     #: MULTIPLIES the devicePixelRatio (SystemZoomSettings), so 100 is the
     #: only value that leaves `screen.dpr` the one number for the DPR; a pin
     #: of 125 is a user with bigger text, on top of whatever dpr says.
-    text_scale: int = constant(100, source=_RETAIL_DESKTOP)
+    text_scale: int = constant(100, source=_RETAIL_DESKTOP, domain=between(100, 225))
     #: Windows 11's "Automatically hide scroll bars", on by default: scrollbars
     #: draw over the content and a scrolling box loses no width to them,
     #: `offsetWidth - clientWidth` is 0. Off, they take `scrollbar_size`.
-    overlay_scrollbars: bool = constant(True, source=_RETAIL_DESKTOP)
+    overlay_scrollbars: bool = constant(True, source=_RETAIL_DESKTOP, domain=one_of(True, False))
     #: The scrollbar drawing (widget.non-native-theme.scrollbar.style,
     #: Theme.cpp): 5 Windows 11, 4 Windows 10, 2 GTK, 0 "the platform's",
     #: which on our Linux build was GTK's fixed 12px. Windows 11 because the
     #: window frame is retail's on Windows 11 (constants.WINDOW_FRAME_BY_DPR).
-    scrollbar_style: int = constant(5, source=_RETAIL_DESKTOP)
+    scrollbar_style: int = constant(5, source=_RETAIL_DESKTOP, domain=one_of(4, 5))
     #: SM_CXVSCROLL at 96 dpi, the width a non-overlay scrollbar takes: a
     #: registry setting the engine would otherwise read live.
-    scrollbar_size: int = constant(17, source=_RETAIL_DESKTOP)
+    scrollbar_size: int = constant(17, source=_RETAIL_DESKTOP, domain=between(10, 64))
     #: How far a real pointer moves before `dragstart`, both axes: Windows
     #: SM_CXDRAG - 1, 3 at the default; GTK's gtk-dnd-drag-threshold, 8.
     #: Measured with the pointer: retail-like 4px to start, Linux 9 before.
-    drag_threshold: int = constant(3, source=_RETAIL_DESKTOP)
+    drag_threshold: int = constant(3, source=_RETAIL_DESKTOP, domain=between(1, 32))
     #: A click in a scrollbar's track jumps there instead of paging. Off on
     #: Windows; GTK reads the live gtk-primary-button-warps-slider.
-    scroll_to_click: bool = constant(False, source=_RETAIL_DESKTOP)
+    scroll_to_click: bool = constant(False, source=_RETAIL_DESKTOP, domain=one_of(True, False))
     #: browser.display.document_color_use: 0 on Windows ("only with the OS
     #: high-contrast theme"), 1 on Linux ("never"); with
     #: `hardware.accessibility_theme` on, Windows forces its colours onto
     #: the page and `forced-colors: active` matches.
-    document_colors: int = constant(0, source=_RETAIL_DESKTOP)
+    document_colors: int = constant(0, source=_RETAIL_DESKTOP, domain=one_of(0, 1, 2))
     #: A page may style a <select>'s popup (dom.forms.select.customstyling):
     #: true on Windows, false on GTK.
-    select_styling: bool = constant(True, source=_RETAIL_DESKTOP)
+    select_styling: bool = constant(True, source=_RETAIL_DESKTOP, domain=one_of(True, False))
     #: A double click selects the word AND the space after it
     #: (layout.word_select.eat_space_to_next_word): Windows, not Linux. A page
     #: reads it with getSelection() after a real double click.
-    word_select_eats_space: bool = constant(True, source=_RETAIL_DESKTOP)
+    word_select_eats_space: bool = constant(True, source=_RETAIL_DESKTOP, domain=one_of(True, False))
     #: Tagged images are converted to sRGB (gfx.color_management.force_srgb)
     #: instead of the HOST's monitor profile (GetICMProfileW, _ICC_PROFILE),
     #: which a canvas below the 64x64 substitution floor reads back.
-    srgb_output: bool = constant(True, source=_RETAIL_DESKTOP)
+    srgb_output: bool = constant(True, source=_RETAIL_DESKTOP, domain=one_of(True, False))
     #: The OS client-certificate module (security.osclientcerts.autoload):
     #: with it the machine's personal certificates answer a server that asks
     #: for one. Off: the persona has none.
-    os_client_certs: bool = constant(False, source=_RETAIL_DESKTOP)
+    os_client_certs: bool = constant(False, source=_RETAIL_DESKTOP, domain=one_of(True, False))
     #: The content-exposed AccentColor follows the theme's accent
     #: (widget.non-native-theme.use-theme-accent): false on Windows, where it
     #: is Firefox's blue stand-in; true on Linux, the GTK theme's.
-    theme_accent: bool = constant(False, source=_RETAIL_DESKTOP)
+    theme_accent: bool = constant(False, source=_RETAIL_DESKTOP, domain=one_of(True, False))
     #: ui.hourCycle, 0 = the locale decides, which is what Windows does. On
     #: Linux this IntID read GNOME's clock-format live, so a host set to 24h
     #: changed every `toLocaleTimeString()`.
-    hour_cycle: int = constant(0, source=_RETAIL_DESKTOP)
+    hour_cycle: int = constant(0, source=_RETAIL_DESKTOP, domain=between(0, 24))
     #: Tabbing into a pre-filled field selects all of it
     #: (ui.selectTextfieldsOnKeyFocus): hardcoded on Windows, the live
     #: gtk-entry-select-on-focus on Linux.
-    select_on_focus: bool = constant(True, source=_RETAIL_DESKTOP)
+    select_on_focus: bool = constant(True, source=_RETAIL_DESKTOP, domain=one_of(True, False))
     #: The system colours, light and dark, as `ui.<name>|<light>|<dark>`
     #: records, one per line, the dark part empty where the scheme does not
-    #: move it. See `_fpforge.palette` for how each was measured.
-    palette: str = constant(PALETTE, source=_RETAIL_DESKTOP)
+    #: move it. See `_fpforge.palette` for how each was measured. Its domain is a text: the shape of each record is
+    #: read, and refused with the line, by `prefs._palette_prefs`.
+    palette: str = constant(PALETTE, source=_RETAIL_DESKTOP, domain=matching(r".+"))
 
 #: `Profile.to_prefs_dict()`: the key the sampler of the 76 gave it -> the field of the profile it is now. Written once,
 #: here. A dotted path is read off the profile; the desktop group is `desktop_<name>` -> `desktop.<name>` for each of its
@@ -1121,7 +1180,6 @@ _PREFS_DICT_FIELDS = {
     "stealth_seed": "seed",
     "webgl_vendor": "gpu.vendor",
     "webgl_renderer": "gpu.renderer",
-    "gpu_class": "gpu.class_tier",
     "gfx_device": "gpu.device",
     "screen_w": "screen.width",
     "screen_h": "screen.height",
@@ -1192,13 +1250,13 @@ class Profile:
     font: FontProfile
     desktop: DesktopProfile
     #: prefers-color-scheme: light, the Windows default. The dark theme on desktop is not measured (#419).
-    dark_theme: bool = constant(False, source="the Windows default")
+    dark_theme: bool = constant(False, source="the Windows default", domain=one_of(True, False))
     #: The branding a page reads: one of BRANDING_SETS, or the absolute path of a zip archive holding exactly
     #: BRANDING_FILES at its root.
-    branding: str = constant(BRANDING, source="the retail brand", check=_branding)
+    branding: str = constant(BRANDING, source="the retail brand", check=_branding, domain=matching(r"[^\n]+"))
     #: The sites the persona has visited, {name, category, cookie_profile}, which the cookie pre-seed reads. No pref
     #: reads them.
-    browsing_history: List[Dict[str, str]] = drawn("browsing_history", parents=("gpu.class_tier",), pref=False)
+    browsing_history: List[Dict[str, str]] = drawn("browsing_history", pref=False)
     #: The Windows version the engine declares, `10.0.<build>.<ubr>`: what a page reads of the system through
     #: STEALTHFOX_WINDOWS_VERSION and MOZ_GFX_SPOOF_WINDOWS_VERSION. No pref reads it.
     windows_version: str = drawn("windows_versions", pref=False)
@@ -1210,10 +1268,11 @@ class Profile:
         of this profile it stands for, so a pin shows here as it does on the profile. `screen_avail_h` is the work
         area's height that the engine is given: the screen's height less the taskbar at the scale. The values are those of the
         generator of the 77, which moved once for #419: a seed gives the machine this profile describes, not the one
-        the 76 gave it. It has 70 of the 71 keys of the sampler. `intra_tier`, the label of the budget, standard or
-        premium draw of the old sampler, is absent: the new generator has no such draw, and none is made up
-        (`gpu_class` is a key). `user_agent`, `platform`, `oscpu`, `app_version`, `app_code_name`, `product_sub` and
-        `webdriver` are the shared constants of the core (`constants.py`, each with its source in Firefox), which are
+        the 76 gave it. It has 69 of the 71 keys of the sampler. `intra_tier`, the label of the budget, standard or
+        premium draw of the old sampler, is absent: the new generator has no such draw, and none is made up.
+        `gpu_class`, the class of the GPU the 76 drew the screen and the browsing history for, is absent too: the
+        screen and the history no longer depend on the GPU. `user_agent`, `platform`, `oscpu`, `app_version`,
+        `app_code_name`, `product_sub` and `webdriver` are the shared constants of the core (`constants.py`, each with its source in Firefox), which are
         not fields of the profile. This method is going away: its
         removal will be announced before it happens.
         """

@@ -929,9 +929,9 @@ def test_the_renderer_beside_the_parameters_of_another_gpu_is_refused_whole():
 THREADS = (2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32)
 
 
-def _try(values, like):
+def _try(values):
     try:
-        live_prefs(values, like=like)
+        live_prefs(values)
         return True
     except PersonaFileError:
         return False
@@ -942,12 +942,12 @@ def test_a_gpu_with_processors_of_another_family_is_refused_whole_and_the_family
     `family`, over the whole machine), and the same GPU with a count of its family is applied, the two changing in one save."""
     old = _values()
     gpu, bad = next((g, n) for g in OTHER_GPUS for n in THREADS
-                    if _try(dataclasses.replace(old, processors=n), old) and not _try(dataclasses.replace(old, gpu=g, processors=n), old))
+                    if _try(dataclasses.replace(old, processors=n)) and not _try(dataclasses.replace(old, gpu=g, processors=n)))
     with pytest.raises(PersonaFileError, match="family"):
         diff(old, dataclasses.replace(old, gpu=gpu, processors=bad))
     with pytest.raises(PersonaFileError, match="family"):
         parse_persona(json.dumps(dataclasses.replace(old, gpu=gpu, processors=bad).to_json()).encode())
-    good = next(n for n in THREADS if n != old.processors and _try(dataclasses.replace(old, gpu=gpu, processors=n), old))
+    good = next(n for n in THREADS if n != old.processors and _try(dataclasses.replace(old, gpu=gpu, processors=n)))
     change = diff(old, dataclasses.replace(old, gpu=gpu, processors=good))
     assert set(change.fields) == {"gpu", "processors"} and set(change.prefs) == {WEBGL_PERSONA_PREF, "zoom.stealth.hw_concurrency"}
 
@@ -957,10 +957,10 @@ def test_the_screen_of_the_running_machine_stays_when_its_gpu_changes_and_the_ne
     running = generate_profile(SEED, pin=old.machine_pin())
     for gpu in OTHER_GPUS:
         new = dataclasses.replace(old, gpu=gpu)
-        if not _try(new, old):
+        if not _try(new):
             continue
         from invisible_core.persona_file import machine_profile
-        kept = machine_profile(new, like=old)
+        kept = machine_profile(new)
         assert (kept.screen.width, kept.screen.height, kept.screen.dpr) == (running.screen.width, running.screen.height, running.screen.dpr)
         assert (kept.gpu.renderer, kept.gpu.vendor) == (gpu.renderer, gpu.vendor)
     write_persona(tmp_path, dataclasses.replace(old, gpu=OTHER["gpu"]))
@@ -970,18 +970,16 @@ def test_the_screen_of_the_running_machine_stays_when_its_gpu_changes_and_the_ne
     assert (machine.gpu.renderer, machine.gpu.vendor) == (OTHER["gpu"].renderer, OTHER["gpu"].vendor)
 
 
-def test_the_panel_of_a_running_machine_stays_when_its_gpu_changes_though_a_new_gpu_would_draw_another():
-    """Seed 5 has a 2560x1440 panel at 1.25 and a card; a GPU of another class draws 1920x1080 at 1: the running machine keeps its own."""
+def test_the_panel_of_a_running_machine_is_the_same_for_every_gpu_because_no_field_of_the_screen_has_the_gpu_as_a_parent():
+    """The screen is drawn from the Mozilla report and StatCounter with no parent (`test_the_screens_of_a_seed_are_the_formula_of_their_sources.py`
+    `test_the_screen_has_no_parent`): a machine of seed 5 with any GPU of the pool has the panel, the scale and the taskbar it has with its own."""
     from invisible_core.persona_file import machine_profile
     prefs = translate_profile_to_prefs(generate_profile(5), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
     old = values_of_launch(prefs, seed=5)
     running = machine_profile(old)
-    moved = [g for g in OTHER_GPUS if (lambda m: (m.screen.width, m.screen.height, m.screen.dpr) != (running.screen.width, running.screen.height,
-                                                                                                  running.screen.dpr))(
-        machine_profile(dataclasses.replace(old, gpu=g)))]
-    assert moved, "no GPU of the pool draws another panel for seed 5: the test no longer tests the keeping"
-    for gpu in moved:
-        new = dataclasses.replace(old, gpu=gpu)
-        kept = machine_profile(new, like=old)
-        assert (kept.screen.width, kept.screen.height, kept.screen.dpr) == (running.screen.width, running.screen.height, running.screen.dpr)
+    accepted = [g for g in OTHER_GPUS if _try(dataclasses.replace(old, gpu=g))]
+    assert accepted, "no GPU of the pool is accepted for the machine of seed 5: the test tests nothing"
+    for gpu in accepted:
+        kept = machine_profile(dataclasses.replace(old, gpu=gpu))
+        assert kept.screen == running.screen
         assert (kept.gpu.renderer, kept.gpu.vendor) == (gpu.renderer, gpu.vendor)
