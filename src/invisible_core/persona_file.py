@@ -58,10 +58,8 @@ from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_fo
 #: The file, inside a profile directory.
 PERSONA_FILE = "persona.json"
 
-#: The version of the layout of the file that is written, and the ones that are read (a file of 1 holds the session's five values and no
-#: value of the machine).
-FORMAT = 2
-READ_FORMATS = (1, 2)
+#: The version of the layout of the file: the one that is written and the one that is read (the file has not been published in another).
+FORMAT = 1
 
 
 class FieldSpec(NamedTuple):
@@ -149,7 +147,7 @@ class Gpu(NamedTuple):
 @dataclass(frozen=True)
 class PersonaValues:
     """Every value the file holds. ``seed`` and ``pin`` make the machine and are fixed while the browser runs; the rest is ``LIVE_FIELDS``.
-    A value of the machine that is None was not written (a file of format 1 holds none): it is not looked at, and stays as it is."""
+    A value of the machine that is None was not written: it is not looked at, and stays as it is."""
 
     seed: int
     pin: Mapping[str, Any]
@@ -375,10 +373,10 @@ def _json_doc(data: bytes) -> Dict[str, Any]:
         raise PersonaFileError("the persona file is not JSON: %s" % exc) from None
     if not isinstance(doc, dict):
         raise PersonaFileError("the persona file must hold one object")
-    if doc.get("format") not in READ_FORMATS:
-        raise PersonaFileError("format %r is not a format this core reads (%s)" % (doc.get("format"), READ_FORMATS))
-    machine = frozenset(MACHINE_FIELDS) - _OPTIONAL_KEYS if doc["format"] == FORMAT else frozenset()
-    allowed = _BASE_KEYS | (frozenset(MACHINE_FIELDS) if doc["format"] == FORMAT else frozenset())
+    if doc.get("format") != FORMAT:
+        raise PersonaFileError("format %r is not the format this core reads (%s)" % (doc.get("format"), FORMAT))
+    machine = frozenset(MACHINE_FIELDS) - _OPTIONAL_KEYS
+    allowed = _BASE_KEYS | frozenset(MACHINE_FIELDS)
     unknown = sorted(set(doc) - allowed)
     missing = sorted((_BASE_KEYS | machine) - set(doc))
     if unknown or missing:
@@ -404,7 +402,7 @@ def _machine_of(doc: Mapping[str, Any]) -> Machine:
 
 
 def parse_persona(data: bytes) -> PersonaValues:
-    """The values in the bytes of a file (format 1 or 2), or a ``PersonaFileError`` saying what is wrong. A machine no real one is (the
+    """The values in the bytes of a file, or a ``PersonaFileError`` saying what is wrong. A machine no real one is (the
     seed, the pin and the machine's values refused by ``_invariants.check_possible``) is refused here, with the invariant it breaks."""
     doc = _json_doc(data)
     machine = _machine_of(doc)
