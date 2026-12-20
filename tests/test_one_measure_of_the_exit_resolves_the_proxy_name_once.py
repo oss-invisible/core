@@ -409,3 +409,65 @@ def test_one_measure_of_the_exit_behind_an_https_proxy_by_name_asks_the_resolver
         exit.seen_error, https_proxy_by_name.server.describe())
     assert len(lookups.calls) == 1, ("one measure_exit behind an HTTPS proxy by name must ask the resolver for the name once, as the retail's DNS cache does; "
                                      + lookups.saw())
+
+
+# (7) the lookup of the name asks as the retail asks --------------------------------------------------------------------------------------------
+#
+# The retail resolves a name with ``PR_GetAddrInfoByName(host, PR_AF_UNSPEC, PR_AI_ADDRCONFIG | PR_AI_NOCANONNAME)`` (``netwerk/dns/GetAddrInfo.cpp``,
+# ``_GetAddrInfo_Portable``), and NSPR hands the system ``getaddrinfo`` the hints ``ai_family = AF_UNSPEC``, ``ai_socktype = SOCK_STREAM`` and
+# ``AI_ADDRCONFIG`` (``nsprpub/pr/src/misc/prnetdb.c``, ``PR_GetAddrInfoByName``): the flag is not set for ``localhost``, ``localhost.localdomain``,
+# ``localhost6`` and ``localhost6.localdomain6`` (glibc and Windows would drop ``::1`` for it on a host with no IPv6 interface), and a system that
+# refuses the flag (``EAI_BADFLAGS``) is asked again without it. The lookup of the core asks the resolver of the machine nothing more or less.
+
+_ADDRESS_OF_A_NAME = "203.0.113.9"
+
+
+def _resolver_that_answers(monkeypatch, refuse_flags: bool = False) -> list:
+    """Replace ``socket.getaddrinfo`` with a double that records every call as ``(host, port, family, type, proto, flags)`` and answers one address (no
+    network); with ``refuse_flags`` it refuses the call that carries a flag with ``EAI_BADFLAGS``, as a system that does not know it does."""
+    calls: list = []
+
+    def getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+        calls.append((host, port, int(family), int(type), proto, int(flags)))
+        if refuse_flags and flags:
+            raise socket.gaierror(socket.EAI_BADFLAGS, "bad flags")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (_ADDRESS_OF_A_NAME, port))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    return calls
+
+
+def _addresses_of(monkeypatch, name: str):
+    from invisible_core._proxy import parse_proxy
+
+    assert _REAL_PROXY_ADDRESSES is not None, "the core has no lookup of the addresses of a proxy"
+    monkeypatch.setattr(_geo, "_proxy_addresses", _REAL_PROXY_ADDRESSES)
+    return _geo._proxy_addresses(parse_proxy({"server": "socks5://%s:1080" % name}))
+
+
+def test_the_lookup_of_the_name_of_a_proxy_asks_for_addrconfig_every_family_and_stream_as_the_retail_does(monkeypatch):
+    calls = _resolver_that_answers(monkeypatch)
+    found = _addresses_of(monkeypatch, "gw.example")
+    assert found == (_ADDRESS_OF_A_NAME,), "the addresses were %r" % (found,)
+    assert len(calls) == 1, "the name was looked up %d times: %r" % (len(calls), calls)
+    host, port, family, kind, _proto, flags = calls[0]
+    assert (host, port) == ("gw.example", 1080), calls
+    assert flags & socket.AI_ADDRCONFIG, "the lookup of the name of a proxy must carry AI_ADDRCONFIG, as PR_GetAddrInfoByName does; it was asked with flags %#x" % flags
+    assert flags & ~socket.AI_ADDRCONFIG == 0, "the lookup asked more than the retail asks (AI_ADDRCONFIG alone, no canonical name): flags %#x" % flags
+    assert family == int(socket.AF_UNSPEC), "the retail asks for both families (AF_UNSPEC), not %r" % family
+    assert kind == int(socket.SOCK_STREAM), "the retail asks for SOCK_STREAM, not %r" % kind
+
+
+@pytest.mark.parametrize("name", ["localhost", "localhost.localdomain", "localhost6", "localhost6.localdomain6"])
+def test_the_lookup_of_a_name_of_localhost_does_not_ask_for_addrconfig_as_the_retail_does_not(monkeypatch, name):
+    calls = _resolver_that_answers(monkeypatch)
+    _addresses_of(monkeypatch, name)
+    assert [flags for *_rest, flags in calls] == [0], "the retail leaves AI_ADDRCONFIG out for %r; the lookup was asked with %r" % (name, calls)
+
+
+def test_a_system_that_refuses_the_flag_of_the_lookup_is_asked_again_without_it_as_the_retail_does(monkeypatch):
+    calls = _resolver_that_answers(monkeypatch, refuse_flags=True)
+    found = _addresses_of(monkeypatch, "gw.example")
+    assert found == (_ADDRESS_OF_A_NAME,), "the addresses were %r after the calls %r" % (found, calls)
+    assert [flags for *_rest, flags in calls] == [int(socket.AI_ADDRCONFIG), 0], (
+        "the retail asks again without AI_ADDRCONFIG when the system answers EAI_BADFLAGS (and only then); the calls were %r" % (calls,))
