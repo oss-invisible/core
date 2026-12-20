@@ -146,11 +146,15 @@ jobs:
           python "$d/ci_mozilla_defects.py" check --file ci/mozilla-defects.json --engine-version "$version"
       # -rs prints WHY anything skipped, so a skip is readable in the log
       # instead of being indistinguishable from a pass.
+      # `-n 4 --dist loadfile`: the 4 processors of a runner of this public repository, one test FILE per worker at a time. The same tests, on the
+      # same 8 legs, with the same verdict (the junit below holds every test by name); only how many run at once changed (about 16 to 20 minutes
+      # in series). A test that shares a port or a path with another file is made independent of it (its own tmp_path, port 0), never taken
+      # out of the run and never given a longer wait (tests/test_the_unit_suite_runs_in_parallel.py).
       - name: Run the suite
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest -q -rs -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" | tee ci-report.txt
+          python -m pytest -q -rs -n 4 --dist loadfile -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" | tee ci-report.txt
 
       # The junit of the leg, kept whether the leg is green or red: what a reader confirms "these tests PASSED, by name" from (the step output of
       # `pytest -q` has no names). The attempt is in the name: upload-artifact v4 answers 409 for a name the run already holds, which a re-run of the
