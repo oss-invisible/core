@@ -752,6 +752,42 @@ def test_the_pref_holds_the_three_values_of_the_persona_of_the_pool_for_every_pe
             "int_params": persona["prefs"][PERSONA_RECORD_KEYS[2]]}
 
 
+#: What a GPU of the pool decides besides the composite, and that holds from the NEXT start: the blocklist outcome of the graphics features of the
+#: real device behind the renderer (`gpu.device`). It is the list of `elenco-vivi.md` («gpu.device con lo stato delle funzioni grafiche»).
+GPU_PREFS_FROM_THE_NEXT_START = frozenset({"zoom.stealth.gfx.feature_status"})
+
+
+def test_two_gpus_of_the_pool_differ_in_the_prefs_a_running_browser_reads_only_in_the_composite():
+    """The composite (`zoom.stealth.webgl.persona`: renderer, vendor, integer parameters) is ALL the GPU a page reads while the browser runs: the
+    same machine given any two GPUs of the pool is composed with prefs that differ in it and, from the next start, in the outcome of the
+    graphics features of the device. Any other pref that moves with the GPU (the float and shader parameters, the extension lists, WebGL 2,
+    the samples) would be a second truth a change of the composite leaves behind, and the change would be seen as two GPUs by a page."""
+    base = generate_profile(SEED)
+    pool = _webgl_personas._gpu_pool()
+    assert len(pool) >= 2
+
+    def composed(persona):
+        gpu = next(generate_profile(s, pin={"gpu.renderer": persona["renderer"], "gpu.vendor": persona["vendor"]}).gpu for s in range(SEED, SEED + 400)
+                   if _try_profile(s, persona))
+        return translate_profile_to_prefs(dataclasses.replace(base, gpu=gpu), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+
+    composites = [composed(p) for p in pool]
+    assert not GPU_PREFS_FROM_THE_NEXT_START & set(LIVE_PREFS)
+    for i, a in enumerate(composites):
+        for b in composites[i + 1:]:
+            moved = {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+            assert WEBGL_PERSONA_PREF in moved
+            assert moved - {WEBGL_PERSONA_PREF} <= GPU_PREFS_FROM_THE_NEXT_START, sorted(moved - GPU_PREFS_FROM_THE_NEXT_START - {WEBGL_PERSONA_PREF})
+
+
+def _try_profile(seed, persona):
+    try:
+        generate_profile(seed, pin={"gpu.renderer": persona["renderer"], "gpu.vendor": persona["vendor"]})
+        return True
+    except ValueError:
+        return False
+
+
 def test_a_change_of_gpu_is_one_pref_holding_the_three_values_together_and_nothing_of_the_device():
     old = _values()
     change = diff(old, dataclasses.replace(old, gpu=OTHER["gpu"]))
