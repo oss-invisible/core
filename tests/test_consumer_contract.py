@@ -364,6 +364,19 @@ CONTRACT = {
         # removed `doctor` subcommand used to do on request.
         "EngineMismatch", "active_seal", "engine_problems", "verify_engine",
     },
+    # The persona file of a profile, since the persona-live work: the wrapper
+    # writes it at launch (`write_persona`, `persona_path`, `PERSONA_PREF`,
+    # `persona_pref`, `state_for`, `values_from_declaration`), watches it
+    # (`PersonaWatcher`, `LiveState`, `LiveContext`, `Location`,
+    # `register_state`, `unregister_state`, `take_persona`, `live_commands`),
+    # decides whose a context field is (`follows`) and reads the pin of a
+    # profile (`pin_of_profile`).
+    "invisible_core.persona_file": {
+        "PERSONA_PREF", "LiveContext", "LiveState", "Location", "PersonaWatcher",
+        "follows", "live_commands", "persona_path", "persona_pref",
+        "pin_of_profile", "register_state", "state_for", "take_persona",
+        "unregister_state", "values_from_declaration", "write_persona",
+    },
 }
 
 
