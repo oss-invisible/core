@@ -3,12 +3,11 @@
 A persona is the renderer and vendor pair a page reads, with what comes with it: the getParameter values and the
 shader precisions of `_fpforge/data/webgl_gpu_pool.json`, and the extension lists of `data/retail/webgl_extensions.json`.
 Which persona and which device a seed has is drawn with the rest of the profile (`_fpforge/profile.py`); this module
-reads them back for the prefs, and gives the class a persona is drawn for. A renderer ends ", D3D11)", the full ANGLE
+reads them back for the prefs. A renderer ends ", D3D11)", the full ANGLE
 wire format, or Firefox's SanitizeRenderer answers "Generic Renderer".
 """
 from __future__ import annotations
 
-import re
 from typing import Dict, List, Optional
 
 from . import _retail
@@ -38,76 +37,6 @@ _EXT2 = (
 _ENABLED = True
 
 
-def classify_gpu(gpu_value: Dict[str, str]) -> str:
-    """The class of a persona, one of six, from its renderer: the class the screen and the browsing history are
-    drawn for. Every table conditioned on it has a row for each class (`generate.check_tables`)."""
-    r = gpu_value.get("renderer", "")
-
-    if re.search(r"Intel.*HD Graphics (3000|4000|2500)", r):
-        return "integrated_old"
-    # Discrete Intel Arc DESKTOP/dGPU cards (A-series / B-series, e.g. A750,
-    # A770, B580) are discrete GPUs (~RTX 3060 tier for A7xx), NOT the
-    # integrated "Arc 130T/140T/Graphics" iGPUs in Core Ultra chips. Route the
-    # discrete SKUs to a coherent discrete-GPU class so the conditioned bundle
-    # (cores, screen, storage) matches a real discrete-GPU machine; A3xx are
-    # entry discrete -> low_end, A5xx/A7xx/Bxxx -> mid_range. Bare "Arc 1x0(T/V)"
-    # integrated names do NOT match and fall through to integrated_modern below.
-    m = re.search(r"Intel.*\bArc(?:\(TM\))?\s+([AB])(\d)\d\d\b", r)
-    if m:
-        return "low_end" if m.group(2) == "3" else "mid_range"
-    if re.search(
-        r"Intel.*(HD Graphics (4[56]|5\d\d|6\d\d)|UHD Graphics|Graphics Family|Iris|Arc)",
-        r,
-    ):
-        return "integrated_modern"
-    if re.search(
-        r"AMD.*(Radeon(\(TM\))? (Graphics|6\d\dM|7\d\dM|8\d\dM)|Vega [0-9]|"
-        r"Renoir|Rembrandt|TM Graphics)",
-        r, re.IGNORECASE,
-    ):
-        return "integrated_modern"
-
-    # NVIDIA: Firefox SanitizeRenderer.cpp collapses every GeForce into one of
-    # 3 vintage buckets (8800 GTX / GTX 480 / GTX 980). The renderer string
-    # exposed to JS is therefore vintage; pairing it with modern cores/screen
-    # creates an internal mismatch that the studied system's tampering_ml flags. We pick
-    # `low_end` for all 3 buckets so cores stay 4-12 and screen 1080-1440p,
-    # consistent with what a real user with each of those (vintage) cards
-    # would have. Workstation overrides keep their high-tier classification.
-    if re.search(
-        r"(GeForce (8\d\d\d?|9\d\d\d?|GTX 980|GTX 480|GT 1030|GT 710|GT 730|"
-        r"GT 220|GT 240|210|310)|Quadro K\d|Radeon HD [1234]\d\d\d)", r,
-    ):
-        return "low_end"
-
-    # NVIDIA discrete (any other GeForce - should be rare after the pool was
-    # collapsed to the 3 sanitize buckets, but kept as a safety net).
-    m = re.search(r"GeForce\s+(?:GTX\s+|RTX\s+)?(\d{3,4})", r)
-    if m:
-        if "Quadro" in r or "Workstation" in r:
-            return "workstation"
-        # Anything that survives the sanitize collapse stays low_end to avoid
-        # the modern-cores/vintage-renderer pairing.
-        return "low_end"
-
-    # AMD discrete
-    m = re.search(r"Radeon[^0-9]*(\d{3,4})", r)
-    if m:
-        n = int(m.group(1))
-        if "FirePro" in r or "Radeon Pro" in r:
-            return "workstation"
-        if n >= 5700:
-            return "high_end"
-        if 5500 <= n <= 5600 or 580 <= n <= 590:
-            return "mid_range"
-        return "low_end"
-
-    # Fallback
-    return "mid_range"
-
-
-
-
 def _with_retail_extensions(prefs: Dict, lists: Dict) -> Dict:
     """The persona's prefs with the two extension lists the retail captures give (R23 of
     captures/pinned.json, `data/retail/webgl_extensions.json`), put where the pool file used
@@ -126,7 +55,7 @@ def _with_retail_extensions(prefs: Dict, lists: Dict) -> Dict:
 
 def _gpu_pool() -> List[Dict]:
     """The Windows personas of the pool (a session always claims Windows), one for each persona of gpu_personas.json,
-    read from the file on every call: {key, renderer, vendor, gpu_class, prefs}, the prefs being the
+    read from the file on every call: {key, renderer, vendor, prefs}, the prefs being the
     zoom.stealth.webgl.* values the persona declares."""
     lists = _retail.table("webgl_extensions")
     pool: List[Dict] = []
@@ -135,7 +64,7 @@ def _gpu_pool() -> List[Dict]:
         renderer = prefs["zoom.stealth.webgl.renderer"]
         vendor = prefs["zoom.stealth.webgl.vendor"]
         pool.append({"key": e["renderer_out"][:48], "renderer": renderer, "vendor": vendor,
-                     "gpu_class": classify_gpu({"renderer": renderer, "vendor": vendor}), "prefs": prefs})
+                     "prefs": prefs})
     return pool
 
 

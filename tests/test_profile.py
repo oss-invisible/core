@@ -11,7 +11,6 @@ from invisible_core._fpforge import generate_profile
 from invisible_core._fpforge.generate import REGISTRY, TABLES, pin_keys
 from invisible_core._fpforge.profile import Profile
 
-CLASSES = {"low_end", "mid_range", "high_end", "integrated_old", "integrated_modern", "workstation"}
 INTEL_400 = "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
 
 
@@ -27,7 +26,7 @@ def test_a_field_a_pref_reads_can_be_pinned(key):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("key", ["webgl.msaa_samples", "gpu.class_tier", "screen.tier", "screen.avail_width",
+@pytest.mark.parametrize("key", ["webgl.msaa_samples", "screen.tier", "screen.avail_width",
                                  "screen.avail_height", "seed", "browsing_history", "windows_version"])
 def test_a_field_no_pref_reads_cannot_be_pinned(key):
     """The pins that only set a label, which nothing downstream reads (#419)."""
@@ -37,7 +36,7 @@ def test_a_field_no_pref_reads_cannot_be_pinned(key):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("key", ["bogus", "network.port", "screen.brightness", ""])
+@pytest.mark.parametrize("key", ["bogus", "network.port", "screen.brightness", "", "gpu.class_tier"])
 def test_a_key_that_names_no_field_is_refused(key):
     with pytest.raises(ValueError, match="no field has this key"):
         generate_profile(seed=42, pin={key: 1})
@@ -64,7 +63,6 @@ def test_generate_profile_happy_path():
     assert p.gpu.vendor
     assert p.gpu.renderer
     assert p.gpu.device
-    assert p.gpu.class_tier in CLASSES
     assert p.screen.width > 0
     assert p.screen.height > 0
     assert p.hardware.concurrency > 0

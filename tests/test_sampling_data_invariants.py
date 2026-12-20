@@ -111,9 +111,7 @@ def test_the_windows_pool_has_one_entry_per_persona():
     assert sorted(renderers) == sorted(o.value["renderer"] for o in TABLES["gpu_personas"].rows([]))
 
 
-def test_every_persona_of_the_draw_is_in_the_pool_and_has_a_class_the_tables_cover():
-    pool = {(e["renderer"], e["vendor"]): e["gpu_class"] for e in _gpu_pool()}
-    covered = {json.loads(key[0]) for key in TABLES["screens"].options}
+def test_every_persona_of_the_draw_is_in_the_pool():
+    pool = {(e["renderer"], e["vendor"]) for e in _gpu_pool()}
     for o in TABLES["gpu_personas"].rows([]):
-        klass = pool.get((o.value["renderer"], o.value["vendor"]))
-        assert klass is not None and klass in covered, o.value
+        assert (o.value["renderer"], o.value["vendor"]) in pool, o.value

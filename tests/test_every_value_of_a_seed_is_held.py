@@ -6,11 +6,12 @@ every kind, one digest per declared field with no pin. What a surface is, and wh
 same on every host, is in `_every_value_of_a_seed.py`. The machine, the prefs and the cookies were taken on the generator of #419,
 which moved every seed once; the hand, the WebRTC network and the position are main's, which #419 does not touch. The
 hand is read whole, and the last bit of its floats is the libm's, so its digests are one for each system the CI runs.
-The field `windows_version` (#419) came in later and moved only the `profile` surface of the sets with a pin, which
-holds every field of the registry: `BEFORE_THE_FIELD` holds their digests from before it, and a test takes the field out of
-the profile and finds them again. The field `screen.avail_height` was then corrected (the height less the taskbar at the
-scale, as the engine is given it, and not less the CSS pixels of the taskbar): it moves the seeds with a scale other than 1,
-the surface `screen.avail_height` and the `profile` of the sets with a pin; the test puts the old value back as well.
+The screen, the browsing history and the class of the GPU moved once more for the 77: the screen is drawn from the Mozilla
+report and StatCounter with no parent, the history is one row, and `gpu.class_tier` is gone (a surface that does not exist
+any more is not held). They move the surfaces `screen.*`, `browsing_history`, `cookies`, `prefs`, `prefs on Linux`, and the
+`profile` of the sets with a pin, which holds every field of the registry; no other surface moves (the GPU, the hardware,
+the audio, the fonts and the hand are the digests they had). The bridge test that found the `profile` digests of before
+the field `windows_version` again is gone: its digests were of a profile that no longer exists.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -18,8 +19,6 @@ commit, and says how many seeds move and why.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import replace
 
 import pytest
@@ -31,23 +30,22 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "0c1b5e776de82ff6e63bae27e562755e8ee30adfbd4cecf0e18aada0008cb1b7",
+        "prefs": "cd98c06e6cc80e604ea038fd644e13389f54147cf7c143857d605b2bde7bc168",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
         "gpu.renderer": "413147f3c7fa990cc2ad3e9fb433a3a2b48e713387750cab575e1af079f563ef",
-        "gpu.class_tier": "151dcac34aee5440cb699b9c381a03c95ccc4d493028da37e9546e1258621b90",
         "gpu.device": "554872c42072149a9cab90a73e3965f4c646a4a1edc1ee49be2cd206fe30ad78",
-        "screen.panel": "8954d05f5db489b0b6d6ac8bed92760b81455725304baccac42a897046b79aa5",
-        "screen.width": "6b9629193a4b09d5d360b7ec90c8f6ef7566d6a65ede0146b46cbbf0c9c76f73",
-        "screen.height": "a8f59e067a9ffac1857a88844d145a7600012c4f4739c61a35be246d541ae7ed",
-        "screen.dpr": "ed47281c715928a3aed648dff7403d024b1af052d4ea7b307572865ace67901d",
-        "screen.avail_width": "6b9629193a4b09d5d360b7ec90c8f6ef7566d6a65ede0146b46cbbf0c9c76f73",
-        "screen.tier": "b67ff584b512a3c8976a944699c65bc3db453acccaf13f20b757110fac8982ca",
+        "screen.panel": "4274751b4ef525c4988802c24eadabdeeb5469f57ab2a56542a509b5930c10c2",
+        "screen.width": "5872858cdc9aabee84bb3a6282f44541e7baae5dd4bf7f62b8d67a24adabe554",
+        "screen.height": "812e22f4ae7c7c8243cd61359c69b3ef526b09137e07e08be010bf419a6de378",
+        "screen.dpr": "caf7399b83ee8b867cb21ca7a11fcd3b5b196ba26c88607b55a66009dd367f78",
+        "screen.avail_width": "5872858cdc9aabee84bb3a6282f44541e7baae5dd4bf7f62b8d67a24adabe554",
+        "screen.tier": "387265909cdd7584b8015a0ff21d69cb7657d17c7eb3523ba2554bd7a6e1c0b4",
         "screen.refresh_hz": "112289dc0cd2a47b79f67a37146b45eba93c0ebf023d3e0ca1a2be8bbb346a59",
         "screen.color_depth": "1cf27c04afdb71ebe40d45d404455fc0d1f55e79d2abc4f8bc2a5d1a3dfa67d9",
         "screen.taskbar_px": "2f41011fec5c74d1a5e0c619c53889b852da54478f1f6b19a51454a3b07b2dbb",
-        "screen.avail_height": "81ee3774c020396a1e1ff2b52e96b99162e4f31560c7a4ae62316411d0c3d89b",
+        "screen.avail_height": "90a4b3cb98cb2cda7990a38d98bfae72070582feced59c4eb2470374fa9e05de",
         "hardware.cpu_family": "c57f6a3825eecb0c00e01106f89fc0f92c6278dc7212931cfb71f898182fd968",
         "hardware.concurrency": "911411e7a9fb2953b5591a87ff8ad26364eeb7eb1284e2549f4826b4c3f1ce85",
         "hardware.storage_quota_mb": "e9a077dc3c5ad7619a566691e37250e6c1b44fe0b7013799b2870731ec2c096c",
@@ -99,63 +97,62 @@ HELD = {
         "windows_version": "cb03ecb334ae9d46220b51a2ef7daf8911a6075b8dd25845b52087c9316a9626",
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
-        "browsing_history": "f79c11fa606b0a4e094356492b8802469cdff55e6615f136ff22d3aeb42827cd",
-        "prefs on Linux": "8ef47f841f9c7696c47aa04f67de867821de04dea0f44dae1c2c6b74e61df8f0",
-        "cookies": "d41e5fc489427d206019db37e593f03d750cb64108ffed9b2ac9f053487e2d14",
+        "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
+        "prefs on Linux": "91391f688917f4eb47081adefa6eacd723a57d6014085f82bceec0044db178c2",
+        "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "ff51e9523fcd79b67118de0ed32f9f09bd257da50d68cdc5a8c1eb755bf3f503",
-        "profile": "17f85155244021ca5f1ba48c4207372784a82d2dcbf7edaf6834a0fbe9e69626",
+        "prefs": "71f37db5da6c5b8f5213e8c3ce5b5460103ffb4e45ab26b477440998ce7ab392",
+        "profile": "bafe3becd5d969ad4f2377d0595e6ec9e9a5f50709327d5ef3932113d25f1ef7",
     },
     "screen": {
         "prefs": "f7bf13c3db7837e9ee128ecdff7aa8c6349321bce4733fe326f09d51c167cc9c",
-        "profile": "1e324fc4b0e201b9759cdc7fcb44034e7cc495277f8e9f366af0d78f9db37da2",
+        "profile": "9e3cc4c127b0b9b116aa706055334922d485da827d47324f9b106a0b5535799d",
     },
     "gpu.device": {
-        "prefs": "46997ebcd1ebea4d80b5ffdfd65005c09ced8c7d624c8b850180d67ad93489a6",
-        "profile": "e99bad46cb2b8e43b54d8552e7d941661d32d1a78ba75a420404bd65cce427b6",
+        "prefs": "a6658d37aedbbee91bc0f57a2a302ae783a2b9cdf697e76650d12e85b1918e43",
+        "profile": "ec1dff03540e652d5e82a2e1a49ecd857e8d0f1f9b1ae7b7a0dbedf997dfdae4",
     },
     "screen.taskbar_px": {
-        "prefs": "d93c5fae26c0b99817576020ebbb5c1c8307512473c7fb2461c4cf1dee2a14dd",
-        "profile": "8f41a816658335ae3a126551760e7c09fb73ef689005d857cb58c0537079d8f3",
+        "prefs": "15d58c338386864d43d9a16b763f6cc389166db4b50259441730e0f89087aebc",
+        "profile": "dd88eedc0726860132e6f8ca66fd30ed5eac2f687106681d04079fd84ced036d",
     },
     "codec": {
-        "prefs": "717e00adbe09e4b0ab3ed21f0e0fd3620aa01bf06fe62896b6ee5dfc9936186c",
-        "profile": "5264162c25855b860ff19bd79bdadf8cea9cbf5078ac562abee58ece2ac8f86b",
+        "prefs": "6f7e051b14cec6112ecb65add17a2eaed184b37d84f946b945140b80d3650678",
+        "profile": "8a7ee50ec9dc690c9e6bb82ad5682dc8993abd76e89a76964367c6154ab0b8a6",
     },
     "hardware.concurrency": {
-        "prefs": "0f7e4878f3857314e5724ba40aeaa591ef5bf29d34b73820681d555ec09293e5",
-        "profile": "dfe1f1c8eb607b2939665639963779bed334a4611ed79625f0cef9fb501607b7",
+        "prefs": "4246e0416cbc33331c7ba1d32e9e63b9d2d496cf2d75490ea5ae1bd85f7f97db",
+        "profile": "d94cb2c7c21402961e0c8c4a5450c3de73275081c07eb98356bba886436781f1",
     },
     "font": {
-        "prefs": "824bd109e23ff6d067114bda99f6760ef771a44812a43b4693440b6f3da258a1",
-        "profile": "c1d86576f2ec3b3c2ca8412b7047ffacbc7b7df7fb18868c504e37ea9b215f24",
+        "prefs": "157e16efa37e7fcd68091c74459e0626214286189f12bb616ac9de2564ae93a9",
+        "profile": "6c8b86958e2436f62c73971ae1bd502bbd6ba735d30f062c756ceac8a095200b",
     },
 }
 
 #: The same with no pin over 200,000 seeds. The suite does not take it: `python tests/_every_value_of_a_seed.py wide`.
 HELD_WIDE = {
-    "prefs": "0b863383df7dab01966cb94c941036a0cc7f3d7b44d25a8da194b03941702e8d",
+    "prefs": "72111dada0832dadf2e439ac01bf74b4024a6ed46858c631b97e85c52934f654",
     "seed": "932fbcd6d0a0af014bc7dd23eb060ab7841a102fcd7405a222480c2e811ffa41",
     "gpu.persona": "c39331e2a93f57d10eddb914fd45f25f9d67f0d0256f42da33144a46e302375e",
     "gpu.vendor": "b56fcb3b96bf0e9d84028e362a033c2eaa33000e1aaf334a2b7cee054cea36ba",
     "gpu.renderer": "ebce370ac6131a553cb3a22874dfafc7e5c5a3fc0bb6211782dd1e8f28cf8e37",
-    "gpu.class_tier": "ffc13fbcec009fcf272b801bbd675ef7736d31f8968a995e4cd83fdfdcbf6461",
     "gpu.device": "48e381dd3d9bffcb114c9134cb2dba8ef595007965a57262f951fac320710465",
-    "screen.panel": "8f0bdb21b9cd340b96285b936bb7572b1c6a105a82e7dce2d2540575a6271325",
-    "screen.width": "9513776e99fea678d7b36794866401ffc316b9751df0f9eb41038ee0c32f0443",
-    "screen.height": "903142cbbb6ea91a33c27290708f401888b47952c4ef9b73fb0929dd70ddd943",
-    "screen.dpr": "e1cd23c714c9f943f46b4995d6411f873af76a51fddf3ca8958dfcd2fe9180d4",
-    "screen.avail_width": "9513776e99fea678d7b36794866401ffc316b9751df0f9eb41038ee0c32f0443",
-    "screen.tier": "4656e652be983b6a3181c14a68d998112980c8340f0231a54578892bd482fe52",
+    "screen.panel": "ceb8ec6b40b29de1fdeae1a46b034a78de3fde932525ba30be1391c7b2810408",
+    "screen.width": "e14c3e02ffd57a4fb680682e7e2beb455ff5b4868b85f839236c94741774bb3d",
+    "screen.height": "a5b9ea1153ec4b495d0919f03b32a4a88b5a7fc62988f9cc9efdddd802cd5f9a",
+    "screen.dpr": "6a0bb74c8bcbf0af8c2bf3440abd368b655f228b2694ae189058f002eebfb912",
+    "screen.avail_width": "e14c3e02ffd57a4fb680682e7e2beb455ff5b4868b85f839236c94741774bb3d",
+    "screen.tier": "96af8e357e5fc21cbd6b406c294621fc082027391c4382c884ed12761a6dc958",
     "screen.refresh_hz": "5ed962c37d022eb866a5103891aa9e27e0f12465fc301a0aa5afde6917dcaaa5",
     "screen.color_depth": "f05407f535aec80a1a9cde30c6399be843830647333932c287bb06e4b5ee9589",
     "screen.taskbar_px": "847d954b6c04780e3050ef33329c1aac4838da18fad3c8bc26b45a8732b031b0",
-    "screen.avail_height": "800f6b8ae21c442227af3a8742f93ee9505b237413bbb732f6801701123c8279",
+    "screen.avail_height": "a90266458628a317ffc0d2f636db35691efda468edf921a5b5ae3546f052ef16",
     "hardware.cpu_family": "2741c120ff8b6cb15bcb52e99575fdd6995347159101fc335fe5bfc64c70ba50",
     "hardware.concurrency": "ed71f51a16da714f6b43c6ed48465f25cc131b1e5a716a16f371e3921a6c0efa",
     "hardware.storage_quota_mb": "f7e8c6d3d09cd718451b12c4be01cd3d8515cff8ece83413ee94bc0606ddffc6",
@@ -207,27 +204,15 @@ HELD_WIDE = {
     "windows_version": "9bf5a892eac5e9c99544f94e594ffef2ec1446dc45745c1ace38672265914dc6",
     "dark_theme": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "branding": "dcadc1e4390b538f473946443bf9fdb27203af68f873891d78ae63307bbdd366",
-    "browsing_history": "ca41ffc829ead4feb3ef606770e030cfb7cd833608642ae927d5802f0c53b44a",
-    "prefs on Linux": "d1dc9555ea9b882c29c9dc298e0a2b6342482122543778c474b9c5a376ecbad9",
-    "cookies": "019f62453fa874b26c9fe480e456202809463a53ec90e8e420422ddeed47aa24",
+    "browsing_history": "b69f2a85e20da202d354cf93a96cb08404a2c21bff01c298e12948cb9873f80f",
+    "prefs on Linux": "1547f14573bb755c8f896cc70fff9cdff3ed41956a985a8a4042d3583505ffcb",
+    "cookies": "dd3b4c07927d7fd1353a6da70008eacb9f6bfb667b37874d38ad20a4e73938dc",
     "hand": {"linux": "b78eac70f35f3fb4836d67af4a4d104ae7ef4fbd970b6f70c107ab2011c2f6af",
              "win32": "5331238900e761b1accf883809d191c3d4c344bad9e48140ac0dcbeb5e21a0b6"},
     "webrtc": "13858a423280cd938bb8e1fe7499382ed861854666c9e705d4cc9a9b8a061c46",
     "geoposition": "86818f0986ad085ce982335b2e5132c67bde0ea93796acfad9cf3fc2a003e402",
 }
 
-
-
-#: The `profile` digest of each set with a pin as it was before the field `windows_version` (#419), the digests of 3e675b2.
-BEFORE_THE_FIELD = {
-    "gpu.renderer": "03ea93628cdb68197ab9d424a7206fd0d1b378aa5f43e4b1ee49fa9875dff551",
-    "screen": "083dc323c72f1bfee6d27cfad14721f02984392d5a7003d0336f78fed3b43a52",
-    "gpu.device": "6d0b8f89305d78c7ad0c6f2a2a455a86072efbadc153d218d5b5290f004d9415",
-    "screen.taskbar_px": "9e5296957aa28fa013b7961f09f943c9b366e1c1bec3e927e8b1347a0f4115b9",
-    "codec": "9bf13bef6307d0b6285a337d72334c413928877bf0750e10465285f1b849fee5",
-    "hardware.concurrency": "c395f1f18ff3b367030d7b81fe455b59cc769ff5ef1a21d45c61538f759caab8",
-    "font": "763a15ec1b7e223e46cd11a0e7b60d9b4e1a67ab1359c7491e023328d775783f",
-}
 
 
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
@@ -257,21 +242,6 @@ def test_the_wide_digests_of_main_are_fixed_by_hand():
     """A fixing taken by hand from main: the 200,000 seeds of `wide` are not run in the suite, so HELD_WIDE is held
     against main's digests as written. `python tests/_every_value_of_a_seed.py wide` computes them from the code."""
     assert {k: HELD_WIDE[k] for k in MAIN_WIDE} == MAIN_WIDE
-
-
-@pytest.mark.parametrize("pins", [pins for pins in judge.PINS if pins != "no pin"])
-def test_the_profile_of_a_set_with_a_pin_moved_only_by_the_field_windows_version_and_the_work_area(pins):
-    """The profile digest of each set, computed from the code without the key `windows_version` and with the field
-    `screen.avail_height` as it was (the height less the taskbar in CSS pixels, a value that was wrong at a scale other
-    than 1: the engine is given the height less the taskbar at the scale, `prefs.py`), is the one it had before the
-    field `windows_version` existed. So the digests of before move for these two facts and for no other."""
-    shas = []
-    for seed in judge.SEEDS:
-        profile = dict(judge.values(seed, pins)["profile"])
-        del profile["windows_version"]
-        profile["screen.avail_height"] = profile["screen.height"] - profile["screen.taskbar_px"]
-        shas.append(hashlib.sha256(json.dumps(profile, sort_keys=True).encode("ascii")).digest())
-    assert hashlib.sha256(b"".join(shas)).hexdigest() == BEFORE_THE_FIELD[pins]
 
 
 @pytest.mark.parametrize("pins", judge.PINS)

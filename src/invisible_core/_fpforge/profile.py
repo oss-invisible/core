@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from .. import _retail
-from .._webgl_personas import classify_gpu
 from .. import constants
 from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import max_offered_scale, offers_scale
@@ -756,10 +755,6 @@ def _render_noise_seed(value: object) -> object:
     return value
 
 
-def _gpu_class(renderer: str) -> str:
-    return classify_gpu({"renderer": renderer})
-
-
 def _whole_width(width: int) -> int:
     return width
 
@@ -812,16 +807,12 @@ class Panel:
 
 @dataclass(frozen=True, kw_only=True)
 class GPUProfile:
-    """The GPU a page reads: a persona, its class and the real device behind it."""
+    """The GPU a page reads: a persona and the real device behind it."""
     #: The persona: the vendor and renderer strings a page reads, one value. Its WebGL parameters come with it
     #: (`_webgl_personas.persona_for`). It is pinned through its two parts.
     persona: Persona = drawn("gpu_personas", pref=False)
     vendor: str = part("gpu.persona")
     renderer: str = part("gpu.persona")
-    #: "low_end", "mid_range", "high_end", "integrated_old" or "integrated_modern": the class the screen and the
-    #: browsing history are drawn for. No pref reads it.
-    class_tier: str = derived(_gpu_class, parents=("gpu.renderer",), source="classify_gpu of the renderer",
-                              pref=False)
     #: The real device behind the renderer's bucket, a label of win_gfx_devices.json, whose blocklist outcomes the
     #: engine declares.
     device: str = drawn("gpu_devices", parents=("gpu.renderer",))
@@ -834,9 +825,10 @@ class ScreenProfile:
     A page reads CSS pixels, the panel divided by the scale as Windows Firefox divides it (retail 151, 2026-10-08: a
     2048x1280 panel reports 1638x1024 at 125%), and every CSS size is derived here and nowhere else.
     """
-    #: The panel and its scale, one value: a row of the table is a screen that exists. It is pinned through its three
-    #: parts, and a pin of some of them keeps the screens that agree.
-    panel: Panel = drawn("screens", parents=("gpu.class_tier",), pref=False)
+    #: The panel and its scale, one value: an option of the table is a screen that exists. Nothing public crosses the
+    #: screen with the GPU, so it is drawn on its own. It is pinned through its three parts, and a pin of some of
+    #: them keeps the screens that agree.
+    panel: Panel = drawn("screens", pref=False)
     width: int = part("screen.panel")
     height: int = part("screen.panel")
     #: The work area: the whole width, and the height down to the taskbar. No pref reads them; the engine derives the
@@ -1105,7 +1097,6 @@ _PREFS_DICT_FIELDS = {
     "stealth_seed": "seed",
     "webgl_vendor": "gpu.vendor",
     "webgl_renderer": "gpu.renderer",
-    "gpu_class": "gpu.class_tier",
     "gfx_device": "gpu.device",
     "screen_w": "screen.width",
     "screen_h": "screen.height",
@@ -1182,7 +1173,7 @@ class Profile:
     branding: str = constant(BRANDING, source="the retail brand", check=_branding)
     #: The sites the persona has visited, {name, category, cookie_profile}, which the cookie pre-seed reads. No pref
     #: reads them.
-    browsing_history: List[Dict[str, str]] = drawn("browsing_history", parents=("gpu.class_tier",), pref=False)
+    browsing_history: List[Dict[str, str]] = drawn("browsing_history", pref=False)
     #: The Windows version the engine declares, `10.0.<build>.<ubr>`: what a page reads of the system through
     #: STEALTHFOX_WINDOWS_VERSION and MOZ_GFX_SPOOF_WINDOWS_VERSION. No pref reads it.
     windows_version: str = drawn("windows_versions", pref=False)
@@ -1194,10 +1185,11 @@ class Profile:
         of this profile it stands for, so a pin shows here as it does on the profile. `screen_avail_h` is the work
         area's height that the engine is given: the screen's height less the taskbar at the scale. The values are those of the
         generator of the 77, which moved once for #419: a seed gives the machine this profile describes, not the one
-        the 76 gave it. It has 70 of the 71 keys of the sampler. `intra_tier`, the label of the budget, standard or
-        premium draw of the old sampler, is absent: the new generator has no such draw, and none is made up
-        (`gpu_class` is a key). `user_agent`, `platform`, `oscpu`, `app_version`, `app_code_name`, `product_sub` and
-        `webdriver` are the shared constants of the core (`constants.py`, each with its source in Firefox), which are
+        the 76 gave it. It has 69 of the 71 keys of the sampler. `intra_tier`, the label of the budget, standard or
+        premium draw of the old sampler, is absent: the new generator has no such draw, and none is made up.
+        `gpu_class`, the class of the GPU the 76 drew the screen and the browsing history for, is absent too: the
+        screen and the history no longer depend on the GPU. `user_agent`, `platform`, `oscpu`, `app_version`,
+        `app_code_name`, `product_sub` and `webdriver` are the shared constants of the core (`constants.py`, each with its source in Firefox), which are
         not fields of the profile. This method is going away: its
         removal will be announced before it happens.
         """

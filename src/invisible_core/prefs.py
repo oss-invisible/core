@@ -1206,7 +1206,7 @@ def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
     the shared ANGLE D3D11 caps (vendor-independent - identical on any host, per the
     ANGLE source) and whose extension list is FORCED below. That is a coherent fake
     GPU that passes the studied system host-independently (the host's real GPU never leaks). If no
-    validated persona exists for the sampled gpu_class yet, fall back to the host-real
+    validated persona exists for the sampled GPU yet, fall back to the host-real
     renderer (empty -> native ANGLE; SanitizeRenderer at ClientWebGLContext.cpp:2592).
     Apply the telemetry-derived real-Firefox GPU persona on EVERY host (Win/Linux/Mac).
     We must ALWAYS look Windows (rule), and the WebGL override is platform-independent:

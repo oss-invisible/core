@@ -411,7 +411,14 @@ def test_the_persona_pool_only_draws_screens_at_scales_windows_offers():
 
     pairs = {(o.value["width"], o.value["height"], o.value["dpr"])
              for rows in TABLES["screens"].options.values() for o in rows}
-    assert len(pairs) == 15
+    # The table is what `scripts/tables/mozilla_hardware.py` computes from the report and StatCounter (25 options in the 77): the pairs are the script's, not a number typed here.
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("_tables_mozilla_hardware_frames", Path(__file__).resolve().parents[1] / "scripts" / "tables" / "mozilla_hardware.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    assert pairs == {(o["value"]["width"], o["value"]["height"], o["value"]["dpr"]) for o in script.screen_options()}
     not_offered = sorted(c for c in pairs if not wf.offers_scale(c[2], c[0], c[1]))
     assert not_offered == []
 
