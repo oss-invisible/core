@@ -1,0 +1,479 @@
+{
+  "build_id": "20261022150525",
+  "command": [
+    "D:\\a\\_temp\\ff\\extracted\\core\\firefox.exe",
+    "-no-remote",
+    "-profile",
+    "D:\\a\\_temp\\tmppz_wa2ru\\profile",
+    "-marionette",
+    "http://127.0.0.1:53384/"
+  ],
+  "dev_px_per_px": null,
+  "display": {
+    "dpi": {
+      "active_paths": 1,
+      "cur_rel": 3,
+      "get_code": 0,
+      "max_rel": 3,
+      "min_rel": 0,
+      "recommended_percent": 100,
+      "requested_percent": 175,
+      "set_code": 0,
+      "set_rel": 3,
+      "supported": true
+    },
+    "dpi_reached": true,
+    "dpr": 1.75,
+    "effective_dpi": 168,
+    "offered_resolutions": [
+      [
+        640,
+        480
+      ],
+      [
+        800,
+        600
+      ],
+      [
+        1024,
+        768
+      ],
+      [
+        1152,
+        864
+      ],
+      [
+        1280,
+        720
+      ],
+      [
+        1280,
+        800
+      ],
+      [
+        1280,
+        1024
+      ],
+      [
+        1366,
+        768
+      ],
+      [
+        1440,
+        900
+      ],
+      [
+        1600,
+        900
+      ],
+      [
+        1600,
+        1200
+      ],
+      [
+        1680,
+        1050
+      ],
+      [
+        1920,
+        1080
+      ]
+    ],
+    "resolution": {
+      "code": 0,
+      "current": [
+        1680,
+        1050
+      ],
+      "ok": true,
+      "requested": [
+        1680,
+        1050
+      ]
+    },
+    "resolution_now": [
+      1680,
+      1050
+    ]
+  },
+  "dpr_asked": 1.75,
+  "env_set": {
+    "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"
+  },
+  "environment": {
+    "dwm_composition": {
+      "enabled": true,
+      "hresult": 0
+    },
+    "frame_metrics_by_dpi": {
+      "120": {
+        "SM_CXFRAME": 4,
+        "SM_CXPADDEDBORDER": 5,
+        "SM_CYCAPTION": 29,
+        "SM_CYFRAME": 4,
+        "nonclient": {
+          "iBorderWidth": 1,
+          "iCaptionHeight": 28,
+          "iPaddedBorderWidth": 5
+        }
+      },
+      "144": {
+        "SM_CXFRAME": 5,
+        "SM_CXPADDEDBORDER": 6,
+        "SM_CYCAPTION": 34,
+        "SM_CYFRAME": 5,
+        "nonclient": {
+          "iBorderWidth": 2,
+          "iCaptionHeight": 33,
+          "iPaddedBorderWidth": 6
+        }
+      },
+      "168": {
+        "SM_CXFRAME": 5,
+        "SM_CXPADDEDBORDER": 7,
+        "SM_CYCAPTION": 40,
+        "SM_CYFRAME": 5,
+        "nonclient": {
+          "iBorderWidth": 2,
+          "iCaptionHeight": 39,
+          "iPaddedBorderWidth": 7
+        }
+      },
+      "192": {
+        "SM_CXFRAME": 5,
+        "SM_CXPADDEDBORDER": 8,
+        "SM_CYCAPTION": 45,
+        "SM_CYFRAME": 5,
+        "nonclient": {
+          "iBorderWidth": 2,
+          "iCaptionHeight": 44,
+          "iPaddedBorderWidth": 8
+        }
+      },
+      "96": {
+        "SM_CXFRAME": 4,
+        "SM_CXPADDEDBORDER": 4,
+        "SM_CYCAPTION": 23,
+        "SM_CYFRAME": 4,
+        "nonclient": {
+          "iBorderWidth": 1,
+          "iCaptionHeight": 22,
+          "iPaddedBorderWidth": 4
+        }
+      }
+    },
+    "input_desktop": {
+      "name": "Default"
+    },
+    "os": {
+      "build": 26100,
+      "major": 10,
+      "minor": 0,
+      "product": "Windows Server 2025 Datacenter",
+      "ubr": 34034
+    },
+    "runner": {
+      "ImageOS": "win25-vs2026",
+      "ImageVersion": "20261213.340.1",
+      "RUNNER_ARCH": "X64",
+      "RUNNER_ENVIRONMENT": "github-hosted",
+      "RUNNER_OS": "Windows"
+    },
+    "session": {
+      "active_console_session": 2,
+      "this_process_session": 2
+    },
+    "system_dpi": {
+      "value": 96
+    }
+  },
+  "error": null,
+  "firefox_version": "159.0",
+  "format": "retail-window-geometry/1",
+  "installer_sha256": "8776887b79925abbdd407fcdfe257d8382b54e24be52a6466426b95a804d6790",
+  "launch": "m",
+  "mode": "display",
+  "prefs_declared": {},
+  "processes_left": 0,
+  "resolution": [
+    1680,
+    1050
+  ],
+  "steps": {
+    "maximized": {
+      "chrome": {
+        "browser": {
+          "height": 474.83331298828125,
+          "width": 952,
+          "x": 0,
+          "y": 72.56666564941406
+        },
+        "devicePixelRatio": 1.7647058823529411,
+        "innerHeight": 547.4000244140625,
+        "innerWidth": 952,
+        "maximized": true,
+        "outerHeight": 561,
+        "outerWidth": 966,
+        "screenX": -7,
+        "screenY": -7,
+        "sizemode": "maximized",
+        "stack": {
+          "height": 474.83331298828125,
+          "width": 952,
+          "x": 0,
+          "y": 72.56666564941406
+        },
+        "windowState": 1
+      },
+      "content": {
+        "devicePixelRatio": 1.7647058823529411,
+        "early": {
+          "dcl": {
+            "devicePixelRatio": 1.7647058823529411,
+            "innerHeight": 475,
+            "innerWidth": 952,
+            "mozInnerScreenX": 0,
+            "mozInnerScreenY": 72.53333282470703,
+            "now": 258,
+            "outerHeight": 561,
+            "outerWidth": 966,
+            "screenX": -7,
+            "screenY": -7,
+            "visualViewportHeight": 474.8666687011719,
+            "visualViewportWidth": 952
+          },
+          "load": {
+            "devicePixelRatio": 1.7647058823529411,
+            "innerHeight": 475,
+            "innerWidth": 952,
+            "mozInnerScreenX": 0,
+            "mozInnerScreenY": 72.53333282470703,
+            "now": 260,
+            "outerHeight": 561,
+            "outerWidth": 966,
+            "screenX": -7,
+            "screenY": -7,
+            "visualViewportHeight": 474.8666687011719,
+            "visualViewportWidth": 952
+          },
+          "parse": {
+            "devicePixelRatio": 1.7647058823529411,
+            "innerHeight": 475,
+            "innerWidth": 952,
+            "mozInnerScreenX": 0,
+            "mozInnerScreenY": 0,
+            "now": 27,
+            "outerHeight": 561,
+            "outerWidth": 966,
+            "screenX": -7,
+            "screenY": -7,
+            "visualViewportHeight": 474.8666687011719,
+            "visualViewportWidth": 952
+          },
+          "raf1": {
+            "devicePixelRatio": 1.7647058823529411,
+            "innerHeight": 475,
+            "innerWidth": 952,
+            "mozInnerScreenX": 0,
+            "mozInnerScreenY": 72.53333282470703,
+            "now": 34,
+            "outerHeight": 561,
+            "outerWidth": 966,
+            "screenX": -7,
+            "screenY": -7,
+            "visualViewportHeight": 474.8666687011719,
+            "visualViewportWidth": 952
+          },
+          "raf2": {
+            "devicePixelRatio": 1.7647058823529411,
+            "innerHeight": 475,
+            "innerWidth": 952,
+            "mozInnerScreenX": 0,
+            "mozInnerScreenY": 72.53333282470703,
+            "now": 53,
+            "outerHeight": 561,
+            "outerWidth": 966,
+            "screenX": -7,
+            "screenY": -7,
+            "visualViewportHeight": 474.8666687011719,
+            "visualViewportWidth": 952
+          }
+        },
+        "events": {
+          "count": 2,
+          "dx": 0,
+          "dy": 73
+        },
+        "innerHeight": 475,
+        "innerWidth": 952,
+        "mozInnerScreenX": 0,
+        "mozInnerScreenY": 72.53333282470703,
+        "outerHeight": 561,
+        "outerWidth": 966,
+        "probe": {
+          "client": {
+            "height": 475,
+            "width": 952
+          },
+          "devicePixelRatio": 1.7647058823529411,
+          "found": {
+            "aspect-ratio_x10000": 20047,
+            "device-aspect-ratio_x10000": 16000,
+            "device-height": 595,
+            "device-width": 952,
+            "height": 474,
+            "resolution_x100": 176,
+            "width": 952
+          },
+          "matches": {
+            "(any-hover: hover)": true,
+            "(any-hover: none)": false,
+            "(any-pointer: coarse)": false,
+            "(any-pointer: fine)": true,
+            "(any-pointer: none)": false,
+            "(device-height: 595px)": true,
+            "(device-width: 952px)": true,
+            "(height: 474px)": false,
+            "(hover: hover)": true,
+            "(hover: none)": false,
+            "(orientation: landscape)": true,
+            "(orientation: portrait)": false,
+            "(pointer: coarse)": false,
+            "(pointer: fine)": true,
+            "(pointer: none)": false,
+            "(width: 952px)": true
+          },
+          "screen": {
+            "availHeight": 547,
+            "availLeft": 0,
+            "availTop": 0,
+            "availWidth": 952,
+            "colorDepth": 24,
+            "height": 595,
+            "orientation": {
+              "angle": 0,
+              "type": "landscape-primary"
+            },
+            "pixelDepth": 24,
+            "width": 952
+          },
+          "touch": {
+            "maxTouchPoints": 0,
+            "ontouchstart": false,
+            "touchEvent": "undefined"
+          },
+          "visualViewport": {
+            "height": 474.8666687011719,
+            "offsetLeft": 0,
+            "offsetTop": 0,
+            "pageLeft": 0,
+            "pageTop": 0,
+            "scale": 1,
+            "width": 952
+          }
+        },
+        "screen": {
+          "availHeight": 547,
+          "availLeft": 0,
+          "availTop": 0,
+          "availWidth": 952,
+          "height": 595,
+          "width": 952
+        },
+        "screenLeft": -7,
+        "screenTop": -7,
+        "screenX": -7,
+        "screenY": -7
+      },
+      "input": [
+        {
+          "asked": [
+            420,
+            379
+          ],
+          "cursor": [
+            420,
+            379
+          ],
+          "sent": 1
+        },
+        {
+          "asked": [
+            840,
+            547
+          ],
+          "cursor": [
+            840,
+            547
+          ],
+          "sent": 1
+        },
+        {
+          "asked": [
+            1260,
+            715
+          ],
+          "cursor": [
+            1260,
+            715
+          ],
+          "sent": 1
+        }
+      ],
+      "native": {
+        "client_origin": [
+          0,
+          0
+        ],
+        "client_rect": [
+          0,
+          0,
+          1680,
+          966
+        ],
+        "dpi": 168,
+        "exstyle": 256,
+        "extended_frame_bounds": [
+          0,
+          0,
+          1680,
+          966
+        ],
+        "extended_frame_bounds_hresult": 0,
+        "monitor_rect": [
+          0,
+          0,
+          1680,
+          1050
+        ],
+        "placement": {
+          "rcNormalPosition": [
+            4,
+            4,
+            1539,
+            885
+          ],
+          "showCmd": 3
+        },
+        "style": 399441920,
+        "window_rect": [
+          -12,
+          -12,
+          1692,
+          978
+        ],
+        "work_rect": [
+          0,
+          0,
+          1680,
+          966
+        ]
+      },
+      "settled": true,
+      "sizemode_settled": true
+    }
+  },
+  "steps_planned": [
+    "maximized"
+  ]
+}

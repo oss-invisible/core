@@ -1945,5 +1945,71 @@
   "fix": "oss-invisible/core@01c349562fc8bf0d0385e6244e33824f0b0662a3",
   "pr": "oss-invisible/core#456",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1600x1200]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#K5",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1680x1050]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#K5",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1920x1080]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#K5",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_the_declared_screen_is_the_pref_the_engine_returns_to_the_page_and_the_scale_pref_stays_windows_own[1600x1200]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#K5",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_the_declared_screen_is_the_pref_the_engine_returns_to_the_page_and_the_scale_pref_stays_windows_own[1680x1050]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#K5",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_the_declared_screen_is_the_pref_the_engine_returns_to_the_page_and_the_scale_pref_stays_windows_own[1920x1080]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
+  "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
+  "pr": "oss-invisible/core#K5",
+  "added": "2026-12-20"
  }
 ]

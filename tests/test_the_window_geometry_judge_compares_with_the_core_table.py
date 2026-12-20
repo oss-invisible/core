@@ -184,20 +184,21 @@ def make_run(dpr, launch="a", resolution=(1920, 1080), mode="display", reached=T
     """A run whose maximized step is what the core declares (the bar from the density rule at availHeight `avail` CSS, default the work area), and, in a launch of the plan that takes them, the nine steps of round 5."""
     frame = table[dpr]
     border = frame.border
-    avail = (WORK[3] - WORK[1]) / dpr if avail is None else avail
+    live = frame_table.effective_scale(dpr)  # the scale a page lives (60 / apd): the retail devicePixelRatio, 1.7647 at 175% (r14)
+    avail = (WORK[3] - WORK[1]) / live if avail is None else avail
     ui = frame_table.declared_maximized_ui(frame, avail) if ui is None else ui
     window = [-border, -border, WORK[2] + border, WORK[3] + border]
 
     def step(rect, top_ui):
         width, height = rect[2] - rect[0], rect[3] - rect[1]
         return {
-            "chrome": {"windowState": 1, "maximized": True, "devicePixelRatio": dpr, "stack": {"x": 0, "y": top_ui / dpr - 0.4, "width": 1, "height": 1},
-                       "browser": {"x": 0, "y": top_ui / dpr, "width": 100, "height": 100}, "sizemode": "maximized"},
+            "chrome": {"windowState": 1, "maximized": True, "devicePixelRatio": live, "stack": {"x": 0, "y": top_ui / live - 0.4, "width": 1, "height": 1},
+                       "browser": {"x": 0, "y": top_ui / live, "width": 100, "height": 100}, "sizemode": "maximized"},
             "native": {"window_rect": rect, "client_rect": [0, 0, width - 2 * border, height - border],
                        "client_origin": [rect[0] + border, rect[1]], "work_rect": WORK, "dpi": round(96 * dpr)},
             "content": {"innerWidth": 1900, "innerHeight": 900, "outerWidth": 1936, "outerHeight": 1049,
                         "screenX": judge.half_up(-border / dpr), "screenY": judge.half_up(-border / dpr),
-                        "mozInnerScreenX": 0.0, "mozInnerScreenY": ui / dpr,
+                        "mozInnerScreenX": 0.0, "mozInnerScreenY": ui / live,
                         "screen": {"width": 1536, "height": 864, "availHeight": avail},
                         "events": {"count": 3, "dx": 7, "dy": 91}, "probe": probe(dpr)},
             "input": [{"asked": [1, 2], "cursor": [1, 2]}], "settled": True}

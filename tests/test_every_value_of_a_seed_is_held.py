@@ -13,6 +13,11 @@ any more is not held). They move the surfaces `screen.*`, `browsing_history`, `c
 the audio, the fonts and the hand are the digests they had). The bridge test that found the `profile` digests of before
 the field `windows_version` again is gone: its digests were of a profile that no longer exists.
 
+The prefs moved once more for the 77, for the seeds whose scale is 1.75, 2.25, 3.5 or 4.5: a page lives the scale 60 / apd
+(34, 27, 17, 13 app units per device pixel), so `screen.width / height` are the panel in app units rounded to CSS pixels,
+not the panel divided by the scale Windows names (6 of the 2,000 seeds of the gate, all 2880x1800 at 2.25: 1296x810 for
+1280x800; retail 159.0 at 175%, r14: 1600x1200 reads 907x680). Only the surfaces `prefs` and `prefs on Linux` moved.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -30,7 +35,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "cd98c06e6cc80e604ea038fd644e13389f54147cf7c143857d605b2bde7bc168",
+        "prefs": "eafb0ac36d1d9fa3b3ed49b8908aad1b9dbf0e779d19a5abd2cc74760658b704",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -98,7 +103,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "91391f688917f4eb47081adefa6eacd723a57d6014085f82bceec0044db178c2",
+        "prefs on Linux": "23f62bd768d0b13e929932df88e4393e33ac14839aa3a78db9bf731b6be12de3",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
@@ -106,7 +111,7 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "71f37db5da6c5b8f5213e8c3ce5b5460103ffb4e45ab26b477440998ce7ab392",
+        "prefs": "30979d976852bd57340e0e70f53972e4e610299b87a105f0e8174d871b7d6d86",
         "profile": "bafe3becd5d969ad4f2377d0595e6ec9e9a5f50709327d5ef3932113d25f1ef7",
     },
     "screen": {
@@ -114,30 +119,30 @@ HELD = {
         "profile": "9e3cc4c127b0b9b116aa706055334922d485da827d47324f9b106a0b5535799d",
     },
     "gpu.device": {
-        "prefs": "a6658d37aedbbee91bc0f57a2a302ae783a2b9cdf697e76650d12e85b1918e43",
+        "prefs": "926d18e22afa435aca1fd6e7aadb2e583d9909ba8ce5067c5d8e732788799d91",
         "profile": "ec1dff03540e652d5e82a2e1a49ecd857e8d0f1f9b1ae7b7a0dbedf997dfdae4",
     },
     "screen.taskbar_px": {
-        "prefs": "15d58c338386864d43d9a16b763f6cc389166db4b50259441730e0f89087aebc",
+        "prefs": "4d2c557339a1250390eeabbcab37ad562c6dea9af9f00ae700b2adb4ff6b444b",
         "profile": "dd88eedc0726860132e6f8ca66fd30ed5eac2f687106681d04079fd84ced036d",
     },
     "codec": {
-        "prefs": "6f7e051b14cec6112ecb65add17a2eaed184b37d84f946b945140b80d3650678",
+        "prefs": "d41e1c4abb4c22082c8cc91a32f64ceb986a0aae7d75402f2e81f6c6ffd9329c",
         "profile": "8a7ee50ec9dc690c9e6bb82ad5682dc8993abd76e89a76964367c6154ab0b8a6",
     },
     "hardware.concurrency": {
-        "prefs": "4246e0416cbc33331c7ba1d32e9e63b9d2d496cf2d75490ea5ae1bd85f7f97db",
+        "prefs": "c59878b821a515dc5e2ef2e098a52a02e837c758e35c57f3bb6099dbce5686d0",
         "profile": "d94cb2c7c21402961e0c8c4a5450c3de73275081c07eb98356bba886436781f1",
     },
     "font": {
-        "prefs": "157e16efa37e7fcd68091c74459e0626214286189f12bb616ac9de2564ae93a9",
+        "prefs": "14266631e48d62c1f214c5363401b0723fca4c05b53b9ced7ae4b2a2eec257da",
         "profile": "6c8b86958e2436f62c73971ae1bd502bbd6ba735d30f062c756ceac8a095200b",
     },
 }
 
 #: The same with no pin over 200,000 seeds. The suite does not take it: `python tests/_every_value_of_a_seed.py wide`.
 HELD_WIDE = {
-    "prefs": "72111dada0832dadf2e439ac01bf74b4024a6ed46858c631b97e85c52934f654",
+    "prefs": "3069f50e110623f76f54f1fade4b9c611694c6498f4eafacd45e1b54fd6d1717",
     "seed": "932fbcd6d0a0af014bc7dd23eb060ab7841a102fcd7405a222480c2e811ffa41",
     "gpu.persona": "c39331e2a93f57d10eddb914fd45f25f9d67f0d0256f42da33144a46e302375e",
     "gpu.vendor": "b56fcb3b96bf0e9d84028e362a033c2eaa33000e1aaf334a2b7cee054cea36ba",
@@ -205,7 +210,7 @@ HELD_WIDE = {
     "dark_theme": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "branding": "dcadc1e4390b538f473946443bf9fdb27203af68f873891d78ae63307bbdd366",
     "browsing_history": "b69f2a85e20da202d354cf93a96cb08404a2c21bff01c298e12948cb9873f80f",
-    "prefs on Linux": "1547f14573bb755c8f896cc70fff9cdff3ed41956a985a8a4042d3583505ffcb",
+    "prefs on Linux": "e58c1eafa855c6098b78021c3482f4e02e3584856587789ff06cc30002e2d77d",
     "cookies": "dd3b4c07927d7fd1353a6da70008eacb9f6bfb667b37874d38ad20a4e73938dc",
     "hand": {"linux": "b78eac70f35f3fb4836d67af4a4d104ae7ef4fbd970b6f70c107ab2011c2f6af",
              "win32": "5331238900e761b1accf883809d191c3d4c344bad9e48140ac0dcbeb5e21a0b6"},

@@ -79,6 +79,10 @@ def test_every_sampled_scale_has_its_frame_and_prefs():
     for (w, h, dpr), p in pairs.items():
         prefs = translate_profile_to_prefs(p, timezone="America/New_York")
         assert prefs["layout.css.devPixelsPerPx"] == str(dpr)
-        assert prefs["zoom.stealth.screen.width"] == int(w / dpr + 0.5), (w, h, dpr)
+        # A page reads the panel in app units rounded half up to CSS pixels: apd = lround(60 / scale) app units per device
+        # pixel (gfx/src/nsDeviceContext.cpp L52-55), width * apd / 60 (nsScreen::GetRect L99). At 2.25 that is apd 27, so
+        # 2880 reads 1296 and not the 1280 of 2880 / 2.25; the retail 159.0 at 1.75 reads 1600 as 907 (r14).
+        apd = int(60 / dpr + 0.5)
+        assert prefs["zoom.stealth.screen.width"] == (2 * w * apd + 60) // 120, (w, h, dpr)
 
 
