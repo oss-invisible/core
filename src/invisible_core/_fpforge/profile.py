@@ -11,7 +11,7 @@ from .._webgl_personas import _gfx_devices
 from .. import constants
 from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import WINDOWS_SCALES, check_panel, max_offered_scale, offers_scale
-from .declare import between, constant, derived, drawn, matching, one_of, part, the_seed
+from .declare import Content, between, constant, derived, drawn, matching, one_of, part, the_seed
 from .palette import PALETTE
 from .tables import read
 
@@ -837,6 +837,46 @@ class GPUProfile:
     device: str = drawn("gpu_devices", parents=("gpu.renderer",), domain=one_of(*_DEVICE_LABELS))
 
 
+def _css_pixels(device: int, dpr: float) -> int:
+    """Device pixels to CSS pixels, rounded as Gecko rounds them."""
+    return int(device / dpr + 0.5)
+
+
+def _frame_at(dpr: float, width: int, height: int) -> "WindowFrame":
+    """The window frame at this scale, in device pixels. Refuses a scale Windows does not offer: the domain is finite
+    and known (engine rule 2), and a frame interpolated between two scales is a frame no Windows machine draws."""
+    try:
+        frame: WindowFrame = WINDOW_FRAME_BY_DPR[dpr]
+    except KeyError:
+        raise ValueError(
+            "Windows does not offer the display scale %r: the scales it "
+            "offers are %s (constants.WINDOW_FRAME_BY_DPR)"
+            % (dpr, ", ".join(str(k) for k in WINDOW_FRAME_BY_DPR))
+        ) from None
+    if not offers_scale(dpr, width, height):
+        raise ValueError(
+            "Windows does not offer %d%% on a %dx%d screen: it keeps at "
+            "least 800x600 effective pixels, so this screen offers up to "
+            "%d%% (window_frame.max_offered_scale)"
+            % (round(dpr * 100), width, height, max_offered_scale(width, height)))
+    return frame
+
+
+def _content_area(width: int, height: int, dpr: float, taskbar_px: int) -> Tuple[int, int]:
+    """The content area of the maximized window of a screen, in CSS pixels: the work area's full width, and its height
+    minus the UI above the content. The one derivation of `ScreenProfile.viewport`, which is also what the generator
+    reads to keep the screens that hold the viewport a client asks for."""
+    frame = _frame_at(dpr, width, height)
+    avail = _above_the_taskbar(height, taskbar_px, dpr)
+    return (_css_pixels(width, dpr),
+            _css_pixels(avail - declared_maximized_ui(frame, _css_pixels(avail, dpr)), dpr))
+
+
+def _panel_content_area(panel: "Panel", taskbar_px: int) -> Tuple[int, int]:
+    """The content area of a panel at its scale (`_content_area`), read by the generator for each screen of the table."""
+    return _content_area(panel.width, panel.height, panel.dpr, taskbar_px)
+
+
 @dataclass(frozen=True, kw_only=True)
 class ScreenProfile:
     """The screen in device pixels: the panel, its scale and the taskbar.
@@ -847,7 +887,8 @@ class ScreenProfile:
     #: The panel and its scale, one value: an option of the table is a screen that exists. Nothing public crosses the
     #: screen with the GPU, so it is drawn on its own. It is pinned through its three parts, and a pin of some of
     #: them keeps the screens that agree.
-    panel: Panel = drawn("screens", pref=False, check=_panel)
+    panel: Panel = drawn("screens", pref=False, check=_panel,
+                         content=Content(_panel_content_area, reads=("screen.taskbar_px",)))
     #: The long side of a screen Windows runs is at least 800 and the short side at least 600
     #: (`window_frame.MIN_EFFECTIVE_LONG_SIDE`), and a Direct3D 11 texture, so a framebuffer, is at most 16384.
     width: int = part("screen.panel", domain=between(800, 16384))
@@ -874,7 +915,7 @@ class ScreenProfile:
 
     def _css(self, device: int) -> int:
         """Device pixels to CSS pixels, rounded as Gecko rounds them."""
-        return int(device / self.dpr + 0.5)
+        return _css_pixels(device, self.dpr)
 
     @property
     def css_width(self) -> int:
@@ -892,22 +933,7 @@ class ScreenProfile:
         Windows does not offer: the domain is finite and known (engine rule 2),
         and a frame interpolated between two scales is a frame no Windows
         machine draws."""
-        try:
-            frame: WindowFrame = WINDOW_FRAME_BY_DPR[self.dpr]
-        except KeyError:
-            raise ValueError(
-                "Windows does not offer the display scale %r: the scales it "
-                "offers are %s (constants.WINDOW_FRAME_BY_DPR)"
-                % (self.dpr, ", ".join(str(k) for k in WINDOW_FRAME_BY_DPR))
-            ) from None
-        if not offers_scale(self.dpr, self.width, self.height):
-            raise ValueError(
-                "Windows does not offer %d%% on a %dx%d screen: it keeps at "
-                "least 800x600 effective pixels, so this screen offers up to "
-                "%d%% (window_frame.max_offered_scale)"
-                % (round(self.dpr * 100), self.width, self.height,
-                   max_offered_scale(self.width, self.height)))
-        return frame
+        return _frame_at(self.dpr, self.width, self.height)
 
     @property
     def device_width(self) -> int:
@@ -946,9 +972,7 @@ class ScreenProfile:
     def viewport(self) -> Tuple[int, int]:
         """The content area of the maximized window, in CSS pixels: the work
         area's full width, and its height minus the UI above the content."""
-        return (self.css_width,
-                self._css(self.avail_device_height
-                          - declared_maximized_ui(self.frame, self.css_avail_height)))
+        return _content_area(self.width, self.height, self.dpr, self.taskbar_px)
 
 @dataclass(frozen=True, kw_only=True)
 class HardwareProfile:

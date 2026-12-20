@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import typing
 from types import MappingProxyType
-from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 from .declare import Field, P, Registry, registry
 from .draw import check_seed, text
@@ -107,20 +107,87 @@ def _whole(f: Field, parts: Sequence[Field], record: object, what: str) -> objec
         raise ValueError(f"{what} {', '.join(p.key for p in parts)} together: {refused}") from None
 
 
+class _Fit(NamedTuple):
+    """The viewport a client asks for, (width, height) in CSS pixels, and the content area a record of the field that
+    declares one gives (`declare.Content`), with the constants it reads resolved."""
+    viewport: Tuple[int, int]
+    area: Callable[[object], Tuple[int, int]]
+
+    def holds(self, record: object) -> bool:
+        width, height = self.area(record)
+        return self.viewport[0] <= width and self.viewport[1] <= height
+
+    def asked(self) -> str:
+        return "viewport %dx%d" % self.viewport
+
+
+def _checked_viewport(viewport: object) -> Tuple[int, int]:
+    """The viewport a client asks for: {"width": int, "height": int}, in CSS pixels, both above 0."""
+    if not isinstance(viewport, Mapping) or set(viewport) != {"width", "height"}:
+        raise ValueError(f"viewport is {{'width': int, 'height': int}} in CSS pixels, not {viewport!r}")
+    for name in ("width", "height"):
+        value = viewport[name]
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError(f"viewport {name} is an int above 0 in CSS pixels, not {value!r}")
+    return (viewport["width"], viewport["height"])
+
+
+def _read_now(reg: Registry[P], key: str, pin: Mapping[str, object]) -> object:
+    """The value a field has before the fields drawn are known: its pin, or the one truth of a constant."""
+    f = reg.field(key)
+    if f is None:
+        raise ValueError(f"{key}: no field has this key")
+    if key in pin:
+        return _typed(f, pin[key], "pin")
+    if f.declared.kind != "constant":
+        raise ValueError(f"{key}: a content area reads only constants, and this field is {f.declared.kind}")
+    return f.value
+
+
+def _fit(reg: Registry[P], pin: Mapping[str, object],
+         viewport: Optional[Tuple[int, int]]) -> Optional[Tuple[str, _Fit]]:
+    """The key of the field the viewport is drawn for, and its `_Fit`; None without a viewport."""
+    if viewport is None:
+        return None
+    for f in reg.fields:
+        content = f.declared.content
+        if content is not None:
+            read = tuple(_read_now(reg, key, pin) for key in content.reads)
+            return f.key, _Fit(viewport, lambda record, area_of=content.area_of, read=read: area_of(record, *read))
+    raise ValueError("viewport: no field of the profile gives the content area of a page")
+
+
+def _widest(fit: _Fit, f: Field, parts: Sequence[Field], rows: Sequence[Option], what: str) -> str:
+    """The largest content area among the options `rows` (by pixels), and the panel that gives it."""
+    records = [_record(f, parts, o.value, what) for o in rows]
+    record = max(records, key=lambda r: fit.area(r)[0] * fit.area(r)[1])
+    width, height = fit.area(record)
+    return f"{width}x{height} on {', '.join(f'{p.name} {getattr(record, p.name)!r}' for p in parts)}"
+
+
 def _drawn_record(seed: int, f: Field, parts: Sequence[Field], table: Table, values: Mapping[str, object],
-                  pin: Mapping[str, object]) -> object:
-    """The record of `f`: the option picked among those that agree with the parts that are pinned. With every part
-    pinned it is the pins, whether the table lists them or not. The record is the whole of what its check reads: a
-    record outside it is refused, pinned or picked (the parts have each their own domain, which `_typed` checked)."""
+                  pin: Mapping[str, object], fit: Optional[_Fit] = None) -> object:
+    """The record of `f`: the option picked among those that agree with the parts that are pinned, and with the
+    viewport when one is asked for. With every part pinned it is the pins, whether the table lists them or not. The
+    record is the whole of what its check reads: a record outside it is refused, pinned or picked (the parts have each
+    their own domain, which `_typed` checked)."""
     # A part that is pinned is checked against its domain when the whole record is pinned. When only some are, the
     # options of the table that agree are looked for, and a value no option has is refused with the values that do.
     pinned = {p.name: _typed(p, pin[p.key], "pin", in_domain=False) for p in parts if p.key in pin}
     if len(pinned) == len(parts):
         for p in parts:
             _in_domain(p, pinned[p.name], "pin")
-        return _whole(f, parts, f.type(**pinned), "pin")
+        record = _whole(f, parts, f.type(**pinned), "pin")
+        if fit is not None and not fit.holds(record):
+            raise ValueError(f"{fit.asked()}: the screen of the pin {_pins(parts, pinned)} has a content area of "
+                             f"{fit.area(record)[0]}x{fit.area(record)[1]}, which does not hold it. Remove the pin of "
+                             f"the screen, or ask for a viewport that fits it")
+        return record
     rows = _rows(f, table, values)
     what = table.name + ":"
+    if fit is not None and not any(fit.holds(_record(f, parts, o.value, what)) for o in rows):
+        raise ValueError(f"{fit.asked()}: no screen of {table.name} has a content area that large, and no Windows "
+                         f"screen is of that size. The largest it offers is {_widest(fit, f, parts, rows, what)}")
     agree = [o for o in rows if all(_mapping(f, o.value, what)[name] == value for name, value in pinned.items())]
     if not agree:
         offered = "; ".join(f"{p.key} is one of {sorted({_mapping(f, o.value, what)[p.name] for o in rows}, key=repr)}"
@@ -128,7 +195,18 @@ def _drawn_record(seed: int, f: Field, parts: Sequence[Field], table: Table, val
         raise ValueError(f"pin {', '.join(p.key for p in parts)} together: no option of {table.name} has "
                          + ", ".join(f"{p.key}={pinned[p.name]!r}" for p in parts if p.name in pinned)
                          + f". In it, {offered}")
+    if fit is not None:
+        kept = [o for o in agree if fit.holds(_record(f, parts, o.value, what))]
+        if not kept:
+            raise ValueError(f"{fit.asked()}: the screens that agree with the pin {_pins(parts, pinned)} have a "
+                             f"content area of at most {_widest(fit, f, parts, agree, what)}, which does not hold it. "
+                             f"Remove the pin of the screen, or ask for a viewport that fits it")
+        agree = kept
     return _whole(f, parts, _record(f, parts, pick_option(seed, f.key, agree), what, pinned), "pin")
+
+
+def _pins(parts: Sequence[Field], pinned: Mapping[str, object]) -> str:
+    return ", ".join(f"{p.key}={pinned[p.name]!r}" for p in parts if p.name in pinned)
 
 
 def _own(value: object) -> object:
@@ -137,10 +215,10 @@ def _own(value: object) -> object:
 
 
 def _drawn(seed: int, reg: Registry[P], f: Field, tables: Mapping[str, Table], values: Mapping[str, object],
-           pin: Mapping[str, object]) -> object:
+           pin: Mapping[str, object], fit: Optional[_Fit] = None) -> object:
     table = _table(f, tables)
     if f.key in reg.parts:
-        return _drawn_record(seed, f, reg.parts[f.key], table, values, pin)
+        return _drawn_record(seed, f, reg.parts[f.key], table, values, pin, fit)
     rows = _rows(f, table, values)
     if table.kind == "each":
         return [_own(o.value) for o in rows if included(seed, f.key, o)]
@@ -156,7 +234,7 @@ def _derived(f: Field, values: Mapping[str, object]) -> object:
 
 
 def _one(seed: int, reg: Registry[P], f: Field, tables: Mapping[str, Table], values: Mapping[str, object],
-         pin: Mapping[str, object]) -> object:
+         pin: Mapping[str, object], fit: Optional[_Fit] = None) -> object:
     declared = f.declared
     if declared.kind == "seed":
         return seed
@@ -171,22 +249,26 @@ def _one(seed: int, reg: Registry[P], f: Field, tables: Mapping[str, Table], val
         value = _checked(f, _derived(f, values))
         _in_domain(f, value, "derived")
         return value
-    return _drawn(seed, reg, f, tables, values, pin)
+    return _drawn(seed, reg, f, tables, values, pin, fit)
 
 
 def compute(reg: Registry[P], tables: Mapping[str, Table], seed: int,
-            pin: Optional[Mapping[str, object]] = None) -> Dict[str, object]:
-    """{key: value} of every field for `seed`, with `pin` as interventions."""
+            pin: Optional[Mapping[str, object]] = None,
+            viewport: Optional[Mapping[str, int]] = None) -> Dict[str, object]:
+    """{key: value} of every field for `seed`, with `pin` as interventions, and `viewport` as the size of the page the
+    client asks for: the field that declares a content area is drawn among the options that hold it."""
     seed = check_seed(seed)
+    asked = None if viewport is None else _checked_viewport(viewport)
     pin = dict(pin or {})
     allowed = set(reg.pinnable())
     for key in pin:
         if key not in allowed:
             reason = "no pref reads this field" if reg.field(key) else "no field has this key"
             raise ValueError(f"pin {key!r}: {reason}. A pin names one of: {', '.join(sorted(allowed))}")
+    fitted = _fit(reg, pin, asked)
     values: Dict[str, object] = {}
     for f in reg.fields:
-        values[f.key] = _one(seed, reg, f, tables, values, pin)
+        values[f.key] = _one(seed, reg, f, tables, values, pin, fitted[1] if fitted and fitted[0] == f.key else None)
     return values
 
 
@@ -278,6 +360,11 @@ def check_tables(reg: Registry[P], tables: Mapping[str, Table]) -> None:
     type and domain, and that table has a row for every combination of values its parents can take and no row that
     none of them reaches; the value of a constant is in its domain. A ValueError otherwise."""
     for f in reg.fields:
+        if f.declared.content is not None:
+            for key in f.declared.content.reads:
+                read = reg.field(key)
+                if read is None or read.declared.kind != "constant":
+                    raise ValueError(f"{f.key}: its content area reads {key}, which is not a constant")
         if f.declared.kind == "constant":
             _in_domain(f, f.value, "constant")
             continue
@@ -305,7 +392,8 @@ def pin_keys() -> Tuple[str, ...]:
     return REGISTRY.pinnable()
 
 
-def generate_profile(seed: int, pin: Optional[Mapping[str, object]] = None) -> Profile:
+def generate_profile(seed: int, pin: Optional[Mapping[str, object]] = None,
+                     viewport: Optional[Mapping[str, int]] = None) -> Profile:
     """The profile of `seed`, an int in 0 .. 2**31 - 1 (anything else is a ValueError).
 
     `pin` maps keys of `pin_keys()`, "group.field" or a field of the profile ("dark_theme"), to values. A pin is an
@@ -318,5 +406,11 @@ def generate_profile(seed: int, pin: Optional[Mapping[str, object]] = None) -> P
             "gpu.vendor": "Google Inc. (Intel)",
             "screen.width": 2560, "screen.height": 1440, "screen.dpr": 1.0,
         })
+
+    `viewport` is the size of the page the client asks for, {"width": int, "height": int} in CSS pixels, what the page
+    reads as innerWidth and innerHeight. It is an intervention like a pin: the screen is drawn, by the same pick of the
+    seed, only among those whose content area (`ScreenProfile.viewport`) holds it, so the same seed and the same
+    viewport give the same screen. A viewport no screen of the table holds, or one the screen of a pin does not, is a
+    ValueError, and so is a viewport that is not two ints above 0. With no viewport nothing changes.
     """
-    return build(REGISTRY, compute(REGISTRY, TABLES, seed, pin))
+    return build(REGISTRY, compute(REGISTRY, TABLES, seed, pin, viewport))

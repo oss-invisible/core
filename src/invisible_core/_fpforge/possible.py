@@ -16,11 +16,12 @@ from . import generate
 from .profile import Profile
 
 
-def generate_profile(seed: int, pin: Optional[Mapping[str, object]] = None) -> Profile:
+def generate_profile(seed: int, pin: Optional[Mapping[str, object]] = None,
+                     viewport: Optional[Mapping[str, int]] = None) -> Profile:
     """The profile of `seed`, as `generate.generate_profile` gives it, with a ValueError for a pin that makes a machine
     no real one is (`_invariants.check_possible`). A value that no invariant names, such as the dark theme or the
-    audio, stays free to pin."""
-    profile = generate.generate_profile(seed, pin)
+    audio, stays free to pin. `viewport` is the page size the client asks for: the screen holds it, or a ValueError."""
+    profile = generate.generate_profile(seed, pin, viewport)
     if pin:
         from .. import _invariants
         _invariants.check_possible(profile, pin)
