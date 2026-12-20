@@ -26,6 +26,7 @@ cause and the remedy: an explicit IANA zone, or a writable cache.
 from __future__ import annotations
 
 import base64
+import copy
 import functools
 import ipaddress
 import os
@@ -33,6 +34,7 @@ import queue
 import re
 import socket
 import ssl
+import sys
 import threading
 import time
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
@@ -47,6 +49,7 @@ import urllib3.connection
 import urllib3.connectionpool
 import urllib3.contrib.socks
 import urllib3.exceptions
+import urllib3.util.connection
 
 from . import _udp_exit, environment
 from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
@@ -435,11 +438,13 @@ def _proxy_is_set(proxy: Optional[Dict[str, str]]) -> bool:
     return bool(server) and server.lower() != "direct://"
 
 
-def _proxy_addresses(endpoint: ProxyEndpoint) -> "Tuple[str, ...]":
-    """The addresses of the host name of the proxy, looked up ONCE (the caller is :func:`_measure_exit`, once per measurement, and
-    nothing is kept): ``getaddrinfo`` for the port of the proxy, each address once, in the order the system gives. An IP literal is its
-    own only address, with no lookup. A lookup that fails gives the name itself, so that the libraries raise what they raised before
-    a lookup was made. Read only for a road spoken to by SOCKS (:func:`_probe_the_road`): see :func:`_try_each_address`."""
+def _proxy_addresses(endpoint: ProxyEndpoint) -> "Sequence[str]":
+    """The addresses of the host name of the proxy, looked up ONCE (the caller is :func:`_measure_exit`, once per measurement, for a proxy of
+    every road, and nothing is kept): ``getaddrinfo`` for the port of the proxy, each address once, in the order the system gives. An IP
+    literal is its own only address, with no lookup. A lookup that fails gives :class:`invisible_core._udp_exit.LookupFailed`, which keeps
+    the error of the resolver: every connection of the measure that would have asked for the name raises that error instead
+    (:func:`invisible_core._udp_exit.connect_in_turn`), so the resolver is not asked again and the libraries are told what they were told
+    before."""
     try:
         ipaddress.ip_address(endpoint.host)
     except ValueError:
@@ -448,9 +453,10 @@ def _proxy_addresses(endpoint: ProxyEndpoint) -> "Tuple[str, ...]":
         return (endpoint.host,)
     try:
         found = socket.getaddrinfo(endpoint.host, int(endpoint.port), 0, socket.SOCK_STREAM)
-    except (OSError, UnicodeError):    # a ``gaierror`` is an ``OSError``; a name no resolver accepts raises the other
-        return (endpoint.host,)
-    return tuple(dict.fromkeys(str(entry[4][0]) for entry in found)) or (endpoint.host,)
+    except (OSError, UnicodeError) as exc:    # a ``gaierror`` is an ``OSError``; a name no resolver accepts raises the other
+        return _udp_exit.LookupFailed(endpoint.host, exc.with_traceback(None))
+    return tuple(dict.fromkeys(str(entry[4][0]) for entry in found)) or _udp_exit.LookupFailed(
+        endpoint.host, OSError("getaddrinfo returns an empty list"))
 
 
 def _socks_error_of(exc: BaseException) -> "Optional[socks.ProxyError]":
@@ -576,13 +582,16 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
 
     ``source_address`` reaches ``create_connection`` for plain and for TLS
     connections alike: urllib3 hands the pool's connection keywords to both. The ``Proxy-Authorization`` of its tunnels is the one of
-    :func:`_proxy_authorization` (:meth:`proxy_headers`), never the latin-1 one of ``requests``."""
+    :func:`_proxy_authorization` (:meth:`proxy_headers`), never the latin-1 one of ``requests``. The TCP connection to the proxy is opened at
+    ``addresses``, those of its name that the measure looked up once (:class:`_OpensAtTheAddresses`); ``None``: at the name."""
 
-    def __init__(self, source_address: "Optional[tuple[str, int]]" = None, until: Optional[float] = None, **kwargs: Any) -> None:
+    def __init__(self, source_address: "Optional[tuple[str, int]]" = None, until: Optional[float] = None,
+                 addresses: "Optional[Sequence[str]]" = None, **kwargs: Any) -> None:
         # Before the base class: its __init__ builds the pool manager, which
         # asks for this.
         self._source_address = source_address
         self._until = until
+        self._addresses = addresses
         super().__init__(**kwargs)
 
     def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
@@ -598,8 +607,8 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
     def proxy_manager_for(self, proxy, **proxy_kwargs):
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
         if self._until is not None:   # the adapter is made only for a road spoken to by HTTP CONNECT (``Road.http_connect``), whose proxy this is
-            manager.pool_classes_by_scheme = {"http": functools.partial(_TimedHTTPPool, until=self._until),
-                                              "https": functools.partial(_TimedHTTPSPool, until=self._until)}
+            manager.pool_classes_by_scheme = {"http": functools.partial(_TimedHTTPPool, until=self._until, addresses=self._addresses),
+                                              "https": functools.partial(_TimedHTTPSPool, until=self._until, addresses=self._addresses)}
         return manager
 
 
@@ -614,16 +623,21 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
 class _Bounds(tuple):
     """The ``(connect, read)`` pair of the ``timeout`` of ``requests``, and with it ``until``: the instant (``time.monotonic``) at which the
     budget of the question ends, and ``connect_by_http``: whether the road of the request is spoken to by HTTP ``CONNECT``, the column
-    ``http_connect`` of its row of :data:`invisible_core._proxy.ROADS`, given by whoever builds the probe and knows the road. A pair like
-    any other for ``requests``; the code that waits for the reply to a ``CONNECT`` reads ``until``."""
+    ``http_connect`` of its row of :data:`invisible_core._proxy.ROADS`, given by whoever builds the probe and knows the road; and
+    ``addresses``, those of the name of the proxy that the measure looked up once (:func:`_proxy_addresses`; ``None``: the name is the
+    connection's to look up). A pair like any other for ``requests``; the code that waits for the reply to a ``CONNECT`` reads ``until``, the
+    code that opens the TCP connection to the proxy reads ``addresses``."""
 
     until: float
     connect_by_http: bool
+    addresses: "Optional[Sequence[str]]"
 
-    def __new__(cls, connect: float, read: float, until: float, connect_by_http: bool = False) -> "_Bounds":
+    def __new__(cls, connect: float, read: float, until: float, connect_by_http: bool = False,
+                addresses: "Optional[Sequence[str]]" = None) -> "_Bounds":
         pair = super().__new__(cls, (connect, read))
         pair.until = until
         pair.connect_by_http = connect_by_http
+        pair.addresses = addresses
         return pair
 
 
@@ -656,24 +670,71 @@ class _TimedTunnel:
         self.sock.settimeout(bound)  # type: ignore[attr-defined]
 
 
-class _TimedHTTPConnection(_TimedTunnel, urllib3.connection.HTTPConnection):
+# ⛔ THE TCP CONNECTION TO AN HTTP OR HTTPS PROXY IS OPENED AT THE ADDRESSES THE MEASURE LOOKED UP, never at the name: the name is asked of the
+# resolver once per measure (:func:`_proxy_addresses`), as the retail's DNS cache serves the connections that follow one lookup. ``urllib3``
+# asks for it at every connection (``util/connection.py``, ``getaddrinfo`` on ``_dns_host``), so this connection takes the addresses and opens
+# the first that opens, in the order of the system, the next one only when the TCP connection to the previous one failed (the rule of
+# ``urllib3`` itself). WHAT STAYS THE NAME: ``self.host`` and ``_dns_host`` are not touched, so the URL of the proxy that ``requests`` writes
+# the ``CONNECT`` and the ``Proxy-Authorization`` for, the SNI and the certificate check of an HTTPS proxy (``self.host``) and the texts of the
+# errors are the ones they were; only the address of the TCP connection changes. ``_new_conn`` is the one place ``urllib3`` opens the socket
+# (1.26 and 2.x alike); the errors are made as ``urllib3`` makes them there: a failed lookup (the ``gaierror`` the measure kept) is a
+# ``NameResolutionError`` (2.x; 1.26 has no such class and makes a ``NewConnectionError``), a timeout a ``ConnectTimeoutError``, any other
+# ``OSError`` a ``NewConnectionError``.
+_NAME_RESOLUTION_ERROR = getattr(urllib3.exceptions, "NameResolutionError", None)
+
+
+class _OpensAtTheAddresses:
+    """The mixin of a connection of urllib3 to an HTTP or HTTPS proxy: its TCP connection is opened at ``addresses`` (set by the pool,
+    :class:`_TimedPool`), and at the name when there are none."""
+
+    addresses: "Optional[Sequence[str]]" = None
+
+    def _new_conn(self) -> Any:
+        if self.addresses is None or (isinstance(self.addresses, _udp_exit.LookupFailed) and not isinstance(self.addresses.error, OSError)):
+            # No addresses, or a name that the encoding refused before the resolver was asked (a ``UnicodeError``: a label of more than 63
+            # characters): ``urllib3`` raises what it always raised for it (``util/connection.py``, ``host.encode("idna")`` before ``getaddrinfo``).
+            return super()._new_conn()  # type: ignore[misc]
+        try:
+            sock = _udp_exit.connect_in_turn(
+                self.addresses,
+                lambda address: urllib3.util.connection.create_connection(
+                    (address, self.port), self.timeout, source_address=self.source_address,  # type: ignore[attr-defined]
+                    socket_options=self.socket_options),  # type: ignore[attr-defined]
+                urllib3.util.connection.allowed_gai_family())
+        except socket.gaierror as exc:
+            if _NAME_RESOLUTION_ERROR is not None:
+                raise _NAME_RESOLUTION_ERROR(self.host, self, exc) from exc  # type: ignore[attr-defined]
+            raise urllib3.exceptions.NewConnectionError(self, f"Failed to establish a new connection: {exc}") from exc  # type: ignore[arg-type]
+        except socket.timeout as exc:
+            raise urllib3.exceptions.ConnectTimeoutError(
+                self, f"Connection to {self.host} timed out. (connect timeout={self.timeout})") from exc  # type: ignore[attr-defined]
+        except OSError as exc:
+            raise urllib3.exceptions.NewConnectionError(self, f"Failed to establish a new connection: {exc}") from exc  # type: ignore[arg-type]
+        if _NAME_RESOLUTION_ERROR is not None:    # 2.x makes this audit event where it opens the socket; 1.26 does not
+            sys.audit("http.client.connect", self, self.host, self.port)  # type: ignore[attr-defined]
+        return sock
+
+
+class _TimedHTTPConnection(_OpensAtTheAddresses, _TimedTunnel, urllib3.connection.HTTPConnection):
     pass
 
 
-class _TimedHTTPSConnection(_TimedTunnel, urllib3.connection.HTTPSConnection):
+class _TimedHTTPSConnection(_OpensAtTheAddresses, _TimedTunnel, urllib3.connection.HTTPSConnection):
     pass
 
 
 class _TimedPool:
-    """The mixin of a pool of urllib3: every connection it makes knows the ``until`` of the request."""
+    """The mixin of a pool of urllib3: every connection it makes knows the ``until`` of the request and the ``addresses`` of the proxy."""
 
-    def __init__(self, *args: Any, until: Optional[float] = None, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, until: Optional[float] = None, addresses: "Optional[Sequence[str]]" = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[call-arg]
         self._until = until
+        self._addresses = addresses
 
     def _new_conn(self) -> Any:
         conn = super()._new_conn()  # type: ignore[misc]
         conn.until = self._until
+        conn.addresses = self._addresses
         return conn
 
 
@@ -841,9 +902,13 @@ def _as_connection_error(conn: Any, exc: OSError) -> BaseException:
 class _SocksBackup:
     """The mixin of a SOCKS connection of urllib3 (``urllib3.contrib.socks``): the socket is opened by :func:`_connect_with_backup`, so that a
     connection that does not finish in :data:`_SOCKS_BACKUP_AFTER` has a backup beside it, as Firefox's, and the negotiation waits for the
-    time left of the question (``until``, set by the pool, :class:`_TimedPool`). The errors are those ``urllib3`` makes."""
+    time left of the question (``until``, set by the pool, :class:`_TimedPool`). The errors are those ``urllib3`` makes. The name of the proxy is
+    looked up once by the measure, which hands each connection one literal address at a time (:func:`_try_each_address`); when that lookup
+    FAILED (``addresses`` is a :class:`invisible_core._udp_exit.LookupFailed`, set by the pool) the connection raises its error, as the
+    lookup of the name inside :func:`_open_through_socks` raised it, and the resolver is not asked again."""
 
     until: Optional[float] = None
+    addresses: "Optional[Sequence[str]]" = None
 
     def _new_conn(self) -> Any:
         host = self.host[1:-1] if self.host.startswith("[") else self.host  # type: ignore[attr-defined]
@@ -851,6 +916,8 @@ class _SocksBackup:
         options, port = self._socks_options, self.port  # type: ignore[attr-defined]
         source, socket_options = self.source_address, self.socket_options  # type: ignore[attr-defined]
         try:
+            if isinstance(self.addresses, _udp_exit.LookupFailed):
+                raise copy.copy(self.addresses.error)
             return _connect_with_backup(
                 lambda register: _open_through_socks(options, (host, port), connect, self.until, source, socket_options, register),
                 self.until)
@@ -878,14 +945,15 @@ class _SocksAdapter(requests.adapters.HTTPAdapter):
     """An adapter whose requests through a SOCKS proxy are connected as Firefox connects (:class:`_SocksBackup`) under the time left of the
     question (``until``, see :class:`_Bounds`). Made only for a road that is not spoken to by HTTP ``CONNECT``."""
 
-    def __init__(self, until: float, **kwargs: Any) -> None:
+    def __init__(self, until: float, addresses: "Optional[Sequence[str]]" = None, **kwargs: Any) -> None:
         self._until = until
+        self._addresses = addresses
         super().__init__(**kwargs)
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
-        manager.pool_classes_by_scheme = {"http": functools.partial(_SocksHTTPPool, until=self._until),
-                                          "https": functools.partial(_SocksHTTPSPool, until=self._until)}
+        manager.pool_classes_by_scheme = {"http": functools.partial(_SocksHTTPPool, until=self._until, addresses=self._addresses),
+                                          "https": functools.partial(_SocksHTTPSPool, until=self._until, addresses=self._addresses)}
         return manager
 
 
@@ -893,7 +961,7 @@ def _get_through_socks(url: str, proxies: "Dict[str, str]", timeout: Any, **kwar
     """``requests.get`` for a road that is not spoken to by HTTP ``CONNECT``, whose ``timeout`` is the :class:`_Bounds` of the question: the same
     request, over the SOCKS connection of :class:`_SocksAdapter`."""
     with requests.Session() as session:
-        adapter = _SocksAdapter(timeout.until)
+        adapter = _SocksAdapter(timeout.until, getattr(timeout, "addresses", None))
         session.mount("https://", adapter)
         session.mount("http://", adapter)
         return session.get(url, proxies=proxies, timeout=timeout, **kwargs)
@@ -920,7 +988,7 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
         # A road spoken to by HTTP CONNECT (said by the bounds, from its row of the table of roads): the reply to its CONNECT is waited for
         # under the time left of the question (`_wait_for_the_connect_reply`).
         with requests.Session() as session:
-            adapter = _BoundAdapter(until=timeout.until)
+            adapter = _BoundAdapter(until=timeout.until, addresses=getattr(timeout, "addresses", None))
             session.mount("https://", adapter)
             session.mount("http://", adapter)
             return session.get(url, proxies=proxies, timeout=timeout)
@@ -1011,7 +1079,11 @@ def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: 
     # the same header as the probes on 443 send, from the same function (`_proxy_authorization`)
     for name, value in _proxy_authorization(endpoint.username, endpoint.password).items():
         head += f"{name}: {value}\r\n"
-    sock = socket.create_connection((endpoint.host, endpoint.port), timeout=connect_timeout)
+    addresses = getattr(timeout, "addresses", None)    # those of the name of the proxy, looked up once by the measure (`_proxy_addresses`)
+    if addresses is None:
+        sock = socket.create_connection((endpoint.host, endpoint.port), timeout=connect_timeout)
+    else:
+        sock = _udp_exit.connect_in_turn(addresses, lambda address: socket.create_connection((address, endpoint.port), timeout=connect_timeout))
     try:
         if tls_to_proxy:
             bundle = os.environ.get(environment.CA_BUNDLE) or requests.certs.where()
@@ -1250,14 +1322,16 @@ def _echo_address(text: str, by_literal: bool) -> str:
 
 
 def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[str, str]]", proxy: Optional[Dict[str, str]],
-             timeout: float, remaining: float, connect_by_http: bool = False) -> "Tuple[Optional[str], Optional[_Attempt]]":
+             timeout: float, remaining: float, connect_by_http: bool = False,
+             addresses: "Optional[Sequence[str]]" = None) -> "Tuple[Optional[str], Optional[_Attempt]]":
     """ONE request to ONE echo, made once: ``(the address it reports, None)``, or ``(None, the attempt that failed)``. The address is of the
     family ``question`` is about, is routable, and for ``v6`` is one the core accepts as the network of a home; anything else is a
     failed attempt. ``remaining`` is what is left of the deadline of the question: a request through a SOCKS proxy takes the connect half
     of that slice for each address whose TCP connect times out. ``proxies`` is one
     mapping, or the LIST of the mappings of a SOCKS proxy, one per address of its name (:func:`_try_each_address`). ``connect_by_http`` is the
     column ``http_connect`` of the road of the request (the caller knows the road): whether the reply to its ``CONNECT`` is waited for under the
-    time left of the question (:func:`_wait_for_the_connect_reply`)."""
+    time left of the question (:func:`_wait_for_the_connect_reply`). ``addresses`` are those of the name of the proxy that the measure looked
+    up once (:func:`_proxy_addresses`): the request carries them in its bounds to the code that opens the TCP connection to the proxy."""
     started = time.monotonic()
     try:
         # A PAIR, not a scalar. `requests` applies a scalar timeout to the CONNECT phase and then again to the READ
@@ -1268,7 +1342,7 @@ def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[
         slice_ = min(timeout, remaining)
         # The family of the socket is told only to a request the host makes itself and bound to one family.
         bound = {} if proxies else {"family": _SOCKET_FAMILY[question]}
-        resp = _try_each_address(lambda way: _http_get(url, proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, started + remaining, connect_by_http), **bound),
+        resp = _try_each_address(lambda way: _http_get(url, proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, started + remaining, connect_by_http, addresses), **bound),
                                  proxies)
         resp.raise_for_status()
         parsed = ipaddress.ip_address(_echo_address(resp.text, by_literal))   # raises ValueError if not an IP
@@ -1459,24 +1533,25 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
 
 
 def _probe_through_proxy(probe: _Probe, proxies: "Dict[str, str]", proxy: Optional[Dict[str, str]], timeout: float,
-                         budget: float, connect_by_http: bool = False) -> "Tuple[Optional[str], Optional[_Attempt]]":
+                         budget: float, connect_by_http: bool = False,
+                         addresses: "Optional[Sequence[str]]" = None) -> "Tuple[Optional[str], Optional[_Attempt]]":
     """One probe: one request to one echo, with no second request and no other echo (through a SOCKS proxy the request is made on the
     connection of :class:`_SocksBackup`, which has a backup beside it when it is slow, as Firefox's has). Its limit is the guard of a
     question (the ``timeout`` of each request and the budget of its family, :data:`_QUESTION_BUDGET`); when it runs out the probe has
     failed."""
     return _ask_one(probe.question, probe.url, probe.form == ADDRESS, proxies, proxy, timeout,
-                    min(budget, _QUESTION_BUDGET.get(probe.question, budget)), connect_by_http)
+                    min(budget, _QUESTION_BUDGET.get(probe.question, budget)), connect_by_http, addresses)
 
 
 def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, endpoint: ProxyEndpoint, timeout: float,
-                        budget: float) -> bool:
+                        budget: float, addresses: "Optional[Sequence[str]]" = None) -> bool:
     """Whether the twin of ``probe`` (the same host on port 80, through the same proxy and with the same form of destination) was
     tunnelled: the request got a status line, whichever it is. One request, with the guard of the probe it follows."""
     question = min(budget, _QUESTION_BUDGET.get(probe.question, budget))
     slice_ = min(timeout, question)
     until = time.monotonic() + question
     try:
-        _try_each_address(lambda way: _http_get(_port_80_url(probe.url), proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, until),
+        _try_each_address(lambda way: _http_get(_port_80_url(probe.url), proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, until, addresses=addresses),
                                                 port_80=(road, endpoint)), proxies)
     except Exception:  # noqa: BLE001 - a twin that fails is a tunnel to port 80 that did not open
         return False
@@ -1503,8 +1578,9 @@ def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], ro
 
     ``addresses`` are those of the name of the proxy (:func:`_proxy_addresses`, looked up once by :func:`_measure_exit`). A road spoken to
     by SOCKS (not ``http_connect``) is asked at them in turn, the next one only when the TCP connection to the previous one failed
-    (:func:`_try_each_address`); an HTTP or HTTPS proxy is reached by its name, which ``urllib3`` and ``_connect_to_port_80`` walk by the
-    same rule themselves. ``None``: the name.
+    (:func:`_try_each_address`). An HTTP or HTTPS proxy keeps its name in the URL it is given (the ``CONNECT``, the ``Proxy-Authorization``, the
+    SNI and the certificate check are those of the name), and its TCP connection is opened at the same addresses, in the same order and by the
+    same rule (:class:`_OpensAtTheAddresses`, :func:`_connect_to_port_80`). ``None``: every connection looks the name up itself.
 
     With ``known_forms`` that accept a form (:func:`_form_to_ask`) only the probes of that form are made, with no twin and no probe of
     the other form, and the judgement keeps ``known_forms`` as its forms: the record of the road at its birth, which a round of one form
@@ -1520,11 +1596,14 @@ def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], ro
     got: "List[Tuple[Optional[str], Optional[_Attempt]]]" = [(None, None)] * len(probes)
     twins = [False] * len(probes)
 
+    # Given only when there are some: a measure that was not given any (a test of the probes that stands in for ``_probe_through_proxy``) calls them as before.
+    looked_up = {} if addresses is None else {"addresses": addresses}
+
     def ask(index: int) -> None:
-        got[index] = _probe_through_proxy(probes[index], proxies[probes[index].form], proxy, timeout, budget, road.http_connect)
+        got[index] = _probe_through_proxy(probes[index], proxies[probes[index].form], proxy, timeout, budget, road.http_connect, **looked_up)
 
     def twin(index: int) -> None:
-        twins[index] = _twin_through_proxy(probes[index], proxies[probes[index].form], road, endpoint, timeout, budget)
+        twins[index] = _twin_through_proxy(probes[index], proxies[probes[index].form], road, endpoint, timeout, budget, **looked_up)
 
     targets = ((ask, "443"),) if form is not None else ((ask, "443"), (twin, "80"))
     threads = [threading.Thread(target=target, args=(index,), name=f"invisible-exit-{probe.form}-{probe.question}-{probe.order}-{label}",
@@ -1553,14 +1632,18 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
         # The one reader of a proxy refuses it: nothing can be asked through it.
         return Exit(None, None, None, None, exc, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None)
     road = road_of(endpoint)
-    # ⛔ THE NAME OF A SOCKS PROXY IS LOOKED UP ONCE, HERE, and its addresses are asked in turn by `_try_each_address` (the next one only
-    # when the TCP connection to the previous one failed). The browser's own route keeps the name (`proxy`, `endpoint` and what the engine
-    # is given are not touched), and so do an HTTP or HTTPS proxy, the twin of its probes and the UDP exchange: `urllib3`
-    # (`util/connection.py:60-85`) and `socket.create_connection` already apply the same rule to a name.
-    addresses = _proxy_addresses(endpoint) if endpoint is not None and not road.http_connect else None
+    # ⛔ THE NAME OF THE PROXY IS ASKED OF THE RESOLVER ONCE PER MEASURE, HERE, for every road (SOCKS, HTTP and HTTPS), whether it answers or
+    # not (the failure is kept as it came, `_udp_exit.LookupFailed`), as the retail's DNS cache serves the connections that follow one lookup:
+    # the measure makes about twenty connections to the proxy (the probes by address and by name, their twins on port 80, the UDP exchange) and
+    # none of them looks the name up again. Every connection opens its TCP connection at these addresses, in the order of the system, the next
+    # one only when the TCP connection to the previous one failed (`_try_each_address` for SOCKS, `_OpensAtTheAddresses` for the probes
+    # through an HTTP or HTTPS proxy, `_connect_to_port_80` for their twins, `_udp_exit.probe_udp_exit` for the control connection of the
+    # UDP exchange). What the browser and the proxy are given keeps the NAME (`proxy`, `endpoint`, the URL of the proxy of each request, the
+    # `CONNECT`, the SNI and the certificate check of an HTTPS proxy): only the address of the TCP connection changes.
+    addresses = _proxy_addresses(endpoint) if endpoint is not None else None
     # The UDP exchange runs beside the echoes, through the same proxy: the two are independent until they are compared, so
     # a launch pays the longer of the two and not their sum. A road with no relay starts none.
-    pending = _udp_exit.start_measurement(proxy, stun_servers) if road.udp_relay and len(stun_servers) else None
+    pending = _udp_exit.start_measurement(proxy, stun_servers, addresses) if road.udp_relay and len(stun_servers) else None
 
     if endpoint is None:
         # A direct session: the system resolves the name, one echo after the other, and there is no proxy that refuses a form.

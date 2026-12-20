@@ -87,6 +87,7 @@ its first observation of an exit from those servers); the environment, the argv 
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import ipaddress
 import logging
@@ -232,6 +233,44 @@ def _family(address: str) -> int:
     return 6 if ":" in address else 4
 
 
+class LookupFailed(tuple):
+    """What the lookup of the name of a proxy gives when it fails (``invisible_core._geo._proxy_addresses``): the name itself as the only
+    element, which is what that function answered before it kept the error, and the ``error`` the resolver gave, kept as it came. Whoever
+    connects to the addresses of a measure (:func:`connect_in_turn`) never takes the name of this tuple for an address: it raises the error,
+    without asking the resolver again."""
+
+    error: BaseException
+
+    def __new__(cls, name: str, error: BaseException) -> "LookupFailed":
+        found = super().__new__(cls, (name,))
+        found.error = error
+        return found
+
+
+def connect_in_turn(addresses: Sequence[str], connect: Callable[[str], socket.socket], family: int = socket.AF_UNSPEC) -> socket.socket:
+    """The socket ``connect(address)`` opens at the first of ``addresses`` whose TCP connection opens, the addresses of the name of a proxy
+    looked up ONCE (the same rule as ``socket.create_connection`` and ``urllib3`` (``util/connection.py``) apply to the addresses of a name:
+    in the order the system gave them, the next one only when the connection to the previous one failed, each with the timeout ``connect``
+    gives it, and the error of the last one when none opens). ``family`` keeps the addresses of one family (``socket.AF_INET`` or
+    ``socket.AF_INET6``; ``socket.AF_UNSPEC``: all), as ``urllib3`` does for a host that cannot use the other.
+
+    ``addresses`` of a lookup that failed (:class:`LookupFailed`) raises that error, a copy of it, and opens nothing: the resolver is
+    asked once per measure, whether it answers or not."""
+    if isinstance(addresses, LookupFailed):
+        raise copy.copy(addresses.error)
+    error: Optional[OSError] = None
+    for address in addresses:
+        if family != socket.AF_UNSPEC and (":" in address) != (family == socket.AF_INET6):
+            continue
+        try:
+            return connect(address)
+        except OSError as exc:
+            error = exc
+    if error is None:
+        raise OSError("getaddrinfo returns an empty list")
+    raise error
+
+
 def _monotonic() -> float:
     """The clock of the exchange: one name, so that a test can move it."""
     return time.monotonic()
@@ -364,8 +403,12 @@ def _mapped(answers: Dict[int, str]) -> UdpProbe:
 
 
 def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: Optional[float] = None,
-                   schedule: Optional[Sequence[float]] = None, wanted: Optional[Wanted] = None) -> UdpProbe:
+                   schedule: Optional[Sequence[float]] = None, wanted: Optional[Wanted] = None,
+                   addresses: Optional[Sequence[str]] = None) -> UdpProbe:
     """The exchange, for a SOCKS5 endpoint. Never raises: whatever goes wrong is an outcome.
+
+    The control connection is opened at ``addresses``, the addresses of the name of the proxy that the measure of the exit looked up once
+    (:func:`connect_in_turn`); ``None``: at the name, which the system looks up for it.
 
     Every transmission goes to every server, an IPv4 one by ATYP 1 and an IPv6 one by ATYP 4, in ONE association; the mapped
     address of each family that answers is kept (the first of each).
@@ -412,7 +455,11 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
         return _mapped(answers) if answers else UdpProbe(outcome)
 
     try:
-        ctl = socket.create_connection((endpoint.host, endpoint.port), timeout=max(clock.left(), 0.001))
+        connect_timeout = max(clock.left(), 0.001)
+        if addresses is None:
+            ctl = socket.create_connection((endpoint.host, endpoint.port), timeout=connect_timeout)
+        else:
+            ctl = connect_in_turn(addresses, lambda address: socket.create_connection((address, endpoint.port), timeout=connect_timeout))
         relay = _associate(ctl, endpoint, clock)
         udp = socket.socket(socket.AF_INET6 if ":" in relay[0] else socket.AF_INET, socket.SOCK_DGRAM)
         # One transaction id per server, the same across retransmissions (ICE's rule).
@@ -565,19 +612,19 @@ class PendingMeasurement:
     the verdict of an exit and :meth:`result` is that verdict, waited for."""
 
     def __init__(self, endpoint: ProxyEndpoint, servers: Sequence[Server], budget: Optional[float] = None,
-                 schedule: Optional[Sequence[float]] = None) -> None:
+                 schedule: Optional[Sequence[float]] = None, addresses: Optional[Sequence[str]] = None) -> None:
         self._lock = threading.Lock()
         self._finished = threading.Event()
         self._probe: Optional[UdpProbe] = None
         self._need: Optional[FrozenSet[int]] = None
         self._verdicts: List[Tuple[UdpVerdict, Optional[str], Optional[str]]] = []
-        self._thread = threading.Thread(target=self._run, args=(endpoint, tuple(servers), budget, schedule),
+        self._thread = threading.Thread(target=self._run, args=(endpoint, tuple(servers), budget, schedule, addresses),
                                         name="invisible-udp-exit", daemon=True)
         self._thread.start()
 
-    def _run(self, endpoint, servers, budget, schedule) -> None:
+    def _run(self, endpoint, servers, budget, schedule, addresses) -> None:
         try:
-            probe = probe_udp_exit(endpoint, servers, budget, schedule, lambda: self._need)
+            probe = probe_udp_exit(endpoint, servers, budget, schedule, lambda: self._need, addresses)
         except BaseException:  # noqa: BLE001 - a verdict that never ends would hold a launch for good
             probe = UdpProbe("error")
         with self._lock:
@@ -625,14 +672,16 @@ class PendingMeasurement:
 
 
 def start_measurement(proxy: Optional[Dict[str, Any]],
-                      udp_stun_servers: Optional[Sequence[Any]] = None) -> Optional[PendingMeasurement]:
+                      udp_stun_servers: Optional[Sequence[Any]] = None,
+                      addresses: Optional[Sequence[str]] = None) -> Optional[PendingMeasurement]:
     """Start measuring a SOCKS5 proxy's UDP exit on a thread, to be joined with the TCP exit once it is known;
-    None when the proxy is not SOCKS5."""
+    None when the proxy is not SOCKS5. ``addresses`` are those of the name of the proxy, looked up once by the measure of the exit
+    (:func:`invisible_core._geo._proxy_addresses`) and handed to the control connection (:func:`probe_udp_exit`); ``None``: the name."""
     servers = stun_servers(udp_stun_servers)
     endpoint = _endpoint_to_measure(proxy)
     if endpoint is None:
         return None
-    return PendingMeasurement(endpoint, servers)
+    return PendingMeasurement(endpoint, servers, addresses=addresses)
 
 
 # ── what a context's proxy costs ────────────────────────────────────────────
