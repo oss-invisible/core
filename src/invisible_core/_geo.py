@@ -438,10 +438,30 @@ def _proxy_is_set(proxy: Optional[Dict[str, str]]) -> bool:
     return bool(server) and server.lower() != "direct://"
 
 
+#: The names the retail does not ask ``AI_ADDRCONFIG`` for (``nsprpub/pr/src/misc/prnetdb.c``, ``PR_GetAddrInfoByName``): glibc and Windows apply
+#: the flag to the loopback addresses too, so a host with no outgoing IPv6 interface would not be given ``::1`` for ``localhost``.
+_NO_ADDRCONFIG_FOR = ("localhost", "localhost.localdomain", "localhost6", "localhost6.localdomain6")
+
+
+def _lookup_as_the_retail_does(host: str, port: int) -> "List[Any]":
+    """``getaddrinfo`` for the name of a proxy as the retail asks the system for a name: ``PR_GetAddrInfoByName(host, PR_AF_UNSPEC,
+    PR_AI_ADDRCONFIG | PR_AI_NOCANONNAME)`` (``netwerk/dns/GetAddrInfo.cpp``, ``_GetAddrInfo_Portable``, on Linux and on Windows) is
+    ``getaddrinfo`` with ``AI_ADDRCONFIG`` (none of the four names of :data:`_NO_ADDRCONFIG_FOR`), no canonical name, ``AF_UNSPEC`` and
+    ``SOCK_STREAM``, and a system that answers ``EAI_BADFLAGS`` is asked again without the flag (``nsprpub/pr/src/misc/prnetdb.c``,
+    ``PR_GetAddrInfoByName``)."""
+    flags = getattr(socket, "AI_ADDRCONFIG", 0) if host.lower() not in _NO_ADDRCONFIG_FOR else 0
+    try:
+        return socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM, flags=flags)
+    except socket.gaierror as exc:
+        if not flags or exc.errno != getattr(socket, "EAI_BADFLAGS", None):
+            raise
+    return socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM, flags=0)
+
+
 def _proxy_addresses(endpoint: ProxyEndpoint) -> "Sequence[str]":
     """The addresses of the host name of the proxy, looked up ONCE (the caller is :func:`_measure_exit`, once per measurement, for a proxy of
-    every road, and nothing is kept): ``getaddrinfo`` for the port of the proxy, each address once, in the order the system gives. An IP
-    literal is its own only address, with no lookup. A lookup that fails gives :class:`invisible_core._udp_exit.LookupFailed`, which keeps
+    every road, and nothing is kept): ``getaddrinfo`` for the port of the proxy, each address once, in the order the system gives, asked
+    as the retail asks (:func:`_lookup_as_the_retail_does`). An IP literal is its own only address, with no lookup. A lookup that fails gives :class:`invisible_core._udp_exit.LookupFailed`, which keeps
     the error of the resolver: every connection of the measure that would have asked for the name raises that error instead
     (:func:`invisible_core._udp_exit.connect_in_turn`), so the resolver is not asked again and the libraries are told what they were told
     before."""
@@ -452,7 +472,7 @@ def _proxy_addresses(endpoint: ProxyEndpoint) -> "Sequence[str]":
     else:
         return (endpoint.host,)
     try:
-        found = socket.getaddrinfo(endpoint.host, int(endpoint.port), 0, socket.SOCK_STREAM)
+        found = _lookup_as_the_retail_does(endpoint.host, int(endpoint.port))
     except (OSError, UnicodeError) as exc:    # a ``gaierror`` is an ``OSError``; a name no resolver accepts raises the other
         return _udp_exit.LookupFailed(endpoint.host, exc.with_traceback(None))
     return tuple(dict.fromkeys(str(entry[4][0]) for entry in found)) or _udp_exit.LookupFailed(
