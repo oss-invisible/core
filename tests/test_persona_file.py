@@ -440,6 +440,44 @@ def test_parsing_refuses_each_of_them_on_its_own(what):
         parse_persona(_refused_texts()[what])
 
 
+_DAVID = "Microsoft David - English (United States)|en-US"
+
+
+@pytest.mark.parametrize("voices, why", [
+    (_DAVID + "|1|1", "default voice"),
+    (_DAVID + "|0|0", "not a local voice"),
+    (_DAVID + "|0|1," + _DAVID.replace("David", "Zira") + "|1|1", "default voice"),
+    ("", "empty list"),
+], ids=["a default voice", "a voice that is not local", "a default voice among good ones", "an empty list"])
+def test_voices_no_windows_retail_gives_are_refused_and_the_reason_is_said(voices, why):
+    """The SAPI service of Firefox adds every voice local and sets no default (`dom/media/webspeech/synth/windows/SapiService.cpp:315-316`,
+    `AddVoice(..., true, true)`; the voices of a retail 159.0 are `default` 0 and `localService` 1, `RetailCaptures` `notes/speech-voices.md`)."""
+    text = json.dumps(dict(_values().to_json(), voices=voices)).encode()
+    with pytest.raises(PersonaFileError, match=why):
+        parse_persona(text)
+
+
+@pytest.mark.parametrize("int_params, why", [
+    (lambda ip: ",".join(p for p in ip.split(",") if not p.startswith("36183|")), "exactly one"),
+    (lambda ip: ip.replace("36183|8", "36183|3").replace("36183|16", "36183|3").replace("36183|4", "36183|3"), "power of two"),
+    (lambda ip: ip.replace("36183|8", "36183|64").replace("36183|16", "36183|64").replace("36183|4", "36183|64"), "power of two"),
+    (lambda ip: ip.replace("36183|8", "36183|2").replace("36183|16", "36183|2").replace("36183|4", "36183|2"), "power of two"),
+    (lambda ip: ip + ",36183|8", "exactly one"),
+], ids=["no MAX_SAMPLES", "3 samples", "64 samples", "2 samples", "MAX_SAMPLES twice"])
+def test_a_gpu_with_no_antialiasing_of_a_windows_gpu_is_refused_and_the_reason_is_said(int_params, why):
+    """MAX_SAMPLES (`36183`) is a power of two from 4 to 32 on a Direct3D 11 device; the file names the GPU, so the file holds it."""
+    gpu = dict(_values().to_json()["gpu"])
+    gpu["int_params"] = int_params(gpu["int_params"])
+    with pytest.raises(PersonaFileError, match=why):
+        parse_persona(json.dumps(dict(_values().to_json(), gpu=gpu)).encode())
+
+
+def test_every_gpu_of_the_pool_has_the_antialiasing_the_reader_accepts():
+    for gpu in OTHER_GPUS:
+        samples = dict(p.split("|") for p in gpu.int_params.split(","))["36183"]
+        assert int(samples) in (4, 8, 16, 32), gpu.renderer
+
+
 def test_the_machine_of_an_impossible_pin_is_refused_with_the_invariant_it_breaks():
     with pytest.raises(PersonaFileError, match="codecs"):
         parse_persona(json.dumps(dict(_values().to_json(), pin={"codec.webm_encoder_enabled": False})).encode())
