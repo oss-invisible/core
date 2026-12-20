@@ -427,7 +427,8 @@ MAX_SAMPLES_ENUM = "36183"
 
 def _check_antialiasing(int_params: str) -> None:
     """The integer parameters of a GPU hold ``36183|M`` (``MAX_SAMPLES``) with M a power of two from 4 to 32: the antialiasing of a GPU with a
-    Direct3D 11 device. A GPU with no such entry, or another M, is a machine no Windows has, and is refused whole."""
+    Direct3D 11 device. 32 is the ceiling of ANGLE on Direct3D 11 (`renderer11_utils.cpp:121-142`); the set 4, 8, 16, 32 is a choice of the product
+    (the pool declares 8 and 16, the retail measured 8; 4 and 32 are allowed and not measured). A GPU with no such entry, or another M, is refused whole."""
     samples = [part.partition("|")[2] for part in int_params.split(",") if part.partition("|")[0] == MAX_SAMPLES_ENUM]
     if len(samples) != 1:
         raise PersonaFileError("gpu: the integer parameters hold %d entries %s|M (MAX_SAMPLES), and a GPU holds exactly one" % (len(samples), MAX_SAMPLES_ENUM))
