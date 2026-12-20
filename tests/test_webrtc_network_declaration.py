@@ -8,7 +8,7 @@ fields, a ``p6`` or a third one is malformed to the engine (``dom/media/webrtc/t
 
 * ``v4``: one private address, drawn from the seed with the frequencies of a measured population of home LANs;
 * ``v6``: ``1`` when the EXIT of the session has IPv6 on the road the session uses (``exit.v6``: an IPv6-only echo answered). It does
-  not depend on the UDP verdict. The IPv6 address of the host is not declared: the engine observes it with STUN on the exit.
+  not depend on the UDP verdict. The IPv6 address of the host is not declared here: it is the exit's, measured by the core and carried by the ``road`` of the proxy commands.
 
 The same seed and the same exit give the same declaration on every machine and with or without a proxy: the engine no longer
 reads the host's adapters, so a session without a proxy declares the same machine.
@@ -163,7 +163,7 @@ def test_the_exit_has_no_default():
 
 # What the core calls the IPv6 exit a home has (``invisible_core._exit.prefix6_of``): a global unicast address, not Teredo, 6to4 nor
 # documentation, and only a /64 is a prefix. The engine of the 74 takes no prefix from the core (``nr_stealth_network.h``: the
-# declaration is ``v4=...;v6=...``, the engine observes the address), so the table is the core's own definition, kept as the
+# declaration is ``v4=...;v6=...``, the address is the road's), so the table is the core's own definition, kept as the
 # cases it had.   (text, is it an IPv6 exit a home has)
 _HOME_EXIT_V6 = [
     ("2a01:e0a:1f2:3450::/64", True),

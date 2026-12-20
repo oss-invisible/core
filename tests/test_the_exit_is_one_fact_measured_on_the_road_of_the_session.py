@@ -3,7 +3,7 @@
 A browser on a dual-stack network goes over IPv6, like a retail Firefox there, and a site can see which family a request came by
 (the first submission of a challenge page is refused when the family is not the one the site expects). The core used to declare
 ``v6=0`` for every session, so the engine switched IPv6 off for the whole browser. Now ``v6`` is the exit's: an echo that answers
-over IPv6 only answered, on the road the session uses. The declaration carries the bit only: the engine observes the address.
+over IPv6 only answered, on the road the session uses. The declaration carries the bit only: the address is the exit's, measured by the core and carried by the ``road`` of the proxy commands.
 
 The roads differ in who resolves the name of an echo, and the core asks the way the browser asks (the engine's proxy info leaves the
 resolution of a name to the browser for SOCKS: ``SessionRoute.js:140`` of the series main carries ``udpFlagFor(proxy)`` and never
