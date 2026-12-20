@@ -18,7 +18,7 @@ import invisible_core
 from invisible_core._fpforge import generate, generate_profile
 from invisible_core._fpforge.generate import REGISTRY, TABLES
 from invisible_core._fpforge.pick import pick_option
-from invisible_core._fpforge.profile import Panel, _panel_content_area
+from invisible_core._fpforge.profile import Panel
 
 pytestmark = pytest.mark.unit
 
@@ -104,6 +104,8 @@ def test_every_screen_of_the_table_is_still_reached_without_a_viewport():
 
 def test_every_screen_of_the_table_is_reached_by_a_viewport_it_holds():
     """With a viewport the screens left are those that hold it, and each of them is the screen of some seed."""
+    from invisible_core._fpforge.profile import _panel_content_area  # new with the fix: absent on the old code
+
     wanted = _vp(1280, 720)
     left = [o for o in TABLES["screens"].rows([])
             if all(have >= need for have, need in zip(_panel_content_area(Panel(**o.value), 48), (1280, 720)))]
@@ -198,6 +200,8 @@ def test_the_public_call_takes_the_viewport_and_refuses_what_the_package_refuses
 def test_the_area_the_generator_holds_the_viewport_against_is_the_one_the_profile_declares():
     """One derivation: the content area of the panel the generator reads is `ScreenProfile.viewport`, for every screen
     of the table (not a copy of its formula)."""
+    from invisible_core._fpforge.profile import _panel_content_area  # new with the fix: absent on the old code
+
     for seed in range(300):
         screen = generate_profile(seed).screen
         assert _panel_content_area(screen.panel, screen.taskbar_px) == screen.viewport

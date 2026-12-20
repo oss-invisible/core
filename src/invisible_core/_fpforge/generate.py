@@ -153,7 +153,12 @@ def _fit(reg: Registry[P], pin: Mapping[str, object],
         content = f.declared.content
         if content is not None:
             read = tuple(_read_now(reg, key, pin) for key in content.reads)
-            return f.key, _Fit(viewport, lambda record, area_of=content.area_of, read=read: area_of(record, *read))
+            area_of = content.area_of
+
+            def area(record: object) -> Tuple[int, int]:
+                return area_of(record, *read)
+
+            return f.key, _Fit(viewport, area)
     raise ValueError("viewport: no field of the profile gives the content area of a page")
 
 
