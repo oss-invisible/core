@@ -8,7 +8,10 @@ may not move with it:
     kept always, the floor of 600 "passed");
   * the step that runs the suite still writes the junit by name (`--junitxml`, xunit2), still prints why a test skipped (`-rs`), and takes no option
     that selects less (`-k`, `-m`, `--deselect`, `--ignore`, `--maxfail`, `-x`, `--lf`, `--ff`, `-p no:xdist`);
-  * it runs parallel: `-n 4` and `--dist loadfile` (a file's tests stay together on one worker: the files hold module state and tmp folders of their own).
+  * it runs parallel: `-n 4` and `--dist loadfile` (a file's tests stay together on one worker: the files hold module state and tmp folders of their own);
+  * the two jobs that run the default selection with nothing outside the process (`default-selection-stays-inside`, and `-windows`) run it the same way
+    and keep their guards: the stack watchdog, the per-test limit (`--timeout`, `--timeout-method=thread`) and `-v` stay, which
+    tests/test_a_hang_of_the_default_selection_names_its_test.py holds in full.
 
 A test that shares a port or a path with another file is made independent of it, never taken out of the run and never given a longer wait.
 
@@ -126,3 +129,49 @@ def test_a_leg_taken_out_of_the_matrix_is_found(workflow):
     changed = copy.deepcopy(workflow)
     changed["jobs"]["tests"]["strategy"]["matrix"]["python"] = ["3.12"]
     assert any("Pythons" in line for line in problems(changed))
+
+
+TWINS = ("default-selection-stays-inside", "default-selection-stays-inside-windows")
+
+
+def twin_problems(workflow: dict) -> list[str]:
+    """What is wrong with the pytest step of the two default-selection jobs, one line each (their guards are held by the file named above)."""
+    found: list[str] = []
+    for name in TWINS:
+        steps = ((workflow.get("jobs") or {}).get(name) or {}).get("steps") or []
+        runs = [s for s in steps if "python -m pytest" in str(s.get("run") or "")]
+        if len(runs) != 1:
+            found.append("%s: %d steps run `python -m pytest`, one is expected" % (name, len(runs)))
+            continue
+        options = _options(runs[0]["run"]) or []
+        if _value(options, "-n") != "4":
+            found.append("%s: the default selection does not run on 4 workers (`-n 4`)" % name)
+        if _value(options, "--dist") != "loadfile":
+            found.append("%s: the default selection is not distributed by file (`--dist loadfile`)" % name)
+        for flag in SELECTS_LESS:
+            if flag in options or any(t.startswith(flag + "=") for t in options):
+                found.append("%s: the default selection runs with `%s`, which takes tests out of the run or stops it early" % (name, flag))
+        if "no:xdist" in options:
+            found.append("%s: the default selection turns xdist off" % name)
+        if "invisible_core.testing.stack_watchdog" not in options or _value(options, "--timeout") is None:
+            found.append("%s: the stack watchdog or the per-test limit is gone" % name)
+    return found
+
+
+def test_the_two_default_selection_jobs_run_in_parallel_and_keep_their_guards(workflow):
+    assert twin_problems(workflow) == []
+
+
+@pytest.mark.parametrize("name", TWINS)
+@pytest.mark.parametrize("edit, needle", [
+    (lambda run: run.replace("-n 4 ", ""), "4 workers"),
+    (lambda run: run.replace("--dist loadfile", "--dist load"), "by file"),
+    (lambda run: run.replace("-rs", "-rs -k not_this"), "`-k`"),
+    (lambda run: run.replace("-rs", "-rs -p no:xdist"), "turns xdist off"),
+    (lambda run: run.replace("--timeout=900", ""), "per-test limit"),
+], ids=["no-n", "dist-load", "k", "no-xdist", "no-timeout"])
+def test_a_default_selection_that_loses_a_test_or_a_guard_is_found(workflow, name, edit, needle):
+    changed = copy.deepcopy(workflow)
+    step = next(s for s in changed["jobs"][name]["steps"] if "python -m pytest" in str(s.get("run") or ""))
+    step["run"] = edit(step["run"])
+    assert any(needle in line for line in twin_problems(changed)), needle
