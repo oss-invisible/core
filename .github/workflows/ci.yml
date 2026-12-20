@@ -792,7 +792,10 @@ jobs:
         run: |
           # The version proof is judged where a release is (`proof-scope`: a release/* pull request, a push to main, a merge group; the tag has its own text
           # in wrapper-proof.yml). Elsewhere the file is the previous release's and cannot pin this tree: the form and the commit above are still checked.
-          if [ "$(python3 scripts/wrapper_on_this_core.py proof-scope)" = "strict" ]; then
+          # The check is skipped only when `proof-scope` prints exactly `not-judged`: a script that dies or prints nothing leaves the check to run.
+          if [ "$(python3 scripts/wrapper_on_this_core.py proof-scope)" = "not-judged" ]; then
+            echo "the version proof is not judged in this run (see the line above)"
+          else
             python3 scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper-proof --version "$(python3 scripts/wrapper_on_this_core.py tree-version)"
           fi
       # THE SERIES RUN THE FILE NAMES (`series_run`, written by `write-wrapper-proof` from the `release-plan` artifact of the series' candidate run

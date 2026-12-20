@@ -150,6 +150,36 @@ def test_where_a_release_is_judged_the_old_proof_is_still_red(tmp_path, event, r
     assert "76.90.0" in done.stderr, done.stderr
 
 
+def _broken_scope(core: Path, how: str) -> None:
+    """Puts, in place of `proof-scope`, a command that dies or prints what is not an answer; every other command is the real script's."""
+    real = core / "scripts" / "_real_wrapper_on_this_core.py"
+    (core / "scripts" / "wrapper_on_this_core.py").replace(real)
+    stub = ("import runpy, sys\n"
+            "if sys.argv[1:2] == ['proof-scope']:\n"
+            f"    {how}\n"
+            f"runpy.run_path({real.as_posix()!r}, run_name='__main__')\n")
+    (core / "scripts" / "wrapper_on_this_core.py").write_text(stub, encoding="utf-8")
+
+
+BROKEN = [pytest.param("sys.exit(1)", id="dies"), pytest.param("sys.exit(0)", id="prints-nothing"), pytest.param("print('perhaps'); sys.exit(0)", id="prints-no-answer")]
+
+
+@pytest.mark.parametrize("how", BROKEN)
+def test_a_scope_that_dies_or_says_nothing_leaves_the_pin_judged_and_never_skips_it(tmp_path, how):
+    core, _ = _tree(tmp_path)
+    _broken_scope(core, how)
+    done = _run(_ci_step(PIN_STEP)["run"], core, "pull_request", "refs/pull/457/merge", "branch", "e77/persona-live")
+    assert done.returncode == 1 and "76.90.0" in done.stderr, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("how", BROKEN)
+def test_a_scope_that_dies_or_says_nothing_leaves_the_series_run_asked(tmp_path, how):
+    core, _ = _tree(tmp_path)
+    _broken_scope(core, how)
+    done = _run("bash scripts/verify_series_run.sh", core, "pull_request", "refs/pull/457/merge", "branch", "e77/persona-live")
+    assert done.returncode != 0, "the series step passed without having run"
+
+
 def test_the_form_of_the_proof_file_is_judged_everywhere():
     """The form step has no scope: `read-wrapper-proof` runs on every event, before the checkout of the wrapper commit."""
     steps = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["wrapper-job-needed"]["steps"]
