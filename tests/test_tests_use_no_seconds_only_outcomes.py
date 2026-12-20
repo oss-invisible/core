@@ -589,7 +589,9 @@ def test_the_real_list_is_well_formed():
 # The options that the jobs of the default selection pass (ci.yml `tests`, `default-selection-stays-inside` and its Windows twin; publish.yml `gate`).
 # None of them changes what is collected. Any other token (a path, -m, -k, --ignore, --deselect) is a narrower selection and is not this one.
 _NON_SELECTING = (
-    r"(?: -q| -v| -rs| -p invisible_core\.testing\.stack_watchdog| -o stack_watchdog_after=\d+| --timeout=\d+| --timeout-method=thread)"
+    r"(?: -q| -v| -rs| -p invisible_core\.testing\.stack_watchdog| -o stack_watchdog_after=\d+| --timeout=\d+| --timeout-method=thread"
+    # How many tests run at once and where the junit goes: neither changes what is collected (the parallel run: `-n 4 --dist loadfile --max-worker-restart 0`).
+    r"| -n \d+| --dist loadfile| --max-worker-restart \d+| -o junit_family=xunit2| --junitxml=\"?\$RUNNER_TEMP/unit-junit\.xml\"?)"
 )
 _DEFAULT_SELECTION = re.compile(r"python -m pytest" + _NON_SELECTING + r"*(?=\s*(?:\||2>|$))", re.MULTILINE)
 
