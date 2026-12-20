@@ -101,3 +101,29 @@ def test_the_vertex_uniform_vectors_follow_angle(i, persona):
     assert int(got[0x8DFB]) == vectors
     if 0x8B4A in got:
         assert int(got[0x8B4A]) == vectors * 4
+
+
+#: GL_MAX_SAMPLES (0x8D57) as the pool spells the enum: decimal, before the "|" of "36183|M".
+MAX_SAMPLES_KEY = "36183"
+
+
+def _win_slots():
+    return [(i, p["prefs"]["zoom.stealth.webgl.renderer"]) for i, p in enumerate(pool()["win"])]
+
+
+@pytest.mark.parametrize("i,renderer", _win_slots(), ids=lambda v: str(v)[:60])
+def test_every_windows_slot_declares_a_power_of_two_max_samples(i, renderer):
+    """The engine derives every sample-count list (per format, RENDERBUFFER_SAMPLES, the
+    framebuffer's SAMPLES) from this one number, and refuses any M that is not a power of
+    two from 4 to 32: the retail D3D11 rule walks 1, 2, 4, 8... up to 32 (ANGLE's
+    renderer11_utils.cpp), so a persona's maximum is one of those steps."""
+    raw = (pool()["win"][i]["prefs"].get("zoom.stealth.webgl.int_params") or "").split(",")
+    entries = [e for e in raw if e.split("|", 1)[0] == MAX_SAMPLES_KEY]
+    where = "win[%d] (%s)" % (i, renderer)
+    assert len(entries) == 1, "%s declares %d '%s|M' entries in int_params, it needs exactly one" % (
+        where, len(entries), MAX_SAMPLES_KEY)
+    text = entries[0].split("|", 1)[1]
+    assert re.fullmatch(r"[0-9]+", text), "%s declares MAX_SAMPLES %r, not an integer" % (where, text)
+    m = int(text)
+    assert m & (m - 1) == 0 and 4 <= m <= 32, (
+        "%s declares MAX_SAMPLES %d, not a power of two between 4 and 32" % (where, m))
