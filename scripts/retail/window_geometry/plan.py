@@ -64,6 +64,10 @@ MAXIMIZED_ONLY = ("maximized",)
 
 #: devPixelsPerPx of the maximized-only launches of the job of scale 1: CSS screens 2560x1440 and 3840x2160 at 1920x1080.
 DEVPX_VALUES = (0.75, 0.5)
+#: devPixelsPerPx of the maximized-only launches of the job of scale 1 that take `browser.uidensity` = 0 as a USER value (the full bar at any height: auto-compact only runs when the user has set no value): the
+#: layout scales 2.25 and 1.75 on a 1920x1080 display at 100%, whose apd (app units per device pixel, lround(60 / scale)) are 27 and 34, the two that no capture of the chrome above the page has had (round 15).
+#: The derived chrome there is 189 and 149 device pixels (``(5040 + border_au) / apd``: 5094 / 27 and 5074 / 34).
+DEVPX_FULL_BAR_VALUES = (2.25, 1.75)
 #: Launch letters the request may not name: derived (p, q), the every-resolution launch (m) and the fresh-profile launch (f).
 RESERVED_LAUNCHES = ("p", "q", "m", "f")
 

@@ -132,12 +132,24 @@ def test_a_scale_reached_live_runs_a_and_b_then_the_derived_launch_then_m_at_eve
 def test_scale_1_also_runs_m_at_devpixelsperpx_075_and_05_in_their_own_folders(monkeypatch, tmp_path):
     fakes = Fakes(monkeypatch, tmp_path)
     assert run_scale.run(tmp_path, {}, REQUEST, 1.0, tmp_path) == 0
-    dppx = [c for c in fakes.calls if c["launch"] == "m" and c["mode"] == "devPixelsPerPx"]
+    dppx = [c for c in fakes.calls if c["launch"] == "m" and c["mode"] == "devPixelsPerPx" and "browser.uidensity" not in c["prefs"]]
     assert [c["prefs"] for c in dppx] == [{"layout.css.devPixelsPerPx": "0.75"}, {"layout.css.devPixelsPerPx": "0.5"}]
     assert all(c["steps"] == ["maximized"] and c["resolution"] == [1920, 1080] for c in dppx)
     for folder in ("m_dppx0.75", "m_dppx0.5", "m", "a", "b", "p"):
         assert (tmp_path / "dpr1" / "1920x1080" / folder / "raw.json").is_file(), folder
     assert [c["launch"] for c in fakes.calls].index("p") < [c["launch"] for c in fakes.calls].index("m")
+
+
+def test_scale_1_also_runs_m_at_devpixelsperpx_225_and_175_with_the_users_density_zero_in_their_own_folders(monkeypatch, tmp_path):
+    """Round 15: the chrome above the page at the layout scales 2.25 and 1.75 (apd 27 and 34), on a 1920x1080 display at 100%, with browser.uidensity 0 as a USER value (the full bar at any height)."""
+    fakes = Fakes(monkeypatch, tmp_path)
+    assert run_scale.run(tmp_path, {}, REQUEST, 1.0, tmp_path) == 0
+    assert plan.DEVPX_FULL_BAR_VALUES == (2.25, 1.75)
+    dppx = [c for c in fakes.calls if c["launch"] == "m" and c["mode"] == "devPixelsPerPx" and "browser.uidensity" in c["prefs"]]
+    assert [c["prefs"] for c in dppx] == [{"layout.css.devPixelsPerPx": "2.25", "browser.uidensity": 0}, {"layout.css.devPixelsPerPx": "1.75", "browser.uidensity": 0}]
+    assert all(c["steps"] == ["maximized"] and c["resolution"] == [1920, 1080] for c in dppx)
+    for folder in ("m_dppx2.25_uidensity0", "m_dppx1.75_uidensity0"):
+        assert (tmp_path / "dpr1" / "1920x1080" / folder / "raw.json").is_file(), folder
 
 
 def test_the_other_scales_do_not_run_the_devpixelsperpx_m_launches(monkeypatch, tmp_path):

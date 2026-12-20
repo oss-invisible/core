@@ -8,13 +8,13 @@ of the request (a, b, ...; the judge compares them; plan.py says which steps eac
 gets launch "a" only. The first accepted resolution also gets launch "f": a fresh profile whose first step, `popup_fresh`, runs
 before anything moves, resizes or maximizes the main window (plan.py). Then the display goes back to 100% and the derived launches run with layout.css.devPixelsPerPx = the
 scale: "p", and "q" too when no display launch could be made (so the derived path is compared with itself); in the job of scale 1
-also two launches "m" with devPixelsPerPx 0.75 and 0.5. Last, for every resolution Windows offers: set it, then the scale, and
+also two launches "m" with devPixelsPerPx 0.75 and 0.5, and two with 2.25 and 1.75 and browser.uidensity 0. Last, for every resolution Windows offers: set it, then the scale, and
 when the scale is in force launch "m" and record the maximized step alone (skipped for lack of time past TIME_BUDGET_SECONDS).
 Layout:
 
     OUT/dpr<x>/<width>x<height>/<launch>/raw.json      and      OUT/dpr<x>/meta.json
 
-(the devPixelsPerPx launches "m" live in folders m_dppx<value>). A scale Windows would not take is recorded
+(the devPixelsPerPx launches "m" live in folders m_dppx<value>, and those with the user value browser.uidensity 0 in m_dppx<value>_uidensity0). A scale Windows would not take is recorded
 (`dpi_reached: false`, with the reason) and is not an error here.
 """
 from __future__ import annotations
@@ -147,6 +147,10 @@ def run(install_dir: Path, build: Dict[str, Any], request: Dict[str, Any], dpr: 
             label = plan.devpx_label(value)
             take(first_resolution, "m", dict(derived, devPixelsPerPx=value), "devPixelsPerPx", {"layout.css.devPixelsPerPx": label},
                  steps=plan.MAXIMIZED_ONLY, subfolder=f"m_dppx{label}")
+        for value in plan.DEVPX_FULL_BAR_VALUES:  # the full bar by the user's own density: folders m_dppx<value>_uidensity0
+            label = plan.devpx_label(value)
+            take(first_resolution, "m", dict(derived, devPixelsPerPx=value), "devPixelsPerPx", {"layout.css.devPixelsPerPx": label, "browser.uidensity": 0},
+                 steps=plan.MAXIMIZED_ONLY, subfolder=f"m_dppx{label}_uidensity0")
     # Every resolution Windows offers, at this scale: the maximized step alone.
     for resolution in (offered if isinstance(offered, list) else []):
         name = folder(resolution)
