@@ -43,6 +43,7 @@ EXCEPTIONS: Dict[str, str] = {
     "pin:_REPAIR_ATTEMPTED": "a guard against repairing the same pin twice in a row; it holds no value a caller reads",
     "process:_registry": "the live children of this process, the thing the reaper has to end: state, not a memo",
     "process:_registry_lock": "the lock of the registry above",
+    "persona_file:_STATES": "the state of each session open in this process, by its token, for as long as the session lives: what a client reads is the values the session declares NOW, held by the watcher of the file; state, not a memo",
     "juggler._pacing:_winmm": "the handle of the Windows timer library, a resource and not a computed value",
     "juggler._pacing:_winmm_tried": "whether the handle was looked for; not a value",
     "juggler._pacing:_timer_period_depth": "how many callers hold the timer period raised: a counter of a resource",

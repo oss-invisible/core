@@ -547,7 +547,7 @@ def test_a_context_proxy_written_with_udp_coherent_carries_the_measure_not_the_c
     import types
     from invisible_core.juggler.instance import Browser
     sent = []
-    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(OTHER),
+    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, live=None, udp_stun_servers=declared(OTHER),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
         Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=dict(gw.proxy, udp="coherent")))
@@ -560,7 +560,7 @@ def test_a_context_proxy_of_the_core_client_is_measured_before_it_is_sent(declar
     import types
     from invisible_core.juggler.instance import Browser
     sent = []
-    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(EXIT),
+    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, live=None, udp_stun_servers=declared(EXIT),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
         Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=gw.proxy))
@@ -592,7 +592,7 @@ def test_two_contexts_with_one_proxy_make_one_measurement_through_the_core_clien
     import types
     from invisible_core.juggler.instance import Browser
     sent = []
-    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(EXIT),
+    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, live=None, udp_stun_servers=declared(EXIT),
                                  exit_cache=_udp_exit.ExitCache(),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:

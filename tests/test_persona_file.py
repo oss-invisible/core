@@ -680,7 +680,7 @@ class _KeyConn:
     def __init__(self):
         self.sent = []
 
-    def send(self, method, params=None, session=None, timeout=30):
+    def send(self, method, params=None, session=None, timeout=None):
         self.sent.append((method, params))
         return {}
 
@@ -707,7 +707,7 @@ class _Conn(EventListeners):
     def startup_send(self, method, params=None):
         return {}
 
-    def send(self, method, params=None, session=None, timeout=30):
+    def send(self, method, params=None, session=None, timeout=None):
         self.sent.append((method, params))
         if method == "Browser.createBrowserContext":
             self._n += 1
@@ -866,6 +866,22 @@ def test_a_new_keyboard_reaches_the_pages_that_exist_and_the_ones_made_later_wit
     assert conn.sent == []
 
 
+class _Announces:
+    """The lock of a `LiveState`, announcing when a thread other than `owner` asks for it: the one fact a test needs to know the look of the watcher is waiting."""
+
+    def __init__(self, lock, asked, owner):
+        self._lock, self._asked, self._owner = lock, asked, owner
+
+    def __enter__(self):
+        if threading.current_thread() is not self._owner:
+            self._asked.set()
+        return self._lock.__enter__()
+
+    def __exit__(self, *exc):
+        return self._lock.__exit__(*exc)
+
+
+@pytest.mark.timeout(60)
 @pytest.mark.parametrize("make", ["new_context", "default_context"])
 def test_a_change_that_comes_while_a_context_is_made_waits_for_it_and_then_reaches_it(running, monkeypatch, make):
     """The fixed interleaving: the change is looked at (its own thread) after the context's options went to the engine and before the context is
@@ -874,20 +890,29 @@ def test_a_change_that_comes_while_a_context_is_made_waits_for_it_and_then_reach
     browser, conn = running
     path = _profile(browser) / "persona.json"
     options_sent, watcher_thread, over_inside = browser.apply_context_options, [], []
+    settled = threading.Event()
+    state = browser.live
+    state.exclusive = _Announces(state.exclusive, settled, threading.current_thread())
+
+    def look():
+        try:
+            browser._persona_watcher.poll()
+        finally:
+            settled.set()                         # a look that asked for no lock and ended is as settled as one that asks and waits
 
     def options_then_the_change(context_id, options):
         options_sent(context_id, options)
         path.write_bytes(_bytes(dataclasses.replace(parse_persona(path.read_bytes()), timezone="Asia/Tokyo")))
-        thread = threading.Thread(target=browser._persona_watcher.poll)
+        thread = threading.Thread(target=look)
         thread.start()
         watcher_thread.append(thread)
-        thread.join(0.3)                          # long enough for a change that nothing holds back to be over
-        over_inside.append(not thread.is_alive())
+        settled.wait()                            # the look has asked for the lock of the state (and waits for it), or it is over: no time, an event
+        over_inside.append(any(name == APPLY_PERSONA_LIVE for name, _ in conn.sent))     # whether the change went to the engine while the context was made
 
     monkeypatch.setattr(browser, "apply_context_options", options_then_the_change)
     context = getattr(browser, make)({})                  # rule 2: a context that wrote its zone is its own, so this one wrote nothing
-    watcher_thread[0].join(10)
-    assert not watcher_thread[0].is_alive() and over_inside == [False], "the change was applied while the context was being made"
+    watcher_thread[0].join()
+    assert over_inside == [False], "the change was applied while the context was being made"
     assert "timezone" in context.follows
     applied = [params for name, params in conn.sent if name == APPLY_PERSONA_LIVE]
     assert len(applied) == 1

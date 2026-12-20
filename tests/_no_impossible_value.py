@@ -26,13 +26,13 @@ if __name__ == "__main__":
 import _every_value_of_a_seed as judge  # noqa: E402
 from invisible_core._fpforge import generate  # noqa: E402
 from invisible_core._invariants import (  # noqa: E402, F401
-    INVARIANTS, P, RENDERER, THREADS, VENDOR, Invariant, broken_invariants)
+    INVARIANTS, P, RENDERER, THREADS, VENDOR, Invariant, _as_read, broken_invariants)
 
 
 def machine(seed, pin=None):
-    """(profile, the prefs of the Windows engine) of a seed, as the invariants read them."""
+    """(profile, the prefs of the Windows engine) of a seed, as the invariants read them (the GPU a page reads is ONE pref, `_as_read` names its three parts)."""
     profile = generate.generate_profile(seed, pin=pin)
-    return profile, judge._prefs(profile, "win32")
+    return profile, _as_read(judge._prefs(profile, "win32"))
 
 
 def impossible(seed):

@@ -67,6 +67,8 @@ def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
     # and its Windows version, in both variables, from the one draw of the seed
     assert plan.env["STEALTHFOX_WINDOWS_VERSION"] == "10.0.26300.9711"
     assert plan.env["MOZ_GFX_SPOOF_WINDOWS_VERSION"] == "10,0,26300,9711"
+    # the prefs of this launch hold no machine (a pref of the GPU, the thread count): no persona file is written for them, as the served browser does
+    assert not (pdir / "persona.json").exists()
 
 
 def test_write_user_js_emits_user_pref_lines(tmp_path):
