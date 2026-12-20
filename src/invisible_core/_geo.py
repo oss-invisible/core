@@ -528,14 +528,33 @@ def _proxies_for(endpoint: ProxyEndpoint, road: Road, by_name: bool = False, add
     address of the destination, the spelling that resolves at the proxy hands it the name, and an HTTP or HTTPS proxy is
     given a URL whose host is an address or a name, so ``requests`` writes ``CONNECT <host>:443``. The endpoint is what
     :func:`invisible_core._proxy.parse_proxy` read, the one reader of what the caller wrote, so the measurement and the browser cannot
-    disagree on the host, the port or the credentials. Credentials are URL-encoded."""
+    disagree on the host, the port or the credentials. Credentials are URL-encoded. The userinfo is there whenever the endpoint has credentials
+    (``ProxyEndpoint.has_credentials``: a username or a password). On a SOCKS road an empty username still offers no authentication, as in
+    Firefox (``netwerk/socket/nsSOCKSIOLayer.cpp``, the method 0x02 only with a username) and in PySocks (``username and password``), so the
+    bytes to a SOCKS proxy do not change."""
     scheme = road.name_scheme if by_name else road.scheme
     assert scheme is not None, "this road has no probe of that form"
     named = endpoint.host if address is None else address
     host = f"[{named}]" if ":" in named else named
-    auth = f"{quote(endpoint.username, safe='')}:{quote(endpoint.password, safe='')}@" if endpoint.username else ""
+    auth = f"{quote(endpoint.username, safe='')}:{quote(endpoint.password, safe='')}@" if endpoint.has_credentials else ""
     url = f"{scheme}://{auth}{host}:{endpoint.port}"
     return {"http": url, "https": url}
+
+
+# ⛔ ``Proxy-Authorization`` IS BUILT IN ONE PLACE, :func:`_proxy_authorization`, for EVERY probe behind an HTTP or HTTPS proxy (the tunnel to
+# port 443, through :meth:`_BoundAdapter.proxy_headers`, and the one to port 80, :func:`_connect_to_port_80`). The bytes are those of Firefox
+# retail: ``Basic`` and the base64 of the UTF-8 bytes of ``user:pass`` (``netwerk/protocol/http/nsHttpBasicAuth.cpp``, lines 79-86 of
+# ``FIREFOX_159_0_RELEASE``), the same as the browser of the session sends (``juggler/SessionRoute.js``, ``TextEncoder``). ``requests`` would
+# write latin-1 (``requests.auth._basic_auth_str``) and raise above U+00FF: a proxy with a password outside ASCII answers 407 to such a probe
+# and not to the browser. The credentials are present when there is a username OR a password, as the browser counts them (``juggler/SessionRoute.js``,
+# ``proxyAuthorizationHeaderFor``) and as :attr:`invisible_core._proxy.ProxyEndpoint.has_credentials` does: a password alone is sent too.
+def _proxy_authorization(username: str, password: str) -> Dict[str, str]:
+    """The headers of ``Proxy-Authorization`` for the credentials of a proxy: none when there are no credentials (neither a username nor a
+    password: the rule of the browser, ``juggler/SessionRoute.js`` ``proxyAuthorizationHeaderFor``, and of ``ProxyEndpoint.has_credentials``),
+    otherwise ``Basic`` and the base64 of the UTF-8 bytes of ``username:password``."""
+    if not username and not password:
+        return {}
+    return {"Proxy-Authorization": "Basic " + base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")}
 
 
 # ⛔ THE ADDRESS FAMILY OF AN ECHO IS FORCED ON THE REQUEST'S OWN SOCKET, never on
@@ -556,7 +575,8 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
     wait for the reply to the ``CONNECT`` under the time left of the question (``until``, see :class:`_Bounds`).
 
     ``source_address`` reaches ``create_connection`` for plain and for TLS
-    connections alike: urllib3 hands the pool's connection keywords to both."""
+    connections alike: urllib3 hands the pool's connection keywords to both. The ``Proxy-Authorization`` of its tunnels is the one of
+    :func:`_proxy_authorization` (:meth:`proxy_headers`), never the latin-1 one of ``requests``."""
 
     def __init__(self, source_address: "Optional[tuple[str, int]]" = None, until: Optional[float] = None, **kwargs: Any) -> None:
         # Before the base class: its __init__ builds the pool manager, which
@@ -569,6 +589,11 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
         if self._source_address is not None:
             pool_kwargs["source_address"] = self._source_address
         super().init_poolmanager(connections, maxsize, block, **pool_kwargs)
+
+    def proxy_headers(self, proxy):
+        """The headers sent to the proxy with every ``CONNECT`` (the documented point of extension of ``requests``). ``proxy`` is the URL
+        of :func:`_proxies_for`, whose userinfo is percent-encoded in UTF-8 (``quote``), which ``get_auth_from_url`` decodes exactly."""
+        return _proxy_authorization(*requests.utils.get_auth_from_url(proxy))
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
@@ -983,9 +1008,9 @@ def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: 
     connect_timeout, read_timeout = timeout if isinstance(timeout, tuple) else (timeout, timeout)
     authority = f"[{host}]:80" if ":" in host else f"{host}:80"
     head = f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n"
-    if endpoint.username:     # the rule of `_proxies_for`, so the twin and the probes on 443 send the same credentials
-        credentials = f"{endpoint.username}:{endpoint.password}".encode("utf-8")
-        head += "Proxy-Authorization: Basic %s\r\n" % base64.b64encode(credentials).decode("ascii")
+    # the same header as the probes on 443 send, from the same function (`_proxy_authorization`)
+    for name, value in _proxy_authorization(endpoint.username, endpoint.password).items():
+        head += f"{name}: {value}\r\n"
     sock = socket.create_connection((endpoint.host, endpoint.port), timeout=connect_timeout)
     try:
         if tls_to_proxy:
