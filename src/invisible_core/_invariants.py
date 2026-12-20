@@ -37,7 +37,7 @@ from ._fpforge.generate import TABLES
 from ._fpforge.profile import Profile
 from .constants import TASKBAR_PX
 from .prefs import translate_profile_to_prefs
-from .window_frame import offers_scale
+from .window_frame import css_of_device, offers_scale
 
 P = "zoom.stealth."
 RENDERER, VENDOR, THREADS = P + "webgl.renderer", P + "webgl.vendor", P + "hw_concurrency"
@@ -151,7 +151,7 @@ def _scale(profile, prefs):
 def _css_size(profile, prefs):
     width, height, scale = _screen(prefs)
     read = (prefs[P + "screen.width"], prefs[P + "screen.height"])
-    if read != (_half_up(width / scale), _half_up(height / scale)):
+    if read != (css_of_device(width, scale), css_of_device(height, scale)):
         return "a screen of %dx%d CSS pixels on a panel of %dx%d at %d%%" % (*read, width, height, round(scale * 100))
 
 
@@ -240,8 +240,11 @@ INVARIANTS = (
               "src/invisible_core/window_frame.py: Windows offers 100% to 500% in fixed steps, and on a screen only "
               "those that leave 800x600 effective pixels (win32kfull.sys and dxgkrnl.sys 10.0.26100.9974, by "
               "disassembly)", _scale),
-    Invariant("css-size", "a page reads the panel divided by the scale, rounded half up",
-              "retail Firefox 151 on Windows, 2026-10-08: a panel of 2048x1280 at 125% reports 1638x1024", _css_size),
+    Invariant("css-size", "a page reads the panel divided by the scale it lives (60 / app units per device pixel), "
+              "rounded half up",
+              "retail Firefox 151 on Windows, 2026-10-08: a panel of 2048x1280 at 125% reports 1638x1024; retail 159, "
+              "r14: a panel of 1600x1200 at 175% reports 907x680 (gfx/src/nsDeviceContext.cpp L52-55, L202-217)",
+              _css_size),
     Invariant("work-area", "the work area is the whole width, and the height down to the taskbar of the declared "
               "Windows (48 CSS pixels on Windows 11, whatever the scale) or the whole height when the taskbar hides",
               "retail Firefox 151 on Windows 11: availHeight is 48 CSS pixels under height at every scale "

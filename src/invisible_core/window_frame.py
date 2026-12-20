@@ -162,6 +162,27 @@ def apd(scale: float) -> int:
     return max(1, int(floor(AU_PER_CSS / scale + 0.5)))
 
 
+def effective_scale(scale: float) -> float:
+    """The scale a page lives, 60 / apd(scale): the devicePixelRatio of the retail, and the one number the CSS pixel is
+    worth in device pixels. At 175% Windows says 1.75 but apd is lround(60 / 1.75) = 34, so a page lives 60 / 34 =
+    1.7647; at the scales that divide 60 (1, 1.25, 1.5, 2, 2.5, 3, 4, 5) it is the scale itself. It is the float to show;
+    the arithmetic of a conversion stays in whole app units (`css_of_device`)."""
+    return AU_PER_CSS / apd(scale)
+
+
+def css_of_device(device: int, scale: float) -> int:
+    """Device pixels to CSS pixels as `screen.width / height / availWidth / availHeight` read them: the device size of
+    the screen in app units (device * apd, nsDeviceContext::GetRect / GetClientRect, gfx/src/nsDeviceContext.cpp
+    L202-217: LayoutDeviceIntRect::ToAppUnits(screen rect, AppUnitsPerDevPixel())) and then
+    CSSIntRect::FromAppUnitsRounded (nsScreen::GetRect L99, GetAvailRect L152; layout/base/Units.h L308-310:
+    NSAppUnitsToIntPixels(coord, 60.0f) = NSToIntRound(float(coord) / 60.0f), gfx/src/nsCoord.h L334-337; NS_lroundf,
+    xpcom/ds/nsMathUtils.h L31-33, is `int32_t(x + 0.5f)` for a positive x): half up. The division is in integers,
+    `_lround_div(device * apd, 60)`: a quotient is at most 16384 (a device size of at most 16384, apd of at most 60), so
+    its float ulp is at most 2**-9 and a quotient that is not a tie is at least 1/120 from one: Gecko's float rounding
+    and this integer one agree on every size, and no float decides a tie. A device size is not negative."""
+    return _lround_div(device * apd(scale), AU_PER_CSS)
+
+
 def border_au(css_px: int, scale: float) -> int:
     """A CSS border in app units after Servo's snap, floored to whole device
     pixels with a minimum of one (servo/components/style/values/specified/
