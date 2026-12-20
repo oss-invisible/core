@@ -25,7 +25,6 @@ from invisible_core._fpforge import generate_profile
 from invisible_core.prefs import translate_profile_to_prefs
 
 from _engine_source import EngineSource
-from _gpu_prefs import gpu_of
 
 pytestmark = pytest.mark.unit
 
@@ -335,6 +334,7 @@ def test_every_session_emits_a_value_the_engine_accepts(monkeypatch, platform):
         prefs = translate_profile_to_prefs(generate_profile(seed=seed), timezone="America/New_York")
         assert contract_violations(prefs["zoom.stealth.gfx.feature_status"]) == [], seed
         # the engine's gate also refuses an empty renderer or vendor
+        from _gpu_prefs import gpu_of  # here and not at the top: the proof of a registry row collects this file on the code before the fix
         assert gpu_of(prefs)["renderer"] and gpu_of(prefs)["vendor"], seed
 
 
