@@ -457,10 +457,12 @@ _BASELINE: Dict[str, Any] = {
     #   and without a proxy. WHICH lookups go over DoH is decided by the engine's resolver hook, per lookup, from the
     #   context of the lookup: a context that has a proxy (the browser proxy or its own) resolves TRR_ONLY, with no fallback
     #   to the system resolver; a context without one resolves natively, as in retail. What Juggler does write, from the
-    #   proxies it is given, are four transport prefs: `network.trr.exclude-etc-hosts`, `network.trr.excluded-domains`,
-    #   `network.trr.stealth.contexts` (which contexts have a proxy) and `network.trr.stealth.contexts-without-ipv6`; with
-    #   no proxy anywhere it clears all four. So the core declares none of those, nor the mode. The provider is one
-    #   declaration for every session: without a proxy no lookup is DoH, so these two keys are inert there.
+    #   proxies and the roads it is given, are three prefs: `network.trr.exclude-etc-hosts`, `network.trr.excluded-domains`
+    #   and `network.trr.stealth.roads` (the road of the browser and of each context with a proxy of its own: the kind of
+    #   proxy, the forms it accepts and what the exit has); with no proxy anywhere it clears the first two, and the third
+    #   keeps the direct entry of the browser once its road is decided (`TrrPrefs.js:280-289`). So the core declares none of
+    #   those, nor the mode. The provider is one declaration for every session: without a proxy no lookup is DoH, so these
+    #   two keys are inert there.
     #   Why DoH at all: a name THE PAGE chooses (`iceServers`) must not reach the resolver of the machine, and must still
     #   resolve: the exit decides where it points. A DoH request is an ordinary channel, so the proxy road the session
     #   already has carries it.

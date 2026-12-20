@@ -1159,47 +1159,57 @@ def measure_exit(
 
 def _seen_of(v4: Optional[str], v6: Optional[str]) -> Optional[str]:
     """The address a dual-stack site sees, on every road (a direct session and every road behind a proxy; no dual-stack echo is asked):
-    the IPv6 address when there is one, else the IPv4 one. BEHIND A PROXY the browser names the FIRST address of the DoH answer
-    to the proxy, and the answer has the AAAA addresses first. Paths and lines are those of Firefox 159 as the engine 74 carries it
-    (commit ``d1ec171b4c``, under ``netwerk/``), read with ``git show``, never of a working tree:
+    the IPv6 address when there is one, else the IPv4 one. BEHIND A PROXY, where the road accepts addresses, the browser names the
+    FIRST address of the DoH answer to the proxy that is of a family the exit has, and the answer has the AAAA addresses first. The
+    lines are those of the series of the version 77 (``e8ee1cf3``) for the files of the series, and of the tree it exports (Firefox 159
+    with the series applied) for Mozilla's files, under ``netwerk/``:
 
     * The browser resolves the name itself (DoH through the proxy) and the answers are merged with the AAAA addresses FIRST:
-      ``dns/TRRQuery.cpp:19-37`` (``merge_rrset``) and ``:260-268`` (the A and the AAAA are merged for ``AF_UNSPEC``).
+      ``dns/TRRQuery.cpp:19-38`` (``merge_rrset``) and ``:260-269`` (the A and the AAAA are merged for ``AF_UNSPEC``).
     * Nothing reorders them by default. ``network.dns.preferIPv6`` is false
-      (``modules/libpref/init/StaticPrefList.yaml:17149-17152``) and ``dns/nsHostResolver.cpp:383`` and ``:1629`` sort only when it
-      is true (and then put IPv6 first, which is the same order).
+      (``modules/libpref/init/StaticPrefList.yaml:17149-17152``) and ``dns/nsHostResolver.cpp:384`` and ``:1632`` sort only when it
+      is true (and then put IPv6 first, which is the same order). The one reorder of the session is for an exit that lacks a family:
+      the addresses of the families it has go first (``dns/StealthSessionResolver.cpp:325-349``, ``base/StealthExitFamily.cpp:146-169``,
+      called from ``dns/nsHostResolver.cpp:1521``).
     * The proxy is sent that first address and no other. For HTTP and HTTPS the lookup is the engine's
-      (``protocol/http/StealthConnectTarget.cpp:127-158``, ``OnLookupComplete``): ``GetNextAddrAsString`` at ``:136`` takes the first
-      address of the record and the CONNECT of the three tunnels names it (``nsHttpConnection.cpp:2069``, ``Http2StreamTunnel.cpp:312``,
-      ``Http3StreamTunnel.cpp:588``); a refused tunnel does not try the next address. For SOCKS the socket transport takes the first
-      address of the record, ``base/nsSocketTransport2.cpp:2166`` (``GetNextAddr``).
-    * Happy Eyeballs is off behind a proxy (``protocol/http/nsHttpChannel.cpp:8362-8364``: ``if (mProxyInfo) return false``). The
-      connection that races two families (``protocol/http/DnsAndConnectSocket.cpp:166-186``; the backup transport starts after
-      ``network.http.connection-retry-timeout`` = 250 ms, ``modules/libpref/init/all.js:1197``, ``DnsAndConnectSocket.cpp:309-310``,
-      and asks IPv4 only because ``network.http.fast-fallback-to-IPv4`` is true, ``all.js:1229``, ``DnsAndConnectSocket.cpp:225-228``)
-      is the one to the proxy, whose address is not the exit's.
+      (``protocol/http/StealthConnectTarget.cpp:200-286`` and ``:315-383``): ``ChooseConnectAddress`` (``:293-313``) takes the first
+      address of the record that is of a family the exit has and the CONNECT of the two tunnels names it (``nsHttpConnection.cpp:2071``,
+      ``Http2StreamTunnel.cpp:312``; the HTTP/3 tunnel is not hooked, only a ``masque`` proxy opens one); a refused tunnel does not try
+      the next address. Where the road accepts addresses the socket transport of a SOCKS proxy takes the first address of the record,
+      ``base/nsSocketTransport2.cpp:2166`` (``GetNextAddr``).
+    * Happy Eyeballs is off behind an HTTP, an HTTPS or a SOCKS4 proxy, as Mozilla has it (``protocol/http/nsHttpChannel.cpp:8356-8367``:
+      the condition ``mProxyInfo`` of ``canUseHappyEyeballs``, now read through ``StealthProxyTurnsHappyEyeballsOff``,
+      ``StealthConnectTarget.cpp:432-434``). Behind the SOCKS5 proxy of a session whose proxy info does not leave the name to the proxy it
+      is on where ``network.http.happy_eyeballs_enabled`` is on (``StealthConnectTarget.cpp:414-418``) and it prefers IPv4 where the exit
+      has no IPv6 (``protocol/http/HappyEyeballsConnectionAttempt.cpp:181-192``, ``StealthConnectTarget.cpp:436-442``). Where it is off,
+      the connection that races two families is ``protocol/http/DnsAndConnectSocket.cpp:162-189`` and ``:225-229``: the backup transport
+      starts after ``network.http.connection-retry-timeout`` = 250 ms (``modules/libpref/init/all.js:1197``,
+      ``DnsAndConnectSocket.cpp:310-331``) and asks IPv4 only because ``network.http.fast-fallback-to-IPv4`` is true (``all.js:1229``,
+      ``DnsAndConnectSocket.cpp:182-189``); for an HTTP or HTTPS proxy that connection is the one to the proxy, whose address is not
+      the exit's.
 
-    FOR AN EXIT WITH NO IPv6 the lookup asks only A: the declared network says whether the context's exit has IPv6
-    (``netwerk/base/StealthExitFamily.cpp:39-64``, ``StealthExitHasIPv6`` and ``StealthContextHasIPv6``) and the hook of every lookup
-    turns the family of a standard lookup into IPv4 when it has not (``netwerk/dns/StealthSessionResolver.cpp:134-156``,
-    ``StealthLookupFamily`` and ``StealthApplySessionFlags``, called from ``netwerk/dns/nsHostResolver.cpp:453`` and ``:894``; commit
-    ``8f889933d8``). No AAAA is asked, and that is the exit whose ``v6`` is ``None`` here. There is no pref for it: ``network.dns.disableIPv6``
-    is not written, and the engine no longer derives it.
+    FOR AN EXIT WITH NO IPv6 the lookup still asks A and AAAA, as the retail does on a host with no IPv6: the declared network says whether
+    the context's exit has IPv6 (``netwerk/base/StealthExitFamily.cpp:103-107``, ``StealthContextHasIPv6``) and the hook of every lookup
+    changes only its request mode, never its family (``netwerk/dns/StealthSessionResolver.cpp:237-246``, ``StealthApplySessionFlags``,
+    called from ``netwerk/dns/nsHostResolver.cpp:454`` and ``:895``). The answer is ordered by the exit, the connection takes the first
+    address of a family the exit has, a record with none is a refused connection (``StealthExitFamily.cpp:171-185``) and a socket connect to
+    an IPv6 address fails locally as on a host with no IPv6 route (``netwerk/base/StealthIPv6Literal.cpp:54-73``): the exit whose ``v6``
+    is ``None`` here. There is no pref for it: ``network.dns.disableIPv6`` is not written.
 
     A DIRECT SESSION connects in the same order, by another path. The system resolver answers (DoH is off without a proxy, decision
     core-19) and Happy Eyeballs v3 starts from ``DualStackPreferV6``: it moves to IPv4 only when ``NetworkConnectivityService`` has
     seen IPv6 ``NOT_AVAILABLE`` and IPv4 ``OK`` (``protocol/http/HappyEyeballsConnectionAttempt.cpp:167-192``). Without Happy Eyeballs
-    the connection is ``protocol/http/DnsAndConnectSocket.cpp:166-186``: the primary transport takes the FIRST address of the
+    the connection is ``protocol/http/DnsAndConnectSocket.cpp:162-189``: the primary transport takes the FIRST address of the
     system resolver, in the order of RFC 6724 (IPv6 first on a host that has a global IPv6 address), and the backup transport
-    asks IPv4 only after 250 ms (``all.js:1197`` and ``:1229``, ``DnsAndConnectSocket.cpp:225-228`` and ``:309-310``,
+    asks IPv4 only after 250 ms (``all.js:1197`` and ``:1229``, ``DnsAndConnectSocket.cpp:225-229`` and ``:310-331``,
     ``base/nsSocketTransport2.cpp:2166``). An IPv6-only echo that answers therefore says "the IPv6 connectivity works", which is what
-    makes the browser connect over IPv6. (The paths and lines of this paragraph are those of the commit ``b5d7c1af40`` of the engine,
-    read with ``git show``, not of a working tree.)
+    makes the browser connect over IPv6.
 
-    THE LIMIT, which this rule does not hide, is the one of the SOCKS roads and of a direct session: the transport of a SOCKS proxy that
-    takes more than 250 ms to connect over IPv6 (or a direct IPv6 slower than that) can let the IPv4 backup win, and the site then sees the
-    IPv4 address while ``seen`` says the IPv6 one. A cell of the laboratory compares what the proxy receives (the ATYP of the
-    destination) with ``seen``. An HTTP or HTTPS proxy has no such limit: its CONNECT is made once, to the first address."""
+    THE LIMIT, which this rule does not hide, is the one of the roads where two families race and of a direct session: the transport of a
+    SOCKS proxy that takes more than 250 ms to connect over IPv6 (or a direct IPv6 slower than that) can let the IPv4 backup win, and
+    the site then sees the IPv4 address while ``seen`` says the IPv6 one; behind SOCKS5 with Happy Eyeballs the two families are raced
+    by that engine. A cell of the laboratory compares what the proxy receives (the ATYP of the destination) with ``seen``. An HTTP or
+    HTTPS proxy has no such limit: its CONNECT is made once, to the first address."""
     return v6 or v4
 
 

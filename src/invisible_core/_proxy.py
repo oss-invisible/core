@@ -87,19 +87,26 @@ class Road(NamedTuple):
 # answered (:func:`invisible_core._geo.judge_probes`). The sources are in the engine (citations are of commits read with ``git show``,
 # never of a working tree):
 #
-# * Behind any proxy the browser resolves the name itself, by DoH through the proxy. The proxy info Juggler builds for a session
-#   carries only the UDP flag (``automation/juggler/src/juggler/SessionRoute.js:140`` of the series main: ``udpFlagFor(proxy)``),
-#   never ``TRANSPARENT_PROXY_RESOLVES_HOST``; the test of the series is
-#   ``network/doh/src/juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs``.
-# * SOCKS: the socket transport sends the address of the lookup (ATYP 1 or 4). A SOCKS4 proxy is asked only by IPv4 address: the retail
-#   does not ask a SOCKS proxy to resolve (``network.proxy.socks_remote_dns`` is false, ``StaticPrefList.yaml:16027-16030``).
-# * HTTP and HTTPS (engine 74, commit ``d1ec171b4c``): the tunnel names the address the browser resolved, not the name. A
-#   transaction to a name waits for its own lookup (``netwerk/protocol/http/StealthConnectTarget.cpp:221-248``, from
-#   ``nsHttpConnectionMgr.cpp:2022``), the answer is the FIRST address of the record (``StealthConnectTarget.cpp:136``,
-#   ``GetNextAddrAsString``; the others are not tried), and the three places that write the origin of a CONNECT write it from there:
-#   HTTP/1.1 ``nsHttpConnection.cpp:2069`` (``MakeConnectString``), the HTTP/2 tunnel ``Http2StreamTunnel.cpp:312`` and the HTTP/3 one
-#   ``Http3StreamTunnel.cpp:588``. An IPv6 address is an authority between brackets (``StealthConnectTarget.cpp:57-68``). An origin
-#   that already is a literal needs no lookup (``StealthConnectTarget.cpp:37-40``): the CONNECT carries it as it is.
+# * Behind any proxy the browser resolves the name itself, by DoH through the proxy. What the proxy is sent is decided by the road:
+#   the proxy info Juggler builds for a SOCKS record carries the UDP flag where the UDP of the road is whole
+#   (``automation/juggler/src/juggler/SessionRoute.js:154-159``, ``udpFlagFor``) and ``TRANSPARENT_PROXY_RESOLVES_HOST`` exactly where
+#   the engine says the name goes to the proxy (``nameFlagFor``, ``SessionRoute.js:110-122``; the rule is ``StealthRouteFor``,
+#   ``netwerk/base/StealthRoute.cpp:278-325``): a SOCKS5 road that accepts addresses has no such flag, a SOCKS5 road that does not
+#   (names only, or not measured) has it, a SOCKS4 road never has it, and an HTTP or HTTPS proxy never takes it (``SessionRoute.js:116-117``).
+#   The test of the series is ``network/doh/src/juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs``. The lines of the
+#   series files here are those of the series of the version 77 (``e8ee1cf3``); those of Mozilla's files are of the tree it exports.
+# * SOCKS: where the road accepts addresses the socket transport sends the address of the lookup (ATYP 1 or 4). A SOCKS4 proxy is asked
+#   only by IPv4 address: the retail does not ask a SOCKS proxy to resolve (``network.proxy.socks_remote_dns`` is false,
+#   ``StaticPrefList.yaml:16027-16030``).
+# * HTTP and HTTPS, where the road accepts addresses: the tunnel names the address the browser resolved, not the name. A transaction to
+#   a name waits for its own lookup (``StealthConnectTargetPending``, ``netwerk/protocol/http/StealthConnectTarget.cpp:537``, from
+#   ``nsHttpConnectionMgr.cpp:2022``), the answer is the FIRST address of the record that is of a family the exit has
+#   (``ChooseConnectAddress``, ``StealthConnectTarget.cpp:293-313``; the others are not tried), and the two places that write the origin
+#   of a CONNECT write it from there: HTTP/1.1 ``nsHttpConnection.cpp:2071`` (``MakeConnectString``) and the HTTP/2 tunnel
+#   ``Http2StreamTunnel.cpp:312``. The HTTP/3 tunnel is not hooked: only a proxy of the type ``masque`` opens one, and a session has none.
+#   An IPv6 address is an authority between brackets (``StealthConnectTarget.cpp:947-958``). An origin that already is a literal needs
+#   no lookup (``StealthConnectTarget.cpp:96-98`` and ``:932-941``): the CONNECT carries it as it is. Where the road takes names only
+#   or was not measured, the CONNECT names the site.
 #
 #   session        probes by ADDRESS                          probes by NAME
 #   direct         none (the exit is asked by name, from      none (a name is resolved by the system, and `seen` is DERIVED from the
@@ -271,8 +278,9 @@ def configure_proxy(
     # copy of the same fact.
     #
     # Who picks the family of a request behind a proxy is the browser, for every kind of proxy (`ROADS`): it resolves the name
-    # itself (DoH through the proxy, `SessionRoute.js:140` of the series) and the proxy is sent an address of the family it chose,
-    # the destination of a SOCKS request or the target of an HTTP CONNECT (engine 74, `StealthConnectTarget.cpp` of `d1ec171b4c`).
+    # itself (DoH through the proxy) and, where the road accepts addresses, the proxy is sent an address of a family the exit has:
+    # the destination of a SOCKS request or the target of an HTTP CONNECT (`ChooseConnectAddress`, `StealthConnectTarget.cpp:293-313`
+    # of the series of the version 77); where it does not, the proxy is sent the name (`StealthRouteFor`, `StealthRoute.cpp:278-325`).
 
     result = dict(proxy)
 
@@ -320,11 +328,11 @@ def configure_proxy(
     # in those words instead of with `prefs == {}`.
     prefs["network.proxy.allow_bypass"] = False
 
-    # NAMES: not declared here. The engine (Juggler, `TrrPrefs.js`) never writes `network.trr.mode`: the global mode keeps
+    # NAMES: not declared here. The engine (Juggler, `TrrPrefs.js:265-269`) never writes `network.trr.mode`: the global mode keeps
     # Firefox's default, 0, and the engine's resolver hook makes a lookup TRR_ONLY (over DoH, no fallback to the system resolver)
-    # when the context of the lookup has a proxy, the browser proxy or its own, so a proxy given per context is covered too.
-    # What Juggler writes from the proxies it is given are four transport prefs (`network.trr.exclude-etc-hosts`,
-    # `network.trr.excluded-domains`, `network.trr.stealth.contexts`, `network.trr.stealth.contexts-without-ipv6`). The PROVIDER
+    # when the context of the lookup has a proxy, the browser proxy or its own, so a proxy given per context is covered too
+    # (`StealthSessionResolver.cpp:129-155`). What Juggler writes from the proxies and the roads it is given are three prefs
+    # (`network.trr.exclude-etc-hosts`, `network.trr.excluded-domains` and `network.trr.stealth.roads`, `TrrPrefs.js:188-203`). The PROVIDER
     # (`network.trr.uri`, `bootstrapAddr`) is declared once for every session in `prefs.py`, with or without a proxy; this
     # function writes no `network.trr.` key.
     return result
