@@ -5,14 +5,17 @@ resolutions the Mozilla hardware report names (device pixels, renormalised, `Oth
 Windows gives that resolution, fitted by EM to the CSS resolutions of StatCounter (desktop, worldwide, November 2026) on
 the scales Windows offers for it. Nothing public crosses the screen with the GPU, so the table has no parent.
 
-This file fixes the quotes of the table against the formula of the script (not against numbers written here), and the
-controls of the design: the scales of 1920x1080 are about 70/20/10 at 100/125/150% (StatCounter alone says that), and the
-resolutions that StatCounter shows at their own size, 1366x768 and 1440x900, are at 100%. The marginal scale over every
-resolution is printed by `python scripts/tables/mozilla_hardware.py screens-report` next to the figures Mozilla gave for
-Windows (bug 1974034); they are internal and cannot be checked, so no test holds them.
+This file fixes the quotes of the table against the formula of the script (not against numbers written here), the two
+sources by their sha256, and the controls of the design that are rules and not estimates: the resolutions StatCounter
+shows at their own size, 1366x768 and 1440x900, are at 100%, and a resolution with no data above 100% is at 100% (the
+Microsoft page that says why is in the script's docstring). The scale mix of 1920x1080 (73.5/20.3/6.2 at 100/125/150%,
+where the design estimated 70/20/10) and the marginal scale over every resolution, next to the figures Mozilla gave for
+Windows (bug 1974034, internal, which cannot be checked), are printed by `python scripts/tables/mozilla_hardware.py
+screens-report` and held by no test.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -101,22 +104,10 @@ def test_every_scale_of_the_table_is_one_windows_offers_for_that_resolution():
         assert window_frame.offers_scale(dpr, w, h), (w, h, dpr)
 
 
-def test_1080p_is_about_70_20_10_at_100_125_150_percent():
-    """The design's control: StatCounter alone says 1920x1080, 1536x864 and 1280x720 split 65.7/23.4/11.0 (September
-    2026), 60.8/20.8/18.3 (June) and 61.4/26.8/11.8 (March); the fit, which also has to explain the other resolutions,
-    gives 73.5/20.3/6.2, within 5 points of 70/20/10. Known-bad: the 76 table's 62/24/14 from main."""
-    share = _share(1920, 1080)
-    total = sum(share.values())
-    assert set(share) == {1.0, 1.25, 1.5}
-    for dpr, wanted in ((1.0, 0.70), (1.25, 0.20), (1.5, 0.10)):
-        assert abs(share[dpr] / total - wanted) < 0.05, (dpr, share[dpr] / total)
-
-
 @pytest.mark.parametrize("width, height", [(1366, 768), (1440, 900)])
 def test_a_resolution_that_statcounter_shows_at_its_own_size_is_at_100_percent(width, height):
     """1366x768 and 1440x900 are named by StatCounter at their own size (7.18% and 2.98%), and the fit puts these
-    resolutions at 100% and nowhere else (the design: the widths under 1600 that the data tells apart come out at 100% or
-    nearly). 1024x768 and 1280x1024 are not in this control: StatCounter names none of their sizes."""
+    resolutions at 100% and nowhere else (the design: the widths under 1600 come out at 100% or nearly)."""
     share = _share(width, height)
     assert share[1.0] / sum(share.values()) > 0.99, share
 
@@ -134,9 +125,28 @@ def test_the_sizes_no_resolution_gives_are_left_out_and_counted(script, model):
     assert round(sum(model["discarded"].values()), 2) == 9.83
 
 
-def test_the_resolutions_the_data_does_not_tell_apart_keep_their_uniform_start(model):
-    """A resolution none of whose sizes StatCounter names (1024x768, 1280x1024, 3440x1440) has no data for its scale, and
-    the fit leaves the uniform start the design gives it. Fixed so that a change that moves them says so."""
-    for resolution in ((1024, 768), (1280, 1024), (3440, 1440)):
-        scales = model["scales"][resolution]
-        assert len({round(p, 12) for _, p in scales}) == 1, (resolution, scales)
+def test_a_resolution_with_no_css_size_above_100_percent_in_the_data_is_at_100_percent(script, model):
+    """A resolution none of whose sizes at a scale above 100% StatCounter names (1024x768, 1280x1024, 1366x768, 1440x900,
+    1680x1050, 3440x1440) has no data for another scale, and is at 100% (the Windows default of a monitor under 116 DPI,
+    the page cited in the script). One that has a size above 100% in the data is fitted (2560x1600 comes out at 100% all the same: its 200% gives 1280x800, which
+    StatCounter names, but the fit prefers its 2560x1600), and the rule does not touch it.
+    Known-bad: the uniform start the fit left them, which put a 1280x1024 monitor at 125% and 150% in two thirds of its
+    seeds."""
+    _, _, counted = script.statcounter()
+    expected = {(w, h) for w, h, _ in model["resolutions"]
+                if not any("%dx%d" % script.css_size(w, h, p) in counted
+                           for p in window_frame.offered_scales(w, h) if p > 100)}
+    assert expected == {(1024, 768), (1280, 1024), (1366, 768), (1440, 900), (1680, 1050), (3440, 1440)}
+    assert {tuple(r) for r in model["at_100"]} == expected
+    for resolution, scales in model["scales"].items():
+        if resolution in expected:
+            assert dict(scales)[100] == 1.0 and sum(p for _, p in scales) == 1.0, (resolution, scales)
+
+
+def test_the_two_sources_are_the_files_the_table_names(script):
+    """The table names the sha256 of the Mozilla extract and of the StatCounter file, and they are the sha256 of the files
+    kept. Known-bad: a source file changed (or CRLF added) without the table written again."""
+    meta = TABLES["screens"].meta
+    assert meta["sha256"] == hashlib.sha256(script.EXTRACT.read_bytes()).hexdigest()
+    assert hashlib.sha256(script.STATCOUNTER.read_bytes()).hexdigest() in meta["source"]
+    assert script.STATCOUNTER_URL in meta["source"]

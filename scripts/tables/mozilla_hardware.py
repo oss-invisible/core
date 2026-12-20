@@ -35,9 +35,16 @@ scale) that Windows offers, weighing P(R) * P(s | R).
     on the offered scales, until no probability moves by more than 1e-12. A CSS size that two resolutions produce
     (1280x720: 1080p at 150%, 1440p at 200%) is shared between them by the model; the sizes StatCounter names that no
     resolution gives (1280x1200, 800x600, ...) are left out, and the report prints their share; `Other` of StatCounter
-    is not used. Its limits: a scale whose CSS size StatCounter does not name gets no weight (a size it groups in
-    `Other`), a resolution none of whose sizes is named keeps the uniform start, and a pair under SCREEN_FLOOR of the
-    screens is not kept (the fit sends the others to 0).
+    is not used. A resolution none of whose CSS sizes at a scale above 100% StatCounter names has no data for a scale
+    other than 100%, and is at 100% (P(100% | R) = 1): Windows' automatic configuration gives 100% to a monitor under
+    116 DPI ("Windows Automatic DPI Configuration", https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/
+    windows-8.1-and-8/ff716252(v=win.10), where a 23-inch 1920x1080 at 96 DPI and a 27-inch 2560x1440 at 109 DPI are at
+    100%), and the desktop monitors of 1024x768, 1280x1024 and 3440x1440 are of that density; the rule is the
+    assumption that those resolutions are. Its limits: a scale whose CSS size StatCounter does not name gets no weight
+    (a size it groups in `Other`), so 2560x1600, whose 200% gives the named 1280x800, comes out wholly at 100% (a
+    laptop panel of that resolution is at 150% or 200% in practice, and the fit cannot tell it from the 2560x1600 CSS
+    of the other systems of StatCounter), and a pair under SCREEN_FLOOR of the screens is not kept (the fit sends the
+    others to 0).
 """
 from __future__ import annotations
 
@@ -149,7 +156,8 @@ def screen_model():
     Returns a dict: `resolutions` ([(width, height, Fraction P(R))], in the order of the report), `scales` ({(width,
     height): [(percent, P(s | R))]}), `fitted` ({"WxH": the model's share of that CSS size, over the sizes it shares
     with StatCounter}), `observed` ({"WxH": the share of StatCounter, over the sizes a resolution produces}),
-    `discarded` ({"WxH": StatCounter's percent}, the sizes no resolution produces), `iterations`.
+    `discarded` ({"WxH": StatCounter's percent}, the sizes no resolution produces), `at_100` (the resolutions with no
+    data above 100%, put at 100%), `iterations`.
     """
     figures = json.loads(EXTRACT.read_text(encoding="utf-8"))["figures"]
     named = {k[len("resolution_"):]: Fraction(repr(v)) for k, v in figures.items()
@@ -169,6 +177,11 @@ def screen_model():
     kept_total = sum(kept.values())
     observed = {c: float(v / kept_total) for c, v in kept.items()}
     prob = {(r, p): 1 / len(scales) for r, scales in offered.items() for p in scales}
+    #: The resolutions with no CSS size above 100% in StatCounter: at 100%, as the rule of the docstring says.
+    at_100 = [r for r, scales in offered.items()
+              if not any("%dx%d" % css_size(*r, p) in observed for p in scales if p > 100)]
+    for r in at_100:
+        prob.update({(r, p): float(p == 100) for p in offered[r]})
     iterations = 0
     while True:
         iterations += 1
@@ -180,6 +193,9 @@ def screen_model():
         moved = 0.0
         fresh = {}
         for r, scales in offered.items():
+            if r in at_100:
+                fresh.update({(r, p): prob[(r, p)] for p in scales})
+                continue
             mine = [(r, p) for p in scales]
             seen = _total(count[pair] for pair in mine)
             for pair in mine:
@@ -193,7 +209,7 @@ def screen_model():
     return {"resolutions": resolutions,
             "scales": {r: [(p, prob[(r, p)]) for p in scales] for r, scales in offered.items()},
             "fitted": {c: model[c] / fitted_total for c in observed}, "observed": observed, "discarded": discarded,
-            "iterations": iterations}
+            "at_100": at_100, "iterations": iterations}
 
 
 def screen_options(model=None):
@@ -227,6 +243,8 @@ def screens_report(model=None) -> None:
               + ", ".join(f"{p}%: {q:.3f}" for p, q in model["scales"][(w, h)] if q >= SCREEN_FLOOR))
         for p, q in model["scales"][(w, h)]:
             marginal[p] = marginal.get(p, 0.0) + float(share) * q
+    print("resolutions with no CSS size above 100% in StatCounter, put at 100%: "
+          + ", ".join("%dx%d" % r for r in model["at_100"]))
     print("marginal scale over every resolution: " + ", ".join(f"{p}%: {q * 100:.1f}" for p, q in marginal.items()
                                                                if q * 100 >= 0.05))
     print("Mozilla for Windows, bug 1974034 (control only): 100%: 52.5, 125%: 16.8, 150%: 8.9, 175%: 1.3")
