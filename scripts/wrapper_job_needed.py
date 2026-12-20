@@ -47,6 +47,8 @@ JOB_FILES = (
     "scripts/wrapper_on_this_core.py",
     "scripts/wrapper_test_seconds.json",
     "scripts/wrapper_job_needed.py",
+    "scripts/verify_series_run.sh",
+    "ci/wrapper-line",
     "tests/test_the_wrapper_job_runs_on_the_core.py",
     "tests/test_wrapper_job_needed.py",
 )

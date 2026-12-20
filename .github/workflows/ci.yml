@@ -790,7 +790,11 @@ jobs:
           path: wrapper-proof
       - name: the wrapper commit it names pins this core
         run: |
-          python3 scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper-proof             --version "$(python3 scripts/wrapper_on_this_core.py tree-version)"
+          # The version proof is judged where a release is (`proof-scope`: a release/* pull request, a push to main, a merge group; the tag has its own text
+          # in wrapper-proof.yml). Elsewhere the file is the previous release's and cannot pin this tree: the form and the commit above are still checked.
+          if [ "$(python3 scripts/wrapper_on_this_core.py proof-scope)" = "strict" ]; then
+            python3 scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper-proof --version "$(python3 scripts/wrapper_on_this_core.py tree-version)"
+          fi
       # THE SERIES RUN THE FILE NAMES (`series_run`, written by `write-wrapper-proof` from the `release-plan` artifact of the series' candidate run
       # or of its published-gate run) must have concluded success, and its plan must name the same wrapper commit and the seal's series commit:
       # the wrapper this core is proved with is the one that run proved. The text is scripts/verify_series_run.sh, the same file the `series-run`
@@ -827,9 +831,11 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          # The branch of the core being tried: the pull request's head, or the pushed branch (branch.yml calls this workflow for a branch with no pull request).
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
         run: |
           if [ "$EVENT" = "merge_group" ]; then : > "$RUNNER_TEMP/pr_body.txt"; else printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"; fi
-          python3 scripts/wrapper_on_this_core.py wrapper-sha --event "$EVENT" --ref-type "$REF_TYPE" --body-file "$RUNNER_TEMP/pr_body.txt"
+          python3 scripts/wrapper_on_this_core.py wrapper-sha --event "$EVENT" --ref-type "$REF_TYPE" --body-file "$RUNNER_TEMP/pr_body.txt" --head-ref "$HEAD_REF" --line-file ci/wrapper-line
 
   # The job lives in wrapper-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here, and so does the choice
   # of the wrapper commit: the legs check out the one `wrapper-job-needed` resolved.

@@ -1138,8 +1138,9 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
     assert (tmp_path / "pr_body.txt").read_bytes() == hostile.encode("utf-8")
     assert not marker.exists()
     assert not out.exists()
-    # and a push, with the same body, gives main
-    env.update(EVENT="push")
+    # and a push to main (the only push this workflow runs on its own; a pushed branch follows the twin and the line:
+    # tests/test_the_wrapper_a_run_tries_follows_the_line.py), with the same body, gives main
+    env.update(EVENT="push", HEAD_REF="main")
     done = subprocess.run([bash, str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
     assert done.returncode == 0 and out.read_text(encoding="utf-8") == f"sha={'3' * 40}\nmain_sha={'3' * 40}\nbranch=main\n", done.stderr
 
