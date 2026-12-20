@@ -31,11 +31,13 @@ with its own imports and running it here would prove nothing about it.
 from __future__ import annotations
 
 import ast
+import re
 
 import pytest
 
 from _engine_source import EngineSource
 from invisible_core import seal
+from invisible_core.juggler import _stroke
 
 pytestmark = pytest.mark.unit
 
@@ -139,3 +141,40 @@ def test_the_comparison_would_notice_a_changed_path():
     tampered["JUGGLER_DIR_REL"] = "chrome/juggler-renamed"
     differing = {n for n in _SHARED if getattr(seal, n) != tampered[n]}
     assert differing == {"JUGGLER_DIR_REL"}, differing
+
+
+#: The engine's cap on an early wait: a command that would wait longer goes out at that deadline (`due()` of StrokeBirth).
+_STROKE_BIRTH = "juggler/StrokeBirth.js"
+_MAX_EARLY_WAIT = re.compile(r"^const MAX_EARLY_WAIT_MS = (\d+);", re.MULTILINE)
+
+
+def _engine_max_early_wait_ms(text: str):
+    found = _MAX_EARLY_WAIT.findall(text or "")
+    return int(found[0]) if len(found) == 1 else None
+
+
+def test_the_reader_of_the_engines_cap_finds_it_and_refuses_what_is_not_it():
+    """Its known-bad input: a reader that returned None for everything would make the comparison below vacuous."""
+    assert _engine_max_early_wait_ms("// c\nconst MAX_EARLY_WAIT_MS = 10000;\n") == 10000
+    assert _engine_max_early_wait_ms("const OTHER = 10000;") is None
+    assert _engine_max_early_wait_ms("const MAX_EARLY_WAIT_MS = 1;\nconst MAX_EARLY_WAIT_MS = 2;") is None
+
+
+@pytest.mark.skipif(_SOURCE.unavailable() is not None,
+                    reason=_SOURCE.unavailable() or "")
+def test_the_early_write_of_a_command_is_below_the_engines_cap_on_an_early_wait():
+    """`Stroke.send` writes a tagged command up to EARLY_MS before its instant and the engine holds it until then, but never for more
+    than its MAX_EARLY_WAIT_MS: a command that would wait longer goes out at that deadline, so a release planned 15 s after its press
+    would reach the page at 10 s. The core mirrors the engine's number (`_stroke.ENGINE_MAX_EARLY_WAIT_MS`) and the two change together:
+    this reads the engine's source at the commit the seal pins."""
+    text = _SOURCE.show(_STROKE_BIRTH)
+    assert text is not None, f"{_STROKE_BIRTH} is not in {_SOURCE.commit}"
+    engine = _engine_max_early_wait_ms(text)
+    assert engine is not None, (f"{_STROKE_BIRTH} no longer defines MAX_EARLY_WAIT_MS as one `const MAX_EARLY_WAIT_MS = <number>;` line, "
+                                f"so this comparison cannot see it: compare the new form instead of deleting this test")
+    assert _stroke.ENGINE_MAX_EARLY_WAIT_MS == engine, (
+        f"the engine's cap on an early wait is {engine} ms and the core's mirror says {_stroke.ENGINE_MAX_EARLY_WAIT_MS}: "
+        f"change `_stroke.ENGINE_MAX_EARLY_WAIT_MS` and decide `_stroke.EARLY_MS` again, in the same change")
+    assert _stroke.EARLY_MS < engine, (
+        f"EARLY_MS ({_stroke.EARLY_MS}) is not below the engine's cap ({engine}): a command written that early would go out at the "
+        f"engine's deadline, before its instant")

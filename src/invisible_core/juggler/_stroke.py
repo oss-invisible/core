@@ -1,4 +1,4 @@
-"""A stroke: the commands of one gesture, each sent at its own planned instant on the CLIENT's clock.
+"""A stroke: the commands of one gesture, each carrying its own planned instant, FROM THE STROKE'S START.
 
 ⛔ WHY THIS IS ITS OWN MODULE. A gesture (one `type()`, one mouse path, one click, one wheel notch) has a plan: the instants, from its
 start, at which each command should reach the page. The clients used to send a command, wait for its reply, and sleep the planned gap
@@ -7,12 +7,22 @@ was the engine's: measured on GitHub runners, the first key of a text was receiv
 second key, planned 276 ms after the first, was only sent when that reply came, and every key after it slipped by as much. The page saw
 a pause the plan does not have.
 
-So a stroke owns the clock. It is started once (`t0`, `time.monotonic()`), and each command leaves at `t0 + at` whatever the engine
-has answered, without waiting for the reply of the command before it. The replies are collected when the stroke ends: the error of any
-one command is still the error of the call, raised after the stroke, the first one in order, and no command is lost to it.
+So a stroke owns the plan, and no command waits for the reply of the one before it. The replies are collected when the stroke ends: the
+error of any one command is still the error of the call, raised after the stroke, the first one in order, and no command is lost to it.
 
 Every tagged command carries two optional fields of the protocol, `stroke` (this stroke's id, unique in the process and so in the
 session) and `at` (its instant, in ms, FROM THE STROKE'S OWN START). The client and the engine share no clock: only offsets travel.
+
+⛔ WHO HOLDS A COMMAND FOR ITS INSTANT. The ENGINE does, for every tagged command (`juggler/StrokeBirth.js`, `due()`): it keeps the command
+until the instant the plan gave it and is born there, however early it arrived. So the client writes a tagged command at most EARLY_MS
+before its instant and sleeps only for what is further than that. It used to sleep until the instant and write then: the release of a
+click was written when a sleeping client thread woke up, a loaded runner woke it late, and the release reached the page more than 5 s
+after the press, when Gecko's transient user activation had run out (the file picker of `<input type=file>` never opened). A command
+written early waits in the engine, which does not sleep on a loaded host's schedule; one written late can only be late.
+
+What the client still holds: an UNTAGGED command (`insertText`: its schema declares no `stroke` and no `at`, so the engine cannot hold
+it) goes at its instant; a PACED command (the pointer's `Pacer` owns its clock and drops the events that are late on purpose) was already
+waited for by its caller; and the call returns at the planned end of the gesture (`finish(until_ms)`, a click's last gap).
 
 The keyboard, the pointer and the wheel all send through here; a second copy of the schedule is the defect this replaced.
 """
@@ -25,6 +35,16 @@ from typing import Any, Callable, Optional
 
 #: One counter for the process: two strokes never share an id, in any session of it.
 _IDS = itertools.count(1)
+
+#: How long before its instant a tagged command is written, in ms. The engine keeps it until the instant (StrokeBirth, `due()`), so it
+#: needs no earlier than this; the client sleeps only when the instant is further than this away.
+#: ⛔ It stays BELOW the engine's cap on an early wait, `MAX_EARLY_WAIT_MS` (juggler/StrokeBirth.js): a command that would wait longer
+#: goes out at that deadline, and a release planned 15 s after its press would reach the page at 10 s. The margin is what absorbs the
+#: client's timer and the engine's. `tests/test_juggler_contract.py` reads the engine's constant and fails when the two stop agreeing.
+EARLY_MS = 5000.0
+
+#: The engine's `MAX_EARLY_WAIT_MS`, mirrored here only so that a test can compare it with the engine's source; nothing reads it at run time.
+ENGINE_MAX_EARLY_WAIT_MS = 10000.0
 
 
 class Stroke:
@@ -49,21 +69,30 @@ class Stroke:
         return (self._now() - self.t0) * 1000.0
 
     def hold_until(self, at_ms: float) -> None:
-        """Wait, on the client's clock, until `at_ms` of the stroke (a click's last gap); nothing if it has passed."""
+        """Wait, on the client's clock, until `at_ms` of the stroke; nothing if it has passed.
+
+        This is the client's HOLD. It is for the end of a gesture (a click's last gap), for a command the engine cannot hold, and for the
+        part of an instant further than EARLY_MS: a command that is written without waiting does not come through here."""
         left = self.t0 + at_ms / 1000.0 - self._now()
         if left > 0.0:
             self._wait(left)
 
     def send(self, method: str, params: dict, at_ms: float, *, tagged: bool = True, paced: bool = False,
              on_result: Optional[Callable[[Any], None]] = None) -> None:
-        """Send `method` at `at_ms` from the start of the stroke and return without its reply.
+        """Send `method` for `at_ms` from the start of the stroke and return without its reply.
 
-        `tagged` False leaves the command as it is: a command whose schema does not declare `stroke` and `at` (the closed world of the
-        protocol rejects an undeclared field) still goes at its instant. `paced` True means the caller already waited for the instant
-        (the pointer's `Pacer` owns its clock and may drop or delay an event on purpose), and none is waited for here. `on_result`
-        receives the reply when the stroke ends."""
+        A `tagged` command carries `stroke` and `at` and is written at once, or EARLY_MS before its instant when that is still ahead:
+        the engine holds it until `at_ms` (StrokeBirth), so the client sleeps only for the part of the instant further than EARLY_MS,
+        and not at all when none is left. `tagged` False leaves the command as it is: a command whose schema does not declare `stroke`
+        and `at` (the closed world of the protocol rejects an undeclared field) cannot be held by the engine, so it is written AT its
+        instant, after a sleep on the client's clock. `paced` True means the caller already waited for the instant (the pointer's
+        `Pacer` owns its clock and may drop or delay an event on purpose), and none is waited for here. `on_result` receives the reply
+        when the stroke ends."""
         if not paced:
-            self.hold_until(at_ms)
+            if not tagged:
+                self.hold_until(at_ms)
+            elif at_ms - EARLY_MS > self.elapsed_ms():
+                self.hold_until(at_ms - EARLY_MS)
         if tagged:
             params["stroke"] = self.id
             params["at"] = float(at_ms)
