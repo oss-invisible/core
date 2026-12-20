@@ -2,7 +2,8 @@
 
 THE FAKES, all on loopback with port 0 and shut down at the end of each test: a TLS echo (it answers the address its test chose, the same one
 to every connection or another one to each), a plain-text echo for port 80, and a SOCKS5 proxy and an HTTP proxy that follow a policy (tunnel
-addresses, tunnel names, tunnel port 80) and record every request they are sent, with the answer they gave. The echo's certificate (a
+addresses, tunnel names, tunnel port 80) and record every request they are sent, with the answer they gave. The HTTP proxy can also ask for
+credentials: it answers 407 to every ``CONNECT`` whose ``Proxy-Authorization`` is not the bytes a Firefox retail sends. The echo's certificate (a
 throwaway, valid for two reserved names, for 127.0.0.1 and for the two IPv4 literals of ``LITERALS4``) is the only trust anchor of the request (``REQUESTS_CA_BUNDLE``). The only thing of the
 product that is replaced is the table of echoes (``_geo._LITERAL_ECHOES`` and ``_geo._NAME_ECHOES``, the documented point of injection), so the
 request itself is the real ``_geo._http_get`` through the real ``requests``. No name reaches a resolver: a name is answered by the fake proxy, which
@@ -12,6 +13,7 @@ A test file imports this module and defines its own fixture on :func:`laboratory
 """
 from __future__ import annotations
 
+import base64
 import ipaddress
 import socket
 import socketserver
@@ -217,6 +219,9 @@ class _Policy(NamedTuple):
     #: as the ``holds`` are; the next ``CONNECT`` to that host and port is answered by the rest of the policy. A proxy that is slow to answer
     #: the first connection to a destination and prompt with the second.
     holds_first: "tuple" = ()
+    #: ``(username, password)`` an HTTP proxy asks for: every ``CONNECT`` (port 443 and port 80) whose ``Proxy-Authorization`` is not
+    #: ``Basic`` and the base64 of the UTF-8 bytes of ``username:password`` (what Firefox retail sends) is answered 407. ``None``: it asks nothing.
+    credentials: "Optional[tuple]" = None
 
 
 def _read(sock: socket.socket, count: int) -> bytes:
@@ -339,7 +344,10 @@ class _Proxy(socketserver.ThreadingTCPServer):
 
     @property
     def proxy(self) -> dict:
-        return {"server": "%s://127.0.0.1:%d" % (self.kind, self.server_address[1])}
+        out = {"server": "%s://127.0.0.1:%d" % (self.kind, self.server_address[1])}
+        if self.policy.credentials is not None:
+            out["username"], out["password"] = self.policy.credentials
+        return out
 
     def close(self) -> None:
         self.released.set()
@@ -401,6 +409,20 @@ def _serve_http(proxy: _Proxy, sock: socket.socket) -> None:
         proxy.record(method, atyp, host, port, 405)
         sock.sendall(b"HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         return
+    if proxy.policy.credentials is not None:
+        user, password = proxy.policy.credentials
+        # the value a Firefox retail sends: nsHttpBasicAuth.cpp:79-86 (FIREFOX_159_0_RELEASE), "Basic " and the base64 of the UTF-8 bytes of "user:pass"
+        wanted = "Basic " + base64.b64encode(("%s:%s" % (user, password)).encode("utf-8")).decode("ascii")
+        sent = None
+        for line in data.split(b"\r\n\r\n", 1)[0].split(b"\r\n")[1:]:
+            name, _, value = line.partition(b":")
+            if name.strip().lower() == b"proxy-authorization":
+                sent = value.strip().decode("latin-1")
+        if sent != wanted:
+            proxy.record("CONNECT", atyp, host, port, 407)
+            sock.sendall(b'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="lab"\r\n'
+                         b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+            return
     verdict = _verdict(proxy.policy, atyp, host, port, proxy.echo_port)
     if verdict == "hold" or (host in proxy.policy.holds_first and proxy.first_to_reach(host, port)):
         # taken, never answered: the connection stays open until the proxy closes
@@ -425,8 +447,8 @@ class _Lab:
         self._proxies: List[_Proxy] = []
 
     def proxy(self, kind: str, *, addresses: bool, names: bool, port_80: bool = True, holds: "tuple" = (), v4_literals: "tuple" = (),
-              rejects: int = 0, holds_first: "tuple" = ()) -> _Proxy:
-        made = _Proxy(kind, _Policy(addresses, names, port_80, tuple(holds), tuple(v4_literals), rejects, tuple(holds_first)),
+              rejects: int = 0, holds_first: "tuple" = (), credentials: "Optional[tuple]" = None) -> _Proxy:
+        made = _Proxy(kind, _Policy(addresses, names, port_80, tuple(holds), tuple(v4_literals), rejects, tuple(holds_first), credentials),
                       self.echo.port, self.plain.port)
         self._proxies.append(made)
         return made
