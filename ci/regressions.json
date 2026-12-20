@@ -1594,5 +1594,27 @@
   "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
   "pr": "oss-invisible/core#448",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_the_lookup_of_the_name_of_a_proxy_asks_for_addrconfig_every_family_and_stream_as_the_retail_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core looked the name of a proxy up with getaddrinfo and no flags, while Firefox retail asks PR_GetAddrInfoByName with PR_AI_ADDRCONFIG (netwerk/dns/GetAddrInfo.cpp), which NSPR hands to the system as AI_ADDRCONFIG with AF_UNSPEC and SOCK_STREAM, except for the four names of localhost, and asks again without the flag after EAI_BADFLAGS (nsprpub/pr/src/misc/prnetdb.c): on a host with no IPv6 address the resolver of the user was asked for AAAA records the retail does not ask for",
+  "fix": "oss-invisible/core@a39bb021bbba5a8b432f1885cd17887c6533fa92",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_a_system_that_refuses_the_flag_of_the_lookup_is_asked_again_without_it_as_the_retail_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core looked the name of a proxy up with getaddrinfo and no flags, while Firefox retail asks PR_GetAddrInfoByName with PR_AI_ADDRCONFIG (netwerk/dns/GetAddrInfo.cpp), which NSPR hands to the system as AI_ADDRCONFIG with AF_UNSPEC and SOCK_STREAM, except for the four names of localhost, and asks again without the flag after EAI_BADFLAGS (nsprpub/pr/src/misc/prnetdb.c): on a host with no IPv6 address the resolver of the user was asked for AAAA records the retail does not ask for",
+  "fix": "oss-invisible/core@a39bb021bbba5a8b432f1885cd17887c6533fa92",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
  }
 ]
