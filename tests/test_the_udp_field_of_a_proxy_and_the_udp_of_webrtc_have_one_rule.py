@@ -4,8 +4,9 @@
 and its ``udp`` is ``whole`` when the verdict of the exit is ``coherent`` and ``none`` for anything else (:attr:`Exit.udp_road`, through
 :meth:`Exit.to_road`). The engine relays WebRTC's UDP through the proxy only for a SOCKS5 proxy and ``whole`` (``udpFlagFor`` of
 ``SessionRoute.js``; ``StealthPcUdpProxy.cpp``: ``Kind::Socks5``; every other proxy is ``Kind::Blocked``), and the core declares
-``v4=none`` for an exit without IPv4 only when that UDP leaves by the exit (:func:`invisible_core._udp_exit.webrtc_udp_leaves_by_the_exit`).
-That predicate is the same rule as the road, read, not a third copy of it: this file pins that the three agree on every road and every
+``v4=none`` for an exit without IPv4 whatever that UDP does (CHANGED, was "only when that UDP leaves by the exit": the engine 77 gives the IPv6
+host entry from the exit with or without UDP, and a retail line with IPv6 only has no IPv4 host candidate; the declaration no longer reads
+:func:`invisible_core._udp_exit.webrtc_udp_leaves_by_the_exit`). That predicate is the same rule as the road, read, not a third copy of it: this file pins that the three agree on every road and every
 verdict, and that the two commands do not carry a rule of their own.
 """
 from __future__ import annotations
@@ -78,7 +79,7 @@ def test_a_socks5_has_its_udp_by_the_exit_only_when_its_relay_is_coherent(probe,
 def test_the_two_commands_the_predicate_and_the_declaration_read_one_rule(name, probe):
     """For every road and every probe: the ``udp`` of the road of the context command, the one of the launch command (given the exit) and
     the predicate agree (the predicate reads that same line of ``to_road``: a road with a relay and a coherent verdict), and the declaration has ``v4=none`` exactly when
-    the exit has no IPv4 and the predicate holds."""
+    the exit has no IPv4, whatever the predicate says (CHANGED, was "and the predicate holds")."""
     proxy, exit = PROXIES[name], _exit(PROBES[probe][0])
     in_context = context_proxy_command(proxy, exit)["road"]["exit"]["udp"]
     method, launch = launch_proxy_command(proxy, exit=exit)
@@ -88,7 +89,7 @@ def test_the_two_commands_the_predicate_and_the_declaration_read_one_rule(name, 
     assert _udp_exit.webrtc_udp_leaves_by_the_exit(proxy, exit) is (in_context == "whole")
     assert in_context == exit.to_road(road_of(parse_proxy(proxy)))["exit"]["udp"]
     declared = declared_network(7, exit, proxy=proxy)
-    assert (declared.v4 == "none") is (exit.has_no_ipv4 and _udp_exit.webrtc_udp_leaves_by_the_exit(proxy, exit))
+    assert (declared.v4 == "none") is exit.has_no_ipv4
     assert declared.v6 is True
 
 

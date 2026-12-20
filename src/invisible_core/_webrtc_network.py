@@ -39,17 +39,17 @@ WHAT IS DECLARED.
   candidates are mDNS names, the srflx ``raddr`` is ``0.0.0.0``, and ``getStats`` shows no resolved address); with the
   permission granted Firefox stops obfuscating and the address is what the page reads, so it is drawn like a real one.
 * ``v4=none``: the literal ``none`` instead of the address when the exit is KNOWN to have no IPv4 (``Exit.has_no_ipv4``: an
-  exit with IPv6 only, behind a proxy) AND the UDP of WebRTC leaves from that exit (no proxy, or a SOCKS5 proxy whose relay was
-  measured ``coherent``: :func:`invisible_core._udp_exit.webrtc_udp_leaves_by_the_exit`): the adapter a session declares is what
-  its ICE can reach, and from such an exit no IPv4 address is reachable. Behind any other proxy WebRTC sends no UDP at all and the
-  declared adapter keeps its private address. The address is drawn from the seed all the same, so the stream of the seed does not
+  exit with IPv6 only, behind a proxy or not), whatever the road of WebRTC's UDP: the adapter a session declares is the machine of a
+  retail home line with IPv6 only, which has no IPv4 host candidate, with or without a UDP that leaves by the exit. The engine gives
+  the IPv6 host entry as a fact of the road, from the exit (``StealthExitReflex.cpp``, ``StealthExitFamily.cpp``), so the declaration
+  does not wait for a UDP binding. The address is drawn from the seed all the same, so the stream of the seed does not
   depend on the exit or on the road. An exit of which nothing is known (neither family) is not an exit without IPv4: it keeps the
   address and ``v6=0`` (the engine refuses ``v4=none;v6=0``, no family at all, and a launch that was given its zone and language
   measures no exit).
 * THE ABSENCE OF IPv4 OF THE EXIT IS A SECOND FACT, with its own variable: ``STEALTHFOX_EXIT_HAS_NO_IPV4=1``
   (:data:`invisible_core.environment.EXIT_HAS_NO_IPV4`, written by ``launch.build_launch_env`` from ``Exit.has_no_ipv4`` alone).
-  It says that TCP from the exit cannot reach an IPv4 literal, which the DNS-over-HTTPS bootstrap needs to know whatever the
-  road of WebRTC's UDP is. Whenever it is ``1`` the declaration says ``v6=1`` (an exit without IPv4 has IPv6 by definition), so
+  It says that TCP from the exit cannot reach an IPv4 literal, which the DNS-over-HTTPS bootstrap needs to know; it is born from
+  the same fact as ``v4=none`` (``Exit.has_no_ipv4``). Whenever it is ``1`` the declaration says ``v6=1`` (an exit without IPv4 has IPv6 by definition), so
   an exit with no family at all never carries it.
 * ``v6``: ``1`` when ``Exit.v6`` is there, ``0`` otherwise. Nothing else in this declaration: no prefix, no address (the address travels on the ``road``).
 
@@ -78,7 +78,6 @@ from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Optional
 
 from ._exit import Exit, prefix6_of
-from ._udp_exit import webrtc_udp_leaves_by_the_exit
 from .seedmix import sub_seed
 
 #: The counts, from the post above. ``blocks``: devices by RFC 1918 block. ``slash24_in_192_168``: the 13 most used /24s of
@@ -140,17 +139,16 @@ def _address(rng: random.Random) -> str:
 
 def declared_network(seed: int, exit: Exit, *, proxy: Optional[Mapping[str, Any]]) -> DeclaredNetwork:
     """The network of the persona ``seed`` names, on the exit the session measured and the road it leaves by. A pure function of
-    the three: ``v6`` is ``exit.families.v6`` (the same birth of the families as the road of the proxy commands), and ``v4`` is the private address the seed draws, or :data:`NO_IPV4`
-    (``none``) when BOTH the exit is known to have no IPv4 (:attr:`Exit.has_no_ipv4`: it has IPv6 and no IPv4) AND the UDP of
-    WebRTC leaves from that exit (:func:`invisible_core._udp_exit.webrtc_udp_leaves_by_the_exit`: no proxy, or a SOCKS5 proxy whose
-    relay was measured ``coherent``). Behind any other proxy WebRTC sends no UDP at all, the adapter the engine lists is the persona's
-    own and keeps its address: the absence of IPv4 of the exit is told to the engine by its own variable
-    (``environment.EXIT_HAS_NO_IPV4``), which the DNS-over-HTTPS bootstrap reads, never by this field. The address is drawn from the
-    seed either way, so the stream of the seed is the same for every exit and every road. An exit of which nothing is known
-    (neither family: a launch that was given its zone and language measures none) keeps the address and ``v6=0``, as it always
+    the exit and the seed: ``v6`` is ``exit.families.v6`` (the same birth of the families as the road of the proxy commands), and
+    ``v4`` is the private address the seed draws, or :data:`NO_IPV4` (``none``) when the exit is known to have no IPv4
+    (:attr:`Exit.has_no_ipv4`: it has IPv6 and no IPv4), on every road: the machine a session declares has the IPv4 its exit has, and a
+    retail Firefox on a line with IPv6 only has no IPv4 host candidate whether or not its UDP leaves by a proxy. The road does not
+    decide ``v4`` (the engine gives the IPv6 host entry from the exit, with or without UDP); ``proxy`` stays in the signature so that
+    the callers say the road they launch on, and a caller that has not said it has not got a declaration to make. The address is
+    drawn from the seed either way, so the stream of the seed is the same for every exit and every road. An exit of which nothing is
+    known (neither family: a launch that was given its zone and language measures none) keeps the address and ``v6=0``, as it always
     did: ``v4=none;v6=0`` is no network and the engine refuses it. ``exit`` and ``proxy`` have no default (``proxy=None`` is a
-    direct launch, said by name): a caller that has not measured an exit, or has not said the road, has not got a declaration to
-    make."""
+    direct launch, said by name)."""
     rng = random.Random(sub_seed(seed, _TAG))
     v6 = exit.families.v6
     if v6:
@@ -158,8 +156,7 @@ def declared_network(seed: int, exit: Exit, *, proxy: Optional[Mapping[str, Any]
         # an exit made by hand with one the validator refuses is refused here, a ``ValueError``, not declared).
         prefix6_of(exit.v6)
     address = _address(rng)
-    no_ipv4 = exit.has_no_ipv4 and webrtc_udp_leaves_by_the_exit(proxy, exit)
-    return DeclaredNetwork(v4=NO_IPV4 if no_ipv4 else address, v6=v6)
+    return DeclaredNetwork(v4=NO_IPV4 if exit.has_no_ipv4 else address, v6=v6)
 
 
 def network_to_declare(seed: int, exit: Exit, *, proxy: Optional[Mapping[str, Any]]) -> str:
