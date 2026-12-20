@@ -1826,7 +1826,7 @@
   "added": "2026-12-20"
  },
  {
-  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_a_screen_whose_scale_the_panel_does_not_offer_is_refused_whole[pin0-does not offer 150% on a 1366x768 screen]",
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_a_screen_whose_scale_the_panel_does_not_offer_is_refused_whole[1366x768-at-150]",
   "os": [
    "linux",
    "windows"
