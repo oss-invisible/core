@@ -1079,7 +1079,7 @@
   "added": "2026-12-17"
  },
  {
-  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_an_http_proxy_keeps_the_private_address_and_the_engine_is_told_it_has_no_ipv4",
+  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_an_http_proxy_declares_v4_none_and_the_engine_is_told_it_has_no_ipv4",
   "os": [
    "linux",
    "windows"
@@ -1087,7 +1087,12 @@
   "defect": "the declaration said v4=none for an exit with IPv6 only behind an HTTP proxy, which carries no UDP for WebRTC, and the engine was not told apart that the exit has no IPv4",
   "fix": "oss-invisible/core@856a95b71712365599da55c43e03e26bb44f73eb",
   "pr": "oss-invisible/core#421",
-  "added": "2026-12-17"
+  "added": "2026-12-17",
+  "replaced": {
+   "old": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_an_http_proxy_keeps_the_private_address_and_the_engine_is_told_it_has_no_ipv4",
+   "why": "the engine 77 gives the IPv6 host entry from the exit with or without UDP and a retail line with IPv6 only has no IPv4 host candidate: the test now asserts v4=none where it asserted the private address, so its name says what it asserts; the other fields of the row are those of the defect it closed",
+   "pr": "oss-invisible/core#453"
+  }
  },
  {
   "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_a_socks5_with_a_coherent_relay_declares_v4_none_and_the_engine_is_told_it_has_no_ipv4",
@@ -1101,7 +1106,7 @@
   "added": "2026-12-17"
  },
  {
-  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_a_socks5_that_is_not_coherent_keeps_the_private_address_and_is_told_apart",
+  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_a_socks5_that_is_not_coherent_declares_v4_none_and_is_told_apart",
   "os": [
    "linux",
    "windows"
@@ -1109,7 +1114,12 @@
   "defect": "the declaration said v4=none for an exit with IPv6 only behind a SOCKS5 whose relay was not measured coherent, where the engine blocks WebRTC's UDP and the adapter keeps its address",
   "fix": "oss-invisible/core@856a95b71712365599da55c43e03e26bb44f73eb",
   "pr": "oss-invisible/core#421",
-  "added": "2026-12-17"
+  "added": "2026-12-17",
+  "replaced": {
+   "old": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_behind_a_socks5_that_is_not_coherent_keeps_the_private_address_and_is_told_apart",
+   "why": "the engine 77 gives the IPv6 host entry from the exit with or without UDP and a retail line with IPv6 only has no IPv4 host candidate: the test now asserts v4=none where it asserted the private address, so its name says what it asserts; the other fields of the row are those of the defect it closed",
+   "pr": "oss-invisible/core#453"
+  }
  },
  {
   "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_the_engine_is_told_the_exit_has_no_ipv4_when_it_has_ipv6_only_on_every_road_and_the_declaration_then_says_v6",
@@ -1670,6 +1680,17 @@
   "defect": "the registry checker passed every test id to one pytest --collect-only command, so a registry of 228 rows built a command line of about 33077 characters, over the 32767 of Windows (CreateProcess), subprocess.run raised OSError and a correct registry was reported red with could not run python",
   "fix": "oss-invisible/core@b402c9119ffe5329d7561bd6d7fd7385dc771875",
   "pr": "oss-invisible/core#450",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_declares_v4_none_on_a_road_without_a_udp_that_leaves_by_the_exit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the declared network kept a private IPv4 adapter for an exit with IPv6 only behind an HTTP, HTTPS or SOCKS5 proxy with no coherent UDP relay (v4=none was declared only if the UDP of WebRTC left by the exit), so a page read one IPv4 host candidate more than a retail Firefox on a line with IPv6 only; red on the old code by assertion in the cells proxy-http-v6, proxy-https-v6, proxy-socks5-v4-v6 and proxy-socks5-none-v6",
+  "fix": "oss-invisible/core@e56bf0e46ba9b18bd29a38d3f0895f0076defd54",
+  "pr": "oss-invisible/core#453",
   "added": "2026-12-20"
  }
 ]
