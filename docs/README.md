@@ -55,7 +55,7 @@ Values the core declares and the engine reads. The engine side of each one is in
 | [page-06](decisions/page-06-fonts-come-only-from-the-bundle.md) | Fonts come only from the bundle, always on. |
 | [page-07](decisions/page-07-the-gpu-is-one-validated-persona.md) | The GPU is one validated persona. |
 | [page-08](decisions/page-08-webgl-extensions-and-shader-language-are-declared.md) | WebGL extensions and the shader language are declared. |
-| [page-09](decisions/page-09-window-and-screen-are-declared-at-one-scale.md) | Window and screen are declared, at one scale. |
+| [page-09](decisions/page-09-window-and-screen-are-declared-at-one-scale.md) | Window and screen are declared, from the scale Windows names and the one a page lives. |
 | [page-10](decisions/page-10-navigator-hardware-and-theme-come-from-the-persona.md) | Navigator, hardware and theme come from the persona. |
 | [page-11](decisions/page-11-voices-codecs-branding-and-audio-come-from-the-profile.md) | Voices, codecs, branding and audio come from the profile. |
 | [page-12](decisions/page-12-timezone-and-language-follow-the-exit.md) | Timezone and language follow the exit, network calls follow retail. |
