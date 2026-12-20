@@ -34,6 +34,15 @@ def new_seed() -> int:
 
 
 def _recorded(profile_dir) -> Optional[int]:
+    """The seed a profile remembers: the one of its persona file (`persona_file`, the record a person may edit: a seed written there is the
+    machine of the next start), else the one of `invisible-seed.json`, which the profiles of before the persona file have."""
+    from .persona_file import PersonaFileError, recorded_seed
+    try:
+        seed = recorded_seed(profile_dir)
+    except PersonaFileError as e:
+        raise ValueError(str(e)) from None
+    if seed is not None:
+        return seed
     record = Path(profile_dir) / SEED_FILE
     if not record.is_file():
         return None

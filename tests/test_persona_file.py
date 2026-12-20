@@ -18,21 +18,25 @@ import tempfile
 import pytest
 
 from invisible_core import generate_profile, translate_profile_to_prefs
+from invisible_core._fpforge.generate import TABLES
+from invisible_core._fpforge.profile import VOICES as _VOICES, VOICES_BY_LANGUAGE
+from invisible_core._invariants import _CLEAN_RENDER_SEEDS, _family_threads
 from invisible_core._locale import SessionLocale
 from invisible_core.juggler import instance as module
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.instance import launch
 from invisible_core.juggler.keyboard import KEYBOARD_LAYOUT_PREF, Keyboard
 from invisible_core import persona_file as pf
-from invisible_core.persona_file import (APPLY_PERSONA_LIVE, LIVE_FIELDS, LIVE_PREFS, PERSONA_PREF, PREF_FIELD, SET_GEOLOCATION,
-                                         LiveContext, LiveState, Location, PersonaFileError, PersonaWatcher, diff, follows,
-                                         live_commands, live_prefs, parse_persona, persona_pref, take_persona, values_of_launch,
-                                         write_persona)
+from invisible_core.persona_file import (APPLY_PERSONA_LIVE, FIELDS, LIVE_FIELDS, LIVE_PREFS, MACHINE_FIELDS, MACHINE_PINS, PERSONA_PREF,
+                                         PREF_FIELD, SET_GEOLOCATION, LiveContext, LiveState, Location, PersonaFileError,
+                                         PersonaWatcher, diff, follows, live_commands, live_prefs, parse_persona, persona_pref,
+                                         pin_of_profile, prefs_of_profile, read_machine, take_persona, values_of_launch, write_persona)
 
 pytestmark = pytest.mark.unit
 
 SEED = 42
 ROME = Location(41.9, 12.5, 4000.0)
+VOICES = _VOICES
 
 
 def _prefs(languages="it-IT", zone="Europe/Rome"):
@@ -45,16 +49,45 @@ def _values(**changes):
     return dataclasses.replace(values, **changes) if changes else values
 
 
+_MACHINE = generate_profile(SEED)
+
+
+def _other(options, current):
+    return next(o for o in sorted(options) if o != current)
+
+
+#: A value of each machine field that is not the machine's own and that a real machine of this one's kind has.
+OTHER = {
+    "processors": _other(_family_threads(_MACHINE.hardware.cpu_family), _MACHINE.hardware.concurrency),
+    "canvas_noise_seed": _other(_CLEAN_RENDER_SEEDS, _MACHINE.webgl.render_noise_seed),
+    "media_devices_delay_ms": _other({o.value for o in TABLES["media_enumeration_ms"].rows([])}, _MACHINE.hardware.media_enumeration_ms),
+    "storage_quota_mb": 5000,
+    "reduced_motion": True,
+    "reduced_transparency": True,
+    "voices": _other(set(VOICES_BY_LANGUAGE.values()) | {_VOICES}, _prefs()["zoom.stealth.voices.list"]),
+}
+
+
 def _bytes(values):
     return (json.dumps(values.to_json()) + "\n").encode("utf-8")
 
 
 # ── the five, one list ──────────────────────────────────────────────────────
 def test_the_five_are_one_list_and_every_pref_of_the_message_belongs_to_one_of_them():
-    assert LIVE_FIELDS == ("timezone", "languages", "firefox_language", "keyboard", "location")
-    assert set(PREF_FIELD.values()) <= set(LIVE_FIELDS)
+    """The name stays (core-07 cites it): the table has grown from five values to twelve, and it is still ONE table."""
+    session = ("timezone", "languages", "firefox_language", "keyboard", "location")
+    machine = ("processors", "canvas_noise_seed", "media_devices_delay_ms", "storage_quota_mb", "reduced_motion",
+               "reduced_transparency", "voices")
+    assert LIVE_FIELDS == session + machine == tuple(FIELDS) and MACHINE_FIELDS == machine
+    assert set(PREF_FIELD.values()) <= set(LIVE_FIELDS) and tuple(PREF_FIELD) == LIVE_PREFS
     assert set(live_prefs(_values())) == set(LIVE_PREFS)
-    assert not {"seed", "pin"} & set(LIVE_FIELDS)
+    # what is not in the table is a constant of the machine: nothing of the GPU, the screen, the text, the theme, the fonts, the codecs or
+    # the high-contrast settings can reach the message, and the audio has no seed of its own
+    assert not {"seed", "pin", "gpu", "screen", "scale", "text"} & set(LIVE_FIELDS)
+    assert not [p for p in LIVE_PREFS if "audio" in p or "webgl" in p or "screen" in p or "font" in p or "webgpu" in p
+                or p in ("ui.invertedColors", "ui.useAccessibilityTheme")]
+    assert MACHINE_PINS == {"hardware.concurrency", "webgl.render_noise_seed", "hardware.media_enumeration_ms",
+                            "hardware.storage_quota_mb", "hardware.voices"}
 
 
 def test_the_file_a_launch_writes_holds_every_declared_value(tmp_path):
@@ -62,12 +95,39 @@ def test_the_file_a_launch_writes_holds_every_declared_value(tmp_path):
     path = write_persona(tmp_path, values)
     assert path.name == "persona.json" and path.parent == tmp_path
     doc = json.loads(path.read_bytes())
-    assert set(doc) == {"format", "seed", "pin"} | set(LIVE_FIELDS)
+    # the voices are written only when they were: the file of a launch that pinned none has none
+    assert set(doc) == {"format", "seed", "pin"} | set(LIVE_FIELDS) - {"voices"} and doc["format"] == 2
     assert doc["seed"] == SEED and doc["timezone"] == "Europe/Rome"
     assert doc["languages"] == ["it-IT", "it", "en-US", "en"] and doc["keyboard"] == "0410:00000410"
     assert doc["location"] == ROME._asdict()
+    machine = generate_profile(SEED)
+    assert doc["processors"] == machine.hardware.concurrency and doc["canvas_noise_seed"] == machine.webgl.render_noise_seed
+    assert doc["media_devices_delay_ms"] == machine.hardware.media_enumeration_ms
+    assert doc["storage_quota_mb"] == machine.hardware.storage_quota_mb
+    assert doc["reduced_motion"] is False and doc["reduced_transparency"] is False
     assert parse_persona(path.read_bytes()) == values
     assert b"\r" not in path.read_bytes() and not list(tmp_path.glob("*.tmp"))
+
+
+def test_the_pin_of_the_file_never_holds_what_has_a_field_of_its_own_and_the_voices_are_written_only_when_pinned():
+    pin = {"dark_theme": True, "hardware.concurrency": 8, "hardware.voices": VOICES}
+    values = values_of_launch(_prefs(), seed=SEED, pin=pin)
+    assert values.pin == {"dark_theme": True} and values.voices == _prefs()["zoom.stealth.voices.list"]
+    assert values_of_launch(_prefs(), seed=SEED, pin={"dark_theme": True}).voices is None
+    with pytest.raises(PersonaFileError, match="own fields"):
+        parse_persona(json.dumps(dict(_values().to_json(), pin={"hardware.concurrency": 8})).encode())
+
+
+def test_a_file_of_format_1_is_read_and_holds_no_value_of_the_machine():
+    doc = {k: v for k, v in _values().to_json().items() if k not in MACHINE_FIELDS}
+    doc["format"] = 1
+    old = parse_persona(json.dumps(doc).encode())
+    assert old.processors is None and old.voices is None and old.machine_pin() == {}
+    # a value the file did not write is not a change: the applied value stays
+    change = diff(_values(), dataclasses.replace(old, timezone="Asia/Tokyo"))
+    assert change.fields == ("timezone",) and change.values.processors == _values().processors
+    with pytest.raises(PersonaFileError):
+        parse_persona(json.dumps(dict(doc, processors=4)).encode())        # a format 1 has no such key
 
 
 # ── a change: the five and nothing else ─────────────────────────────────────
@@ -77,13 +137,53 @@ def test_the_file_a_launch_writes_holds_every_declared_value(tmp_path):
     ("firefox_language", "ja"),
     ("keyboard", "0411:00000411"),
     ("location", Location(35.0, 139.0, 2000.0)),
-])
+] + [(name, OTHER[name]) for name in MACHINE_FIELDS])
 def test_a_change_names_only_the_field_that_changed_and_sends_only_its_prefs(field, value):
     old = _values()
     change = diff(old, dataclasses.replace(old, **{field: value}))
     assert change.fields == (field,)
     assert set(change.prefs) == {name for name, owner in PREF_FIELD.items() if owner == field}
     assert set(change.prefs) <= set(LIVE_PREFS)
+    for name, sent in change.prefs.items():       # typed as the pref is: a whole number, a 0/1 flag or a string, never a bare float
+        assert type(sent) in (int, str), (name, sent)
+
+
+@pytest.mark.parametrize("field", MACHINE_FIELDS)
+def test_a_value_of_the_machine_that_changes_is_the_value_the_prefs_of_the_profile_it_makes_carry(field):
+    """The prefs of the message are those a launch of the machine with that value would write (the machine is the pin)."""
+    old = _values()
+    new = dataclasses.replace(old, **{field: OTHER[field]})
+    sent = diff(old, new).prefs
+    fresh = translate_profile_to_prefs(generate_profile(SEED, pin=new.machine_pin()), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+    if field in ("reduced_motion", "reduced_transparency"):          # the two flags of the file are written over the profile's
+        fresh[FIELDS[field].prefs[0]] = int(OTHER[field])
+    assert sent and all(fresh[name] == value for name, value in sent.items())
+
+
+def test_a_change_of_language_never_changes_the_voices_unless_the_file_wrote_them():
+    old = _values()
+    assert old.voices is None
+    unwritten = diff(old, dataclasses.replace(old, languages=("de-DE", "de", "en-US", "en")))
+    assert "zoom.stealth.voices.list" not in unwritten.prefs and unwritten.fields == ("languages",)
+    pinned = dataclasses.replace(old, voices=OTHER["voices"])
+    held = diff(pinned, dataclasses.replace(pinned, languages=("de-DE", "de", "en-US", "en")))
+    assert "zoom.stealth.voices.list" not in held.prefs, "a change of language moved the voices the file wrote"
+    written = diff(old, dataclasses.replace(old, voices=OTHER["voices"]))
+    assert written.fields == ("voices",) and written.prefs == {"zoom.stealth.voices.list": OTHER["voices"]}
+
+
+def test_the_noise_seed_is_one_for_canvas_webgl_and_audio_and_no_pref_of_its_own_is_made_for_the_audio():
+    change = diff(_values(), dataclasses.replace(_values(), canvas_noise_seed=OTHER["canvas_noise_seed"]))
+    assert change.prefs == {"zoom.stealth.fpp.hw_seed": OTHER["canvas_noise_seed"]}
+
+
+def test_a_processor_count_the_machine_s_family_does_not_have_is_refused_whole_and_the_family_is_named():
+    old = _values()
+    wrong = next(n for n in (2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32) if n not in _family_threads(_MACHINE.hardware.cpu_family))
+    with pytest.raises(PersonaFileError, match="family"):
+        diff(old, dataclasses.replace(old, processors=wrong))
+    with pytest.raises(PersonaFileError, match="even"):
+        diff(old, dataclasses.replace(old, processors=7))
 
 
 def test_a_fixed_value_that_was_edited_is_not_a_change_and_is_never_sent():
@@ -147,6 +247,8 @@ def test_a_file_with_no_position_leaves_the_position_of_the_exit():
 # ── the file is refused as a whole ──────────────────────────────────────────
 def _refused_texts():
     base = _values().to_json()
+    wrong_threads = next(n for n in (2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32)
+                         if n not in _family_threads(_MACHINE.hardware.cpu_family))
 
     def with_(**kw):
         return json.dumps(dict(base, **kw)).encode()
@@ -156,7 +258,18 @@ def _refused_texts():
         "an array": b"[1]",
         "an unknown key": with_(colour="red"),
         "a missing key": json.dumps({k: v for k, v in base.items() if k != "keyboard"}).encode(),
-        "a format that is not read": with_(format=2),
+        "a format that is not read": with_(format=3),
+        "an odd number of processors": with_(processors=7),
+        "a processor count of no family of the machine": with_(processors=wrong_threads),
+        "processors that are not a number": with_(processors="eight"),
+        "a quota over the cap of the group": with_(storage_quota_mb=_MACHINE.hardware.storage_quota_mb + 1),
+        "a quota of nothing": with_(storage_quota_mb=0),
+        "a render seed nobody measured clean": with_(canvas_noise_seed=12345),
+        "a media time the table has no row for": with_(media_devices_delay_ms=7),
+        "reduced motion that is not a flag": with_(reduced_motion="yes"),
+        "voices of no language of the table": with_(voices="Nobody|xx|1|1"),
+        "a value of the machine that a pin holds too": with_(pin={"hardware.concurrency": 8}),
+        "a format 2 without the values of the machine": json.dumps({k: v for k, v in base.items() if k != "processors"}).encode(),
         "a zone that is not IANA": with_(timezone="Mars/Olympus"),
         "a zone in capitals": with_(timezone="EUROPE/ROME"),
         "an empty list of languages": with_(languages=[]),
@@ -398,3 +511,90 @@ def test_closing_the_browser_ends_the_watcher(tmp_path, monkeypatch):
     assert thread.is_alive() and thread.daemon
     browser.close()
     assert not thread.is_alive()
+
+
+# ── the next start reads the machine from the file ──────────────────────────
+def _profile_with_file(tmp_path, **changes):
+    values = dataclasses.replace(_values(), **changes)
+    write_persona(tmp_path, values)
+    return tmp_path
+
+
+def test_the_next_start_makes_the_machine_the_file_describes_with_a_person_s_edit_of_it(tmp_path):
+    profile_dir = _profile_with_file(tmp_path)
+    path = profile_dir / "persona.json"
+    edited = dict(json.loads(path.read_bytes()), processors=OTHER["processors"], storage_quota_mb=5000, pin={"dark_theme": True})
+    path.write_bytes(json.dumps(edited).encode())
+    pin = pin_of_profile(profile_dir, None, seed=SEED)
+    assert pin == {"dark_theme": True, "hardware.concurrency": OTHER["processors"], "webgl.render_noise_seed": _MACHINE.webgl.render_noise_seed,
+                   "hardware.media_enumeration_ms": _MACHINE.hardware.media_enumeration_ms, "hardware.storage_quota_mb": 5000}
+    machine = generate_profile(SEED, pin=pin)
+    assert machine.hardware.concurrency == OTHER["processors"] and machine.hardware.storage_quota_mb == 5000 and machine.dark_theme
+
+
+def test_a_pin_of_the_caller_wins_over_the_file_and_a_file_of_another_seed_is_not_read(tmp_path):
+    profile_dir = _profile_with_file(tmp_path)
+    pin = pin_of_profile(profile_dir, {"hardware.storage_quota_mb": 4000}, seed=SEED)
+    assert pin["hardware.storage_quota_mb"] == 4000 and pin["hardware.concurrency"] == _MACHINE.hardware.concurrency
+    assert pin_of_profile(profile_dir, {"dark_theme": True}, seed=SEED + 1) == {"dark_theme": True}
+    assert pin_of_profile(tmp_path / "no-such-profile", None) is None and pin_of_profile(None, {"a": 1}) == {"a": 1}
+
+
+def test_a_file_that_cannot_be_read_at_the_start_refuses_the_start_naming_the_file_but_a_wrong_session_value_does_not(tmp_path):
+    profile_dir = _profile_with_file(tmp_path)
+    path = profile_dir / "persona.json"
+    doc = json.loads(path.read_bytes())
+    path.write_bytes(json.dumps(dict(doc, timezone="Mars/Olympus", languages=[])).encode())    # decided again by every launch
+    assert pin_of_profile(profile_dir, None, seed=SEED)["hardware.concurrency"] == _MACHINE.hardware.concurrency
+    path.write_bytes(json.dumps(dict(doc, processors=7)).encode())
+    with pytest.raises(PersonaFileError, match="persona.json"):
+        pin_of_profile(profile_dir, None, seed=SEED)
+    path.write_bytes(b"{not json")
+    with pytest.raises(PersonaFileError, match="persona.json"):
+        read_machine(profile_dir)
+
+
+def test_the_two_media_features_of_the_file_are_prefs_written_over_the_profile_under_the_callers_own(tmp_path):
+    profile_dir = _profile_with_file(tmp_path, reduced_motion=True, reduced_transparency=False)
+    assert prefs_of_profile(profile_dir, None, seed=SEED) == {"ui.prefersReducedMotion": 1, "ui.prefersReducedTransparency": 0}
+    assert prefs_of_profile(profile_dir, {"ui.prefersReducedMotion": 0, "a": 1}, seed=SEED)["ui.prefersReducedMotion"] == 0
+    assert prefs_of_profile(tmp_path / "no-such-profile", None) is None
+
+
+def test_the_seed_of_a_profile_is_the_one_its_persona_file_records_then_the_old_record(tmp_path):
+    from invisible_core import record_session_seed, resolve_session_seed
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "invisible-seed.json").write_text(json.dumps({"seed": 99}))
+    assert resolve_session_seed(None, old) == 99                                    # the profiles of before the persona file
+    profile_dir = _profile_with_file(tmp_path / "new")
+    assert resolve_session_seed(None, profile_dir) == SEED
+    path = profile_dir / "persona.json"
+    path.write_bytes(json.dumps(dict(json.loads(path.read_bytes()), seed=1234)).encode())
+    assert resolve_session_seed(None, profile_dir) == 1234                           # a seed written in the file is the machine of the next start
+    with pytest.raises(ValueError, match="belongs to seed 1234"):
+        resolve_session_seed(SEED, profile_dir)                                       # another seed than the record is still refused
+    with pytest.raises(ValueError, match="belongs to seed 1234"):
+        record_session_seed(profile_dir, SEED)
+    path.write_bytes(json.dumps(dict(json.loads(path.read_bytes()), seed=-3)).encode())
+    with pytest.raises(ValueError, match="persona.json"):
+        resolve_session_seed(None, profile_dir)
+
+
+def test_a_machine_value_changed_in_the_file_reaches_the_browser_as_one_typed_pref_and_no_context_field(running):
+    browser, conn = running
+    browser.default_context({})
+    conn.sent.clear()
+    _edit(browser, processors=OTHER["processors"], reduced_motion=True)
+    assert conn.sent == [(APPLY_PERSONA_LIVE, {"contexts": [], "prefs": {"zoom.stealth.hw_concurrency": OTHER["processors"],
+                                                                         "ui.prefersReducedMotion": 1}})]
+    assert type(conn.sent[0][1]["prefs"]["zoom.stealth.hw_concurrency"]) is int
+
+
+def test_a_machine_that_the_change_would_make_impossible_is_refused_and_the_browser_is_told_nothing(running):
+    browser, conn = running
+    conn.sent.clear()
+    path = _profile(browser) / "persona.json"
+    path.write_bytes(json.dumps(dict(json.loads(path.read_bytes()), processors=7)).encode())
+    assert browser._persona_watcher.poll() is None and conn.sent == []
+    assert browser.live.values.processors == _MACHINE.hardware.concurrency

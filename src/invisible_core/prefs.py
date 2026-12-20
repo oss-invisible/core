@@ -1918,7 +1918,11 @@ def _apply_timezone(prefs: Dict[str, Any], timezone: Optional[str]) -> None:
 def _apply_render_seed(prefs: Dict[str, Any], profile: Profile) -> None:
     # The seed of the canvas and WebGL readback noise, which the C++ reads from
     # zoom.stealth.fpp.hw_seed: one of a calibrated clean list, drawn as a field of
-    # the profile (WebGLProfile.render_noise_seed).
+    # the profile (WebGLProfile.render_noise_seed). ONE seed, for the noise of the
+    # canvas, of WebGL AND of the audio (StealthAudioNoise reads the same pref): a
+    # change of it, which a person may make while the session runs (the persona
+    # file's `canvas_noise_seed`, `persona_file.FIELDS`), moves the three together;
+    # there is no pref of the audio's own.
     prefs["zoom.stealth.fpp.hw_seed"] = profile.webgl.render_noise_seed
 
 

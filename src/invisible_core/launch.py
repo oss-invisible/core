@@ -425,12 +425,17 @@ def build_launch_plan(
     # is the geo decision's, like the timezone.
     geo = prepare_session_geo(timezone, proxy, locale, seed=seed,
                                udp_stun_servers=udp_stun_servers)
+    # ⛔ THE PROFILE'S PERSONA FILE IS READ BEFORE THE MACHINE IS MADE: the machine's values it holds (and a person's edit of them while the
+    # browser was closed) are the pin of this start, under the caller's own; the two media features it holds are written over the prefs.
+    from .persona_file import pin_of_profile, prefs_of_profile
+    pin = pin_of_profile(profile_dir, pin, seed=seed)
     fp = generate_profile(seed=seed, pin=pin)
     # One composition for all three entry points (prefs.py). This path takes the
     # proxy layer and the hard-kill layer; it does NOT write the humanize prefs,
     # which is what humanize=None means - see compose_session_prefs.
     prefs = compose_session_prefs(
         fp, locale=geo.locale, timezone=geo.timezone,
+        extra_prefs=prefs_of_profile(profile_dir, None, seed=seed),
         proxy=proxy, survive_hard_kill=True,
         show_cursor=show_cursor,
         invisible_libraries=invisible_libraries,
