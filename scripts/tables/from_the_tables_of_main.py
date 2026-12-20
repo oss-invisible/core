@@ -17,7 +17,6 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
-from collections import defaultdict
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -75,15 +74,27 @@ def media_enumeration():
            _options((ms, 1) for ms in range(240, 641)))
 
 
+#: The class of each GPU persona of gpu_personas.json (sha256 0aeb89a6a56493b03dd7e2b0200e5ceab0058f07ffe776c8f737e65015b7d191,
+#: the weights of the Mozilla report of 2026-12-07) by `classify_gpu` of the core at b477ad6, the function that gave the
+#: class the browsing history was drawn for, and each class's weight: the sum of the weights of its personas, as exact
+#: decimals. Computed once on 2026-12-20, before the function was removed; the other four classes (integrated_old,
+#: integrated_modern, high_end, workstation) had no persona, so no seed had them. A fixed copy: the sites a seed visits
+#: no longer depend on the GPU, and this keeps the frequency of each site in the fleet what it was.
+CLASS_WEIGHTS = {"low_end": "0.12869526013793176", "mid_range": "0.77885089111084786"}
+
+
 def browsing_history():
     pool, pool_sha = _read("browsing_pool.json")
     table, _ = _read("cpt_browsing_given_class.json")
-    rows = [{"when": {"gpu.class_tier": klass},
-             "options": [{"value": site, "weight": table["table"][klass].get(site["name"], 0)}
-                         for site in pool["entries"]]}
-            for klass in table["table"]]
+    weights = {klass: Fraction(Decimal(w)) for klass, w in CLASS_WEIGHTS.items()}
+    total = sum(weights.values())
+    options = [{"value": site,
+                "weight": _weight(sum(weights[klass] / total * _share(table["table"][klass].get(site["name"], 0))
+                                      for klass in weights))}
+               for site in pool["entries"]]
     _write("browsing_history", f"{MAIN}: browsing_pool.json, each site with its probability of "
-                               "cpt_browsing_given_class.json", pool_sha, rows, parents=["gpu.class_tier"], kind="each")
+                               "cpt_browsing_given_class.json averaged over the classes by their share of the GPU "
+                               "personas of the Mozilla report (CLASS_WEIGHTS)", pool_sha, options, kind="each")
 
 
 if __name__ == "__main__":

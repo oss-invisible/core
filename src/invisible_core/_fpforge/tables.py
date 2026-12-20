@@ -4,7 +4,7 @@ A table is a JSON file of `_fpforge/data`, written by a script of the repository
 
     {"_meta": {"source": ..., "sha256": ..., "script": ...},
      "kind": "one" | "each",
-     "parents": ["gpu.class_tier", ...],
+     "parents": ["gpu.renderer", ...],
      "rows": [{"value": ..., "weight": ...}, ...]}
 
 With parents, `rows` is a list of {"when": {parent: value, ...}, "options": [{"value": ..., "weight": ...}, ...]}, one
