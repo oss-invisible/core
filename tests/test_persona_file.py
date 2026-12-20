@@ -144,11 +144,10 @@ def test_the_pin_of_the_file_never_holds_what_has_a_field_of_its_own_and_the_voi
 
 
 #: The options of a launch that change what the file writes: the caller's pin of the machine (`pin` of the launchers) and of the devices
-#: (real devices declare a media time of 0, the stock one).
+#: (real devices declare no media time: 0, which is no pin of the next start).
 LAUNCH_OPTIONS = [
     {},
     {"hardware.fake_media_devices": False},
-    {"hardware.media_enumeration_ms": 0},
     {"hardware.reduced_motion": True, "hardware.reduced_transparency": True},
     {"hardware.storage_quota_mb": 5000},
     {"hardware.voices": _VOICES},
@@ -186,6 +185,67 @@ def test_a_launch_with_real_devices_writes_the_media_time_it_has_and_not_a_missi
     values = _launched(7, {"hardware.fake_media_devices": False})
     assert values.media_devices_delay_ms == 0 and json.loads(write_persona(tmp_path, values).read_bytes())["media_devices_delay_ms"] == 0
     assert parse_persona(write_persona(tmp_path, values).read_bytes()) == values
+
+
+def test_a_profile_with_real_devices_starts_twice_and_the_file_it_writes_the_second_time_is_the_first_one(tmp_path):
+    """The media time 0 of a launch with real devices says "no time declared": it is not a pin of the next start (0 is no time of the table of the
+    first enumeration), so the machine the file stands for is made again and written again as it was."""
+    pin = {"hardware.fake_media_devices": False}
+    first = _launched(7, pin)
+    assert first.media_devices_delay_ms == 0
+    written = write_persona(tmp_path, first).read_bytes()
+    again = pin_of_profile(tmp_path, None, seed=7)
+    assert "hardware.media_enumeration_ms" not in again and again["hardware.fake_media_devices"] is False
+    times = {o.value for o in TABLES["media_enumeration_ms"].rows([])}
+    assert all(value in times for key, value in again.items() if key == "hardware.media_enumeration_ms")
+    prefs = translate_profile_to_prefs(generate_profile(7, pin=again), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+    second = values_of_launch(prefs, seed=7, pin=pin, location=ROME._asdict())
+    assert second == first and write_persona(tmp_path, second).read_bytes() == written
+    # the machine bears a change of another value while it runs, and the media time stays what it is
+    change = diff(first, dataclasses.replace(first, processors=_other(_family_threads(generate_profile(7, pin=again).hardware.cpu_family),
+                                                                      first.processors)))
+    assert change.fields == ("processors",) and "zoom.stealth.media.enumeration_ms" not in change.prefs
+    assert change.values.media_devices_delay_ms == 0
+
+
+def test_a_launch_that_pins_the_media_time_0_beside_the_fake_devices_writes_a_file_the_reader_refuses(tmp_path):
+    """The pin that this option of the launch was (`hardware.media_enumeration_ms` 0, kept with the fake devices) is no machine: 0 is the time
+    of real devices, so the file says 0 and the reader refuses the pair instead of reading it back as a pin outside the table."""
+    values = _launched(7, {"hardware.media_enumeration_ms": 0})
+    assert values.media_devices_delay_ms == 0 and "hardware.fake_media_devices" not in values.pin
+    with pytest.raises(PersonaFileError, match="declares real devices"):
+        parse_persona(write_persona(tmp_path, values).read_bytes())
+
+
+def test_a_media_time_that_does_not_fit_the_devices_the_pin_keeps_is_a_machine_no_one_has_and_is_refused(tmp_path):
+    real = {"hardware.fake_media_devices": False}
+    times = sorted({o.value for o in TABLES["media_enumeration_ms"].rows([])})
+    # 0 with the fake devices (the pin does not name real ones), by the file and by a change while the browser runs
+    fake_zero = dict(_values().to_json(), media_devices_delay_ms=0)
+    with pytest.raises(PersonaFileError, match="declares real devices.*keeps the fake ones"):
+        parse_persona(json.dumps(fake_zero).encode())
+    with pytest.raises(PersonaFileError, match="declares real devices"):
+        read_machine(_with_file(tmp_path / "a", fake_zero))
+    # a time of the table with real devices
+    real_timed = dict(_launched(7, real).to_json(), media_devices_delay_ms=times[0])
+    with pytest.raises(PersonaFileError, match="time of the fake devices.*real ones"):
+        parse_persona(json.dumps(real_timed).encode())
+    with pytest.raises(PersonaFileError, match="time of the fake devices"):
+        read_machine(_with_file(tmp_path / "b", real_timed))
+    # a change while the browser runs towards either of them is refused and says the same, and the machine that runs is not changed
+    fake, devices = _values(), _launched(7, real)
+    with pytest.raises(PersonaFileError, match="declares real devices"):
+        diff(fake, dataclasses.replace(fake, media_devices_delay_ms=0))
+    with pytest.raises(PersonaFileError, match="time of the fake devices"):
+        diff(devices, dataclasses.replace(devices, media_devices_delay_ms=times[0]))
+    # the pair that fits is read, whichever way it was written
+    assert parse_persona(json.dumps(devices.to_json()).encode()) == devices and parse_persona(json.dumps(fake.to_json()).encode()) == fake
+
+
+def _with_file(directory, doc):
+    directory.mkdir()
+    (directory / "persona.json").write_bytes(json.dumps(doc).encode())
+    return directory
 
 
 def test_prefs_that_hold_no_machine_write_no_file_and_the_voices_a_file_did_not_write_are_not_a_change():
