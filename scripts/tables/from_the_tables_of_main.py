@@ -3,11 +3,9 @@ shares they give unchanged.
 
 Each table it writes is replaced by the script of its public source (the table of step 0 in #419); until then this is
 where it comes from. The GPU personas and devices are mozilla_hardware.py's, the processor families and the thread
-counts processor_threads.py's.
+counts processor_threads.py's, the screens mozilla_hardware.py's.
 What it changes is the shape, not the shares:
 
-  * the screen and the hidden tier: P(screen | class) is the sum over the tiers of P(tier | class) P(screen | class,
-    tier), so the tier, whose only other child was the storage quota, a constant now, goes;
   * the render-noise seed is the clean list without its duplicated 5.
 
     python scripts/tables/from_the_tables_of_main.py
@@ -70,27 +68,6 @@ def render_noise_seeds():
            _options((s, 1) for s in seeds))
 
 
-def screens():
-    screen, screen_sha = _read("cpt_screen_given_class_tier.json")
-    tiers, _ = _read("cpt_intra_tier_given_class.json")
-    rows = []
-    for klass, tier_rows in tiers["table"].items():
-        shares = defaultdict(Fraction)
-        order = []
-        for tier in tier_rows:
-            for option in screen["table"][json.dumps([klass, tier["value"]])]:
-                v = option["value"]
-                key = (int(v["w"]), int(v["h"]), float(v["dpr"]))
-                if key not in shares:
-                    order.append(key)
-                shares[key] += _share(tier["prob"]) * _share(option["prob"])
-        rows.append({"when": {"gpu.class_tier": klass},
-                     "options": _options(({"width": w, "height": h, "dpr": dpr}, shares[(w, h, dpr)])
-                                         for w, h, dpr in order)})
-    _write("screens", f"{MAIN}: cpt_screen_given_class_tier.json summed over cpt_intra_tier_given_class.json",
-           screen_sha, rows, parents=["gpu.class_tier"])
-
-
 def media_enumeration():
     sha = hashlib.sha256(_at_main("src/invisible_core/_fpforge/_sampler.py")).hexdigest()
     _write("media_enumeration_ms", f"{MAIN}: derive_media_enumeration_ms of _sampler.py, every millisecond from 240 to "
@@ -111,6 +88,5 @@ def browsing_history():
 
 if __name__ == "__main__":
     render_noise_seeds()
-    screens()
     media_enumeration()
     browsing_history()

@@ -834,9 +834,10 @@ class ScreenProfile:
     A page reads CSS pixels, the panel divided by the scale as Windows Firefox divides it (retail 151, 2026-10-08: a
     2048x1280 panel reports 1638x1024 at 125%), and every CSS size is derived here and nowhere else.
     """
-    #: The panel and its scale, one value: a row of the table is a screen that exists. It is pinned through its three
-    #: parts, and a pin of some of them keeps the screens that agree.
-    panel: Panel = drawn("screens", parents=("gpu.class_tier",), pref=False)
+    #: The panel and its scale, one value: an option of the table is a screen that exists. Nothing public crosses the
+    #: screen with the GPU, so it is drawn on its own. It is pinned through its three parts, and a pin of some of
+    #: them keeps the screens that agree.
+    panel: Panel = drawn("screens", pref=False)
     width: int = part("screen.panel")
     height: int = part("screen.panel")
     #: The work area: the whole width, and the height down to the taskbar. No pref reads them; the engine derives the
