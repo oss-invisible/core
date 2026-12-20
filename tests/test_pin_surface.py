@@ -28,6 +28,14 @@ ZONE = "America/New_York"
 NOT_CHANGED = {"seed", "browsing_history"}
 
 
+#: A value of the domain of a field whose domain is a format and not a list, for a field that its own value with "-X"
+#: after it is not in the domain of.
+MATCHING = {
+    "hardware.voices": ("X Voice|en-US|0|1",),
+    "font.ui_size": ("13",),
+}
+
+
 def _current(profile, key):
     group, _, name = key.rpartition(".")
     return getattr(getattr(profile, group), name) if group else getattr(profile, name)
@@ -76,6 +84,13 @@ def _perturb(key, profile):
         return next(c for g, c in sorted(COVERAGE_LADDERS) if g == profile.font.cleartype_gamma and c != value)
     if key == "font.system_text_quality":
         return next(q for q in SYSTEM_TEXT_QUALITIES if q != value)
+    declared = REGISTRY.field(key).declared.domain
+    if declared.kind == "one_of":
+        return next(v for v in declared.values if v != value)
+    if declared.kind == "matching":
+        return next(v for v in (value + "-X", *MATCHING.get(key, ())) if v != value and declared.holds(v))
+    if isinstance(value, int) and not isinstance(value, bool):
+        return next(v for v in (value + 7, value - 7, declared.lo, declared.hi) if v != value and declared.holds(v))
     if isinstance(value, bool):
         return not value
     if isinstance(value, int):

@@ -17,7 +17,7 @@ from types import MappingProxyType
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .declare import Field, P, Registry, registry
-from .draw import check_seed
+from .draw import check_seed, text
 from .pick import Option, included, pick_option
 from .profile import Profile
 from .tables import Table, load
@@ -26,6 +26,13 @@ from .tables import Table, load
 
 def _checked(f: Field, value: object) -> object:
     return f.declared.check(value) if f.declared.check else value
+
+
+def _in_domain(f: Field, value: object, what: str) -> None:
+    """A ValueError that names the field, the value and the domain when the field has one and `value` is outside it."""
+    domain = f.declared.domain
+    if domain is not None and not domain.holds(value):
+        raise ValueError(f"{what} {f.key}: {value!r} is not {domain}")
 
 
 #: Whether a value is of a field's type, for the types a table or a pin can give. A bool is not an int here: for
@@ -39,20 +46,21 @@ _OF_TYPE: Mapping[object, Callable[[object], bool]] = MappingProxyType({
 })
 
 
-def _typed(f: Field, value: object, what: str) -> object:
+def _typed(f: Field, value: object, what: str, in_domain: bool = True) -> object:
     """A value given for the field, by a pin or a table: its check first, which knows the field's own values and
-    says what they are, then its type. An int given for a float is that float, and a list given for a tuple that
-    tuple."""
+    says what they are, then its type, then its domain. An int given for a float is that float, and a list given for
+    a tuple that tuple."""
     value = _checked(f, value)
     kind = typing.get_origin(f.type) or f.type
-    if kind not in _OF_TYPE:
-        return value
-    if not _OF_TYPE[kind](value):
-        raise ValueError(f"{what} {f.key}: {value!r} is not a {kind.__name__}")
-    if kind is float and isinstance(value, int):
-        return float(value)
-    if kind is tuple and isinstance(value, list):
-        return tuple(value)
+    if kind in _OF_TYPE:
+        if not _OF_TYPE[kind](value):
+            raise ValueError(f"{what} {f.key}: {value!r} is not a {kind.__name__}")
+        if kind is float and isinstance(value, int):
+            value = float(value)
+        elif kind is tuple and isinstance(value, list):
+            value = tuple(value)
+    if in_domain:
+        _in_domain(f, value, what)
     return value
 
 
@@ -91,14 +99,26 @@ def _rows(f: Field, table: Table, values: Mapping[str, object]) -> Tuple[Option,
         raise ValueError(f"pin {f.key} together with {', '.join(parents)}: {missing}") from None
 
 
+def _whole(f: Field, parts: Sequence[Field], record: object, what: str) -> object:
+    """The record, after its own check: a ValueError that names the keys it is made of."""
+    try:
+        return _checked(f, record)
+    except ValueError as refused:
+        raise ValueError(f"{what} {', '.join(p.key for p in parts)} together: {refused}") from None
+
+
 def _drawn_record(seed: int, f: Field, parts: Sequence[Field], table: Table, values: Mapping[str, object],
                   pin: Mapping[str, object]) -> object:
     """The record of `f`: the option picked among those that agree with the parts that are pinned. With every part
-    pinned it is the pins, whether the table lists them or not."""
-    pinned = {p.name: _typed(p, pin[p.key], "pin") for p in parts if p.key in pin}
+    pinned it is the pins, whether the table lists them or not. The record is the whole of what its check reads: a
+    record outside it is refused, pinned or picked (the parts have each their own domain, which `_typed` checked)."""
+    # A part that is pinned is checked against its domain when the whole record is pinned. When only some are, the
+    # options of the table that agree are looked for, and a value no option has is refused with the values that do.
+    pinned = {p.name: _typed(p, pin[p.key], "pin", in_domain=False) for p in parts if p.key in pin}
     if len(pinned) == len(parts):
-        record: object = f.type(**pinned)
-        return record
+        for p in parts:
+            _in_domain(p, pinned[p.name], "pin")
+        return _whole(f, parts, f.type(**pinned), "pin")
     rows = _rows(f, table, values)
     what = table.name + ":"
     agree = [o for o in rows if all(_mapping(f, o.value, what)[name] == value for name, value in pinned.items())]
@@ -108,7 +128,7 @@ def _drawn_record(seed: int, f: Field, parts: Sequence[Field], table: Table, val
         raise ValueError(f"pin {', '.join(p.key for p in parts)} together: no option of {table.name} has "
                          + ", ".join(f"{p.key}={pinned[p.name]!r}" for p in parts if p.name in pinned)
                          + f". In it, {offered}")
-    return _record(f, parts, pick_option(seed, f.key, agree), what, pinned)
+    return _whole(f, parts, _record(f, parts, pick_option(seed, f.key, agree), what, pinned), "pin")
 
 
 def _own(value: object) -> object:
@@ -148,7 +168,9 @@ def _one(seed: int, reg: Registry[P], f: Field, tables: Mapping[str, Table], val
         part: object = getattr(values[declared.parents[0]], f.name)
         return part
     if declared.kind == "derived":
-        return _checked(f, _derived(f, values))
+        value = _checked(f, _derived(f, values))
+        _in_domain(f, value, "derived")
+        return value
     return _drawn(seed, reg, f, tables, values, pin)
 
 
@@ -230,15 +252,35 @@ def _check_table(reg: Registry[P], f: Field, table: Table) -> None:
     for options in table.options.values():
         for o in options:
             if parts:
-                _record(f, parts, o.value, table.name + ":")
+                _whole(f, parts, _record(f, parts, o.value, table.name + ":"), table.name + ":")
             elif table.kind == "one":
                 _typed(f, o.value, table.name + ":")
 
 
+def _check_reached(reg: Registry[P], f: Field, table: Table, tables: Mapping[str, Table]) -> None:
+    """No row of the table is dead: every option has a weight above 0, so a seed can pick it, and every row is for a
+    combination of the parents' values that some seed reaches. A dead row is a value that no machine has, kept in a
+    table as if one did: a source that was not read, or a parent that stopped giving the value."""
+    off = [f"{o.value!r}" for options in table.options.values() for o in options if not o.p]
+    if off:
+        raise ValueError(f"{f.key}: {table.name} has options with a weight of 0, which no seed picks: " + ", ".join(off))
+    if not f.declared.parents:
+        return
+    reached = {tuple(text(world[p]) for p in f.declared.parents) for world in _worlds(reg, tables, f.declared.parents)}
+    dead = [key for key in table.options if key not in reached]
+    if dead:
+        raise ValueError(f"{f.key}: {table.name} has rows that no seed reaches, for " + "; ".join(
+            ", ".join(f"{p}={v}" for p, v in zip(table.parents, key)) for key in dead))
+
+
 def check_tables(reg: Registry[P], tables: Mapping[str, Table]) -> None:
     """Every drawn field names a table that exists, of its own kind, with the parents it declares and options of its
-    type, and that table has a row for every combination of values its parents can take. A ValueError otherwise."""
+    type and domain, and that table has a row for every combination of values its parents can take and no row that
+    none of them reaches; the value of a constant is in its domain. A ValueError otherwise."""
     for f in reg.fields:
+        if f.declared.kind == "constant":
+            _in_domain(f, f.value, "constant")
+            continue
         if f.declared.kind != "drawn":
             continue
         table = _table(f, tables)
@@ -246,6 +288,7 @@ def check_tables(reg: Registry[P], tables: Mapping[str, Table]) -> None:
         if f.declared.parents:
             for world in _worlds(reg, tables, f.declared.parents):
                 table.rows([world[p] for p in f.declared.parents])
+        _check_reached(reg, f, table, tables)
 
 
 # ── the profile ────────────────────────────────────────────────────────────
