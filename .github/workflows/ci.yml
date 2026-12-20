@@ -892,6 +892,13 @@ jobs:
           start=$SECONDS
           python tests/_every_value_of_a_seed.py wide
           echo "the wide judge took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: the prefs of 200,000 seeds with the GPU pref put back as three, against the digests of before
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          start=$SECONDS
+          python tests/_every_value_of_a_seed.py wide-as-before
+          echo "the wide judge as before took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # RULE ci-14: A NEW ROW OF ci/regressions.json IS PROVED RED ON OLD BY GITHUB, NOT BY A PERSON. For every row this branch adds against main (a test id that main's
   # registry does not have), the job checks out the parent of the row's `fix` commit, runs only that row's test there (the test file from the head, over the old

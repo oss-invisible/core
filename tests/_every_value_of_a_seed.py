@@ -2,6 +2,7 @@
 module takes them, and is the command that takes them wider or says what moved:
 
     python tests/_every_value_of_a_seed.py wide                 200,000 seeds, in parallel, against their own digests
+    python tests/_every_value_of_a_seed.py wide-as-before       the same, with the GPU pref put back as the three prefs of before, against the digests of before
     python tests/_every_value_of_a_seed.py against <checkout>   how many seeds differ from that checkout's, and in what
 
 It calls only what the rest of the package and its clients call (`generate_profile`, `translate_profile_to_prefs`,
@@ -83,6 +84,19 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
+    return gpu_pref_as_three(prefs) if os.environ.get(AS_THREE) else prefs
+
+
+#: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref: `wide-as-before` sets it, and the processes of the pool inherit it.
+AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
+
+
+def gpu_pref_as_three(prefs):
+    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`)."""
+    from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
+    prefs = dict(prefs)
+    gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
+    prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
     return prefs
 
 
@@ -196,6 +210,16 @@ def wide():
     return got == held
 
 
+def wide_as_before():
+    """The 200,000 seeds with the GPU pref put back as three: the two surfaces of the prefs are the digests of before the GPU pref, so no seed gives a page another GPU."""
+    from test_every_value_of_a_seed_is_held import BEFORE_THE_GPU_PREF_WIDE
+    os.environ[AS_THREE] = "1"
+    got, held = digests(_seeds(200_000), jobs=None), on_this_system(BEFORE_THE_GPU_PREF_WIDE)
+    for surface, digest in held.items():
+        print("%-15s %s  %s" % (surface, got[surface], "as before" if got[surface] == digest else "MOVED"))
+    return all(got[surface] == digest for surface, digest in held.items())
+
+
 def each():
     """{pin set: {surface: the sha256 of every seed of the gate, in hex}}."""
     return {pins: {surface: shas.hex() for surface, shas in _each(SEEDS, pins).items()} for pins in PINS}
@@ -248,6 +272,8 @@ def _flat(value, at=""):
 if __name__ == "__main__":
     if sys.argv[1:] == ["wide"]:
         raise SystemExit(not wide())
+    if sys.argv[1:] == ["wide-as-before"]:
+        raise SystemExit(not wide_as_before())
     if sys.argv[1:2] == ["against"] and len(sys.argv) == 3:
         raise SystemExit(not against(sys.argv[2]))
     raise SystemExit(__doc__)
