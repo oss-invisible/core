@@ -36,8 +36,9 @@ webm_encoder_enabled
 
 # The key of the base the new profile has no field for, and no constant of the core owns: it is left out, none is made
 # up. `intra_tier` was the budget, standard or premium label of the old sampler's draw (`cpt_intra_tier_given_class.json`
-# of the base); the new generator has no such draw (`gpu_class` is a key).
-WITHOUT_A_FIELD = frozenset({"intra_tier"})
+# of the base); the new generator has no such draw. `gpu_class` was the class `classify_gpu` gave the GPU, which the
+# screen and the browsing history were drawn for: they no longer depend on the GPU, and the class is gone.
+WITHOUT_A_FIELD = frozenset({"intra_tier", "gpu_class"})
 
 SEEDS = (1, 42, 7, 1561645783, 2**31 - 1)
 
@@ -48,7 +49,6 @@ def _expected(p):
         "stealth_seed": p.seed,
         "webgl_vendor": p.gpu.vendor,
         "webgl_renderer": p.gpu.renderer,
-        "gpu_class": p.gpu.class_tier,
         "gfx_device": p.gpu.device,
         "screen_w": p.screen.width,
         "screen_h": p.screen.height,
@@ -143,7 +143,7 @@ def test_a_pin_shows_in_to_prefs_dict_as_it_does_on_the_profile():
     assert got["taskbar_px"] == 0
     assert got["screen_avail_h"] == p.screen.height - 0 == p.screen.avail_height
     assert got["hw_concurrency"] == threads == p.hardware.concurrency
-    assert got["gpu_class"] == p.gpu.class_tier
+    assert "gpu_class" not in got
     assert set(got) == BASE_KEYS - WITHOUT_A_FIELD
 
 
