@@ -174,6 +174,11 @@ class PersonaValues:
     reduced_transparency: bool
     gpu: Gpu
     voices: Optional[str] = None
+    #: The viewport the launch asked for, ``{"width", "height"}`` in CSS pixels, or None: it chooses the screen of the machine
+    #: (``generate_profile(seed, viewport=)``), so the machine of these values is made with it (``machine_profile``). It is a fact of the launch,
+    #: not of the file: never written, never read, and not part of what two values are compared by (the file a launch writes is read back as the
+    #: same values).
+    viewport: Optional[Mapping[str, int]] = dataclasses.field(default=None, compare=False)
 
     def live(self) -> Dict[str, Any]:
         """The changeable values, by name."""
@@ -250,12 +255,13 @@ def _pins_of(machine: Any) -> Dict[str, Any]:
 # ── the values of a launch, and the file ────────────────────────────────────
 def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mapping[str, Any]] = None,
                      location: Optional[Mapping[str, float]] = None,
-                     keyboard: Optional[str] = None) -> PersonaValues:
+                     keyboard: Optional[str] = None, viewport: Optional[Mapping[str, int]] = None) -> PersonaValues:
     """The values a launch declares, read from the prefs it composed (the state the browser really starts with, not a second
     computation of it). The machine's values the file stands for are taken out of the pin (they are written once, in their own field), and
     the voices are written only when the pin named them. Every other value of the machine is written as the prefs have it (a launch with real
     devices has a media time of 0: no time declared, and no pin), so the file a launch writes is a file that is read back as the same values; a pref that is
-    missing is a ``MachineNotDeclared``."""
+    missing is a ``MachineNotDeclared``. ``viewport`` is the one the launch asked for (it chose the screen): the values keep it for the machine
+    they validate, and the file does not hold it."""
     from .juggler.keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
     pin = dict(pin or {})
     accept = str(prefs.get("intl.accept_languages") or "")
@@ -279,7 +285,8 @@ def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mappi
         media_devices_delay_ms=read("media_devices_delay_ms", int), storage_quota_mb=read("storage_quota_mb", int),
         reduced_motion=read("reduced_motion", bool), reduced_transparency=read("reduced_transparency", bool),
         voices=read("voices", str) if "hardware.voices" in pin else None,
-        gpu=Gpu(**parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])))
+        gpu=Gpu(**parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])),
+        viewport=None if viewport is None else dict(viewport))
 
 
 def _location_of(value: Any) -> Location:
@@ -300,11 +307,16 @@ def persona_path(profile_dir) -> Path:
     return Path(profile_dir) / PERSONA_FILE
 
 
+def persona_bytes(values: PersonaValues) -> bytes:
+    """The bytes of the file for these values, with LF."""
+    return (json.dumps(values.to_json(), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def write_persona(profile_dir, values: PersonaValues) -> Path:
     """Write the file at a launch, whole and at once (a reader never sees half of it): to a neighbour, then renamed. Bytes with LF."""
     path = persona_path(profile_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = (json.dumps(values.to_json(), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    data = persona_bytes(values)
     tmp = path.with_name(PERSONA_FILE + ".tmp")
     tmp.write_bytes(data)
     os.replace(tmp, path)
@@ -313,7 +325,7 @@ def write_persona(profile_dir, values: PersonaValues) -> Path:
 
 def take_persona(prefs: Mapping[str, Any]) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
     """``(the prefs without the persona key, what it carried)``. The key never reaches ``user.js``; what it carries is
-    ``{"seed", "pin", "location"}`` as the launcher declared them, or None."""
+    ``{"seed", "pin", "location"}`` and, when the launch asked for one, ``"viewport"``, as the launcher declared them, or None."""
     rest = dict(prefs)
     raw = rest.pop(PERSONA_PREF, None)
     if raw is None:
@@ -325,10 +337,15 @@ def take_persona(prefs: Mapping[str, Any]) -> Tuple[Dict[str, Any], Optional[Dic
     return rest, carried
 
 
-def persona_pref(seed: int, pin: Optional[Mapping[str, Any]], location: Optional[Mapping[str, float]]) -> str:
-    """The value of ``PERSONA_PREF`` for a launcher: what the place that writes the file cannot read from the prefs."""
-    return json.dumps({"seed": check_seed(seed), "pin": dict(pin or {}), "location": dict(location) if location else None},
-                      sort_keys=True)
+def persona_pref(seed: int, pin: Optional[Mapping[str, Any]], location: Optional[Mapping[str, float]],
+                 viewport: Optional[Mapping[str, int]] = None) -> str:
+    """The value of ``PERSONA_PREF`` for a launcher: what the place that writes the file cannot read from the prefs. ``viewport`` is the one
+    the launch asked for, ``{"width", "height"}`` in CSS pixels: it chose the screen, and the machine the file validates is made with it
+    (``machine_profile``). A launch with no viewport declares what it declared before (no key)."""
+    carried: Dict[str, Any] = {"seed": check_seed(seed), "pin": dict(pin or {}), "location": dict(location) if location else None}
+    if viewport is not None:
+        carried["viewport"] = dict(viewport)
+    return json.dumps(carried, sort_keys=True)
 
 
 def values_from_declaration(prefs: Mapping[str, Any], carried: Optional[Mapping[str, Any]], *,
@@ -342,7 +359,8 @@ def values_from_declaration(prefs: Mapping[str, Any], carried: Optional[Mapping[
         return None
     check_seed(which)
     try:
-        values = values_of_launch(prefs, seed=which, pin=carried.get("pin"), location=carried.get("location"), keyboard=keyboard)
+        values = values_of_launch(prefs, seed=which, pin=carried.get("pin"), location=carried.get("location"), keyboard=keyboard,
+                                  viewport=carried.get("viewport"))
     except MachineNotDeclared:
         return None
     except (ValueError, TypeError) as exc:
@@ -577,11 +595,12 @@ def machine_profile(values: PersonaValues):
     makes ``generate_profile`` read the invariants (``check_possible``) over the WHOLE machine, so a thread count that no processor of the
     GPU's family has, a quota over the cap or a seed no one measured clean is a ValueError here. The device behind a GPU is the seed's own
     draw for that GPU (it holds from the next start), so a GPU with processors of another family is refused here, as a start would refuse it.
-    No field of the screen has the GPU as a parent, so a new GPU leaves the screen of the running machine as it is."""
+    No field of the screen has the GPU as a parent, so a new GPU leaves the screen of the running machine as it is. The viewport the launch asked
+    for chose that screen, so the machine is made with it: without it the seed and the pin draw another screen than the one the launch declared."""
     from ._fpforge import generate_profile
     _check_media_devices(values.pin, values.media_devices_delay_ms)
     pin = {**values.pin, **values.machine_pin()}
-    return generate_profile(values.seed, pin=pin or None)
+    return generate_profile(values.seed, pin=pin or None, viewport=values.viewport)
 
 
 def live_prefs(values: PersonaValues) -> Dict[str, Any]:
@@ -632,30 +651,27 @@ def diff(applied: PersonaValues, new: PersonaValues, *, default_location: Option
 
 # ── the contexts ────────────────────────────────────────────────────────────
 class LiveContext(NamedTuple):
-    """A context the change may reach: its id (None is the default context) and the values it follows from the session. A value the
-    context's caller wrote for it is not in ``follows``."""
+    """A context the change may reach: its id (None is the default context) and the values it follows from the session. A field the
+    context's caller wrote when it was born is the caller's and is not in ``follows`` (``follows()``)."""
 
     context_id: Optional[str]
     follows: FrozenSet[str]
 
 
-def follows(options: Mapping[str, Any], live: PersonaValues) -> FrozenSet[str]:
-    """Which of ``timezone``, ``languages`` and ``location`` a context follows, from the options it was made with: a context follows the
-    session in a field its caller did not write, or wrote as the session's own current value. (The other fields of the table are not
-    per context: the keyboard is the client's, the language of Firefox and the machine's values are the browser's.) A value of its own is
-    never touched by a change. A context behind a proxy of its own has the zone, the language and the position of THAT exit
-    (`_udp_exit.own_proxy_context`), never the session's: it follows nothing."""
+def follows(options: Mapping[str, Any]) -> FrozenSet[str]:
+    """Which of ``timezone``, ``languages`` and ``location`` a context follows, from the options it was born with. One rule: a field present in
+    those options was written by the caller and is the caller's, whatever its value (also the very value the session has); a field that is
+    absent follows the session. (The other fields of the table are not per context: the keyboard is the client's, the language of Firefox and
+    the machine's values are the browser's.) A value of its own is never touched by a change. A context behind a proxy of its own has the
+    zone, the language and the position of THAT exit (`_udp_exit.own_proxy_context`), never the session's: it follows nothing."""
     if options.get("proxy"):
         return frozenset()
     out = set()
-    zone = options.get("timezoneId") or options.get("timezone_id")
-    if not zone or zone == live.timezone:
+    if not (options.get("timezoneId") or options.get("timezone_id")):
         out.add("timezone")
-    locale = options.get("locale")
-    if not locale or locale == live.languages[0] or locale == live.accept_languages:
+    if not options.get("locale"):
         out.add("languages")
-    geolocation = options.get("geolocation")
-    if not geolocation or (live.location is not None and dict(geolocation) == live.location.as_override()):
+    if not options.get("geolocation"):
         out.add("location")
     return frozenset(out)
 
@@ -721,8 +737,9 @@ class LiveState:
         return self.values != self.birth
 
     def defaults(self) -> Dict[str, Any]:
-        """The values a context made now follows, in the names of a context's options (``timezoneId``, ``locale``, ``geolocation``). The
-        same values the launch's own defaults carry: the zone, the first language and the position."""
+        """The values the session declares now, in the names of a context's options (``timezoneId``, ``locale``, ``geolocation``). The same
+        values the launch's own defaults carry: the zone, the first language and the position. A caller that writes them into the options of a
+        context has written them (``follows``): the context is its own."""
         values = self.values
         out: Dict[str, Any] = {"timezoneId": values.timezone, "locale": values.languages[0]}
         location = values.location or self.default_location
@@ -800,38 +817,52 @@ class PersonaWatcher:
         """One look. The change applied, or None (the file is the same, a fixed value moved, the file was refused, or the engine refused
         the change).
 
+        ⛔ THE WHOLE LOOK IS UNDER ``state.exclusive``: the read of the file, the comparison of the digest, the parse, the ``diff`` and, last, the
+        send and the ``accept``. A look that read and compared outside the lock worked on a base a command of the client could move before
+        the look came to apply (a context made, a change of exit written by ``rewrite``), and a command that held the values and called
+        ``poll`` found the change it was waiting for already taken by a look that had not applied it yet. The lock is re-entrant: a caller
+        that holds the values may call ``poll`` and sees the change applied before it goes on.
+
         ⛔ THE BYTES ARE READ AT EVERY LOOK, not only when the modification time moved: two saves inside the resolution of the file
         system's clock, with the same size (a value changed for another of the same length), leave the same time and the same size,
         and a look that trusted them missed the second one (measured: the same test failed in one run in three). The file is a few
         hundred bytes; the SHA-256 of what was read last is what says whether it changed."""
-        try:
-            data = self.path.read_bytes()
-        except OSError:
-            return None
-        digest = hashlib.sha256(data).hexdigest()
-        if digest == self._digest:
-            return None
-        self._digest = digest
-        try:
-            new = parse_persona(data)
-        except PersonaFileError as exc:
-            self._log("persona file refused, the previous values stay: %s" % exc)
-            return None
-        try:
-            change = diff(self.state.values, new, default_location=self.state.default_location)
-        except PersonaFileError as exc:
-            self._log("persona file refused, the previous values stay: %s" % exc)
-            return None
-        if not change:
-            return None
         with self.state.exclusive:
+            try:
+                data = self.path.read_bytes()
+            except OSError:
+                return None
+            digest = hashlib.sha256(data).hexdigest()
+            if digest == self._digest:
+                return None
+            self._digest = digest
+            try:
+                new = parse_persona(data)
+            except PersonaFileError as exc:
+                self._log("persona file refused, the previous values stay: %s" % exc)
+                return None
+            try:
+                change = diff(self.state.values, new, default_location=self.state.default_location)
+            except PersonaFileError as exc:
+                self._log("persona file refused, the previous values stay: %s" % exc)
+                return None
+            if not change:
+                return None
             try:
                 self._apply(change)
             except Exception as exc:  # the engine refused it, or the browser is gone: the values stay
                 self._log("persona change not applied, the previous values stay: %s" % exc)
                 return None
             self.state.accept(change.values)
-        return change
+            return change
+
+    def rewrite(self, values: PersonaValues) -> None:
+        """Write the file of the profile with ``values`` (the values the session holds now, for example after the exit moved the zone and the
+        position) and take the digest of the bytes written as the last one looked at: the next look does not read them as an edit of a person.
+        Under ``state.exclusive``, so a look is never between the write and the digest."""
+        with self.state.exclusive:
+            write_persona(self.path.parent, values)
+            self._digest = hashlib.sha256(persona_bytes(values)).hexdigest()
 
     def start(self) -> "PersonaWatcher":
         if self._thread is None:

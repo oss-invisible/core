@@ -561,9 +561,9 @@ class Browser:
         return contextlib.nullcontext() if self.live is None else self.live.exclusive
 
     def _follows(self, options: Dict) -> frozenset:
-        """Which of the session's values a context made with `options` follows: those its caller did not write for it. Decided once, when
-        the context is made, from the session's values at that moment."""
-        return frozenset() if self.live is None else follows(options, self.live.values)
+        """Which of the session's values a context made with `options` follows: those its caller did not write for it, whatever the value it
+        wrote (`persona_file.follows`). Decided once, when the context is made."""
+        return frozenset() if self.live is None else follows(options)
 
     def watch_persona(self, profile_dir: Any, values: Any, default_location: Any = None, interval: float = 1.0) -> None:
         """Look at the persona file of `profile_dir` from now on: a valid change of the changeable values reaches the browser at once (see
@@ -576,9 +576,9 @@ class Browser:
     def live_defaults(self) -> Dict[str, Any]:
         """The context options a context made NOW follows the session in, for an adapter that makes contexts with defaults of its own
         (Selenium's, Puppeteer's): ``timezoneId``, ``locale`` and ``geolocation`` as the session declares them after a change of its persona
-        file, and nothing before one (the adapter's own defaults are then the launch's). A context made with the options an adapter took at
-        its launch, after a change, would be taken for a context with a value of its own and left alone by the next change: the adapter
-        merges these over its launch defaults, under what its caller wrote for the context."""
+        file, and nothing before one (the adapter's own defaults are then the launch's). The adapter merges these over its launch defaults,
+        under what its caller wrote for the context. A context made with them has the session's values of that moment, and since the adapter
+        wrote the three it is its caller's own and no later change reaches it (`persona_file.follows`: a field written is the writer's)."""
         if self.live is None or not self.live.changed():
             return {}
         return self.live.defaults()
