@@ -232,8 +232,6 @@ HELD_WIDE = {
 
 
 
-#: The `prefs` digests of each set as they were before the GPU a page reads became ONE pref (`zoom.stealth.webgl.persona`, in place of `.renderer`,
-#: `.vendor` and `.int_params`): the same prefs but for that name, which a test below puts back to find them again.
 #: The same two surfaces over the 200,000 seeds of `HELD_WIDE`, as the wide judge of CI gave them before the GPU pref (main of the 77, `1495820^`):
 #: `python tests/_every_value_of_a_seed.py wide-as-before`, a step of the wide judge, puts the three back and finds them again.
 BEFORE_THE_GPU_PREF_WIDE = {
@@ -241,6 +239,8 @@ BEFORE_THE_GPU_PREF_WIDE = {
     "prefs on Linux": "e58c1eafa855c6098b78021c3482f4e02e3584856587789ff06cc30002e2d77d",
 }
 
+#: The `prefs` digests of each set as they were before the GPU a page reads became ONE pref (`zoom.stealth.webgl.persona`, in place of `.renderer`,
+#: `.vendor` and `.int_params`): the same prefs but for that name, which a test below puts back to find them again.
 BEFORE_THE_GPU_PREF = {
     "no pin": {"prefs": "eafb0ac36d1d9fa3b3ed49b8908aad1b9dbf0e779d19a5abd2cc74760658b704", "prefs on Linux": "23f62bd768d0b13e929932df88e4393e33ac14839aa3a78db9bf731b6be12de3"},
     "gpu.renderer": {"prefs": "30979d976852bd57340e0e70f53972e4e610299b87a105f0e8174d871b7d6d86"},
