@@ -438,7 +438,8 @@ def _proxy_is_set(proxy: Optional[Dict[str, str]]) -> bool:
     return bool(server) and server.lower() != "direct://"
 
 
-#: The names the retail does not ask ``AI_ADDRCONFIG`` for (``nsprpub/pr/src/misc/prnetdb.c``, ``PR_GetAddrInfoByName``): glibc and Windows apply
+#: The names the retail does not ask ``AI_ADDRCONFIG`` for (``nsprpub/pr/src/misc/prnetdb.c``, ``PR_GetAddrInfoByName``, compared exactly as ``strcmp`` does,
+#: so ``LOCALHOST`` is not one of them): glibc and Windows apply
 #: the flag to the loopback addresses too, so a host with no outgoing IPv6 interface would not be given ``::1`` for ``localhost``.
 _NO_ADDRCONFIG_FOR = ("localhost", "localhost.localdomain", "localhost6", "localhost6.localdomain6")
 
@@ -449,7 +450,7 @@ def _lookup_as_the_retail_does(host: str, port: int) -> "List[Any]":
     ``getaddrinfo`` with ``AI_ADDRCONFIG`` (none of the four names of :data:`_NO_ADDRCONFIG_FOR`), no canonical name, ``AF_UNSPEC`` and
     ``SOCK_STREAM``, and a system that answers ``EAI_BADFLAGS`` is asked again without the flag (``nsprpub/pr/src/misc/prnetdb.c``,
     ``PR_GetAddrInfoByName``)."""
-    flags = getattr(socket, "AI_ADDRCONFIG", 0) if host.lower() not in _NO_ADDRCONFIG_FOR else 0
+    flags = getattr(socket, "AI_ADDRCONFIG", 0) if host not in _NO_ADDRCONFIG_FOR else 0
     try:
         return socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM, flags=flags)
     except socket.gaierror as exc:
