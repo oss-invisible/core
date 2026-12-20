@@ -48,13 +48,14 @@ FORMAT = 1
 #: THE FIVE VALUES a person may change while the browser runs, and nothing else. The only list: the diff, the message and the tests read it.
 LIVE_FIELDS = ("timezone", "languages", "firefox_language", "keyboard", "location")
 
-#: The prefs the browser accepts in ``Browser.applyPersonaLive`` (a closed list, the engine refuses any other name), and the value of the
-#: five each one follows. ONE constant: when the engine's list is final it is aligned here and nowhere else.
+#: The prefs the browser accepts in ``Browser.applyPersonaLive`` (a closed list, the engine refuses any other name and every value is a
+#: non-empty string), and the value of the five each one follows, in the order the engine writes them. The list is the engine's
+#: (``interfaccia.md`` of the work, written by the engine's side): ONE constant here, and nowhere else.
 PREF_FIELD: Mapping[str, str] = {
-    "intl.accept_languages": "languages",
+    "juggler.timezone.override": "timezone",
     "juggler.locale.override": "languages",
     "intl.locale.requested": "firefox_language",
-    "juggler.timezone.override": "timezone",
+    "intl.accept_languages": "languages",
 }
 LIVE_PREFS = tuple(PREF_FIELD)
 
