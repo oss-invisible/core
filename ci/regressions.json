@@ -2033,5 +2033,38 @@
   "fix": "oss-invisible/core@fbe1e35a15dbaf6fc8c7c53fee2d59051aff9ddd",
   "pr": "oss-invisible/core#457",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_persona_file.py::test_voices_no_windows_retail_gives_are_refused_and_the_reason_is_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reader refused a voice list no Windows retail gives (an empty list, a default voice, a voice that is not local) with the text of a table lookup, which says nothing of why: the refusal is the same and the message now names the reason (red on the old reader for the text)",
+  "fix": "oss-invisible/core@cdbdedd2395df2af7657f9a988ce2d4f102c033c",
+  "pr": "oss-invisible/core#457",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_persona_file.py::test_a_gpu_with_no_antialiasing_of_a_windows_gpu_is_refused_and_the_reason_is_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the reader refused a GPU whose MAX_SAMPLES is missing, repeated or not a power of two from 4 to 32 with the text of a pool lookup, which says nothing of why: the refusal is the same and the message now names the reason (red on the old reader for the text)",
+  "fix": "oss-invisible/core@cdbdedd2395df2af7657f9a988ce2d4f102c033c",
+  "pr": "oss-invisible/core#457",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_launch.py::test_build_launch_plan_writes_userjs_env_and_argv",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "build_launch_plan wrote the persona file with values_of_launch, which raises MachineNotDeclared for prefs that hold no machine, where the served browser (values_from_declaration) writes no file: the plan failed for a launch whose prefs declare no machine. It uses values_from_declaration now",
+  "fix": "oss-invisible/core@af65cc72dc0659899b05dd695e7e45b591ee1e2e",
+  "pr": "oss-invisible/core#457",
+  "added": "2026-12-20"
  }
 ]

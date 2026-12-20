@@ -1,5 +1,7 @@
 import json
+import sys
 import types
+from unittest import mock
 from pathlib import Path
 
 import pytest
@@ -69,6 +71,28 @@ def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
     assert plan.env["MOZ_GFX_SPOOF_WINDOWS_VERSION"] == "10,0,26300,9711"
     # the prefs of this launch hold no machine (a pref of the GPU, the thread count): no persona file is written for them, as the served browser does
     assert not (pdir / "persona.json").exists()
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+@pytest.mark.parametrize("seed", [3, 42, 777])
+def test_the_launch_plan_of_a_normal_launch_writes_the_persona_file_on_windows_and_on_linux(tmp_path, monkeypatch, platform, seed):
+    """The plan composes the prefs of a real machine (no stand-in for the profile or its prefs) and writes the persona file for them: a refusal is silent
+    (`values_from_declaration` gives None, no file, no error), so a legitimate composition that were refused would switch the file off with no round noticing."""
+    import invisible_core.download as _dl
+    import invisible_core._geo as _geo
+    from invisible_core._geo import SessionGeo
+    from invisible_core._locale import decide_session_locale
+    from invisible_core.persona_file import parse_persona, read_machine
+
+    monkeypatch.setattr(_dl, "ensure_binary", lambda ver=None: "/fake/firefox")
+    monkeypatch.setattr(_geo, "prepare_session_geo", lambda tz, proxy, locale="auto", **_kw: SessionGeo(
+        "America/New_York", an_exit("198.51.100.4"), locale=decide_session_locale("en-US")))
+    pdir = tmp_path / "p"
+    with mock.patch.object(sys, "platform", platform):
+        build_launch_plan(seed, profile_dir=pdir, timezone="auto", locale="auto")
+    written = parse_persona((pdir / "persona.json").read_bytes())
+    assert written.seed == seed and written.timezone == "America/New_York", (platform, seed)
+    assert read_machine(pdir).seed == seed, (platform, seed)
 
 
 def test_write_user_js_emits_user_pref_lines(tmp_path):
