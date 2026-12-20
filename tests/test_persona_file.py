@@ -13,8 +13,10 @@ from __future__ import annotations
 import dataclasses
 import json
 import pathlib
+import sys
 import tempfile
 import threading
+from unittest import mock
 
 import pytest
 
@@ -179,6 +181,22 @@ def test_what_a_launch_writes_is_read_back_as_the_same_values_for_each_option_of
         again = pin_of_profile(tmp_path, None, seed=seed)
         prefs = translate_profile_to_prefs(generate_profile(seed, pin=again), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
         assert values_of_launch(prefs, seed=seed, pin=pin, location=ROME._asdict()) == values, (seed, pin)
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+@pytest.mark.parametrize("pin", LAUNCH_OPTIONS, ids=lambda pin: ",".join(sorted(pin)) or "no pin")
+def test_a_normal_launch_writes_the_file_on_windows_and_on_linux_and_the_reader_takes_it_back(tmp_path, capsys, platform, pin):
+    """What a launch writes is read again, on both systems: the prefs a launch composes (the platform the engine runs on changes some of them)
+    always declare a machine the reader accepts, so ``values_from_declaration`` gives values (never None: a silent refusal of a legitimate
+    composition would switch the file off with no round of tests noticing) and the file written from them is read as the same values."""
+    for seed in (3, 42, 101, 777, 2024):
+        with mock.patch.object(sys, "platform", platform):
+            prefs = translate_profile_to_prefs(generate_profile(seed, pin=pin or None), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+        persona = values_from_declaration(prefs, {"seed": seed, "pin": pin, "location": ROME._asdict()}, seed=seed)
+        assert persona is not None, (platform, seed, pin)
+        assert parse_persona(write_persona(tmp_path, persona).read_bytes()) == persona, (platform, seed, pin)
+        assert read_machine(tmp_path).seed == seed, (platform, seed, pin)
+    assert "no persona file is written" not in capsys.readouterr().err
 
 
 def test_a_launch_with_real_devices_writes_the_media_time_it_has_and_not_a_missing_one(tmp_path):
