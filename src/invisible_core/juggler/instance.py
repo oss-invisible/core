@@ -33,6 +33,7 @@ has, and that reason did not change when the code was copied.
 from __future__ import annotations
 
 import itertools
+import sys
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
@@ -51,6 +52,8 @@ from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.deadline import Deadline
 from invisible_core.juggler.injected import InjectedScript
 from invisible_core.juggler.lifecycle import Lifecycle
+from invisible_core.persona_file import (LiveContext, LiveState, PersonaWatcher, follows, live_commands, persona_path,
+                                         take_persona, values_from_declaration, write_persona)
 
 
 class EngineError(Exception):
@@ -196,6 +199,9 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         # would write a session identifier onto disk for no reader at all.
         browser_prefs, session_seed, motion_budget_s = take_session_motion(
             prefs or {})
+        # ⛔ WHAT THE LAUNCHER DECLARED FOR THE PERSONA FILE (the seed, the pin and the position) is taken out here too, before the
+        # profile sees the prefs: it names no pref of the browser (`persona_file.PERSONA_PREF`).
+        browser_prefs, declared = take_persona(browser_prefs)
         # The persona's keyboards, out of the prefs like the seed: declared by
         # `prefs._apply_locale`; from the language alone when a caller wrote
         # its prefs without it.
@@ -203,6 +209,11 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         layout = browser_prefs.pop(KEYBOARD_LAYOUT_PREF, None) or profiles_pref(
             browser_prefs.get("intl.accept_languages") or "")
         write_user_js(files.profile, browser_prefs, engine=executable, engine_argv=engine_argv)
+        # The persona file, written with the values this launch declares: the file a person edits to change the five values while the
+        # session runs (`persona_file`). A launch that declares no seed has no machine to describe, and writes none.
+        persona = values_from_declaration(browser_prefs, declared, seed=seed, keyboard=layout)
+        if persona is not None:
+            write_persona(files.profile, persona)
         # ⛔ PARSED BEFORE THE BROWSER STARTS, so a proxy we cannot express
         # refuses the launch instead of leaving a process running without one.
         try:
@@ -243,6 +254,11 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
                           layout=layout, udp_stun_servers=udp_stun_servers)
         if proxy and exit is not None:
             browser.exit_cache.remember(proxy, exit)
+        if persona is not None:
+            from invisible_core.persona_file import Location
+            declared_location = (declared or {}).get("location")
+            browser.watch_persona(files.profile, persona,
+                                  default_location=Location(**declared_location) if declared_location else None)
         return browser
     except BaseException:
         conn.close()
@@ -337,6 +353,10 @@ class Browser:
         #: commas), which every page's hands type on. Until 58.55.0 a page made
         #: here typed on the US keyboard whatever the persona's language.
         self.layout = layout
+        #: The values the session declares now (`persona_file.LiveState`), and the watcher of its persona file; None until
+        #: `watch_persona` (a launch that declared no seed has none).
+        self.live: Optional[LiveState] = None
+        self._persona_watcher: Optional[PersonaWatcher] = None
         #: Every page of the session gets the next number, and its acts are
         #: numbered from it (`PageActs`): two tabs never draw the same click,
         #: field or typed string. The Playwright wrapper numbers its pages the
@@ -501,8 +521,10 @@ class Browser:
         result = self.conn.send("Browser.createBrowserContext",
                                 {"removeOnDetach": True}, timeout=None)
         context_id = result["browserContextId"]
+        follow = self._follows(options)
         self.apply_context_options(context_id, options)
         context = Context(self, options, context_id)
+        context.follows = follow
         self.contexts.append(context)
         return context
 
@@ -522,10 +544,42 @@ class Browser:
         applied the same way.
         """
         options = dict(options or {})
+        follow = self._follows(options)
         self.apply_context_options(None, options)
         context = Context(self, options, None)
+        context.follows = follow
         self.contexts.append(context)
         return context
+
+    # ── the persona file ────────────────────────────────────────────────────
+    def _follows(self, options: Dict) -> frozenset:
+        """Which of the session's values a context made with `options` follows: those its caller did not write for it. Decided once, when
+        the context is made, from the session's values at that moment."""
+        return frozenset() if self.live is None else follows(options, self.live.values)
+
+    def watch_persona(self, profile_dir: Any, values: Any, default_location: Any = None, interval: float = 1.0) -> None:
+        """Look at the persona file of `profile_dir` from now on: a valid change of the five values reaches the browser at once (see
+        `invisible_core.persona_file`). The thread is this process's own and ends with the browser."""
+        self.live = LiveState(values, default_location)
+        self._persona_watcher = PersonaWatcher(
+            persona_path(profile_dir), self.live, self.apply_persona_change,
+            log=lambda message: print("invisible_core: " + message, file=sys.stderr), interval=interval).start()
+
+    def apply_persona_change(self, change: Any) -> None:
+        """Carry a change of the five values to the engine, and the keyboard to the pages: one message for the zone and the languages, the
+        existing position command for the position, and for the keyboard the layout this client types on (no pref)."""
+        contexts = [LiveContext(c.context_id, c.follows) for c in list(self.contexts) if not c.closed]
+        for command, params in live_commands(change, contexts):
+            self.conn.send(command, params)
+        if "keyboard" in change.fields:
+            self.set_layout(change.values.keyboard)
+
+    def set_layout(self, layout: str) -> None:
+        """The keyboard every page types on, now: the pages that exist and the ones made later."""
+        self.layout = layout
+        for context in list(self.contexts):
+            for page in list(context.pages):
+                page.actions.keyboard.set_layout(layout)
 
     def apply_context_options(self, context_id: Optional[str],
                               options: Dict) -> None:
@@ -570,7 +624,10 @@ class Browser:
                 # decision for that tag, and nothing here derives it: the
                 # default context carries the launch decision's primary
                 # and gets back the list the profile declared.
-                value = SessionLocale.of(value).accept_languages
+                # After a change of the persona file the session's list is the file's, which need not be the one the table gives for
+                # its first tag: a context that follows the session is given the session's list.
+                kept = self.live.locale_list(options) if self.live is not None else None
+                value = kept or SessionLocale.of(value).accept_languages
             self.context_send(command,
                               {"browserContextId": context_id, field: value})
         # ⛔ The rest of the option set, each one a lever that was arriving
@@ -700,6 +757,8 @@ class Browser:
         if self._closed:
             return
         self._closed = True
+        if self._persona_watcher is not None:
+            self._persona_watcher.stop()
         try:
             self.conn.close()
         except Exception:
@@ -749,6 +808,8 @@ class Context:
         #: cookies and storage are the profile's.
         self.context_id = context_id
         self.pages: List["Page"] = []
+        #: The session's values this context follows (`persona_file.follows`), set by the browser when it makes the context.
+        self.follows: frozenset = frozenset()
         #: The caller's context-level init scripts, in order. The engine's
         #: command replaces the list, so the accumulation lives here.
         self._init_scripts: List[str] = []

@@ -337,23 +337,7 @@ class Keyboard:
         #: keyboard of the same language (msctf's defaults with no Toggle
         #: values). Windows keeps one active keyboard per language, and so does
         #: this class. Only a character no keyboard has is inserted as text.
-        self.profiles = _parse_profiles(layout)
-        self.layouts = [klid for _lang, klid in self.profiles]
-        self._closures = [closure_for(l) for l in self.layouts]
-        self._languages = list(dict.fromkeys(lang for lang, _klid in self.profiles))
-        #: The active keyboard of each language, as Windows remembers it.
-        self._current = {lang: next(i for i, (l, _k) in enumerate(self.profiles) if l == lang)
-                         for lang in self._languages}
-        self._active = 0
-        #: ⛔ AN OPEN CASE, DECLARED: a right-to-left system. msctf gives the
-        #: switch between keyboards of one language no shortcut when
-        #: SM_MIDEASTENABLED is set, and what sets it is not yet known (the
-        #: bit of gpsi->dwSRVIFlags; win32k's RTL test reads the UI language).
-        #: Until it is, a persona whose language is written right to left
-        #: never switches keyboard inside a language: a character only another
-        #: keyboard of the same language has is inserted as text.
-        first = int(self.profiles[0][0], 16)
-        self._intra_switch = not ((first & 0x3FF) in _RTL_PRIMARY or first in _RTL_LANGIDS)
+        self._set_profiles(layout)
         #: ⛔ THE RHYTHM HAS AN OWNER NOW, and this is it.
         #:
         #: A keypress used to be two protocol messages back to back, so a page
@@ -390,6 +374,39 @@ class Keyboard:
         self._stroke = None
         self._at = 0.0
         self._mark = 0.0
+
+    def _set_profiles(self, layout) -> None:
+        """The input profiles of the persona and everything derived from them, in one place: the constructor and
+        :meth:`set_layout` both come through here, so a keyboard changed while the session runs is the keyboard a new
+        one would be built as. Nothing is assigned until every part is built, so a layout that cannot be built leaves the
+        keyboard as it was."""
+        profiles = _parse_profiles(layout)
+        layouts = [klid for _lang, klid in profiles]
+        closures = [closure_for(l) for l in layouts]
+        languages = list(dict.fromkeys(lang for lang, _klid in profiles))
+        #: The active keyboard of each language, as Windows remembers it.
+        current = {lang: next(i for i, (l, _k) in enumerate(profiles) if l == lang) for lang in languages}
+        #: ⛔ AN OPEN CASE, DECLARED: a right-to-left system. msctf gives the
+        #: switch between keyboards of one language no shortcut when
+        #: SM_MIDEASTENABLED is set, and what sets it is not yet known (the
+        #: bit of gpsi->dwSRVIFlags; win32k's RTL test reads the UI language).
+        #: Until it is, a persona whose language is written right to left
+        #: never switches keyboard inside a language: a character only another
+        #: keyboard of the same language has is inserted as text.
+        first = int(profiles[0][0], 16)
+        self.profiles = profiles
+        self.layouts = layouts
+        self._closures = closures
+        self._languages = languages
+        self._current = current
+        self._active = 0
+        self._intra_switch = not ((first & 0x3FF) in _RTL_PRIMARY or first in _RTL_LANGIDS)
+
+    def set_layout(self, layout) -> None:
+        """The persona's keyboards, changed while the session runs (the persona file, `persona_file`): the next key is typed on
+        the new first keyboard, as when a user changes the input language of their Windows. The keys held and the modifiers
+        stay as they are: a key down when the layout changes is released as it was pressed."""
+        self._set_profiles(layout)
 
     # ── the resolution ──────────────────────────────────────────────────────
     @property

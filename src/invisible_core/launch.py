@@ -441,6 +441,10 @@ def build_launch_plan(
     ).prefs
     pdir = Path(profile_dir)
     write_user_js(pdir, prefs, engine=binary, engine_argv=engine_argv)
+    # The persona file of the profile this launch makes (`persona_file`). This path holds no connection to the browser, so nothing here
+    # watches it: a client that drives the browser does (`Browser.watch_persona`).
+    from .persona_file import values_of_launch, write_persona
+    write_persona(pdir, values_of_launch(prefs, seed=seed, pin=pin, location=geo.geolocation_override()))
     env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit, proxy=proxy),
                            windows_version_declared=fp.windows_version,
                            exit_has_no_ipv4=geo.exit.has_no_ipv4)
