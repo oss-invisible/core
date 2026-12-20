@@ -117,7 +117,7 @@ def test_the_file_a_launch_writes_holds_every_declared_value(tmp_path):
     assert path.name == "persona.json" and path.parent == tmp_path
     doc = json.loads(path.read_bytes())
     # the voices are written only when they were: the file of a launch that pinned none has none
-    assert set(doc) == {"format", "seed", "pin"} | set(LIVE_FIELDS) - {"voices"} and doc["format"] == 2
+    assert set(doc) == {"format", "seed", "pin"} | set(LIVE_FIELDS) - {"voices"} and doc["format"] == 1
     assert doc["seed"] == SEED and doc["timezone"] == "Europe/Rome"
     assert doc["languages"] == ["it-IT", "it", "en-US", "en"] and doc["keyboard"] == "0410:00000410"
     assert doc["location"] == ROME._asdict()
@@ -139,18 +139,6 @@ def test_the_pin_of_the_file_never_holds_what_has_a_field_of_its_own_and_the_voi
     assert values_of_launch(_prefs(), seed=SEED, pin={"dark_theme": True}).voices is None
     with pytest.raises(PersonaFileError, match="own fields"):
         parse_persona(json.dumps(dict(_values().to_json(), pin={"hardware.concurrency": 8})).encode())
-
-
-def test_a_file_of_format_1_is_read_and_holds_no_value_of_the_machine():
-    doc = {k: v for k, v in _values().to_json().items() if k not in MACHINE_FIELDS}
-    doc["format"] = 1
-    old = parse_persona(json.dumps(doc).encode())
-    assert old.processors is None and old.voices is None and old.machine_pin() == {}
-    # a value the file did not write is not a change: the applied value stays
-    change = diff(_values(), dataclasses.replace(old, timezone="Asia/Tokyo"))
-    assert change.fields == ("timezone",) and change.values.processors == _values().processors
-    with pytest.raises(PersonaFileError):
-        parse_persona(json.dumps(dict(doc, processors=4)).encode())        # a format 1 has no such key
 
 
 # ── a change: the five and nothing else ─────────────────────────────────────
@@ -290,7 +278,7 @@ def _refused_texts():
         "reduced motion that is not a flag": with_(reduced_motion="yes"),
         "voices of no language of the table": with_(voices="Nobody|xx|1|1"),
         "a value of the machine that a pin holds too": with_(pin={"hardware.concurrency": 8}),
-        "a format 2 without the values of the machine": json.dumps({k: v for k, v in base.items() if k != "processors"}).encode(),
+        "a file without the values of the machine": json.dumps({k: v for k, v in base.items() if k != "processors"}).encode(),
         "a zone that is not IANA": with_(timezone="Mars/Olympus"),
         "a zone in capitals": with_(timezone="EUROPE/ROME"),
         "an empty list of languages": with_(languages=[]),
