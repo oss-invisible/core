@@ -48,6 +48,7 @@ import json
 import math
 import os
 import re
+import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -333,15 +334,33 @@ def values_from_declaration(prefs: Mapping[str, Any], carried: Optional[Mapping[
                             seed: Optional[int] = None, keyboard: Optional[str] = None) -> Optional[PersonaValues]:
     """The values of a launch from its prefs and what the launcher carried (``take_persona``); None when there is no seed to
     declare, or the prefs hold no machine (a launch that composed no session, or prefs a caller wrote by hand: nothing is written, since a
-    file with no value of the machine is a file the next start cannot read)."""
+    file with no value of the machine is a file the next start cannot read). None too when the machine the prefs declare is one the reader refuses."""
     carried = carried or {}
     which = carried.get("seed", seed)
     if which is None:
         return None
+    check_seed(which)
     try:
-        return values_of_launch(prefs, seed=which, pin=carried.get("pin"), location=carried.get("location"), keyboard=keyboard)
+        values = values_of_launch(prefs, seed=which, pin=carried.get("pin"), location=carried.get("location"), keyboard=keyboard)
     except MachineNotDeclared:
         return None
+    except (ValueError, TypeError) as exc:
+        return _refused_declaration("a pref of the machine holds a value of no type the file has: %s" % exc)
+    # The file a launch writes is a file the next start reads: the machine of these values goes through the reader's own checks (each value of
+    # the machine, then the machine whole, ``machine_profile``). Prefs a caller wrote by hand can say a machine that is none (a thread count no
+    # processor has, 0 beside the fake devices): no file is written for it, as for prefs that hold no machine, and the reason is said once.
+    try:
+        _machine_of(json.loads(json.dumps(values.to_json())))
+        machine_profile(values)
+    except (PersonaFileError, ValueError) as exc:
+        return _refused_declaration(str(exc))
+    return values
+
+
+def _refused_declaration(reason: str) -> None:
+    print("invisible_core: no persona file is written, the machine these prefs declare is not one a start can make again: %s" % reason,
+          file=sys.stderr)
+    return None
 
 
 def _machine_value(name: str, value: Any) -> Any:
