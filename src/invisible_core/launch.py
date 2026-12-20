@@ -451,8 +451,12 @@ def build_launch_plan(
     write_user_js(pdir, prefs, engine=binary, engine_argv=engine_argv)
     # The persona file of the profile this launch makes (`persona_file`). This path holds no connection to the browser, so nothing here
     # watches it: a client that drives the browser does (`Browser.watch_persona`).
-    from .persona_file import values_of_launch, write_persona
-    write_persona(pdir, values_of_launch(prefs, seed=seed, pin=pin, location=geo.geolocation_override()))
+    # With prefs that hold no machine (or one the reader refuses) no file is written, as in the server that serves a browser (`values_from_declaration`): a file with no
+    # value of the machine is a file the next start cannot read.
+    from .persona_file import values_from_declaration, write_persona
+    persona = values_from_declaration(prefs, {"seed": seed, "pin": pin, "location": geo.geolocation_override()})
+    if persona is not None:
+        write_persona(pdir, persona)
     env = build_launch_env(prefs, network_declared=network_to_declare(seed, geo.exit, proxy=proxy),
                            windows_version_declared=fp.windows_version,
                            exit_has_no_ipv4=geo.exit.has_no_ipv4)
