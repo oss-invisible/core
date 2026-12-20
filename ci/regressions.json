@@ -1692,5 +1692,16 @@
   "fix": "oss-invisible/core@e56bf0e46ba9b18bd29a38d3f0895f0076defd54",
   "pr": "oss-invisible/core#453",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_persona_file.py::test_a_profile_with_real_devices_starts_twice_and_the_file_it_writes_the_second_time_is_the_first_one",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch with real devices (hardware.fake_media_devices false) writes media_devices_delay_ms 0 in the persona file, and the next start read that 0 back as the pin hardware.media_enumeration_ms=0, a time outside the table of the first enumeration, so the profile did not start with the field domains; 0 is now no pin, and a media time that does not fit the devices of the pin (0 with the fake devices, a time of the table with the real ones) is refused as a machine no one has, by the file and by a change while the browser runs",
+  "fix": "oss-invisible/core@8a7cdd072ae49bc73a463459fd311e305b7d2e91",
+  "pr": "oss-invisible/core#457",
+  "added": "2026-12-20"
  }
 ]
