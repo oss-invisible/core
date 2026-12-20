@@ -15,17 +15,18 @@ THE VALUES THAT CHANGE WHILE THE BROWSER RUNS (``FIELDS``, the one table: field 
   ``canvas_noise_seed`` (ONE seed: it moves the noise of canvas, WebGL AND audio together, as ``zoom.stealth.fpp.hw_seed`` always has),
   ``media_devices_delay_ms`` (how long the first ``enumerateDevices()`` takes: a time of the table with the fake devices, 0 with the real
   ones, which declare none), ``storage_quota_mb`` (``navigator.storage.estimate``),
-  ``reduced_motion`` and ``reduced_transparency`` (the two media features), and ``voices`` (the ``speechSynthesis`` voices; absent from
-  the file unless it was written, and never computed by a change of language).
+  ``reduced_motion`` and ``reduced_transparency`` (the two media features), ``voices`` (the ``speechSynthesis`` voices; absent from
+  the file unless it was written, and never computed by a change of language), and ``gpu`` (the GPU a page reads: its renderer, its vendor
+  and its integer limits, together, as ONE pref, ``zoom.stealth.webgl.persona``).
 
 THE FILE IS LOOKED AT BY ITS BYTES: a look reads it and compares its SHA-256 with the last one, at every look (``PersonaWatcher.poll``), because a
 modification time and a size that did not move do not say that two saves inside the clock's resolution were one. The watcher belongs to a client
 that holds a connection to the browser (``juggler.instance.launch``, the Playwright wrapper's server); ``launch.build_launch_plan`` starts no browser
 connection and watches nothing: a change made while that browser runs holds from the next start.
 
-Everything else the file holds (the seed, the pin, and what the machine's GPU, screen, scale, text, theme, fonts, codecs, desktop or
-high-contrast settings are) is a constant of the machine: a change to it is not sent, and holds from the next start. ``gpu.device`` and the
-feature status of the GPU are in that group too.
+Everything else the file holds (the seed, the pin, and what the machine's screen, scale, text, theme, fonts, codecs, desktop or
+high-contrast settings are) is a constant of the machine: a change to it is not sent, and holds from the next start. ``gpu.device`` (the
+device behind the GPU a page reads) and the feature status of the GPU are in that group too.
 
 THE RULES OF A CHANGE, each with the test that holds it (``tests/test_persona_file.py``):
 
