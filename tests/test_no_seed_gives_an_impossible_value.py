@@ -6,9 +6,15 @@ it, made with a pin on the loop of the generator (the package refuses it, `test_
 machine_is_refused.py`) or by changing what a page reads: an
 invariant that has only ever said "it holds" is not known to be able to say anything else. The 200,000 seeds are the
 `wide-judge` job's (`python tests/_no_impossible_value.py wide`).
+
+The seeds are a sample. The exhaustive proof is the other way round: `generate._worlds` lists every combination of
+values that the fields drawn from a table can take together, parents before children, and each of them is a machine
+that a seed can reach (every option of every table is a draw with a weight above 0, which `check_tables` holds), so
+the invariants are read on every machine that can exist, and not on those that 2,000 seeds happened to give.
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -18,6 +24,8 @@ import pytest
 import _every_value_of_a_seed as judge
 import _no_impossible_value as invariants
 from _no_impossible_value import RENDERER, THREADS, VENDOR, P
+from invisible_core._fpforge import generate
+from invisible_core._invariants import broken_invariants
 
 pytestmark = pytest.mark.unit
 
@@ -101,3 +109,85 @@ def test_every_invariant_names_its_source_and_a_file_it_names_is_there():
         assert len(invariant.source) > 20 and invariant.what, invariant.name
         for named in re.findall(r"[\w./-]+\.(?:json|py|md)\b", invariant.source):
             assert any((place / named).is_file() for place in places), (invariant.name, named)
+
+
+# ── every combination a seed can reach, with the invariants ────────────────
+
+#: The fields whose combinations are read together because an invariant reads them together, by the keys `_worlds`
+#: takes: the GPU, the thread count and the screen (the `scale` and `css-size` invariants read the screen, the `family`
+#: and `core-ultra` ones the device and the threads, and the screen is drawn for the class of the GPU); the screen and
+#: the Windows version (the taskbar of `work-area` is the version's). Every other field drawn from a table is read
+#: alone: no invariant reads two of them. A field drawn as a list of options (`each`) is not a combination: a seed lets
+#: each option in by its own draw, and the 2,000 seeds above are the sample of what they let in.
+TOGETHER = (("hardware.concurrency", "screen.panel"), ("screen.panel", "windows_version"))
+
+
+def _keys_to_read():
+    alone = [(f.key,) for f in generate.REGISTRY.fields
+             if f.declared.kind == "drawn" and generate.TABLES[f.declared.table].kind == "one"]
+    return [*alone, *TOGETHER]
+
+
+def _machine_of(world, seed=SEED):
+    """The profile of `seed` where every field of `world` has the value of the world: the loop of the generator, with
+    the world's values in the place of the draws of its fields. A field not in the world is drawn for the seed from its
+    parents' values, so a world is never half of a machine."""
+    values = {}
+    for f in generate.REGISTRY.fields:
+        values[f.key] = world[f.key] if f.key in world else generate._one(seed, generate.REGISTRY, f, generate.TABLES,
+                                                                          values, {})
+    return generate.build(generate.REGISTRY, values)
+
+
+def _impossible_in_every_world(keys):
+    """(the number of machines read, [(the world's values of `keys`, the invariant, the value)]) for every combination
+    that `generate._worlds` gives for the fields `keys` and what they are drawn for."""
+    count, found = 0, []
+    for world in generate._worlds(generate.REGISTRY, generate.TABLES, keys):
+        profile = _machine_of(world)
+        for invariant, value in broken_invariants(profile, judge._prefs(profile, "win32")):
+            found.append(({k: world[k] for k in keys}, invariant.name, value))
+        count += 1
+    return count, found
+
+
+@pytest.mark.parametrize("keys", _keys_to_read(), ids=lambda keys: "+".join(keys))
+def test_no_combination_of_values_that_a_seed_can_reach_is_an_impossible_machine(keys):
+    count, found = _impossible_in_every_world(keys)
+    assert count, keys
+    assert not found, "%d of %d reachable combinations of %s break an invariant, the first: %r" % (
+        len(found), count, keys, found[:3])
+
+
+def test_the_worlds_of_a_field_with_no_parent_are_the_options_a_seed_can_pick():
+    """The proof reads every option that a seed can pick: a field drawn from a table with no parent has a world for
+    each option of the table whose weight is above 0, and for no other."""
+    for f in generate.REGISTRY.fields:
+        table = generate.TABLES[f.declared.table] if f.declared.kind == "drawn" else None
+        if table is None or table.kind != "one" or f.declared.parents:
+            continue
+        live = [o for o in table.rows([]) if o.p]
+        assert len(generate._worlds(generate.REGISTRY, generate.TABLES, [f.key])) == len(live) > 0, f.key
+
+
+def test_an_exhaustive_read_names_the_machine_that_breaks_an_invariant(monkeypatch):
+    """The read itself sees one: when every machine has 7 threads, the worlds are named with the invariant."""
+    real = _machine_of
+    monkeypatch.setitem(globals(), "_machine_of", lambda world, seed=SEED: (
+        lambda p: replace(p, hardware=replace(p.hardware, concurrency=7)))(real(world, seed)))
+    count, found = _impossible_in_every_world(("windows_version",))
+    assert count and len(found) >= count and {name for _, name, _ in found} >= {"even"} and "7" in found[0][2]
+
+
+def test_a_row_of_a_table_that_makes_an_impossible_machine_is_found_though_no_seed_of_the_gate_picks_it(monkeypatch):
+    """Known-bad: a thread count of 7, an odd one, at a weight of one in a billion in every row of `threads`. The 2,000
+    seeds of the gate never pick it; the worlds hold it, with the invariant that it breaks."""
+    from invisible_core._fpforge import tables
+
+    data = json.loads((tables.DATA / "threads.json").read_text(encoding="utf-8"))
+    for row in data["rows"]:
+        row["options"].append({"value": 7, "weight": 1e-9})
+    monkeypatch.setattr(generate, "TABLES", {**generate.TABLES, "threads": tables.parse("threads", data)})
+    assert not invariants.sweep(judge.SEEDS)
+    count, found = _impossible_in_every_world(("hardware.concurrency",))
+    assert count and {name for _, name, _ in found} >= {"even", "family"}

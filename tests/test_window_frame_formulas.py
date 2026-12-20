@@ -17,6 +17,8 @@ per scale. The expected values below are typed here, from the private RetailCapt
 * the per-dpi table of analysis/window-geometry/metrics-dpi/README.md (model of the
   disassembly, checked at 96 / 120 / 144 / 192 dpi against the runner's own values).
 """
+import dataclasses
+
 import pytest
 
 from invisible_core import window_frame as wf
@@ -329,8 +331,11 @@ def test_every_accepted_scale_has_prefs_equal_to_the_functions(scale):
 @pytest.mark.parametrize("scale", [1.33, 1.1, 1.8, 0.75, 2.75, 3.25, 5.5])
 def test_a_scale_windows_does_not_offer_has_no_frame(scale):
     assert scale not in WINDOW_FRAME_BY_DPR
-    s = generate_profile(seed=5).screen
-    p = generate_profile(seed=5, pin={"screen.width": s.width, "screen.height": s.height, "screen.dpr": scale})
+    whole = generate_profile(seed=5)
+    s = whole.screen
+    with pytest.raises(ValueError, match="pin screen.dpr: .* is not one of"):  # the generator refuses it
+        generate_profile(seed=5, pin={"screen.width": s.width, "screen.height": s.height, "screen.dpr": scale})
+    p = dataclasses.replace(whole, screen=dataclasses.replace(s, dpr=scale))  # made by hand, the frame refuses it
     with pytest.raises(ValueError, match="Windows does not offer"):
         p.screen.frame
 
@@ -392,11 +397,15 @@ def test_the_runner_resolutions_give_the_recorded_maximum(res, top):
     (1366, 768, 1.5, False), (3840, 2160, 3.5, True), (3840, 2160, 4.0, False),
 ])
 def test_a_scale_the_screen_does_not_offer_is_refused(w, h, scale, offered):
-    p = generate_profile(seed=7, pin={"screen.width": w, "screen.height": h, "screen.dpr": scale})
     assert wf.offers_scale(scale, w, h) is offered
     if offered:
+        p = generate_profile(seed=7, pin={"screen.width": w, "screen.height": h, "screen.dpr": scale})
         assert p.screen.frame == WINDOW_FRAME_BY_DPR[scale]
     else:
+        with pytest.raises(ValueError, match="does not offer %d%% on a %dx%d screen" % (scale * 100, w, h)):
+            generate_profile(seed=7, pin={"screen.width": w, "screen.height": h, "screen.dpr": scale})
+        whole = generate_profile(seed=7)  # a profile made by hand with it: the frame and the prefs refuse it as well
+        p = dataclasses.replace(whole, screen=dataclasses.replace(whole.screen, width=w, height=h, dpr=scale))
         with pytest.raises(ValueError, match="does not offer %d%% on a %dx%d screen" % (scale * 100, w, h)):
             p.screen.frame
         with pytest.raises(ValueError, match="does not offer"):

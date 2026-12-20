@@ -255,3 +255,12 @@ def offers_scale(scale: float, width_px: int, height_px: int) -> bool:
     """Whether a display scale (1.25 = 125%) is one Windows offers on this screen."""
     return int(floor(scale * 100 + 0.5)) in offered_scales(width_px, height_px)
 
+
+
+def check_panel(width_px: int, height_px: int, scale: float) -> None:
+    """A ValueError unless Windows offers `scale` on a screen of this native resolution: the whole panel, as a record
+    (its width and height each have their own domain, and a scale is of the screen that offers it)."""
+    if not offers_scale(scale, width_px, height_px):
+        raise ValueError("Windows does not offer %d%% on a %dx%d screen: it keeps at least 800x600 effective pixels, so "
+                         "this screen offers up to %d%% (window_frame.max_offered_scale)"
+                         % (int(floor(scale * 100 + 0.5)), width_px, height_px, max_offered_scale(width_px, height_px)))

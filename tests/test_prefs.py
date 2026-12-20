@@ -10,6 +10,7 @@
 # core's pre-push gate and its publish gate were both green over all six.
 #
 # `test_no_test_reaches_the_core_through_a_shim` in the wrapper keeps them here.
+import dataclasses
 import re
 import sys
 
@@ -106,11 +107,15 @@ def test_a_scale_windows_does_not_offer_is_refused(scale):
     """The frame exists at the twelve scales Windows offers (100..500%) and
     nowhere else; a frame interpolated for 133% would be one no Windows
     machine draws. Pinned alone, the scale is refused where the screen is drawn, since no option of the table has
-    it; pinned with a whole screen, by the frame."""
+    it; pinned with a whole screen, by the domain of the scale; a profile made by hand with it, by the prefs."""
     with pytest.raises(ValueError, match="pin screen.width, screen.height, screen.dpr together"):
         generate_profile(seed=7, pin={"screen.dpr": scale})
-    s = generate_profile(seed=7).screen
-    p = generate_profile(seed=7, pin={"screen.width": s.width, "screen.height": s.height, "screen.dpr": scale})
+    whole = generate_profile(seed=7)
+    s = whole.screen
+    with pytest.raises(ValueError, match="pin screen.dpr: .* is not one of"):  # the domain of the scale
+        generate_profile(seed=7, pin={"screen.width": s.width, "screen.height": s.height, "screen.dpr": scale})
+    # the profile the generator refuses, made by hand: the prefs refuse it as well
+    p = dataclasses.replace(whole, screen=dataclasses.replace(s, dpr=scale))
     with pytest.raises(ValueError, match="Windows does not offer"):
         translate_profile_to_prefs(p, timezone="America/New_York")
 

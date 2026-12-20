@@ -14,6 +14,10 @@ There is one list and three readers of it:
                        (`tests/test_no_seed_gives_an_impossible_value.py`, `tests/_no_impossible_value.py wide`):
                        no seed, without a pin, gives a machine that breaks one.
 
+A value outside the domain of its own field (`_fpforge/declare.py`: `one_of`, `between`, `matching`) is refused earlier,
+by the generator, and so is a screen whose scale its panel does not offer; an invariant is about the machine as a whole,
+what no field says alone.
+
 A value that no invariant names, such as the dark theme or the audio, stays free to pin. The storage quota is not free:
 a small disk is a real machine (under 100 GiB Firefox's quota is a tenth of the disk), but zero, a negative or more than
 the 10 GiB cap is not.
