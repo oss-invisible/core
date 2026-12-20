@@ -251,14 +251,16 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
 
 
 def _own_proxy_exit(options: Dict, udp_stun_servers: Optional[List[str]], cache: Optional[ExitCache],
-                    seed: Optional[int]) -> tuple:
+                    seed: Optional[int], *, launch_context: bool = False) -> tuple:
     """For a context given a proxy of its own: ``(the params of Browser.setContextProxy, the options with the exit's facts)``.
 
     The whole decision is :func:`invisible_core._udp_exit.own_proxy_context`, the one function of the core for that context; this
     only says its refusals as an `EngineError`, with the cause. A context whose exit cannot be seen and that needs it for a zone
-    it was not given is refused as a launch is, and nothing is invented or borrowed from the launch's own exit."""
+    it was not given is refused as a launch is, and nothing is invented. The default context (``launch_context``), the launch's own,
+    takes the exit the launch measured, whatever it saw; a context created later reuses it only when it saw an address, and one
+    given another proxy has the exit of that proxy."""
     try:
-        return own_proxy_context(options, udp_stun_servers, cache, seed)
+        return own_proxy_context(options, udp_stun_servers, cache, seed, launch_context=launch_context)
     except ValueError as exc:
         raise EngineError("the context proxy cannot be applied: %s" % exc)
     except GeoTimezoneError as exc:
@@ -547,7 +549,7 @@ class Browser:
         if options.get("proxy"):
             own_proxy_command, options = _own_proxy_exit(
                 options, getattr(self, "udp_stun_servers", None), getattr(self, "exit_cache", None),
-                getattr(self, "session_seed", None))
+                getattr(self, "session_seed", None), launch_context=context_id is None)
         for name, command, field in self.ENGINE_OPTIONS:
             value = options.get(name)
             if value in (None, ""):
