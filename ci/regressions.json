@@ -1627,5 +1627,16 @@
   "fix": "oss-invisible/core@3942c197ad688d5743820d4de148438830573ce4",
   "pr": "oss-invisible/core#449",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_regressions_registry.py::test_the_checker_never_builds_a_command_line_over_the_windows_limit",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the registry checker passed every test id to one pytest --collect-only command, so a registry of 228 rows built a command line of about 33077 characters, over the 32767 of Windows (CreateProcess), subprocess.run raised OSError and a correct registry was reported red with could not run python",
+  "fix": "oss-invisible/core@b402c9119ffe5329d7561bd6d7fd7385dc771875",
+  "pr": "oss-invisible/core#450",
+  "added": "2026-12-20"
  }
 ]

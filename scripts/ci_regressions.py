@@ -382,17 +382,50 @@ def _run_collect(args: list[str], python: str, cwd: Path) -> subprocess.Complete
         return None
 
 
+# CreateProcess takes a command line of at most 32767 characters; the pieces stay under this, with a margin.
+_COMMAND_LINE_BUDGET = 30000
+
+
+def _pieces(ids: list[str], python: str, cwd: Path) -> list[list[str]]:
+    """The sorted unique ids in pieces whose `python -m pytest --collect-only ...` command line stays under _COMMAND_LINE_BUDGET."""
+    fixed = len(subprocess.list2cmdline([python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=",
+                                         "--rootdir", str(cwd)]))
+    pieces: list[list[str]] = []
+    size = fixed
+    for a in sorted(set(ids)):
+        cost = len(subprocess.list2cmdline([a])) + 1
+        if not pieces or size + cost > _COMMAND_LINE_BUDGET:
+            pieces.append([])
+            size = fixed
+        pieces[-1].append(a)
+        size += cost
+    return pieces
+
+
 def collect(ids: list[str], python: str, cwd: Path) -> tuple[set[str], set[str], list[str]]:
     """(the node ids collected, the ids pytest reported as not found, errors).
 
-    ONE run `python -m pytest --collect-only -q` for all the ids. pytest aborts the whole run when it does not know one of them
+    One run `python -m pytest --collect-only -q` per piece of the ids: a Windows command line is at most 32767 characters
+    (CreateProcess), and the ids of a long registry do not fit in one. The pieces are joined: found, missing and errors of all of them."""
+    found: set[str] = set()
+    missing: set[str] = set()
+    errors: list[str] = []
+    for piece in _pieces(ids, python, cwd):
+        f, m, e = _collect_piece(piece, python, cwd)
+        found |= f
+        missing |= m
+        errors += e
+    return found, missing, errors
+
+
+def _collect_piece(args: list[str], python: str, cwd: Path) -> tuple[set[str], set[str], list[str]]:
+    """collect() for the ids of one piece. pytest aborts the whole run when it does not know one of them
     (`ERROR: not found: ...`, exit 4): those ids are noted and the run is repeated without them, so the others are still judged.
     pytest prints a parametrized id without its [..]: the bracketed ids of that test are then run one by one."""
-    args = sorted(set(ids))
     missing: set[str] = set()
     found: set[str] = set()
     errors: list[str] = []
-    for _ in range(len(ids) + 2):
+    for _ in range(len(args) + 2):
         if not args:
             return found, missing, errors
         run = _run_collect(args, python, cwd)
