@@ -13,7 +13,8 @@ THE VALUES THAT CHANGE WHILE THE BROWSER RUNS (``FIELDS``, the one table: field 
   ``navigator.geolocation`` answers a page that was granted it, null for the exit's own);
 * of the machine, which the next start READS back from the file (``pin_of_profile``): ``processors`` (``navigator.hardwareConcurrency``),
   ``canvas_noise_seed`` (ONE seed: it moves the noise of canvas, WebGL AND audio together, as ``zoom.stealth.fpp.hw_seed`` always has),
-  ``media_devices_delay_ms`` (how long the first ``enumerateDevices()`` takes), ``storage_quota_mb`` (``navigator.storage.estimate``),
+  ``media_devices_delay_ms`` (how long the first ``enumerateDevices()`` takes: a time of the table with the fake devices, 0 with the real
+  ones, which declare none), ``storage_quota_mb`` (``navigator.storage.estimate``),
   ``reduced_motion`` and ``reduced_transparency`` (the two media features), and ``voices`` (the ``speechSynthesis`` voices; absent from
   the file unless it was written, and never computed by a change of language).
 
@@ -230,11 +231,12 @@ class Machine:
 
 def _pins_of(machine: Any) -> Dict[str, Any]:
     """The pin of the profile for the machine's values of ``machine`` (a ``Machine`` or ``PersonaValues``) that were written: the GPU pins its
-    renderer and its vendor (the integer parameters follow from the persona they name), every other value its one key."""
+    renderer and its vendor (the integer parameters follow from the persona they name), every other value its one key. The media time 0
+    says "real devices, no time declared": it is no time of the table, so it pins nothing."""
     pin: Dict[str, Any] = {}
     for name in MACHINE_FIELDS:
         value = getattr(machine, name)
-        if value is None:
+        if value is None or (name == "media_devices_delay_ms" and value == 0):
             continue
         if isinstance(value, Gpu):
             pin.update({"gpu.renderer": value.renderer, "gpu.vendor": value.vendor})
@@ -250,7 +252,7 @@ def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mappi
     """The values a launch declares, read from the prefs it composed (the state the browser really starts with, not a second
     computation of it). The machine's values the file stands for are taken out of the pin (they are written once, in their own field), and
     the voices are written only when the pin named them. Every other value of the machine is written as the prefs have it (a launch with real
-    devices has a media time of 0, the stock value), so the file a launch writes is a file that is read back as the same values; a pref that is
+    devices has a media time of 0: no time declared, and no pin), so the file a launch writes is a file that is read back as the same values; a pref that is
     missing is a ``MachineNotDeclared``."""
     from .juggler.keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
     pin = dict(pin or {})
@@ -373,10 +375,24 @@ def _machine_value(name: str, value: Any) -> Any:
         if value not in known:
             raise PersonaFileError("processors %r is a thread count no processor of the table has (%s)" % (value, sorted(known)))
     elif name == "media_devices_delay_ms":
-        # 0 is the stock time, which a launch with real devices declares (`prefs._apply_hardware`)
+        # 0 is what a launch with real devices writes (`prefs._apply_hardware`: no time declared); `_check_media_devices` says whether it fits the pin
         if value != 0 and value not in {o.value for o in TABLES["media_enumeration_ms"].rows([])}:
             raise PersonaFileError("media_devices_delay_ms %r is not 0 (real devices) or a time of the table of the first enumeration" % (value,))
     return value
+
+
+def _check_media_devices(pin: Mapping[str, Any], delay_ms: int) -> None:
+    """The media time and the devices of the pin are one machine: real devices (``hardware.fake_media_devices`` false in the pin) declare no time,
+    0, and the fake ones, which every pin without that key keeps, have a time of the table of the first enumeration (never 0). A pair that is not
+    one is no machine: the engine would ask the host's audio for the one, and would wait a time no real device has for the other."""
+    from ._fpforge.profile import FAKE_MEDIA_DEVICES
+    real = pin.get("hardware.fake_media_devices", FAKE_MEDIA_DEVICES) is False
+    if real and delay_ms != 0:
+        raise PersonaFileError("media_devices_delay_ms %r is a time of the fake devices, and the pin declares the real ones, which declare no "
+                               "time (0)" % (delay_ms,))
+    if not real and delay_ms == 0:
+        raise PersonaFileError("media_devices_delay_ms 0 declares real devices, and the pin keeps the fake ones (the engine would ask the "
+                               "host's audio)")
 
 
 _BASE_KEYS = frozenset(("format", "seed", "pin", "timezone", "languages", "firefox_language", "keyboard", "location"))
@@ -415,7 +431,10 @@ def _machine_of(doc: Mapping[str, Any]) -> Machine:
     stood_for = sorted(set(pin) & MACHINE_PINS)
     if stood_for:
         raise PersonaFileError("pin names %s, which the file holds in their own fields" % stood_for)
-    return Machine(seed, dict(pin), **{name: _machine_value(name, doc[name]) for name in MACHINE_FIELDS if name in doc})
+    machine = {name: _machine_value(name, doc[name]) for name in MACHINE_FIELDS if name in doc}
+    if "media_devices_delay_ms" in machine:
+        _check_media_devices(pin, machine["media_devices_delay_ms"])
+    return Machine(seed, dict(pin), **machine)
 
 
 def parse_persona(data: bytes) -> PersonaValues:
@@ -510,6 +529,7 @@ def machine_profile(values: PersonaValues, like: Optional[PersonaValues] = None)
 
     ``like`` is the machine that is running: when ``values`` change its GPU, the screen it has stays (``KEPT_WITH_A_NEW_GPU``)."""
     from ._fpforge import generate_profile
+    _check_media_devices(values.pin, values.media_devices_delay_ms)
     pin = {**values.pin, **values.machine_pin()}
     if like is not None and values.gpu is not None and values.gpu != like.gpu:
         running = machine_profile(like)
