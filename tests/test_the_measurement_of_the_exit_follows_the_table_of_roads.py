@@ -315,7 +315,7 @@ class _Pending:
 
     started = []
 
-    def __init__(self, endpoint, servers):
+    def __init__(self, endpoint, servers, addresses=None):
         _Pending.started.append(endpoint)
 
     def exit_is(self, v4, v6):

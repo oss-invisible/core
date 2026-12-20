@@ -1541,6 +1541,83 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_measure_of_the_exit_behind_an_http_proxy_by_name_asks_the_resolver_for_the_name_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_measure_of_the_exit_behind_an_https_proxy_by_name_asks_the_resolver_for_the_name_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_measure_of_the_exit_behind_a_socks5_proxy_by_name_with_the_udp_exchange_asks_the_resolver_for_the_name_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_measure_of_the_exit_behind_a_proxy_whose_name_does_not_resolve_asks_the_resolver_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_check_of_a_known_road_asks_the_resolver_for_the_name_of_the_proxy_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_the_lookup_of_the_name_of_a_proxy_asks_for_addrconfig_every_family_and_stream_as_the_retail_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core looked the name of a proxy up with getaddrinfo and no flags, while Firefox retail asks PR_GetAddrInfoByName with PR_AI_ADDRCONFIG (netwerk/dns/GetAddrInfo.cpp), which NSPR hands to the system as AI_ADDRCONFIG with AF_UNSPEC and SOCK_STREAM, except for the four names of localhost, and asks again without the flag after EAI_BADFLAGS (nsprpub/pr/src/misc/prnetdb.c): on a host with no IPv6 address the resolver of the user was asked for AAAA records the retail does not ask for",
+  "fix": "oss-invisible/core@a39bb021bbba5a8b432f1885cd17887c6533fa92",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_a_system_that_refuses_the_flag_of_the_lookup_is_asked_again_without_it_as_the_retail_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core looked the name of a proxy up with getaddrinfo and no flags, while Firefox retail asks PR_GetAddrInfoByName with PR_AI_ADDRCONFIG (netwerk/dns/GetAddrInfo.cpp), which NSPR hands to the system as AI_ADDRCONFIG with AF_UNSPEC and SOCK_STREAM, except for the four names of localhost, and asks again without the flag after EAI_BADFLAGS (nsprpub/pr/src/misc/prnetdb.c): on a host with no IPv6 address the resolver of the user was asked for AAAA records the retail does not ask for",
+  "fix": "oss-invisible/core@a39bb021bbba5a8b432f1885cd17887c6533fa92",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
   "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_the_default_context_of_a_launch_takes_the_exit_the_launch_measured_even_unseen",
   "os": [
    "linux",
