@@ -385,12 +385,14 @@ def test_the_message_is_one_command_with_the_contexts_then_the_prefs_and_the_pos
 
 def test_a_context_that_has_a_value_of_its_own_is_not_touched():
     old = _values()
-    own_zone = follows({"timezoneId": "America/New_York", "locale": "it-IT"}, old)
+    own_zone = follows({"timezoneId": "America/New_York"})
     assert own_zone == {"languages", "location"}
-    own_all = follows({"timezoneId": "America/New_York", "locale": "de-DE", "geolocation": {"latitude": 1.0, "longitude": 2.0, "accuracy": 3.0}}, old)
+    own_all = follows({"timezoneId": "America/New_York", "locale": "de-DE", "geolocation": {"latitude": 1.0, "longitude": 2.0, "accuracy": 3.0}})
     assert own_all == frozenset()
-    session_values = follows({"timezoneId": "Europe/Rome", "locale": "it-IT", "geolocation": ROME.as_override()}, old)
-    assert session_values == {"timezone", "languages", "location"}
+    # rule 2: a field the caller wrote is the caller's, also when it is the value the session has; only an absent field follows
+    session_values = follows({"timezoneId": "Europe/Rome", "locale": "it-IT", "geolocation": ROME.as_override()})
+    assert session_values == frozenset()
+    assert follows({}) == {"timezone", "languages", "location"}
     new = dataclasses.replace(old, timezone="Asia/Tokyo", languages=("ja",), location=Location(35.0, 139.0, 2000.0))
     commands = live_commands(diff(old, new), [LiveContext("own", own_all), LiveContext("zone", own_zone)])
     sent_to = [params.get("browserContextId") for name, params in commands if name == SET_GEOLOCATION]
@@ -400,7 +402,20 @@ def test_a_context_that_has_a_value_of_its_own_is_not_touched():
 
 
 def test_a_context_behind_a_proxy_of_its_own_follows_nothing_because_its_values_are_its_exit_s():
-    assert follows({"proxy": {"server": "socks5://127.0.0.1:1"}}, _values()) == frozenset()
+    assert follows({"proxy": {"server": "socks5://127.0.0.1:1"}}) == frozenset()
+
+
+def test_a_field_the_caller_wrote_is_the_caller_s_even_when_it_is_the_value_of_the_session_and_a_field_it_did_not_write_follows():
+    """Rule 2 (the persona file joined to the exit that moves): a field present in the options a context is born with was written by its
+    caller and is its own, whatever its value; an absent one follows; a context with a proxy of its own follows nothing. The source of the
+    rule: a value the caller wrote is the caller's."""
+    assert follows({"timezoneId": "Europe/Rome"}) == {"languages", "location"}
+    assert follows({"timezone_id": "Europe/Rome"}) == {"languages", "location"}
+    assert follows({"locale": "it-IT"}) == {"timezone", "location"}
+    assert follows({"geolocation": ROME.as_override()}) == {"timezone", "languages"}
+    assert follows({}) == {"timezone", "languages", "location"}
+    assert follows({"proxy": {"server": "socks5://127.0.0.1:1"}, "timezoneId": "Europe/Rome"}) == frozenset()
+
 
 
 def test_a_file_with_no_position_leaves_the_position_of_the_exit():
@@ -560,6 +575,106 @@ def test_a_thread_of_the_watcher_ends_with_stop(tmp_path):
     assert not watcher._thread.is_alive()
 
 
+class _Held:
+    """A stand-in for ``LiveState.exclusive`` that says whether the calling thread holds it, and tells when the thread named ``waiter`` asks
+    for it (so a test knows that thread is at the door with no clock)."""
+
+    def __init__(self, waiter):
+        self._lock = threading.RLock()
+        self._mine = threading.local()
+        self._waiter = waiter
+        self.waiter_asks = threading.Event()
+
+    def held(self):
+        return getattr(self._mine, "depth", 0) > 0
+
+    def __enter__(self):
+        if threading.current_thread().name == self._waiter:
+            self.waiter_asks.set()
+        self._lock.acquire()
+        self._mine.depth = getattr(self._mine, "depth", 0) + 1
+        return self
+
+    def __exit__(self, *exc):
+        self._mine.depth -= 1
+        self._lock.release()
+
+
+class _SeenPath:
+    """The path of the watcher, saying whether the values are held when the file is read."""
+
+    def __init__(self, real, held, seen):
+        self._real, self._held, self._seen = real, held, seen
+
+    def read_bytes(self):
+        self._seen.append(("read", self._held.held()))
+        return self._real.read_bytes()
+
+
+def test_a_look_of_the_watcher_holds_the_values_from_the_read_of_the_file_to_the_accept(tmp_path, monkeypatch):
+    """G3: the file is read, compared, parsed and diffed with the values held (``LiveState.exclusive``), not only sent and accepted under it: a
+    look that read and compared outside the lock worked on a base a command could have moved."""
+    values = _values()
+    path = write_persona(tmp_path, values)
+    state, held, seen = LiveState(values), _Held("-"), []
+    state.exclusive = held
+    watcher = PersonaWatcher(path, state, lambda change: seen.append(("apply", held.held())))
+    watcher.path = _SeenPath(path, held, seen)
+    real_parse, real_diff = pf.parse_persona, pf.diff
+    monkeypatch.setattr(pf, "parse_persona", lambda data: (seen.append(("parse", held.held())), real_parse(data))[1])
+    monkeypatch.setattr(pf, "diff", lambda *a, **kw: (seen.append(("diff", held.held())), real_diff(*a, **kw))[1])
+    path.write_bytes(_bytes(dataclasses.replace(values, timezone="Asia/Tokyo")))
+    assert watcher.poll() is not None
+    assert seen == [("read", True), ("parse", True), ("diff", True), ("apply", True)], \
+        "a look must hold the values for every step of it, saw %r" % (seen,)
+
+
+@pytest.mark.timeout(60)
+def test_a_change_saved_while_a_command_holds_the_values_is_applied_by_the_caller_and_the_next_look_starts_from_it(tmp_path):
+    """T5. The thread of the watcher is at the door of the values while a command of the client holds them and calls ``poll`` itself: the
+    change that is waiting is applied by that call, before the command goes on, and the look that comes after it diffs from the values
+    already accepted (a look that read the file outside the lock applied the same change a second time, over a base that had moved)."""
+    values = _values()
+    path = write_persona(tmp_path, values)
+    state, held, sent = LiveState(values), _Held("W"), []
+    state.exclusive = held
+    watcher = PersonaWatcher(path, state, sent.append)
+    path.write_bytes(_bytes(dataclasses.replace(values, timezone="Asia/Tokyo")))
+    with held:
+        look = threading.Thread(target=watcher.poll, name="W")
+        look.start()
+        held.waiter_asks.wait()                      # the thread of the watcher is at the door; the command is inside
+        by_the_command = watcher.poll()
+        inside = ([c.fields for c in sent], state.values.timezone)
+        path.write_bytes(_bytes(dataclasses.replace(values, timezone="Asia/Tokyo", languages=("ja", "en-US"))))
+    look.join()
+    assert by_the_command is not None and inside == ([("timezone",)], "Asia/Tokyo"), \
+        "the change that was waiting was not applied inside the command, saw %r" % (inside,)
+    assert [c.fields for c in sent] == [("timezone",), ("languages",)], "saw %r" % ([c.fields for c in sent],)
+    assert state.values.timezone == "Asia/Tokyo" and state.values.languages == ("ja", "en-US")
+
+
+def test_the_file_the_browser_rewrites_for_the_values_it_holds_is_not_read_back_as_a_change_of_a_person(tmp_path, monkeypatch):
+    """G3: ``rewrite(values)`` writes the file with the values the session holds (an exit that moved the zone and the position) under the lock,
+    and the next look does not take those bytes for an edit: nothing is applied, and a later edit of a person still is."""
+    values = _values()
+    path = write_persona(tmp_path, values)
+    state, held, sent, written = LiveState(values), _Held("-"), [], []
+    state.exclusive = held
+    real = pf.write_persona
+    monkeypatch.setattr(pf, "write_persona", lambda folder, v: (written.append(held.held()), real(folder, v))[1])
+    watcher = PersonaWatcher(path, state, sent.append)
+    moved = dataclasses.replace(values, timezone="Asia/Tokyo", location=Location(35.0, 139.0, 2000.0))
+    state.accept(moved)
+    watcher.rewrite(moved)
+    assert written == [True], "the file must be written with the values held, saw %r" % (written,)
+    assert parse_persona(path.read_bytes()) == moved
+    assert watcher.poll() is None and sent == [], "the rewritten file was read back as a change: %r" % ([c.fields for c in sent],)
+    path.write_bytes(_bytes(dataclasses.replace(moved, languages=("ja", "en-US"))))
+    change = watcher.poll()
+    assert change is not None and change.fields == ("languages",) and [c.fields for c in sent] == [("languages",)]
+
+
 # ── the keyboard of the client ──────────────────────────────────────────────
 class _KeyConn:
     def __init__(self):
@@ -637,6 +752,44 @@ def test_a_launch_writes_the_persona_file_and_nothing_of_it_reaches_user_js(runn
     assert PERSONA_PREF not in user_js and "invisible.server" not in user_js
 
 
+# ── the viewport of the launch ──────────────────────────────────────────────
+#: A viewport that gives the machine of SEED another screen than the draw of the seed: 1920x1080 with none, 2560x1440 with this one.
+VIEWPORT = {"width": 2300, "height": 1100}
+
+
+def _launched_with_viewport(viewport):
+    profile = generate_profile(SEED, viewport=viewport)
+    prefs = translate_profile_to_prefs(profile, locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+    prefs[PERSONA_PREF] = persona_pref(SEED, None, ROME._asdict(), viewport)
+    rest, carried = take_persona(prefs)
+    return rest, carried
+
+
+def test_the_machine_the_persona_file_validates_is_the_machine_the_launch_drew_for_its_viewport(tmp_path):
+    """The viewport chooses the screen (``generate_profile(seed, viewport=)``): a machine rebuilt from the seed and the pin alone has
+    another screen than the one the launch declared. The launcher carries the viewport with the seed and the pin; the values keep it, the
+    machine is made with it, and the file does not hold it (the next start has its own launch)."""
+    assert (generate_profile(SEED).screen.width, generate_profile(SEED, viewport=VIEWPORT).screen.width) == (1920, 2560)
+    prefs, carried = _launched_with_viewport(VIEWPORT)
+    assert carried["viewport"] == VIEWPORT
+    values = values_from_declaration(prefs, carried, seed=SEED)
+    assert values is not None and values.viewport == VIEWPORT
+    from invisible_core.persona_file import machine_profile
+    assert machine_profile(values).screen == generate_profile(SEED, viewport=VIEWPORT).screen
+    assert machine_profile(dataclasses.replace(values, viewport=None)).screen == generate_profile(SEED).screen
+    # the change of a value keeps the machine of the launch: the values a change accepts carry the viewport of the launch on
+    change = diff(values, dataclasses.replace(values, timezone="Asia/Tokyo"))
+    assert change.values.viewport == VIEWPORT
+    # the file is the one of a launch with no viewport: no new key, and what is read back is the same values
+    path = write_persona(tmp_path, values)
+    assert "viewport" not in json.loads(path.read_bytes()) and parse_persona(path.read_bytes()) == values
+
+
+def test_a_launch_with_no_viewport_declares_the_same_persona_pref_as_before():
+    assert json.loads(persona_pref(5, {"dark_theme": True}, None)) == {"seed": 5, "pin": {"dark_theme": True}, "location": None}
+    assert json.loads(persona_pref(5, None, None, None)) == {"seed": 5, "pin": {}, "location": None}
+
+
 def test_take_persona_takes_the_key_out_and_returns_what_the_launcher_declared():
     prefs = {"a": 1, PERSONA_PREF: persona_pref(5, {"dark_theme": True}, None)}
     rest, carried = take_persona(prefs)
@@ -656,8 +809,8 @@ def test_a_launch_that_declares_no_seed_has_no_persona_file(tmp_path, monkeypatc
 
 def test_a_change_of_the_file_reaches_the_default_context_in_one_message_and_a_context_of_its_own_keeps_its_zone(running):
     browser, conn = running
-    default = browser.default_context({"timezoneId": "Europe/Rome", "locale": "it-IT", "geolocation": ROME.as_override()})
-    own = browser.new_context({"timezoneId": "America/New_York", "locale": "it-IT"})
+    default = browser.default_context({})                  # rule 2: a caller that wrote nothing follows; one that wrote the session's own value does not
+    own = browser.new_context({"timezoneId": "America/New_York"})
     assert default.follows == {"timezone", "languages", "location"} and own.follows == {"languages", "location"}
     conn.sent.clear()
     _edit(browser, timezone="Asia/Tokyo", languages=("ja", "en-US"), location=Location(35.0, 139.0, 2000.0))
@@ -669,6 +822,19 @@ def test_a_change_of_the_file_reaches_the_default_context_in_one_message_and_a_c
     assert applied["prefs"] == {"intl.accept_languages": "ja, en-US", "juggler.locale.override": "ja, en-US",
                                 "juggler.timezone.override": "Asia/Tokyo"}
     assert set(applied["prefs"]) <= set(LIVE_PREFS)
+
+
+def test_a_context_whose_caller_wrote_the_value_of_the_session_does_not_get_the_next_change_and_one_that_wrote_nothing_does(running):
+    browser, conn = running
+    own = browser.new_context({"timezoneId": "Europe/Rome", "locale": "it-IT", "geolocation": ROME.as_override()})
+    zone = browser.new_context({"timezoneId": "Europe/Rome"})
+    bare = browser.new_context({})
+    assert own.follows == frozenset() and zone.follows == {"languages", "location"} and bare.follows == {"timezone", "languages", "location"}
+    conn.sent.clear()
+    _edit(browser, timezone="Asia/Tokyo")
+    applied = [params for name, params in conn.sent if name == APPLY_PERSONA_LIVE]
+    assert len(applied) == 1 and applied[0]["contexts"] == [{"browserContextId": bare.context_id, "timezoneId": "Asia/Tokyo"}], \
+        "saw %r" % (applied,)
 
 
 def test_a_fixed_value_edited_in_the_file_sends_nothing_to_the_browser(running):
@@ -719,7 +885,7 @@ def test_a_change_that_comes_while_a_context_is_made_waits_for_it_and_then_reach
         over_inside.append(not thread.is_alive())
 
     monkeypatch.setattr(browser, "apply_context_options", options_then_the_change)
-    context = getattr(browser, make)({"timezoneId": "Europe/Rome", "locale": "it-IT"})
+    context = getattr(browser, make)({})                  # rule 2: a context that wrote its zone is its own, so this one wrote nothing
     watcher_thread[0].join(10)
     assert not watcher_thread[0].is_alive() and over_inside == [False], "the change was applied while the context was being made"
     assert "timezone" in context.follows
@@ -895,9 +1061,9 @@ def test_an_adapter_is_given_the_defaults_the_session_declares_now_only_after_a_
     _edit(browser, timezone="Asia/Tokyo", languages=("ja", "en-US"))
     defaults = browser.live_defaults()
     assert defaults["timezoneId"] == "Asia/Tokyo" and defaults["locale"] == "ja" and defaults["geolocation"] == ROME.as_override()
-    # a context made with them follows the session, so the next change reaches it
+    # rule 2: the three the adapter writes are the caller's own, whatever their value: the context made with them follows nothing
     context = browser.new_context(dict(defaults))
-    assert context.follows == {"timezone", "languages", "location"}
+    assert context.follows == frozenset()
     stale = browser.new_context({"timezoneId": "Europe/Rome", "locale": "it-IT"})
     assert "timezone" not in stale.follows and "languages" not in stale.follows
 
