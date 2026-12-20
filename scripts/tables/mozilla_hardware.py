@@ -247,7 +247,7 @@ def screens_report(model=None) -> None:
           + ", ".join("%dx%d" % r for r in model["at_100"]))
     print("marginal scale over every resolution: " + ", ".join(f"{p}%: {q * 100:.1f}" for p, q in marginal.items()
                                                                if q * 100 >= 0.05))
-    print("Mozilla for Windows, bug 1974034 (control only): 100%: 52.5, 125%: 16.8, 150%: 8.9, 175%: 1.3")
+    print("Mozilla for Windows, bug 1974034 (control only): 100%: 52.5, 125%: 16.8, 150%: 8.94, 200%: 1.32")
     options = screen_options(model)
     print(f"{len(options)} options in screens.json, the pairs under {SCREEN_FLOOR} of the screens left out")
 
