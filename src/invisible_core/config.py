@@ -121,11 +121,19 @@ def get_default_stealth_prefs(
             When True it declares ``zoom.stealth.display.core_owned`` true. It
             writes no ``security.sandbox.*`` pref (the hidden desktop is made
             to fit the browser's own sandbox, see ``_headless``).
-        proxy: Optional endpoint dict. A SOCKS endpoint writes the
-            ``network.proxy.*`` auth prefs the patched binary reads; an
-            HTTP/HTTPS one is Playwright's to apply, so pass it to
-            ``launch(proxy=...)`` yourself. Added 2026-08-01: before it,
-            this function returned a prefs dict with no proxy configuration
+        proxy: Optional endpoint dict. No scheme writes a ``network.proxy.*``
+            routing or authentication pref: ``configure_proxy`` validates the
+            endpoint and writes ``network.proxy.allow_bypass`` false, and
+            that is the one proxy pref of the dict. The zone, the language
+            and the position of the session are those of the exit measured
+            through the proxy (``prepare_session_geo``). The routing is the
+            engine's ``Browser.setBrowserProxy`` command, the same for every
+            scheme and the first command a launch of this package sends
+            (``_udp_exit.launch_proxy_command``, with the road of the exit);
+            the credentials travel only on the Juggler pipe. This function
+            returns the prefs and sends nothing, so whoever starts the binary
+            with this dict has to send that command. Added 2026-08-01: before
+            it, this function returned a prefs dict with no proxy preference
             whatever endpoint you were about to use.
         udp_stun_servers: Where a SOCKS5 proxy's UDP exit is measured from: a
             list of ``"ip:port"`` IPv4 and ``"[ipv6]:port"`` IPv6 literals,
@@ -168,9 +176,12 @@ def get_default_stealth_prefs(
     # One composition for all three entry points (prefs.py). Two things this
     # function did NOT do before 2026-08-01 and now does, both by taking the
     # shared layers rather than rebuilding them:
-    #   * `proxy=` reaches configure_proxy, so a SOCKS endpoint produces the
-    #     network.proxy.* auth prefs. Without it a caller driving Playwright
-    #     themselves got a prefs dict with no proxy configuration at all;
+    #   * `proxy=` reaches configure_proxy, which validates the endpoint and
+    #     writes `network.proxy.allow_bypass` false for every scheme (no
+    #     network.proxy.* routing or auth pref: the road is the engine's
+    #     Browser.setBrowserProxy command, see `proxy` above). Without it a
+    #     caller driving Playwright themselves got a prefs dict with no proxy
+    #     preference at all;
     #   * humanize accepts any value the way the wrapper always has. `float()`
     #     bare raised ValueError on humanize="fast", out of a pref builder, and
     #     wrote maxTime = "-1.0" for humanize=-1.
