@@ -1945,5 +1945,49 @@
   "fix": "oss-invisible/core@01c349562fc8bf0d0385e6244e33824f0b0662a3",
   "pr": "oss-invisible/core#456",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_outside_a_release_the_pin_of_the_previous_release_is_not_judged_and_the_run_says_where_it_is",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "wrapper-job-needed judged ci/wrapper-proof.json against this tree's version on every event, but the file is written by step 4c of the release after the seal of its version: from the seal of firefox-76 every round of the line was red there (runs 50666951924, 50674269207) and the wrapper legs, which need the job, never ran",
+  "fix": "oss-invisible/core@f66dcf625b6a85f85b300be7eb314ef1a7a3ec07",
+  "pr": "oss-invisible/core#463",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_outside_a_release_the_series_run_of_the_previous_release_is_not_asked",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the step that asks the series' API whether the run ci/wrapper-proof.json names ran this seal had no scope: outside a release it compared the previous release's run with this tree's seal and was red by construction",
+  "fix": "oss-invisible/core@f66dcf625b6a85f85b300be7eb314ef1a7a3ec07",
+  "pr": "oss-invisible/core#463",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_the_twin_of_the_branch_of_the_core_is_the_wrapper_when_it_exists",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a round of a branch of the core tried the wrapper's main, which pins an older core than the line (0.64.1 pins 74.88.0, the line is 76.90.0): the wrapper with the name of the core's branch, when it exists, is the one that goes with it",
+  "fix": "oss-invisible/core@f66dcf625b6a85f85b300be7eb314ef1a7a3ec07",
+  "pr": "oss-invisible/core#463",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_a_branch_with_no_twin_is_tried_with_the_wrapper_line_of_the_release",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a branch of the core with no twin in the wrapper tried the wrapper's main (a line that is not the core's): it takes the branch ci/wrapper-line names, the wrapper line of the release",
+  "fix": "oss-invisible/core@f66dcf625b6a85f85b300be7eb314ef1a7a3ec07",
+  "pr": "oss-invisible/core#463",
+  "added": "2026-12-20"
  }
 ]
