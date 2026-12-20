@@ -196,7 +196,8 @@ def _offset_device(box_css: int, scale: float) -> int:
     CSS px plus the content border. Boxes keep their exact app-unit size and the
     offset the page sees is rounded once on the sum
     (BrowserParent::GetChildProcessOffset -> LayoutDeviceIntPoint::
-    FromAppUnitsRounded, dom/ipc/BrowserParent.cpp L2725-2759)."""
+    FromAppUnitsRounded, dom/ipc/BrowserParent.cpp L2725-2759, through
+    nsLayoutUtils::FrameToWidgetOffset, which rounds with NS_lroundf)."""
     return _lround_div(box_css * AU_PER_CSS + border_au(CONTENT_BORDER_CSS, scale), apd(scale))
 
 

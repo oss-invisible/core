@@ -127,6 +127,18 @@ def test_the_bar_is_rounded_once_on_the_sum_in_app_units():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("scale,density,expected", [
+    (2.25, "normal", 189), (2.25, "compact", 162),
+    (0.5, "normal", 43), (0.75, "normal", 64),
+], ids=["2.25-normal", "2.25-compact", "0.5-normal", "0.75-normal"])
+def test_the_bar_where_the_app_unit_does_not_divide_the_pixel_is_the_derived_value(scale, density, expected):
+    # Derived from Firefox 159 (FrameToWidgetOffset rounds the sum once with NS_lroundf, apd = lround(60 / scale)):
+    # 2.25 has apd 27, so (5094 au / 27) is 189 normal and 162 compact; the two captures of round r14
+    # (dpr1/1366x768/m_dppx0.5 and m_dppx0.75, retail mozInnerScreenY at devPixelsPerPx 0.5 and 0.75) read 43 and 64.
+    assert chrome_height_device(scale, density) == expected
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("scale,density", sorted(MEASURED_BAR))
 def test_the_per_term_rule_and_the_sum_rule_agree_where_the_bar_was_measured(scale, density):
     assert _per_term_bar(scale, density) == chrome_height_device(scale, density)

@@ -1954,7 +1954,7 @@
   ],
   "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
   "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
-  "pr": "oss-invisible/core#K5",
+  "pr": "oss-invisible/core#459",
   "added": "2026-12-20"
  },
  {
@@ -1965,7 +1965,7 @@
   ],
   "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
   "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
-  "pr": "oss-invisible/core#K5",
+  "pr": "oss-invisible/core#459",
   "added": "2026-12-20"
  },
  {
@@ -1976,7 +1976,7 @@
   ],
   "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
   "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
-  "pr": "oss-invisible/core#K5",
+  "pr": "oss-invisible/core#459",
   "added": "2026-12-20"
  },
  {
@@ -1987,7 +1987,7 @@
   ],
   "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
   "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
-  "pr": "oss-invisible/core#K5",
+  "pr": "oss-invisible/core#459",
   "added": "2026-12-20"
  },
  {
@@ -1998,7 +1998,7 @@
   ],
   "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
   "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
-  "pr": "oss-invisible/core#K5",
+  "pr": "oss-invisible/core#459",
   "added": "2026-12-20"
  },
  {
@@ -2009,7 +2009,7 @@
   ],
   "defect": "a page lives the scale 60 / apd(scale) (34 app units per device pixel at 175%, scale 1.7647, the retail devicePixelRatio) but the core divided the panel by the scale Windows names, so 1600x1200 at 175% read 914x686 with availHeight 638 where the retail 159.0 reads 907x680 with 632; the screen is now the device size in app units rounded half up (window_frame.css_of_device)",
   "fix": "oss-invisible/core@d0e5f25bb3b0f6dc34c774943dd501e6a9591ad7",
-  "pr": "oss-invisible/core#K5",
+  "pr": "oss-invisible/core#459",
   "added": "2026-12-20"
  }
 ]
