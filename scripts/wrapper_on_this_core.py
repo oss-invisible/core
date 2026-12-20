@@ -561,7 +561,13 @@ def choose_wrapper_ref(event: str, body: str | None, ls_remote=None, ref_type: s
             if not _exists_in(ask(line), line):
                 raise WrapperRefError(f"the wrapper line `{line}` that {line_file} names does not exist in {WRAPPER_REPO_URL}: "
                                       "change the file when the wrapper line of the release changes")
-            return line, f"the wrapper line of the release: `{line}`, the branch {line_file} names (no twin of `{twin or 'the merge group'}` in the wrapper)"
+            if event == "merge_group":
+                return line, (f"event `merge_group`: a queue run has no pull request body and no branch of its own, so the wrapper line of the release: "
+                              f"`{line}`, the branch {line_file} names (a declared branch was tried on the pull request's own run)")
+            return line, f"the wrapper line of the release: `{line}`, the branch {line_file} names (no twin of `{twin or 'the push'}` in the wrapper)"
+    if event == "merge_group":
+        return WRAPPER_DEFAULT_REF, (f"event `merge_group`: a queue run has no pull request body, so the wrapper's {WRAPPER_DEFAULT_REF} "
+                                     "(a declared branch was tried on the pull request's own run)")
     if event == "pull_request":
         return WRAPPER_DEFAULT_REF, f"no `wrapper-ref:` line in the body of the pull request: the wrapper's {WRAPPER_DEFAULT_REF}"
     return WRAPPER_DEFAULT_REF, f"event `{event}`: always the wrapper's {WRAPPER_DEFAULT_REF}, a `wrapper-ref:` line is not read"
