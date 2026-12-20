@@ -6,16 +6,12 @@ every kind, one digest per declared field with no pin. What a surface is, and wh
 same on every host, is in `_every_value_of_a_seed.py`. The machine, the prefs and the cookies were taken on the generator of #419,
 which moved every seed once; the hand, the WebRTC network and the position are main's, which #419 does not touch. The
 hand is read whole, and the last bit of its floats is the libm's, so its digests are one for each system the CI runs.
-The field `windows_version` (#419) came in later and moved only the `profile` surface of the sets with a pin, which
-holds every field of the registry: `BEFORE_THE_FIELD` holds their digests from before it, and a test takes the field out of
-the profile and finds them again. The field `screen.avail_height` was then corrected (the height less the taskbar at the
-scale, as the engine is given it, and not less the CSS pixels of the taskbar): it moves the seeds with a scale other than 1,
-the surface `screen.avail_height` and the `profile` of the sets with a pin; the test puts the old value back as well.
 The screen, the browsing history and the class of the GPU moved once more for the 77: the screen is drawn from the Mozilla
 report and StatCounter with no parent, the history is one row, and `gpu.class_tier` is gone (a surface that does not exist
 any more is not held). They move the surfaces `screen.*`, `browsing_history`, `cookies`, `prefs`, `prefs on Linux`, and the
 `profile` of the sets with a pin, which holds every field of the registry; no other surface moves (the GPU, the hardware,
-the audio, the fonts and the hand are the digests they had).
+the audio, the fonts and the hand are the digests they had). The bridge test that found the `profile` digests of before
+the field `windows_version` again is gone: its digests were of a profile that no longer exists.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -23,8 +19,6 @@ commit, and says how many seeds move and why.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import replace
 
 import pytest
@@ -221,18 +215,6 @@ HELD_WIDE = {
 
 
 
-#: The `profile` digest of each set with a pin as it was before the field `windows_version` (#419), the digests of 3e675b2.
-BEFORE_THE_FIELD = {
-    "gpu.renderer": "03ea93628cdb68197ab9d424a7206fd0d1b378aa5f43e4b1ee49fa9875dff551",
-    "screen": "083dc323c72f1bfee6d27cfad14721f02984392d5a7003d0336f78fed3b43a52",
-    "gpu.device": "6d0b8f89305d78c7ad0c6f2a2a455a86072efbadc153d218d5b5290f004d9415",
-    "screen.taskbar_px": "9e5296957aa28fa013b7961f09f943c9b366e1c1bec3e927e8b1347a0f4115b9",
-    "codec": "9bf13bef6307d0b6285a337d72334c413928877bf0750e10465285f1b849fee5",
-    "hardware.concurrency": "c395f1f18ff3b367030d7b81fe455b59cc769ff5ef1a21d45c61538f759caab8",
-    "font": "763a15ec1b7e223e46cd11a0e7b60d9b4e1a67ab1359c7491e023328d775783f",
-}
-
-
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows.
 MAIN = {
@@ -260,21 +242,6 @@ def test_the_wide_digests_of_main_are_fixed_by_hand():
     """A fixing taken by hand from main: the 200,000 seeds of `wide` are not run in the suite, so HELD_WIDE is held
     against main's digests as written. `python tests/_every_value_of_a_seed.py wide` computes them from the code."""
     assert {k: HELD_WIDE[k] for k in MAIN_WIDE} == MAIN_WIDE
-
-
-@pytest.mark.parametrize("pins", [pins for pins in judge.PINS if pins != "no pin"])
-def test_the_profile_of_a_set_with_a_pin_moved_only_by_the_field_windows_version_and_the_work_area(pins):
-    """The profile digest of each set, computed from the code without the key `windows_version` and with the field
-    `screen.avail_height` as it was (the height less the taskbar in CSS pixels, a value that was wrong at a scale other
-    than 1: the engine is given the height less the taskbar at the scale, `prefs.py`), is the one it had before the
-    field `windows_version` existed. So the digests of before move for these two facts and for no other."""
-    shas = []
-    for seed in judge.SEEDS:
-        profile = dict(judge.values(seed, pins)["profile"])
-        del profile["windows_version"]
-        profile["screen.avail_height"] = profile["screen.height"] - profile["screen.taskbar_px"]
-        shas.append(hashlib.sha256(json.dumps(profile, sort_keys=True).encode("ascii")).digest())
-    assert hashlib.sha256(b"".join(shas)).hexdigest() == BEFORE_THE_FIELD[pins]
 
 
 @pytest.mark.parametrize("pins", judge.PINS)
