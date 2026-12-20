@@ -210,7 +210,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         layout = browser_prefs.pop(KEYBOARD_LAYOUT_PREF, None) or profiles_pref(
             browser_prefs.get("intl.accept_languages") or "")
         write_user_js(files.profile, browser_prefs, engine=executable, engine_argv=engine_argv)
-        # The persona file, written with the values this launch declares: the file a person edits to change the five values while the
+        # The persona file, written with the values this launch declares: the file a person edits to change the values that change while the
         # session runs (`persona_file`). A launch that declares no seed has no machine to describe, and writes none.
         persona = values_from_declaration(browser_prefs, declared, seed=seed, keyboard=layout)
         if persona is not None:
@@ -566,7 +566,7 @@ class Browser:
         return frozenset() if self.live is None else follows(options, self.live.values)
 
     def watch_persona(self, profile_dir: Any, values: Any, default_location: Any = None, interval: float = 1.0) -> None:
-        """Look at the persona file of `profile_dir` from now on: a valid change of the five values reaches the browser at once (see
+        """Look at the persona file of `profile_dir` from now on: a valid change of the changeable values reaches the browser at once (see
         `invisible_core.persona_file`). The thread is this process's own and ends with the browser."""
         self.live = LiveState(values, default_location)
         self._persona_watcher = PersonaWatcher(
@@ -584,7 +584,7 @@ class Browser:
         return self.live.defaults()
 
     def apply_persona_change(self, change: Any) -> None:
-        """Carry a change of the five values to the engine, and the keyboard to the pages: one message for the zone and the languages, the
+        """Carry a change to the engine, and the keyboard to the pages: one message for the contexts' zone and languages and the prefs, the
         existing position command for the position, and for the keyboard the layout this client types on (no pref)."""
         contexts = [LiveContext(c.context_id, c.follows) for c in list(self.contexts) if not c.closed]
         for command, params in live_commands(change, contexts):

@@ -1,4 +1,4 @@
-"""The persona file: five values change while the browser runs, every other value waits for the next start.
+"""The persona file: the values of its table change while the browser runs, every other value waits for the next start.
 
 A profile directory holds `persona.json`, written at every launch with what the launch declared. While the browser runs the client
 looks at it (`persona_file.PersonaWatcher`): a valid change of the zone, the languages of the pages, the language of Firefox, the

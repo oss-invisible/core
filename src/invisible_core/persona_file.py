@@ -90,8 +90,9 @@ FIELDS: Mapping[str, FieldSpec] = {
 #: THE VALUES that change while the browser runs, and nothing else.
 LIVE_FIELDS = tuple(FIELDS)
 
-#: The fields that are values of the machine: the next start reads them, as the pin of the profile or (the two media features, which are
-#: no field of the profile) as prefs.
+#: The fields that are values of the machine (every changeable field but the five of the session): the next start reads them back from the file as
+#: the pin of the profile (``pin_of_profile``: each one is a field of the profile, the two media features and the GPU among them), and while the
+#: browser runs a change of them is sent as the prefs the table names.
 MACHINE_FIELDS = tuple(name for name in LIVE_FIELDS if name not in
                        ("timezone", "languages", "firefox_language", "keyboard", "location"))
 
@@ -573,9 +574,10 @@ class LiveContext(NamedTuple):
 
 def follows(options: Mapping[str, Any], live: PersonaValues) -> FrozenSet[str]:
     """Which of ``timezone``, ``languages`` and ``location`` a context follows, from the options it was made with: a context follows the
-    session in a field its caller did not write, or wrote as the session's own current value. (The other two of the five are not
-    per context.) A value of its own is never touched by a change. A context behind a proxy of its own has the zone, the language and the
-    position of THAT exit (`_udp_exit.own_proxy_context`), never the session's: it follows nothing."""
+    session in a field its caller did not write, or wrote as the session's own current value. (The other fields of the table are not
+    per context: the keyboard is the client's, the language of Firefox and the machine's values are the browser's.) A value of its own is
+    never touched by a change. A context behind a proxy of its own has the zone, the language and the position of THAT exit
+    (`_udp_exit.own_proxy_context`), never the session's: it follows nothing."""
     if options.get("proxy"):
         return frozenset()
     out = set()
@@ -698,7 +700,7 @@ def state_for(token: str) -> Optional[LiveState]:
 
 # ── the watcher ─────────────────────────────────────────────────────────────
 class PersonaWatcher:
-    """Looks at the file of a profile and hands a valid change of the five to ``apply``.
+    """Looks at the file of a profile and hands a valid change of the changeable values to ``apply``.
 
     A poll reads the file and compares the SHA-256 of its bytes with the last one looked at, so a file touched and not changed sends
     nothing and one saved twice inside the clock's resolution is not missed (see ``poll``). The thread is the client's own (a daemon
