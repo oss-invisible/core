@@ -1517,5 +1517,27 @@
   "fix": "oss-invisible/core@ba6fb9d321b38fe28ec5fc3b31e7e5d4ac1978f5",
   "pr": "oss-invisible/core#443",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_behind_an_http_proxy_with_credentials_every_probe_sends_them_as_the_retail_does.py::test_a_password_that_is_not_ascii_reaches_the_proxy_as_the_retail_sends_it_and_every_form_is_accepted",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTP proxy with credentials the probes of the exit on port 443 sent Proxy-Authorization through requests, in latin-1 (and raised UnicodeEncodeError above U+00FF), and every probe sent credentials only with a username, while Firefox retail and the browser of the session send Basic over the UTF-8 bytes of user:pass whenever there is a username or a password: a proxy whose password is not ASCII, or that has a password and no username, answered 407 to the probes and the road was left unmeasured",
+  "fix": "oss-invisible/core@fc0b1a56dc14de190be4bb43f9c299776d88b204",
+  "pr": "oss-invisible/core#446",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_behind_an_http_proxy_with_credentials_every_probe_sends_them_as_the_retail_does.py::test_a_password_without_a_username_reaches_the_proxy_as_the_browser_sends_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTP proxy with credentials the probes of the exit on port 443 sent Proxy-Authorization through requests, in latin-1 (and raised UnicodeEncodeError above U+00FF), and every probe sent credentials only with a username, while Firefox retail and the browser of the session send Basic over the UTF-8 bytes of user:pass whenever there is a username or a password: a proxy whose password is not ASCII, or that has a password and no username, answered 407 to the probes and the road was left unmeasured",
+  "fix": "oss-invisible/core@fc0b1a56dc14de190be4bb43f9c299776d88b204",
+  "pr": "oss-invisible/core#446",
+  "added": "2026-12-20"
  }
 ]
