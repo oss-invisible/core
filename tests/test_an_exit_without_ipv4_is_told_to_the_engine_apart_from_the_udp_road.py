@@ -1,15 +1,17 @@
-"""That the exit of a session has no IPv4 and that WebRTC's UDP can use an IPv4 adapter are two facts, told to the engine apart.
+"""That the exit of a session has no IPv4 is one fact, and the engine is told it twice: the exit has no IPv4 (``STEALTHFOX_EXIT_HAS_NO_IPV4=1``) and the machine has no IPv4 adapter (``v4=none`` of ``STEALTHFOX_WEBRTC_NETWORK``), on every road.
 
 The known-bad input: an exit with IPv6 only (behind a proxy) cannot reach the IPv4 literal of the DNS-over-HTTPS bootstrap, and the
-engine learned it from ONE field, the ``v4=none`` of ``STEALTHFOX_WEBRTC_NETWORK``. That field also says which adapter ICE may use,
-and behind a proxy that is not a SOCKS5 whose relay carries the exit's UDP (``udp=coherent``) the engine blocks WebRTC's UDP
-altogether (``StealthPcUdpProxy.cpp``: every other proxy is ``Kind::Blocked``), so the adapter keeps its private address. The core wrote
-``v4=none`` for every exit without IPv4, whatever the road: behind an HTTP proxy, or a SOCKS5 that was not coherent, the declared
-network was one the browser does not have, and a proxied launch in the wrapper told the engine nothing about the exit at all.
+engine learned it from ONE field, the ``v4=none`` of ``STEALTHFOX_WEBRTC_NETWORK``. The first correction told it apart in its own variable
+and kept ``v4=none`` for the roads where WebRTC's UDP leaves by the exit (no proxy, or a SOCKS5 whose relay was measured ``coherent``),
+because the IPv6 host address of a PeerConnection then depended on a STUN binding. That reason is gone: since the engine 77 the IPv6 host
+entry is a fact of the road, born from the exit with or without UDP (``StealthExitReflex.cpp``, ``StealthExitFamily.cpp``). A retail
+Firefox on a line with IPv6 only has no IPv4 host candidate, and the declared machine of a session behind an HTTP, HTTPS or SOCKS5 proxy
+without a coherent UDP relay kept a private IPv4 address that its exit does not have: a page read one host candidate more than retail.
 
-The rule now: the declaration has ``v4=none`` only when the exit has no IPv4 AND the UDP leaves by the exit (no proxy, or a SOCKS5
-with a ``coherent`` verdict); the exit's own absence of IPv4 is ``STEALTHFOX_EXIT_HAS_NO_IPV4=1``, written by the environment builder
-from the exit alone, on every road. Whenever it is ``1`` the declaration says ``v6=1``: an exit without any family never carries it.
+The rule now (CHANGED, was "``v4=none`` only where the UDP leaves by the exit"; the source of the change is the engine 77 above and the
+retail behaviour on a line with IPv6 only): the declaration has ``v4=none`` exactly when the exit has no IPv4, on every road; the exit's own
+absence of IPv4 is ``STEALTHFOX_EXIT_HAS_NO_IPV4=1``, written by the environment builder from the exit alone, on every road. Whenever it is
+``1`` the declaration says ``v6=1``: an exit without any family never carries it.
 
 The boundary is what the session builders compose and the engine reads: the core's ``build_launch_plan`` for a direct launch (a hand-made
 ``SessionGeo``), and for a proxied one the pair the wrapper calls, ``network_to_declare`` and ``build_launch_env``, given the proxy and the
@@ -110,17 +112,17 @@ def _a_host_with_no_declaration(monkeypatch):
 
 
 def test_a_direct_launch_on_an_exit_with_ipv6_only_declares_v4_none(monkeypatch, tmp_path):
-    """The road where the declaration was right and stays so: the UDP leaves by the exit, so the adapter has no IPv4."""
+    """The road where the declaration was right and stays so: the exit has no IPv4, so the adapter has none."""
     env = _compose(monkeypatch, tmp_path, None, _the_exit("ipv6 only", None))
     assert env.get(NETWORK) == "v4=none;v6=1", env.get(NETWORK)
 
 
-def test_an_exit_with_ipv6_only_behind_an_http_proxy_keeps_the_private_address_and_the_engine_is_told_it_has_no_ipv4(monkeypatch, tmp_path):
-    """An HTTP proxy carries no UDP (the engine blocks WebRTC's), so the adapter keeps its address; the exit's own fact travels apart."""
+def test_an_exit_with_ipv6_only_behind_an_http_proxy_declares_v4_none_and_the_engine_is_told_it_has_no_ipv4(monkeypatch, tmp_path):
+    """CHANGED (was "keeps the private address"): an HTTP proxy carries no UDP, and a retail Firefox on a line with IPv6 only has no IPv4 host
+    candidate with or without UDP: the engine 77 gives the IPv6 host entry from the exit, so the adapter has no IPv4 either."""
     proxy, udp = ROADS["http proxy"]
     env = _compose(monkeypatch, tmp_path, proxy, _the_exit("ipv6 only", udp))
-    v4, v6 = _declared(env)
-    assert v4 != "none" and v6 == "1", "an HTTP proxy carries no UDP: the adapter keeps its address, declared %r" % env.get(NETWORK)
+    assert env.get(NETWORK) == "v4=none;v6=1", "an exit with no IPv4 declares an adapter with none, declared %r" % env.get(NETWORK)
     assert env.get(NO_IPV4) == "1", "the exit has no IPv4 and the engine is not told: %r" % env.get(NO_IPV4)
 
 
@@ -135,15 +137,37 @@ def test_an_exit_with_ipv6_only_behind_a_socks5_with_a_coherent_relay_declares_v
 
 
 @pytest.mark.parametrize("road", ["socks5 with a verdict no", "socks5 with a verdict unmeasured"])
-def test_an_exit_with_ipv6_only_behind_a_socks5_that_is_not_coherent_keeps_the_private_address_and_is_told_apart(monkeypatch, tmp_path, road):
-    """A SOCKS5 whose relay was not measured coherent is ``Kind::Blocked`` to the engine: no UDP, so the adapter keeps its address."""
+def test_an_exit_with_ipv6_only_behind_a_socks5_that_is_not_coherent_declares_v4_none_and_is_told_apart(monkeypatch, tmp_path, road):
+    """CHANGED (was "keeps the private address"): a SOCKS5 whose relay was not measured coherent is ``Kind::Blocked`` to the engine (no UDP),
+    and the exit has no IPv4: the adapter has none, as on a retail line with IPv6 only."""
     proxy, udp = ROADS[road]
     exit = _the_exit("ipv6 only", udp)
     assert exit.udp_verdict in ("no", "unmeasured")
     env = _compose(monkeypatch, tmp_path, proxy, exit)
-    v4, v6 = _declared(env)
-    assert v4 != "none" and v6 == "1", "%s: the adapter keeps its address, declared %r" % (road, env.get(NETWORK))
+    assert env.get(NETWORK) == "v4=none;v6=1", "%s: an exit with no IPv4 declares an adapter with none, declared %r" % (road, env.get(NETWORK))
     assert env.get(NO_IPV4) == "1", "%s: the exit has no IPv4 and the engine is not told: %r" % (road, env.get(NO_IPV4))
+
+
+#: The proxies of the four dual-stack cells whose exit has IPv6 only (``proxy-http-v6``, ``proxy-https-v6``, ``proxy-socks5-v4-v6``,
+#: ``proxy-socks5-none-v6``) and the verdict of the UDP probe of each: a road with no UDP that is coherent with the exit.
+V6_ONLY_CELLS = {
+    "proxy-http-v6": ({"server": "http://192.0.2.1:8080"}, None),
+    "proxy-https-v6": ({"server": "https://192.0.2.2:8443"}, None),
+    "proxy-socks5-v4-v6": ({"server": "socks5://192.0.2.3:1080"}, "refused"),
+    "proxy-socks5-none-v6": ({"server": "socks5://192.0.2.3:1080"}, "silent"),
+}
+
+
+@pytest.mark.parametrize("seed", [SEED, 7, 2**31 - 1])
+@pytest.mark.parametrize("cell", list(V6_ONLY_CELLS))
+def test_an_exit_with_ipv6_only_declares_v4_none_on_a_road_without_a_udp_that_leaves_by_the_exit(cell, seed):
+    """The four cells of the dual-stack matrix whose exit has IPv6 only and whose road has no coherent UDP: the declared machine has no IPv4
+    adapter (a retail Firefox on a line with IPv6 only has no IPv4 host candidate), whatever the seed. Red on the code that kept the private
+    address there, by assertion: ``v4=<private address>;v6=1`` is not ``v4=none;v6=1``."""
+    proxy, udp = V6_ONLY_CELLS[cell]
+    exit = _the_exit("ipv6 only", udp)
+    assert exit.has_no_ipv4 and exit.udp_verdict != "coherent"
+    assert network_to_declare(seed, exit, **({"proxy": proxy} if "proxy" in inspect.signature(network_to_declare).parameters else {})) == "v4=none;v6=1"
 
 
 # --- the whole table ---------------------------------------------------------------------------------------------------------
@@ -154,7 +178,8 @@ def test_an_exit_with_ipv6_only_behind_a_socks5_that_is_not_coherent_keeps_the_p
 def test_the_engine_is_told_the_exit_has_no_ipv4_when_it_has_ipv6_only_on_every_road_and_the_declaration_then_says_v6(
         monkeypatch, tmp_path, exit_name, road):
     """The variable is ``1`` if and only if the exit has IPv6 and no IPv4; whenever it is ``1`` the declaration says ``v6=1``; the exit with
-    no family at all has no variable and ``v6=0``; ``v4=none`` only where the exit has no IPv4 and the UDP leaves by the exit."""
+    no family at all has no variable and ``v6=0``; ``v4=none`` exactly where the exit has no IPv4, on every road (CHANGED, was "and the
+    UDP leaves by the exit")."""
     proxy, udp = ROADS[road]
     exit = _the_exit(exit_name, udp)
     env = _compose(monkeypatch, tmp_path, proxy, exit)
@@ -168,9 +193,7 @@ def test_the_engine_is_told_the_exit_has_no_ipv4_when_it_has_ipv6_only_on_every_
     if exit_name == "no family":
         assert told is None and v6 == "0", "%s on %s: %r %r" % (exit_name, road, told, env.get(NETWORK))
     assert v6 == ("1" if exit.v6 else "0")
-    udp_leaves = road in ("direct", "socks5 with a coherent relay")
-    assert (v4 == "none") == (exit_name == "ipv6 only" and udp_leaves), (
-        "%s on %s: v4=%s (none only where the exit has no IPv4 and the UDP leaves by the exit)" % (exit_name, road, v4))
+    assert (v4 == "none") == (exit_name == "ipv6 only"), "%s on %s: v4=%s (none exactly where the exit has no IPv4)" % (exit_name, road, v4)
 
 
 @pytest.mark.parametrize("road", list(ROADS))
