@@ -1539,5 +1539,60 @@
   "fix": "oss-invisible/core@fc0b1a56dc14de190be4bb43f9c299776d88b204",
   "pr": "oss-invisible/core#446",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_measure_of_the_exit_behind_an_http_proxy_by_name_asks_the_resolver_for_the_name_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_measure_of_the_exit_behind_an_https_proxy_by_name_asks_the_resolver_for_the_name_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_measure_of_the_exit_behind_a_socks5_proxy_by_name_with_the_udp_exchange_asks_the_resolver_for_the_name_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_measure_of_the_exit_behind_a_proxy_whose_name_does_not_resolve_asks_the_resolver_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_check_of_a_known_road_asks_the_resolver_for_the_name_of_the_proxy_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "one measure of the exit asked the resolver of the machine for the name of the proxy at every connection instead of once, while Firefox retail asks once and serves the following connections from its DNS cache: behind an HTTP or HTTPS proxy urllib3 looked the name up at every probe on port 443 and socket.create_connection at every twin on port 80 (20 questions per measure), the control connection of the UDP exchange behind a SOCKS5 proxy asked once more, and a name that did not resolve was given back as an address so every leg asked again (21-22 questions): the resolver of the user received questions the retail does not send",
+  "fix": "oss-invisible/core@ffb3ef3fb060856a7b140b3350a941ea2c3095eb",
+  "pr": "oss-invisible/core#448",
+  "added": "2026-12-20"
  }
 ]
