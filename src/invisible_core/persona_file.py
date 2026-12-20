@@ -628,6 +628,12 @@ class LiveState:
 
     def __init__(self, values: PersonaValues, default_location: Optional[Location] = None) -> None:
         self._lock = threading.Lock()
+        #: ⛔ THE ONE LOCK OF "MAKE A CONTEXT" AND "APPLY A CHANGE". A context is made from the values the session declares (``follows``, then
+        #: its options) and is put in the list a change walks (``contexts.append``); a change is sent to the contexts of that list, and the
+        #: values are accepted after it. A change that came between two of these steps found a context that was not in the list yet (it kept the
+        #: old values for good) or took values that were already the new ones for a context whose options were the old ones. The client that
+        #: makes contexts holds it from ``follows`` to ``append``, and the watcher holds it from the send to ``accept`` (``PersonaWatcher.poll``).
+        self.exclusive = threading.RLock()
         self._values = values
         self.birth = values
         self.default_location = default_location
@@ -749,12 +755,13 @@ class PersonaWatcher:
             return None
         if not change:
             return None
-        try:
-            self._apply(change)
-        except Exception as exc:  # the engine refused it, or the browser is gone: the values stay
-            self._log("persona change not applied, the previous values stay: %s" % exc)
-            return None
-        self.state.accept(change.values)
+        with self.state.exclusive:
+            try:
+                self._apply(change)
+            except Exception as exc:  # the engine refused it, or the browser is gone: the values stay
+                self._log("persona change not applied, the previous values stay: %s" % exc)
+                return None
+            self.state.accept(change.values)
         return change
 
     def start(self) -> "PersonaWatcher":

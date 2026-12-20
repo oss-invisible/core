@@ -32,6 +32,7 @@ has, and that reason did not change when the code was copied.
 """
 from __future__ import annotations
 
+import contextlib
 import itertools
 import sys
 import threading
@@ -521,11 +522,12 @@ class Browser:
         result = self.conn.send("Browser.createBrowserContext",
                                 {"removeOnDetach": True}, timeout=None)
         context_id = result["browserContextId"]
-        follow = self._follows(options)
-        self.apply_context_options(context_id, options)
-        context = Context(self, options, context_id)
-        context.follows = follow
-        self.contexts.append(context)
+        with self._values_held():
+            follow = self._follows(options)
+            self.apply_context_options(context_id, options)
+            context = Context(self, options, context_id)
+            context.follows = follow
+            self.contexts.append(context)
         return context
 
     def default_context(self, options: Optional[Dict] = None) -> "Context":
@@ -544,14 +546,20 @@ class Browser:
         applied the same way.
         """
         options = dict(options or {})
-        follow = self._follows(options)
-        self.apply_context_options(None, options)
-        context = Context(self, options, None)
-        context.follows = follow
-        self.contexts.append(context)
+        with self._values_held():
+            follow = self._follows(options)
+            self.apply_context_options(None, options)
+            context = Context(self, options, None)
+            context.follows = follow
+            self.contexts.append(context)
         return context
 
     # ── the persona file ────────────────────────────────────────────────────
+    def _values_held(self):
+        """The session's values stay as they are while a context is made, from the values it follows to its place in `contexts`: a change of the
+        persona file is applied before the context or after it, never between (`LiveState.exclusive`). No lock without a persona file."""
+        return contextlib.nullcontext() if self.live is None else self.live.exclusive
+
     def _follows(self, options: Dict) -> frozenset:
         """Which of the session's values a context made with `options` follows: those its caller did not write for it. Decided once, when
         the context is made, from the session's values at that moment."""

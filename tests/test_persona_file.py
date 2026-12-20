@@ -14,6 +14,7 @@ import dataclasses
 import json
 import pathlib
 import tempfile
+import threading
 
 import pytest
 
@@ -552,6 +553,36 @@ def test_a_new_keyboard_reaches_the_pages_that_exist_and_the_ones_made_later_wit
     assert browser.layout == "0419:00000419;0409:00000409"
     assert _Page.actions.keyboard.layouts == ["00000419", "00000409"]
     assert conn.sent == []
+
+
+@pytest.mark.parametrize("make", ["new_context", "default_context"])
+def test_a_change_that_comes_while_a_context_is_made_waits_for_it_and_then_reaches_it(running, monkeypatch, make):
+    """The fixed interleaving: the change is looked at (its own thread) after the context's options went to the engine and before the context is
+    in the list a change is sent to. The change is applied after the context is made, and the context has the new zone: with no lock the change
+    went over the contexts that were in the list, the new one was not, and it kept the zone of its options for good."""
+    browser, conn = running
+    path = _profile(browser) / "persona.json"
+    options_sent, watcher_thread, over_inside = browser.apply_context_options, [], []
+
+    def options_then_the_change(context_id, options):
+        options_sent(context_id, options)
+        path.write_bytes(_bytes(dataclasses.replace(parse_persona(path.read_bytes()), timezone="Asia/Tokyo")))
+        thread = threading.Thread(target=browser._persona_watcher.poll)
+        thread.start()
+        watcher_thread.append(thread)
+        thread.join(0.3)                          # long enough for a change that nothing holds back to be over
+        over_inside.append(not thread.is_alive())
+
+    monkeypatch.setattr(browser, "apply_context_options", options_then_the_change)
+    context = getattr(browser, make)({"timezoneId": "Europe/Rome", "locale": "it-IT"})
+    watcher_thread[0].join(10)
+    assert not watcher_thread[0].is_alive() and over_inside == [False], "the change was applied while the context was being made"
+    assert "timezone" in context.follows
+    applied = [params for name, params in conn.sent if name == APPLY_PERSONA_LIVE]
+    assert len(applied) == 1
+    reached = {entry.get("browserContextId") for entry in applied[0]["contexts"] if entry.get("timezoneId") == "Asia/Tokyo"}
+    assert context.context_id in reached
+    assert browser.live.values.timezone == "Asia/Tokyo"
 
 
 def test_a_context_that_follows_the_session_after_a_change_of_languages_is_given_the_files_list(running):
