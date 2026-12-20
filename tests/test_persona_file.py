@@ -196,8 +196,6 @@ def test_a_profile_with_real_devices_starts_twice_and_the_file_it_writes_the_sec
     written = write_persona(tmp_path, first).read_bytes()
     again = pin_of_profile(tmp_path, None, seed=7)
     assert "hardware.media_enumeration_ms" not in again and again["hardware.fake_media_devices"] is False
-    times = {o.value for o in TABLES["media_enumeration_ms"].rows([])}
-    assert all(value in times for key, value in again.items() if key == "hardware.media_enumeration_ms")
     prefs = translate_profile_to_prefs(generate_profile(7, pin=again), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
     second = values_of_launch(prefs, seed=7, pin=pin, location=ROME._asdict())
     assert second == first and write_persona(tmp_path, second).read_bytes() == written
@@ -240,6 +238,34 @@ def test_a_media_time_that_does_not_fit_the_devices_the_pin_keeps_is_a_machine_n
         diff(devices, dataclasses.replace(devices, media_devices_delay_ms=times[0]))
     # the pair that fits is read, whichever way it was written
     assert parse_persona(json.dumps(devices.to_json()).encode()) == devices and parse_persona(json.dumps(fake.to_json()).encode()) == fake
+
+
+#: A pref of the machine written by hand outside the domain of its field (the pin a launch declares beside it, when the field needs one).
+HAND_WRITTEN_MACHINES = [
+    ("zoom.stealth.hw_concurrency", 7, {}),
+    ("zoom.stealth.hw_concurrency", "abc", {}),
+    ("zoom.stealth.fpp.hw_seed", 123456789, {}),
+    ("zoom.stealth.media.enumeration_ms", 0, {}),
+    ("zoom.stealth.media.enumeration_ms", 12345, {}),
+    ("zoom.stealth.storage.quota_mb", 10 ** 9, {}),
+    ("zoom.stealth.voices.list", "no voices of a language", {"hardware.voices": VOICES}),
+    ("zoom.stealth.webgl.persona", "renderer=a\nvendor=b\nint_params=c", {}),
+]
+
+
+@pytest.mark.parametrize("pref, value, pin", HAND_WRITTEN_MACHINES, ids=lambda x: x if isinstance(x, str) and "." in x else None)
+def test_prefs_that_declare_a_machine_outside_its_domain_write_no_file_and_the_next_start_is_not_refused(tmp_path, capsys, pref, value, pin):
+    """The file a launch writes is a file the reader accepts: prefs a caller wrote by hand (`extra_prefs` overwrites any pref) that declare a
+    value outside the domain of its field write no file, the reason is said once, and the profile starts again with the machine of its seed."""
+    prefs = dict(_prefs(), **{pref: value})
+    persona = values_from_declaration(prefs, {"seed": SEED, "pin": pin, "location": None}, seed=SEED)
+    assert persona is None
+    assert len([line for line in capsys.readouterr().err.splitlines() if "no persona file is written" in line]) == 1
+    assert not (tmp_path / "persona.json").exists() and pin_of_profile(tmp_path, None, seed=SEED) is None
+    assert generate_profile(SEED) is not None
+    # the same launch with its own values writes the file, and the reader takes it
+    own = values_from_declaration(_prefs(), {"seed": SEED, "pin": {}, "location": None}, seed=SEED)
+    assert own is not None and parse_persona(write_persona(tmp_path, own).read_bytes()) == own
 
 
 def _with_file(directory, doc):
