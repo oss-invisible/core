@@ -93,6 +93,15 @@ def matching(pattern: str) -> Domain:
 
 
 @dataclass(frozen=True)
+class Content:
+    """The content area a record gives a page, in CSS pixels, so that a client that asks for a viewport can be given a
+    record that holds it. `area_of(record, *read)` is the one derivation of that area, the one the profile declares it
+    with; `reads` are keys of constants it also reads, which a pin of the same key moves."""
+    area_of: Callable[..., Tuple[int, int]]
+    reads: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Declared:
     kind: str  # "drawn", "part", "derived", "constant" or "seed"
     parents: Tuple[str, ...] = ()
@@ -102,17 +111,19 @@ class Declared:
     pref: bool = True
     check: Optional[Check] = None
     domain: Optional[Domain] = None
+    content: Optional[Content] = None
 
 
 # A declaration is the default of its field, as `dataclasses.field` is, so `drawn`, `part`, `derived` and `the_seed`
 # are typed as that field's own type, which is any type: `Any`. A constant is typed as its value.
 
 def drawn(table: str, *, parents: Sequence[str] = (), pref: bool = True, check: Optional[Check] = None,
-          domain: Optional[Domain] = None) -> Any:  # noqa: ANN401
+          domain: Optional[Domain] = None, content: Optional[Content] = None) -> Any:  # noqa: ANN401
     """A field drawn from `table`. A field whose type is a record is pinned through its parts: `pref=False`, and its
-    `check` reads the whole record."""
+    `check` reads the whole record. `content` says what area of the page a record gives: a viewport asked for is
+    drawn only among the records that hold it."""
     return field(metadata={_KEY: Declared("drawn", tuple(parents), table=table, pref=pref, check=check,
-                                          domain=domain)})
+                                          domain=domain, content=content)})
 
 
 def part(of: str, *, pref: bool = True, check: Optional[Check] = None,
