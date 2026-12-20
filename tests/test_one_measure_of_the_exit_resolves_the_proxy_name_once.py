@@ -24,14 +24,17 @@ answered by ``_exit_support.echoes`` (no tunnel is needed): the lookups of the a
 """
 from __future__ import annotations
 
+import os
 import socket
+import ssl
 import threading
+from pathlib import Path
 from typing import Dict, List, NamedTuple
 
 import pytest
 
 from _exit_support import echoes
-from _tunnel_lab import _REAL_PROXY_ADDRESSES, _REAL_HTTP_GET, laboratory
+from _tunnel_lab import (_REAL_PROXY_ADDRESSES, _REAL_HTTP_GET, EXIT4, LITERAL6, NAME4, NAME6, _Policy, _Proxy, _pem, laboratory)
 from _udp_gateway import FakeStun, UdpGateway
 from invisible_core import _exit, _geo, _udp_exit
 
@@ -289,3 +292,120 @@ def test_a_proxy_that_cannot_be_reached_is_told_by_its_class_and_its_remedy(monk
     assert _geo._remedy(expected, True) in str(error), "the remedy of %r is not in the error: %s" % (expected, error)
     if reached is not None:
         assert reached == [], "the name with a label of 64 characters reached the resolver %d time(s): %r" % (len(reached), reached)
+
+
+# (6) an HTTPS proxy by name: the name is the SNI of every TLS connection to it and the name its certificate is checked for ---------------------
+#
+# Reaching the proxy at the addresses its name has (one lookup for the whole measure) must not change what the TLS connection to it says: the SNI is the
+# NAME, and the certificate is verified for the NAME (``urllib3`` for the probes on port 443, ``_geo._connect_to_port_80`` for their twins on port 80,
+# ``server_hostname=endpoint.host``). The double speaks TLS with a certificate valid for ``localhost`` and for no address, so a check made for the
+# address it was reached at would fail the whole measure; it keeps the SNI of every TLS connection and the head of every ``CONNECT``. The name has
+# two addresses on a host with IPv6 and the double listens at one of them (``127.0.0.1``). The first test holds on the code that looks the name up
+# on every connection too; the second, the count of the lookups of the name behind an HTTPS proxy, is the one that is red there.
+
+# A throwaway self-signed certificate (EC P-256, valid 2020 to 2120) for the name ``localhost`` and no address, and its key: the trust anchor of the
+# TLS connection to the double of the HTTPS proxy and of no other. The key header is written in two pieces so that a scanner of secrets does not
+# take the key of a test for one.
+_PROXY_CERT = """
+MIIBrzCCAVagAwIBAgIUCnRSWr2kIf3JOp56hOIOpC3nMV0wCgYIKoZIzj0EAwIw
+LzEtMCsGA1UEAwwkbmFtZSBvZiB0aGUgaHR0cHMgcHJveHkgb2YgdGhlIHRlc3Rz
+MCAXDTIwMDEwMTAwMDAwMFoYDzIxMjAwMTAxMDAwMDAwWjAvMS0wKwYDVQQDDCRu
+YW1lIG9mIHRoZSBodHRwcyBwcm94eSBvZiB0aGUgdGVzdHMwWTATBgcqhkjOPQIB
+BggqhkjOPQMBBwNCAASvH5mfUmkDyCf5yLdGRPXMV0ncH7lPR78a63iLvEzw8RYj
+y0lIAM4UeI8lee4OZMD45CSoGytU7WJ2hwzuwzTJo04wTDAUBgNVHREEDTALggls
+b2NhbGhvc3QwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAoQwEwYDVR0l
+BAwwCgYIKwYBBQUHAwEwCgYIKoZIzj0EAwIDRwAwRAIgMtuJiPx9l22dNzUkNp3e
+zqBLxzggMfM/2nNafzLN8dgCIChqIwhiikDEcBh8/2MSzzfq0g6EC+R6fP9hr9hJ
+sY51
+"""
+_PROXY_KEY = """
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgZOIidoA00/j4ydXT
+uyTrN6Zg97jYFFEZVbj68J/2Pl6hRANCAASvH5mfUmkDyCf5yLdGRPXMV0ncH7lP
+R78a63iLvEzw8RYjy0lIAM4UeI8lee4OZMD45CSoGytU7WJ2hwzuwzTJ
+"""
+
+
+class _Tee:
+    """A socket that keeps the head of the first request it is read (up to the blank line) in ``heads``; every other call is the socket's."""
+
+    def __init__(self, sock, heads):
+        self._sock = sock
+        self._heads = heads
+        self._seen = b""
+        self._kept = False
+
+    def recv(self, count, *args):
+        data = self._sock.recv(count, *args)
+        if not self._kept:
+            self._seen += data
+            if b"\r\n\r\n" in self._seen:
+                self._kept = True
+                self._heads.append(self._seen.split(b"\r\n\r\n", 1)[0])
+        return data
+
+    def __getattr__(self, name):
+        return getattr(self._sock, name)
+
+
+class _HttpsProxyDouble(NamedTuple):
+    server: _Proxy
+    proxy: dict
+    heads: list    # the head of the CONNECT of every TLS connection that sent one
+    names: list    # the SNI of every TLS connection to the double (``None`` when a connection sent none)
+
+
+@pytest.fixture
+def https_proxy_by_name(lab, monkeypatch, tmp_path):
+    """An HTTP proxy of the laboratory behind TLS (the policy of a proxy that tunnels addresses and names), at ``https://localhost:<port>``, and the
+    bundle that trusts it and the echo."""
+    cert, key, bundle = tmp_path / "proxy-cert.pem", tmp_path / "proxy-key.pem", tmp_path / "bundle.pem"
+    cert.write_text(_pem("CERTIFICATE", _PROXY_CERT), encoding="ascii")
+    key.write_text(_pem("PRIVATE" + " KEY", _PROXY_KEY), encoding="ascii")
+    bundle.write_text(Path(os.environ["REQUESTS_CA_BUNDLE"]).read_text(encoding="ascii") + cert.read_text(encoding="ascii"), encoding="ascii")
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(bundle))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(str(cert), str(key))
+    heads: list = []
+    names: list = []
+    context.sni_callback = lambda sock, name, ctx: names.append(name)
+
+    class HttpsProxy(_Proxy):
+        def get_request(self):
+            sock, address = super().get_request()
+            return _Tee(context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), heads), address
+
+    server = HttpsProxy("http", _Policy(True, True, True), lab.echo.port, lab.plain.port)
+    try:
+        yield _HttpsProxyDouble(server, {"server": "https://%s:%d" % (NAME, server.server_address[1])}, heads, names)
+    finally:
+        server.close()
+
+
+def test_a_measure_behind_an_https_proxy_by_name_sends_the_name_as_the_sni_and_checks_the_certificate_for_it(lab, https_proxy_by_name):
+    double = https_proxy_by_name
+    exit = _geo.measure_exit(double.proxy, ())
+    assert exit.seen_error is None and exit.seen == EXIT4, (
+        "the exit was not measured through the HTTPS proxy (the certificate of the name was not accepted, or no tunnel opened): %r\n%s" % (
+            exit.seen_error, double.server.describe()))
+    heads = [head.decode("ascii").split("\r\n") for head in double.heads]
+    echo = lab.echo.port
+    # (the CONNECT, the Host): ``http.client`` writes the ``Host`` of the tunnel of an IPv6 literal on port 443 without its brackets, as it always did
+    destinations = [("127.0.0.1:%d" % echo, "127.0.0.1:%d" % echo), ("[%s]:%d" % (LITERAL6, echo), "%s:%d" % (LITERAL6, echo)),
+                    ("%s:%d" % (NAME4, echo), "%s:%d" % (NAME4, echo)), ("%s:%d" % (NAME6, echo), "%s:%d" % (NAME6, echo)),
+                    ("127.0.0.1:80", "127.0.0.1:80"), ("[%s]:80" % LITERAL6, "[%s]:80" % LITERAL6),
+                    ("%s:80" % NAME4, "%s:80" % NAME4), ("%s:80" % NAME6, "%s:80" % NAME6)]
+    assert double.names and set(double.names) == {NAME} and len(double.names) == len(heads), (
+        "every TLS connection to the proxy must carry the name %r as its SNI, once for each CONNECT; the SNI seen: %r (%d CONNECT)" % (
+            NAME, double.names, len(heads)))
+    sent = sorted((head[0], [line for line in head[1:] if line.lower().startswith("host:")]) for head in heads)
+    wanted = sorted(("CONNECT %s HTTP/1.1" % target, ["Host: %s" % host]) for target, host in destinations)
+    assert sent == wanted, "the CONNECT and the Host sent to the proxy are not the ones of the probes on 443 and of their twins on 80:\n%s\n%s" % (sent, wanted)
+
+
+def test_one_measure_of_the_exit_behind_an_https_proxy_by_name_asks_the_resolver_for_the_name_once(https_proxy_by_name, monkeypatch):
+    lookups = _recording(monkeypatch, NAME)
+    exit = _geo.measure_exit(https_proxy_by_name.proxy, ())
+    assert exit.seen_error is None, "the exit was not measured, the count below is of another road: %r\n%s" % (
+        exit.seen_error, https_proxy_by_name.server.describe())
+    assert len(lookups.calls) == 1, ("one measure_exit behind an HTTPS proxy by name must ask the resolver for the name once, as the retail's DNS cache does; "
+                                     + lookups.saw())
