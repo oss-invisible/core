@@ -2143,5 +2143,16 @@
   "fix": "oss-invisible/core@a5bf45733a7974ad6d3d48367ac25c7b7c1b3943",
   "pr": "oss-invisible/core#465",
   "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_the_wrapper_e2e_legs_take_the_engine_of_the_pointer.py::test_the_proof_that_the_persona_file_reaches_the_pages_runs_after_a_red_of_the_step_before_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the step `a change of the persona file reaches the pages (the real engine)` of part 1 of wrapper-on-this-core had `if: matrix.part == 1`, so a red of any step before it (one test of the part) skipped it and the four cases of the persona proof were never seen (round 50716179433: skipped behind test_context_locale_e2e.py); it now runs unless the run is cancelled",
+  "fix": "oss-invisible/core@da50e64598e726363e033e1edcb215bf5fb45c65",
+  "pr": "oss-invisible/core#457",
+  "added": "2026-12-21"
  }
 ]
