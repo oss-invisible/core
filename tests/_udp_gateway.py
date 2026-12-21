@@ -280,10 +280,17 @@ class UdpGateway:
             out.close()
             return
 
+        closing = threading.Event()   # the control connection ended: what the client sent before is read, then the relay closes
+
         def inbound() -> None:
+            relay.settimeout(0.05)   # a read that times out is an EMPTY buffer: with ``closing`` set, everything the client sent has been read
             while True:
                 try:
                     d, peer = relay.recvfrom(65536)
+                except socket.timeout:
+                    if closing.is_set():
+                        return
+                    continue
                 except OSError:
                     return
                 if len(d) < 10 or d[0:3] != b"\x00\x00\x00" or d[3] not in (1, 4):
@@ -343,7 +350,8 @@ class UdpGateway:
                 except OSError:
                     pass
 
-        threading.Thread(target=inbound, daemon=True).start()
+        reader = threading.Thread(target=inbound, daemon=True)
+        reader.start()
         threading.Thread(target=outbound, daemon=True).start()
         try:  # the association lives as long as the control connection
             c.settimeout(None)
@@ -352,5 +360,10 @@ class UdpGateway:
         except OSError:
             pass
         finally:
+            # A client that sends its datagrams and closes at once (the measurement answers on the first reply and closes the control
+            # connection) has its datagrams in the buffer of the relay, and the thread that reads them may not have run yet: the relay
+            # is closed after it has read them all, never before (a datagram read after the close is the client's, sent while it was open).
+            closing.set()
+            reader.join()
             relay.close()
             out.close()
