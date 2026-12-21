@@ -150,7 +150,19 @@ jobs:
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest -q -rs | tee ci-report.txt
+          python -m pytest -q -rs -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" | tee ci-report.txt
+
+      # The junit of the leg, kept whether the leg is green or red: what a reader confirms "these tests PASSED, by name" from (the step output of
+      # `pytest -q` has no names). The attempt is in the name: upload-artifact v4 answers 409 for a name the run already holds, which a re-run of the
+      # jobs would hit.
+      - name: Upload the junit of the leg
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: unit-junit-${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}-py${{ matrix.python }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
 
       # A suite that deselected itself into a green tick is what this step
       # exists to prevent, and pytest's exit code cannot distinguish it from a
