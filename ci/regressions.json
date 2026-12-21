@@ -2187,5 +2187,16 @@
   "fix": "oss-invisible/core@0dee2a337199796503d2e3e8f947d94d9447d607",
   "pr": "oss-invisible/core#466",
   "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_the_udp_gateway_reads_what_the_client_sent_before_it_closed_the_control_connection.py::test_a_datagram_the_client_sent_before_closing_the_control_connection_is_read_after_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the relay of the laboratory's SOCKS5 gateway was closed with the control connection, and a datagram the client had sent before closing it and the reading thread had not read yet was lost: the measurement of the UDP exit answers on the first reply and closes at once, so test_the_measurement_asks_the_servers_by_number_with_a_binding_request_and_no_attributes read one datagram of two (core round 50766050392, Linux, Python 3.14)",
+  "fix": "oss-invisible/core@c0e263ed84cfbf3705adec26ca07b89a2cdeb831",
+  "pr": "oss-invisible/core#466",
+  "added": "2026-12-21"
  }
 ]
