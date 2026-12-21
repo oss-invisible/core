@@ -43,7 +43,14 @@ def test_a_datagram_the_client_sent_before_closing_the_control_connection_is_rea
                 for host, port in SERVERS:
                     udp.sendto(b"\x00\x00\x00\x01" + socket.inet_aton(host) + struct.pack("!H", port) + b"x" * 20, relay)
                 control.shutdown(socket.SHUT_WR)   # the client closes the control connection ...
-                assert control.recv(1) == b""      # ... and the gateway has closed its side: it has seen the end, the reading thread is still held
+                control.settimeout(10)   # a hang guard only: the event is the end of the stream, which arrives at once when the gateway closes its side
+                try:
+                    end = control.recv(1)
+                except TimeoutError:
+                    end = None
+                # ... and the gateway has closed its side: it has seen the end, the reading thread is still held. A gateway that waits for the
+                # reading thread before it closes (the relay closed with the control connection) sends nothing: the test says so, it does not hang.
+                assert end == b"", "the gateway did not close its side of the control connection while the reading thread was held (it waited for the reading thread)"
             gw.wait_until(lambda d: {(h, p) for h, p, _ in d} >= set(SERVERS), "a datagram to each of %s" % SERVERS, hang_guard=10)
         finally:
             udp.close()
