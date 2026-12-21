@@ -2,4 +2,4 @@
 # wrapper-unit-on-this-core try when the pull request declares no `wrapper-ref:` and the wrapper has no branch named like the core's (the twin).
 # Change this line when the wrapper line of the release changes (the release candidate branch of the wrapper); the run says which branch it took and
 # why, and is red, never silent, when the branch named here does not exist. Exactly one line that is not a comment.
-e77/candidate-2
+r77/final-15
