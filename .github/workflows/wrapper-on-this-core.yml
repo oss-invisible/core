@@ -238,6 +238,33 @@ jobs:
               sys.exit(1)
           print("the sign-in case passed")
           PY
+      # A CHANGE OF THE PERSONA FILE REACHES THE PAGES OF THE REAL ENGINE (both OSes). `Browser.applyPersonaLive` is the one message that
+      # carries the zone and the languages of the contexts and the prefs of the closed list; only the engine of the round can say that a page
+      # reads the new values afterwards and that a message with anything wrong in it writes nothing (rule T90: every new surface of the binary
+      # has an e2e that calls it). One part only: the answer is the same on all. The four cases (one change, three refusals) or nothing: a
+      # run in which they skipped checked nothing. An engine that does not know the command answers each with a protocol error: red, as it must be.
+      - name: a change of the persona file reaches the pages (the real engine)
+        if: matrix.part == 1
+        timeout-minutes: 8
+        env:
+          INVPW_BINARY_PATH: ${{ env.FF }}
+        run: |
+          set -o pipefail   # or tee would swallow pytest's exit code
+          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py -m e2e -o addopts="" -v -rs -p no:cacheprovider)
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            RUN=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}")
+          fi
+          "${RUN[@]}" | tee persona-live-report.txt
+          python - <<'PY'
+          import pathlib, re, sys
+          text = pathlib.Path("persona-live-report.txt").read_text(encoding="utf-8", errors="ignore")
+          m = re.search(r"(\d+) passed", text)
+          passed = int(m.group(1)) if m else 0
+          if passed < 4:
+              print(f"only {passed} of the 4 persona-live cases passed (a skip checked nothing)", file=sys.stderr)
+              sys.exit(1)
+          print(f"{passed} cases passed")
+          PY
       - name: the leg ran with the pinned GeoIP database
         if: always()
         working-directory: wrapper
