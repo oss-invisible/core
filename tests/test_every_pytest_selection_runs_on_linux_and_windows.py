@@ -40,7 +40,9 @@ RULE = 'Rule T28: "every product test runs on Linux and Windows, or carries why_
 SYSTEMS = ("linux", "windows")
 VALUE_OPTIONS = {"-m", "-k", "-o", "-p", "-c", "-n", "-W", "--ignore", "--ignore-glob", "--deselect", "--junitxml", "--junit-xml",
                  "--rootdir", "--maxfail", "--timeout", "--durations", "--tb", "--confcutdir", "--basetemp", "--override-ini",
-                 "--cache-dir", "--import-mode", "--log-level", "--color", "--capture", "--junit-prefix", "--reruns"}
+                 "--cache-dir", "--import-mode", "--log-level", "--color", "--capture", "--junit-prefix", "--reruns",
+                 # pytest-xdist: the value is a number or a name, never a path (the parallel run of ci.yml: `-n 4 --dist loadfile --max-worker-restart 0`)
+                 "--dist", "--max-worker-restart", "--numprocesses"}
 
 
 def _tokens(line: str) -> list[str]:

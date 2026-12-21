@@ -2132,5 +2132,16 @@
   "fix": "oss-invisible/core@63c0054aff47d16f30522f28165b8d6bcd5bf6dc",
   "pr": "oss-invisible/core#464",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_a_close_does_not_hold_the_loop.py::test_an_engine_that_has_ended_is_not_a_member_while_the_system_still_lists_its_pid",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the list of pids that outlives a process (EnumProcesses, read by psutil's is_running) is Windows's",
+  "defect": "on Windows psutil's is_running says a process that has already ended is running while its pid is still in the list of EnumProcesses, and EngineTree.members named it",
+  "fix": "oss-invisible/core@a5bf45733a7974ad6d3d48367ac25c7b7c1b3943",
+  "pr": "oss-invisible/core#465",
+  "added": "2026-12-21"
  }
 ]
