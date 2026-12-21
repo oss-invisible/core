@@ -11,7 +11,10 @@ WHAT THE REAL ENGINE IS ASKED, and a page is the one that answers (the reads are
   context the message does not name read what they read before;
 * a message with anything wrong in it is refused as a whole, with nothing written: a pref that is not on the closed list, a zone the
   engine does not open, a value out of the domain of its pref. The refusal comes with the engine's own text, and the valid parts of the same
-  message (a zone, a language) have not reached the page either.
+  message (a zone, a language) have not reached the page either;
+* the world of the caller (`page.evaluate`, where `evaluate_in_caller` runs) and the page's own world read the same zone and the same
+  language after a message: the caller's sandbox is made once, at the birth of the frame, and a message that moved only the window's realm
+  left the sandbox with the zone and the locale it was born with.
 
 Needs a firefox binary of the engine of the round, which knows the command: `INVPW_BINARY_PATH=<firefox>` (a binary that does not know it
 answers every case with a protocol error, and that is the red of this file). No waits on a clock: the engine applies the message before it
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+from urllib.parse import quote
 
 import pytest
 
@@ -160,3 +164,36 @@ def test_a_message_with_anything_wrong_in_it_is_refused_and_nothing_reaches_the_
     assert "Browser.applyPersonaLive" in str(refusal.value) and text in str(refusal.value), \
         "the refusal does not say what the engine says: %s" % (refusal.value,)
     assert pages.read("named") == before, "a refused message changed what the page reads"
+
+
+#: A page that carries a script of its own: the function runs in the page's own realm, and the caller reaches it through `window` (the
+#: page's additions are what the caller's world sees). `Intl` and `Date` in it are the page's.
+TIME_READ = ("JSON.stringify({zone: Intl.DateTimeFormat().resolvedOptions().timeZone,"
+             " offset: new Date(Date.UTC(2026, 0, 15, 12)).getTimezoneOffset(),"
+             " locale: Intl.DateTimeFormat().resolvedOptions().locale})")
+PAGE_WITH_ITS_OWN_READ = "data:text/html," + quote("<script>window.readTime = () => %s;</script><p>reads its own time</p>" % TIME_READ)
+
+
+def _two_worlds(page) -> dict:
+    """The same page read twice: by the page's own function (its realm) and by the caller's own code (the caller's sandbox)."""
+    frame = page.main_frame_id
+    return {"the page's own world": json.loads(page.injected.evaluate_in_caller(frame, "window.readTime()")),
+            "the caller's world": json.loads(page.injected.evaluate_in_caller(frame, TIME_READ))}
+
+
+def test_the_callers_world_reads_the_zone_and_the_language_the_page_reads_after_a_message(browser, pages):
+    page = pages.named_page
+    page.lifecycle.goto(PAGE_WITH_ITS_OWN_READ, until="load")
+    # The caller's sandbox of this frame is made by this first read, before the message: what it holds then is what a message must move.
+    before = _two_worlds(page)
+    assert before["the page's own world"] == before["the caller's world"], "the two worlds differ before any message: %r" % (before,)
+    was = before["the page's own world"]
+    zone = _other_than(was["zone"], ZONES)
+    tag = _other_than(was["locale"], LANGUAGES)
+
+    apply(browser, {"contexts": [{"browserContextId": pages.named.context_id, "timezoneId": zone, "locale": LANGUAGES[tag]}], "prefs": {}})
+
+    after = _two_worlds(page)
+    for world, read in after.items():
+        assert read == {"zone": zone, "offset": ZONES[zone], "locale": tag}, \
+            "%s did not follow the message (zone %s, language %s): it reads %r" % (world, zone, tag, read)
