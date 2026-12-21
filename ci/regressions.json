@@ -1069,5 +1069,27 @@
   "fix": "oss-invisible/core@b402c9119ffe5329d7561bd6d7fd7385dc771875",
   "pr": "oss-invisible/core#450",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_row_whose_fix_the_commit_judged_does_not_contain_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row whose fix is a commit of a trial branch was skipped by every candidate, in silence",
+  "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_row_of_main_may_trade_a_fix_that_main_lacks_for_one_that_it_holds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row of main could not replace a fix that main does not contain with the commit that is on main",
+  "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-21"
  }
 ]
