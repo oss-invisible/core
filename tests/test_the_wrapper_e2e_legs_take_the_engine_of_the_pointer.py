@@ -106,3 +106,14 @@ def test_the_pointer_of_this_tree_is_what_set_writes_and_comes_with_the_wrapper_
         data = module.read_pointer(pointer, "ci/engine-candidate.json")
         lines = [x.strip() for x in wrapper_line.read_text(encoding="utf-8").splitlines() if x.strip() and not x.strip().startswith("#")]
         assert lines == [data["line"]], "the pointer names the line %r, ci/wrapper-line names %r" % (data["line"], lines)
+
+
+def test_the_proof_that_the_persona_file_reaches_the_pages_runs_after_a_red_of_the_step_before_it():
+    """A red of another test of part 1 must not hide whether a change of the persona file reaches the pages: the step runs unless the run is cancelled (round 50716179433:
+    the step was skipped behind a red of tests/test_context_locale_e2e.py and its four cases were never seen). It is a step of part 1 only, and the leg is red when either fails."""
+    step = _step(_leg_steps(), name="a change of the persona file reaches the pages (the real engine)")
+    condition = str(step.get("if", "")).replace("${{", "").replace("}}", "").strip()
+    assert "!cancelled()" in condition and "matrix.part == 1" in condition, \
+        "wrapper-on-this-core.yml: the persona step must say `if: ${{ !cancelled() && matrix.part == 1 }}` (it runs after a red of the step before it, on part 1 only); it says %r (%s)" % (step.get("if"), RULE)
+    assert "continue-on-error" not in step, "wrapper-on-this-core.yml: the persona step is red when it fails (no continue-on-error)"
+
