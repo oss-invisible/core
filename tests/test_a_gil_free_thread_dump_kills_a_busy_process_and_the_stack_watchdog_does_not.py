@@ -1,13 +1,14 @@
-"""faulthandler's thread dump crashes a process whose threads churn frames, and the e2e stack watchdog does not: the hazard behind the deaths of the Windows e2e workers.
+"""The e2e stack watchdog survives a process whose threads churn frames, the load on which faulthandler's thread dump crashed the Windows e2e workers.
 
-Both halves run the same load in a child python: 32 threads that call a recursive function and start and join a short thread, over and over, so that frames
+The child python runs this load: 32 threads that call a recursive function and start and join a short thread, over and over, so that frames
 are created and freed all the time, while a watchdog dumps the stacks of every thread every millisecond.
 
-* The old mechanism, ``faulthandler.dump_traceback_later(0.001, repeat=True)``, copies the frames of every thread without the GIL. The child must die with a
-  crash status (a signal on Linux, an NT status such as 0xC0000005 on Windows), never end well and never end with an exception (status 1). Measured on Windows,
-  three runs of three on each of 3.11 to 3.15 end with 0xC0000005, mostly in 0.1 to 0.5 s (the slowest, 34 s on 3.15, 13 s on 3.14); the child gets 60 s before the test says that this Python did not show the hazard. This is the proof that the hazard is real.
-* The new watchdog (``invisible_core.testing.stack_watchdog``) at a period of 1 ms, on the same load, must let the child run for SURVIVAL_S = 6 s (at least 12 times what the old
-  one lasts, and about 60 times in the usual 0.1 s) and end with status 0, with the file holding a dump of the threads for at least 20 dumps.
+* The old mechanism, ``faulthandler.dump_traceback_later(0.001, repeat=True)``, copies the frames of every thread without the GIL and crashes a child
+  that churns frames, but by chance and not at a time one can wait for: since CPython 3.14.1 faulthandler checks that a frame or a code object is not
+  invalid or freed (gh-140815, https://docs.python.org/3.14/whatsnew/changelog.html, section "Python 3.14.1 final", Library), and on round 50766050392 (Windows,
+  3.14.11) the child lived 60 s and ended with status 0. A test that waits a fixed time for a crash CPython gives by chance is not a guard of ours, so it is not
+  here: the rate of the crash by version of Python is a study, and the guard against arming that dump is ``tests/test_no_file_arms_a_gil_free_thread_dump.py``.
+* The new watchdog (``invisible_core.testing.stack_watchdog``) at a period of 1 ms, on the same load, must let the child run for SURVIVAL_S = 6 s and end with status 0, with the file holding a dump of the threads for at least 20 dumps.
 
 The child sets itself up not to leave a trace of its crash: on Windows the error mode without the crash box (no Windows Error Reporting dialog and no dump
 in the LocalDumps folder of a job that keeps them), on Linux a core limit of 0.
@@ -26,12 +27,11 @@ pytestmark = pytest.mark.integration
 SRC = Path(__file__).resolve().parent.parent / "src"
 SURVIVAL_S = 6.0
 THREADS = 32
-HAZARD_DEADLINE_S = 60.0
 
 CHILD = '''
 import json, os, sys, threading, time
 
-mode, seconds, threads, src_dir, log_path = sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5]
+seconds, threads, src_dir, log_path = float(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4]
 if sys.platform == "win32":
     import ctypes
     ctypes.windll.kernel32.SetErrorMode(0x8003)
@@ -74,51 +74,32 @@ class Sink:
         self.file.flush()
 
 
-if mode == "old":
-    import faulthandler
-    faulthandler.dump_traceback_later(0.001, repeat=True, file=open(os.devnull, "w"))
-else:
-    import invisible_core.testing.stack_watchdog as dog
-    sink = Sink(log_path)
-    dog.arm("stress", 0.001, 0.001, file=sink)
+import invisible_core.testing.stack_watchdog as dog
+sink = Sink(log_path)
+dog.arm("stress", 0.001, 0.001, file=sink)
 
 workers = [threading.Thread(target=churn, daemon=True) for _ in range(threads)]
 for w in workers:
     w.start()
 time.sleep(seconds)
 stop.set()
-if mode == "old":
-    faulthandler.cancel_dump_traceback_later()
-else:
-    dog.cancel()
+dog.cancel()
 for w in workers:
     w.join()
-print(json.dumps({"survived": True, "dumps": 0 if mode == "old" else sink.dumps}))
+print(json.dumps({"survived": True, "dumps": sink.dumps}))
 '''
 
 
-def _run(tmp_path: Path, mode: str, seconds: float, timeout: float):
-    script = tmp_path / ("child_%s.py" % mode)
+def _run(tmp_path: Path, seconds: float, timeout: float):
+    script = tmp_path / "child.py"
     script.write_text(CHILD, encoding="utf-8")
     log = tmp_path / "dumps.log"
-    done = subprocess.run([sys.executable, str(script), mode, str(seconds), str(THREADS), str(SRC), str(log)], capture_output=True, text=True, timeout=timeout)
+    done = subprocess.run([sys.executable, str(script), str(seconds), str(THREADS), str(SRC), str(log)], capture_output=True, text=True, timeout=timeout)
     return done, log
 
 
-def _crashed(returncode: int) -> bool:
-    """A signal on POSIX (negative), an NT status (0xC0000005 and the like, from 0x80000000) on Windows. An exception of Python is 1, a good end is 0."""
-    return returncode < 0 or returncode >= 0x80000000
-
-
-def test_the_dump_of_faulthandler_kills_a_process_that_churns_frames(tmp_path):
-    done, _ = _run(tmp_path, "old", HAZARD_DEADLINE_S, HAZARD_DEADLINE_S + 60)
-    assert _crashed(done.returncode), (
-        "faulthandler.dump_traceback_later(0.001, repeat=True) did not crash the child on this Python (%s, status %s): the GIL-free copy of the frames "
-        "did not show on %d threads in %d s. stdout %r, stderr %r" % (sys.version.split()[0], done.returncode, THREADS, HAZARD_DEADLINE_S, done.stdout[-200:], done.stderr[-500:]))
-
-
-def test_the_stack_watchdog_survives_the_same_load_for_sixty_times_as_long(tmp_path):
-    done, log = _run(tmp_path, "new", SURVIVAL_S, SURVIVAL_S + 120)
+def test_the_stack_watchdog_survives_a_process_that_churns_frames(tmp_path):
+    done, log = _run(tmp_path, SURVIVAL_S, SURVIVAL_S + 120)
     assert done.returncode == 0, "the child ended with status %s after at most %s s, stderr %r" % (done.returncode, SURVIVAL_S, done.stderr[-800:])
     result = json.loads(done.stdout)
     assert result["survived"] and result["dumps"] >= 20, result
