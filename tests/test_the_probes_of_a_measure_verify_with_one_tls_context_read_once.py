@@ -68,7 +68,7 @@ def test_a_measure_behind_a_proxy_reads_the_bundle_of_authorities_once(lab, monk
     assert len(reads) == 1, "every probe on 443 read the bundle itself instead of the one context of the measurement: " + _saw(reads, exit, proxy)
 
 
-def test_a_measure_behind_an_https_proxy_reads_the_bundle_of_authorities_once(lab, https_proxy_by_name, monkeypatch):
+def test_a_measure_behind_an_https_proxy_reads_the_bundle_of_authorities_once(lab, https_proxy_by_name, monkeypatch):  # noqa: F811 - the fixture imported at the top is the argument
     double = https_proxy_by_name
     reads, exit = _reads_of_a_bundle(monkeypatch, lambda: _geo.measure_exit(double.proxy, ()))
     assert exit.seen_error is None and exit.seen == EXIT4, "the exit was not measured, the count is of another road: " + _saw(reads, exit, double.server)

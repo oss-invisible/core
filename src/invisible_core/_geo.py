@@ -684,8 +684,10 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
         return _proxy_authorization(*requests.utils.get_auth_from_url(proxy))
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
-        if self._trust is not None and proxy.lower().startswith("https:"):
-            proxy_kwargs.setdefault("proxy_ssl_context", self._trust.context)   # the TLS to an HTTPS proxy reads no file either
+        if self._trust is not None:
+            # urllib3 reads ``proxy_ssl_context`` only to open TLS to the proxy itself (urllib3/connection.py:834-836, 875-876 and 943-955, 2.8.0): for an
+            # HTTP proxy the context is kept and never used, so the proxy is not told apart by its scheme here, and the TLS to an HTTPS proxy reads no file either
+            proxy_kwargs.setdefault("proxy_ssl_context", self._trust.context)
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
         if self._until is not None:   # the adapter is made only for a road spoken to by HTTP CONNECT (``Road.http_connect``), whose proxy this is
             manager.pool_classes_by_scheme = {"http": functools.partial(_TimedHTTPPool, until=self._until, addresses=self._addresses),
