@@ -119,13 +119,26 @@ def test_a_message_changes_what_the_pages_of_the_context_it_names_read(browser, 
     apply(browser, {"contexts": [{"browserContextId": pages.named.context_id, "timezoneId": zone, "locale": LANGUAGES[tag]}],
                     "prefs": {CORES_PREF: cores}})
 
-    after = pages.read("named")
-    assert after["zone"] == zone and after["offset"] == ZONES[zone], \
-        "the zone the page reads is not the one of the message: %r" % (after,)
-    assert after["language"] == tag and after["languages"][0] == tag, \
-        "the languages the page reads are not the ones of the message: %r" % (after,)
-    assert after["cores"] == cores, "the processors the page reads are not the ones of the message: %r" % (after,)
-
+    # DIAGNOSTIC (branch diag/pl18-zone-timing, never merged): read again every 100 ms for up to 5 s and say when each value arrived.
+    import time
+    started = time.monotonic()
+    arrived = {}
+    reads = []
+    while True:
+        after = pages.read("named")
+        elapsed = int((time.monotonic() - started) * 1000)
+        reads.append((elapsed, after["zone"], after["language"], after["cores"]))
+        if after["zone"] == zone and after["offset"] == ZONES[zone]:
+            arrived.setdefault("zone", elapsed)
+        if after["language"] == tag:
+            arrived.setdefault("language", elapsed)
+        if after["cores"] == cores:
+            arrived.setdefault("cores", elapsed)
+        if len(arrived) == 3 or elapsed > 5000:
+            break
+        time.sleep(0.1)
+    raise AssertionError("DIAG zone-timing: asked zone=%s language=%s cores=%s; arrived (ms after the first read that followed the answer)=%r; "
+                         "first read=%r; last read=%r; number of reads=%d" % (zone, tag, cores, arrived, reads[0], reads[-1], len(reads)))
     other = pages.read("other")
     assert other["zone"] == before_other["zone"] and other["offset"] == before_other["offset"], \
         "a context the message does not name changed its zone: %r -> %r" % (before_other, other)
