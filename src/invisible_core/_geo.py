@@ -37,6 +37,7 @@ import ssl
 import sys
 import threading
 import time
+import types
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 from urllib.parse import quote, urlsplit
 # At import, as in prefs.py: zoneinfo resolves its search path from the real
@@ -50,6 +51,7 @@ import urllib3.connectionpool
 import urllib3.contrib.socks
 import urllib3.exceptions
 import urllib3.util.connection
+import urllib3.util.ssl_
 
 from . import _udp_exit, environment
 from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
@@ -597,6 +599,56 @@ _V4_SOURCE = ("0.0.0.0", 0)
 _V6_SOURCE = ("::", 0)
 
 
+# ⛔ THE FILE OF CERTIFICATE AUTHORITIES A MEASURE TRUSTS IS READ ONCE PER MEASURE, BEFORE THE CLOCK OF ANY PROBE STARTS, and every probe of the
+# measure verifies against that one context (:class:`_SharedTrust`). ``urllib3`` makes a TLS context and reads the whole bundle into it (the
+# ``certifi`` file, about 140 authorities) for EVERY connection: a measure makes about ten TLS connections to the echoes at once, so the
+# first measure of a process (the first use of TLS in it: nothing is warm) had every probe wait for ten reads of the file taking turns under
+# the GIL (measured: 10 contexts at once 0.53 s, each one held up to 0.53 s, on a PC; a runner with two processors goes past the 1.5 s that
+# is half of the slice of a probe, and a probe that waited that long is ``unmeasured``). The context is the one ``urllib3`` makes for
+# ``verify=<bundle>``, with the arguments it gives (``create_urllib3_context`` of the default protocol and a required certificate) and the
+# bundle ``requests`` itself picks for the pool (``cert_verify``): the same options, ciphers, versions and protocols, so the ClientHello that
+# reaches the proxy and the echo is the one it was (a retail Firefox does not read a file for each connection either).
+class _SharedTrust:
+    """One TLS context that trusts the bundle ``requests`` hands every pool of a measure (``REQUESTS_CA_BUNDLE``, ``CURL_CA_BUNDLE`` or its own
+    file), made once by :meth:`of_requests`. :meth:`apply` hands it to the pool of a request (the TLS to the destination) and
+    :attr:`context` to the proxy manager of an HTTPS proxy (the TLS to the proxy): the pool then reads no file."""
+
+    def __init__(self, bundle: str, context: "ssl.SSLContext") -> None:
+        self.bundle = bundle
+        self.context = context
+
+    @classmethod
+    def of_requests(cls) -> "Optional[_SharedTrust]":
+        """The context of the bundle ``requests`` is about to use for a ``verify=True`` request, or ``None`` when that trust is not one
+        readable file (a directory, a path that is not there): the requests then keep what they do on their own."""
+        try:
+            with requests.Session() as session:
+                verify = session.merge_environment_settings("https://echo.invalid/", {}, None, None, None)["verify"]
+            pool = types.SimpleNamespace()   # what ``cert_verify`` writes the trust of a pool on
+            requests.adapters.HTTPAdapter().cert_verify(pool, "https://echo.invalid/", verify, None)
+            bundle = getattr(pool, "ca_certs", None)   # a directory of authorities is set as ``ca_cert_dir``, not here
+            if not isinstance(bundle, str) or not os.path.isfile(bundle):
+                return None
+            # The arguments with which ``urllib3.connection._ssl_wrap_socket_and_match_hostname`` makes the context of a connection that was
+            # given none, then what ``ssl_wrap_socket`` does with ``ca_certs``.
+            context = urllib3.util.ssl_.create_urllib3_context(
+                ssl_version=urllib3.util.ssl_.resolve_ssl_version(None), ssl_minimum_version=None, ssl_maximum_version=None,
+                cert_reqs=urllib3.util.ssl_.resolve_cert_reqs("CERT_REQUIRED"))
+            context.load_verify_locations(cafile=bundle)
+        except (OSError, ssl.SSLError, ValueError, TypeError):
+            return None
+        return cls(bundle, context)
+
+    def apply(self, pool: Any) -> None:
+        """Make ``pool`` (an ``HTTPSConnectionPool`` whose trust ``cert_verify`` just wrote) verify with the shared context: only when its
+        trust is the bundle of this one; any other pool is left as it is."""
+        conn_kw = getattr(pool, "conn_kw", None)
+        if conn_kw is None or getattr(pool, "ca_certs", None) != self.bundle or getattr(pool, "ca_cert_dir", None):
+            return
+        pool.ca_certs = None   # ``ssl_wrap_socket`` reads the file again for a context that is given a ``ca_certs``
+        conn_kw["ssl_context"] = self.context
+
+
 class _BoundAdapter(requests.adapters.HTTPAdapter):
     """An adapter whose pool opens every socket bound to ``source_address`` (when given), and whose tunnels through an HTTP or HTTPS proxy
     wait for the reply to the ``CONNECT`` under the time left of the question (``until``, see :class:`_Bounds`).
@@ -607,13 +659,19 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
     ``addresses``, those of its name that the measure looked up once (:class:`_OpensAtTheAddresses`); ``None``: at the name."""
 
     def __init__(self, source_address: "Optional[tuple[str, int]]" = None, until: Optional[float] = None,
-                 addresses: "Optional[Sequence[str]]" = None, **kwargs: Any) -> None:
+                 addresses: "Optional[Sequence[str]]" = None, trust: "Optional[_SharedTrust]" = None, **kwargs: Any) -> None:
         # Before the base class: its __init__ builds the pool manager, which
         # asks for this.
         self._source_address = source_address
         self._until = until
         self._addresses = addresses
+        self._trust = trust
         super().__init__(**kwargs)
+
+    def cert_verify(self, conn, url, verify, cert):
+        super().cert_verify(conn, url, verify, cert)
+        if self._trust is not None:
+            self._trust.apply(conn)
 
     def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
         if self._source_address is not None:
@@ -626,6 +684,8 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
         return _proxy_authorization(*requests.utils.get_auth_from_url(proxy))
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
+        if self._trust is not None and proxy.lower().startswith("https:"):
+            proxy_kwargs.setdefault("proxy_ssl_context", self._trust.context)   # the TLS to an HTTPS proxy reads no file either
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
         if self._until is not None:   # the adapter is made only for a road spoken to by HTTP CONNECT (``Road.http_connect``), whose proxy this is
             manager.pool_classes_by_scheme = {"http": functools.partial(_TimedHTTPPool, until=self._until, addresses=self._addresses),
@@ -646,19 +706,22 @@ class _Bounds(tuple):
     budget of the question ends, and ``connect_by_http``: whether the road of the request is spoken to by HTTP ``CONNECT``, the column
     ``http_connect`` of its row of :data:`invisible_core._proxy.ROADS`, given by whoever builds the probe and knows the road; and
     ``addresses``, those of the name of the proxy that the measure looked up once (:func:`_proxy_addresses`; ``None``: the name is the
-    connection's to look up). A pair like any other for ``requests``; the code that waits for the reply to a ``CONNECT`` reads ``until``, the
-    code that opens the TCP connection to the proxy reads ``addresses``."""
+    connection's to look up), and ``trust``, the context that the measure made once for the bundle it trusts (:class:`_SharedTrust`; ``None``:
+    every connection reads the bundle itself). A pair like any other for ``requests``; the code that waits for the reply to a ``CONNECT`` reads
+    ``until``, the code that opens the TCP connection to the proxy reads ``addresses``, the adapters read ``trust``."""
 
     until: float
     connect_by_http: bool
     addresses: "Optional[Sequence[str]]"
+    trust: "Optional[_SharedTrust]"
 
     def __new__(cls, connect: float, read: float, until: float, connect_by_http: bool = False,
-                addresses: "Optional[Sequence[str]]" = None) -> "_Bounds":
+                addresses: "Optional[Sequence[str]]" = None, trust: "Optional[_SharedTrust]" = None) -> "_Bounds":
         pair = super().__new__(cls, (connect, read))
         pair.until = until
         pair.connect_by_http = connect_by_http
         pair.addresses = addresses
+        pair.trust = trust
         return pair
 
 
@@ -966,10 +1029,17 @@ class _SocksAdapter(requests.adapters.HTTPAdapter):
     """An adapter whose requests through a SOCKS proxy are connected as Firefox connects (:class:`_SocksBackup`) under the time left of the
     question (``until``, see :class:`_Bounds`). Made only for a road that is not spoken to by HTTP ``CONNECT``."""
 
-    def __init__(self, until: float, addresses: "Optional[Sequence[str]]" = None, **kwargs: Any) -> None:
+    def __init__(self, until: float, addresses: "Optional[Sequence[str]]" = None, trust: "Optional[_SharedTrust]" = None,
+                 **kwargs: Any) -> None:
         self._until = until
         self._addresses = addresses
+        self._trust = trust
         super().__init__(**kwargs)
+
+    def cert_verify(self, conn, url, verify, cert):
+        super().cert_verify(conn, url, verify, cert)
+        if self._trust is not None:
+            self._trust.apply(conn)
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
@@ -982,7 +1052,7 @@ def _get_through_socks(url: str, proxies: "Dict[str, str]", timeout: Any, **kwar
     """``requests.get`` for a road that is not spoken to by HTTP ``CONNECT``, whose ``timeout`` is the :class:`_Bounds` of the question: the same
     request, over the SOCKS connection of :class:`_SocksAdapter`."""
     with requests.Session() as session:
-        adapter = _SocksAdapter(timeout.until, getattr(timeout, "addresses", None))
+        adapter = _SocksAdapter(timeout.until, getattr(timeout, "addresses", None), getattr(timeout, "trust", None))
         session.mount("https://", adapter)
         session.mount("http://", adapter)
         return session.get(url, proxies=proxies, timeout=timeout, **kwargs)
@@ -1009,7 +1079,7 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
         # A road spoken to by HTTP CONNECT (said by the bounds, from its row of the table of roads): the reply to its CONNECT is waited for
         # under the time left of the question (`_wait_for_the_connect_reply`).
         with requests.Session() as session:
-            adapter = _BoundAdapter(until=timeout.until, addresses=getattr(timeout, "addresses", None))
+            adapter = _BoundAdapter(until=timeout.until, addresses=getattr(timeout, "addresses", None), trust=getattr(timeout, "trust", None))
             session.mount("https://", adapter)
             session.mount("http://", adapter)
             return session.get(url, proxies=proxies, timeout=timeout)
@@ -1021,7 +1091,7 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
         return requests.get(url, proxies=proxies, timeout=timeout)
     source = _V6_SOURCE if family == socket.AF_INET6 else _V4_SOURCE
     with requests.Session() as session:
-        adapter = _BoundAdapter(source)
+        adapter = _BoundAdapter(source, trust=getattr(timeout, "trust", None))
         session.mount("https://", adapter)
         session.mount("http://", adapter)
         try:
@@ -1354,7 +1424,8 @@ def _echo_address(text: str, by_literal: bool) -> str:
 
 def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[str, str]]", proxy: Optional[Dict[str, str]],
              timeout: float, remaining: float, connect_by_http: bool = False,
-             addresses: "Optional[Sequence[str]]" = None) -> "Tuple[Optional[str], Optional[_Attempt]]":
+             addresses: "Optional[Sequence[str]]" = None,
+             trust: "Optional[_SharedTrust]" = None) -> "Tuple[Optional[str], Optional[_Attempt]]":
     """ONE request to ONE echo, made once: ``(the address it reports, None)``, or ``(None, the attempt that failed)``. The address is of the
     family ``question`` is about, is routable, and for ``v6`` is one the core accepts as the network of a home; anything else is a
     failed attempt. ``remaining`` is what is left of the deadline of the question: a request through a SOCKS proxy takes the connect half
@@ -1362,7 +1433,8 @@ def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[
     mapping, or the LIST of the mappings of a SOCKS proxy, one per address of its name (:func:`_try_each_address`). ``connect_by_http`` is the
     column ``http_connect`` of the road of the request (the caller knows the road): whether the reply to its ``CONNECT`` is waited for under the
     time left of the question (:func:`_wait_for_the_connect_reply`). ``addresses`` are those of the name of the proxy that the measure looked
-    up once (:func:`_proxy_addresses`): the request carries them in its bounds to the code that opens the TCP connection to the proxy."""
+    up once (:func:`_proxy_addresses`): the request carries them in its bounds to the code that opens the TCP connection to the proxy. ``trust``
+    is the context the measure made once for the bundle (:class:`_SharedTrust`): the request carries it in its bounds to the adapter."""
     started = time.monotonic()
     try:
         # A PAIR, not a scalar. `requests` applies a scalar timeout to the CONNECT phase and then again to the READ
@@ -1373,7 +1445,7 @@ def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[
         slice_ = min(timeout, remaining)
         # The family of the socket is told only to a request the host makes itself and bound to one family.
         bound = {} if proxies else {"family": _SOCKET_FAMILY[question]}
-        resp = _try_each_address(lambda way: _http_get(url, proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, started + remaining, connect_by_http, addresses), **bound),
+        resp = _try_each_address(lambda way: _http_get(url, proxies=way, timeout=_Bounds(slice_ / 2, slice_ / 2, started + remaining, connect_by_http, addresses, trust), **bound),
                                  proxies)
         resp.raise_for_status()
         parsed = ipaddress.ip_address(_echo_address(resp.text, by_literal))   # raises ValueError if not an IP
@@ -1402,7 +1474,8 @@ def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[
 
 
 def _ask(question: str, urls: "Tuple[str, ...]", by_literal: bool, proxies: "Optional[Dict[str, str]]",
-         proxy: Optional[Dict[str, str]], timeout: float, budget: float) -> "Tuple[Optional[str], List[_Attempt]]":
+         proxy: Optional[Dict[str, str]], timeout: float, budget: float,
+         trust: "Optional[_SharedTrust]" = None) -> "Tuple[Optional[str], List[_Attempt]]":
     """One question of the exit of a DIRECT session (``v4`` or ``v6``): the echoes in turn until one answers with an address of the
     family the question is about. ``(address or None, the attempts that failed)``."""
     attempts: "List[_Attempt]" = []
@@ -1411,7 +1484,7 @@ def _ask(question: str, urls: "Tuple[str, ...]", by_literal: bool, proxies: "Opt
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
-        address, attempt = _ask_one(question, url, by_literal, proxies, proxy, timeout, remaining)
+        address, attempt = _ask_one(question, url, by_literal, proxies, proxy, timeout, remaining, trust=trust)
         if address is not None:
             return address, attempts
         assert attempt is not None
@@ -1565,13 +1638,14 @@ def judge_probes(answers: "Sequence[_Answer]") -> Judgement:
 
 def _probe_through_proxy(probe: _Probe, proxies: "Dict[str, str]", proxy: Optional[Dict[str, str]], timeout: float,
                          budget: float, connect_by_http: bool = False,
-                         addresses: "Optional[Sequence[str]]" = None) -> "Tuple[Optional[str], Optional[_Attempt]]":
+                         addresses: "Optional[Sequence[str]]" = None,
+                         trust: "Optional[_SharedTrust]" = None) -> "Tuple[Optional[str], Optional[_Attempt]]":
     """One probe: one request to one echo, with no second request and no other echo (through a SOCKS proxy the request is made on the
     connection of :class:`_SocksBackup`, which has a backup beside it when it is slow, as Firefox's has). Its limit is the guard of a
     question (the ``timeout`` of each request and the budget of its family, :data:`_QUESTION_BUDGET`); when it runs out the probe has
     failed."""
     return _ask_one(probe.question, probe.url, probe.form == ADDRESS, proxies, proxy, timeout,
-                    min(budget, _QUESTION_BUDGET.get(probe.question, budget)), connect_by_http, addresses)
+                    min(budget, _QUESTION_BUDGET.get(probe.question, budget)), connect_by_http, addresses, trust)
 
 
 def _twin_through_proxy(probe: _Probe, proxies: "Dict[str, str]", road: Road, endpoint: ProxyEndpoint, timeout: float,
@@ -1601,7 +1675,8 @@ def _form_to_ask(known_forms: Optional[Forms]) -> Optional[str]:
 
 def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], road: Road, timeout: float,
                     budget: float, known_forms: Optional[Forms] = None,
-                    addresses: "Optional[Sequence[str]]" = None) -> "Tuple[Judgement, List[_Attempt], int]":
+                    addresses: "Optional[Sequence[str]]" = None,
+                    trust: "Optional[_SharedTrust]" = None) -> "Tuple[Judgement, List[_Attempt], int]":
     """Every probe of the road, ONCE, side by side (a thread for each probe and one for each twin, each on its own connection, and through
     a SOCKS proxy on a backup connection too when it is slow, :class:`_SocksBackup`), and what they say (:func:`judge_probes`).
     ``(judgement, the attempts that failed in the order of the probes, the number of probes)``. A probe whose attempt is of kind
@@ -1629,9 +1704,10 @@ def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], ro
 
     # Given only when there are some: a measure that was not given any (a test of the probes that stands in for ``_probe_through_proxy``) calls them as before.
     looked_up = {} if addresses is None else {"addresses": addresses}
+    trusted = {} if trust is None else {"trust": trust}
 
     def ask(index: int) -> None:
-        got[index] = _probe_through_proxy(probes[index], proxies[probes[index].form], proxy, timeout, budget, road.http_connect, **looked_up)
+        got[index] = _probe_through_proxy(probes[index], proxies[probes[index].form], proxy, timeout, budget, road.http_connect, **looked_up, **trusted)
 
     def twin(index: int) -> None:
         twins[index] = _twin_through_proxy(probes[index], proxies[probes[index].form], road, endpoint, timeout, budget, **looked_up)
@@ -1672,6 +1748,9 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
     # UDP exchange). What the browser and the proxy are given keeps the NAME (`proxy`, `endpoint`, the URL of the proxy of each request, the
     # `CONNECT`, the SNI and the certificate check of an HTTPS proxy): only the address of the TCP connection changes.
     addresses = _proxy_addresses(endpoint) if endpoint is not None else None
+    # ⛔ THE BUNDLE OF CERTIFICATE AUTHORITIES IS READ ONCE PER MEASURE, HERE, before the clock of any probe starts (:class:`_SharedTrust`): the probes on
+    # 443 verify against one context, and none of them reads the file while the others wait for the GIL.
+    trust = _SharedTrust.of_requests()
     # The UDP exchange runs beside the echoes, through the same proxy: the two are independent until they are compared, so
     # a launch pays the longer of the two and not their sum. A road with no relay starts none.
     pending = _udp_exit.start_measurement(proxy, stun_servers, addresses) if road.udp_relay and len(stun_servers) else None
@@ -1684,7 +1763,7 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
         def run(question: str) -> None:
             urls, by_literal = questions[question]
             answers[question] = _ask(question, urls, by_literal, None, proxy, timeout,
-                                     min(budget, _QUESTION_BUDGET.get(question, budget)))
+                                     min(budget, _QUESTION_BUDGET.get(question, budget)), trust)
 
         threads = [threading.Thread(target=run, args=(question,), name=f"invisible-exit-{question}", daemon=True)
                    for question in questions]
@@ -1700,7 +1779,7 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
         v4_failed = tuple(answers.get("v4", (None, []))[1])
         forms, stable = Forms(ACCEPTED, ACCEPTED, ACCEPTED), None
     else:
-        judgement, attempts, total = _probe_the_road(endpoint, proxy, road, timeout, budget, known_forms, addresses)
+        judgement, attempts, total = _probe_the_road(endpoint, proxy, road, timeout, budget, known_forms, addresses, trust)
         v4, v6, forms, stable = judgement.v4, judgement.v6, judgement.forms, judgement.stable
         v4_failed = tuple(a for a in attempts if a.url in set(_LITERAL_ECHOES["v4"]) | set(_NAME_ECHOES["v4"]))
 
