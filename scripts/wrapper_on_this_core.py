@@ -24,15 +24,16 @@ the run the day it is written; nobody keeps a list.
         is can be said only by the workflow, which checks main out: a copy that cannot
         be read is red; "main has no copy" is declared with --main-has-no-script, and
         only for the pull request that adds this file.
-    wrapper_on_this_core.py wrapper-sha --event NAME [--ref-type TYPE] [--body-file PATH]
+    wrapper_on_this_core.py wrapper-sha --event NAME [--ref-type TYPE] [--body-file PATH] [--head-ref NAME] [--line-file PATH]
         which commit of the wrapper every leg of the run tries, resolved ONCE per run by
         `wrapper-job-needed` (never by a leg): the head of the wrapper's `main`, except on a
         pull request whose body DECLARES another branch with one line, `wrapper-ref: <branch>`
-        (see `choose_wrapper_ref`): the branch must exist in the wrapper's repository. Prints
+        (see `choose_wrapper_ref`): the branch must exist in the wrapper's repository. With `--head-ref` and `--line-file` the
+        order is declared, then the TWIN (the wrapper's branch named like the core's), then the wrapper line (ci/wrapper-line), then main. Prints
         the sha (40 lower-case hex); writes `sha=`, `main_sha=` (the head of the wrapper's main,
         the judge of the unit suite) and `branch=` to $GITHUB_OUTPUT, and the reason to
         $GITHUB_STEP_SUMMARY. A malformed line, two lines, a missing branch, a `git ls-remote` that
-        answers none of its 3 attempts of 30 s or a sha that is not 40 hex is exit 1 with the reason and no
+        answers none of its 3 attempts of 20 s or a sha that is not 40 hex is exit 1 with the reason and no
         output. Not for a release (a tag, a manual run): each leg reads ci/wrapper-proof.json.
     wrapper_on_this_core.py leg-sha --input {wrapper-sha,wrapper-main-sha} --given VALUE --event NAME [--ref-type TYPE] [--proof-file PATH]
         what a leg of a reusable workflow checks out: the commit its caller handed it (`--given`),
@@ -56,6 +57,10 @@ the run the day it is written; nobody keeps a list.
         the check of the series run the proof file names (see `check_release_plan`; scripts/verify_series_run.sh runs it on a pull
         request, a push and a tag): that run concluded success, and its `release-plan` names the same wrapper commit and the
         seal's series commit; a 'published' plan also comes from published-gate.yml on main, by hand, and names the seal's tag.
+    wrapper_on_this_core.py proof-scope
+        reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REF_TYPE and GITHUB_HEAD_REF (the variables every step has) and says whether the
+        version of ci/wrapper-proof.json is judged HERE (see `proof_scope`): prints `strict` or `not-judged` on stdout and the
+        reason on stderr (and in the step summary). Exit 0 either way; an event it does not know is `strict`.
     wrapper_on_this_core.py check-wrapper-proof --file PATH --wrapper DIR --version V
         exit 1 unless the wrapper at DIR is the declared commit (its HEAD) and its
         pyproject.toml pins exactly `invisible_core==V`.
@@ -101,7 +106,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 __all__ = ["WrapperRefError", "ProofError", "PROOF_FILE", "is_release_event", "read_wrapper_proof", "previous_release", "proof_problems", "read_proof", "write_wrapper_proof", "check_release_plan", "artifact_id", "validate_plan",
-           "proof_version", "tree_version", "choose_wrapper_ref", "resolve_wrapper_shas", "leg_sha", "declared_wrapper_refs", "EXCLUDED", "WITNESSES", "witness_problems", "computed_list", "excluded_nodes", "files_of", "judge_junit", "load_seconds",
+           "proof_version", "tree_version", "proof_scope", "read_wrapper_line", "WRAPPER_LINE_FILE", "choose_wrapper_ref", "resolve_wrapper_shas", "leg_sha", "declared_wrapper_refs", "EXCLUDED", "WITNESSES", "witness_problems", "computed_list", "excluded_nodes", "files_of", "judge_junit", "load_seconds",
            "missing_from", "plan_parts", "problems_in_junit"]
 
 #: A wrapper test file that imports the Juggler client of the core.
@@ -457,11 +462,11 @@ def _branch_name_problem(name: str) -> str | None:
     return None
 
 
-#: One question to the wrapper's repository is asked up to LS_REMOTE_ATTEMPTS times, each one bounded by LS_REMOTE_TIMEOUT_SECONDS. The
-#: worst case of `wrapper-sha` (two branches, every attempt without an answer) stays inside the 5 minutes of `wrapper-job-needed`, so the
+#: One question to the wrapper's repository is asked up to LS_REMOTE_ATTEMPTS times, each one bounded by LS_REMOTE_TIMEOUT_SECONDS (20 s: a call that answers takes about one). The
+#: worst case of `wrapper-sha` (three branches: the twin, the wrapper line and main, every attempt without an answer) stays inside the 5 minutes of `wrapper-job-needed`, so the
 #: declared red below comes before the job's own limit (tests/test_the_wrapper_commit_is_resolved_once_per_run.py).
 LS_REMOTE_ATTEMPTS = 3
-LS_REMOTE_TIMEOUT_SECONDS = 30
+LS_REMOTE_TIMEOUT_SECONDS = 20
 
 
 def _ls_remote_heads(branch: str) -> str:
@@ -486,38 +491,86 @@ def _ls_remote_heads(branch: str) -> str:
                           "run is not known, and no leg runs on a guess")
 
 
+WRAPPER_LINE_FILE = "ci/wrapper-line"
+
+
+def read_wrapper_line(path) -> str | None:
+    """The branch of the wrapper's repository that ``path`` names (the wrapper line of the release), or None when there is no file.
+    The file is comment lines (`#`) and exactly ONE line with the branch; a file with none or two, or a name that is not a branch name, is
+    a ``WrapperRefError``: a file that exists is read, never ignored."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise WrapperRefError(f"{path} cannot be read ({type(exc).__name__})") from exc
+    lines = [x.strip() for x in text.replace("\r\n", "\n").split("\n") if x.strip() and not x.strip().startswith("#")]
+    if len(lines) != 1:
+        raise WrapperRefError(f"{path} must hold exactly one line with the wrapper branch (and `#` comments), it holds {len(lines)}")
+    name = lines[0]
+    if not re.fullmatch(r"[A-Za-z0-9._/-]+", name) or _branch_name_problem(name):
+        raise WrapperRefError(f"{path}: {name!r} is not a branch name (letters, digits and . _ - /, no leading `-`, `.` or `/`)")
+    return name
+
+
+def _exists_in(out: str, branch: str) -> bool:
+    return any(row.split("\t")[-1].strip() == f"refs/heads/{branch}" for row in out.splitlines() if row.strip())
+
+
 def choose_wrapper_ref(event: str, body: str | None, ls_remote=None, ref_type: str | None = None,
-                       proof_file=None) -> tuple[str, str]:
+                       proof_file=None, head_ref: str = "", line_file=None) -> tuple[str, str]:
     """(ref, why): the branch (for a release, the commit) of the wrapper to check out. Raises ``WrapperRefError``.
+
+    Outside a release, in this order: (1) the branch a pull request DECLARES (`wrapper-ref:`); (2) the TWIN, the wrapper's branch with the
+    name of the branch of the core being tried (``head_ref``), when it exists; (3) the wrapper LINE of the release, the branch ``line_file``
+    (ci/wrapper-line) names, which must exist; (4) the wrapper's main. ``line_file`` None skips (3). A merge group has no branch or body of its
+    own: (3), then (4).
 
     ``ls_remote(branch)`` returns the text of `git ls-remote --heads <wrapper> refs/heads/<branch>`
     (injected by the tests). A tag or a manual run (``is_release_event``) reads ``proof_file``."""
     if is_release_event(event, ref_type):
         sha = read_wrapper_proof(proof_file or PROOF_FILE)
         return sha, f"event `{event}`: the commit {PROOF_FILE} declares, the wrapper release that pins this core (a `wrapper-ref:` line is not read)"
+    ask = ls_remote or _ls_remote_heads
+    if event == "pull_request":
+        lines = declared_wrapper_refs(body or "")
+        if len(lines) > 1:
+            raise WrapperRefError("the body of the pull request has " + str(len(lines)) + " `wrapper-ref:` lines, one is allowed: "
+                                  + " | ".join(repr(x) for x in lines))
+        if lines:
+            m = _DECLARATION_OK.match(lines[0])
+            if not m:
+                raise WrapperRefError(f"malformed line {lines[0]!r}: it is `wrapper-ref: <branch>`, one space, the branch "
+                                      "made of letters, digits and . _ - / and nothing else")
+            branch = m.group(1)
+            problem = _branch_name_problem(branch)
+            if problem:
+                raise WrapperRefError(f"malformed line {lines[0]!r}: {problem}")
+            if not _exists_in(ask(branch), branch):
+                raise WrapperRefError(f"the branch `{branch}` declared by the pull request does not exist in {WRAPPER_REPO_URL}")
+            return branch, f"declared by the pull request (`wrapper-ref: {branch}`), found in the wrapper's repository"
+    elif event not in ("merge_group", "push"):
+        return WRAPPER_DEFAULT_REF, f"event `{event}`: always the wrapper's {WRAPPER_DEFAULT_REF}, a `wrapper-ref:` line is not read"
+    twin = head_ref or ""
+    if (event in ("pull_request", "push") and twin and twin != WRAPPER_DEFAULT_REF and re.fullmatch(r"[A-Za-z0-9._/-]+", twin)
+            and not _branch_name_problem(twin) and _exists_in(ask(twin), twin)):
+        return twin, f"the twin: the wrapper has a branch named `{twin}`, like the branch of the core being tried"
+    if line_file is not None and not (event == "push" and twin == WRAPPER_DEFAULT_REF):
+        line = read_wrapper_line(line_file)
+        if line is not None:
+            if not _exists_in(ask(line), line):
+                raise WrapperRefError(f"the wrapper line `{line}` that {line_file} names does not exist in {WRAPPER_REPO_URL}: "
+                                      "change the file when the wrapper line of the release changes")
+            if event == "merge_group":
+                return line, (f"event `merge_group`: a queue run has no pull request body and no branch of its own, so the wrapper line of the release: "
+                              f"`{line}`, the branch {line_file} names (a declared branch was tried on the pull request's own run)")
+            return line, f"the wrapper line of the release: `{line}`, the branch {line_file} names (no twin of `{twin or 'the push'}` in the wrapper)"
     if event == "merge_group":
         return WRAPPER_DEFAULT_REF, (f"event `merge_group`: a queue run has no pull request body, so the wrapper's {WRAPPER_DEFAULT_REF} "
                                      "(a declared branch was tried on the pull request's own run)")
-    if event != "pull_request":
-        return WRAPPER_DEFAULT_REF, f"event `{event}`: always the wrapper's {WRAPPER_DEFAULT_REF}, a `wrapper-ref:` line is not read"
-    lines = declared_wrapper_refs(body or "")
-    if not lines:
+    if event == "pull_request":
         return WRAPPER_DEFAULT_REF, f"no `wrapper-ref:` line in the body of the pull request: the wrapper's {WRAPPER_DEFAULT_REF}"
-    if len(lines) > 1:
-        raise WrapperRefError("the body of the pull request has " + str(len(lines)) + " `wrapper-ref:` lines, one is allowed: "
-                              + " | ".join(repr(x) for x in lines))
-    m = _DECLARATION_OK.match(lines[0])
-    if not m:
-        raise WrapperRefError(f"malformed line {lines[0]!r}: it is `wrapper-ref: <branch>`, one space, the branch "
-                              "made of letters, digits and . _ - / and nothing else")
-    branch = m.group(1)
-    problem = _branch_name_problem(branch)
-    if problem:
-        raise WrapperRefError(f"malformed line {lines[0]!r}: {problem}")
-    out = (ls_remote or _ls_remote_heads)(branch)
-    if not any(row.split("\t")[-1].strip() == f"refs/heads/{branch}" for row in out.splitlines() if row.strip()):
-        raise WrapperRefError(f"the branch `{branch}` declared by the pull request does not exist in {WRAPPER_REPO_URL}")
-    return branch, f"declared by the pull request (`wrapper-ref: {branch}`), found in the wrapper's repository"
+    return WRAPPER_DEFAULT_REF, f"event `{event}`: always the wrapper's {WRAPPER_DEFAULT_REF}, a `wrapper-ref:` line is not read"
 
 
 def _head_sha(text: str, branch: str) -> str:
@@ -541,7 +594,8 @@ def _head_sha(text: str, branch: str) -> str:
     return shas[0]
 
 
-def resolve_wrapper_shas(event: str, body: str | None, ls_remote=None, ref_type: str | None = None) -> tuple[str, str, str, str]:
+def resolve_wrapper_shas(event: str, body: str | None, ls_remote=None, ref_type: str | None = None, head_ref: str = "",
+                         line_file=None) -> tuple[str, str, str, str]:
     """(branch, sha, main_sha, why): the wrapper commit a run tries, resolved ONCE, by `wrapper-job-needed`, and the
     commit of the wrapper's main (the judge of the unit suite is read from it). Raises ``WrapperRefError``.
 
@@ -559,7 +613,7 @@ def resolve_wrapper_shas(event: str, body: str | None, ls_remote=None, ref_type:
             seen[branch] = ask(branch)
         return seen[branch]
 
-    branch, why = choose_wrapper_ref(event, body, ls_remote=ls, ref_type=ref_type)
+    branch, why = choose_wrapper_ref(event, body, ls_remote=ls, ref_type=ref_type, head_ref=head_ref, line_file=line_file)
     main_sha = _head_sha(ls(WRAPPER_DEFAULT_REF), WRAPPER_DEFAULT_REF)
     sha = main_sha if branch == WRAPPER_DEFAULT_REF else _head_sha(ls(branch), branch)
     return branch, sha, main_sha, why
@@ -612,7 +666,7 @@ def _append_output(**values: str) -> None:
 def _cmd_wrapper_sha(args) -> int:
     body = Path(args.body_file).read_text(encoding="utf-8", errors="replace") if args.body_file else ""
     try:
-        branch, sha, main_sha, why = resolve_wrapper_shas(args.event, body, ref_type=args.ref_type)
+        branch, sha, main_sha, why = resolve_wrapper_shas(args.event, body, ref_type=args.ref_type, head_ref=args.head_ref, line_file=args.line_file)
     except WrapperRefError as exc:
         print(f"wrapper-sha: {exc}", file=sys.stderr)
         _write_summary(f"### wrapper tried on this core\n\n**RED**: {exc}")
@@ -658,6 +712,35 @@ class ProofError(WrapperRefError):
 def is_release_event(event: str, ref_type: str | None) -> bool:
     """A tag push or a manual run: the events that publish (or stand in for it)."""
     return event == "workflow_dispatch" or (event == "push" and ref_type == "tag")
+
+
+#: What a run that does not judge the version of the proof says (ci.yml's `wrapper-job-needed`, step by step, and scripts/verify_series_run.sh).
+PROOF_NOT_JUDGED = ("the version proof is judged in the release/* pull request, in the push to main, in the merge group and on the tag: "
+                    "ci/wrapper-proof.json is written by step 4c of the release")
+
+
+def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "") -> tuple[bool, str]:
+    """(strict, why): does this run judge the version of ci/wrapper-proof.json (the wrapper commit pins THIS core, and the series run it
+    names ran THIS seal)?
+
+    The file is written by step 4c of the release, from the release-plan of a green run of the series, and a proof of a version exists only
+    after that version's seal: between the seal and the release the file is the PREVIOUS release's and cannot pin this tree. So it is judged
+    where a release is: a tag or a manual run (``is_release_event``), a merge group, a push to main, and a pull request whose head branch is
+    `release/*`. Anywhere else (a pull request from another branch, a push of another branch) the form of the file and the existence of its
+    commit are still checked, and the version proof is not. An event this function does not know is strict: it is red, never skipped."""
+    if is_release_event(event, ref_type or None):
+        return True, f"event `{event}` is a release"
+    if event == "merge_group":
+        return True, "a merge group"
+    if event == "push":
+        if ref == "refs/heads/main":
+            return True, "a push to main"
+        return False, PROOF_NOT_JUDGED
+    if event == "pull_request":
+        if (head_ref or "").startswith("release/"):
+            return True, f"the head branch `{head_ref}` is a release branch"
+        return False, PROOF_NOT_JUDGED
+    return True, f"the event `{event}` has no rule: judged as a release, never skipped"
 
 
 def read_proof(path) -> dict:
@@ -920,6 +1003,18 @@ def _cmd_tree_version(_args) -> int:
     return 0
 
 
+def _cmd_proof_scope(_args) -> int:
+    strict, why = proof_scope(os.environ.get("GITHUB_EVENT_NAME", ""), os.environ.get("GITHUB_REF", ""),
+                              os.environ.get("GITHUB_REF_TYPE", ""), os.environ.get("GITHUB_HEAD_REF", ""))
+    if strict:
+        print(f"proof-scope: the version of ci/wrapper-proof.json is judged here ({why})", file=sys.stderr)
+    else:
+        print(f"proof-scope: {why}", file=sys.stderr)
+        _write_summary(f"### the version of the wrapper proof\n\nNot judged in this run: {why}.")
+    print("strict" if strict else "not-judged")
+    return 0
+
+
 def _cmd_read_wrapper_proof(args) -> int:
     try:
         print(read_wrapper_proof(args.file))
@@ -1169,6 +1264,8 @@ def main(argv=None) -> int:
     s.add_argument("--event", required=True)
     s.add_argument("--ref-type")
     s.add_argument("--body-file")
+    s.add_argument("--head-ref", default="")
+    s.add_argument("--line-file")
     s = sub.add_parser("leg-sha")
     s.add_argument("--input", required=True, choices=list(_LEG_INPUTS))
     s.add_argument("--given", default="")
@@ -1185,6 +1282,7 @@ def main(argv=None) -> int:
     s.add_argument("--ref-type", required=True)
     s.add_argument("--ref-name", required=True)
     sub.add_parser("tree-version")
+    sub.add_parser("proof-scope")
     s = sub.add_parser("read-wrapper-proof")
     s.add_argument("--file", required=True)
     s = sub.add_parser("read-series-run")
@@ -1221,7 +1319,7 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     return {"list": _cmd_list, "compare": _cmd_compare, "engine": _cmd_engine, "plan": _cmd_plan,
             "run": _cmd_run, "wrapper-sha": _cmd_wrapper_sha, "leg-sha": _cmd_leg_sha, "previous-release": _cmd_previous_release,
-            "proof-version": _cmd_proof_version, "tree-version": _cmd_tree_version,
+            "proof-version": _cmd_proof_version, "tree-version": _cmd_tree_version, "proof-scope": _cmd_proof_scope,
             "read-wrapper-proof": _cmd_read_wrapper_proof,
             "read-series-run": _cmd_read_series_run, "write-wrapper-proof": _cmd_write_wrapper_proof, "artifact-id": _cmd_artifact_id,
             "check-release-plan": _cmd_check_release_plan, "check-wrapper-proof": _cmd_check_wrapper_proof}[args.cmd](args)
