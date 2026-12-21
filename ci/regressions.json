@@ -2000,27 +2000,5 @@
   "fix": "oss-invisible/core@63c0054aff47d16f30522f28165b8d6bcd5bf6dc",
   "pr": "oss-invisible/core#464",
   "added": "2026-12-20"
- },
- {
-  "test": "tests/test_ci_engine_candidate.py::test_a_round_of_a_line_without_a_pointer_is_red",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a round of a line with no ci/engine-candidate.json took the published engine without a word: it is red, with where, what and how",
-  "fix": "oss-invisible/core@63c0054aff47d16f30522f28165b8d6bcd5bf6dc",
-  "pr": "oss-invisible/core#464",
-  "added": "2026-12-20"
- },
- {
-  "test": "tests/test_ci_engine_candidate.py::test_a_core_of_the_round_that_does_not_contain_the_core_of_the_engine_is_red[not-an-ancestor]",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "an engine of a candidate tested with a core the round does not contain is refused by the engine at launch: the round says so before it runs",
-  "fix": "oss-invisible/core@63c0054aff47d16f30522f28165b8d6bcd5bf6dc",
-  "pr": "oss-invisible/core#464",
-  "added": "2026-12-20"
  }
 ]
