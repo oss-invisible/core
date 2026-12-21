@@ -2121,5 +2121,16 @@
   "fix": "oss-invisible/core@f66dcf625b6a85f85b300be7eb314ef1a7a3ec07",
   "pr": "oss-invisible/core#463",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_wrapper_e2e_legs_take_the_engine_of_the_pointer.py::test_the_leg_asks_which_engine_and_takes_the_published_one_only_under_the_answer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the e2e legs of the wrapper in a round of the core ran on the published engine (firefox-76) with the wrapper line of the release: 52 refusals of road.exit.v6 and 12 minutes of slow red per leg (round 50682437987); a round of a line takes the engine of the candidate its pointer names",
+  "fix": "oss-invisible/core@63c0054aff47d16f30522f28165b8d6bcd5bf6dc",
+  "pr": "oss-invisible/core#464",
+  "added": "2026-12-20"
  }
 ]
