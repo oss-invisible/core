@@ -2068,12 +2068,12 @@
   "added": "2026-12-20"
  },
  {
-  "test": "tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py::test_a_pref_added_to_one_list_and_not_to_the_other_is_seen",
+  "test": "tests/test_the_engine_a_round_compares_the_core_with_follows_the_line.py::test_the_step_is_red_on_a_skip_on_no_pass_on_a_bad_line_file_and_on_a_missing_ref",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "the closed list of prefs a change of the persona file sends (persona_file.LIVE_PREFS) and the one the engine accepts (LIVE_PREFS of PersonaLive.js) are two copies and nothing compared them: a name in one and not in the other was a change lost (the engine refuses it) or a value of the file no session ever saw",
+  "defect": "the closed list of prefs a change of the persona file sends (persona_file.LIVE_PREFS) and the one the engine accepts (LIVE_PREFS of PersonaLive.js) are two copies and no step of a round compared them (the test that reads the engine skipped where there was no tree): a name in one and not in the other was a change lost (the engine refuses it) or a value of the file no session ever saw; the step of ci.yml, fed by ci/engine-line, compares them and is red on a skip",
   "fix": "oss-invisible/core@ccf8a086980442f7371ff8f1faf0c772ffa9e364",
   "pr": "oss-invisible/core#457",
   "added": "2026-12-20"
