@@ -223,6 +223,7 @@ class UdpGateway:
         return True
 
     def _handle(self, c: socket.socket) -> None:
+        handed = False   # the relay of an association closes itself, after it has read what the client sent (see ``_associate``)
         try:
             c.settimeout(30)
             if not self._greet(c):
@@ -236,13 +237,14 @@ class UdpGateway:
                 _recv_exact(c, _recv_exact(c, 1)[0])
             _recv_exact(c, 2)
             if cmd == 3:
-                self._associate(c)
+                handed = self._associate(c)
             else:
                 c.sendall(b"\x05\x07\x00\x01\x00\x00\x00\x00\x00\x00")
         except (OSError, ConnectionError):
             pass
         finally:
-            self._control_open = False
+            if not handed:
+                self._control_open = False
             try:
                 c.close()
             except OSError:
@@ -256,11 +258,12 @@ class UdpGateway:
         except OSError:
             pass
 
-    def _associate(self, c: socket.socket) -> None:
+    def _associate(self, c: socket.socket) -> bool:
+        """Serves one association until the control connection ends; True when the relay is left to close itself (``_control_open`` is its to turn off)."""
         self.associates += 1
         if self.associate_reply != 0:
             c.sendall(b"\x05" + bytes([self.associate_reply]) + b"\x00\x01\x00\x00\x00\x00\x00\x00")
-            return
+            return False
         relay = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         relay.bind(("127.0.0.1", 0))
         out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -278,11 +281,20 @@ class UdpGateway:
             # running first, a request could reach the STUN server and its answer come back before the close: a race.)
             relay.close()
             out.close()
-            return
+            return False
 
         closing = threading.Event()   # the control connection ended: what the client sent before is read, then the relay closes
 
         def inbound() -> None:
+            try:
+                _read_the_relay()
+            finally:
+                closing.wait()   # whatever ended the reading, the sockets live as long as the control connection
+                relay.close()
+                out.close()
+                self._control_open = False
+
+        def _read_the_relay() -> None:
             relay.settimeout(0.05)   # a read that times out is an EMPTY buffer: with ``closing`` set, everything the client sent has been read
             while True:
                 try:
@@ -350,8 +362,7 @@ class UdpGateway:
                 except OSError:
                     pass
 
-        reader = threading.Thread(target=inbound, daemon=True)
-        reader.start()
+        threading.Thread(target=inbound, daemon=True).start()
         threading.Thread(target=outbound, daemon=True).start()
         try:  # the association lives as long as the control connection
             c.settimeout(None)
@@ -362,8 +373,6 @@ class UdpGateway:
         finally:
             # A client that sends its datagrams and closes at once (the measurement answers on the first reply and closes the control
             # connection) has its datagrams in the buffer of the relay, and the thread that reads them may not have run yet: the relay
-            # is closed after it has read them all, never before (a datagram read after the close is the client's, sent while it was open).
+            # is closed by that thread after it has read them all, never before (it reads what the client sent while the control was open).
             closing.set()
-            reader.join()
-            relay.close()
-            out.close()
+        return True
