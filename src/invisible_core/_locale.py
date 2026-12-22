@@ -23,7 +23,6 @@ object, :class:`SessionLocale`. Every tag-shaped value reads
 """
 from __future__ import annotations
 
-import functools
 import hashlib
 import importlib.resources
 import ipaddress
@@ -368,7 +367,6 @@ _COUNTRY_FIREFOX_BUILDS = {
 _OFFSET_ZONE = re.compile(r"(?:[CEMW]ET|[EMH]ST|[CEMP]ST[0-9][CEMP]DT)")
 
 
-@functools.lru_cache(maxsize=None)
 def _zone_countries() -> Dict[str, str]:
     """Zone name to country, from the ``tzdata`` package (the same bytes on every host, never the system's zoneinfo).
 
