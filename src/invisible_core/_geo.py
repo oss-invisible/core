@@ -54,6 +54,7 @@ import urllib3.util.connection
 import urllib3.util.ssl_
 
 from . import _udp_exit, environment
+from .constants import USER_AGENT
 from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
 from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
@@ -558,9 +559,8 @@ def _proxies_for(endpoint: ProxyEndpoint, road: Road, by_name: bool = False, add
     given a URL whose host is an address or a name, so ``requests`` writes ``CONNECT <host>:443``. The endpoint is what
     :func:`invisible_core._proxy.parse_proxy` read, the one reader of what the caller wrote, so the measurement and the browser cannot
     disagree on the host, the port or the credentials. Credentials are URL-encoded. The userinfo is there whenever the endpoint has credentials
-    (``ProxyEndpoint.has_credentials``: a username or a password). On a SOCKS road an empty username still offers no authentication, as in
-    Firefox (``netwerk/socket/nsSOCKSIOLayer.cpp``, the method 0x02 only with a username) and in PySocks (``username and password``), so the
-    bytes to a SOCKS proxy do not change."""
+    (``ProxyEndpoint.has_credentials``: a username or a password). On a SOCKS road the greeting is Firefox's (:class:`_FirefoxSocks`):
+    a username asks for authentication, a password with no username does not."""
     scheme = road.name_scheme if by_name else road.scheme
     assert scheme is not None, "this road has no probe of that form"
     named = endpoint.host if address is None else address
@@ -584,6 +584,25 @@ def _proxy_authorization(username: str, password: str) -> Dict[str, str]:
     if not username and not password:
         return {}
     return {"Proxy-Authorization": "Basic " + base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")}
+
+
+# ⛔ THE ``CONNECT`` OF A PROBE IS BUILT IN ONE PLACE, for the tunnel to port 443 (:class:`_TimedTunnel`) and to port 80
+# (:func:`_connect_to_port_80`), and it is the one the browser of the session sends: ``nsHttpConnection::MakeConnectString``
+# (``netwerk/protocol/http/nsHttpConnection.cpp``), HTTP/1.1 with these headers in this order. ``http.client`` writes another one (no
+# ``User-Agent``, no ``Proxy-Connection``, and before Python 3.12 ``HTTP/1.0`` with no ``Host``), which a proxy may refuse to the probe
+# and not to the browser.
+def _connect_head(host: str, port: int, authorization: Optional[str]) -> bytes:
+    """The bytes of the ``CONNECT`` to ``host`` (an IPv6 literal without its brackets) and ``port``; ``authorization`` is the value of
+    ``Proxy-Authorization`` (:func:`_proxy_authorization`), ``None`` when the proxy has no credentials."""
+    authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    lines = [f"CONNECT {authority} HTTP/1.1",
+             f"User-Agent: {USER_AGENT}",
+             "Proxy-Connection: keep-alive",
+             "Connection: keep-alive",
+             f"Host: {authority}"]
+    if authorization is not None:
+        lines.append(f"Proxy-Authorization: {authorization}")
+    return ("\r\n".join(lines) + "\r\n\r\n").encode("ascii")
 
 
 # ⛔ THE ADDRESS FAMILY OF AN ECHO IS FORCED ON THE REQUEST'S OWN SOCKET, never on
@@ -740,19 +759,30 @@ def _wait_for_the_connect_reply(until: Optional[float]) -> Optional[float]:
 
 
 class _TimedTunnel:
-    """The mixin of a connection of urllib3: the socket waits for the reply to the ``CONNECT`` (``_tunnel``, which urllib3 calls once the TCP
-    connection to the proxy, and the TLS one of an HTTPS proxy, are open) for the time left of the question, and has the bound it had before
-    once the tunnel is open. ``_tunnel`` is an internal method of ``http.client`` and urllib3, accepted because no public point sits between the open TCP connection and the read of the reply to the ``CONNECT``; the test of the late CONNECT is the guard (a version of the library that no longer calls ``_tunnel`` leaves the read at half of the slice, and the test turns red)."""
+    """The mixin of a connection of urllib3: its ``_tunnel`` (which urllib3 calls once the TCP connection to the proxy, and the TLS one of
+    an HTTPS proxy, are open) writes the ``CONNECT`` of the browser (:func:`_connect_head`) and waits for the reply for the time left of
+    the question; the socket has the bound it had before once the tunnel is open. ``_tunnel`` is an internal method of ``http.client`` and
+    urllib3, accepted because no public point sits between the open TCP connection and the ``CONNECT``; the tests of the late CONNECT and
+    of the bytes of the CONNECT are the guard (a version of the library that no longer calls ``_tunnel`` turns them red)."""
 
     until: Optional[float] = None
 
     def _tunnel(self) -> None:
         left = _wait_for_the_connect_reply(self.until)
-        if left is None:
-            return super()._tunnel()  # type: ignore[misc]
         bound = self.sock.gettimeout()  # type: ignore[attr-defined]
-        self.sock.settimeout(left)  # type: ignore[attr-defined]
-        super()._tunnel()  # type: ignore[misc]
+        if left is not None:
+            self.sock.settimeout(left)  # type: ignore[attr-defined]
+        headers = self._tunnel_headers  # type: ignore[attr-defined]
+        self.send(_connect_head(self._tunnel_host.strip("[]"), self._tunnel_port,  # type: ignore[attr-defined]
+                                headers.get("Proxy-Authorization")))
+        response = self.response_class(self.sock, method="CONNECT")  # type: ignore[attr-defined]
+        try:
+            response.begin()
+            if response.status != 200:
+                self.close()  # type: ignore[attr-defined]
+                raise OSError(f"Tunnel connection failed: {response.status} {response.reason}")
+        finally:
+            response.close()
         self.sock.settimeout(bound)  # type: ignore[attr-defined]
 
 
@@ -861,6 +891,53 @@ def _set_timeout(sock: Any, value: Optional[float]) -> None:
     super(socks.socksocket, sock).settimeout(value)
 
 
+class _FirefoxSocks(socks.socksocket):
+    """A ``socks.socksocket`` whose SOCKS5 greeting is the one of Firefox (``netwerk/socket/nsSOCKSIOLayer.cpp``,
+    ``WriteV5AuthRequest`` and ``ReadV5AuthResponse``): ONE method, ``0x02`` with a username (an empty password included) and ``0x00``
+    without one, and the proxy must choose that one. PySocks offers ``00 02`` when it has a username and a password, and only ``00`` for a
+    username with an empty password, which a proxy that asks for credentials refuses to the probe and not to the browser. The rest of the
+    request, and the errors, are the ones of PySocks (``socksocket._SOCKS5_request``)."""
+
+    def _SOCKS5_request(self, conn: Any, cmd: bytes, dst: Any) -> Any:
+        _type, _addr, _port, _rdns, username, password = self.proxy
+        username, password = username or b"", password or b""
+        method = b"\x02" if username else b"\x00"
+        writer = conn.makefile("wb")
+        reader = conn.makefile("rb", 0)
+        try:
+            writer.write(b"\x05\x01" + method)
+            writer.flush()
+            chosen = self._readall(reader, 2)
+            if chosen[0:1] != b"\x05":
+                raise socks.GeneralProxyError("SOCKS5 proxy server sent invalid data")
+            if chosen[1:2] != method:
+                raise socks.SOCKS5AuthError("All offered SOCKS5 authentication methods were rejected")
+            if username:
+                if len(username) > 255 or len(password) > 255:
+                    raise socks.SOCKS5AuthError("SOCKS5 authentication failed")
+                writer.write(b"\x01" + bytes([len(username)]) + username + bytes([len(password)]) + password)
+                writer.flush()
+                status = self._readall(reader, 2)
+                if status[0:1] != b"\x01":
+                    raise socks.GeneralProxyError("SOCKS5 proxy server sent invalid data")
+                if status[1:2] != b"\x00":
+                    raise socks.SOCKS5AuthError("SOCKS5 authentication failed")
+            writer.write(b"\x05" + cmd + b"\x00")
+            resolved = self._write_SOCKS5_address(dst, writer)
+            writer.flush()
+            reply = self._readall(reader, 3)
+            if reply[0:1] != b"\x05":
+                raise socks.GeneralProxyError("SOCKS5 proxy server sent invalid data")
+            if reply[1] != 0x00:
+                raise socks.SOCKS5Error("{:#04x}: {}".format(reply[1], socks.SOCKS5_ERRORS.get(reply[1], "Unknown error")))
+            bound = self._read_SOCKS5_address(reader)
+            super(socks.socksocket, self).settimeout(self._timeout)
+            return resolved, bound
+        finally:
+            reader.close()
+            writer.close()
+
+
 def _open_through_socks(options: "Dict[str, Any]", destination: "Tuple[str, int]", connect_timeout: Optional[float], until: Optional[float],
                         source_address: "Optional[Tuple[str, int]]", socket_options: Any, register: Any) -> Any:
     """ONE connection through a SOCKS proxy: the TCP connection to the proxy (under ``connect_timeout``, and one address of the name of
@@ -875,7 +952,7 @@ def _open_through_socks(options: "Dict[str, Any]", destination: "Tuple[str, int]
         proxy_host = proxy_host.strip("[]")
     failure: "Optional[BaseException]" = None
     for family, kind, proto, _canonical, address in socket.getaddrinfo(proxy_host, proxy_port, 0, socket.SOCK_STREAM):
-        sock = socks.socksocket(family, kind, proto)
+        sock = _FirefoxSocks(family, kind, proto)
         try:
             register(sock)
             for option in socket_options or ():
@@ -1167,11 +1244,7 @@ def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: 
     """The status of ``GET <path>`` on port 80 of ``host`` through the HTTP or HTTPS proxy ``endpoint`` (see
     :func:`_tunnel_to_port_80`). Raises ``OSError`` or ``ValueError`` when no tunnel opens or no status line comes back."""
     connect_timeout, read_timeout = timeout if isinstance(timeout, tuple) else (timeout, timeout)
-    authority = f"[{host}]:80" if ":" in host else f"{host}:80"
-    head = f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n"
-    # the same header as the probes on 443 send, from the same function (`_proxy_authorization`)
-    for name, value in _proxy_authorization(endpoint.username, endpoint.password).items():
-        head += f"{name}: {value}\r\n"
+    head = _connect_head(host, 80, _proxy_authorization(endpoint.username, endpoint.password).get("Proxy-Authorization"))
     addresses = getattr(timeout, "addresses", None)    # those of the name of the proxy, looked up once by the measure (`_proxy_addresses`)
     if addresses is None:
         sock = socket.create_connection((endpoint.host, endpoint.port), timeout=connect_timeout)
@@ -1185,7 +1258,7 @@ def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: 
         # origin, after it, under the read half.
         left = _wait_for_the_connect_reply(getattr(timeout, "until", None))
         sock.settimeout(read_timeout if left is None else left)
-        sock.sendall((head + "\r\n").encode("ascii"))
+        sock.sendall(head)
         answer = _read_head(sock)
         opened = _status_of(answer)
         if not 200 <= opened < 300:
