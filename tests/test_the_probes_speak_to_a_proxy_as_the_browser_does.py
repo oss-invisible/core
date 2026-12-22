@@ -18,6 +18,8 @@ from invisible_core import _geo, _udp_exit
 from invisible_core._proxy import parse_proxy
 from invisible_core.constants import USER_AGENT
 
+pytestmark = pytest.mark.timeout(60)
+
 _HTTP_GET = _geo._http_get   # the real one, taken before the hermetic fixture of conftest replaces it: the proxy here is on loopback
 
 
@@ -35,13 +37,12 @@ class _Recorder:
     def _serve(self) -> None:
         connection, _ = self.listener.accept()
         with connection:
-            connection.settimeout(5)
             for reply in self.replies:
                 self.received.append(connection.recv(4096))
                 connection.sendall(reply)
 
     def close(self) -> list:
-        self.thread.join(10)
+        self.thread.join()
         self.listener.close()
         return self.received
 
@@ -58,7 +59,8 @@ _BASIC = "Basic " + base64.b64encode(b"user:secret").decode("ascii")
 
 
 def _bounds(**kwargs):
-    return _geo._Bounds(5, 5, time.monotonic() + 10, connect_by_http=True, **kwargs)
+    # the budget is one the product uses; a hang is the pytest timeout's
+    return _geo._Bounds(5, 5, time.monotonic() + _geo._IPV6_PROBE_BUDGET, connect_by_http=True, **kwargs)
 
 
 @pytest.mark.parametrize("url, authority", [("https://192.0.2.1:443/t", "192.0.2.1:443"), ("https://echo.invalid/t", "echo.invalid:443"),
