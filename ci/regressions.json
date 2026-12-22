@@ -1091,5 +1091,27 @@
   "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
   "pr": "oss-invisible/core#467",
   "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_the_repository_judged_is_the_one_of_root_origin_never_the_jobs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a job that ran the registry of another repository judged its rows of the job's repository on the wrong history",
+  "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_new_fix_that_carries_another_change_than_the_old_one_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row of main could trade its fix for any commit of main, also one that does not carry the fix",
+  "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-22"
  }
 ]
