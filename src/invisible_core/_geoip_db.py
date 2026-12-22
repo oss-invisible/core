@@ -70,13 +70,21 @@ def __getattr__(name):
 
 
 def _geoip_root() -> Path:
-    return state_dir("geoip")
+    """Where the database is downloaded to: the cache, or the temporary directory when the cache cannot be written."""
+    return _asset.writable_root(state_dir("geoip"))
 
 
 def _cached_geoip_mmdb() -> Path | None:
     """Newest cached mmdb across tag dirs, or None. Tag dirs are date strings
-    (e.g. ``2026.06.17``) so a lexical sort is chronological."""
-    return _asset.newest_file(_geoip_root(), "*/*.mmdb")
+    (e.g. ``2026.06.17``) so a lexical sort is chronological. A cache that cannot be written still gives its copy (an image prepared with ``fetch`` and
+    mounted read-only); with none there, the one downloaded to the temporary directory."""
+    return _asset.newest_file(state_dir("geoip"), "*/*.mmdb") or _asset.newest_file(_geoip_root(), "*/*.mmdb")
+
+
+def _cache_is_read_only() -> bool:
+    """A copy in a cache that cannot be written: it is used as it is, there is nowhere to keep a newer one."""
+    home = state_dir("geoip")
+    return not _asset.can_write(home) and _asset.newest_file(home, "*/*.mmdb") is not None
 
 
 def _check_state_path() -> Path:
@@ -85,7 +93,7 @@ def _check_state_path() -> Path:
 
 def _check_is_due() -> bool:
     """True when GitHub has to be asked: not yet by this process, and the last good check is older than the interval (or unreadable, or from the future)."""
-    if _CHECKED_THIS_PROCESS:
+    if _CHECKED_THIS_PROCESS or _cache_is_read_only():
         return False
     return _state_is_due()
 
