@@ -31,7 +31,6 @@ EXPECTED = {
     "ui.scrollToClick": 0,                                 # A5
     "browser.display.document_color_use": 0,               # A6
     "dom.forms.select.customstyling": True,                # A6
-    "gfx.color_management.force_srgb": True,               # A8
     "security.osclientcerts.autoload": False,              # A11
     "layout.word_select.eat_space_to_next_word": True,     # A13
     "ui.textScaleFactor": 100,                             # A17
@@ -137,3 +136,13 @@ def test_the_dialog_colour_is_retail_159_s(monkeypatch, platform):
     rgb(240,240,240). Declaring 151's on a 159 engine was a fixed value that
     differed from retail on every host."""
     assert _prefs(monkeypatch, platform)["ui.-moz-dialog"] == "#FFFFFF"
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_the_output_colour_profile_is_the_engine_s_not_a_pref(monkeypatch, platform):
+    """With force_srgb a tagged image was not converted at all; retail Firefox
+    on Windows converts it to the system's sRGB profile, which a canvas reads
+    back. The engine declares that profile, so the core writes no colour
+    management pref: the ones retail has keep their defaults."""
+    prefs = _prefs(monkeypatch, platform)
+    assert [k for k in prefs if k.startswith("gfx.color_management.")] == []
