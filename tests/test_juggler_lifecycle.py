@@ -786,17 +786,17 @@ def _loaded_page(responses=None):
     return c, v
 
 
-def _goto(sequence, url="http://a/", timeout=2):
+def _goto(sequence, url="http://a/"):
     c, v = _loaded_page({"Page.navigate": {"navigationId": "N1"}})
     real_send = c.send
 
-    def send(method, params=None, session=None, timeout=30):
-        out = real_send(method, params, session, timeout)
+    def send(method, *args, **kwargs):
+        out = real_send(method, *args, **kwargs)
         if method == "Page.navigate":
             threading.Timer(0.1, events, (v, *sequence)).start()
         return out
     c.send = send
-    return v.goto(url, timeout=timeout)
+    return v.goto(url)
 
 
 @pytest.mark.parametrize("https_ends", ["failed", 404])
@@ -858,7 +858,7 @@ def test_a_history_command_follows_the_fall_back(command):
     steps = _upgrade()
     events(v, steps[0])
     threading.Timer(0.2, events, (v, *steps[1:], *_lands())).start()
-    assert v.wait_for_new_navigation("F1", since, "load", timeout=2) == "N2"
+    assert v.wait_for_new_navigation("F1", since, "load") == "N2"
 
 
 def test_a_click_waits_for_the_http_document():
