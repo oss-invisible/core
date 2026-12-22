@@ -35,8 +35,10 @@ hanging test give up.
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
+import pathlib
 import queue
 import subprocess
 import sys
@@ -623,6 +625,12 @@ class _NoSearch:
 _SAY_MY_PID = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
 
 
+def _one_process_engine():
+    """A stand-in engine that is ONE process, for a test that says what the tree of it holds: the base interpreter, never `sys.executable`, which in a venv on
+    Windows is a launcher that starts the real one as its child some tens of milliseconds later, so the tree holds one process or two by when it is read."""
+    return subprocess.Popen([sys._base_executable, "-c", "import time; time.sleep(60)"])
+
+
 def _spawn_saying_its_pid():
     """(the Popen, the pids of the processes this started: the Popen's own and the one that said its pid)."""
     child = subprocess.Popen([sys.executable, "-c", _SAY_MY_PID], stdout=subprocess.PIPE, text=True)
@@ -650,6 +658,37 @@ def test_a_registered_token_is_listed_and_ended_from_its_tree_not_searched(monke
             child.kill()
             child.wait()
         child.stdout.close()
+
+
+def _trees_on_an_unread_launcher(source: str):
+    """(function, line) of each `EngineTree(x.pid)` of `source` where `x` is a `Popen` of `sys.executable` whose stdout the function never reads: the test does not know how many processes its stand-in is."""
+    found = []
+    for function in ast.walk(ast.parse(source)):
+        if not isinstance(function, ast.FunctionDef):
+            continue
+        nodes = list(ast.walk(function))
+        launchers = {node.targets[0].id for node in nodes
+                     if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Call)
+                     and ast.unparse(node.value.func) == "subprocess.Popen" and node.value.args and isinstance(node.value.args[0], ast.List)
+                     and node.value.args[0].elts and ast.unparse(node.value.args[0].elts[0]) == "sys.executable"}
+        read = {node.value.value.id for node in nodes if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Attribute)
+                and node.value.attr == "stdout" and isinstance(node.value.value, ast.Name) and node.attr in ("readline", "read")}
+        for node in nodes:
+            if isinstance(node, ast.Call) and ast.unparse(node.func).endswith("EngineTree") and node.args and "group" not in {k.arg for k in node.keywords}:      # a group is POSIX, with no launcher
+                pid = node.args[0]
+                if isinstance(pid, ast.Attribute) and pid.attr == "pid" and isinstance(pid.value, ast.Name) and pid.value.id in launchers - read:
+                    found.append((function.name, node.lineno))
+    return found
+
+
+@pytest.mark.unit
+def test_no_tree_is_built_on_a_stand_in_of_the_venvs_python_whose_processes_the_test_does_not_read():
+    launched = "def t():\n    e = subprocess.Popen([sys.executable, '-c', p])\n    P.EngineTree(e.pid)\n"
+    said = launched + "    e.stdout.readline()\n"
+    assert _trees_on_an_unread_launcher(launched) == [("t", 3)] and _trees_on_an_unread_launcher(said) == []
+    assert _trees_on_an_unread_launcher(launched.replace("sys.executable", "sys._base_executable")) == []
+    found = {path.name: _trees_on_an_unread_launcher(path.read_text(encoding="utf-8")) for path in pathlib.Path(__file__).parent.glob("test_*.py")}
+    assert {name: at for name, at in found.items() if at} == {}
 
 
 @pytest.mark.unit
@@ -698,7 +737,7 @@ def test_the_tree_of_an_engine_is_its_descendants_listed_in_one_pass():
 @pytest.mark.unit
 def test_an_engine_that_has_been_reaped_does_not_name_a_process_that_reuses_its_pid():
     """The tree holds process objects with their creation time, so a pid the system reused is not the one that was listed."""
-    engine = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    engine = _one_process_engine()
     tree = P.EngineTree(engine.pid)
     engine.kill()
     engine.wait()
@@ -717,7 +756,7 @@ def test_an_engine_that_has_ended_is_not_a_member_while_the_system_still_lists_i
     holds its handle (`engine`), so its pid cannot be given to another process meanwhile."""
     import psutil
 
-    engine = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    engine = _one_process_engine()
     try:
         tree = P.EngineTree(engine.pid)
         seen = psutil.Process(engine.pid)
