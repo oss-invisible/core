@@ -2288,7 +2288,7 @@
   "added": "2026-12-22"
  },
  {
-  "test": "tests/test_a_close_does_not_hold_the_loop.py::test_no_tree_is_built_on_a_stand_in_of_the_venvs_python_whose_processes_the_test_does_not_read",
+  "test": "tests/test_a_stand_in_engine_is_one_process.py::test_no_tree_is_built_on_a_stand_in_of_the_venvs_python_whose_processes_the_test_does_not_read",
   "os": [
    "linux",
    "windows"
