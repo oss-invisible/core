@@ -36,6 +36,8 @@ the release's own checksums.txt and the cache key off the bare tag:
 import hashlib
 import io
 import tarfile
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -562,6 +564,34 @@ def test_a_trickling_download_is_refused_when_it_passes_the_deadline(
     assert "2 of 3 bytes" in msg          # what actually arrived before it tripped
     assert download.DOWNLOAD_DEADLINE_ENV in msg
     assert not dst.exists(), "a partial file must not be left where a cache looks"
+
+
+class _ResponseReadElsewhere(_FakeResponse):
+    """Before its first chunk, another thread reads the clock."""
+
+    def iter_content(self, chunk_size):
+        other = threading.Thread(target=time.monotonic)
+        other.start()
+        other.join()
+        yield from super().iter_content(chunk_size)
+
+
+def test_another_threads_clock_read_takes_no_reading_of_the_download(
+        tmp_path, monkeypatch):
+    """The fake clock belongs to the module under test. Set on the `time`
+    module itself, any thread of the process takes a reading from the list and
+    the download sees the next one: "1 of 3 bytes" for "2 of 3"."""
+    monkeypatch.setattr(download, "_github_token", lambda: None)
+    monkeypatch.setattr(
+        download.requests, "get",
+        lambda *a, **k: _ResponseReadElsewhere([b"a", b"b", b"c"], total=3))
+    fake_download_clock(monkeypatch, [0, 5, 25])
+    monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
+    with pytest.raises(RuntimeError) as exc:
+        download._download_file(
+            "https://example.com/engine.zip", tmp_path / "engine.zip")
+    assert "2 of 3 bytes" in str(exc.value)
+    assert "25s" in str(exc.value)
 
 
 def test_a_download_inside_the_deadline_completes(tmp_path, monkeypatch):
