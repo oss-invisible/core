@@ -121,7 +121,7 @@ def test_a_key_that_does_not_exist_never_comes_out_empty():
     c = _Fake()
     t = Keyboard(c, "S", acts=PageActs(1))
     t.type(chr(0x4E2D))
-    assert c.events == [{"text": chr(0x4E2D)}], (
+    assert [(sorted(e), e["text"]) for e in c.events] == [(["at", "stroke", "text"], chr(0x4E2D))], (
         "a character with no key went out as something other than its text")
     with pytest.raises(UnknownKey):
         t.press(chr(0x4E2D))

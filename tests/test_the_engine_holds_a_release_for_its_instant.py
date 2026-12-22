@@ -11,7 +11,7 @@ EARLY_MS stays below the engine's cap on an early wait (MAX_EARLY_WAIT_MS, 10000
 deadline, and `delay=15000` would reach the page at 10 s. 5000 is written here as a number on purpose: this file does not import the
 constant it checks.
 
-What does not change: an untagged command (`insertText`, which the engine cannot hold) still leaves at its instant; a `paced` command
+What does not change: a `paced` command
 (the pointer's `Pacer` owns its clock and drops late events) still leaves at its instant; the call returns at the planned end of the
 gesture.
 
@@ -129,19 +129,19 @@ def test_every_key_of_a_text_is_written_at_its_instant_less_EARLY_MS_and_never_b
     assert len({p["stroke"] for _t, p in sent}) == 1
 
 
-def test_a_command_the_engine_cannot_hold_is_still_written_at_its_instant(monkeypatch):
-    """`insertText` declares no `stroke` and no `at`: the engine cannot hold it, so the client does, as before."""
+def test_an_inserted_text_is_held_by_the_engine_like_a_key(monkeypatch):
+    """`insertText` carries `stroke`, `at` and the latency of the session: the engine holds it, so the client writes it early."""
     board, engine, clock = _board(monkeypatch)
     start = clock.t
     board.type("a€", delay_ms=8000.0)
     inserts = [(t, p) for t, m, p in engine.sent if m == "Page.insertText"]
     assert len(inserts) == 1, "the euro sign is not on the layout: it goes in as text"
     t, params = inserts[0]
-    assert "stroke" not in params and "at" not in params
-    keys = [(tt, p) for tt, m, p in engine.sent if m == "Page.dispatchKeyEvent"]
-    instant = (t - start) * 1000.0
-    assert instant > 8000.0 - 1.0, "the untagged command was written %.0f ms from the start, long before its instant" % instant
-    assert instant >= max((tt - start) * 1000.0 for tt, _p in keys)
+    keys = [p for _t, m, p in engine.sent if m == "Page.dispatchKeyEvent"]
+    assert params["stroke"] == keys[0]["stroke"]
+    assert params["latency"] > 0
+    assert params["at"] >= max(p["at"] for p in keys) and params["at"] > 8000.0 - 1.0
+    assert (t - start) * 1000.0 == pytest.approx(params["at"] - EARLY, abs=0.5), "written %.0f planned %.0f" % ((t - start) * 1000.0, params["at"])
 
 
 def test_a_paced_walk_is_unchanged_each_point_leaves_at_its_planned_instant(monkeypatch):
