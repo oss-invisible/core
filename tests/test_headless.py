@@ -569,9 +569,29 @@ if mode == "hang":
 # ready, as the real server: with -displayfd it reports on the pipe and
 # writes no lockfile; without, it writes the lockfile.
 if fd is not None:
+    import socket, struct
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(chr(0) + f"/tmp/.X11-unix/X{n}")
+    server.listen()
     os.write(fd, f"{n}\n".encode())
     os.close(fd)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
+    client, _ = server.accept()
+    head = client.recv(12, socket.MSG_WAITALL)
+    name_len, data_len = struct.unpack("<6xHH2x", head)
+    pad = lambda k: k + (-k % 4)
+    auth = client.recv(pad(name_len) + pad(data_len), socket.MSG_WAITALL)
+    with open(os.environ["FAKE_XVFB_LOG"] + ".cookie", "wb") as f:
+        f.write(auth[pad(name_len):][:data_len])
+    if mode == "refuse":
+        sys.stderr.write("(EE) the fake refuses\n")
+        sys.stderr.flush()
+        client.sendall(struct.pack("<BBHHH", 0, 2, 11, 0, 1) + b"no\0\0")
+        time.sleep(120)
+    client.sendall(struct.pack("<BxHHH", 1, 11, 0, 1) + bytes(4))
+    if "-terminate" in args:
+        client.recv(1)          # end of file: the last client left
+        sys.exit(0)
 else:
     with open(lock, "w") as f:
         f.write("%10d\n" % os.getpid())
@@ -725,6 +745,41 @@ def test_no_descriptor_outlives_start_and_stop(fake_xvfb):
     assert sorted(os.listdir("/proc/self/fd")) == before
 
 
+@pytest.mark.linux_only
+@linux_only
+def test_the_session_connects_with_its_cookie_and_stays_connected(fake_xvfb, tmp_path):
+    """The fake ends when its one client leaves, as ``-terminate`` does. It
+    has to be still there after start(), and gone once the connection closes."""
+    first, second = _free_high_pair()
+    fake_xvfb({}, [first])
+    vd = _LinuxVirtualDisplay()
+    vd.start()
+    try:
+        with open(vd.launch_env()["XAUTHORITY"], "rb") as f:
+            cookie = f.read()[-16:]
+        assert (tmp_path / "spawns.log.cookie").read_bytes() == cookie
+        assert vd._proc.poll() is None, "the session did not keep its connection"
+        vd._release()
+        assert vd._proc.wait(timeout=10) == 0
+    finally:
+        vd.stop()
+
+
+@pytest.mark.linux_only
+@linux_only
+def test_a_server_that_refuses_the_session_is_an_error_with_what_it_said(fake_xvfb):
+    first, second = _free_high_pair()
+    spawns = fake_xvfb({first: "refuse"}, [first, second])
+    vd = _LinuxVirtualDisplay()
+    with pytest.raises(RuntimeError) as caught:
+        vd.start()
+    assert "refused it: no" in str(caught.value)
+    assert "(EE) the fake refuses" in str(caught.value)
+    assert [d for _, d in spawns()] == [first]
+    assert _gone(spawns()[0][0])
+    assert vd._proc is None and vd.launch_env() == {}
+
+
 # ──────────────────────────────────────────────────────────────────────
 #  The real Xvfb, where there is one (e2e: not in the default selection).
 # ──────────────────────────────────────────────────────────────────────
@@ -760,7 +815,7 @@ def test_sessions_racing_each_get_their_own_live_server():
     session got must be that session's own Xvfb. Measured before this, 6
     sessions at once: 3 or 4 of 6 on another session's server."""
     import threading
-    vds = [_LinuxVirtualDisplay() for _ in range(6)]
+    vds = [_LinuxVirtualDisplay() for _ in range(10)]
     barrier = threading.Barrier(len(vds))
     errors = []
 
@@ -924,15 +979,69 @@ def test_a_display_does_not_outlive_a_killed_owner():
         assert _running(xvfb), "the display went away under a client still on it"
         client.close()
         client = None
-        deadline = time.monotonic() + headless._TERMINATE_DELAY + 10
+        deadline = time.monotonic() + 10
         while _running(xvfb) and time.monotonic() < deadline:
             time.sleep(0.2)
         assert not _running(xvfb), (
-            f"the Xvfb of a killed owner was still running "
-            f"{headless._TERMINATE_DELAY + 10}s after its last client left")
+            "the Xvfb of a killed owner was still running 10s after its "
+            "last client left")
     finally:
         if client is not None:
             client.close()
+        if owner.poll() is None:
+            owner.kill()
+            owner.wait()
+        if xvfb is not None and _running(xvfb):
+            os.kill(xvfb, signal.SIGKILL)
+        if auth_dir is not None:
+            shutil.rmtree(auth_dir, ignore_errors=True)
+
+
+@pytest.mark.e2e
+@pytest.mark.linux_only
+@real_xvfb
+def test_a_client_that_comes_and_goes_does_not_end_the_display():
+    """Before the browser connects, the session's own connection is what keeps
+    a server with ``-terminate`` alive."""
+    vd = _LinuxVirtualDisplay()
+    vd.start()
+    try:
+        env = vd.launch_env()
+        with open(env["XAUTHORITY"], "rb") as f:
+            cookie = f.read()[-16:]
+        for _ in range(3):
+            assert _x_setup_status(env["DISPLAY"], cookie) == 1
+        assert _running(vd._proc.pid)
+    finally:
+        vd.stop()
+
+
+@pytest.mark.e2e
+@pytest.mark.linux_only
+@real_xvfb
+def test_the_display_of_a_killed_owner_with_no_other_client_ends():
+    import select
+    import shutil
+    import signal
+    import subprocess
+
+    owner = subprocess.Popen([sys.executable, "-c", _OWNER],
+                             stdout=subprocess.PIPE, text=True)
+    xvfb = auth_dir = None
+    try:
+        _, xauthority, pid = owner.stdout.readline().split()
+        xvfb, auth_dir = int(pid), os.path.dirname(xauthority)
+        assert _running(xvfb)
+        # The process's own descriptor turns readable when it exits.
+        ended = os.pidfd_open(xvfb)
+        try:
+            owner.send_signal(signal.SIGKILL)
+            owner.wait()
+            select.select([ended], [], [], 10)
+        finally:
+            os.close(ended)
+        assert not _running(xvfb), "the Xvfb of a killed owner is still running"
+    finally:
         if owner.poll() is None:
             owner.kill()
             owner.wait()
@@ -999,15 +1108,12 @@ def test_xvfb_is_started_off_the_network_and_with_access_control(monkeypatch):
 @pytest.mark.unit
 def test_the_display_ends_with_its_last_client(monkeypatch):
     """The unit half of ``test_a_display_does_not_outlive_a_killed_owner``:
-    take ``-terminate`` out and this goes red on any host. And the delay must
-    not be zero: a client that comes and goes before the browser connects
-    would end the display the browser is about to open."""
+    take ``-terminate`` out and this goes red on any host. It is the last
+    argument: a number after it is an error before xorg-server 21.1."""
     vd = _LinuxVirtualDisplay()
     vd._auth_file = "/run/invpw-test/Xauthority"
     argv = _xvfb_argv(monkeypatch, vd)
-    pairs = list(zip(argv, argv[1:]))
-    assert ("-terminate", str(headless._TERMINATE_DELAY)) in pairs, argv
-    assert headless._TERMINATE_DELAY > 0
+    assert argv[-1] == "-terminate", argv
 
 
 def _xvfb_that_says(monkeypatch, said, ready):
