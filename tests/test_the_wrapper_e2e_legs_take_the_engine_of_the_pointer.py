@@ -11,7 +11,8 @@ rounds do (`ci/engine-candidate.json` of the wrapper, `scripts/ci_engine_candida
 * the leg asks `ci_engine_candidate.py resolve` which engine, and has the published step and the candidate step under that answer: no step takes the published engine without
   the answer (no silent return to the published engine);
 * the candidate step downloads from the pointer, seals the browser with the tag of the candidate and sets FF and INVISIBLE_SEAL_FILE;
-* the pointer of this tree is what `set` writes (the script reads it), and it is there together with `ci/wrapper-line`: the line and its engine are named together.
+* the pointer of this tree is what `set` writes (the script reads it), and it goes with `ci/wrapper-line` as the script says: a line of the engine the seal names
+  has no pointer, every other line has one that names it, and no line means no pointer.
 """
 import importlib.util
 from pathlib import Path
@@ -100,8 +101,12 @@ def test_the_pointer_of_this_tree_is_what_set_writes_and_comes_with_the_wrapper_
     spec.loader.exec_module(module)
     pointer = ROOT / "ci" / "engine-candidate.json"
     wrapper_line = ROOT / "ci" / "wrapper-line"
-    assert pointer.is_file() == wrapper_line.is_file(), \
-        "ci/engine-candidate.json and ci/wrapper-line are there together (the line and the engine of its candidate), or neither is: pointer %s, line %s" % (pointer.is_file(), wrapper_line.is_file())
+    # which lines go without a pointer is the script's rule, asked here and not written again
+    published = module._line_of_the_published_engine(wrapper_line, ROOT / "src" / "invisible_core" / "seal.json", "ci/wrapper-line")
+    needs_pointer = wrapper_line.is_file() and published is None
+    assert pointer.is_file() == needs_pointer, \
+        "ci/engine-candidate.json is there for a line of another engine than the seal's, and only then: pointer %s, line %s, line of the published engine %r" % (
+            pointer.is_file(), wrapper_line.is_file(), published)
     if pointer.is_file():
         data = module.read_pointer(pointer, "ci/engine-candidate.json")
         lines = [x.strip() for x in wrapper_line.read_text(encoding="utf-8").splitlines() if x.strip() and not x.strip().startswith("#")]
