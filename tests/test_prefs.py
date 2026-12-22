@@ -151,6 +151,15 @@ def test_translate_has_stealth_baseline_constants():
     assert "media.peerconnection.enabled" in prefs
 
 
+@pytest.mark.unit
+def test_webgpu_is_in_a_service_worker_as_on_windows():
+    """A Linux release build has `navigator.gpu` in a window and not in a service
+    worker; retail 159.0.1 on Windows has it in both."""
+    prefs = translate_profile_to_prefs(generate_profile(7), timezone="Europe/Rome")
+    assert prefs["dom.webgpu.enabled"] is True
+    assert prefs["dom.webgpu.service-workers.enabled"] is True
+
+
 def test_a_launch_never_registers_its_binary_to_start_at_login():
     """157's first run writes a Windows Run key for the binary unless the
     first-run decision is already recorded; every launch here is a first run,
