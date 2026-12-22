@@ -837,16 +837,16 @@ def test_goto_keeps_the_abort_when_it_is_not_the_fall_back(why, steps):
     assert str(failed.value) == "NS_BINDING_ABORTED", why
 
 
-def test_goto_takes_the_successor_the_engine_names():
+@pytest.mark.parametrize("started_first", [True, False])
+def test_goto_takes_the_successor_the_engine_names(started_first):
     """Firefox 78 names it on the abort, whichever of the two comes first."""
-    result = _goto([
-        ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}),
-        ("Page.navigationAborted", {
-            "frameId": "F1", "navigationId": "N1",
-            "errorText": "NS_BINDING_ABORTED",
-            "httpsFirstFallbackNavigationId": "N2"}),
-        ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N2"}),
-    ] + _lands())
+    started = ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N2"})
+    aborted = ("Page.navigationAborted", {
+        "frameId": "F1", "navigationId": "N1", "errorText": "NS_BINDING_ABORTED",
+        "httpsFirstFallbackNavigationId": "N2"})
+    result = _goto([("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}),
+                    *((started, aborted) if started_first else (aborted, started))]
+                   + _lands())
     assert result["navigationId"] == "N2"
 
 
