@@ -3,7 +3,8 @@
 `_invariants.INVARIANTS` are the rules. `RULES` says what each one reads: the fields of the profile whose values make the
 combinations, the attributes of the profile and the prefs it looks at. A rule is given those and nothing else (another
 read is a `LookupError` or an `AttributeError`, so the declaration cannot be short), and is read on every combination
-that the declared fields and their ancestors in the graph can take (`generate._worlds`). A rule with more than `LIMIT`
+that the declared fields and their ancestors in the graph can take (`generate._worlds`), with the prefs of a Windows
+and of a Linux launch: the core runs on both. A rule with more than `LIMIT`
 combinations is red and says how many: split it in rules that read less.
 
 The one field that is a list of options, the browsing history, has one combination: the list of all the options. The
@@ -25,6 +26,7 @@ pytestmark = pytest.mark.unit
 
 LIMIT = 200_000
 SEED = 7
+SYSTEMS = ("win32", "linux")
 
 
 class Reads(NamedTuple):
@@ -106,8 +108,8 @@ def _machine_of(world):
     return generate.build(generate.REGISTRY, values)
 
 
-def _read(profile):
-    return _as_read(judge._prefs(profile, "win32"))
+def _read(profile, system):
+    return _as_read(judge._prefs(profile, system))
 
 
 def _proof(rules):
@@ -125,13 +127,15 @@ def _proof(rules):
         broken = {r.name: [] for r in group}
         for world in worlds:
             profile = _machine_of(world)
-            prefs = _read(profile)
-            for rule in group:
-                reads = RULES[rule.name]
-                value = rule.broken(_only_profile(profile, reads.profile),
-                                    Only({k: prefs[k] for k in reads.prefs}))
-                if value:
-                    broken[rule.name].append(({k: world[k] for k in fields if k != "browsing_history"}, value))
+            for system in SYSTEMS:
+                prefs = _read(profile, system)
+                for rule in group:
+                    reads = RULES[rule.name]
+                    value = rule.broken(_only_profile(profile, reads.profile),
+                                        Only({k: prefs[k] for k in reads.prefs}))
+                    if value:
+                        world_read = {k: world[k] for k in fields if k != "browsing_history"}
+                        broken[rule.name].append(({**world_read, "system": system}, value))
         out.update({r.name: (len(worlds), broken[r.name]) for r in group})
     return out
 
@@ -145,7 +149,8 @@ def test_a_rule_holds_on_every_combination_of_the_fields_it_reads(rule, record_p
     count, broken = _proof([rule])[rule.name]
     record_property("combinations", count)
     assert count, rule.name
-    assert not broken, "%d of %d combinations break %s, the first: %r" % (len(broken), count, rule.name, broken[:3])
+    assert not broken, "%d times over %d combinations on %s break %s, the first: %r" % (
+        len(broken), count, SYSTEMS, rule.name, broken[:3])
 
 
 def test_the_prefs_a_rule_reads_are_made_by_the_fields_it_declares():
@@ -154,13 +159,15 @@ def test_the_prefs_a_rule_reads_are_made_by_the_fields_it_declares():
     seen = {}
     for seed in judge.SEEDS:
         profile = generate.generate_profile(seed)
-        prefs = _read(profile)
-        for name, reads in RULES.items():
-            if "browsing_history" in reads.fields:
-                continue
-            key = (name, json.dumps([judge._plain(_field(profile, k)) for k in reads.fields]))
-            value = json.dumps([prefs[k] for k in reads.prefs], sort_keys=True)
-            assert seen.setdefault(key, value) == value, (name, seed, "another field moves %s" % (reads.prefs,))
+        for system in SYSTEMS:
+            prefs = _read(profile, system)
+            for name, reads in RULES.items():
+                if "browsing_history" in reads.fields:
+                    continue
+                key = (name, system, json.dumps([judge._plain(_field(profile, k)) for k in reads.fields]))
+                value = json.dumps([prefs[k] for k in reads.prefs], sort_keys=True)
+                assert seen.setdefault(key, value) == value, (name, system, seed, "another field moves %s" % (
+                    reads.prefs,))
 
 
 def _field(profile, key):
