@@ -332,6 +332,9 @@ async def main():
     real_iter, real_environ = psutil.process_iter, psutil.Process.environ
     psutil.process_iter = lambda *x, **k: (scans.append("process_iter"), real_iter(*x, **k))[1]
     psutil.Process.environ = lambda self: (scans.append("environ"), real_environ(self))[1]
+    from invisible_core import process as engine_process
+    real_every = engine_process._every_process
+    engine_process._every_process = lambda: (scans.append("every_process"), real_every())[1]
 
     beat = asyncio.create_task(heartbeat())
     while ticks[0] < TICKS:               # the heartbeat itself works on a free loop: the counts below start from there
@@ -353,6 +356,7 @@ async def main():
     for (owner, name), original in replaced.items():
         setattr(owner, name, original)
     psutil.process_iter, psutil.Process.environ = real_iter, real_environ
+    engine_process._every_process = real_every
 
     wait_for(lambda: closed_down(a))
     pa = pids_of(a)[0]
@@ -611,6 +615,7 @@ class _NoSearch:
         import psutil
 
         self.calls = []
+        monkeypatch.setattr(P, "_every_process", lambda: (self.calls.append("every_process"), iter(()))[1])
         monkeypatch.setattr(psutil, "process_iter",
                             lambda *a, **k: (self.calls.append("process_iter"), iter(()))[1])
         monkeypatch.setattr(psutil.Process, "environ",
@@ -658,7 +663,7 @@ def test_a_token_no_launch_registered_is_still_searched_for(monkeypatch):
     seen = []
     import psutil
 
-    monkeypatch.setattr(psutil, "process_iter", lambda *a, **k: (seen.append(1), iter(()))[1])
+    monkeypatch.setattr(psutil, "pids", lambda: (seen.append(1), [])[1])
     assert P.find_processes(P.SessionToken.mint()) == []
     assert seen == [1]
 
