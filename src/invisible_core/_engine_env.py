@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import atexit
 import os
+import sys
 import tempfile
 from typing import Dict, Mapping, Optional
 
@@ -173,6 +174,32 @@ def with_the_windows_version(env: Mapping[str, str], declared_version: Optional[
     return result
 
 
+def _takes_a_file(folder: str) -> bool:
+    """Whether a file can really be written under `folder`, which is made if it is not there."""
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        with tempfile.TemporaryFile(dir=folder):
+            return True
+    except OSError:
+        return False
+
+
+def a_cache_it_can_write(env: Mapping[str, str]) -> Dict[str, str]:
+    """``XDG_CACHE_HOME`` for a Linux session whose own cache directory cannot be written, else nothing.
+
+    Firefox makes its local data folder under ``$XDG_CACHE_HOME`` (``$HOME/.cache`` when that is not an absolute path) as it starts; when it
+    cannot, the profile service fails and it shows "Profile Missing", a window nobody can answer (a read-only home, #635). The folder is the
+    core's own, next to the empty configuration directories of `away_from_the_host`."""
+    if not sys.platform.startswith("linux") or not env.get("HOME"):
+        return {}
+    cache = env.get("XDG_CACHE_HOME", "")
+    if _takes_a_file(cache if os.path.isabs(cache) else os.path.join(env["HOME"], ".cache")):
+        return {}
+    ours = os.path.join(tempfile.gettempdir(), "%s%d" % (AWAY_PREFIX, os.getpid()), "cache-home")
+    os.makedirs(ours, mode=0o700, exist_ok=True)
+    return {"XDG_CACHE_HOME": ours}
+
+
 def compose(env: Mapping[str, str], locale_tag: Optional[str] = None,
             windows_version: Optional[str] = None) -> Dict[str, str]:
     """The environment of the engine's process out of the raw material `env`: the host's families out,
@@ -181,4 +208,5 @@ def compose(env: Mapping[str, str], locale_tag: Optional[str] = None,
     `launch.build_launch_env` has to be given the same version, or it takes the one that environment carried away."""
     result = without_the_hosts(dict(env))
     result.update(declared(locale_tag))
+    result.update(a_cache_it_can_write(result))
     return with_the_windows_version(result, windows_version)
