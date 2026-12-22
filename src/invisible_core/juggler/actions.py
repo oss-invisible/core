@@ -233,18 +233,18 @@ class Actions:
             return None, None
         return size.get("w"), size.get("h")
 
-    def _in_viewport(self, point) -> bool:
-        """Is this main-frame point somewhere an event can actually land?"""
-        w, h = self._viewport()
-        # ⛔ Unknown is not "outside": answering False here would scroll on
-        # every action the moment this probe broke.
-        if w is None or h is None:
-            return True
-        return 0 <= point[0] <= w and 0 <= point[1] <= h
-
     def _center_point(self, frame_id: str, element: str, position=None,
                       deadline: Optional[Deadline] = None):
+        """The point of `_aim`, without its offset."""
+        return self._aim(frame_id, element, position, deadline)[0]
+
+    def _aim(self, frame_id: str, element: str, position=None,
+             deadline: Optional[Deadline] = None):
         """Where the event lands: the quad's centre, or the caller's offset.
+
+        Returns `(point, offset)`: the point in main-frame coordinates and the
+        same point from the top-left of the element's box, which is what the
+        engine's scroll takes. `(None, None)` when there is no quad.
 
         ⛔ No quad is NOT an error to propagate: it means "not visible
         right now", i.e. a RETRYABLE condition. Raising here would turn an
@@ -281,14 +281,19 @@ class Actions:
                         else deadline.left(floor=0.05)) or {}
         quads = r.get("quads") or []
         if not quads:
-            return None
+            return None, None
         q = quads[0]
         points = [q["p1"], q["p2"], q["p3"], q["p4"]]
         if isinstance(position, dict) and "x" in position and "y" in position:
-            return (min(p["x"] for p in points) + float(position["x"]),
-                    min(p["y"] for p in points) + float(position["y"]))
-        return (_floats.exact_sum(p["x"] for p in points) / 4.0,
-                _floats.exact_sum(p["y"] for p in points) / 4.0)
+            point = (min(p["x"] for p in points) + float(position["x"]),
+                     min(p["y"] for p in points) + float(position["y"]))
+        else:
+            point = (_floats.exact_sum(p["x"] for p in points) / 4.0,
+                     _floats.exact_sum(p["y"] for p in points) / 4.0)
+        # The box of the node is the union of its quads (a link on two lines has two).
+        corners = [each[k] for each in quads for k in ("p1", "p2", "p3", "p4")]
+        return point, (point[0] - min(p["x"] for p in corners),
+                       point[1] - min(p["y"] for p in corners))
 
     # ── the loop ────────────────────────────────────────────────────────────
     def _retry(self, selector: str, run, *, states=None,
@@ -391,33 +396,18 @@ class Actions:
                     acting = True
                     return run(f, element, None)
                 if element and element_ok:
-                    # ⛔ SCROLL FIRST, and only when the point is not usable.
-                    # Actionability says "visible", which is true of an element
-                    # three thousand pixels down; the POINT is what has to be
-                    # inside the viewport, and `getContentQuads` answers in
-                    # main-frame coordinates. Scrolling unconditionally would
-                    # move the page under every ordinary click for nothing, so
-                    # the quad is measured first and the scroll happens only if
-                    # it lands outside - then the loop recomputes, because the
-                    # geometry has just changed underneath.
-                    point = self._center_point(f, element, position, deadline)
-                    # ⛔ A FRAME'S ELEMENT IS ASKED OF THE ENGINE EVEN WHEN ITS POINT IS INSIDE THE MAIN VIEWPORT. The point is in
-                    # the main frame's space, where an element that a scrolled frame has pushed out of ITS OWN viewport, or a
-                    # frame that its parent has scrolled out of view, still has coordinates inside the main viewport; the
-                    # click then aimed at a place the frame does not show, and the hit test answered `<html>`. The engine's
-                    # command is "only if needed" and looks at the element's frame and every frame above it (across
-                    # processes), so it is the one to ask; for the main frame the viewport test is the whole question.
-                    if point is not None and (f != self.lifecycle.main_frame or not self._in_viewport(point)):
-                        # The point asked for, when there is one: the engine
-                        # brings that rect of the element into view.
-                        rect = ({"x": float(position["x"]), "y": float(position["y"]),
-                                 "width": 0, "height": 0}
-                                if isinstance(position, dict) and "x" in position
-                                and "y" in position else None)
-                        self.inj.scroll_into_view(f, element, rect)
+                    # ⛔ SCROLL FIRST, AND THE ENGINE DECIDES WHETHER TO. "Visible" is true of an element three thousand pixels down,
+                    # or hidden by a container that scrolls (overflow auto, scroll or hidden), or in a frame its parent has
+                    # scrolled out of view; in all three the point still has coordinates, often inside the viewport. Only the
+                    # engine knows every box that clips the node, so it is asked on every turn, with the point as a rect of size
+                    # 0 of the element's box. It moves nothing that is in full view. Then the quad is read again: if the point
+                    # moved, the checks run again on the new geometry (not with `force`, which skips them: it takes the new point).
+                    point, offset = self._aim(f, element, position, deadline)
+                    if point is not None:
+                        self.inj.scroll_into_view(f, element, {"x": offset[0], "y": offset[1], "width": 0, "height": 0})
                         moved = self._center_point(f, element, position, deadline)
-                        if moved is not None and moved != point:
-                            reason = ("the element was outside the viewport; "
+                        if moved != point and not force:
+                            reason = ("the element was not in full view; "
                                       "scrolled it in and starting over")
                             continue
                         point = moved
