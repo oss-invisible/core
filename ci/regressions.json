@@ -366,6 +366,17 @@
   "added": "2026-12-11"
  },
  {
+  "test": "tests/test_download.py::test_another_threads_clock_read_takes_no_reading_of_the_download",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the download tests set their fake clock on the time module of the whole process: a clock read by another thread took a reading and a deadline test failed on 1 of 3 bytes for 2 of 3",
+  "fix": "oss-invisible/core@82455dc08ff6e12086b93f6738891896ccd13673",
+  "pr": "oss-invisible/core#471",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_regressions_node.py::test_a_node_test_that_fails_by_assertion_on_the_parent_of_its_fix_is_proved",
   "os": [
    "linux",
@@ -1639,6 +1650,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_unit_suite_runs_in_parallel.py::test_the_publication_runs_the_suite_as_the_rounds_do",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the publication ran the whole suite in one process, in an order no round runs: a red there could only show on the tag and burns a version number",
+  "fix": "oss-invisible/core@cacfcc2ff4d94563e8ef1ab5e5f5a35f410f3fa1",
+  "pr": "oss-invisible/core#472",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_the_auto_locale_refuses_without_the_geoip_database.py::test_auto_without_the_database_refuses_and_declares_no_language",
   "os": [
    "linux",
@@ -2264,5 +2286,16 @@
     "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
     "pr": "oss-invisible/core#469",
     "added": "2026-12-22"
-  }
+  },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_shallow_checkout_that_another_process_completed_meanwhile_is_judged",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the registry check deepened a shallow checkout and failed when another process had completed it in the meantime, so a complete checkout was red",
+  "fix": "oss-invisible/core@c00950b3dd60110c3833ddc06f036a8351084250",
+  "pr": "oss-invisible/core#470",
+  "added": "2026-12-22"
+ }
 ]
