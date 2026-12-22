@@ -1127,7 +1127,7 @@ jobs:
           # The decision itself must have been made: without it the job below would
           # read as "not needed" and a skip would pass.
           test "${{ needs.wrapper-job-needed.result }}" = "success"
-          # Required on a release pull request, on a push to main, on a pull
+          # Required on a release pull request, on any push but a release/* one, on a pull
           # request or a merge group that touches the job: green, and a job that did
           # not run there is red, never "skipped, so fine". Any other pull request or
           # merge group has no reason to run it, and a skip is its right state. The
