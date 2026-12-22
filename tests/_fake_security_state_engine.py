@@ -2,7 +2,7 @@
 
 It respects the contract of `invisible_core._security_state_generate` exactly. It PRINTS NOTHING: the outcome is the exit code and `securitystate-result.json` (with `"ok": false` and
 an `"error"` text on a failure). It refuses (exit 2, the result written when the profile directory exists) whatever the core must not do: other arguments than EXACTLY the expected launch line
-(`FAKE_ENGINE_EXPECT_ARGS`, a JSON list of the arguments after the script; unset: `["-headless", "-no-remote"]`) followed by `-profile <dir>`, a work profile that holds anything but `user.js`, a `user.js` that is not exactly the four prefs (generate = true, three absolute paths of files that exist), and a
+(`FAKE_ENGINE_EXPECT_ARGS`, a JSON list of the arguments after the script; unset: `["-headless", "-no-remote"]`) followed by `-profile <dir>`, a work profile that holds anything but `user.js`, a `user.js` that is not exactly the six prefs (generate = true, three absolute paths of files that exist, two of telemetry = false), and a
 per-user variable (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `APPDATA`, `LOCALAPPDATA`) that is not set, not an absolute path, not an existing directory, not inside the parent of
 the profile directory, or inside the profile itself.
 
@@ -20,7 +20,8 @@ import subprocess
 import sys
 import time
 
-PREFS = ("zoom.stealth.securitystate.generate", "zoom.stealth.intermediates.file", "zoom.stealth.onecrl.file", "zoom.stealth.crlite.file")
+PREFS = ("zoom.stealth.securitystate.generate", "zoom.stealth.intermediates.file", "zoom.stealth.onecrl.file", "zoom.stealth.crlite.file",
+         "datareporting.healthreport.uploadEnabled", "datareporting.policy.dataSubmissionEnabled")
 LINE = re.compile(r'^user_pref\(("(?:[^"\\]|\\.)*"), (true|false|"(?:[^"\\]|\\.)*"|-?\d+)\);$')
 
 
@@ -105,7 +106,10 @@ def main():
     check_home_directories(profile)
     if prefs[PREFS[0]] is not True:
         refuse("%s is %r, not true" % (PREFS[0], prefs[PREFS[0]]))
-    for name in PREFS[1:]:
+    for name in PREFS[4:]:
+        if prefs[name] is not False:
+            refuse("%s is %r, not false" % (name, prefs[name]))
+    for name in PREFS[1:4]:
         v = prefs[name]
         if not isinstance(v, str) or not os.path.isabs(v) or not os.path.isfile(v):
             refuse("%s is %r: not the absolute path of an existing file" % (name, v))
@@ -133,7 +137,7 @@ def main():
         sys.stderr.write("noise on stderr " * 100000)
         sys.stderr.flush()
 
-    inter_path, onecrl_path, crlite_path = (prefs[n] for n in PREFS[1:])
+    inter_path, onecrl_path, crlite_path = (prefs[n] for n in PREFS[1:4])
     inter_bytes = open(inter_path, "rb").read()
     onecrl_bytes = open(onecrl_path, "rb").read()
     crlite_bytes = open(crlite_path, "rb").read()

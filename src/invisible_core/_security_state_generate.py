@@ -8,8 +8,9 @@ ones Firefox's own code wrote, never ours.
 THE CONTRACT (fixed; the engine's side is written against the same text):
   * the core launches the CALLER'S LAUNCH LINE + `-profile <work profile>` (the line is an argv without the profile, e.g. `[<engine>, "-headless", "-no-remote"]`, or any other
     the caller names: the core knows no engine layout of its own and appends nothing but the profile; `default_argv` is the invisible launch) on an EMPTY work profile whose
-    `user.js` holds EXACTLY four prefs: `SECURITY_STATE_GENERATE_PREF`
-    = true and the absolute paths of the three inputs (`INTERMEDIATES_PREF`, `ONECRL_PREF`, `CRLITE_PREF`);
+    `user.js` holds EXACTLY six prefs: `SECURITY_STATE_GENERATE_PREF`
+    = true, the absolute paths of the three inputs (`INTERMEDIATES_PREF`, `ONECRL_PREF`, `CRLITE_PREF`) and the two of `NO_TELEMETRY_PREFS`
+    = false: a generation is not a session, no page reads it, and it asks the machine's network for nothing;
   * the engine writes NOTHING on stdout or stderr, and the core reads none of it (both go to the null device). The outcome is ONLY the exit code and the result file: exit 0 is ok;
     anything else is an error, and the result file then holds `"ok": false` and `"error": "<text>"` (an engine that exits non-zero and leaves no result file could not write
     its work profile: that is what the absence means);
@@ -215,19 +216,24 @@ def validate_result(result: Any, inputs: Inputs, engine: EngineId) -> None:
 
 # --- the run ----------------------------------------------------------------------------------------------------------------------------------------------
 
+# Off in the work profile of a generation only (the profile of a session holds the retail values): with them on, the engine asks the machine for
+# incoming.telemetry.mozilla.org. `uploadEnabled` is what Glean and the legacy telemetry read, `dataSubmissionEnabled` the data policy.
+NO_TELEMETRY_PREFS = ("datareporting.healthreport.uploadEnabled", "datareporting.policy.dataSubmissionEnabled")
+
+
 def _prefs(inputs: Inputs) -> List[tuple]:
-    """The four prefs of the work profile, in the order of the contract. Absolute paths."""
+    """The prefs of the work profile, in the order of the contract. Absolute paths."""
     return [
         (SECURITY_STATE_GENERATE_PREF, True),
         (INTERMEDIATES_PREF, str(Path(inputs.intermediates).resolve())),
         (ONECRL_PREF, str(Path(inputs.onecrl).resolve())),
         (CRLITE_PREF, str(Path(inputs.crlite).resolve())),
-    ]
+    ] + [(name, False) for name in NO_TELEMETRY_PREFS]
 
 
 def _write_user_js(profile: Path, inputs: Inputs) -> None:
     # The lines of `launch.write_user_js`, written by hand: that function is the LAUNCH's writer (it declares the cached intermediates and every other pref of a session), and
-    # the work profile of a generation holds exactly the four prefs of the contract. Bytes, LF.
+    # the work profile of a generation holds exactly the prefs of the contract. Bytes, LF.
     lines = ["user_pref(%s, %s);" % (json.dumps(k), _pref_literal(k, v)) for k, v in _prefs(inputs)]
     (profile / "user.js").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
 

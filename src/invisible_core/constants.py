@@ -257,7 +257,7 @@ INTERMEDIATES_PREF: str = "zoom.stealth.intermediates.file"
 # `intermediates` (above), `onecrl` (revocations of intermediates and roots, records without attachments, every record passed to `setRevocations` with
 # STATE_ENFORCE) and `cert-revocations` (the CRLite filters: of the records whose `filter_expression` holds for the channel `security.pki.crlite_channel`,
 # exactly one full filter, `incremental: false`, and the deltas, each attachment checked for sha256 and size). The core downloads them from the same service,
-# hands them ONCE to the engine in its generate mode (the four prefs below, on an empty work profile), and keeps what the engine wrote
+# hands them ONCE to the engine in its generate mode (the four prefs below, with telemetry off, on an empty work profile), and keeps what the engine wrote
 # (`<profile>/security_state/` and `securitystate-result.json`); a launch copies that directory into its profile and sets no pref of the security state.
 SECURITY_STATE_BUCKET: str = "security-state"
 #: The timestamps of every collection of the bucket, in one answer of the changes feed (a few hundred bytes).

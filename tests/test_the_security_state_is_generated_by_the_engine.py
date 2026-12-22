@@ -114,6 +114,8 @@ def test_the_work_profile_is_what_the_contract_says(tmp_path):
         'user_pref("%s", %s);' % (INTERMEDIATES_PREF, json.dumps(str(inputs.intermediates.resolve()))),
         'user_pref("%s", %s);' % (ONECRL_PREF, json.dumps(str(inputs.onecrl.resolve()))),
         'user_pref("%s", %s);' % (CRLITE_PREF, json.dumps(str(inputs.crlite.resolve()))),
+        'user_pref("datareporting.healthreport.uploadEnabled", false);',
+        'user_pref("datareporting.policy.dataSubmissionEnabled", false);',
     ]
 
 
