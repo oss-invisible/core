@@ -188,7 +188,7 @@ def test_resolve_asset_urls_public_url_format_is_stable(monkeypatch, no_waiting)
     Guard against accidental drift."""
     monkeypatch.delenv("STEALTHFOX_GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    monkeypatch.setattr(download.requests, "get",
+    monkeypatch.setattr(download._trust, "get",
                         lambda *a, **k: (_ for _ in ()).throw(requests.ConnectionError("off")))
     assert _resolve_asset_urls("firefox-4", "abc.tar.gz")[-1] == (
         "https://github.com/oss-invisible/firefox_antidetect_patch/releases/"
@@ -562,7 +562,7 @@ def test_a_trickling_download_is_refused_when_it_passes_the_deadline(
         tmp_path, monkeypatch):
     monkeypatch.setattr(download, "_github_token", lambda: None)
     monkeypatch.setattr(
-        download.requests, "get",
+        download._trust, "get",
         lambda *a, **k: _FakeResponse([b"a", b"b", b"c"], total=3))
     # started=0, first chunk at 5s (under the bound), second at 25s (over it)
     monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 5, 25]))
@@ -581,7 +581,7 @@ def test_a_trickling_download_is_refused_when_it_passes_the_deadline(
 def test_a_download_inside_the_deadline_completes(tmp_path, monkeypatch):
     monkeypatch.setattr(download, "_github_token", lambda: None)
     monkeypatch.setattr(
-        download.requests, "get",
+        download._trust, "get",
         lambda *a, **k: _FakeResponse([b"ab", b"cd"], total=4))
     monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 1, 1, 1]))
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
@@ -596,7 +596,7 @@ def test_a_keepalive_that_sends_no_payload_still_trips_the_deadline(
     # `if chunk:` this stream would hold the socket open forever.
     monkeypatch.setattr(download, "_github_token", lambda: None)
     monkeypatch.setattr(
-        download.requests, "get",
+        download._trust, "get",
         lambda *a, **k: _FakeResponse([b"", b"", b""], total=99))
     monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 99, 99, 99]))
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
@@ -607,7 +607,7 @@ def test_a_keepalive_that_sends_no_payload_still_trips_the_deadline(
 def test_deadline_zero_removes_the_bound(tmp_path, monkeypatch):
     monkeypatch.setattr(download, "_github_token", lambda: None)
     monkeypatch.setattr(
-        download.requests, "get",
+        download._trust, "get",
         lambda *a, **k: _FakeResponse([b"x"], total=1))
     monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 10**9]))
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "0")
@@ -774,7 +774,7 @@ def test_the_deadline_is_a_bound_and_not_a_failure_to_repeat(tmp_path, monkeypat
     """Per attempt, and never asked again. A link slow enough to run out the
     deadline is not one a second full download beats, and repeating it would
     multiply the wait the bound exists to cap: 3 x 1800s instead of 1800s."""
-    monkeypatch.setattr(download.requests, "get",
+    monkeypatch.setattr(download._trust, "get",
                         lambda *a, **k: _FakeResponse([b"x"] * 10, total=10))
     monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 10**9]))
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "1800")
