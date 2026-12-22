@@ -1080,8 +1080,35 @@ jobs:
   noreply-identity:
     uses: ./.github/workflows/noreply-identity.yml
 
+  # The zone name the core declares for a pair (zone, country) is the one the official Firefox shows on a Windows PC of
+  # that pair: the machine's time zone and region are set, the build is started plain and a page reads the zone.
+  zone-names-are-the-ones-of-windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    # The profile of the browser is made in TEMP: on D:, like every Windows job that launches a browser
+    # (tests/test_ci_windows_temp_is_on_d.py).
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - name: read captures/REQUEST.json
+        id: request
+        shell: bash
+        run: python scripts/retail/capture_request.py | tee -a "$GITHUB_OUTPUT"
+      - name: fetch, verify and extract the official build
+        shell: bash
+        run: python scripts/retail/firefox_build.py fetch --version "${{ steps.request.outputs.firefox_version }}" --work "$RUNNER_TEMP/ff"
+      - name: set each time zone and region, read the zone from a page
+        shell: bash
+        run: python scripts/retail/zone_names_on_windows.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/zones"
+
   gate:
-    needs: [noreply-identity, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
+    needs: [noreply-identity, zone-names-are-the-ones-of-windows, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
             engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge]
     if: always()
@@ -1109,6 +1136,8 @@ jobs:
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wide-judge: ${{ needs.wide-judge.result }}"
+          echo "zone-names-are-the-ones-of-windows: ${{ needs.zone-names-are-the-ones-of-windows.result }}"
+          test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "success"
           test "${{ needs.noreply-identity.result }}" = "success"
           test "${{ needs.tests.result }}" = "success"
           # Never skipped, so never waved through: a leg with nothing to prove is green by saying "no new row".
