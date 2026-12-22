@@ -43,6 +43,7 @@ import secrets
 import select
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Set as AbstractSet
 from typing import Optional
@@ -182,6 +183,19 @@ def _x_displays_listening() -> set:
     return busy
 
 
+#: How much of what Xvfb wrote on stderr goes into the error: the end of it,
+#: which is where it says why it gave up.
+_STDERR_TAIL = 2000
+
+
+def _why(log) -> str:
+    """What the server wrote on stderr, as the end of an error message."""
+    log.seek(0, os.SEEK_END)
+    log.seek(max(0, log.tell() - _STDERR_TAIL))
+    said = log.read().decode("utf-8", errors="replace").strip()
+    return f"; it wrote on stderr:\n{said}" if said else "; it wrote nothing on stderr"
+
+
 class _XvfbExited(RuntimeError):
     """The Xvfb started on a number exited before it was listening: the
     number was taken, by something the filters could not see. Another number
@@ -307,6 +321,11 @@ class _LinuxVirtualDisplay:
         not in the owner's process group, so without this nothing else would
         ever stop it.
         """
+        # What the server says goes to a file with no name, not to a pipe: it
+        # writes for as long as it lives, and a pipe nobody reads fills and
+        # blocks it. Made before the pipe, so a failure here leaves no
+        # descriptor open.
+        log = tempfile.TemporaryFile()
         read_end, write_end = os.pipe()
         try:
             self._proc = subprocess.Popen(
@@ -322,12 +341,13 @@ class _LinuxVirtualDisplay:
                     "-terminate", str(_TERMINATE_DELAY),
                 ],
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stderr=log,
                 start_new_session=True,
                 pass_fds=(write_end,),
             )
         except BaseException:
             os.close(read_end)
+            log.close()
             raise
         finally:
             # Ours must be closed, or end of file never comes: only the
@@ -335,22 +355,30 @@ class _LinuxVirtualDisplay:
             os.close(write_end)
         try:
             line = _read_ready_line(read_end, _READY_TIMEOUT)
+            if line is None:
+                try:
+                    status = self._proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    status = None
+                self._reap()
+                raise _XvfbExited(
+                    f"Xvfb {display} exited with status {status} before it "
+                    f"was listening{_why(log)}")
+            if not line.isdigit():
+                self._reap()
+                raise RuntimeError(
+                    f"Xvfb {display} reported {line!r} on -displayfd{_why(log)}")
         except TimeoutError:
             self._reap()
             raise RuntimeError(
                 f"Xvfb {display} neither reported ready nor exited in "
-                f"{_READY_TIMEOUT:g}s") from None
+                f"{_READY_TIMEOUT:g}s{_why(log)}") from None
         except BaseException:
             self._reap()            # an interrupt must not leave it running
             raise
         finally:
             os.close(read_end)
-        if line is None:
-            self._reap()
-            raise _XvfbExited(f"Xvfb {display} exited before it was listening")
-        if not line.isdigit():
-            self._reap()
-            raise RuntimeError(f"Xvfb {display} reported {line!r} on -displayfd")
+            log.close()
         return f":{line}"
 
     def _reap(self) -> None:
