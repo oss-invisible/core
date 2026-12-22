@@ -189,7 +189,10 @@ def a_cache_it_can_write(env: Mapping[str, str]) -> Dict[str, str]:
 
     Firefox makes its local data folder under ``$XDG_CACHE_HOME`` (``$HOME/.cache`` when that is not an absolute path) as it starts; when it
     cannot, the profile service fails and it shows "Profile Missing", a window nobody can answer (a read-only home, #635). The folder is the
-    core's own, next to the empty configuration directories of `away_from_the_host`."""
+    core's own, next to the empty configuration directories of `away_from_the_host`.
+
+    Asked by `juggler.connection.launch` on the composed environment, and not by `compose`: it makes folders, and only the process about to
+    start has a use for them (the security state generator composes too, and gives the engine directories of its own)."""
     if not sys.platform.startswith("linux") or not env.get("HOME"):
         return {}
     cache = env.get("XDG_CACHE_HOME", "")
@@ -208,5 +211,4 @@ def compose(env: Mapping[str, str], locale_tag: Optional[str] = None,
     `launch.build_launch_env` has to be given the same version, or it takes the one that environment carried away."""
     result = without_the_hosts(dict(env))
     result.update(declared(locale_tag))
-    result.update(a_cache_it_can_write(result))
     return with_the_windows_version(result, windows_version)

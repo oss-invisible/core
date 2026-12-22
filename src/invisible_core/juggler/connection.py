@@ -1531,6 +1531,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     argv.append("-silent")
 
     full_env = _engine_env.compose(os.environ if env is None else env, locale, windows_version)
+    full_env.update(_engine_env.a_cache_it_can_write(full_env))
     spawn = _spawn_windows if sys.platform == "win32" else _spawn_posix
     to_browser, from_browser, p = spawn(executable, argv, full_env)
     # The security state (intermediates, OneCRL, CRLite) is NOT placed here: `launch.write_user_js` copies it into the profile, before this function is called, from the
