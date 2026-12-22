@@ -2264,5 +2264,16 @@
     "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
     "pr": "oss-invisible/core#469",
     "added": "2026-12-22"
-  }
+  },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_shallow_checkout_that_another_process_completed_meanwhile_is_judged",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the registry check deepened a shallow checkout and failed when another process had completed it in the meantime, so a complete checkout was red",
+  "fix": "oss-invisible/core@c00950b3dd60110c3833ddc06f036a8351084250",
+  "pr": "oss-invisible/core#470",
+  "added": "2026-12-22"
+ }
 ]
