@@ -402,9 +402,15 @@ class Actions:
                     # engine knows every box that clips the node, so it is asked on every turn, with the point as a rect of size
                     # 0 of the element's box. It moves nothing that is in full view. Then the quad is read again: if the point
                     # moved, the checks run again on the new geometry (not with `force`, which skips them: it takes the new point).
+                    # ⛔ The quad is in the MAIN frame's pixels and the engine reads the rect in the element's frame: under a
+                    # transform on an iframe (scale) they differ. In a child frame, with no `position`, the whole element is
+                    # asked for instead.
                     point, offset = self._aim(f, element, position, deadline)
                     if point is not None:
-                        self.inj.scroll_into_view(f, element, {"x": offset[0], "y": offset[1], "width": 0, "height": 0})
+                        rect = None
+                        if position is not None or f == self.lifecycle.main_frame:
+                            rect = {"x": offset[0], "y": offset[1], "width": 0, "height": 0}
+                        self.inj.scroll_into_view(f, element, rect)
                         moved = self._center_point(f, element, position, deadline)
                         if moved != point and not force:
                             reason = ("the element was not in full view; "

@@ -309,6 +309,17 @@ def test_a_click_in_a_frame_asks_the_engine_to_scroll_even_when_the_point_is_ins
     assert scrolled and scrolled[0][0] == "child-frame", scrolled
 
 
+def test_a_click_in_a_frame_asks_for_the_whole_element_not_for_a_point_in_main_frame_pixels():
+    """The quad is in the main frame's pixels and the engine reads the rect in the element's frame: under a scaled iframe the two
+    differ, and the engine can judge another point, say "in view" and let the click run out of time."""
+    a, rec = _recording_actions()
+    scrolled = []
+    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append((frame, rect))
+    rec.frame_origin = lambda frame: {"x": 0, "y": 0}
+    a.click("#x", frame_id="child-frame", timeout=1.0, trial=True)
+    assert scrolled == [("child-frame", None)], scrolled
+
+
 def test_a_click_in_the_main_frame_asks_the_engine_to_bring_its_point_in_view_every_time():
     """A container that scrolls (overflow auto, scroll, hidden) can hide an element whose point is inside the viewport: the check of
     the point against the viewport alone never scrolled it and the click ran out of time. The engine's command is "only if needed"
