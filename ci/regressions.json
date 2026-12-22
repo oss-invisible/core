@@ -2264,5 +2264,16 @@
     "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
     "pr": "oss-invisible/core#469",
     "added": "2026-12-22"
-  }
+  },
+ {
+  "test": "tests/test_download.py::test_another_threads_clock_read_takes_no_reading_of_the_download",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the download tests set their fake clock on the time module of the whole process: a clock read by another thread took a reading and a deadline test failed on 1 of 3 bytes for 2 of 3",
+  "fix": "oss-invisible/core@b933fef7cee581dbddefd628bf90d2d13ec8cf7e",
+  "pr": "oss-invisible/core#471",
+  "added": "2026-12-22"
+ }
 ]
