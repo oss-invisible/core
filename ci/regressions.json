@@ -2272,7 +2272,7 @@
    "windows"
   ],
   "defect": "the download tests set their fake clock on the time module of the whole process: a clock read by another thread took a reading and a deadline test failed on 1 of 3 bytes for 2 of 3",
-  "fix": "oss-invisible/core@b933fef7cee581dbddefd628bf90d2d13ec8cf7e",
+  "fix": "oss-invisible/core@82455dc08ff6e12086b93f6738891896ccd13673",
   "pr": "oss-invisible/core#471",
   "added": "2026-12-22"
  }
