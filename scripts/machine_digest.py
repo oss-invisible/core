@@ -4,12 +4,13 @@
 
 It is the check of a change that must move no value: run it before and after, and the two outputs are the same. It reads
 this checkout, not the package that is installed, and takes nothing the host decides: the prefs of both engines are asked
-for whatever the host is, in three languages.
+for whatever the host is, in four languages.
 
     gpu       every combination of card, device, processor family and thread count, on one screen
     screen    every screen of the table, with one GPU
     tables    every value of every other table drawn from
-    pins      every value of every pinnable field whose domain is a list of values: the branches no seed reaches
+    pins      every value of every pinnable field whose domain is a list of values, and a touch screen and a
+              list of voices: the branches no seed reaches
     session   the composed prefs of a session with each of its flags
     seeds     N seeds (20,000)
 
@@ -35,8 +36,11 @@ from invisible_core._fpforge import generate  # noqa: E402
 from invisible_core.prefs import compose_session_prefs  # noqa: E402
 
 SYSTEMS = ("win32", "linux")
-LANGUAGES = ("en-US", "de-DE", "ja-JP")
+LANGUAGES = ("en-US", "de-DE", "ja-JP", "it-IT")
 ZONE = "Europe/Rome"
+#: Pins of fields whose domain is not a list of values, one for each branch of the prefs that only a pin reaches.
+BRANCH_PINS = ({"hardware.max_touch_points": 10},
+               {"hardware.voices": "Microsoft David - English (United States)|en-US|1|1"})
 #: The seed that draws the fields a combination does not fix.
 SEED = 7
 #: The flags of a session above the fingerprint, each on its own.
@@ -49,6 +53,9 @@ SESSIONS = {
     "cursor": {"show_cursor": True},
     "survive a hard kill": {"survive_hard_kill": True},
     "preload": {"preload_newtab": True},
+    "no preload": {"preload_newtab": False},
+    "virtual display": {"virtual_display": True},
+    "extra prefs": {"extra_prefs": {"layout.frame_rate": None, "zoom.stealth.hw_concurrency": 2}},
     "no invisible libraries": {"invisible_libraries": False},
     "stun servers": {"udp_stun_servers": ["192.0.2.1:3478", "[2001:db8::1]:3478"]},
 }
@@ -110,6 +117,7 @@ def _sections():
         domain = f.declared.domain
         if f.key in pinnable and f.declared.kind != "part" and domain is not None and domain.kind == "one_of":
             pins += [("pin", {f.key: v}) for v in domain.values]
+    pins += [("pin", pin) for pin in BRANCH_PINS]
     return {"gpu": gpu, "screen": screen, "tables": tables, "pins": pins}
 
 

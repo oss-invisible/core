@@ -17,7 +17,7 @@ import machine_digest  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
-HELD = "e9d3296087fbe8e37940c273348b74026d5d48d6b8132b2d8189d1fa461e290a"
+HELD = "5d6052c93db6792459fb29354d913ffe2a80c34f2e67ddcda30ab68aca748b23"
 
 
 def test_the_digest_is_the_one_held_here():
@@ -46,4 +46,4 @@ def test_the_command_prints_every_section_and_writes_the_entries(tmp_path, capsy
     printed = [line.rsplit(None, 2)[0].rstrip() for line in capsys.readouterr().out.splitlines()]
     written = (tmp_path / "entries.txt").read_text(encoding="utf-8").splitlines()
     assert printed[-1] == "total" and {"gpu win32 en-US", "seeds linux ja-JP", "session win32 de-DE"} <= set(printed)
-    assert sum(1 for line in written if line.startswith("seeds ")) == 5 * 7
+    assert sum(1 for line in written if line.startswith("seeds ")) == 5 * 9
