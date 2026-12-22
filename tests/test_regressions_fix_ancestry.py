@@ -107,14 +107,15 @@ def test_a_checkout_one_commit_deep_is_completed_before_the_ancestry_is_asked(tm
     assert code == 0, out
 
 
-def checkout_of(root, url="https://github.com/oss-invisible/core"):
-    """The remote of a normal actions/checkout: the GitHub URL of the repository."""
-    git(root, "remote", "add", "origin", url)
+def checkout_of(root, repo=REPO):
+    """The remote of a normal actions/checkout, the GitHub URL of the repository, written as data in .git/config: nothing is contacted."""
+    with (root / ".git" / "config").open("a", encoding="utf-8") as config:
+        config.write('[remote "origin"]\n\turl = https://github.com/%s.git\n' % repo)
 
 
 def test_the_repository_judged_is_the_one_of_root_origin_never_the_jobs(tmp_path, history, monkeypatch, capsys):
     """A job of one repository runs the registry of another one that it checked out: a fix of the job's repository is not judged there."""
-    checkout_of(history["root"], "https://github.com/oss-invisible/playwright.git")
+    checkout_of(history["root"], "oss-invisible/playwright")
     rows = [row(history["side"])]  # a fix of the core, on a commit that the checkout does not hold in its history
     code, out = check(tmp_path, history["root"], rows, None, monkeypatch, capsys, given=None, job=REPO)
     assert code == 0 and "0 row(s) of oss-invisible/playwright judged, 1 of another repository not judged" in out, out
