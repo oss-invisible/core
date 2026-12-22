@@ -10,7 +10,7 @@
 
 **Why.** A list of system fonts is a value of the machine. The list must come only from the bundle, so it is the same on every host.
 
-**Files.** `src/invisible_core/prefs.py` (`_apply_fonts`), `src/invisible_core/_fpforge/profile.py` (`FONT_MANIFEST`, `GENERICS`), `src/invisible_core/launch.py` (`build_launch_env`), `src/invisible_core/environment.py` (`FONT_MANIFEST`), `firefox_antidetect_patch: fingerprint/fonts/bundle/FEATURE.md`, `firefox_antidetect_patch: fingerprint/fonts/bundle/src/browser/fonts/bundle-fonts.list`, `firefox_antidetect_patch: fingerprint/fonts/font-list/FEATURE.md`.
+**Files.** `src/invisible_core/prefs/__init__.py` (`_apply_fonts`), `src/invisible_core/_fpforge/profile.py` (`FONT_MANIFEST`, `GENERICS`), `src/invisible_core/launch.py` (`build_launch_env`), `src/invisible_core/environment.py` (`FONT_MANIFEST`), `firefox_antidetect_patch: fingerprint/fonts/bundle/FEATURE.md`, `firefox_antidetect_patch: fingerprint/fonts/bundle/src/browser/fonts/bundle-fonts.list`, `firefox_antidetect_patch: fingerprint/fonts/font-list/FEATURE.md`.
 
 **Don't.**
 - List the system fonts. *Question:* Are the system fonts listed anywhere (grep result, test)?

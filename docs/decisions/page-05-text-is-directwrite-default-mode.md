@@ -10,7 +10,7 @@
 
 **Why.** DirectWrite of the system is the rasterizer a retail Firefox for Windows uses. Measured against retail, mode 5 does not match it and mode 0 does. A ladder that was not measured is not reliable. Without the ladder, the number of coverage levels becomes a tell between operating systems.
 
-**Files.** `src/invisible_core/prefs.py` (`_apply_rasterisation`, `_apply_fonts`), `src/invisible_core/_fpforge/profile.py` (`coverage_ladder`), `src/invisible_core/data/machine/coverage_ladders.json`, `firefox_antidetect_patch: fingerprint/fonts/idwr/FEATURE.md`, `firefox_antidetect_patch: fingerprint/fonts/metrics/FEATURE.md`, `firefox_antidetect_patch: fingerprint/canvas/text-metrics/FEATURE.md`.
+**Files.** `src/invisible_core/prefs/__init__.py` (`_apply_rasterisation`, `_apply_fonts`), `src/invisible_core/_fpforge/profile.py` (`coverage_ladder`), `src/invisible_core/data/machine/coverage_ladders.json`, `firefox_antidetect_patch: fingerprint/fonts/idwr/FEATURE.md`, `firefox_antidetect_patch: fingerprint/fonts/metrics/FEATURE.md`, `firefox_antidetect_patch: fingerprint/canvas/text-metrics/FEATURE.md`.
 
 **Don't.**
 - Use FreeType plus HarfBuzz as the base of text, or read the text quality from the host. *Question:* Is FreeType plus HarfBuzz used as the base of text, or the text quality read from the host (grep result)?

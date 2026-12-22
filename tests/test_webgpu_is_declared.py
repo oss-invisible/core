@@ -23,7 +23,8 @@ import pytest
 import invisible_core
 from invisible_core import data as core_data
 from _engine_source import EngineSource
-from invisible_core.prefs import _apply_codecs
+from invisible_core.prefs import compose
+from invisible_core.prefs.media import NODES
 
 pytestmark = pytest.mark.unit
 _SOURCE = EngineSource.pinned()
@@ -39,9 +40,8 @@ RETAIL_LIMITS = {name: value for name, value in RETAIL["limits"]}
 def prefs_for(renderer):
     codec = SimpleNamespace(av1_enabled=True, webm_encoder_enabled=True,
                             mediasource_webm=True, mediasource_mp4=True)
-    prefs = {}
-    _apply_codecs(prefs, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
-    return prefs
+    nodes = [n for n in NODES if all(p.startswith(("codec.", "gpu.")) for p in n.parents)]
+    return compose(nodes, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
 
 
 def limits(prefs):

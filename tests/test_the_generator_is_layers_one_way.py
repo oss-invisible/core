@@ -12,10 +12,10 @@
 A module of `_fpforge/` imports only modules above it in this list, so there is no cycle. `draw`, `pick`, `tables`,
 `declare` and `generate` import nothing else of invisible_core, `tables` only the reader of the data (`data`): what
 they compute depends on their arguments and the data alone.
-`prefs.py` reads the profile and not the layers under it.
+`prefs/` reads the profile and the declarations of a pref, and not the other layers.
 
 Known-bad: `draw` importing `pick`; `declare` importing `generate`; a module of the package that has no layer; an
-engine layer importing `prefs` or `constants`; `prefs.py` importing `generate` or `tables`.
+engine layer importing `prefs` or `constants`; `prefs/` importing `generate` or `tables`.
 """
 from __future__ import annotations
 
@@ -85,9 +85,12 @@ def test_an_import_of_the_generator_goes_down_the_layers_only():
 
 
 def test_prefs_reads_the_profile_and_not_the_layers_under_it():
-    source = (PACKAGE.parent / "prefs.py").read_text(encoding="utf-8")
-    inside = {n for n in imports_of(source, "prefs") if n.split(".")[0] == "_fpforge"}
-    assert inside and not {n.split(".")[1] for n in inside if "." in n} & (set(LAYERS) - {"profile"})
+    modules = sorted((PACKAGE.parent / "prefs").glob("*.py"))
+    assert [m.stem for m in modules] == ["__init__", "desktop", "fonts", "media", "privacy", "screen"]
+    for module in modules:
+        source = module.read_text(encoding="utf-8")
+        inside = {n for n in imports_of(source, "prefs." + module.stem) if n.split(".")[0] == "_fpforge"}
+        assert inside and not {n.split(".")[1] for n in inside if "." in n} & (set(LAYERS) - {"declare", "profile"}), module
 
 
 def test_no_module_of_the_generator_parses_a_file_itself():

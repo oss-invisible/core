@@ -229,8 +229,7 @@ def test_the_codec_prefs_use_names_the_binary_actually_reads(profile):
     name the binary never reads is a no-op, and the per-seed codec diversity it
     was meant to produce was fictional - every identity reported the same codec
     surface."""
-    prefs = {}
-    P._apply_codecs(prefs, profile)
+    prefs = P.compose(P.media.NODES, profile)
     assert "media.webm.enabled" in prefs and "media.mp4.enabled" in prefs
     assert not any("mediasource" in k for k in prefs), sorted(prefs)
 

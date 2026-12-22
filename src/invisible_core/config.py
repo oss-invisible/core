@@ -173,7 +173,7 @@ def get_default_stealth_prefs(
     # zone, the language and the address, so the three cannot disagree.
     geo = prepare_session_geo(timezone, proxy, locale, seed=resolved_seed,
                                udp_stun_servers=udp_stun_servers)
-    # One composition for all three entry points (prefs.py). Two things this
+    # One composition for all three entry points (prefs). Two things this
     # function did NOT do before 2026-08-01 and now does, both by taking the
     # shared layers rather than rebuilding them:
     #   * `proxy=` reaches configure_proxy, which validates the endpoint and

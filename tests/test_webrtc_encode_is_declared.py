@@ -12,7 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from invisible_core.prefs import _apply_codecs
+from invisible_core.prefs import compose
+from invisible_core.prefs.media import NODES
 
 pytestmark = pytest.mark.unit
 
@@ -25,9 +26,8 @@ MODERN = "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)
 def composed(av1_enabled=True, renderer=MODERN):
     codec = SimpleNamespace(av1_enabled=av1_enabled, webm_encoder_enabled=True,
                             mediasource_webm=True, mediasource_mp4=True)
-    prefs = {}
-    _apply_codecs(prefs, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
-    return prefs
+    nodes = [n for n in NODES if all(p.startswith(("codec.", "gpu.")) for p in n.parents)]
+    return compose(nodes, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
 
 
 def table(prefs, name):

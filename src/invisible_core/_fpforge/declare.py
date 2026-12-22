@@ -17,6 +17,9 @@ generator with the field and the domain in the message (`generate._typed`, `gene
 may name has one (`tests/test_a_value_outside_its_domain_is_refused.py`). A field of a tuple has the domain of each
 element. `check=` is for what a domain cannot say: a record's `check` reads the whole record.
 
+A pref is declared apart, by `pref(name, parents, fn)` or `fixed(name, value, source=...)`, in the modules of
+`invisible_core.prefs`, which compose the prefs from them.
+
 The declarations are the registry: the order of the computation, the keys a pin may name, the construction of the
 profile and the judge's list of fields come from them. `pref=False` declares a field no pref reads; it is not pinned.
 """
@@ -150,6 +153,31 @@ def constant(value: T, *, source: str, pref: bool = True, check: Optional[Check]
 def the_seed() -> Any:  # noqa: ANN401
     """The field that holds the seed of the profile."""
     return field(metadata={_KEY: Declared("seed", pref=False)})
+
+
+# ── a pref: a node that is not a field ─────────────────────────────────────
+
+def _unchanged(value: T) -> T:
+    return value
+
+
+@dataclass(frozen=True)
+class Pref:
+    """A pref of the browser: `fn` of the values of the fields `parents`, in that order, and of nothing else."""
+    name: str
+    parents: Tuple[str, ...]
+    fn: Callable[..., Any]
+    source: str = ""
+
+
+def pref(name: str, parents: Sequence[str], fn: Callable[..., Any] = _unchanged) -> Pref:
+    """The pref `name`, computed from the fields `parents`; with one parent and no `fn`, the field itself."""
+    return Pref(name, tuple(parents), fn)
+
+
+def fixed(name: str, value: Any, *, source: str) -> Pref:  # noqa: ANN401
+    """A pref with one truth, `value`, from `source`."""
+    return Pref(name, (), lambda: value, source)
 
 
 @dataclass(frozen=True)

@@ -415,7 +415,7 @@ def _machine_value(name: str, value: Any) -> Any:
         if value not in known:
             raise PersonaFileError("processors %r is a thread count no processor of the table has (%s)" % (value, sorted(known)))
     elif name == "media_devices_delay_ms":
-        # 0 is what a launch with real devices writes (`prefs._apply_hardware`: no time declared); `_check_media_devices` says whether it fits the pin
+        # 0 is what a launch with real devices writes (the `fake_media_devices` nodes of `prefs.media`: no time declared); `_check_media_devices` says whether it fits the pin
         if value != 0 and value not in {o.value for o in TABLES["media_enumeration_ms"].rows([])}:
             raise PersonaFileError("media_devices_delay_ms %r is not 0 (real devices) or a time of the table of the first enumeration" % (value,))
     return value
@@ -608,7 +608,7 @@ def live_prefs(values: PersonaValues) -> Dict[str, Any]:
     """The prefs of ``LIVE_PREFS`` for these values, from the composition the launch uses (``translate_profile_to_prefs``) and nothing after
     it: the zone through ``_apply_timezone`` (refuses a name that is not an IANA zone), the language lists and the language of Firefox through
     ``_apply_locale`` (the session's locale carries both), and the machine's values through the profile they pin (each pref is written by
-    ``prefs.py`` from its own field). The voices follow the file only when it wrote them: a change of language never gives the pref a new
+    ``prefs`` from its own field). The voices follow the file only when it wrote them: a change of language never gives the pref a new
     value of its own (``diff`` sends the prefs of the fields that changed)."""
     from ._locale import SessionLocale
     from .prefs import translate_profile_to_prefs

@@ -434,7 +434,7 @@ def build_launch_plan(
     from .persona_file import pin_of_profile
     pin = pin_of_profile(profile_dir, pin, seed=seed)
     fp = generate_profile(seed=seed, pin=pin)
-    # One composition for all three entry points (prefs.py). This path takes the
+    # One composition for all three entry points (prefs). This path takes the
     # proxy layer and the hard-kill layer; it does NOT write the humanize prefs,
     # which is what humanize=None means - see compose_session_prefs.
     prefs = compose_session_prefs(

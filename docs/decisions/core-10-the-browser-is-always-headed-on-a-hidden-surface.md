@@ -10,7 +10,7 @@
 
 **Why.** A native headless Firefox has a rendering pipeline a site can measure, and the browser must not open windows on the desktop of the user. The hidden surface is the dedicated desktop, not the headless mode of the engine. At every GPU sandbox level of 1 or more the GPU process runs at Low integrity and inherits the desktop of its parent; the sandbox assumes that desktop admits a Low process. A desktop with no label counts as Medium, so the GPU process cannot create its window there (retail 159.0: the GPU process died 3 of 3 launches, WebGL null). The label and the DACL make the desktop one the browser's sandbox can use, so no level is lowered.
 
-**Files.** `src/invisible_core/_headless.py`, `src/invisible_core/prefs.py`, `src/invisible_core/environment.py`, `invisible_playwright: src/invisible_playwright/_session.py`.
+**Files.** `src/invisible_core/_headless.py`, `src/invisible_core/prefs/__init__.py`, `src/invisible_core/environment.py`, `invisible_playwright: src/invisible_playwright/_session.py`.
 
 **Don't.**
 - Use the native headless mode of Firefox, write `INVPW_DESKTOP` in `os.environ`, or rename the desktop on one side only. *Question:* Is the native headless mode used, `INVPW_DESKTOP` written in `os.environ`, or the desktop renamed on one side only (grep result)?

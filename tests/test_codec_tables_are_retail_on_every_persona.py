@@ -17,7 +17,8 @@ from types import SimpleNamespace
 import pytest
 
 import invisible_core
-from invisible_core.prefs import _WIN_DECODING_INFO, _apply_codecs
+from invisible_core.prefs import compose
+from invisible_core.prefs.media import NODES, _WIN_DECODING_INFO
 
 pytestmark = pytest.mark.unit
 
@@ -27,8 +28,8 @@ POOL = Path(invisible_core.__file__).parent / "data" / "machine" / "webgl_gpu_po
 def tables(renderer, av1=True):
     codec = SimpleNamespace(av1_enabled=av1, webm_encoder_enabled=True,
                             mediasource_webm=True, mediasource_mp4=True)
-    prefs = {}
-    _apply_codecs(prefs, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
+    codecs = [n for n in NODES if all(p.startswith(("codec.", "gpu.")) for p in n.parents)]
+    prefs = compose(codecs, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
     support = dict(l.split("|", 1) for l in prefs["zoom.stealth.media.decode_support"].split(chr(10)))
     return support, prefs["zoom.stealth.media.decoding_info"]
 

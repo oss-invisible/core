@@ -131,7 +131,7 @@ def test_each_pref_is_declared_once_in_the_source_and_nowhere_else_in_the_packag
             if f.suffix in (".py", ".json", ".js", ".txt", ".cfg"):
                 text = f.read_text(encoding="utf-8", errors="replace")
                 hits += [(f.name, m) for m in re.findall(r'"%s"\s*:' % re.escape(name), text)]
-        assert [h[0] for h in hits] == ["prefs.py"], (name, hits)
+        assert [h[0] for h in hits] == ["__init__.py"], (name, hits)
         assert len(hits) == 1, (name, hits)
 
 

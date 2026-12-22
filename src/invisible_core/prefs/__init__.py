@@ -13,8 +13,11 @@ The translation is split into:
     debugger detach, …) plus Windows-canonical
     constants that don't depend on the Profile (system colors palette,
     WebGL extensions whitelist, speech voices, navigator identity).
-  * ``translate_profile_to_prefs`` - overlays the Profile fields plus the
-    user-supplied ``locale`` and ``timezone``.
+  * ``NODES`` - the prefs that read the Profile, each declared with the fields
+    it reads (``screen``, ``media``, ``desktop``, ``privacy``, ``fonts``).
+  * ``translate_profile_to_prefs`` - composes the nodes over the baseline and
+    overlays the rest of the Profile plus the user-supplied ``locale`` and
+    ``timezone``.
 """
 from __future__ import annotations
 
@@ -25,20 +28,48 @@ import sys
 # set by then - a test persona of win32 on a Linux runner asked sysconfig for
 # win32's build data and raised ModuleNotFoundError.
 import zoneinfo
-from pathlib import Path
-from typing import Any, Dict, NamedTuple, Optional, Sequence
+from operator import attrgetter
+from typing import Any, Dict, Iterable, NamedTuple, Optional, Sequence, Tuple
 
-from .constants import (
-    APPVERSION_OVERRIDE, OSCPU_OVERRIDE, PLATFORM_OVERRIDE, USER_AGENT,
-    declared_maximized_ui,
-)
-from ._fpforge import Profile
-from ._fpforge.profile import branding_archive, voices_for
-from ._locale import SessionLocale
-from .data import RETAIL as _RETAIL, read as _read_data
-from ._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_device_for, persona_for, webgl_persona_of
-from ._proxy import configure_proxy
-from ._udp_exit import server_text, stun_servers
+from ..constants import APPVERSION_OVERRIDE, OSCPU_OVERRIDE, PLATFORM_OVERRIDE, USER_AGENT
+from .._fpforge import Profile
+from .._fpforge.declare import Pref, registry
+from .._fpforge.profile import branding_archive, voices_for
+from .._locale import SessionLocale
+from .._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_device_for, persona_for, webgl_persona_of
+from .._proxy import configure_proxy
+from .._udp_exit import server_text, stun_servers
+from . import desktop, fonts, media, privacy, screen
+
+
+# ──────────────────────────────────────────────────────────────────────
+#  The declared prefs
+#
+#  A pref is a node: its name, the fields of the profile it is made of, and the function of their values
+#  (`declare.pref`, `declare.fixed`). The modules of this package hold the declarations, and nothing else.
+# ──────────────────────────────────────────────────────────────────────
+
+def _declared(nodes: Iterable[Pref]) -> Tuple[Pref, ...]:
+    """`nodes`, checked: every name once, and every parent a field of the profile."""
+    fields = {f.key for f in registry(Profile).fields}
+    out = tuple(nodes)
+    seen = set()
+    for node in out:
+        if node.name in seen:
+            raise ValueError(f"pref {node.name!r} is declared twice")
+        seen.add(node.name)
+        for parent in node.parents:
+            if parent not in fields:
+                raise ValueError(f"pref {node.name!r}: its parent {parent!r} is not a field of the profile")
+    return out
+
+
+def compose(nodes: Iterable[Pref], profile: Profile) -> Dict[str, Any]:
+    """{name: value} of `nodes` for `profile`: each function receives the values of its parents and nothing else."""
+    return {node.name: node.fn(*(attrgetter(parent)(profile) for parent in node.parents)) for node in nodes}
+
+
+NODES = _declared(screen.NODES + desktop.NODES + privacy.NODES + fonts.NODES + media.NODES)
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -138,160 +169,6 @@ _WEBGL2_EXTENSIONS = ",".join([
 # voice list - a fingerprint surface, and one that is wrong for every non-en
 # locale - could not be pinned, inspected or overridden.
 
-
-# ──────────────────────────────────────────────────────────────────────
-#  Declared media answers
-#
-#  WHERE THE HOST-DEPENDENCE ACTUALLY IS, measured 2026-08-08 over four arms
-#  (retail Windows headed, retail Windows headless, our Windows, our Linux),
-#  45 media types and 12 decodingInfo configurations:
-#
-#      our Windows vs retail Windows    45/45 and 8/8 identical
-#      our Linux   vs retail Windows    12 canPlayType rows differ - every
-#                                       avc1 with a supported profile, plus
-#                                       hev1 and hvc1
-#
-#  So exactly one question is host-dependent: does this build have an H.264 or
-#  HEVC decoder. The Linux build ships ffvpx with H.264 compiled out and reaches
-#  for the user's libavcodec, so two Linux users differ from EACH OTHER, which
-#  is worse than differing from Windows.
-#
-#  WHY THIS IS NOT A TABLE OF TYPE STRINGS ANY MORE. It was until this date, and
-#  it held 14 whole strings matched against `canPlayType`'s argument. A list of
-#  strings can only hold the strings somebody has seen: measured that day it
-#  covered 3 of the 12 rows that actually differed, and the space it was trying
-#  to enumerate has no end (profile x constraint x level x container x whichever
-#  audio codec travels along).
-#
-#  One layer down the key space is finite and tiny. The binary now consults this
-#  in PDMFactory::Supports, which is asked about a TRACK mime type - video/avc,
-#  video/hevc, a dozen names Gecko defines itself. Declaring those covers every
-#  string that can be built out of them, and everything above (container rules,
-#  the codec-list AND, the profile and level windows) stays Gecko's own
-#  host-independent logic.
-#
-#  AND THE CORRECTION THAT MADE THAT POSSIBLE: the rule that baseline, main,
-#  extended and high answer while high10, high422 and high444 do not, and that
-#  the level must sit in [1, 6.2], is IsAllowedH264Codec in VideoUtils.cpp - a
-#  COMPILED GECKO CONSTANT, applied identically on every platform. Measuring it
-#  on retail Windows and reading it as a Windows fact produced a 112-vs-84 split
-#  that looked like a rule worth declaring and was Gecko's own arithmetic.
-#  Verified at the edges: avc1.644000 (level 0) and avc1.64403F (level 6.3)
-#  answer empty on retail, exactly as that function says they must.
-#
-#  ONLY THE DIVERGENT NAMES ARE DECLARED. The other audio codecs are bundled
-#  with the build, agree cross-OS, and so carry nothing to declare away. A pref
-#  entry that cannot move a measurement is not a safety margin, it is an
-#  untested code path.
-#
-#  ⛔ VP8, VP9 AND AV1 WERE ON THAT LIST, AND FIREFOX 159 MOVED THEM OFF IT.
-#  canPlayType agrees cross-OS for them, but the HARDWARE bit does not, and
-#  from 159 a page reads it: decodingInfo({type: "webrtc"}) asks
-#  WebrtcMediaDataDecoder::Supports -> PDMFactory::SupportsAsync, which the
-#  engine hooks with this pref, and powerEfficient is that answer's
-#  HardwareDecode. Undeclared, the bit was the host GPU's. Measured 2026-10-31
-#  on retail Firefox 159 for Windows, headed, 1280x720 at 1 Mbit/s and 30 fps:
-#  VP8, VP9, AV1 and H.264 all [supported, smooth, powerEfficient] = true.
-#  AV1 is declared per identity in `_apply_codecs`, because media.av1.enabled
-#  is: with it off, retail's decoders all answer nothing.
-#
-#  ⛔ AAC IS ONE OF THEM, AND THE MEASUREMENT THAT SAID IT WAS NOT READ TOO
-#  EARLY. The build's ffvpx has no AAC decoder (CONFIG_AAC_DECODER 0), so on
-#  Linux AAC comes only from the host's libavcodec, and a host without one
-#  answers canPlayType("audio/mp4;") "maybe" at 0 ms and "" from about 300 ms
-#  on, once the media process has reported its real decoders. Read at 1.5 s in
-#  a cross-origin iframe on 2026-10-13: retail Windows 151 answers maybe,
-#  maybe, maybe, probably for audio/mp4, audio/aac, audio/x-m4a and
-#  video/mp4;codecs="mp4a.40.2", and MediaSource true, false, false, true;
-#  our Linux "" and false for all four, while H.264 stays "probably" - "H.264
-#  yes, AAC no" is no Windows. The earlier "agree cross-OS" was read at 0 ms.
-#  `audio/mp4a-latm` is Gecko's track name for AAC, and Windows decodes audio
-#  in software (WMF), hence `sw`. 70-known-bugs [B295] in the workbench.
-#
-#  THE COST, recorded so nobody re-derives it as a surprise: declaring support
-#  for a codec the Linux build cannot decode means a site picks H.264 and the
-#  video does not play, where today it falls back to WebM and plays. Fidelity to
-#  what a Windows Firefox REPORTS is bought with a broken playback. Shipping the
-#  decoder is the way out; changing this answer back is not.
-#
-#  NEWLINE-separated: a comma is what a multi-codec type carries inside its own
-#  value, so a comma separator silently swallowed every combined entry.
-# ──────────────────────────────────────────────────────────────────────
-_WIN_DECODE_SUPPORT = chr(10).join([
-    "video/avc|swhw",
-    "video/hevc|swhw",
-    "video/vp8|swhw",
-    "video/vp9|swhw",
-    "audio/mp4a-latm|sw",
-])
-
-# What retail Windows 159 ENCODES for WebRTC, in decode_support's lines: software
-# only for all four WebRTC video codecs. GENERATED from the retail 159 capture
-# (data/retail/media_encode.json, written by scripts/retail/gen_tables.py). Before
-# this the engine asked the OpenH264 plugin (present or not, depending on whether
-# the profile had downloaded it) and the host's platform encoders. With video/avc
-# declared in both tables the engine also answers the H.264 software gate from
-# them, not from the plugin or the GPU.
-# The engine refuses to start when this is empty (declaration gate).
-_WIN_ENCODE_SUPPORT = chr(10).join(_read_data("media_encode", _RETAIL)["encode_support"])
-
-# ──────────────────────────────────────────────────────────────────────
-#  Declared mediaCapabilities.decodingInfo
-#
-#  A separate table because powerEfficient is NOT a property of the track mime
-#  type: on retail Windows, vp09.00.10.08 in video/mp4 reports powerEfficient
-#  true and a bare vp9 in video/webm reports false, and both build a video/vp9
-#  track. Keyed by container plus the codec family (the part before the first
-#  dot), which keeps the key space finite - eight families, not an unbounded
-#  number of strings built from them.
-#
-#  MEASURED AGAINST RETAIL RUN HEADED, and that is load-bearing. powerEfficient
-#  answers differently under -headless on the same machine: avc1, av01 and vp09
-#  all report false headless and true headed, because the hardware check has no
-#  compositor to ask. The judge is the Firefox a user runs, not the one our
-#  harness runs, so pinning the headless numbers would have pinned three wrong
-#  values.
-#
-#  Three digits: supported, smooth, powerEfficient.
-# ──────────────────────────────────────────────────────────────────────
-_WIN_DECODING_INFO = chr(10).join([
-    "video/mp4|avc1|111",
-    "video/mp4|avc3|111",
-    "video/mp4|hev1|111",
-    "video/mp4|hvc1|111",
-    "video/mp4|av01|111",
-    "video/mp4|vp09|111",
-    "video/webm|av01|111",
-    "video/webm|vp09|111",
-    "video/webm|vp8|110",
-    "video/webm|vp9|110",
-])
-
-
-# ──────────────────────────────────────────────────────────────────────
-#  The WebGPU adapter
-#
-#  Firefox hands a page the features and limits wgpu reports for the real
-#  adapter: D3D12 on Windows, Vulkan on Linux, and on a Linux machine without a
-#  GPU a CPU adapter with isFallbackAdapter true. Measured 2026-10-31 with
-#  firefox-54 on Linux: isFallbackAdapter true, an extra "clip-distances" and 14
-#  limits away from retail (maxStorageBufferBindingSize 134217728 against
-#  2147483644, minUniformBufferOffsetAlignment 32 against 256, ...).
-#
-#  Retail Firefox 159 for Windows, headed, gave the same 13 features and 35
-#  limits for an RTX 5080, an Intel iGPU and WARP (forceFallbackAdapter) on the
-#  same machine: they are constants of Firefox's D3D12 backend, not of the GPU.
-#  So they are declared once, for every identity with a Direct3D 12 GPU; the
-#  engine adds "core-features-and-limits" itself, as Firefox does. Every Windows
-#  persona has one since the Direct3D 10 class slots left the pool (2026-11-01).
-# ──────────────────────────────────────────────────────────────────────
-# GENERATED from the retail 159 capture (data/retail/webgpu.json, written by
-# scripts/retail/gen_tables.py): the one place these values are written. Tests read
-# the same file.
-_WEBGPU = _read_data("webgpu", _RETAIL)
-_WIN_WEBGPU_FEATURES = chr(10).join(_WEBGPU["features"])
-
-_WIN_WEBGPU_LIMITS = chr(10).join(f"{name}={value}" for name, value in _WEBGPU["limits"])
 
 # ──────────────────────────────────────────────────────────────────────
 #  Windows system-font surface
@@ -1053,6 +930,7 @@ _BASELINE: Dict[str, Any] = {
     # is itself plausible for a real Windows machine.
     "dom.webgpu.enabled":                                 True,
 
+
     # Audio fingerprint noise OFF. RE 2026-06-22: the per-session OfflineAudioContext
     # noise (gated by hw_seed) was THE dominant driver of the studied system's tampering_ml on Windows
     # - b005 Win dropped 0.4349 -> 0.0564 with audio noise alone disabled (canvas_text/
@@ -1290,49 +1168,6 @@ def _apply_msaa(prefs: Dict[str, Any], profile: Profile) -> None:
     prefs["webgl.msaa-force"]               = _msaa > 0
 
 
-def _apply_screen(prefs: Dict[str, Any], profile: Profile) -> None:
-    # CSS pixels: the engine returns these to the page as they are (nsScreen),
-    # and derives the available rect and the window from them. The profile's
-    # width/height are the PANEL; see ScreenProfile.css_width.
-    prefs["zoom.stealth.screen.width"]        = profile.screen.css_width
-    prefs["zoom.stealth.screen.height"]       = profile.screen.css_height
-    prefs["zoom.stealth.screen.color_depth"]  = profile.screen.color_depth
-    prefs["zoom.stealth.screen.taskbar_px"]   = profile.screen.taskbar_px
-    # The window frame and the work area, in DEVICE pixels (firefox-38): the
-    # engine divides by the window's own scale with Gecko's rounding, so a
-    # maximized window reads screenX -7 at 125% and a popup answers its own
-    # frame.
-    frame = profile.screen.frame
-    prefs["zoom.stealth.screen.frame_border"]     = frame.border
-    # The maximized window's chrome height: the density rule's value (ui_normal or ui_compact).
-    prefs["zoom.stealth.screen.maximized_ui"]     = declared_maximized_ui(
-        frame, profile.screen.css_avail_height)
-    prefs["zoom.stealth.screen.popup_ui"]         = frame.popup_ui
-    # The engine reads it as the client origin of a popup for an out-of-process
-    # frame before its first matrix (retail 159.0: 31 / 38 / 45 / 58).
-    prefs["zoom.stealth.screen.popup_client_top"] = frame.popup_client_top
-    # The screen itself in device pixels, so the engine builds Mozilla's own screens
-    # (ScreenHelperWin / ScreenHelperGTK) as the declared one; the work area below is
-    # this minus the taskbar.
-    prefs["zoom.stealth.screen.device_width"]  = profile.screen.device_width
-    prefs["zoom.stealth.screen.device_height"] = profile.screen.device_height
-    prefs["zoom.stealth.screen.avail_device_width"]  = profile.screen.avail_device_width
-    prefs["zoom.stealth.screen.avail_device_height"] = profile.screen.avail_device_height
-    # DEAD, and kept only so the next reader does not re-add them. Neither name
-    # is declared in StaticPrefList.yaml, and nsScreen::GetAvailRect ignores
-    # them outright: it reads zoom_stealth_screen_width/height and subtracts
-    # the DECLARED taskbar_px above. (This comment said "a fixed 48px taskbar"
-    # until 2026-08-09, which was true when it was written and stopped being
-    # true the day that literal became a declaration - the hazard of describing
-    # someone else's file from memory.) Writing them changes nothing; the
-    # available rect is already derived from the values above.
-    #   prefs["zoom.stealth.screen.avail_width"]  = profile.screen.avail_width
-    #   prefs["zoom.stealth.screen.avail_height"] = profile.screen.avail_height
-    # DEAD: appears in NO file of the engine source; the DPR that reaches a page comes from layout.css.devPixelsPerPx on the line below.
-    # prefs["zoom.stealth.screen.dpr"]          = profile.screen.dpr
-    prefs["layout.css.devPixelsPerPx"]        = str(profile.screen.dpr)
-
-
 def context_geometry(profile: Profile) -> Dict[str, Dict[str, int]]:
     """The screen and viewport a browser context declares for this persona, in
     CSS pixels: ``{"viewport": {...}, "screen": {...}}``.
@@ -1347,180 +1182,6 @@ def context_geometry(profile: Profile) -> Dict[str, Dict[str, int]]:
     return {"viewport": {"width": width, "height": height},
             "screen": {"width": profile.screen.css_width,
                        "height": profile.screen.css_height}}
-
-
-def _apply_hardware(prefs: Dict[str, Any], profile: Profile) -> None:
-    # A count the processors of the persona's device have: the profile draws it
-    # for the device (threads.json).
-    prefs["zoom.stealth.hw_concurrency"]      = profile.hardware.concurrency
-    prefs["zoom.stealth.storage.quota_mb"]    = profile.hardware.storage_quota_mb
-    # ── Touch: ONE declaration, three surfaces that must agree ──────────────
-    #
-    # A page can read the touch story three ways, and before 2026-08-09 they
-    # came from three places:
-    #
-    #   navigator.maxTouchPoints   <- declared here (0)
-    #   typeof window.Touch        <- dom.w3c_touch_events.enabled, whose
-    #                                 default 2 means "ask the HOST"
-    #   matchMedia("(any-pointer: coarse)")
-    #                              <- a compiled `Fine | Hover` in
-    #                                 nsMediaFeatures.cpp
-    #
-    # Measured that day, our Windows build reported the Touch interfaces
-    # PRESENT (this development machine has a digitizer, so the host said yes)
-    # with maxTouchPoints 0 and any-pointer coarse false: a machine that
-    # supports touch events, has no touch points and has no coarse pointer. No
-    # such machine exists. Our Linux build had no Touch interfaces at all, so
-    # the same persona answered differently on the two hosts.
-    #
-    # All three now come from the touch-point count. Pin max_touch_points to 10
-    # and the persona becomes a touch laptop across all three surfaces at once;
-    # leave it at 0 and it is a desktop with a mouse, coherently.
-    touch = profile.hardware.max_touch_points > 0
-    prefs["zoom.stealth.max_touch_points"]    = profile.hardware.max_touch_points
-    #: 1 = force on, 0 = force off. NEVER 2: at 2 the engine calls
-    #: PlatformSupportsTouch() and the answer is the machine we happen to be
-    #: running on (dom/events/TouchEvent.cpp).
-    prefs["dom.w3c_touch_events.enabled"]     = 1 if touch else 0
-    #: PointerCapabilities bitmask (ServoTypes.h): Coarse 1, Fine 2, Hover 4.
-    #: The PRIMARY pointer of a laptop with a touchscreen is still the mouse,
-    #: so only the union gains Coarse - which is exactly the distinction the
-    #: `pointer` / `any-pointer` pair exists to express.
-    prefs["zoom.stealth.pointer.primary"]     = 2 | 4
-    prefs["zoom.stealth.pointer.all"]         = (2 | 4 | 1) if touch else (2 | 4)
-    prefs["media.navigator.streams.fake"]     = bool(profile.hardware.fake_media_devices)
-    #: [B300] With the fake devices the enumeration is declared: the engine
-    #: takes this long on the first one and does not ask the host's audio
-    #: stack for its speakers. 0, stock Firefox, when the devices are real.
-    prefs["zoom.stealth.media.enumeration_ms"] = (
-        int(profile.hardware.media_enumeration_ms)
-        if profile.hardware.fake_media_devices else 0)
-    # The four storage booleans a page reads (cookieEnabled, localStorage,
-    # sessionStorage, indexedDB) come out of these two levers. Gecko has no
-    # dom.indexedDB.enabled: indexedDB availability is decided by the cookie
-    # behaviour and the storage-access state, which is why declaring the two
-    # levers covers all four answers.
-    #
-    # [CORRECTED 2026-08-09] This declared 0 (BEHAVIOR_ACCEPT, accept
-    # everything). A shipped Firefox runs at **5** - dFPI, total cookie
-    # protection - which firefox.js sets over the 0 that StaticPrefList.yaml
-    # carries as the raw default. So reading the yaml and declaring 0 looked
-    # like "the Firefox default" and was the opposite of it.
-    #
-    # It was found from the wire, not from the source. Our subresource requests
-    # put `Referer` before `Connection` where stock puts `Connection` first -
-    # stable over three runs a side, and header order is one of the most read
-    # HTTP fingerprints there is. Bisected: not our netwerk patches (the bare
-    # binary matches stock), not our Juggler (our binary under plain Playwright
-    # matches stock), not the locale header override - the wrapper's PREF SET.
-    # Then a binary search over all 219 prefs landed on this one.
-    #
-    # The header order is the smaller half of the damage. BEHAVIOR_ACCEPT turns
-    # OFF the third-party cookie partitioning that every current Firefox has,
-    # and a page can test for partitioning directly. We were declaring a
-    # browser with its most distinctive protection disabled.
-    #
-    # 5 keeps the four booleans true - measured on stock 151 at its own default,
-    # which reports cookieEnabled true and a working localStorage without
-    # anybody setting anything.
-    _storage = bool(profile.hardware.storage_enabled)
-    prefs["network.cookie.cookieBehavior"]    = 5 if _storage else 2
-    prefs["dom.storage.enabled"]              = _storage
-    prefs["zoom.stealth.fonts.generics"]      = profile.hardware.generics
-    # The accessibility media features. Stock Firefox reads these generic prefs
-    # BEFORE the per-platform native code (nsXPLookAndFeel), so declaring them
-    # needs no patch at all - they were simply never declared, and answered from
-    # the host on both platforms.
-    # Each from its own field of the profile (a person may change the first two while the session runs: `persona_file.FIELDS`).
-    prefs["ui.prefersReducedMotion"]          = int(profile.hardware.reduced_motion)
-    prefs["ui.prefersReducedTransparency"]    = int(profile.hardware.reduced_transparency)
-    prefs["ui.invertedColors"]                = int(profile.hardware.inverted_colors)
-    # The fourth of the family, added 2026-08-24. It governs `forced-colors`
-    # and, on the rebound, `prefers-contrast`: Gecko DERIVES the latter from the
-    # contrast ratio of the effective colours and it has no override at all, but
-    # the first term of its if is precisely this flag.
-    #
-    # It had been left behind because Playwright sent `Browser.setForcedColors`
-    # on every launch and the override short-circuited the read: the pref was
-    # good for nothing and nobody noticed it was missing. With that command
-    # gone, without this line the decision would not have come back here - it
-    # would have gone to the HOST, via
-    # LookAndFeel::GetInt(IntID::UseAccessibilityTheme).
-    prefs["ui.useAccessibilityTheme"]         = int(profile.hardware.accessibility_theme)
-
-
-def _apply_audio(prefs: Dict[str, Any], profile: Profile) -> None:
-    prefs["zoom.stealth.audio.sample_rate"]       = profile.audio.sample_rate
-    prefs["zoom.stealth.audio.output_latency_ms"] = profile.audio.output_latency_ms
-    prefs["zoom.stealth.audio.max_channel_count"] = profile.audio.max_channel_count
-
-
-def _apply_codecs(prefs: Dict[str, Any], profile: Profile) -> None:
-    # EME, declared TRUE on every host, and it is not cosmetic.
-    #
-    # StaticPrefList gives media.eme.enabled the value false on XP_LINUX and
-    # true everywhere else - an upstream choice about DRM on free operating
-    # systems, not about us. MediaKeySystemAccessManager then rejects every
-    # non-clearkey key system outright when it is false, BEFORE it even looks
-    # for a CDM. So a Linux build claiming to be Windows answers a question
-    # that a real Windows Firefox answers differently.
-    #
-    # Measured 2026-08-09, one call to requestMediaKeySystemAccess:
-    #   our Windows  OK keySystem=com.widevine.alpha
-    #   our Linux    NotSupportedError: EME has been preffed off
-    # The error text names the cause, which is as detectable as it gets, so
-    # rule 7-bis is satisfied by that line alone: a page sees it in one call.
-    #
-    # This declares the ANSWER TO THE QUESTION, not the presence of a CDM.
-    # Whether a Widevine plugin is actually installed stays a real, dynamic
-    # fact (GMP download state) that rule 2 forbids tabling - and a fresh
-    # Windows profile sits in the same state until its first EME page.
-    prefs["media.eme.enabled"]                = True
-    prefs["media.av1.enabled"]                = profile.codec.av1_enabled
-    prefs["media.encoder.webm.enabled"]       = profile.codec.webm_encoder_enabled
-    # NOT media.mediasource.{webm,mp4}.enabled. Those two names do not exist in
-    # Firefox - verified against modules/libpref/init/StaticPrefList.yaml, which
-    # declares only media.mediasource.enabled / .vp9.enabled / .experimental.
-    # Setting a name the binary never reads is a no-op, so the per-seed codec
-    # diversity this samples was fictional: every identity we shipped reported
-    # the SAME codec surface to canPlayType and MediaSource.isTypeSupported,
-    # which is an invariant across the fleet rather than the variation intended.
-    # The real switches are media.webm.enabled and media.mp4.enabled.
-    prefs["media.webm.enabled"]               = profile.codec.mediasource_webm
-    prefs["media.mp4.enabled"]                = profile.codec.mediasource_mp4
-    # The DECLARED answers, consulted by the engine before any decoder is
-    # asked. The four toggles above are the other pattern: they switch a real
-    # capability on or off, which cannot make a decoder the build does not
-    # carry exist - and that is exactly why H.264 stayed divergent while every
-    # other codec in a 14-type probe agreed.
-    # AV1 follows the identity's media.av1.enabled. On, retail Windows answers
-    # software and hardware (2026-10-31). Off, every one of retail's decoders
-    # declines it (AgnosticDecoderModule, WMFDecoderModule), so the set is
-    # empty: "no". Declaring hardware there would contradict the canPlayType
-    # "" the same pref gives.
-    #
-    # Retail's tables on every persona: each GPU name the pool presents covers
-    # generations with and without these decoders (SanitizeRenderer: "GeForce
-    # GTX 980" is every GeForce 900 and later), so the page cannot tell. The
-    # Direct3D 10 class personas, whose renderer said they had no VP8/VP9/AV1
-    # decoder, left the pool on 2026-11-01 and the branch for them with it.
-    prefs["zoom.stealth.media.decode_support"] = chr(10).join([
-        _WIN_DECODE_SUPPORT,
-        "video/av1|" + ("swhw" if profile.codec.av1_enabled else "no"),
-    ])
-    prefs["zoom.stealth.media.encode_support"] = _WIN_ENCODE_SUPPORT
-    # WebRTC drops the hardware bit of VP8 AFTER the declared answer, on GTK
-    # only: AdjustWebrtcDecodeSupportVP8 in MediaDataCodec.cpp, behind this pref,
-    # which exists only in GTK builds and defaults to false there. Windows has
-    # no such step, so the Linux build would answer powerEfficient false where
-    # Windows answers true. True is Windows' behaviour; on a Windows build the
-    # pref does not exist and changes nothing.
-    prefs["media.navigator.mediadatadecoder_vp8_hardware_enabled"] = True
-    # The WebGPU adapter (see _WIN_WEBGPU_FEATURES): every persona has Direct3D 12.
-    prefs["zoom.stealth.webgpu.adapter"] = "d3d12"
-    prefs["zoom.stealth.webgpu.features"] = _WIN_WEBGPU_FEATURES
-    prefs["zoom.stealth.webgpu.limits"] = _WIN_WEBGPU_LIMITS
-    prefs["zoom.stealth.media.decoding_info"] = _WIN_DECODING_INFO
 
 
 def _apply_rasterisation(prefs: Dict[str, Any], profile: Profile) -> None:
@@ -1830,7 +1491,7 @@ def _apply_locale(prefs: Dict[str, Any], locale: SessionLocale) -> None:
     # (German in Switzerland types on the Swiss keyboard; Russian has English
     # US too), in Windows' own form: one declaration, read by every client's
     # keyboard.
-    from .juggler.keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
+    from ..juggler.keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
     prefs[KEYBOARD_LAYOUT_PREF] = profiles_pref(list(locale.languages), locale.region)
     # ⛔ NO SECOND COPY OF THE WIRE HEADER. Firefox derives Accept-Language
     # from intl.accept_languages (and from a context's language override) in
@@ -2001,12 +1662,9 @@ def translate_profile_to_prefs(
 
     persona = _apply_gpu_persona(prefs, profile)
     _apply_msaa(prefs, profile)
-    _apply_screen(prefs, profile)
-    _apply_hardware(prefs, profile)
-    _apply_audio(prefs, profile)
+    prefs.update(compose(NODES, profile))
     _apply_fonts(prefs, profile)
     _apply_rasterisation(prefs, profile)
-    _apply_codecs(prefs, profile)
     _apply_theme(prefs, profile)
     _apply_desktop(prefs, profile)
     _apply_branding(prefs, profile)

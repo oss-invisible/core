@@ -74,8 +74,8 @@ def test_the_installed_package_loads_the_retail_tables(wheel, tmp_path):
         "for name in sys.argv[2:]:\n"
         "    out['tables'][name] = data.document(name, data.RETAIL)\n"
         "out['ua'] = constants.USER_AGENT\n"
-        "out['webgpu_limits'] = len(prefs._WIN_WEBGPU_LIMITS.split(chr(10)))\n"
-        "out['encode'] = prefs._WIN_ENCODE_SUPPORT.split(chr(10))\n"
+        "out['webgpu_limits'] = len(prefs.media._WIN_WEBGPU_LIMITS.split(chr(10)))\n"
+        "out['encode'] = prefs.media._WIN_ENCODE_SUPPORT.split(chr(10))\n"
         "print(json.dumps(out))\n"
     )
     names = [Path(t).stem for t in TABLES]

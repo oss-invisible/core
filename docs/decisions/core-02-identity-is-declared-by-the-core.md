@@ -13,7 +13,7 @@
 
 **Why.** One place decides the identity, so it can be inspected and is the same on every build.
 
-**Files.** `src/invisible_core/_fpforge/profile.py`, `src/invisible_core/prefs.py`, `src/invisible_core/_cookies.py`, `src/invisible_core/juggler/_behaviour.py`, `src/invisible_core/juggler/instance.py`, `src/invisible_core/constants.py`, `firefox_antidetect_patch: fingerprint/audio/noise/FEATURE.md`.
+**Files.** `src/invisible_core/_fpforge/profile.py`, `src/invisible_core/prefs/__init__.py`, `src/invisible_core/_cookies.py`, `src/invisible_core/juggler/_behaviour.py`, `src/invisible_core/juggler/instance.py`, `src/invisible_core/constants.py`, `firefox_antidetect_patch: fingerprint/audio/noise/FEATURE.md`.
 
 **Don't.**
 - Put an identity value only in the engine or in a scattered pref, copy it into a default, or add a screen default in the core beyond `taskbar_px`, `screen_color_depth` and `screen_refresh_hz` of `generate_profile`. *Question:* Is any identity value set only in the engine or in a scattered pref, copied into a default, or given a screen default beyond the three in `generate_profile` (grep result)?

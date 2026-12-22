@@ -12,7 +12,7 @@
 
 **Why.** A page must see one Windows platform that is the same on every machine. Three touch surfaces that disagree are a signal. The quota cap is Mozilla's, so the disk size never reaches the page. Without a dark record the engine would show the host's colours in the dark scheme.
 
-**Files.** `src/invisible_core/prefs.py` (`_NAVIGATOR_OVERRIDES`, `_apply_hardware`, `_apply_theme`, `_palette_prefs`), `src/invisible_core/constants.py` (`USER_AGENT`, `PLATFORM_OVERRIDE`, `OSCPU_OVERRIDE`, `APPVERSION_OVERRIDE`), `src/invisible_core/_fpforge/profile.py`, `firefox_antidetect_patch: fingerprint/hardware/profile/FEATURE.md`, `firefox_antidetect_patch: fingerprint/hardware/storage-quota/FEATURE.md`.
+**Files.** `src/invisible_core/prefs/desktop.py` and `src/invisible_core/prefs/privacy.py` (`NODES`), `src/invisible_core/prefs/__init__.py` (`_NAVIGATOR_OVERRIDES`, `_apply_theme`, `_palette_prefs`), `src/invisible_core/constants.py` (`USER_AGENT`, `PLATFORM_OVERRIDE`, `OSCPU_OVERRIDE`, `APPVERSION_OVERRIDE`), `src/invisible_core/_fpforge/profile.py`, `firefox_antidetect_patch: fingerprint/hardware/profile/FEATURE.md`, `firefox_antidetect_patch: fingerprint/hardware/storage-quota/FEATURE.md`.
 
 **Don't.**
 - Rewrite the User-Agent by hand, derive the platform or `oscpu` from the machine, or override the build ID. *Question:* Is the User-Agent rewritten by hand, the platform or `oscpu` derived from the machine, or the build ID overridden (grep result)?

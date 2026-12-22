@@ -10,7 +10,7 @@
 
 **Why.** The engine must not decide a value that the identity has to fix. A value declared twice is decided by file load order, and Mozilla can change that order. A value Mozilla computes may change between versions. The browser's providers read keys the profile declares.
 
-**Files.** `src/invisible_core/prefs.py` (`_BASELINE`), `firefox_antidetect_patch: platform/declaration-gate/FEATURE.md`, `firefox_antidetect_patch: platform/prefs/FEATURE.md`.
+**Files.** `src/invisible_core/prefs/__init__.py` (`_BASELINE`), `firefox_antidetect_patch: platform/declaration-gate/FEATURE.md`, `firefox_antidetect_patch: platform/prefs/FEATURE.md`.
 
 **Don't.**
 - Leave the engine a default for a value the core declares, or build a table for a value with an infinite domain. *Question:* Is a compiled default left in the engine for a value the core declares, or a table built for an infinite-domain value (grep result)?
