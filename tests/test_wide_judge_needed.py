@@ -181,10 +181,11 @@ def _problems(spec: dict) -> list[str]:
         if not [s for s in verdict.get("steps") or [] if str(s.get("run", "")).strip() == "python " + command]:
             out.append(f"no step runs {command}")
     gate = jobs.get("gate") or {}
-    if "wide-judge" not in (gate.get("needs") or []):
-        out.append("gate does not need wide-judge")
-    if 'test "${{ needs.wide-judge.result }}" = "success"' not in str(gate.get("steps")):
-        out.append("gate does not require the success of wide-judge")
+    for job in ("wide-judge-piece", "wide-judge"):
+        if job not in (gate.get("needs") or []):
+            out.append(f"gate does not need {job}")
+        if 'test "${{ needs.%s.result }}" = "success"' % job not in str(gate.get("steps")):
+            out.append(f"gate does not require the success of {job}")
     return out
 
 
@@ -204,6 +205,7 @@ def test_the_check_of_the_workflow_can_fail():
         return jobs[job]["steps"]
 
     assert "gate does not need wide-judge" in broken(lambda j: j["gate"]["needs"].remove("wide-judge"))
+    assert "gate does not need wide-judge-piece" in broken(lambda j: j["gate"]["needs"].remove("wide-judge-piece"))
     for job in ("wide-judge-piece", "wide-judge"):
         assert any("runs whatever the decision" in p
                    for p in broken(lambda j: [s.pop("if", None) for s in steps(j, job)]))
