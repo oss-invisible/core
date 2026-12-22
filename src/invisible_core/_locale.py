@@ -23,8 +23,11 @@ object, :class:`SessionLocale`. Every tag-shaped value reads
 """
 from __future__ import annotations
 
+import functools
 import hashlib
+import importlib.resources
 import ipaddress
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
@@ -360,7 +363,38 @@ _COUNTRY_FIREFOX_BUILDS = {
 }
 
 
-def _country_build(country: str, egress_ip: str) -> str:
+# The zone names of the tz database that are an offset and a rule, not a place: it links some of them to a city
+# (CET to Europe/Brussels, EST to America/Panama), which says nothing about where their user is.
+_OFFSET_ZONE = re.compile(r"(?:[CEMW]ET|[EMH]ST|[CEMP]ST[0-9][CEMP]DT)")
+
+
+@functools.lru_cache(maxsize=None)
+def _zone_countries() -> Dict[str, str]:
+    """Zone name to country, from the ``tzdata`` package (the same bytes on every host, never the system's zoneinfo).
+
+    ``zone.tab`` names the country of each place; ``tzdata.zi`` links the former and alternative names
+    (``L <target> <name>``) to them.
+    """
+    data = importlib.resources.files("tzdata") / "zoneinfo"
+    countries: Dict[str, str] = {}
+    for line in (data / "zone.tab").read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            fields = line.split("\t")
+            countries[fields[2]] = fields[0]
+    for line in (data / "tzdata.zi").read_text(encoding="utf-8").splitlines():
+        if line.startswith("L "):
+            _, target, name = line.split()
+            if name not in countries and target in countries and not _OFFSET_ZONE.fullmatch(name):
+                countries[name] = countries[target]
+    return countries
+
+
+def _zone_country(zone: Optional[str]) -> Optional[str]:
+    """The country of the declared timezone; None for no zone and for a zone that is in no country (UTC, Etc/GMT+5)."""
+    return _zone_countries().get(zone) if zone else None
+
+
+def _country_build(country: str, egress_ip: Optional[str]) -> str:
     """The build a session in ``country`` runs, picked by the identity of its exit network (:func:`invisible_core._exit.network_identity`).
 
     The network plays the part of a seed, owner's decision (2026-10-06): the same
@@ -368,11 +402,14 @@ def _country_build(country: str, egress_ip: str) -> str:
     between two launches behind the same exit, and different networks of a
     country spread over its builds in the measured proportions. NOT the
     persona seed: the language is a fact of the place the session comes from,
-    and nothing else may move it.
+    and nothing else may move it. With no exit address there is no network to
+    pick by: the session runs the build most people of the country run.
     """
     shares = _COUNTRY_FIREFOX_BUILDS.get(country)
     if not shares:
         return DEFAULT_LOCALE
+    if egress_ip is None:
+        return max(shares, key=lambda share: share[1])[0]
     ip = network_identity(egress_ip)
     digest = int.from_bytes(hashlib.sha256(ip.encode("ascii")).digest()[:8], "big")
     point = digest / 2 ** 64 * exact_sum(weight for _, weight in shares)
@@ -473,7 +510,7 @@ def _from_tag(tag: Optional[str]) -> SessionLocale:
     return SessionLocale(languages=languages, region=region)
 
 
-def _from_country(country: str, egress_ip: str) -> SessionLocale:
+def _from_country(country: str, egress_ip: Optional[str]) -> SessionLocale:
     """What the Firefox of a session in ``country`` declares, and the country.
 
     The list comes from the build `_country_build` picks, through the same
@@ -490,13 +527,16 @@ def _from_country(country: str, egress_ip: str) -> SessionLocale:
 
 def _decide(requested: Optional[str], *, egress_ip: Optional[str],
             proxy: Optional[Dict[str, str]], may_discover: bool,
-            discovery_failure: Optional[BaseException] = None) -> SessionLocale:
+            discovery_failure: Optional[BaseException] = None,
+            timezone: Optional[str] = None) -> SessionLocale:
     """The decision, with the one switch only :func:`prepare_session_geo` needs.
 
     ``may_discover=False`` is for a caller that has ALREADY tried to discover
     the egress and failed: asking the network a second time in the same launch
-    would double the wait for nothing, so the warned en-US fallback (no address
+    would double the wait for nothing, so the warned fallback (no address
     to decide from) is taken at once, naming ``discovery_failure`` as the cause.
+    The fallback is the country of ``timezone``, the zone the session declares,
+    and en-US where there is no such country.
     A geoip database that cannot be obtained or read is not that case: it raises
     :class:`invisible_core._geo.GeoTimezoneError`.
     """
@@ -504,10 +544,14 @@ def _decide(requested: Optional[str], *, egress_ip: Optional[str],
         return _from_tag(requested)
     from ._geo import _egress_country
 
+    country = _zone_country(timezone)
     egress = _egress_country(
         egress_ip, proxy, may_discover=may_discover,
-        discovery_failure=discovery_failure)
-    return _from_country(egress.country, egress.ip) if egress else _from_tag(DEFAULT_LOCALE)
+        discovery_failure=discovery_failure,
+        zone=(timezone, country) if country else None)
+    if egress:
+        return _from_country(egress.country, egress.ip)
+    return _from_country(country, egress_ip) if country else _from_tag(DEFAULT_LOCALE)
 
 
 def decide_session_locale(

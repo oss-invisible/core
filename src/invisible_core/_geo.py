@@ -2007,7 +2007,8 @@ class _Egress(NamedTuple):
 
 def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
                     *, may_discover: bool = True,
-                    discovery_failure: Optional[BaseException] = None) -> Optional[_Egress]:
+                    discovery_failure: Optional[BaseException] = None,
+                    zone: "Optional[Tuple[str, str]]" = None) -> Optional[_Egress]:
     """The egress address and country, for ``locale="auto"``; None when the
     egress address or its country cannot be known.
 
@@ -2023,8 +2024,9 @@ def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
 
     Two things are NOT the same failure. No address (discovery failed, or there
     is nothing to discover from) and an address the database has no country for
-    return None and say so on stderr; the decision then takes en-US, as a
-    session with no country has no other language to declare. A geoip database
+    return None and say so on stderr, naming the fallback the decision then
+    takes: the language of the country of ``zone`` (the declared timezone and its
+    country), and en-US where there is none. A geoip database
     that cannot be obtained or read RAISES :class:`GeoTimezoneError`
     (``geoip_unavailable``, ``geoip_unreadable``) with the remedy the timezone
     gives: the exit is known, so a language declared without the database would
@@ -2051,24 +2053,25 @@ def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
                 raise found.seen_error
             ip = found.seen
     except Exception as exc:  # noqa: BLE001
-        _warn_locale_fallback(proxy, f"{type(exc).__name__}: {exc}")
+        _warn_locale_fallback(proxy, f"{type(exc).__name__}: {exc}", zone)
         return None
     if ip is None:
         why = (f"{type(discovery_failure).__name__}: {discovery_failure}"
                if discovery_failure is not None
                else "no egress IP was resolved")
-        _warn_locale_fallback(proxy, why)
+        _warn_locale_fallback(proxy, why, zone)
         return None
     # The address is known: from here on a failure is the DATABASE's, and it
     # refuses like the timezone (`_geoip_database`, `_geo_record`), never en-US.
     country = ip_to_country(ip, _geoip_database(ip, _proxy_is_set(proxy)))
     if country is None:
-        _warn_locale_fallback(proxy, f"the geo DB has no country for {ip}")
+        _warn_locale_fallback(proxy, f"the geo DB has no country for {ip}", zone)
         return None
     return _Egress(ip, country)
 
 
-def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
+def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str,
+                          zone: "Optional[Tuple[str, str]]" = None) -> None:
     """Say that the locale was NOT resolved, on stderr, every time.
 
     Only for a session with no country to declare a language from: no egress
@@ -2076,10 +2079,11 @@ def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
     that cannot be obtained or read is not this case: it refuses the launch
     (:func:`_egress_country`).
 
-    The OUTCOME is en-US, and the timezone is resolved from the SAME egress IP,
-    so with an explicit timezone this can pair a non-US timezone with a US
-    language - recoverable by passing `locale=` explicitly. That is why the
-    signal is loud and never silent.
+    ``zone`` is the declared timezone and its country: the session then takes the
+    language of that country. Without it (no declared zone yet, or a zone that
+    is in no country, like UTC) the outcome is en-US. Either way the language is
+    not measured from the exit, and `locale=` sets it explicitly: that is why
+    the signal is loud and never silent.
     """
     import sys
 
@@ -2090,11 +2094,11 @@ def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
     # the middle it left the warning's own advice glued to the last endpoint line,
     # where neither a reader nor a log grep expects to find it.
     detail = "\n".join("    " + line for line in why.split("\n"))
+    outcome = (f"using the language of {zone[1]}, the country of the timezone {zone[0]}" if zone
+               else "falling back to en-US")
     print(
         f"invisible-core: could not resolve the session locale {where}; "
-        f"falling back to en-US. The timezone is still resolved from the egress "
-        f"IP, so this session may pair a non-US timezone with a US language - "
-        f"pass locale=\"xx-XX\" to set it explicitly.\n"
+        f"{outcome} - pass locale=\"xx-XX\" to set it explicitly.\n"
         f"{detail}",
         file=sys.stderr,
     )
@@ -2283,7 +2287,7 @@ def session_geo_of(
                           where.latitude if where else None,
                           where.longitude if where else None,
                           _decide(locale, egress_ip=egress_ip, proxy=proxy,
-                                  may_discover=False, discovery_failure=egress_err),
+                                  may_discover=False, discovery_failure=egress_err, timezone=tz),
                           where.accuracy if where else None)
     ip: Optional[str] = egress_ip
     try:
@@ -2299,5 +2303,5 @@ def session_geo_of(
     return SessionGeo(zone, exit,
                       where.latitude if where else None,
                       where.longitude if where else None,
-                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False),
+                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False, timezone=zone),
                       where.accuracy if where else None)
