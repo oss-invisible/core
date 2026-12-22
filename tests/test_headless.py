@@ -1010,6 +1010,63 @@ def test_the_display_ends_with_its_last_client(monkeypatch):
     assert headless._TERMINATE_DELAY > 0
 
 
+def _xvfb_that_says(monkeypatch, said, ready):
+    """A server that writes ``said`` on the stderr it was given and then
+    reports ``ready`` on -displayfd (``None``: it exits without reporting;
+    ``TimeoutError``: it does neither). Nothing is started."""
+
+    class Server:
+        def __init__(self, argv, **kw):
+            if kw["stderr"] != headless.subprocess.DEVNULL:
+                kw["stderr"].write(said)
+                kw["stderr"].flush()
+
+        def poll(self):
+            return 1
+
+        def wait(self, timeout=None):
+            return 1
+
+        def kill(self):
+            pass
+
+    def read(fd, timeout):
+        if ready is TimeoutError:
+            raise TimeoutError
+        return ready
+
+    monkeypatch.setattr(headless.subprocess, "Popen", Server)
+    monkeypatch.setattr(headless, "_read_ready_line", read)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("ready", [None, TimeoutError, "nonsense"],
+                         ids=["exited", "silent", "garbage"])
+def test_the_error_of_a_server_that_did_not_start_carries_what_it_said(
+        monkeypatch, ready):
+    """Its stderr used to go to DEVNULL, so a missing keymap compiler, a bad
+    screen size or an unreadable cookie all read "Xvfb failed to start"."""
+    _xvfb_that_says(monkeypatch, b"(EE) Failed to compile keymap\n", ready)
+    vd = _LinuxVirtualDisplay()
+    vd._auth_file = "/run/invpw-test/Xauthority"
+    with pytest.raises(RuntimeError) as caught:
+        vd._spawn(":123")
+    assert "(EE) Failed to compile keymap" in str(caught.value)
+
+
+@pytest.mark.unit
+def test_the_error_keeps_the_end_of_a_long_stderr(monkeypatch):
+    """The reason is the last thing a server says."""
+    said = b"(WW) noise\n" * 1000 + b"(EE) the last words\n"
+    _xvfb_that_says(monkeypatch, said, None)
+    vd = _LinuxVirtualDisplay()
+    vd._auth_file = "/run/invpw-test/Xauthority"
+    with pytest.raises(RuntimeError) as caught:
+        vd._spawn(":123")
+    assert str(caught.value).endswith("(EE) the last words")
+    assert len(str(caught.value)) < headless._STDERR_TAIL + 200
+
+
 def _stub_one_start(monkeypatch):
     monkeypatch.setattr(headless, "_binary_on_path", lambda name: True)
     monkeypatch.setattr(_LinuxVirtualDisplay, "_pick_display",
