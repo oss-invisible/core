@@ -57,7 +57,8 @@ def test_a_caller_can_still_turn_it_off_explicitly():
 
 @pytest.mark.unit
 def test_each_pref_is_declared_once():
-    source = Path(P.__file__).read_text(encoding="utf-8")
+    modules = sorted(Path(P.__file__).parent.glob("*.py"))
+    source = chr(10).join(m.read_text(encoding="utf-8") for m in modules)
     for name in list(STRATEGY_1) + ["fission.autostart.session"]:
         declarations = re.findall(r'^\s*"%s"\s*:' % re.escape(name), source, flags=re.M)
         assert len(declarations) == (0 if name == "fission.autostart.session" else 1), (name, len(declarations))

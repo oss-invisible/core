@@ -124,14 +124,14 @@ def test_linux_declares_no_compositing_pref(monkeypatch, seed):
 
 
 def test_each_pref_is_declared_once_in_the_source_and_nowhere_else_in_the_package():
-    root = Path(P.__file__).parent
+    root = Path(P.__file__).parent.parent
     for name in _PREFS:
         hits = []
         for f in root.rglob("*"):
             if f.suffix in (".py", ".json", ".js", ".txt", ".cfg"):
                 text = f.read_text(encoding="utf-8", errors="replace")
-                hits += [(f.name, m) for m in re.findall(r'"%s"\s*:' % re.escape(name), text)]
-        assert [h[0] for h in hits] == ["__init__.py"], (name, hits)
+                hits += [(f.relative_to(root).as_posix(), m) for m in re.findall(r'"%s"\s*:' % re.escape(name), text)]
+        assert [h[0] for h in hits] == ["prefs/__init__.py"], (name, hits)
         assert len(hits) == 1, (name, hits)
 
 
