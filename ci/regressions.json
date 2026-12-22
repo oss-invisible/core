@@ -2253,5 +2253,16 @@
     "fix": "oss-invisible/core@e3633932fe4824a42c3ae492537e66c44eac3fe6",
     "pr": "oss-invisible/core#469",
     "added": "2026-12-22"
+  },
+  {
+    "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg",
+    "os": [
+      "linux",
+      "windows"
+    ],
+    "defect": "the job that runs the wrapper's unit suite on this core kept one process after the wrapper's own legs moved to four workers: 26 minutes on Windows with a limit of 30, so a slower runner was cut with a fifth of the suite still to run and the round was red with no failing test (run 50995512958)",
+    "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
+    "pr": "oss-invisible/core#469",
+    "added": "2026-12-22"
   }
 ]
