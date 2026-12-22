@@ -41,7 +41,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "88d302bd8dc75bf0b794ab190d49c8015a56aec5e22bf0499d1882662eb8d156",
+        "prefs": "d51868c0dd954e768759dc0bea672c1f656eea95aaf60d14ec1f6de48d5141c4",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -102,7 +102,6 @@ HELD = {
         "desktop.document_colors": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "desktop.select_styling": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "desktop.word_select_eats_space": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
-        "desktop.srgb_output": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "desktop.os_client_certs": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "desktop.theme_accent": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "desktop.hour_cycle": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
@@ -112,7 +111,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "fa94d438d6170c652407eb38c310685df86dd68f529a25608fd305a4b280f684",
+        "prefs on Linux": "1bca2fc5dd2b2d7cf75208af50addc5d4f7790c81fdd5f6d5376f7c90ebdc292",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
@@ -120,32 +119,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "67a55ab93deabdb9ccf8cb1350c37c946a56451c32a129211fd8b91f115346ab",
-        "profile": "101264e61e55bd0a19db82cbeac1ebc193a33cc81e0da2c327e288b25464758d",
+        "prefs": "0bd7a99f3f6bb1ed455707f979cd0abe4a4e4756bb28c4154b5ffc0239ba6c93",
+        "profile": "973c36de30f11dd35348da01b2cf34c70d5042a3f89b338c56b1023a9953f443",
     },
     "screen": {
-        "prefs": "6ab1887606123c902a8253d6cd72141130967ae8fe1dfc801fbebc73d43e3559",
-        "profile": "61299763ef1f32ec86a78d84c0bf0305240f939b76ba88d1999e7ddf0926cfa2",
+        "prefs": "05dcea3410caa808508b4780fd80783e5be5d7f1c5c34b5131188baadfb93662",
+        "profile": "227e58b0085e8f809848c593c94a8dc131b061a1c89afa612aac5ff29027f4ef",
     },
     "gpu.device": {
-        "prefs": "f9247619f6bd37355563a2764f7fb730c19e6cb89847a212fc09bb214cde1c91",
-        "profile": "6c072b34f503c7e573e309551cd7fdc4e6d12121b5aba3b417a95456b129509a",
+        "prefs": "4b27f3d0869fbffdbc292349782a09b73822f9dcbce86c08353a436731dfcd97",
+        "profile": "27ac131ebe5974d62f6321cc8719b8488008159696ba966304775ce234874328",
     },
     "screen.taskbar_px": {
-        "prefs": "ee1bb26978c08be8ad1073a4dca3c8a1fb1673301f057bc9cb747ba26c387667",
-        "profile": "196e19c3e3118190d00fe43fa659b28deee48a84c18fe58dc153b5415dc61f09",
+        "prefs": "43131fbac545c7660a2b641b7ad4b9a5d1726c11a9dc66216572f74a68d15614",
+        "profile": "a25d8daea9dffc8e67fb7067306b431b60ae6ddce4e5001f79bf08b9eb96b28f",
     },
     "codec": {
-        "prefs": "6eb1cf49c228d8562de988a1e204183473670d50313893a0483faa1390176f4f",
-        "profile": "ef1106d930cac53a147bdc46d83bdf50d2da5ed7042435f7a1937db3ea6d9a96",
+        "prefs": "6a18a3091cb5ef14f375c4dde15f1cd70baee7ec71f041f98dbbfebbfbe25a6d",
+        "profile": "2e4379735280bf1d3c322c360d1855c456525e3663c36aba20a8c31a471f7218",
     },
     "hardware.concurrency": {
-        "prefs": "34a3c32b3b15c80efc0549ab6c33bce49b2969f192189f74d0474268e8f6fee0",
-        "profile": "0891ae402493d56f8383245108fd670b0d15a773b4f9f6e94190a53fa1e36ec7",
+        "prefs": "a9294ce3d709b759ed560b209c961020ef0063f192e53468703c9c31f3d304ed",
+        "profile": "1d9c229559d1ffe18b7369f9cd75ea34f58669483ef66e0dbd5321d045acca03",
     },
     "font": {
-        "prefs": "28d54d8bf24e41115eda17ac3b4981844fa2e23d45b829d0f350f3de89c3643b",
-        "profile": "4b05d1b9644c446ca6735cdca22ed1ce7c0ae3c732336b3ee69ababa83b022d5",
+        "prefs": "94a272a3ad8f662b44eaeb60283e959e89d335be93aac8d6b3e8cea8f058b6cb",
+        "profile": "c2c5e41d75e7cd3249dc2382b0cecc4f2d1841aa41ac472be23b90345023269f",
     },
 }
 
@@ -212,7 +211,6 @@ HELD_WIDE = {
     "desktop.document_colors": "722a88d14d9413d03d77107de9d32c5f18014998f338b727c1e5caf5e616629e",
     "desktop.select_styling": "8a6789c43ee94031d287942b35f7d97d325713d1cfb07bc19baa1fb09134f508",
     "desktop.word_select_eats_space": "8a6789c43ee94031d287942b35f7d97d325713d1cfb07bc19baa1fb09134f508",
-    "desktop.srgb_output": "8a6789c43ee94031d287942b35f7d97d325713d1cfb07bc19baa1fb09134f508",
     "desktop.os_client_certs": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "desktop.theme_accent": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "desktop.hour_cycle": "722a88d14d9413d03d77107de9d32c5f18014998f338b727c1e5caf5e616629e",
@@ -324,6 +322,7 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
         flags = {profile.pop(name) for name in FOUR_FIELDS}
         assert len(flags) == 1, (seed, flags)
         profile["hardware.accessibility_overrides"] = flags.pop()
+        profile["desktop.srgb_output"] = True  # the field went with the pref it wrote; every seed had True
         return dict(out, profile=profile)
 
     monkeypatch.setattr(judge, "values", as_before)
