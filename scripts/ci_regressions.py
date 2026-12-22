@@ -531,7 +531,8 @@ def _history(root: Path) -> str:
     if got.returncode != 0:
         # a HEAD that origin does not serve (a commit made in the job) is not asked for
         got = _git_out(root, "fetch", "--quiet", "--no-tags", "--unshallow", "origin", main)
-    if got.returncode != 0 or _git_out(root, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+    # the repository alone decides: another run on the same checkout can complete it first, and git refuses our --unshallow
+    if _git_out(root, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
         return "the checkout is shallow and its history cannot be fetched (%s)" % (got.stderr.strip().splitlines() or ["git said nothing"])[-1]
     return ""
 
