@@ -50,7 +50,7 @@ import time
 from collections.abc import Set as AbstractSet
 from typing import Optional
 
-from . import environment
+from . import _linux_deps, environment
 from ._owned_dirs import LOCK_NAME, owned_dir, release_owned_dir, sweep_owned_dirs
 
 
@@ -264,7 +264,7 @@ class _LinuxVirtualDisplay:
         if not _binary_on_path("Xvfb"):
             raise RuntimeError(
                 "invisible_playwright headless=True requires Xvfb. "
-                "Install it: sudo apt install xvfb"
+                + _linux_deps.install_advice(_linux_deps.read_os_release())
             )
         # ⛔ ACCESS CONTROL STAYS ON. The server used to run with ``-ac``: any
         # process in this network namespace, of any user, could connect to
