@@ -789,8 +789,8 @@ jobs:
   # core over the pin, fetches the engine the seal names and runs those test files, on
   # Linux and Windows.
   #
-  # WHEN: on a release pull request (head branch `release/*`), on every push to
-  # main, on a pull request that changes what the installed core is made of (src/,
+  # WHEN: on a release pull request (head branch `release/*`), on every push but
+  # one of a `release/*` branch, on a pull request that changes what the installed core is made of (src/,
   # pyproject.toml, a lock file of the root), on one that touches the job itself
   # (this file, the scripts, its table of seconds, or its tests) and on one whose
   # body declares a wrapper branch (`wrapper-ref: <branch>`): `wrapper-job-needed`
@@ -873,7 +873,7 @@ jobs:
       - id: decide
         env:
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           PR_BODY: ${{ github.event.pull_request.body }}

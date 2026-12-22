@@ -12,14 +12,14 @@ name: branch
 # "ci / gate"), so they never mix with it. The steps of ci.yml that read the pull request (its base, body and labels)
 # run only in the pull_request round and say so in any other.
 #
-# A release branch (`release/**`) starts nothing here: this round would try the wrapper's `main`, which pins the previous core.
-# A release branch is proved by the release events, the candidate of the series and the tag's `publish.yml`, and by its pull
-# request into main when there is one. Its own round on push is the release round, which does not exist yet.
+# A release branch (`release/**`) runs this round without the wrapper's jobs (scripts/wrapper_job_needed.py): the wrapper's
+# `main` pins the previous core. The release is proved with the wrapper by the release events, the candidate of the series,
+# the tag's `publish.yml` and its pull request into main.
 #
 # One residual duplicate: a pull request opened while this round runs starts its own round on the same commit.
 on:
   push:
-    branches-ignore: [main, "gh-readonly-queue/**", "release/**"]
+    branches-ignore: [main, "gh-readonly-queue/**"]
 
 permissions:
   contents: read

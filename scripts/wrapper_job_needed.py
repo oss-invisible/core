@@ -5,7 +5,7 @@ The wrapper pins this package and is published after it, so a change of the core
 seen by nobody unless the core's own round runs the wrapper on the new core. The jobs that do
 (`wrapper-on-this-core`, `wrapper-unit-on-this-core`) are REQUIRED, and a skip of them is red in `gate`, when:
 
-  * the event is a push (to main: the workflow only runs on main);
+  * the event is a push to any branch but `release/*` (main, and the branch round of branch.yml);
   * the head branch of the pull request is `release/*` (a merge group has no head branch: it is the pull request's,
     judged on its own run);
   * the pull request body declares a wrapper branch (a line `wrapper-ref: <branch>`; the grammar is judged by the
@@ -20,6 +20,9 @@ seen by nobody unless the core's own round runs the wrapper on the new core. The
 A merge group (the merge queue) is decided from the files between its `merge_group.base_sha` and `head_sha`, with the
 SAME file rule as a pull request (the last two reasons). An event this script does not know is exit 1 with no output,
 never "not needed".
+
+The push of a release branch is "not needed": the wrapper's main pins the previous core, so its round there would judge
+another pair. The release is proved with the wrapper by its pull request into main and by the release events.
 
 Any other pull request (docs, tests of the core, scripts that are not the jobs') is "not needed", with its reason in
 the step summary, and the single verdict (`gate`) knows a skip is the right state there.
@@ -62,7 +65,7 @@ CORE_FILES = ("pyproject.toml",)
 #: Lock and pin files of the repository root (a file with no `/` in its path).
 LOCK_PATTERNS = ("*.lock", "pylock*.toml", "requirements*.txt", "constraints*.txt")
 
-#: The events that are decided from a diff. A push always runs; anything else is red.
+#: The events that are decided from a diff. A push is decided from its branch; anything else is red.
 DIFF_EVENTS = ("pull_request", "merge_group")
 
 
@@ -85,10 +88,12 @@ def core_change(path: str) -> str | None:
 
 
 def decide(event: str, head_ref: str = "", body: str | None = None, changed: list[str] | None = None) -> tuple[bool, str]:
-    """(needed, reason). `changed` is the list of files of a pull request or a merge group; a push does not look at it.
+    """(needed, reason). `changed` is the list of files of a pull request or a merge group; a push looks only at `head_ref`, its branch.
     A merge group asks for the files only (its head branch and body are the pull request's). Raises UnknownEvent."""
     if event == "push":
-        return True, "a push to main"
+        if head_ref.startswith("release/"):
+            return False, f"a push to the release branch `{head_ref}`: the wrapper's main pins the previous core"
+        return True, "a push"
     if event not in DIFF_EVENTS:
         raise UnknownEvent(f"the event `{event}` has no rule: it is not known whether the wrapper job is needed")
     reasons: list[str] = []

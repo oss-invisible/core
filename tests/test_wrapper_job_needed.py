@@ -142,7 +142,7 @@ def test_a_change_that_is_not_the_core_is_not_needed_with_its_reason(tmp_path, c
 
 
 def test_a_push_a_release_branch_a_declared_wrapper_branch_and_a_file_of_the_job_still_need_it(tmp_path):
-    cases = [("push", "", [], "", "a push to main"),
+    cases = [("push", "main", [], "", "a push"),
              ("pull_request", "release/70.1.0", ["docs/a.md"], "", "release branch"),
              ("pull_request", "fix/x", ["docs/a.md"], "text\r\nwrapper-ref: feat/x\r\n", "wrapper-ref"),
              ("pull_request", "fix/x", ["scripts/wrapper_on_this_core.py"], "", "file of the job itself")]
@@ -152,6 +152,19 @@ def test_a_push_a_release_branch_a_declared_wrapper_branch_and_a_file_of_the_job
         assert why in summary
     code, out, _ = _new_rule(tmp_path / "ordinary", ["docs/a.md"], body="see wrapper-ref: feat/x in the other pull request")
     assert (code, out) == (0, "run=false")
+
+
+def test_the_push_of_a_release_branch_does_not_try_the_wrapper_and_any_other_push_does(tmp_path):
+    for n, (branch, expected) in enumerate([("release/77.x", "run=false"), ("release/78.0.0", "run=false"),
+                                            ("main", "run=true"), ("fix/x", "run=true"), ("releases-note", "run=true")]):
+        code, out, summary = _new_rule(tmp_path / str(n), ["src/invisible_core/x.py"], "push", branch)
+        assert (code, out) == (0, expected), (branch, summary)
+
+
+def test_the_decide_step_hands_the_branch_of_a_push_to_the_script():
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    step = text[:text.index("python3 scripts/wrapper_job_needed.py")]
+    assert "HEAD_REF: ${{ github.head_ref || github.ref_name }}" in step[step.rindex("- id: decide"):]
 
 
 def test_the_jobs_own_files_exist_and_include_the_script_and_its_test():
