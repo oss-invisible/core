@@ -50,10 +50,12 @@ def history(tmp_path):
     git(root, "checkout", "-q", "-b", "side")
     side = commit(root, "fix-on-the-side")
     git(root, "checkout", "-q", "main")
-    main_fix = commit(root, "fix-on-main")
-    commit(root, "later")
+    commit(root, "other-work")  # so that the change lands under another sha
+    git(root, "cherry-pick", side)
+    main_fix = git(root, "rev-parse", "HEAD")
+    later = commit(root, "later")
     git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
-    return {"root": root, "base": base, "side": side, "main": main_fix}
+    return {"root": root, "base": base, "side": side, "main": main_fix, "later": later}
 
 
 def row(sha, **kw):
@@ -61,9 +63,12 @@ def row(sha, **kw):
             "added": "2026-11-25", **kw}
 
 
-def check(tmp_path, root, rows, main, monkeypatch, capsys):
-    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+def check(tmp_path, root, rows, main, monkeypatch, capsys, given=REPO, job=REPO):
+    """`given` is --repo, read only for a --root with no GitHub `origin`; `job` is the repository of the job, which decides nothing."""
+    monkeypatch.setenv("GITHUB_REPOSITORY", job)
     argv = ["check", "--registry", str(tmp_path / "r.json"), "--root", str(root), "--python", sys.executable]
+    if given is not None:
+        argv += ["--repo", given]
     (tmp_path / "r.json").write_text(json.dumps(rows), encoding="utf-8")
     if main is not None:
         (tmp_path / "m.json").write_text(json.dumps(main), encoding="utf-8")
@@ -100,3 +105,41 @@ def test_a_checkout_one_commit_deep_is_completed_before_the_ancestry_is_asked(tm
     subprocess.run(["git", "clone", "-q", "--depth", "1", history["root"].as_uri(), str(clone)], capture_output=True, check=True)
     code, out = check(tmp_path, clone, [row(history["main"])], None, monkeypatch, capsys)
     assert code == 0, out
+
+
+def checkout_of(root, url="https://github.com/oss-invisible/core"):
+    """The remote of a normal actions/checkout: the GitHub URL of the repository."""
+    git(root, "remote", "add", "origin", url)
+
+
+def test_the_repository_judged_is_the_one_of_root_origin_never_the_jobs(tmp_path, history, monkeypatch, capsys):
+    """A job of one repository runs the registry of another one that it checked out: a fix of the job's repository is not judged there."""
+    checkout_of(history["root"], "https://github.com/oss-invisible/playwright.git")
+    rows = [row(history["side"])]  # a fix of the core, on a commit that the checkout does not hold in its history
+    code, out = check(tmp_path, history["root"], rows, None, monkeypatch, capsys, given=None, job=REPO)
+    assert code == 0 and "0 row(s) of oss-invisible/playwright judged, 1 of another repository not judged" in out, out
+
+
+def test_a_normal_checkout_says_how_many_rows_it_judged(tmp_path, history, monkeypatch, capsys):
+    checkout_of(history["root"])
+    code, out = check(tmp_path, history["root"], [row(history["main"])], None, monkeypatch, capsys, given=None, job="o/other")
+    assert code == 0 and "1 row(s) of oss-invisible/core judged, 0 of another repository" in out, out
+    assert "not checked" not in out, out
+
+
+def test_a_root_with_no_github_origin_and_no_repo_says_that_nothing_was_judged(tmp_path, history, monkeypatch, capsys):
+    code, out = check(tmp_path, history["root"], [row(history["side"])], None, monkeypatch, capsys, given=None)
+    assert code == 0 and "fix ancestry not checked" in out, out
+
+
+def test_a_new_fix_that_carries_another_change_than_the_old_one_is_red(tmp_path, history, monkeypatch, capsys):
+    code, out = check(tmp_path, history["root"], [row(history["later"])], [row(history["side"])], monkeypatch, capsys)
+    assert code == 1 and "does not carry the change" in out, out
+
+
+def test_a_shallow_checkout_whose_history_cannot_be_fetched_is_red(tmp_path, history, monkeypatch, capsys):
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", history["root"].as_uri(), str(clone)], capture_output=True, check=True)
+    git(clone, "remote", "set-url", "origin", (tmp_path / "gone").as_uri())
+    code, out = check(tmp_path, clone, [row(history["main"])], None, monkeypatch, capsys)
+    assert code == 1 and "cannot be fetched" in out, out
