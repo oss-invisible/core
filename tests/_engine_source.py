@@ -111,18 +111,18 @@ class EngineSource:
             return rev
         try:
             out = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet",
-                                  rev + "^{commit}"], capture_output=True, timeout=60)
+                                  rev + "^{commit}"], capture_output=True)
         except (OSError, subprocess.SubprocessError):
             return rev
         sha = out.stdout.decode("utf-8", errors="replace").strip()
         return sha if out.returncode == 0 and sha else rev
 
-    def _git(self, *args: str, timeout: int = 600) -> Optional[subprocess.CompletedProcess]:
+    def _git(self, *args: str) -> Optional[subprocess.CompletedProcess]:
         if self.repo is None:
             return None
         try:
             return subprocess.run(["git", "-C", str(self.repo), *args],
-                                  capture_output=True, timeout=timeout)
+                                  capture_output=True)
         except (OSError, subprocess.SubprocessError):
             return None
 
@@ -140,7 +140,7 @@ class EngineSource:
             self._why = (f"no Firefox repository at {self.repo}; set "
                          f"{SOURCE_ENV} to a clone that has {self.commit}")
         else:
-            probe = self._git("cat-file", "-e", self.commit + "^{commit}", timeout=60)
+            probe = self._git("cat-file", "-e", self.commit + "^{commit}")
             if (probe is None or probe.returncode != 0) and self.series:
                 self._why = (f"{self.repo} does not have {self.commit}, the commit the pinned "
                              f"engine was built from. It is on no remote: rebuild it from the "
@@ -153,7 +153,7 @@ class EngineSource:
 
     def show(self, path: str) -> Optional[str]:
         """The file at the commit, or None if it is not there."""
-        out = self._git("show", f"{self.commit}:{path}", timeout=60)
+        out = self._git("show", f"{self.commit}:{path}")
         if out is None or out.returncode != 0:
             return None
         return out.stdout.decode("utf-8", errors="replace")
