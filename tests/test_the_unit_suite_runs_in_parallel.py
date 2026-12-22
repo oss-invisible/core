@@ -17,6 +17,9 @@ may not move with it:
 
 A test that shares a port or a path with another file is made independent of it, never taken out of the run and never given a longer wait.
 
+The publication (.github/workflows/publish.yml, job `gate`) runs the same suite before the upload, on the tag, with the same selection and distribution: an order no
+round runs could turn red only there, and a red there burns a version number.
+
 Run by: .github/workflows/ci.yml, job `tests` (every leg): `python -m pytest -q -rs` collects tests/.
 """
 from __future__ import annotations
@@ -32,6 +35,10 @@ pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parent.parent
 CI = ROOT / ".github" / "workflows" / "ci.yml"
+PUBLISH = ROOT / ".github" / "workflows" / "publish.yml"
+
+#: the options of the run that only say how it is reported: the publication keeps no junit and reads no skip reasons
+REPORTING = ("-q", "-rs", "-o", "--junitxml")
 
 #: What a speed-up of the run may not add: each of these selects fewer tests (or stops the run early, or turns the parallel run off).
 SELECTS_LESS = ("-k", "-m", "--deselect", "--ignore", "--ignore-glob", "--maxfail", "-x", "--exitfirst", "--lf", "--ff", "--last-failed",
@@ -183,3 +190,27 @@ def test_a_default_selection_that_loses_a_test_or_a_guard_is_found(workflow, nam
     step = next(s for s in changed["jobs"][name]["steps"] if "python -m pytest" in str(s.get("run") or ""))
     step["run"] = edit(step["run"])
     assert any(needle in line for line in twin_problems(changed)), needle
+
+
+def _runs_tests_like(run: str) -> list[str]:
+    """The options of `python -m pytest` on `run` that decide which tests run and how they are spread, the reporting ones left out."""
+    kept, skip = [], False
+    for token in _options(run) or []:
+        if skip:
+            skip = False
+        elif token in REPORTING or token.startswith(tuple(f + "=" for f in REPORTING)):
+            skip = token in ("-o", "--junitxml")
+        else:
+            kept.append(token)
+    return kept
+
+
+def test_the_publication_runs_the_suite_as_the_rounds_do():
+    def step_of(workflow: Path, job: str) -> str:
+        steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"][job]["steps"]
+        runs = [s["run"] for s in steps if "python -m pytest" in str(s.get("run") or "")]
+        assert len(runs) == 1, "%s, job %s: %d steps run `python -m pytest`, one is expected" % (workflow.name, job, len(runs))
+        return runs[0]
+
+    rounds, publication = _runs_tests_like(step_of(CI, "tests")), _runs_tests_like(step_of(PUBLISH, "gate"))
+    assert publication == rounds, "publish.yml runs the suite with %r, the rounds with %r" % (publication, rounds)
