@@ -83,3 +83,22 @@ def test_an_authority_without_the_extensions_python_now_asks_for_is_not_refused(
     trust = _trust.Trust.of_requests()
     assert trust is not None
     assert not trust.context.verify_flags & strict and not _trust.socket_context().verify_flags & strict
+
+
+def test_an_intermediate_of_the_system_store_is_not_an_anchor(lab, monkeypatch):
+    """``load_default_certs`` also loads the intermediates of Windows: with ``VERIFY_X509_PARTIAL_CHAIN`` (on by default from Python 3.13,
+    and set by ``urllib3``) each of them would be an anchor of its own. Firefox uses them only to build a chain up to a root."""
+    from invisible_core import _trust
+
+    _only_the_system_trusts_the_laboratory(monkeypatch)
+    partial = getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
+    made = ssl.SSLContext.load_default_certs
+
+    def loading_with_the_flag_set(context, *args, **kwargs):
+        context.verify_flags |= partial
+        made(context, *args, **kwargs)
+
+    monkeypatch.setattr(ssl.SSLContext, "load_default_certs", loading_with_the_flag_set)
+    trust = _trust.Trust.of_requests()
+    assert trust is not None
+    assert not trust.context.verify_flags & partial and not _trust.socket_context().verify_flags & partial

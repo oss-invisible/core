@@ -24,10 +24,13 @@ def chosen_bundle() -> Optional[str]:
 
 
 def _add_the_system_authorities(context: ssl.SSLContext) -> None:
-    """``context`` also trusts the authorities of the system. ``VERIFY_X509_STRICT`` (on by default from Python 3.13) is taken off: it refuses
-    authorities that lack an extension of RFC 5280, which Firefox accepts, and those of inspecting proxies are often such."""
+    """``context`` also trusts the authorities of the system. Two flags that Python 3.13 (and ``urllib3``) turn on are taken off.
+    ``VERIFY_X509_STRICT`` refuses authorities that lack an extension of RFC 5280, which Firefox accepts, and those of inspecting proxies
+    are often such. ``VERIFY_X509_PARTIAL_CHAIN`` makes any certificate of the store a trust anchor, and on Windows
+    ``load_default_certs`` also loads the ``CA`` store (the intermediates): an intermediate would be trusted whatever its root is, where
+    Firefox uses intermediates only to build a chain."""
     context.load_default_certs()
-    context.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
+    context.verify_flags &= ~(getattr(ssl, "VERIFY_X509_STRICT", 0) | getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0))
 
 
 def socket_context() -> ssl.SSLContext:

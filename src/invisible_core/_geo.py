@@ -1090,7 +1090,7 @@ def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Ro
     if getattr(timeout, "until", None) is not None:
         resp = _get_through_socks(url, proxies, timeout, allow_redirects=False)     # a SOCKS road: connected as Firefox connects
     else:
-        resp = _trust.get(url, proxies=proxies, timeout=timeout, allow_redirects=False)
+        resp = _trust.get(url, trust=getattr(timeout, "trust", None), proxies=proxies, timeout=timeout, allow_redirects=False)
     return _TunnelStatus(resp.status_code)
 
 
