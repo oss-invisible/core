@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from invisible_core import _retail
+from invisible_core import data as core_data
 from invisible_core import prefs as P
 from invisible_core._fpforge import generate_profile
 
@@ -66,7 +66,7 @@ def test_the_three_form_control_fonts_are_the_dialog_font(monkeypatch):
     """A7: retail answers `getComputedStyle(input).fontFamily` with
     the dialog font; the other seven system fonts are the shell font. Both
     families are the retail table's (data/retail/system_fonts.json, R32)."""
-    fonts = _retail.table("system_fonts")
+    fonts = core_data.read("system_fonts", core_data.RETAIL)
     prefs = _prefs(monkeypatch, "win32")
     for element in ("-moz-button", "-moz-field", "-moz-list"):
         assert prefs["ui.font." + element] == fonts["dialog_family"], element

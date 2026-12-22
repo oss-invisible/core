@@ -5,7 +5,7 @@ WINDOW_FRAME_BY_DPR (border, popup frame, ...) and the chrome height a maximized
 availHeight (declared_maximized_ui, the density rule). Both come from src/invisible_core/constants.py itself, through
 the core's own functions: nothing is retyped here.
 
-constants.py imports its siblings by relative import (seal, _retail, _version), and those import only the standard
+constants.py imports its siblings by relative import (seal, data, _version), and those import only the standard
 library, so the judge job, which has a checkout and Python and nothing installed, loads the package folder under a
 private name (`_window_geometry_core`) with importlib.util.spec_from_file_location. It is not `invisible_core`, so a
 process that has the real package imported (the tests) keeps it untouched.

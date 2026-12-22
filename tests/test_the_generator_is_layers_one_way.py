@@ -10,7 +10,8 @@
     possible  `generate_profile` of the package: the loop, and a pin that makes an impossible machine is refused
 
 A module of `_fpforge/` imports only modules above it in this list, so there is no cycle. `draw`, `pick`, `tables`,
-`declare` and `generate` import nothing else of invisible_core: what they compute depends on their arguments alone.
+`declare` and `generate` import nothing else of invisible_core, `tables` only the reader of the data (`data`): what
+they compute depends on their arguments and the data alone.
 `prefs.py` reads the profile and not the layers under it.
 
 Known-bad: `draw` importing `pick`; `declare` importing `generate`; a module of the package that has no layer; an
@@ -62,6 +63,8 @@ def problems(graph: dict, layers=LAYERS, engine=ENGINE) -> list:
         outside = {n.split(".")[0] for n in graph[module]} - {"_fpforge"}
         out += [f"{module} imports {name}, which is not under it" for name in sorted(inside & set(layers))
                 if layers.index(name) >= layers.index(module)]
+        if module == "tables":
+            outside -= {"data"}
         if module in engine:
             out += [f"{module} imports {name}, outside the generator" for name in sorted(outside)]
     return out
@@ -87,10 +90,9 @@ def test_prefs_reads_the_profile_and_not_the_layers_under_it():
     assert inside and not {n.split(".")[1] for n in inside if "." in n} & (set(LAYERS) - {"profile"})
 
 
-def test_the_data_of_the_generator_are_read_by_the_tables_layer_alone():
-    """`json` is the draw's, which writes the text of a value with it, and the loader's. Known-bad: a module of the
-    generator that opens a file of `_fpforge/data` itself, as `profile.py` did for the coverage ladders and
-    `_webgl_personas.py` for the pool and the devices."""
+def test_no_module_of_the_generator_parses_a_file_itself():
+    """`json` is the draw's, which writes the text of a value with it: a file of `data/` is read by `invisible_core.data`
+    (tests/test_the_data_have_one_reader.py)."""
     modules = [*PACKAGE.glob("*.py"), PACKAGE.parent / "_webgl_personas.py"]
     with_json = set()
     for module in modules:
@@ -99,9 +101,8 @@ def test_the_data_of_the_generator_are_read_by_the_tables_layer_alone():
         names |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
         if "json" in names:
             with_json.add(module.stem)
-    assert with_json == {"draw", "tables"}
-    assert "_fpforge.tables" in imports_of((PACKAGE.parent / "_webgl_personas.py").read_text(encoding="utf-8"),
-                                           "_webgl_personas")
+    assert with_json == {"draw"}
+    assert "data" in imports_of((PACKAGE.parent / "_webgl_personas.py").read_text(encoding="utf-8"), "_webgl_personas")
 
 
 @pytest.mark.parametrize("graph, said", [
@@ -110,6 +111,7 @@ def test_the_data_of_the_generator_are_read_by_the_tables_layer_alone():
     ({"profile": {"_fpforge.profile"}}, "profile imports profile"),
     ({"sampler": set()}, "sampler has no layer"),
     ({"tables": {"constants"}}, "tables imports constants, outside the generator"),
+    ({"draw": {"data"}}, "draw imports data, outside the generator"),
     ({"generate": {"prefs"}}, "generate imports prefs, outside the generator"),
 ])
 def test_an_edge_against_the_layers_is_seen(graph, said):

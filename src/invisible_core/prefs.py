@@ -35,7 +35,7 @@ from .constants import (
 from ._fpforge import Profile
 from ._fpforge.profile import branding_archive, voices_for
 from ._locale import SessionLocale
-from ._retail import table as _retail_table
+from .data import RETAIL as _RETAIL, read as _read_data
 from ._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_device_for, persona_for, webgl_persona_of
 from ._proxy import configure_proxy
 from ._udp_exit import server_text, stun_servers
@@ -233,7 +233,7 @@ _WIN_DECODE_SUPPORT = chr(10).join([
 # declared in both tables the engine also answers the H.264 software gate from
 # them, not from the plugin or the GPU.
 # The engine refuses to start when this is empty (declaration gate).
-_WIN_ENCODE_SUPPORT = chr(10).join(_retail_table("media_encode")["encode_support"])
+_WIN_ENCODE_SUPPORT = chr(10).join(_read_data("media_encode", _RETAIL)["encode_support"])
 
 # ──────────────────────────────────────────────────────────────────────
 #  Declared mediaCapabilities.decodingInfo
@@ -288,7 +288,7 @@ _WIN_DECODING_INFO = chr(10).join([
 # GENERATED from the retail 159 capture (data/retail/webgpu.json, written by
 # scripts/retail/gen_tables.py): the one place these values are written. Tests read
 # the same file.
-_WEBGPU = _retail_table("webgpu")
+_WEBGPU = _read_data("webgpu", _RETAIL)
 _WIN_WEBGPU_FEATURES = chr(10).join(_WEBGPU["features"])
 
 _WIN_WEBGPU_LIMITS = chr(10).join(f"{name}={value}" for name, value in _WEBGPU["limits"])

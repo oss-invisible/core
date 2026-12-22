@@ -21,7 +21,7 @@ from invisible_core.prefs import _WIN_DECODING_INFO, _apply_codecs
 
 pytestmark = pytest.mark.unit
 
-POOL = Path(invisible_core.__file__).parent / "_fpforge" / "data" / "webgl_gpu_pool.json"
+POOL = Path(invisible_core.__file__).parent / "data" / "machine" / "webgl_gpu_pool.json"
 
 
 def tables(renderer, av1=True):

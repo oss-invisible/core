@@ -6,14 +6,13 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from .. import _retail
+from ..data import RETAIL, read
 from .._webgl_personas import _gfx_devices
 from .. import constants
 from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import WINDOWS_SCALES, check_panel, css_of_device, max_offered_scale, offers_scale
 from .declare import Content, between, constant, derived, drawn, matching, one_of, part, the_seed
 from .palette import PALETTE
-from .tables import read
 
 #: The rasterisation parameters a Windows machine reports, and the FreeType
 #: equivalents that make the Linux build produce the same coverage curve.
@@ -74,7 +73,7 @@ SCREEN_REFRESH_HZ = 60
 #:
 #: The rows are generated from the retail captures (`data/retail/voices.json`,
 #: R36 of captures/pinned.json) and written nowhere else.
-_EN_VOICES = _retail.table("voices")["voices"]
+_EN_VOICES = read("voices", RETAIL)["voices"]
 VOICES = ",".join(_EN_VOICES)
 
 #: The voices of an English (United States) Windows with the Italian language
@@ -191,7 +190,7 @@ GENERICS = chr(10).join([
 #: Generated from the retail captures (`data/retail/system_fonts.json`, R32 of
 #: captures/pinned.json); the size is a string because Preferences::GetFloat parses text,
 #: the monospace size an int (Firefox ships 13 on Windows, 12 in its Unix block).
-_SYSTEM_FONTS = _retail.table("system_fonts")
+_SYSTEM_FONTS = read("system_fonts", RETAIL)
 FONT_UI_FAMILY = _SYSTEM_FONTS["ui_family"]
 FONT_UI_SIZE = _SYSTEM_FONTS["ui_size"]
 #: Windows' form-control font name, see FontProfile.dialog_family.
@@ -283,7 +282,7 @@ def _branding(value: object) -> str:
 
 #: navigator.storage.estimate().quota in MB: Firefox caps a group at 10 GiB (QuotaManager::GetGroupLimitForLimit), so
 #: every machine with a disk of 100 GiB or more reports it.
-STORAGE_QUOTA_MB = _retail.table("storage_quota")["quota_mb"]
+STORAGE_QUOTA_MB = read("storage_quota", RETAIL)["quota_mb"]
 
 # ──────────────────────────────────────────────────────────────────────
 #  The font manifest, verbatim.

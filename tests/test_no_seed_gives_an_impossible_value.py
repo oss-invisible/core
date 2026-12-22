@@ -104,7 +104,7 @@ def test_a_pin_can_make_an_impossible_machine_and_the_sweep_names_it(monkeypatch
 def test_every_invariant_names_its_source_and_a_file_it_names_is_there():
     """A source is where a reader checks the invariant. A file of this repository it names is looked for under the
     root, the package and its tables; a file of Firefox or of Windows is not here to be found."""
-    places = (ROOT, ROOT / "src" / "invisible_core" / "_fpforge" / "data")
+    places = (ROOT, ROOT / "src" / "invisible_core" / "data" / "machine")
     for invariant in invariants.INVARIANTS:
         assert len(invariant.source) > 20 and invariant.what, invariant.name
         for named in re.findall(r"[\w./-]+\.(?:json|py|md)\b", invariant.source):

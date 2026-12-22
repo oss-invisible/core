@@ -11,7 +11,7 @@
 
 **Why.** What a page reads must stay consistent with the declaration on every host. ANGLE never emits desktop GLSL, so a page that reads desktop GLSL from a browser whose renderer says ANGLE sees a contradiction inside one page.
 
-**Files.** `src/invisible_core/prefs.py` (`zoom.stealth.webgl.shader_output_language`, the extension lists), `src/invisible_core/_webgl_personas.py`, `src/invisible_core/_fpforge/data/webgl_gpu_pool.json`, `firefox_antidetect_patch: fingerprint/webgl/parameters/FEATURE.md`, `firefox_antidetect_patch: fingerprint/webgl/shader-language/FEATURE.md`.
+**Files.** `src/invisible_core/prefs.py` (`zoom.stealth.webgl.shader_output_language`, the extension lists), `src/invisible_core/_webgl_personas.py`, `src/invisible_core/data/machine/webgl_gpu_pool.json`, `firefox_antidetect_patch: fingerprint/webgl/parameters/FEATURE.md`, `firefox_antidetect_patch: fingerprint/webgl/shader-language/FEATURE.md`.
 
 **Don't.**
 - Serve an extension the host's GL does not support, or expose an extension that is not declared. *Question:* Is an extension served that the host GL does not support, or one exposed that is not declared (grep result, test)?

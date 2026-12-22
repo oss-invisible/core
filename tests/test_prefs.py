@@ -695,11 +695,11 @@ def test_the_storage_quota_is_a_value_firefox_can_actually_report():
     Asserted on the declaration, not over samples, so a value that would be
     merely rare cannot hide: the quota is one constant, the retail table's.
     """
-    from invisible_core import _retail
+    from invisible_core import data as core_data
     from invisible_core._fpforge.generate import REGISTRY
 
     # The cap is the retail table's (generated from the captures, R37).
-    cap = _retail.table("storage_quota")
+    cap = core_data.read("storage_quota", core_data.RETAIL)
     field = REGISTRY.field("hardware.storage_quota_mb")
     assert (field.declared.kind, field.value) == ("constant", cap["quota_mb"])
 

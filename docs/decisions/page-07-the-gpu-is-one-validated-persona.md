@@ -10,7 +10,7 @@
 
 **Why.** A false renderer over real parameters is a mismatch a page can detect. The seed pool holds only seeds already measured as clean, because a studied detection system scores the render hash, not the GPU class.
 
-**Files.** `src/invisible_core/_webgl_personas.py`, `src/invisible_core/_fpforge/data/webgl_gpu_pool.json`, `src/invisible_core/_fpforge/data/win_gfx_devices.json`, `src/invisible_core/prefs.py`, `firefox_antidetect_patch: fingerprint/webgl/parameters/FEATURE.md`, `firefox_antidetect_patch: fingerprint/webgpu/adapter-declaration/FEATURE.md`.
+**Files.** `src/invisible_core/_webgl_personas.py`, `src/invisible_core/data/machine/webgl_gpu_pool.json`, `src/invisible_core/data/machine/win_gfx_devices.json`, `src/invisible_core/prefs.py`, `firefox_antidetect_patch: fingerprint/webgl/parameters/FEATURE.md`, `firefox_antidetect_patch: fingerprint/webgpu/adapter-declaration/FEATURE.md`.
 
 **Don't.**
 - Pass a seed outside the pool, zero, or the raw identity seed instead of the mapping. *Question:* Is a seed outside the pool, zero, or the raw identity seed passed (grep result, test)?

@@ -22,7 +22,7 @@ from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
+DATA = ROOT / "src" / "invisible_core" / "data" / "machine"
 SCRIPT = "scripts/tables/from_the_tables_of_main.py"
 COMMIT = "7e81d82"
 MAIN = f"the generator of main {COMMIT}"

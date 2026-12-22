@@ -1,4 +1,9 @@
 {
+  "_meta": {
+    "source": "12 captures of retail Firefox 151.0 for Windows, build 20260516144017 (source, below)",
+    "script": null,
+    "no script": "its generator is in the measuring workbench, not in this repository, and so are the captures"
+  },
   "about": "The glyph-edge coverage ladder DirectWrite leaves on black text on white, per ClearType (gamma, enhanced contrast): the levels zoom.stealth.text.coverage_ladder carries. Measured, not computed: no formula reproduces these bytes, so this file is GENERATED from captures of retail Firefox 151.0 and is never edited by hand.",
   "source": {
     "browser": "retail Firefox 151.0 for Windows, untuned ClearType, headed",

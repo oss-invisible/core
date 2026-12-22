@@ -21,17 +21,17 @@ from types import SimpleNamespace
 import pytest
 
 import invisible_core
-import invisible_core._retail
+from invisible_core import data as core_data
 from _engine_source import EngineSource
 from invisible_core.prefs import _apply_codecs
 
 pytestmark = pytest.mark.unit
 _SOURCE = EngineSource.pinned()
-GPU_POOL = Path(invisible_core.__file__).parent / "_fpforge" / "data" / "webgl_gpu_pool.json"
+GPU_POOL = Path(invisible_core.__file__).parent / "data" / "machine" / "webgl_gpu_pool.json"
 
 #: The retail values live once, in the file the core reads (generated from the retail 159
 #: capture by scripts/retail/gen_tables.py): this test holds no copy of them.
-RETAIL = invisible_core._retail.table("webgpu")
+RETAIL = core_data.document("webgpu", core_data.RETAIL)
 RETAIL_FEATURES = RETAIL["features"]
 RETAIL_LIMITS = {name: value for name, value in RETAIL["limits"]}
 

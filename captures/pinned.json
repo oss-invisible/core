@@ -536,7 +536,7 @@
           "symbol": "_with_retail_extensions (win[*].prefs zoom.stealth.webgl.extensions / webgl2.extensions)"
         },
         {
-          "file": "src/invisible_core/_fpforge/data/webgl_gpu_pool.json",
+          "file": "src/invisible_core/data/machine/webgl_gpu_pool.json",
           "symbol": "win[*].prefs (holds no extension list: the loader puts the pair after the vendor)"
         }
       ],
@@ -606,7 +606,7 @@
       "what": "WebGL numeric answers per GPU model: 41 int params, 3 int2 params, 1 float param, 12 shader-precision triples (3 distinct sets over 14 Windows personas)",
       "targets": [
         {
-          "file": "src/invisible_core/_fpforge/data/webgl_gpu_pool.json",
+          "file": "src/invisible_core/data/machine/webgl_gpu_pool.json",
           "symbol": "win[*].prefs int_params / int2_params / float_params / shader_precisions"
         }
       ],
@@ -632,7 +632,7 @@
       "what": "WebGL renderer and vendor strings: 14 pool entries (ANGLE ... or similar)",
       "targets": [
         {
-          "file": "src/invisible_core/_fpforge/data/webgl_gpu_pool.json",
+          "file": "src/invisible_core/data/machine/webgl_gpu_pool.json",
           "symbol": "win[*].renderer_out / vendor"
         }
       ],
@@ -640,7 +640,7 @@
       "measurement": {
         "file": null,
         "missing": true,
-        "evidence": "the capture's own renderer and vendor strings are the capture host's GPU and are redacted by rule (capture_format.DROP); in the private raw capture the Intel integrated string equals the renderer of the pool's 6 Intel HD personas. The pool entries are an offline extract of third-party telemetry, a population no page capture of one machine can give; the weights the profile draws them with are _fpforge/data/gpu_personas.json"
+        "evidence": "the capture's own renderer and vendor strings are the capture host's GPU and are redacted by rule (capture_format.DROP); in the private raw capture the Intel integrated string equals the renderer of the pool's 6 Intel HD personas. The pool entries are an offline extract of third-party telemetry, a population no page capture of one machine can give; the weights the profile draws them with are data/machine/gpu_personas.json"
       },
       "host_needed": "Windows 11 desktop, one capture per GPU model (the strings are the GPU itself)",
       "note": "population table with its source named; the sanitizing rule (SanitizeRenderer buckets) is Firefox source"
@@ -681,7 +681,7 @@
       "what": "Graphics feature statuses, 20 devices x 63 features",
       "targets": [
         {
-          "file": "src/invisible_core/_fpforge/data/win_gfx_devices.json",
+          "file": "src/invisible_core/data/machine/win_gfx_devices.json",
           "symbol": "$"
         }
       ],
@@ -914,7 +914,7 @@
       "what": "Glyph-edge coverage ladders per ClearType setting: 12 (gamma, contrast) settings x 17 levels",
       "targets": [
         {
-          "file": "src/invisible_core/_fpforge/data/coverage_ladders.json",
+          "file": "src/invisible_core/data/machine/coverage_ladders.json",
           "symbol": "$"
         }
       ],

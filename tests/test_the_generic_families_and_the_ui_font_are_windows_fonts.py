@@ -21,7 +21,7 @@ import sys
 
 import pytest
 
-from invisible_core import _retail
+from invisible_core import data as core_data
 from invisible_core._fpforge import generate_profile
 from invisible_core._fpforge import profile as profile_module
 from invisible_core.prefs import compose_session_prefs
@@ -31,7 +31,7 @@ pytestmark = pytest.mark.unit
 TABLE = "zoom.stealth.fonts.generics"
 SEEDS = (1, 2, 3, 42, 777, 123456)
 #: The UI family retail answers: read from its data file, the one place it is written.
-UI = _retail.table("system_fonts")["ui_family"]
+UI = core_data.read("system_fonts", core_data.RETAIL)["ui_family"]
 
 
 def emitted(seed: int, pin: dict = None) -> dict:

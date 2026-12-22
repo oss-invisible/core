@@ -283,6 +283,8 @@
   }
  ],
  "_meta": {
+  "script": null,
+  "no script": "an extract made by hand from a database outside this repository; no script here writes it",
   "source": "a real-Firefox WebGL telemetry DB (offline extract)",
   "what": "the WebGL persona of each renderer: the zoom.stealth.webgl.* values it declares (_webgl_personas.py adds the extension lists of data/retail/webgl_extensions.json). win holds one entry for each persona of gpu_personas.json; mac and lin, the personas of the other systems, are read by nothing, since a session always claims Windows.",
   "weights": "none: the personas weigh by gpu_personas.json and the devices behind them by gpu_devices.json, each written by its script from its source. A list of another system needs such a table before anything draws from it.",

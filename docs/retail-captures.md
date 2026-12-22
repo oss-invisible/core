@@ -117,7 +117,7 @@ the table is not changed: it stays `by-hand` and the difference is written in
 
 `scripts/retail/gen_tables.py` holds one generator per table; each reads captures
 and returns the bytes of one file under `src/invisible_core/data/retail/`, which
-the module that needs it loads through `invisible_core._retail.table(name)`:
+the module that needs it loads through `invisible_core.data.read(name, invisible_core.data.RETAIL)`:
 
 | table | file | read by |
 |---|---|---|
@@ -134,6 +134,11 @@ python scripts/retail/gen_tables.py            write every table
 python scripts/retail/gen_tables.py --check    fail when a committed table is not what the captures give; the job `tests` of
                                                `ci.yml` makes the same comparison (`tests/test_pinned_tables_are_generated.py`)
 ```
+
+Every data file of the core opens or closes with `_meta`: its `source`, its `script` and the `sha256` of what the
+script reads (for a table here, the `items.json` of its captures, in order). `invisible_core.data` refuses a file
+without them. A file no script writes says `"script": null` and why in `"no script"`: that list is closed, in
+`tests/test_the_data_have_one_reader.py`.
 
 A generator holds no retail value: it chooses an order and a spelling (it unescapes a CSS identifier, it
 turns bytes into megabytes). When two

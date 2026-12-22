@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 import invisible_core
-from invisible_core import _retail
+from invisible_core import data as core_data
 
 pytestmark = pytest.mark.unit
 
@@ -292,25 +292,25 @@ def _python_files():
 
 
 def _needles():
-    webgpu = _retail.table("webgpu")
-    nav = _retail.table("navigator")
+    webgpu = core_data.read("webgpu", core_data.RETAIL)
+    nav = core_data.read("navigator", core_data.RETAIL)
     for feature in webgpu["features"]:
         yield "webgpu", f'"{feature}"'
     for name, _value in webgpu["limits"]:
         yield "webgpu", f'"{name}'
-    for row in _retail.table("media_encode")["encode_support"]:
+    for row in core_data.read("media_encode", core_data.RETAIL)["encode_support"]:
         yield "media_encode", f'"{row}"'
     yield "navigator", f'"{nav["app_version"]}"'
     yield "navigator", f'"{nav["oscpu"]}"'
     yield "navigator", f'"{nav["platform"]}"'
     yield "navigator", nav["user_agent_template"].split("{version}")[0]
-    extensions = _retail.table("webgl_extensions")
+    extensions = core_data.read("webgl_extensions", core_data.RETAIL)
     for key in ("webgl1", "webgl2"):
         yield "webgl_extensions", ",".join(extensions[key])
         yield "webgl_extensions", ", ".join(f'"{n}"' for n in extensions[key])
-    for row in _retail.table("voices")["voices"]:
+    for row in core_data.read("voices", core_data.RETAIL)["voices"]:
         yield "voices", f'"{row}"'
-    fonts = _retail.table("system_fonts")
+    fonts = core_data.read("system_fonts", core_data.RETAIL)
     for key in ("ui_family", "dialog_family"):
         yield "system_fonts", f'= "{fonts[key]}"'
     yield "system_fonts", f'FONT_UI_SIZE = "{fonts["ui_size"]}"'
@@ -332,19 +332,19 @@ def test_a_retail_value_is_written_once():
 
 def test_the_webgpu_test_reads_the_data_file():
     text = (ROOT / "tests" / "test_webgpu_is_declared.py").read_text(encoding="utf-8")
-    assert '_retail.table("webgpu")' in text
+    assert 'core_data.document("webgpu", core_data.RETAIL)' in text
 
 
 def test_the_tables_load_in_the_shape_the_core_reads():
     from invisible_core import constants, prefs
 
-    nav = _retail.table("navigator")
+    nav = core_data.document("navigator", core_data.RETAIL)
     assert constants.USER_AGENT == nav["user_agent_template"].format(version=constants.UA_VERSION)
     assert constants.PLATFORM_OVERRIDE == nav["platform"] and constants.OSCPU_OVERRIDE == nav["oscpu"]
     assert prefs._NAVIGATOR_OVERRIDES["general.appversion.override"] == nav["app_version"] == constants.APPVERSION_OVERRIDE
-    assert prefs._WIN_WEBGPU_FEATURES.split(chr(10)) == _retail.table("webgpu")["features"]
+    assert prefs._WIN_WEBGPU_FEATURES.split(chr(10)) == core_data.document("webgpu", core_data.RETAIL)["features"]
     assert len(prefs._WIN_WEBGPU_LIMITS.split(chr(10))) == 35
-    assert prefs._WIN_ENCODE_SUPPORT.split(chr(10)) == _retail.table("media_encode")["encode_support"]
+    assert prefs._WIN_ENCODE_SUPPORT.split(chr(10)) == core_data.document("media_encode", core_data.RETAIL)["encode_support"]
     assert Path(invisible_core.__file__).parent.joinpath("data", "retail", "webgpu.json").is_file()
 
 
@@ -354,17 +354,17 @@ def test_the_pool_and_the_profile_hold_no_value_of_a_generated_table():
     from invisible_core import _webgl_personas
     from invisible_core._fpforge import profile as P
 
-    data = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
+    data = ROOT / "src" / "invisible_core" / "data" / "machine"
     pool = json.loads((data / "webgl_gpu_pool.json").read_text(encoding="utf-8"))
     for e in pool["win"]:
         assert not {"zoom.stealth.webgl.extensions", "zoom.stealth.webgl2.extensions"} & set(e["prefs"])
-    lists = _retail.table("webgl_extensions")
+    lists = core_data.document("webgl_extensions", core_data.RETAIL)
     for persona in _webgl_personas._gpu_pool():
         assert persona["prefs"]["zoom.stealth.webgl.extensions"] == ",".join(lists["webgl1"])
         assert persona["prefs"]["zoom.stealth.webgl2.extensions"] == ",".join(lists["webgl2"])
         keys = list(persona["prefs"])
         assert keys.index("zoom.stealth.webgl.extensions") == keys.index("zoom.stealth.webgl.vendor") + 1
-    quota = _retail.table("storage_quota")["quota_mb"]
+    quota = core_data.document("storage_quota", core_data.RETAIL)["quota_mb"]
     from invisible_core._fpforge.generate import REGISTRY
     field = REGISTRY.field("hardware.storage_quota_mb")
     assert (field.declared.kind, field.value, P.STORAGE_QUOTA_MB) == ("constant", quota, quota)
@@ -380,14 +380,14 @@ def test_the_prefs_read_the_appversion_from_constants():
 def test_the_voices_and_the_fonts_are_the_tables():
     from invisible_core._fpforge import profile
 
-    voices = _retail.table("voices")["voices"]
+    voices = core_data.document("voices", core_data.RETAIL)["voices"]
     assert profile.VOICES == ",".join(voices) and len(voices) == 5
     assert all(row.split("|")[1] == "en-US" for row in voices), "the table is the en-US set"
     # the set with a second language pack interleaves its three own rows into the same five
     it_rows = profile.VOICES_IT.split(",")
     assert [r for r in it_rows if r in voices] == voices and len(it_rows) == 8
     assert profile.voices_for("en-US") == profile.VOICES
-    fonts = _retail.table("system_fonts")
+    fonts = core_data.document("system_fonts", core_data.RETAIL)
     assert (profile.FONT_UI_FAMILY, profile.FONT_UI_SIZE) == (fonts["ui_family"], fonts["ui_size"])
     assert profile.FONT_DIALOG_FAMILY == fonts["dialog_family"]
     assert profile.FONT_MONOSPACE_SIZE == fonts["monospace_size"] and isinstance(fonts["monospace_size"], int)
