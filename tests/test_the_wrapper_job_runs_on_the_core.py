@@ -201,6 +201,10 @@ def job_problems(spec: dict) -> list[str]:
     return out
 
 
+#: How the wrapper's own unit leg runs the suite (its tests.yml, held there by tests/test_the_unit_legs_run_on_four_workers_by_file.py).
+UNIT_WORKERS = "-n 4 --dist loadfile --max-worker-restart 0"
+
+
 def unit_job_problems(spec: dict) -> list[str]:
     """`wrapper-unit-on-this-core`: the wrapper's required unit suite, run as the wrapper's own unit job runs it, judged by the wrapper's main."""
     jobs = spec.get("jobs") or {}
@@ -246,7 +250,8 @@ def unit_job_problems(spec: dict) -> list[str]:
     run_step = next((s for s in steps if "-m pytest" in str(s.get("run", ""))), {})
     for needle, what in (("-p no:rerunfailures", "pytest does not run with -p no:rerunfailures"),
                          ("--junitxml=", "pytest writes no junit"), ('"${ARGS[@]}"', "pytest does not take the selection of `args`"),
-                         ("-o addopts=''", "pytest keeps the addopts of the wrapper")):
+                         ("-o addopts=''", "pytest keeps the addopts of the wrapper"),
+                         (UNIT_WORKERS, "pytest does not run on four workers, one file to a worker, as in the wrapper's own leg")):
         if needle not in str(run_step.get("run", "")):
             out.append(what)
     if (run_step.get("env") or {}).get("SUITE_OS") is None or _bare(run_step["env"]["SUITE_OS"]) != "matrix.os":
@@ -387,6 +392,12 @@ def test_the_core_ci_runs_the_wrappers_unit_suite_on_this_core():
     assert _flat(job["if"]) == "needs.wrapper-job-needed.outputs.run=='true'"
 
 
+def test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg():
+    """One process took 26 minutes on Windows, and a slower runner was cut at the 30 of the job (run 50995512958, 80% of the suite done)."""
+    runs = [line.strip() for s in _spec()["jobs"][UNIT_JOB]["steps"] for line in str(s.get("run", "")).splitlines() if "-m pytest" in line]
+    assert len(runs) == 1 and f'python -m pytest "${{ARGS[@]}}" {UNIT_WORKERS} ' in runs[0], runs
+
+
 def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
     def broken(edit):
         spec = _spec()
@@ -400,6 +411,8 @@ def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
         run=step(j, "-m pytest")["run"].replace("-p no:rerunfailures", ""))))
     assert any("junit" in p for p in broken(lambda j: step(j, "-m pytest").update(
         run=step(j, "-m pytest")["run"].replace("--junitxml=", "--junit-prefix="))))
+    assert any("four workers" in p for p in broken(lambda j: step(j, "-m pytest").update(
+        run=step(j, "-m pytest")["run"].replace("--max-worker-restart 0", ""))))
     assert any("selection" in p for p in broken(lambda j: step(j, "ci_verdict.py args").update(
         run=step(j, "ci_verdict.py args")["run"].replace("wrapper.unit.all.", "wrapper.unit.udp."))))
     assert any("main's ci_verdict" in p for p in broken(lambda j: step(j, 'ci_verdict.py" judge').update(
