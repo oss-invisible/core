@@ -38,6 +38,9 @@ one test in it; without a title every test of the file counts).
         shallow checkout is completed first): `candidate` never judges a row whose fix the tested commit does not contain. OWNER/REPO is the
         GitHub repository of the `origin` remote of --root, never the job's; --repo is read only for a --root with no such remote. The OK
         line says how many rows were judged and how many name a fix of another repository (those are not judged), or why none was judged.
+        A new row (not in M) appended after the last row of M is red unless the end is its place (after the rows of its test file, else after
+        those of the file that precedes it in alphabetical order): scripts/registry_row.py writes it there. Only where --root has that
+        script: a repository opts in by having it.
         Against M a row may change its `fix`, and nothing else, when M's is not an ancestor of origin/main and the new one is, and, when
         M's commit can be read (or fetched from origin), both carry the same change (`git patch-id --stable`); the registry only grows
         against M (a row of M is in R with every field equal; the one
@@ -368,6 +371,35 @@ def _oses(row: dict) -> list[str]:
     return list(value) if isinstance(value, list) and value else list(OSES)
 
 
+# ---------------------------------------------------------------- the place of a new row
+
+
+def _file_of(row: dict) -> str:
+    return str(row.get("test", "")).split("::")[0]
+
+
+def place(rows: list[dict], new: dict) -> int:
+    """The index where a new row goes: after the last row of the same test file; with none, after the last row of the file that precedes it in
+    alphabetical order; with none, first. Two PRs that add rows for different files then change different places of the registry, so the second
+    one to merge has no conflict (scripts/registry_row.py writes a row there)."""
+    name = _file_of(new)
+    same = [i for i, r in enumerate(rows) if _file_of(r) == name]
+    if same:
+        return same[-1] + 1
+    before = {_file_of(r) for r in rows if _file_of(r) < name}
+    if not before:
+        return 0
+    return [i for i, r in enumerate(rows) if _file_of(r) == max(before)][-1] + 1
+
+
+def misplaced_at_end(rows: list[dict], old_tests: set) -> list[str]:
+    """The ids of the new rows (not in main) appended after the last row of main whose place is elsewhere."""
+    start = len(rows)
+    while start and rows[start - 1].get("test") not in old_tests:
+        start -= 1
+    return [str(r.get("test")) for r in rows[start:] if place(rows[:start], r) != start]
+
+
 # ---------------------------------------------------------------- collection
 
 
@@ -611,6 +643,10 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                 problems.extend(old_problems)
             else:
                 notes.append("%d row(s) of main kept" % len(old_rows))
+                placed = (root / "scripts" / "registry_row.py").is_file()
+                for test in misplaced_at_end(rows, {r.get("test") for r in old_rows}) if placed else []:
+                    problems.append(_line("%s row (%s)" % (registry, test), "a new row appended at the end of the registry: two PRs that do it conflict",
+                                          "write it in the place of its test file: python -I scripts/registry_row.py %s - --move '%s' --write" % (registry, test)))
                 for old in old_rows:
                     test = old.get("test")
                     if not isinstance(test, str):
