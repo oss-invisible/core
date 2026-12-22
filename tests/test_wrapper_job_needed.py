@@ -15,6 +15,7 @@ What is held here:
 """
 from __future__ import annotations
 
+import json
 import importlib.util
 import os
 import shutil
@@ -172,7 +173,12 @@ def test_the_jobs_own_files_exist_and_include_the_script_and_its_test():
     for rel in set(mod.JOB_FILES) - set(mod.LINE_FILES):
         assert (ROOT / rel).exists(), rel
     there = {rel: (ROOT / rel).exists() for rel in mod.LINE_FILES}
-    assert len(set(there.values())) == 1, f"the two files of an open line are there together, or neither is: {there}"
+    if there["ci/engine-candidate.json"]:
+        assert there["ci/wrapper-line"], f"the engine of a candidate belongs to an open line: {there}"
+    elif there["ci/wrapper-line"]:      # no pointer: only a line of the published engine
+        line = [x.strip() for x in (ROOT / "ci" / "wrapper-line").read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
+        engine = json.loads((ROOT / "src" / "invisible_core" / "seal.json").read_text(encoding="utf-8"))["tag"].split("-")[1]
+        assert line == ["release/%s.x" % engine], f"a line without ci/engine-candidate.json is of the engine the seal names (firefox-{engine}): {line}"
     assert set(mod.LINE_FILES) == {"ci/wrapper-line", "ci/engine-candidate.json"} and set(mod.LINE_FILES) <= set(mod.JOB_FILES)
     assert {".github/workflows/ci.yml", "scripts/wrapper_job_needed.py", "tests/test_wrapper_job_needed.py"} <= set(mod.JOB_FILES)
 

@@ -41,8 +41,8 @@ import re
 import subprocess
 import sys
 
-#: The two files of an open release line, the branch of the wrapper and the engine of its candidate: they are added together when a line opens and
-#: deleted together when it is merged (scripts/wrapper_on_this_core.py, `choose_wrapper_ref`), and both decide what the jobs run on.
+#: The two files of an open release line, the branch of the wrapper and, for a line with a new engine, the engine of its candidate (a line of the
+#: published engine has no pointer); both are deleted when the line is merged (scripts/wrapper_on_this_core.py, `choose_wrapper_ref`), and both decide what the jobs run on.
 LINE_FILES = ("ci/wrapper-line", "ci/engine-candidate.json")
 
 #: The files of the jobs themselves: a change of any of them runs the jobs.
