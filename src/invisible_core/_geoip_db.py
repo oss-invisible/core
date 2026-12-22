@@ -76,15 +76,15 @@ def _geoip_root() -> Path:
 
 def _cached_geoip_mmdb() -> Path | None:
     """Newest cached mmdb across tag dirs, or None. Tag dirs are date strings
-    (e.g. ``2026.06.17``) so a lexical sort is chronological. A cache that cannot be written still gives its copy (an image prepared with ``fetch`` and
-    mounted read-only); with none there, the one downloaded to the temporary directory."""
-    return _asset.newest_file(state_dir("geoip"), "*/*.mmdb") or _asset.newest_file(_geoip_root(), "*/*.mmdb")
-
-
-def _cache_is_read_only() -> bool:
-    """A copy in a cache that cannot be written: it is used as it is, there is nowhere to keep a newer one."""
-    home = state_dir("geoip")
-    return not _asset.can_write(home) and _asset.newest_file(home, "*/*.mmdb") is not None
+    (e.g. ``2026.06.17``) so a lexical sort is chronological. Both places are looked at, the cache and the one downloads go to, and the newer date
+    wins: a cache mounted read-only keeps its copy (an image prepared with ``fetch``) while the newer ones land in the temporary directory."""
+    roots = [state_dir("geoip")]
+    try:
+        roots.append(_geoip_root())
+    except OSError:
+        pass  # nowhere to write: the copy in the cache is all there is
+    found = [mmdb for root in roots for mmdb in (_asset.newest_file(root, "*/*.mmdb"),) if mmdb is not None]
+    return max(found, key=lambda mmdb: mmdb.parent.name) if found else None
 
 
 def _check_state_path() -> Path:
@@ -93,7 +93,7 @@ def _check_state_path() -> Path:
 
 def _check_is_due() -> bool:
     """True when GitHub has to be asked: not yet by this process, and the last good check is older than the interval (or unreadable, or from the future)."""
-    if _CHECKED_THIS_PROCESS or _cache_is_read_only():
+    if _CHECKED_THIS_PROCESS:
         return False
     return _state_is_due()
 
@@ -279,13 +279,20 @@ def ensure_geoip_mmdb() -> Path:
 
     # A process asks GitHub at most once, and one flight of the process does it (`_cached_asset.ensure_once`). The names are looked up at CALL time: the
     # tests (and the e2e harness) replace them on this module.
-    return _asset.ensure_once(
-        _SLOT,
-        cached=lambda: _cached_geoip_mmdb(),
-        check_due=lambda: _check_is_due(),
-        mark_checked=lambda: _mark_checked(),
-        fetch=lambda: _check_and_fetch(),
-    )
+    try:
+        return _asset.ensure_once(
+            _SLOT,
+            cached=lambda: _cached_geoip_mmdb(),
+            check_due=lambda: _check_is_due(),
+            mark_checked=lambda: _mark_checked(),
+            fetch=lambda: _check_and_fetch(),
+        )
+    except OSError:
+        # Nowhere to write, or no room left: a copy at hand is used, the launch goes on.
+        have = _cached_geoip_mmdb()
+        if have:
+            return have
+        raise
 
 
 def _check_and_fetch() -> Path:
