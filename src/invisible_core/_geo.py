@@ -59,6 +59,7 @@ from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
 from ._locale import SessionLocale, _decide
 from ._proxy import ProxyEndpoint, Road, parse_proxy, road_of
+from ._zone_name import windows_zone_name
 
 
 class GeoTimezoneError(RuntimeError):
@@ -1958,10 +1959,10 @@ def ip_to_coordinates(ip: str, mmdb_path: Any) -> "tuple[float, float]":
 
 
 def ip_to_timezone(ip: str, mmdb_path: Any) -> str:
-    """Map ``ip`` to its IANA timezone using the offline mmdb.
+    """Map ``ip`` to the zone name a Windows PC of its country shows, using the offline mmdb.
 
-    Reads the standard MaxMind ``location.time_zone`` field and validates it
-    against the system tz database. Raises :class:`GeoTimezoneError` if the IP
+    Reads the standard MaxMind ``location.time_zone`` field, validates it against the
+    system tz database and names it as Windows does (:mod:`invisible_core._zone_name`). Raises :class:`GeoTimezoneError` if the IP
     is absent from the DB or the zone is missing / not a valid IANA name.
     """
     record = _geo_record(ip, mmdb_path)
@@ -1980,7 +1981,8 @@ def ip_to_timezone(ip: str, mmdb_path: Any) -> str:
         raise GeoTimezoneError(
             f"geoip returned an invalid IANA zone {tz!r} for {ip}: {exc}",
             kind="invalid_timezone") from exc
-    return tz
+    country = ((record.get("country") or {}).get("iso_code") or "").upper() or None
+    return windows_zone_name(tz, country)
 
 
 def ip_to_country(ip: str, mmdb_path: Any) -> Optional[str]:
