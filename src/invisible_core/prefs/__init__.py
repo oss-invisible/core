@@ -29,11 +29,11 @@ import sys
 # win32's build data and raised ModuleNotFoundError.
 import zoneinfo
 from operator import attrgetter
-from typing import Any, Dict, Iterable, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, NamedTuple, Optional, Sequence, Tuple, Union
 
 from ..constants import APPVERSION_OVERRIDE, OSCPU_OVERRIDE, PLATFORM_OVERRIDE, USER_AGENT
 from .._fpforge import Profile
-from .._fpforge.declare import Pref, registry
+from .._fpforge.declare import Pref, PrefBlock, registry
 from .._fpforge.profile import branding_archive, voices_for
 from .._locale import SessionLocale
 from .._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_device_for, persona_for, webgl_persona_of
@@ -49,24 +49,40 @@ from . import desktop, fonts, media, privacy, screen
 #  (`declare.pref`, `declare.fixed`). The modules of this package hold the declarations, and nothing else.
 # ──────────────────────────────────────────────────────────────────────
 
-def _declared(nodes: Iterable[Pref]) -> Tuple[Pref, ...]:
+def _declared(nodes: Iterable[Union[Pref, PrefBlock]]) -> Tuple[Union[Pref, PrefBlock], ...]:
     """`nodes`, checked: every name once, and every parent a field of the profile."""
     fields = {f.key for f in registry(Profile).fields}
     out = tuple(nodes)
     seen = set()
     for node in out:
-        if node.name in seen:
-            raise ValueError(f"pref {node.name!r} is declared twice")
-        seen.add(node.name)
+        label = "a block of prefs" if isinstance(node, PrefBlock) else f"pref {node.name!r}"
+        if isinstance(node, Pref):
+            if node.name in seen:
+                raise ValueError(f"{label} is declared twice")
+            seen.add(node.name)
         for parent in node.parents:
             if parent not in fields:
-                raise ValueError(f"pref {node.name!r}: its parent {parent!r} is not a field of the profile")
+                raise ValueError(f"{label}: its parent {parent!r} is not a field of the profile")
     return out
 
 
-def compose(nodes: Iterable[Pref], profile: Profile) -> Dict[str, Any]:
-    """{name: value} of `nodes` for `profile`: each function receives the values of its parents and nothing else."""
-    return {node.name: node.fn(*(attrgetter(parent)(profile) for parent in node.parents)) for node in nodes}
+def compose(nodes: Iterable[Union[Pref, PrefBlock]], profile: Profile) -> Dict[str, Any]:
+    """{name: value} of `nodes` for `profile`: each function receives the values of its parents and nothing else.
+
+    A node `on` another engine is left out, and so is a pref whose value is None. A name that two nodes write is refused.
+    """
+    out: Dict[str, Any] = {}
+    for node in nodes:
+        if isinstance(node, Pref) and node.on is not None and not sys.platform.startswith(node.on):
+            continue
+        value = node.fn(*(attrgetter(parent)(profile) for parent in node.parents))
+        written = value if isinstance(node, PrefBlock) else {node.name: value}
+        for name, one in written.items():
+            if name in out:
+                raise ValueError(f"pref {name!r} is written twice")
+            if one is not None:
+                out[name] = one
+    return out
 
 
 NODES = _declared(screen.NODES + desktop.NODES + privacy.NODES + fonts.NODES + media.NODES)
@@ -99,7 +115,7 @@ _NAVIGATOR_OVERRIDES: Dict[str, str] = {
 
 # The system colour palette lives in `_fpforge.palette`, the default of the
 # `desktop.palette` field: a value a pref decides is a field of the Profile,
-# and this module only writes it (`_apply_theme`).
+# and this module only writes it (`desktop.NODES`).
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -168,89 +184,6 @@ _WEBGL2_EXTENSIONS = ",".join([
 # the two copies were byte-identical. It was a constant in _BASELINE, so the
 # voice list - a fingerprint surface, and one that is wrong for every non-en
 # locale - could not be pinned, inspected or overridden.
-
-
-# ──────────────────────────────────────────────────────────────────────
-#  Windows system-font surface
-#
-#  The 20 `ui.font.*` also live in the binary's all.js. That copy was kept
-#  as a floor for a binary launched WITHOUT this package, because Gecko's own
-#  Linux default names "Sans" at 13.3333px, a family that does not exist on
-#  Windows (the studied system tampering=True on 2026-08-07). It is a second source of
-#  truth all the same, and it was wrong on the three form-control fonts
-#  (see `_apply_fonts`): it goes with the next engine, and this is the one
-#  source (28-valori-dell-host.md A7).
-#
-#  THE SIZES ARE STRINGS ON PURPOSE. nsXPLookAndFeel reads them through
-#  Preferences::GetFloat, which in Gecko parses float prefs from their
-#  STRING form; declared as a bare int the pref does not fail, it is
-#  silently ignored and the UI falls back to StyleFONT_MEDIUM_PX (16px).
-#  The monospace sizes below are genuine ints - different pref type, and
-#  `_pref_literal` serialises the two differently.
-# ──────────────────────────────────────────────────────────────────────
-
-#: The CSS system-font keywords Gecko resolves through ui.font.*, plus the
-#: four -moz- widget fonts. getComputedStyle on `font: menu` reads these.
-_UI_FONT_ELEMENTS = (
-    "caption", "icon", "menu", "message-box", "small-caption", "status-bar",
-    "-moz-pull-down-menu", "-moz-button", "-moz-list", "-moz-field",
-)
-
-#: The three Windows builds from the message font renamed "MS Shell Dlg 2"
-#: (nsLookAndFeel::GetLookAndFeelFont); the other seven keep the shell font.
-_DIALOG_FONT_ELEMENTS = ("-moz-button", "-moz-list", "-moz-field")
-
-#: The language groups whose monospace default Firefox sets differently on
-#: Windows (13) and in its Unix block (12). The gap is directly readable: it is
-#: the width FingerprintJS's fontPreferences probe measures for the monospace
-#: generic at the default size, with no font-size set.
-_MONOSPACE_LANG_GROUPS = (
-    "ar", "el", "he", "x-cyrillic", "x-unicode", "x-western",
-)
-
-
-# ──────────────────────────────────────────────────────────────────────
-#  Windows LookAndFeel integers that the GTK build would answer from the host
-#
-#  A page reads these through the scrollbar it can measure and the caret it can
-#  see; LookAndFeel asks the user pref first (`nsXPLookAndFeel::GetIntValue`,
-#  `GetFloatValue`: the names are the `sIntPrefs` / `sFloatPrefs` tables of
-#  widget/nsXPLookAndFeel.cpp) and the platform second, and the GTK platform
-#  answers each from the theme the host runs. On Windows every one is a
-#  constant of the code, the same on every Windows, so it is declared here as
-#  that constant, never per seed and never from a table of ours: the line that
-#  decides it is the comment of each pref (Firefox 159, the engine's tree).
-#  All are ints for the reader (`test_pref_types`), the caret ratio included:
-#  the float table is read with GetInt and divided by 100.
-# ──────────────────────────────────────────────────────────────────────
-_WIN_LOOK_AND_FEEL: Dict[str, int] = {
-    # widget/windows/nsLookAndFeel.cpp:569-570 `aResult = eScrollArrowStyle_Single`;
-    # eScrollArrowStyle_Single = eScrollArrow_StartBackward | eScrollArrow_EndForward
-    # = 0x1000 | 0x0001 = 4097 (widget/LookAndFeel.h:370-372, the two values at :362 and :365).
-    # Reader: widget/nsXPLookAndFeel.cpp:105.
-    "ui.scrollArrowStyle":                                4097,
-    # NativeGetFloat of the Windows build (widget/windows/nsLookAndFeel.cpp:726-744) has
-    # no case for FloatID::CaretAspectRatio, so it fails and the caller's default
-    # answers: `LookAndFeel::GetFloat(FloatID::CaretAspectRatio, 0.0f)` at
-    # layout/base/nsCaret.cpp:93 (default in widget/LookAndFeel.h:496). 0.0 is the
-    # pref 0 (GetFloatValue reads the pref as an int over 100,
-    # widget/nsXPLookAndFeel.cpp:1035-1040). Reader: widget/nsXPLookAndFeel.cpp:174.
-    "ui.caretAspectRatio":                                0,
-    # widget/windows/nsLookAndFeel.cpp:515-517 left = 0, :518-521 middle and right = 3.
-    # The meaning of the four values is the comment at widget/LookAndFeel.h:78-83:
-    # 0 scrolls one line, 1 one page, 2 to the end, 3 the button is ignored.
-    # Readers: widget/nsXPLookAndFeel.cpp:106-108.
-    "ui.scrollButtonLeftMouseButtonAction":               0,
-    "ui.scrollButtonMiddleMouseButtonAction":             3,
-    "ui.scrollButtonRightMouseButtonAction":              3,
-    # widget/windows/nsLookAndFeel.cpp:614-615 `aResult = 0`; the values are the
-    # comment at widget/LookAndFeel.h:165-167 (0: the button repeats only while the
-    # cursor is on it). Reader: widget/nsXPLookAndFeel.cpp:128.
-    "ui.scrollbarButtonAutoRepeatBehavior":               0,
-    # widget/windows/nsLookAndFeel.cpp:626-627 `aResult = 0` (a Boolean, id at widget/LookAndFeel.h:65
-    # and its comment at :64). Reader: widget/nsXPLookAndFeel.cpp:100.
-    "ui.allowOverlayScrollbarsOverlap":                   0,
-}
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -942,9 +875,6 @@ _BASELINE: Dict[str, Any] = {
 
     # Navigator identity (locked to Windows Firefox 150).
     **_NAVIGATOR_OVERRIDES,
-
-    # The LookAndFeel integers of Windows (above).
-    **_WIN_LOOK_AND_FEEL,
 }
 
 
@@ -1184,134 +1114,6 @@ def context_geometry(profile: Profile) -> Dict[str, Dict[str, int]]:
                        "height": profile.screen.css_height}}
 
 
-def _apply_rasterisation(prefs: Dict[str, Any], profile: Profile) -> None:
-    """The glyph rasterisation parameters, declared instead of asked for.
-
-    Six values that the engine reads once at startup and then keeps for the
-    whole process. Before this they came from the machine:
-    `gfxDWriteFonts::UpdateClearTypeVars` ran defaults -> SYSTEM -> prefs, so
-    the user's own ClearType tuning survived wherever a pref was absent, and on
-    a development machine that produces the answer you wanted anyway. The
-    binary now skips the system query entirely when stealth is on, so these
-    prefs are the only source.
-
-    The FreeType pair is not a mirror for its own sake. Skia's glyph mask gamma
-    defaults to LINEAR on Linux against DWrite's 2.2, which is two different
-    coverage curves over the same outlines, and no amount of matching fonts
-    closes that. Measured 2026-08-08: setting it moves the canvas text hash on
-    every value, so the lever reaches the rasteriser, but it does not converge
-    on its own - the residual is the alpha quantisation, which is a separate
-    fix on Skia's A8 mask path.
-    """
-    f = profile.font
-    prefs["gfx.font_rendering.cleartype_params.gamma"]             = f.cleartype_gamma
-    prefs["gfx.font_rendering.cleartype_params.enhanced_contrast"] = f.cleartype_contrast
-    prefs["gfx.font_rendering.cleartype_params.cleartype_level"]   = f.cleartype_level
-    prefs["gfx.font_rendering.cleartype_params.pixel_structure"]   = f.cleartype_pixel_structure
-    prefs["gfx.font_rendering.cleartype_params.rendering_mode"]    = f.cleartype_rendering_mode
-    prefs["gfx.font_rendering.freetype.gamma"]                     = f.freetype_gamma
-    prefs["gfx.font_rendering.freetype.enhanced_contrast"]         = f.freetype_contrast
-    # What decides whether the ClearType parameters apply at all: with the engine
-    # on, it is read from here instead of SystemParametersInfo ([B362]).
-    prefs["zoom.stealth.text.system_quality"]                      = f.system_text_quality
-
-
-def _apply_fonts(prefs: Dict[str, Any], profile: Profile) -> None:
-    """The Windows system-font surface, from `profile.font`.
-
-    This used to be a comment saying there was nothing to configure (below),
-    and that was true only of the FONT LIST. The system-font surface is a
-    different thing and it was not covered: with these prefs absent, Gecko
-    answers `font: menu` from its own per-OS defaults, which on Linux name
-    "Sans" at 13.3333px - a family that does not exist on Windows, on a build
-    whose every other signal says Windows. Measured 2026-08-07, that single
-    disagreement is what drove the studied system to tampering=True on Linux with
-    Windows clean, same seed and same IP.
-
-    ⛔ The 20 `ui.font.*` prefs also ship compiled into the binary's all.js,
-    and that copy is a SECOND SOURCE OF TRUTH, which engine rule 7 refuses
-    even as a floor: it went wrong exactly the way rule 7 says it will. Its
-    comment declared the three form-control fonts "Segoe UI" on the belief
-    that a real Windows Firefox draws its controls in the shell font; retail
-    says "MS Shell Dlg 2", and this layer copied the floor instead of
-    measuring. From 49.46.0 the three come from `font.dialog_family`, and a
-    user pref beats an all.js default, so this layer wins on both builds. The
-    all.js block is removed with the next engine (28-valori-dell-host.md A7).
-    """
-    for element in _UI_FONT_ELEMENTS:
-        prefs[f"ui.font.{element}"] = (
-            profile.font.dialog_family if element in _DIALOG_FONT_ELEMENTS
-            else profile.font.ui_family)
-        # Kept as the string the profile carries: Preferences::GetFloat reads
-        # float prefs from their text form, and an int here is not an error,
-        # it is silently ignored in favour of StyleFONT_MEDIUM_PX (16px).
-        prefs[f"ui.font.{element}.size"] = profile.font.ui_size
-    for lang in _MONOSPACE_LANG_GROUPS:
-        prefs[f"font.size.monospace.{lang}"] = profile.font.monospace_size
-    # The Thai minimum size, and it is the ONLY one of the 28 language groups
-    # that Firefox gives an OS-conditional default: all.js sets 10 inside the
-    # XP_WIN block and 13 inside the Unix desktop block. Gecko clamps the
-    # effective size before layout, so identical CSS lays out differently.
-    #
-    # Measured 2026-08-09 with `<span lang="th" style="font-size:5px">`, reading
-    # getBoundingClientRect().width: stock 151 and our Windows both answer
-    # 42.067 for every size at or below 10, and our Linux answers 54.683 - the
-    # width it gives at 13. One element, one property, and the answer names the
-    # operating system.
-    #
-    # 10 is the Windows value, which is what the persona claims. Declared for
-    # both platforms, so the correction lands on Linux (rule 4).
-    prefs["font.minimum-size.th"] = 10
-    # The glyph-edge coverage ladder. It used to live in the binary's font
-    # manifest, which was the wrong home twice over: it is not a property of any
-    # font FILE (it is what the rasteriser does to an edge), and putting it
-    # there meant changing it required a Firefox rebuild. Empty string disables
-    # the snap, which is what a caller wants when measuring the tell itself.
-    # The profile looks it up from the declared ClearType gamma and contrast
-    # ([B361]), so the two cannot describe different machines.
-    prefs["zoom.stealth.text.coverage_ladder"] = ",".join(
-        str(int(v)) for v in profile.font.alpha_ladder)
-    # The whole font manifest - families, per-face vertical metrics, the alias
-    # table and the per-script fallback lists - carried by this package and
-    # handed to the binary, which prefers it over the copy in its own
-    # directory. One pref rather than six: the binary already has a parser for
-    # this exact text, so moving the CONTENT costs one code path instead of a
-    # new format per table.
-    #
-    # It is a COPY of what the binary ships, and a copy can drift. What stops
-    # it drifting silently is the seal: the manifest hash belongs there next to
-    # the UA and the BuildID, so a core describing one font generation and a
-    # binary carrying another is refused rather than rendered. Until that check
-    # exists this is the riskier half of the trade, and it is the reason the
-    # binary keeps its own file as the floor.
-    if profile.font.manifest:
-        prefs["zoom.stealth.fonts.manifest"] = profile.font.manifest
-    # Linux only. `gfx.bundled-fonts.activate` has two readers on Linux,
-    # gfx/thebes/gfxFcPlatformFontList.cpp:1763 and :1945, and both call
-    # ActivateBundledFonts, whose only effect is FcConfigAppFontAddDir(<GRE>/fonts):
-    # a scan of the bundle folder by fontconfig. The engine takes every face from
-    # the manifest above, and the screenshot path asks the manifest too, so the
-    # scan adds nothing a page can read and only reaches into the host's fontconfig.
-    # On Windows the same pref feeds gfx/thebes/gfxDWriteFontList.cpp:1684 and
-    # :1761, the bundled collection the Windows engine draws from, so it is NOT
-    # declared there. `sys.platform` names the ENGINE's platform here: the core
-    # launches only the engine asset of the host it runs on
-    # (download.py `seal.asset_for(sys.platform, platform.machine())`), and no
-    # other helper decides which engine is launched.
-    if sys.platform.startswith("linux"):
-        prefs["gfx.bundled-fonts.activate"] = 0
-
-
-# Font LIST - nothing to configure, and that is a different question from the
-# system-font surface above, which _apply_fonts does own. The
-# patched binary is self-contained: it is always bundle-only (host system fonts
-# never enter the font list), exposes exactly the bundled standard-Windows
-# families, and bakes system-ui -> "Segoe UI" and the CSS generics -> Windows
-# fonts in C++. There is no external fontlist / allow-list / name-list: the list
-# IS the bundle. See gfxPlatformFontList (StealthSkipFamily,
-# StealthGenericWindowsFont).
-
-
 def _apply_branding(prefs: Dict[str, Any], profile: Profile) -> None:
     """The branding a page reads (Profile.branding): where its files are.
 
@@ -1341,140 +1143,6 @@ def _apply_voices(prefs: Dict[str, Any], profile: Profile,
     """
     prefs["zoom.stealth.voices.list"] = (
         profile.hardware.voices or voices_for(session_locale.languages[0]))
-
-
-def _apply_theme(prefs: Dict[str, Any], profile: Profile) -> None:
-    """Dark mode, the LookAndFeel values that read the host, and the Windows
-    colour palette for both schemes."""
-    d = profile.desktop
-    prefs["ui.systemUsesDarkTheme"] = int(profile.dark_theme)
-    # The same thing said to the other reader. `ui.systemUsesDarkTheme` is read
-    # by LookAndFeel; `prefers-color-scheme` is not, because nsPresContext looks
-    # at the BrowsingContext override first and at this pref second.
-    # 0 = Dark, 1 = Light (StaticPrefList.yaml:10646-10648); the default is 2,
-    # which means "the system", that is, the host.
-    #
-    # Declared 2026-08-24, when `Browser.setColorScheme` was taken out of the
-    # client. It goes in this order: the declaration first, then the removal of
-    # the command, or the decision does not come back here - it goes to the
-    # machine. Measured beforehand: with the command active this pref was dead
-    # code, set to 0 the browser kept answering light.
-    prefs["layout.css.prefers-color-scheme.content-override"] = (
-        0 if profile.dark_theme else 1)
-    # ── Three LookAndFeel values that still read the HOST ────────────────────
-    #
-    # `ui.textScaleFactor` is the one that matters, and it is not a theme
-    # setting at all - it MULTIPLIES the device pixel ratio we pin. This file
-    # sets `layout.css.devPixelsPerPx` and a comment beside it says that is
-    # where the DPR a page sees comes from; it is not the whole story.
-    # `widget/Screen.cpp` GetCSSToLayoutDeviceScale and nsIBaseWindow's
-    # UnscaledDevicePixelsPerCSSPixel both take that pinned scale and multiply
-    # it by LookAndFeel::SystemZoomSettings().mFullZoom, which equals the text
-    # scale factor whenever `browser.display.os-zoom-behavior` is 1 - and 1 is
-    # its default. On Windows that factor is the live "Make text bigger"
-    # accessibility slider read through IUISettings2; on Linux it is the GTK
-    # Xft DPI divided by 96. So a user with the slider at 125% shipped a
-    # devicePixelRatio nobody declared, readable with `window.devicePixelRatio`
-    # or one `matchMedia('(resolution: ...)')`.
-    #
-    # 1.0 is what a machine at the default setting reports, which is what the
-    # personas claim (`desktop.text_scale`, 100). Both development machines
-    # are at the default, so this agreed cross-OS by coincidence and no
-    # comparison could have caught it - the same shape as the colour depth,
-    # which read the real panel for months while both machines happened to be
-    # 24-bit.
-    #
-    # ⛔ AN INT, PERCENT, AND THE TYPE IS THE WHOLE STORY. This is NOT read by
-    # `Preferences::GetFloat`: nsXPLookAndFeel::GetFloatValue reads every name
-    # of its `sFloatPrefs` table with `Preferences::GetInt` and divides by 100.
-    # Until 49.46.0 it was the STRING "1.0", reasoned from the other float
-    # reader (the one `layout.css.devPixelsPerPx` and FONT_UI_SIZE go
-    # through): GetInt fails on a string pref, the read fell through to
-    # NativeGetFloat, and the host's scale came back. Measured on Linux under
-    # GDK_DPI_SCALE=1.25 with 49.44.0: devicePixelRatio 1.25 and innerWidth
-    # 1549 on a persona declaring 1 and 1920, in both contexts
-    # (28-valori-dell-host.md A17). The type every LookAndFeel pref must have is
-    # now read from the engine's own tables by tests/test_prefs_surface.py,
-    # not remembered.
-    #
-    # The string came from a real bug, fixed on 2026-08-10, and it is worth
-    # keeping why: written as a Python FLOAT the pref carried a type Gecko does
-    # not have, and opening a page in a SECOND browser context killed the
-    # browser on Windows. The first context was fine, so nothing in the normal
-    # path showed it; the e2e suite wedged at 83% for twenty-two minutes
-    # instead of failing. Isolated by a binary search over the 230 prefs the
-    # wrapper composes - 14 launches. The quotes cured the crash and turned the
-    # declaration into a read that failed in silence: the type was wrong in a
-    # new way, and nothing looked at the type.
-    prefs["ui.textScaleFactor"] = int(d.text_scale)
-    # The two below and the rest of `profile.desktop` carry their reasons on
-    # the field (DesktopProfile); here they are only written.
-    prefs["ui.hourCycle"] = int(d.hour_cycle)
-    prefs["ui.selectTextfieldsOnKeyFocus"] = int(d.select_on_focus)
-    # The palette, for BOTH colour schemes and for every persona. A page asks
-    # for a scheme per element (`color-scheme: dark`), whatever the persona's
-    # own theme is, and retail answers from the scheme asked for: measured on
-    # retail 151 with the OS in dark, a `light` box gets the light values and
-    # a `dark` box the dark ones. Until 49.46.0 the palette was emitted for
-    # light personas only and never in `.dark`, so a dark persona's colours
-    # were the HOST's on both schemes, and a light persona's dark box answered
-    # light ones (28-valori-dell-host.md A4). The engine tries `ui.<name>.dark`
-    # first in the dark scheme and falls back to `ui.<name>`
-    # (GetColorFromPref), so a record's dark part is only there when it moves.
-    prefs.update(_palette_prefs(d.palette))
-    prefs["widget.non-native-theme.use-theme-accent"] = bool(d.theme_accent)
-
-
-def _palette_prefs(palette: str) -> Dict[str, str]:
-    """`desktop.palette` as prefs: `ui.<name>` from each record's light part,
-    `ui.<name>.dark` from its dark part when there is one. A record of another
-    shape is refused, not skipped: a pinned palette with a typo would
-    otherwise lose that colour to the host in silence."""
-    out: Dict[str, str] = {}
-    for number, line in enumerate(palette.splitlines(), 1):
-        if not line.strip():
-            continue
-        parts = line.split("|")
-        if len(parts) != 3 or not parts[0].startswith("ui.") or not parts[1]:
-            raise ValueError(
-                "desktop.palette line %d is not 'ui.<name>|<light>|<dark or "
-                "nothing>': %r" % (number, line))
-        name, light, dark = parts
-        out[name] = light
-        if dark:
-            out[name + ".dark"] = dark
-    return out
-
-
-def _apply_desktop(prefs: Dict[str, Any], profile: Profile) -> None:
-    """What the persona's Windows desktop decides and a page reads.
-
-    Every pref here had an engine default that either asks the HOST or
-    differs between the Windows and the Linux build, so the same persona
-    answered with the machine it ran on (28-valori-dell-host.md, group A,
-    measured on three arms: retail 151 on Windows 11, our Windows build, our
-    Linux build). Each is a field of the Profile - `screen.refresh_hz` and the
-    `desktop` group, whose docs say what reads it and why the default is
-    retail's - and the same on both builds. None needs the engine: each is
-    read before the platform code.
-    """
-    d = profile.desktop
-    #: requestAnimationFrame's cadence (A1). At -1 the engine follows the
-    #: host's display: 119.9 Hz on this workbench's Windows, 58.4 on its
-    #: Linux. A positive value runs the software vsync at that rate on both
-    #: (gfxPlatform::ForceSoftwareVsync).
-    prefs["layout.frame_rate"] = int(profile.screen.refresh_hz)
-    prefs["ui.useOverlayScrollbars"] = int(d.overlay_scrollbars)            # A2
-    prefs["widget.non-native-theme.scrollbar.style"] = int(d.scrollbar_style)
-    prefs["ui.systemScrollbarSize"] = int(d.scrollbar_size)
-    prefs["ui.dragThresholdX"] = int(d.drag_threshold)                      # A3
-    prefs["ui.dragThresholdY"] = int(d.drag_threshold)
-    prefs["ui.scrollToClick"] = int(d.scroll_to_click)                      # A5
-    prefs["browser.display.document_color_use"] = int(d.document_colors)    # A6
-    prefs["dom.forms.select.customstyling"] = bool(d.select_styling)
-    prefs["layout.word_select.eat_space_to_next_word"] = bool(d.word_select_eats_space)  # A13
-    prefs["gfx.color_management.force_srgb"] = bool(d.srgb_output)          # A8
-    prefs["security.osclientcerts.autoload"] = bool(d.os_client_certs)      # A11
 
 
 def _apply_locale(prefs: Dict[str, Any], locale: SessionLocale) -> None:
@@ -1663,10 +1331,6 @@ def translate_profile_to_prefs(
     persona = _apply_gpu_persona(prefs, profile)
     _apply_msaa(prefs, profile)
     prefs.update(compose(NODES, profile))
-    _apply_fonts(prefs, profile)
-    _apply_rasterisation(prefs, profile)
-    _apply_theme(prefs, profile)
-    _apply_desktop(prefs, profile)
     _apply_branding(prefs, profile)
     session_locale = SessionLocale.of(locale)
     _apply_locale(prefs, session_locale)

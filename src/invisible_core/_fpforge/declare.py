@@ -168,16 +168,30 @@ class Pref:
     parents: Tuple[str, ...]
     fn: Callable[..., Any]
     source: str = ""
+    #: "linux" or "win32" for a pref only one engine reads; None for both.
+    on: Optional[str] = None
 
 
-def pref(name: str, parents: Sequence[str], fn: Callable[..., Any] = _unchanged) -> Pref:
+def pref(name: str, parents: Sequence[str], fn: Callable[..., Any] = _unchanged, *, on: Optional[str] = None) -> Pref:
     """The pref `name`, computed from the fields `parents`; with one parent and no `fn`, the field itself."""
-    return Pref(name, tuple(parents), fn)
+    return Pref(name, tuple(parents), fn, on=on)
 
 
-def fixed(name: str, value: Any, *, source: str) -> Pref:  # noqa: ANN401
+def fixed(name: str, value: Any, *, source: str, on: Optional[str] = None) -> Pref:  # noqa: ANN401
     """A pref with one truth, `value`, from `source`."""
-    return Pref(name, (), lambda: value, source)
+    return Pref(name, (), lambda: value, source, on)
+
+
+@dataclass(frozen=True)
+class PrefBlock:
+    """Prefs whose names are in the value of their parents: `fn` of those values gives {name: value}."""
+    parents: Tuple[str, ...]
+    fn: Callable[..., Mapping[str, Any]]
+
+
+def pref_block(parents: Sequence[str], fn: Callable[..., Mapping[str, Any]]) -> PrefBlock:
+    """The prefs `fn` names, computed from the fields `parents`."""
+    return PrefBlock(tuple(parents), fn)
 
 
 @dataclass(frozen=True)

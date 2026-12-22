@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from invisible_core import prefs
-from invisible_core._fpforge.declare import fixed, pref
+from invisible_core._fpforge.declare import fixed, pref, pref_block
 
 pytestmark = pytest.mark.unit
 
@@ -34,3 +34,28 @@ def test_a_function_receives_its_parents_in_order_and_nothing_else():
     profile = SimpleNamespace(one=SimpleNamespace(a=1), two=SimpleNamespace(b=2))
     nodes = (pref("x", ("two.b", "one.a"), lambda *values: values), fixed("y", 7, source="a test"), pref("z", ("one.a",)))
     assert prefs.compose(nodes, profile) == {"x": (2, 1), "y": 7, "z": 1}
+
+
+def test_a_block_reads_its_parents_and_its_parents_are_checked():
+    profile = SimpleNamespace(one=SimpleNamespace(a="k"))
+    assert prefs.compose((pref_block(("one.a",), lambda a: {a: 1, a + ".dark": 2}),), profile) == {"k": 1, "k.dark": 2}
+    with pytest.raises(ValueError, match="'audio.rate' is not a field"):
+        prefs._declared((pref_block(("audio.rate",), lambda rate: {}),))
+
+
+def test_a_name_that_a_block_writes_again_is_refused():
+    nodes = (fixed("a.name", 1, source="a test"), pref_block((), lambda: {"a.name": 2}))
+    with pytest.raises(ValueError, match="written twice"):
+        prefs.compose(nodes, SimpleNamespace())
+
+
+@pytest.mark.parametrize("platform, written", [("linux", {"x": 1, "l": 2}), ("win32", {"x": 1, "w": 3})])
+def test_a_node_of_one_engine_is_written_on_that_engine_only(monkeypatch, platform, written):
+    nodes = (fixed("x", 1, source="a test"), fixed("l", 2, source="a test", on="linux"),
+             fixed("w", 3, source="a test", on="win32"))
+    monkeypatch.setattr(prefs.sys, "platform", platform)
+    assert prefs.compose(nodes, SimpleNamespace()) == written
+
+
+def test_a_pref_whose_value_is_none_is_not_written():
+    assert prefs.compose((fixed("x", None, source="a test"), fixed("y", "", source="a test")), SimpleNamespace()) == {"y": ""}

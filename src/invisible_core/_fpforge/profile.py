@@ -1168,7 +1168,7 @@ class DesktopProfile:
     #: The system colours, light and dark, as `ui.<name>|<light>|<dark>`
     #: records, one per line, the dark part empty where the scheme does not
     #: move it. See `_fpforge.palette` for how each was measured. Its domain is a text: the shape of each record is
-    #: read, and refused with the line, by `prefs._palette_prefs`.
+    #: read, and refused with the line, by `prefs.desktop._palette_prefs`.
     palette: str = constant(PALETTE, source=_RETAIL_DESKTOP, domain=matching(r".+"))
 
 #: `Profile.to_prefs_dict()`: the key the sampler of the 76 gave it -> the field of the profile it is now. Written once,

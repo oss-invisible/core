@@ -213,11 +213,10 @@ def test_the_theme_moves_the_os_flag_and_not_the_palette(profile):
     28-valori-dell-host.md); the theme decides only what the OS says it is."""
     from invisible_core._fpforge.palette import _WIN_DARK_COLORS, _WIN_LIGHT_COLORS
 
-    dark, light = {}, {}
-    P._apply_theme(dark, generate_profile(42, pin={"dark_theme": True}))
+    dark = P.compose(P.desktop.NODES, generate_profile(42, pin={"dark_theme": True}))
     assert dark["ui.systemUsesDarkTheme"] == 1
 
-    P._apply_theme(light, generate_profile(42, pin={"dark_theme": False}))
+    light = P.compose(P.desktop.NODES, generate_profile(42, pin={"dark_theme": False}))
     assert light["ui.systemUsesDarkTheme"] == 0
     palette = set(_WIN_LIGHT_COLORS) | set(_WIN_DARK_COLORS)
     assert palette <= set(dark) and palette <= set(light)

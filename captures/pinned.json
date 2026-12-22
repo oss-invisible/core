@@ -754,8 +754,8 @@
           "symbol": "DesktopProfile"
         },
         {
-          "file": "src/invisible_core/prefs/__init__.py",
-          "symbol": "_apply_desktop, _apply_theme"
+          "file": "src/invisible_core/prefs/desktop.py",
+          "symbol": "NODES, _palette_prefs"
         }
       ],
       "status": "by-hand",
@@ -809,8 +809,8 @@
           "symbol": "FONT_UI_FAMILY, FONT_UI_SIZE, FONT_DIALOG_FAMILY, FONT_MONOSPACE_SIZE, FontProfile"
         },
         {
-          "file": "src/invisible_core/prefs/__init__.py",
-          "symbol": "_apply_fonts"
+          "file": "src/invisible_core/prefs/fonts.py",
+          "symbol": "NODES (ui.font.*, font.size.monospace.*)"
         }
       ],
       "status": "generated",
@@ -850,8 +850,8 @@
       "what": "Thai minimum font size: font.minimum-size.th 10 (the one of the 28 language groups with an OS-conditional default)",
       "targets": [
         {
-          "file": "src/invisible_core/prefs/__init__.py",
-          "symbol": "_apply_fonts (font.minimum-size.th)"
+          "file": "src/invisible_core/prefs/fonts.py",
+          "symbol": "NODES (font.minimum-size.th)"
         }
       ],
       "status": "by-hand",

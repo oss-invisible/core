@@ -102,10 +102,8 @@ def test_both_builds_write_the_same_theme_and_desktop_byte_for_byte(monkeypatch)
         written = {}
         for platform in ("win32", "linux"):
             monkeypatch.setattr(P.sys, "platform", platform)
-            prefs = {}
             profile = generate_profile(seed, pin=pin)
-            P._apply_theme(prefs, profile)
-            P._apply_desktop(prefs, profile)
+            prefs = P.compose(P.desktop.NODES, profile)
             written[platform] = {k: (type(v).__name__, v) for k, v in prefs.items()}
         assert written["win32"] == written["linux"], seed
 
