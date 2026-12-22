@@ -1,0 +1,222 @@
+name: sheets
+
+# The tests of scripts/sheets read their data from an encrypted bundle (scripts/sheets/data/bundle.tar.gpg). This round opens
+# the bundle with the key of the repository, runs the tests on Linux and on Windows, and proves that they bite.
+#
+# THE LOG OF A RUN IN A PUBLIC REPOSITORY IS PUBLIC. Nothing of the bundle may reach it, and a failed assertion prints the
+# strings it compares. So pytest runs without tracebacks (`--tb=no`) and without the summary of its outcomes (`-rN`), its own
+# output goes to a file and is not printed, and scripts/sheets/report.py prints only the number of tests and the NAMES of the
+# ones that failed. The full report of a run that failed is encrypted with the key before it is kept as an artifact.
+#
+# One verdict: the job `verdict` is green only when `tests` (every leg) and `bite` are green, and it is red for anything else (a
+# failure, a cancelled job, a skipped one). A run that executed fewer tests than expected is red too: the report is given the
+# least number of tests (`--at-least`), and the report that judges is read from main, never from the branch being judged.
+#
+# One run per commit: a pull request is covered by `pull_request`, and `push` stays only for main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/sheets/**"
+      - ".github/workflows/sheets.yml"
+  pull_request:
+    paths:
+      - "scripts/sheets/**"
+      - ".github/workflows/sheets.yml"
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run of the commit it supersedes; anywhere else the group is unique to the run and
+# nothing is cancelled.
+concurrency:
+  group: sheets-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The token every workflow of this repository that runs tests declares for its downloads.
+env:
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    # TEMP and TMP on D:\a\_temp (the runner's temp folder), as in ci.yml. On the job, not in a step.
+    env:
+      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # The oldest and the newest Python of the range `requires-python` promises.
+        python: ["3.11", "3.14"]
+    steps:
+      # One commit is enough: the next step fetches the tip of main (one commit) to read the judge from it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev]"
+
+      - name: the judge is read from main
+        # The report that decides the verdict of the tests is the one of origin/main, never the one of the branch being judged
+        # (a branch that weakened its own judge would pass). It uses the standard library only, so it runs from any folder. While
+        # main does not have it yet (the change that creates it), the report of this checkout is the judge, and the step says so.
+        # Whether main has the file is read from the listing of its tree; a git command that fails is red, never "not there".
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          d="$RUNNER_TEMP/sheets-judge"
+          rm -rf "$d"
+          mkdir -p "$d"
+          blob="$(git ls-tree origin/main scripts/sheets/report.py | awk '{print $3}')"
+          if [ -n "$blob" ]; then
+            git cat-file blob "$blob" > "$d/report.py"
+            echo "report.py: read from origin/main"
+            echo "SHEETS_REPORT=$d/report.py" >> "$GITHUB_ENV"
+          else
+            echo "scripts/sheets/report.py is not on origin/main yet: the report of this checkout judges this run"
+            echo "SHEETS_REPORT=scripts/sheets/report.py" >> "$GITHUB_ENV"
+          fi
+
+      - name: the key of the repository is there
+        # A pull request from a fork has no secret: the value is empty. The run says so and stops, instead of failing later
+        # on a bundle it cannot open.
+        shell: bash
+        env:
+          BUNDLE_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY }}
+        run: |
+          if [ -z "$BUNDLE_KEY" ]; then
+            echo "these tests need the key of the repository: a maintainer runs them on a branch of ours"
+            exit 1
+          fi
+
+      - name: open the bundle
+        # The key goes to the standard input of gpg: never to an argument, never to a file, and the shell does not trace.
+        shell: bash
+        env:
+          BUNDLE_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY }}
+        run: |
+          set +x
+          dir="$RUNNER_TEMP/sheets-bundle"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          printf '%s' "$BUNDLE_KEY" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 --decrypt scripts/sheets/data/bundle.tar.gpg | (cd "$dir" && tar -x)
+          echo "SHEET_TOOLS_BUNDLE=$dir" >> "$GITHUB_ENV"
+
+      - name: the tests
+        id: pytest
+        # The output of pytest is kept in a file and not printed; the report prints only counts and names. The report is red when
+        # fewer than 90 tests ran (the suite has 90 today): a selection that shrank, or a folder that left the collection, is no
+        # green. The number only grows: raise it with every test added, never lower it.
+        # No test is repeated: the command has no rerun option and refuses the rerun plugin, which the dev extras install.
+        shell: bash
+        run: |
+          junit="$RUNNER_TEMP/sheets-junit.xml"
+          rc=0
+          python -m pytest -q --tb=no -rN -p no:cacheprovider -p no:rerunfailures --junitxml "$junit" scripts/sheets > "$RUNNER_TEMP/sheets-pytest-output.txt" 2>&1 || rc=$?
+          python "$SHEETS_REPORT" --at-least 90 "$junit" || rc=$?
+          exit $rc
+
+      - name: encrypt the full report of a run that failed
+        if: failure()
+        shell: bash
+        env:
+          BUNDLE_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY }}
+        run: |
+          set +x
+          for name in sheets-junit.xml sheets-pytest-output.txt; do
+            if [ -f "$RUNNER_TEMP/$name" ]; then
+              printf '%s' "$BUNDLE_KEY" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$RUNNER_TEMP/$name.gpg" "$RUNNER_TEMP/$name"
+            fi
+          done
+      - name: keep the encrypted report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: sheets-report-${{ matrix.os }}-${{ matrix.python }}
+          path: |
+            ${{ runner.temp }}/sheets-junit.xml.gpg
+            ${{ runner.temp }}/sheets-pytest-output.txt.gpg
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: remove the opened bundle and the reports
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/sheets-bundle" "$RUNNER_TEMP/sheets-judge" "$RUNNER_TEMP/sheets-junit.xml" "$RUNNER_TEMP/sheets-junit.xml.gpg" "$RUNNER_TEMP/sheets-pytest-output.txt" "$RUNNER_TEMP/sheets-pytest-output.txt.gpg"
+
+  bite:
+    # The tests can fail: each tool is broken on purpose (scripts/sheets/bite.py) and its tests must fail. Red when a test
+    # stays green with its tool broken.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev]"
+      - name: every text the changes replace is in its file
+        run: python scripts/sheets/bite.py --check-texts
+
+      - name: the judge is red when it must be
+        # No bundle and no pytest: report.py is given small junit files made here (too few tests, a failure, a skip, no test, no
+        # file) and must refuse each. This runs before the bundle is opened.
+        run: python scripts/sheets/bite.py --check-judge
+
+      - name: the key of the repository is there
+        shell: bash
+        env:
+          BUNDLE_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY }}
+        run: |
+          if [ -z "$BUNDLE_KEY" ]; then
+            echo "these tests need the key of the repository: a maintainer runs them on a branch of ours"
+            exit 1
+          fi
+
+      - name: open the bundle
+        shell: bash
+        env:
+          BUNDLE_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY }}
+        run: |
+          set +x
+          dir="$RUNNER_TEMP/sheets-bundle"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          printf '%s' "$BUNDLE_KEY" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 --decrypt scripts/sheets/data/bundle.tar.gpg | (cd "$dir" && tar -x)
+          echo "SHEET_TOOLS_BUNDLE=$dir" >> "$GITHUB_ENV"
+
+      - name: break each tool and require its tests to fail
+        # bite.py prints the names of the changes and of the tests that failed, never the output of pytest.
+        run: python scripts/sheets/bite.py
+
+      - name: remove the opened bundle
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/sheets-bundle"
+
+  # The one verdict of this workflow. Green only when the tests (every leg of the matrix) and the proof that they bite both
+  # succeeded. Anything else is red: a failure, a cancelled job, a skipped one.
+  verdict:
+    name: verdict
+    needs: [tests, bite]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: refuse unless both jobs succeeded
+        env:
+          TESTS: ${{ needs.tests.result }}
+          BITE: ${{ needs.bite.result }}
+        run: |
+          echo "tests: $TESTS"
+          echo "bite: $BITE"
+          test "$TESTS" = "success"
+          test "$BITE" = "success"

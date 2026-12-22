@@ -42,3 +42,6 @@ scripts/tables/sources/** -text
 
 # The chain guard bundle is an encrypted binary file, read byte for byte by gpg on every system.
 scripts/chain_guard/data/** -text
+
+# The sheet tools bundle is an encrypted binary file, read byte for byte by gpg on every system.
+scripts/sheets/data/** -text
