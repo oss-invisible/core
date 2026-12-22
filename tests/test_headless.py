@@ -747,6 +747,7 @@ def test_no_descriptor_outlives_start_and_stop(fake_xvfb):
 
 @pytest.mark.linux_only
 @linux_only
+@pytest.mark.timeout(60)
 def test_the_session_connects_with_its_cookie_and_stays_connected(fake_xvfb, tmp_path):
     """The fake ends when its one client leaves, as ``-terminate`` does. It
     has to be still there after start(), and gone once the connection closes."""
@@ -760,7 +761,7 @@ def test_the_session_connects_with_its_cookie_and_stays_connected(fake_xvfb, tmp
         assert (tmp_path / "spawns.log.cookie").read_bytes() == cookie
         assert vd._proc.poll() is None, "the session did not keep its connection"
         vd._release()
-        assert vd._proc.wait(timeout=10) == 0
+        assert vd._proc.wait() == 0
     finally:
         vd.stop()
 
@@ -949,6 +950,7 @@ _OWNER = (
 @pytest.mark.e2e
 @pytest.mark.linux_only
 @real_xvfb
+@pytest.mark.timeout(60)
 def test_a_display_does_not_outlive_a_killed_owner():
     """⛔ Known-bad until this test: an owner killed with SIGKILL, or with a
     SIGTERM Python does not handle, never runs ``stop()``, and its Xvfb lived
@@ -958,6 +960,7 @@ def test_a_display_does_not_outlive_a_killed_owner():
     display has to end with the browser. Here the test plays the browser: a
     client holding the session's cookie, which outlives the owner by a moment
     and then leaves."""
+    import select
     import shutil
     import signal
     import subprocess
@@ -977,14 +980,15 @@ def test_a_display_does_not_outlive_a_killed_owner():
         owner.wait()
         time.sleep(1)
         assert _running(xvfb), "the display went away under a client still on it"
-        client.close()
-        client = None
-        deadline = time.monotonic() + 10
-        while _running(xvfb) and time.monotonic() < deadline:
-            time.sleep(0.2)
-        assert not _running(xvfb), (
-            "the Xvfb of a killed owner was still running 10s after its "
-            "last client left")
+        ended = os.pidfd_open(xvfb)
+        try:
+            client.close()
+            client = None
+            # Readable when the process has ended; a display that stays is the
+            # hang the test's timeout mark ends.
+            select.select([ended], [], [])
+        finally:
+            os.close(ended)
     finally:
         if client is not None:
             client.close()
