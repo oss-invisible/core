@@ -381,6 +381,15 @@ _WIN_LOOK_AND_FEEL: Dict[str, int] = {
 # ──────────────────────────────────────────────────────────────────────
 
 _BASELINE: Dict[str, Any] = {
+    # The middle button as on Windows. The Linux build defaults to the X11 habit
+    # (modules/libpref/init/all.js `middlemouse.paste` and
+    # `middlemouse.scrollbarPosition` true, browser/app/profile/firefox.js
+    # `general.autoScroll` false), which a page reads: the host's selection is
+    # pasted into its field, the page does not autoscroll, and a middle click on
+    # a scrollbar jumps there. These are the Windows defaults of the same files.
+    "middlemouse.paste":                                  False,
+    "middlemouse.scrollbarPosition":                      False,
+    "general.autoScroll":                                 True,
     # Turn off Firefox's own resistFingerprinting; we do our own via patches.
     # The CSS property set a page enumerates has to match retail, and ours was
     # one short. Measured 2026-08-10 against a Firefox 151.0 downloaded from
