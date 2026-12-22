@@ -13,8 +13,6 @@ import sys
 
 import psutil
 
-#: The safety net of a wait for a killed process to be gone; a kill is final, so this only lets a hanging test give up.
-
 _SAY_MY_PID = "import os\nprint(os.getpid(), flush=True)\n"
 
 
