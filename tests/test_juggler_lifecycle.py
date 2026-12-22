@@ -738,3 +738,133 @@ def test_an_after_without_a_before_does_not_go_below_zero():
     since = v.mark("F1")
     v.wait_for_action_signals("F1", since, timeout=1)
     assert v._link_clicks == 0
+
+
+# ── HTTPS-First's fall back to http ─────────────────────────────────────────
+# The order measured in the browser on a site with no https (Firefox 77): the
+# upgraded request fails, the http navigation N2 starts, THEN N1 is aborted.
+
+def _request(rid, nav, url, redirected_from=None):
+    p = {"requestId": rid, "frameId": "F1", "navigationId": nav, "url": url,
+         "method": "GET"}
+    if redirected_from:
+        p["redirectedFrom"] = redirected_from
+    return ("Network.requestWillBeSent", p)
+
+
+def _upgrade(https_ends="failed", second="http://a/"):
+    """N1 goes to http://a/, is upgraded, gives way to N2 at `second`."""
+    out = [("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}),
+           _request("R1", "N1", "http://a/"),
+           ("Network.responseReceived", {"requestId": "R1", "status": 307}),
+           _request("R2", "N1", "https://a/", "R1")]
+    if https_ends == "failed":
+        out.append(("Network.requestFailed", {"requestId": "R2",
+                                              "errorCode": "NS_ERROR_CONNECTION_REFUSED"}))
+    else:
+        out.append(("Network.responseReceived", {"requestId": "R2",
+                                                 "status": https_ends}))
+    return out + [
+        ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N2"}),
+        _request("R3", "N2", second),
+        ("Page.navigationAborted", {"frameId": "F1", "navigationId": "N1",
+                                    "errorText": "NS_BINDING_ABORTED"})]
+
+
+def _lands(nav="N2", url="http://a/"):
+    return [("Page.navigationCommitted", {"frameId": "F1", "navigationId": nav,
+                                          "url": url}),
+            ("Page.eventFired", {"frameId": "F1", "name": "load"})]
+
+
+def _loaded_page(responses=None):
+    c, v = lifecycle(responses)
+    events(v, ("Page.frameAttached", {"frameId": "F1"}),
+           ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "N0",
+                                         "url": "http://old/"}),
+           ("Page.eventFired", {"frameId": "F1", "name": "load"}))
+    return c, v
+
+
+def _goto(sequence, url="http://a/", timeout=2):
+    c, v = _loaded_page({"Page.navigate": {"navigationId": "N1"}})
+    real_send = c.send
+
+    def send(method, params=None, session=None, timeout=30):
+        out = real_send(method, params, session, timeout)
+        if method == "Page.navigate":
+            threading.Timer(0.1, events, (v, *sequence)).start()
+        return out
+    c.send = send
+    return v.goto(url, timeout=timeout)
+
+
+@pytest.mark.parametrize("https_ends", ["failed", 404])
+def test_goto_follows_the_fall_back_to_http(https_ends):
+    result = _goto(_upgrade(https_ends) + _lands())
+    assert result["navigationId"] == "N2" == result["landed"]
+    assert result["url"] == "http://a/"
+
+
+def test_goto_follows_the_fall_back_when_the_second_request_comes_after_the_abort():
+    steps = _upgrade()
+    steps[-2], steps[-1] = steps[-1], steps[-2]
+    assert _goto(steps + _lands())["navigationId"] == "N2"
+
+
+def test_goto_answers_with_the_error_of_the_http_navigation_that_fails():
+    with pytest.raises(NavigationError) as failed:
+        _goto(_upgrade() + [("Page.navigationAborted", {
+            "frameId": "F1", "navigationId": "N2",
+            "errorText": "NS_ERROR_NET_RESET"})])
+    assert str(failed.value) == "NS_ERROR_NET_RESET"
+
+
+@pytest.mark.parametrize("why, steps", [
+    ("https answered", _upgrade(200) + _lands()),
+    ("another address", _upgrade(second="http://b/") + _lands(url="http://b/")),
+    ("never upgraded", [
+        ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}),
+        _request("R1", "N1", "http://a/"),
+        ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N2"}),
+        _request("R3", "N2", "http://a/"),
+        ("Page.navigationAborted", {"frameId": "F1", "navigationId": "N1",
+                                    "errorText": "NS_BINDING_ABORTED"})]),
+])
+def test_goto_keeps_the_abort_when_it_is_not_the_fall_back(why, steps):
+    with pytest.raises(NavigationError) as failed:
+        _goto(steps)
+    assert str(failed.value) == "NS_BINDING_ABORTED", why
+
+
+def test_goto_takes_the_successor_the_engine_names():
+    """Firefox 78 names it on the abort, whichever of the two comes first."""
+    result = _goto([
+        ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}),
+        ("Page.navigationAborted", {
+            "frameId": "F1", "navigationId": "N1",
+            "errorText": "NS_BINDING_ABORTED",
+            "httpsFirstFallbackNavigationId": "N2"}),
+        ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N2"}),
+    ] + _lands())
+    assert result["navigationId"] == "N2"
+
+
+@pytest.mark.parametrize("command", ["reload", "go_back", "go_forward"])
+def test_a_history_command_follows_the_fall_back(command):
+    """The three wait in `wait_for_new_navigation`, whatever the command."""
+    c, v = _loaded_page()
+    since = v.mark("F1")
+    steps = _upgrade()
+    events(v, steps[0])
+    threading.Timer(0.2, events, (v, *steps[1:], *_lands())).start()
+    assert v.wait_for_new_navigation("F1", since, "load", timeout=2) == "N2"
+
+
+def test_a_click_waits_for_the_http_document():
+    c, v = _loaded_page()
+    since = v.mark("F1")
+    events(v, *_upgrade())
+    threading.Timer(0.2, events, (v, *_lands())).start()
+    v.wait_for_action_signals("F1", since, 2)
+    assert v.frames["F1"].url == "http://a/"
