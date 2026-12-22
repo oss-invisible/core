@@ -8,6 +8,10 @@ The rule (`choose_wrapper_ref` of scripts/wrapper_on_this_core.py), in this orde
 the wrapper's branch with the name of the branch of the core being tried, when it exists; (3) the wrapper LINE of the release, the branch of ci/wrapper-line,
 which must exist (red, with the reason, when it does not); (4) the wrapper's main. A merge group has no branch of its own: (3), then (4). A push to main
 takes main. The run says which branch it took and why.
+
+The second defect. The line that a release ended still named its branch, deleted when it was merged into the wrapper's main. The round of the pull request
+that brought the file to main was green, because its body declared another branch; the queue has no body, took the line and was red (run 50992338883). A line
+that does not exist is now red in the round of the pull request too, whatever branch that round tries, and a line that ended has no file.
 """
 from __future__ import annotations
 
@@ -62,14 +66,14 @@ def _resolve(tmp_path, event, head_ref="", body="", heads=HEADS, line_text="e77/
 def test_a_declared_branch_wins_over_the_twin_and_the_line(tmp_path):
     (branch, sha, main_sha, why), calls = _resolve(tmp_path, "pull_request", "e77/persona-live", "wrapper-ref: feat/declared\n")
     assert (branch, sha, main_sha) == ("feat/declared", DECLARED, MAIN) and "declared" in why
-    assert sorted(calls) == ["feat/declared", "main"]
+    assert sorted(calls) == ["e77/candidate-2", "feat/declared", "main"], "the line is asked too: the queue of this pull request takes it"
 
 
 def test_the_twin_of_the_branch_of_the_core_is_the_wrapper_when_it_exists(tmp_path):
     (branch, sha, main_sha, why), calls = _resolve(tmp_path, "pull_request", "e77/persona-live")
     assert (branch, sha, main_sha) == ("e77/persona-live", TWIN, MAIN)
     assert "twin" in why and "e77/persona-live" in why
-    assert sorted(calls) == ["e77/persona-live", "main"]
+    assert sorted(calls) == ["e77/candidate-2", "e77/persona-live", "main"], "the line is asked too: the queue of this pull request takes it"
 
 
 def test_a_branch_with_no_twin_is_tried_with_the_wrapper_line_of_the_release(tmp_path):
@@ -106,6 +110,18 @@ def test_a_line_that_the_wrapper_does_not_have_is_a_declared_red(tmp_path):
     assert type(caught.value).__name__ == "WrapperRefError" and "change the file when the wrapper line of the release changes" in str(caught.value)
 
 
+@pytest.mark.parametrize("event, head_ref, body", [
+    ("pull_request", "e77/no-twin", "wrapper-ref: feat/declared\n"),
+    ("pull_request", "e77/persona-live", ""),
+    ("push", "e77/persona-live", ""),
+    ("merge_group", "gh-readonly-queue/main/pr-9", ""),
+], ids=["a declared branch", "a twin", "a push of a branch with a twin", "the queue"])
+def test_a_line_that_ended_is_red_in_every_round_that_can_reach_the_queue(tmp_path, event, head_ref, body):
+    with pytest.raises(Exception, match=r"the wrapper line `e77/ended` .* does not exist") as caught:
+        _resolve(tmp_path, event, head_ref, body, line_text="e77/ended\n")
+    assert type(caught.value).__name__ == "WrapperRefError" and "delete it with ci/engine-candidate.json" in str(caught.value)
+
+
 def test_a_branch_name_that_is_no_branch_name_is_no_twin_and_no_question(tmp_path):
     (branch, _, _, _), calls = _resolve(tmp_path, "pull_request", "dependabot/pip/x y;rm")
     assert branch == "e77/candidate-2" and "dependabot/pip/x y;rm" not in calls
@@ -135,7 +151,10 @@ def test_the_line_file_of_this_repository_names_a_branch_and_says_when_to_change
     mod = _load_script()
     path = ROOT / "ci" / "wrapper-line"
     name = mod.read_wrapper_line(path)
-    assert name and name != "main"
+    if name is None:      # no release line is open: the rounds try the wrapper's main (the pointer of the line's engine is absent with it)
+        assert not path.exists() and not (ROOT / "ci" / "engine-candidate.json").exists()
+        return
+    assert name != "main"
     text = path.read_text(encoding="utf-8")
     assert text.startswith("#") and "Change this line when the wrapper line of the release changes" in text
 

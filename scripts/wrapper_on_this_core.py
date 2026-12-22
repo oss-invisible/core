@@ -524,7 +524,9 @@ def choose_wrapper_ref(event: str, body: str | None, ls_remote=None, ref_type: s
     Outside a release, in this order: (1) the branch a pull request DECLARES (`wrapper-ref:`); (2) the TWIN, the wrapper's branch with the
     name of the branch of the core being tried (``head_ref``), when it exists; (3) the wrapper LINE of the release, the branch ``line_file``
     (ci/wrapper-line) names, which must exist; (4) the wrapper's main. ``line_file`` None skips (3). A merge group has no branch or body of its
-    own: (3), then (4).
+    own: (3), then (4). So a line that is named and does not exist is red in EVERY run but a push to main, also in one that tries a declared
+    branch or a twin: that run alone would be green, and the queue red (run 50992338883). A line that ended has no file: it is deleted, with
+    ci/engine-candidate.json, when its branch is merged into the wrapper's main.
 
     ``ls_remote(branch)`` returns the text of `git ls-remote --heads <wrapper> refs/heads/<branch>`
     (injected by the tests). A tag or a manual run (``is_release_event``) reads ``proof_file``."""
@@ -532,6 +534,14 @@ def choose_wrapper_ref(event: str, body: str | None, ls_remote=None, ref_type: s
         sha = read_wrapper_proof(proof_file or PROOF_FILE)
         return sha, f"event `{event}`: the commit {PROOF_FILE} declares, the wrapper release that pins this core (a `wrapper-ref:` line is not read)"
     ask = ls_remote or _ls_remote_heads
+    twin = head_ref or ""
+    line = None
+    if event in ("pull_request", "merge_group", "push") and line_file is not None and not (event == "push" and twin == WRAPPER_DEFAULT_REF):
+        line = read_wrapper_line(line_file)
+        if line is not None and not _exists_in(ask(line), line):
+            raise WrapperRefError(f"the wrapper line `{line}` that {line_file} names does not exist in {WRAPPER_REPO_URL}: "
+                                  "change the file when the wrapper line of the release changes, and delete it with ci/engine-candidate.json "
+                                  "when the line is merged into the wrapper's main (the merge queue has no other branch to try)")
     if event == "pull_request":
         lines = declared_wrapper_refs(body or "")
         if len(lines) > 1:
@@ -551,20 +561,14 @@ def choose_wrapper_ref(event: str, body: str | None, ls_remote=None, ref_type: s
             return branch, f"declared by the pull request (`wrapper-ref: {branch}`), found in the wrapper's repository"
     elif event not in ("merge_group", "push"):
         return WRAPPER_DEFAULT_REF, f"event `{event}`: always the wrapper's {WRAPPER_DEFAULT_REF}, a `wrapper-ref:` line is not read"
-    twin = head_ref or ""
     if (event in ("pull_request", "push") and twin and twin != WRAPPER_DEFAULT_REF and re.fullmatch(r"[A-Za-z0-9._/-]+", twin)
             and not _branch_name_problem(twin) and _exists_in(ask(twin), twin)):
         return twin, f"the twin: the wrapper has a branch named `{twin}`, like the branch of the core being tried"
-    if line_file is not None and not (event == "push" and twin == WRAPPER_DEFAULT_REF):
-        line = read_wrapper_line(line_file)
-        if line is not None:
-            if not _exists_in(ask(line), line):
-                raise WrapperRefError(f"the wrapper line `{line}` that {line_file} names does not exist in {WRAPPER_REPO_URL}: "
-                                      "change the file when the wrapper line of the release changes")
-            if event == "merge_group":
-                return line, (f"event `merge_group`: a queue run has no pull request body and no branch of its own, so the wrapper line of the release: "
-                              f"`{line}`, the branch {line_file} names (a declared branch was tried on the pull request's own run)")
-            return line, f"the wrapper line of the release: `{line}`, the branch {line_file} names (no twin of `{twin or 'the push'}` in the wrapper)"
+    if line is not None:
+        if event == "merge_group":
+            return line, (f"event `merge_group`: a queue run has no pull request body and no branch of its own, so the wrapper line of the release: "
+                          f"`{line}`, the branch {line_file} names (a declared branch was tried on the pull request's own run)")
+        return line, f"the wrapper line of the release: `{line}`, the branch {line_file} names (no twin of `{twin or 'the push'}` in the wrapper)"
     if event == "merge_group":
         return WRAPPER_DEFAULT_REF, (f"event `merge_group`: a queue run has no pull request body, so the wrapper's {WRAPPER_DEFAULT_REF} "
                                      "(a declared branch was tried on the pull request's own run)")
