@@ -34,7 +34,7 @@ without the lifecycle ownership.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Mapping, Optional, Union
 
 from ._fpforge import generate_profile
 from ._geo import prepare_session_geo
@@ -55,6 +55,7 @@ def get_default_stealth_prefs(
     show_cursor: Optional[bool] = None,
     invisible_libraries: bool = True,
     udp_stun_servers: Optional[List[str]] = None,
+    viewport: Optional[Mapping[str, int]] = None,
 ) -> Dict[str, Any]:
     """Build a complete ``firefox_user_prefs`` dict for ``firefox.launch()``.
 
@@ -69,6 +70,11 @@ def get_default_stealth_prefs(
             (matches ``InvisiblePlaywright`` default).
         pin: Optional dict forcing specific fingerprint fields while the
             rest stays seed-derived. See ``docs/pinning.md``.
+        viewport: ``{"width": int, "height": int}``, the page size in CSS pixels
+            the caller will ask its client for (``new_context(viewport=...)``).
+            The screen is drawn among the ones whose content area holds it, as
+            ``generate_profile`` does; ``None`` (the default) draws the screen
+            from the seed alone.
         locale: ``"auto"`` (the default), a BCP-47 tag (e.g. ``"en-US"``)
             or a ``SessionLocale``. Drives ``Accept-Language`` and
             ``navigator.language``. ``"auto"`` is the language of the exit's
@@ -168,7 +174,7 @@ def get_default_stealth_prefs(
     # Refused before the seed, the profile or the network are touched.
     invisible_libraries_prefs(invisible_libraries)
     resolved_seed = resolve_session_seed(seed)
-    profile = generate_profile(resolved_seed, pin=pin)
+    profile = generate_profile(resolved_seed, pin=pin, viewport=viewport)
     # The same decision a launch makes, from the same exit: one call for the
     # zone, the language and the address, so the three cannot disagree.
     geo = prepare_session_geo(timezone, proxy, locale, seed=resolved_seed,
