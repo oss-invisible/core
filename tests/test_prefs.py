@@ -162,6 +162,24 @@ def test_the_middle_button_is_the_one_of_windows():
     assert prefs["general.autoScroll"] is True
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("name, windows", [
+    ("clipboard.autocopy", False),
+    ("middlemouse.openNewWindow", False),
+    ("layout.scrollbars.click_and_hold_track.continue_to_end", False),
+    ("slider.snapMultiplier", 6),
+    ("full-screen-api.transition-duration.enter", "200 200"),
+    ("full-screen-api.transition-duration.leave", "200 200"),
+    ("gfx.font_loader.delay", 60000),
+    ("content.sink.pending_event_mode", 1),
+])
+def test_a_preference_a_page_reads_has_the_value_of_the_windows_build(name, windows):
+    """Each of these has another default on the Linux build and a page reads it through behaviour (the reading of each one, and where the
+    Windows value comes from, is in the comment of ``_BASELINE``)."""
+    prefs = translate_profile_to_prefs(generate_profile(7), timezone="Europe/Rome")
+    assert prefs[name] == windows and type(prefs[name]) is type(windows)
+
+
 def test_a_launch_never_registers_its_binary_to_start_at_login():
     """157's first run writes a Windows Run key for the binary unless the
     first-run decision is already recorded; every launch here is a first run,
