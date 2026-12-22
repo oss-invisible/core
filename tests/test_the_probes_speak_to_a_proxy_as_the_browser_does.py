@@ -81,6 +81,50 @@ def test_the_connect_of_the_probe_on_80_is_the_one_of_the_browser(credentials, a
     assert proxy.close() == [_expected("192.0.2.1:80", authorization)]
 
 
+_OPENS = [b"HTTP/1.1 200 OK", b"HTTP/2.0 200 OK", b"HTTP/1.0 200 Connection established", b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK"]
+_OPENS_NOT = [b"HTTP/1.1 204 No Content", b"HTTP/1.1 201 Created", b"HTTP/2.0 403 Forbidden", b"HTTP/1.1 101 Switching Protocols", b"nonsense"]
+
+
+def _on_443(proxy):
+    address = f"http://127.0.0.1:{proxy.port}"
+    with pytest.raises(Exception) as failed:
+        _HTTP_GET("https://192.0.2.1:443/t", {"http": address, "https": address}, _bounds())
+    return str(failed.value)
+
+
+@pytest.mark.parametrize("status", _OPENS)
+def test_a_tunnel_to_443_opens_on_200_whatever_the_version(status):
+    proxy = _Recorder(status + b"\r\n\r\n", b"not TLS")
+    failed = _on_443(proxy)
+    assert "Tunnel connection failed" not in failed
+    received = proxy.close()
+    assert received[1][:2] == b"\x16\x03", "the client did not begin TLS through the tunnel"
+
+
+@pytest.mark.parametrize("status", _OPENS_NOT)
+def test_a_tunnel_to_443_opens_on_no_other_answer(status):
+    proxy = _Recorder(status + b"\r\n\r\n")
+    assert "Tunnel connection failed" in _on_443(proxy)
+    proxy.close()
+
+
+@pytest.mark.parametrize("status", _OPENS)
+def test_a_tunnel_to_80_opens_on_200_whatever_the_version(status):
+    proxy = _Recorder(status + b"\r\n\r\n", b"HTTP/1.1 301 Moved Permanently\r\n\r\n")
+    endpoint = parse_proxy({"server": f"http://127.0.0.1:{proxy.port}"})
+    assert _geo._connect_to_port_80(endpoint, "192.0.2.1", "/", _bounds(), False) == 301
+    proxy.close()
+
+
+@pytest.mark.parametrize("status", _OPENS_NOT)
+def test_a_tunnel_to_80_opens_on_no_other_answer(status):
+    proxy = _Recorder(status + b"\r\n\r\n")
+    endpoint = parse_proxy({"server": f"http://127.0.0.1:{proxy.port}"})
+    with pytest.raises(OSError, match="Tunnel connection failed"):
+        _geo._connect_to_port_80(endpoint, "192.0.2.1", "/", _bounds(), False)
+    proxy.close()
+
+
 _SOCKS = [
     pytest.param("", "", [b"\x05\x01\x00"], id="no-credentials"),
     pytest.param("", "secret", [b"\x05\x01\x00"], id="password-only"),

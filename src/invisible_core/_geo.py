@@ -758,6 +758,33 @@ def _wait_for_the_connect_reply(until: Optional[float]) -> Optional[float]:
     return left
 
 
+# ⛔ AND ITS ANSWER IS READ IN ONE PLACE, for both ports, by the rule of the browser: the tunnel is open on status 200 and on no other,
+# whatever the HTTP version of the status line (``nsHttpConnection.cpp``, ``responseHead.Status() == 200``); an interim ``1xx`` answer other
+# than 101 is skipped (``nsHttpTransaction.cpp``, ``ParseHead``'s caller). ``http.client`` refuses ``HTTP/2.0 200``, which the browser takes.
+def _open_tunnel(sock: Any, head: bytes) -> None:
+    """Send the ``CONNECT`` ``head`` on ``sock`` and read the answer; ``OSError`` naming the status when it opens no tunnel."""
+    sock.sendall(head)
+    data = b""
+    try:
+        while True:
+            while b"\r\n\r\n" not in data:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+                if len(data) > 65536:
+                    raise ValueError("the head of the answer is too long")
+            status = _status_of(data)
+            if status // 100 != 1 or status == 101 or b"\r\n\r\n" not in data:
+                break
+            data = data.split(b"\r\n\r\n", 1)[1]
+    except ValueError as exc:
+        raise OSError(f"Tunnel connection failed: {exc}") from exc
+    if status != 200:
+        reason = data.split(b"\r\n", 1)[0].decode("latin-1").split(" ", 2)[2:]
+        raise OSError(" ".join([f"Tunnel connection failed: {status}", *reason]))
+
+
 class _TimedTunnel:
     """The mixin of a connection of urllib3: its ``_tunnel`` (which urllib3 calls once the TCP connection to the proxy, and the TLS one of
     an HTTPS proxy, are open) writes the ``CONNECT`` of the browser (:func:`_connect_head`) and waits for the reply for the time left of
@@ -773,16 +800,12 @@ class _TimedTunnel:
         if left is not None:
             self.sock.settimeout(left)  # type: ignore[attr-defined]
         headers = self._tunnel_headers  # type: ignore[attr-defined]
-        self.send(_connect_head(self._tunnel_host.strip("[]"), self._tunnel_port,  # type: ignore[attr-defined]
-                                headers.get("Proxy-Authorization")))
-        response = self.response_class(self.sock, method="CONNECT")  # type: ignore[attr-defined]
         try:
-            response.begin()
-            if response.status != 200:
-                self.close()  # type: ignore[attr-defined]
-                raise OSError(f"Tunnel connection failed: {response.status} {response.reason}")
-        finally:
-            response.close()
+            _open_tunnel(self.sock, _connect_head(self._tunnel_host.strip("[]"), self._tunnel_port,  # type: ignore[attr-defined]
+                                                  headers.get("Proxy-Authorization")))
+        except OSError:
+            self.close()  # type: ignore[attr-defined]
+            raise
         self.sock.settimeout(bound)  # type: ignore[attr-defined]
 
 
@@ -1225,8 +1248,8 @@ def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Ro
     proxy tunnels to port 80, and a redirect leads to another host.
 
     A road that is spoken to by HTTP ``CONNECT`` (``Road.http_connect``) is spoken to by hand, because ``requests`` sends a plain
-    ``GET <absolute-URL>`` for an ``http://`` URL and never a ``CONNECT``: this one writes ``CONNECT host:80``, and only a ``2xx`` answer
-    to it opens the tunnel. Any other road goes through ``requests`` with the redirect off. ``timeout`` is the pair of ``requests``:
+    ``GET <absolute-URL>`` for an ``http://`` URL and never a ``CONNECT``: this one writes ``CONNECT host:80``, and only a ``200`` answer
+    to it opens the tunnel (:func:`_open_tunnel`). Any other road goes through ``requests`` with the redirect off. ``timeout`` is the pair of ``requests``:
     connecting, then each read. The proxy of the ``CONNECT`` is the ``endpoint`` that ``parse_proxy`` read, never the URL that
     :func:`_proxies_for` built from it. Any other road is a SOCKS one, and ``requests`` opens its tunnel through the connection of
     :class:`_SocksBackup` (``allow_redirects`` is off whatever the connection)."""
@@ -1258,11 +1281,7 @@ def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: 
         # origin, after it, under the read half.
         left = _wait_for_the_connect_reply(getattr(timeout, "until", None))
         sock.settimeout(read_timeout if left is None else left)
-        sock.sendall(head)
-        answer = _read_head(sock)
-        opened = _status_of(answer)
-        if not 200 <= opened < 300:
-            raise OSError(f"Tunnel connection failed: {opened}")
+        _open_tunnel(sock, head)
         sock.settimeout(read_timeout)
         origin = f"[{host}]" if ":" in host else host     # an IPv6 literal is a Host between brackets (RFC 9110 §7.2)
         sock.sendall(f"GET {path} HTTP/1.1\r\nHost: {origin}\r\nConnection: close\r\n\r\n".encode("ascii"))
