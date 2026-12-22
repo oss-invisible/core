@@ -1119,9 +1119,10 @@ def test_a_workflow_that_checks_out_main_or_interpolates_the_body_is_caught():
     assert any("resolve the wrapper commit exactly once" in p for p in job_problems(spec))
 
 
-def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path):
-    """Runs the real step: a body full of shell syntax is written to the file byte for byte, and what the
-    script makes of it is a refusal (a malformed line), never an execution."""
+@pytest.mark.parametrize("line", ["release/9.x", None], ids=["a-tree-with-a-wrapper-line", "a-tree-with-no-wrapper-line"])
+def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path, line):
+    """Runs the real step, in a tree prepared with or without ci/wrapper-line (the outcome does not depend on the line the real tree has): a body
+    full of shell syntax is written to the file byte for byte, and what the script makes of it is a refusal (a malformed line), never an execution."""
     import shutil
     import subprocess
     bash = shutil.which("bash")
@@ -1129,7 +1130,13 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
         pytest.skip("no bash on this machine")
     step = next(s for s in _spec()["jobs"]["wrapper-job-needed"]["steps"] if s.get("id") == "wrapper")
     assert "${{" not in step["run"]
-    # The step is run as written, with the script behind a launcher that answers the one question it asks the network (the head of main).
+    # The step is run as written, with the script behind a launcher that answers the question it asks the network (the head of main and of the line).
+    tree = tmp_path / "tree"
+    (tree / "ci").mkdir(parents=True)
+    heads = {"main": "3" * 40}
+    if line:
+        heads[line] = "4" * 40
+        (tree / "ci" / "wrapper-line").write_text(line + "\n", encoding="utf-8")
     launcher = tmp_path / "launcher.py"
     launcher.write_text(
         "import importlib.util, sys\n"
@@ -1137,7 +1144,8 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
         "mod = importlib.util.module_from_spec(spec)\n"
         "sys.modules['w'] = mod\n"
         "spec.loader.exec_module(mod)\n"
-        "mod._ls_remote_heads = lambda branch: ('3' * 40 + '\\trefs/heads/' + branch + '\\n') if branch == 'main' else ''\n"
+        f"heads = {heads!r}\n"
+        "mod._ls_remote_heads = lambda branch: (heads[branch] + '\\trefs/heads/' + branch + '\\n') if branch in heads else ''\n"
         "sys.exit(mod.main(sys.argv[1:]))\n", encoding="utf-8")
     script = tmp_path / "step.sh"
     script.write_text(step["run"].replace("python3 scripts/wrapper_on_this_core.py", f'"{Path(sys.executable).as_posix()}" "{launcher.as_posix()}"'),
@@ -1146,7 +1154,7 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
     hostile = f"x'; touch {marker.as_posix()} #\n$(touch {marker.as_posix()})\n`touch {marker.as_posix()}`\nwrapper-ref: a b\n"
     out = tmp_path / "out.txt"
     env = dict(os.environ, EVENT="pull_request", REF_TYPE="branch", PR_BODY=hostile, RUNNER_TEMP=tmp_path.as_posix(), GITHUB_OUTPUT=str(out))
-    done = subprocess.run([bash, str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
+    done = subprocess.run([bash, str(script)], cwd=tree, env=env, capture_output=True, text=True)
     assert done.returncode == 1 and "malformed" in done.stderr, (done.stdout, done.stderr)
     assert (tmp_path / "pr_body.txt").read_bytes() == hostile.encode("utf-8")
     assert not marker.exists()
@@ -1154,8 +1162,14 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
     # and a push to main (the only push this workflow runs on its own; a pushed branch follows the twin and the line:
     # tests/test_the_wrapper_a_run_tries_follows_the_line.py), with the same body, gives main
     env.update(EVENT="push", HEAD_REF="main")
-    done = subprocess.run([bash, str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
+    done = subprocess.run([bash, str(script)], cwd=tree, env=env, capture_output=True, text=True)
     assert done.returncode == 0 and out.read_text(encoding="utf-8") == f"sha={'3' * 40}\nmain_sha={'3' * 40}\nbranch=main\n", done.stderr
+    # a pushed branch with no twin tries the line when the tree has one, and main when it has none
+    env.update(HEAD_REF="fix/x")
+    out.unlink()
+    done = subprocess.run([bash, str(script)], cwd=tree, env=env, capture_output=True, text=True)
+    tried = line or "main"
+    assert done.returncode == 0 and out.read_text(encoding="utf-8") == f"sha={heads[tried]}\nmain_sha={'3' * 40}\nbranch={tried}\n", done.stderr
 
 
 def test_a_pull_request_that_declares_a_wrapper_branch_makes_the_job_needed(tmp_path):
