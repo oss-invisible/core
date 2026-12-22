@@ -3,4 +3,4 @@
 # ref (`tools/engine.py materialize`) and runs tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py against it, and that
 # test may not skip there. Change this line when the engine line of the release changes (after the pull request that merges the line into the
 # series, `main`); the run is red, with the reason, when the ref named here does not exist. Exactly one line that is not a comment.
-latitude/e77-final12
+main
