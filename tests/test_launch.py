@@ -1,4 +1,7 @@
 import json
+import sys
+import types
+from unittest import mock
 from pathlib import Path
 
 import pytest
@@ -36,7 +39,9 @@ def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
 
     monkeypatch.setattr(_dl, "ensure_binary", lambda ver=None: "/fake/firefox")
     monkeypatch.setattr(_geo, "prepare_session_geo", fake_geo)
-    monkeypatch.setattr(_fp, "generate_profile", lambda seed, pin=None: object())
+    # the profile the plan reads holds the Windows version it declares (a row of the table `windows_versions`)
+    monkeypatch.setattr(_fp, "generate_profile",
+                        lambda seed, pin=None: types.SimpleNamespace(windows_version="10.0.26300.9711"))
     # include a float pref to exercise the serialization end to end
     monkeypatch.setattr(_prefs, "translate_profile_to_prefs",
                         lambda fp, **kw: {"zoom.stealth.screen.dpr": 1.25})
@@ -61,6 +66,33 @@ def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
     assert 'user_pref("toolkit.startup.max_resumed_crashes", -1);' in text    # no Safe Mode prompt
     assert 'user_pref("browser.sessionstore.resume_from_crash", false);' in text
     assert plan.env["STEALTHFOX_WEBRTC_NETWORK"].startswith("v4=")  # every session declares its network
+    # and its Windows version, in both variables, from the one draw of the seed
+    assert plan.env["STEALTHFOX_WINDOWS_VERSION"] == "10.0.26300.9711"
+    assert plan.env["MOZ_GFX_SPOOF_WINDOWS_VERSION"] == "10,0,26300,9711"
+    # the prefs of this launch hold no machine (a pref of the GPU, the thread count): no persona file is written for them, as the served browser does
+    assert not (pdir / "persona.json").exists()
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+@pytest.mark.parametrize("seed", [3, 42, 777])
+def test_the_launch_plan_of_a_normal_launch_writes_the_persona_file_on_windows_and_on_linux(tmp_path, monkeypatch, platform, seed):
+    """The plan composes the prefs of a real machine (no stand-in for the profile or its prefs) and writes the persona file for them: a refusal is silent
+    (`values_from_declaration` gives None, no file, no error), so a legitimate composition that were refused would switch the file off with no round noticing."""
+    import invisible_core.download as _dl
+    import invisible_core._geo as _geo
+    from invisible_core._geo import SessionGeo
+    from invisible_core._locale import decide_session_locale
+    from invisible_core.persona_file import parse_persona, read_machine
+
+    monkeypatch.setattr(_dl, "ensure_binary", lambda ver=None: "/fake/firefox")
+    monkeypatch.setattr(_geo, "prepare_session_geo", lambda tz, proxy, locale="auto", **_kw: SessionGeo(
+        "America/New_York", an_exit("198.51.100.4"), locale=decide_session_locale("en-US")))
+    pdir = tmp_path / "p"
+    with mock.patch.object(sys, "platform", platform):
+        build_launch_plan(seed, profile_dir=pdir, timezone="auto", locale="auto")
+    written = parse_persona((pdir / "persona.json").read_bytes())
+    assert written.seed == seed and written.timezone == "America/New_York", (platform, seed)
+    assert read_machine(pdir).seed == seed, (platform, seed)
 
 
 def test_write_user_js_emits_user_pref_lines(tmp_path):
@@ -105,7 +137,7 @@ def test_build_launch_env_no_font_env_but_webrtc():
     # so build_launch_env must NOT set any STEALTHFOX_FONTLIST/SYSTEMUI env - even
     # when legacy font prefs are passed. The declared network is still wired.
     prefs = {"zoom.stealth.font.fontlist": "Arial,Calibri", "zoom.stealth.font.system_ui": "Segoe UI"}
-    env = build_launch_env(prefs, network_declared="v4=192.168.1.5;v6=0", base_env={})
+    env = build_launch_env(prefs, network_declared="v4=192.168.1.5;v6=0", base_env={}, exit_has_no_ipv4=False)
     assert "STEALTHFOX_FONTLIST" not in env
     assert "STEALTHFOX_SYSTEMUI" not in env
     assert env["STEALTHFOX_WEBRTC_NETWORK"] == "v4=192.168.1.5;v6=0"
@@ -120,7 +152,7 @@ def test_the_launch_writes_no_tz(zone):
     America/Phoenix gave the machine's zone in a Worker ([B334]). The engine
     now takes the zone from juggler.timezone.override in every realm. The
     known-bad input is a session WITH a zone, the only case that wrote one."""
-    env = build_launch_env({"juggler.timezone.override": zone}, base_env={})
+    env = build_launch_env({"juggler.timezone.override": zone}, base_env={}, exit_has_no_ipv4=False)
     assert "TZ" not in env, "the launch wrote TZ: %r" % env.get("TZ")
     prefs = compose_session_prefs(generate_profile(seed=7), locale="en-US",
                                   timezone=zone).prefs
@@ -140,7 +172,7 @@ def test_build_launch_env_applies_the_surface_env_over_a_cleared_slot():
             "INVPW_DESKTOP": "invpw_stale", "DISPLAY": ":0"}
     env = build_launch_env({}, base_env=base,
                            display_env={"DISPLAY": ":123", "GDK_BACKEND": "x11",
-                                        "WAYLAND_DISPLAY": None})
+                                        "WAYLAND_DISPLAY": None}, exit_has_no_ipv4=False)
     assert env["DISPLAY"] == ":123"
     assert env["GDK_BACKEND"] == "x11"
     assert "WAYLAND_DISPLAY" not in env
@@ -149,9 +181,9 @@ def test_build_launch_env_applies_the_surface_env_over_a_cleared_slot():
     assert base["WAYLAND_DISPLAY"] == "wayland-0", "the caller's mapping was written into"
 
     windows = build_launch_env({}, base_env={"INVPW_DESKTOP": "invpw_stale"},
-                               display_env={"INVPW_DESKTOP": "invpw_fresh"})
+                               display_env={"INVPW_DESKTOP": "invpw_fresh"}, exit_has_no_ipv4=False)
     assert windows["INVPW_DESKTOP"] == "invpw_fresh"
-    assert "INVPW_DESKTOP" not in build_launch_env({}, base_env={"INVPW_DESKTOP": "x"})
+    assert "INVPW_DESKTOP" not in build_launch_env({}, base_env={"INVPW_DESKTOP": "x"}, exit_has_no_ipv4=False)
 
 
 @pytest.mark.parametrize("display_env", [
@@ -167,18 +199,18 @@ def test_every_session_declares_the_x11_backend(display_env):
     and the Windows one has no GTK to read it."""
     base = {"PATH": "/usr/bin", "GDK_BACKEND": "wayland", "MOZ_ENABLE_WAYLAND": "1",
             "WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}
-    env = build_launch_env({}, base_env=base, display_env=display_env)
+    env = build_launch_env({}, base_env=base, display_env=display_env, exit_has_no_ipv4=False)
     assert env["GDK_BACKEND"] == "x11"
     assert env["MOZ_ENABLE_WAYLAND"] == "0"
 
 
 def test_build_launch_env_no_proxy_no_webrtc_no_tz():
-    env = build_launch_env({}, base_env={})
+    env = build_launch_env({}, base_env={}, exit_has_no_ipv4=False)
     assert "STEALTHFOX_WEBRTC_NETWORK" not in env
     assert "TZ" not in env
 
 
 def test_build_launch_env_caller_webrtc_wins():
     env = build_launch_env({}, network_declared="v4=192.168.1.9;v6=0",
-                           base_env={"STEALTHFOX_WEBRTC_NETWORK": "v4=10.0.0.2;v6=0"})
+                           base_env={"STEALTHFOX_WEBRTC_NETWORK": "v4=10.0.0.2;v6=0"}, exit_has_no_ipv4=False)
     assert env["STEALTHFOX_WEBRTC_NETWORK"] == "v4=10.0.0.2;v6=0"

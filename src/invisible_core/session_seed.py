@@ -20,6 +20,8 @@ import secrets
 from pathlib import Path
 from typing import Optional, Union
 
+from ._fpforge.draw import check_seed
+
 #: The file, inside a profile directory, that records its seed. Outside
 #: `chrome/`, so no content process can read it, and read by nothing in the
 #: browser.
@@ -32,10 +34,22 @@ def new_seed() -> int:
 
 
 def _recorded(profile_dir) -> Optional[int]:
+    """The seed a profile remembers: the one of its persona file (`persona_file`, the record a person may edit: a seed written there is the
+    machine of the next start), else the one of `invisible-seed.json`, which the profiles of before the persona file have."""
+    from .persona_file import PersonaFileError, recorded_seed
+    try:
+        seed = recorded_seed(profile_dir)
+    except PersonaFileError as e:
+        raise ValueError(str(e)) from None
+    if seed is not None:
+        return seed
     record = Path(profile_dir) / SEED_FILE
     if not record.is_file():
         return None
-    return int(json.loads(record.read_bytes())["seed"])
+    try:
+        return check_seed(json.loads(record.read_bytes())["seed"])
+    except ValueError as e:
+        raise ValueError(f"{record}: {e}; use a new profile directory") from None
 
 
 def _refuse_another(profile_dir, recorded: int, seed: int) -> None:
@@ -55,13 +69,16 @@ def resolve_session_seed(seed: Optional[int] = None,
     without a record, ``seed`` if given or a fresh one. An explicit ``seed``
     that differs from the record is REFUSED, not obeyed: obeying it would show
     the profile's cookies on another machine, which is what the record exists
-    to prevent. ``record_session_seed`` writes the record at launch.
+    to prevent. ``record_session_seed`` writes the record at launch. A seed is
+    an int in 0 .. 2**31 - 1, given or recorded; anything else is a ValueError.
     """
+    if seed is not None:
+        seed = check_seed(seed)
     recorded = _recorded(profile_dir) if profile_dir is not None else None
     if recorded is None:
-        return int(seed) if seed is not None else new_seed()
-    if seed is not None and int(seed) != recorded:
-        _refuse_another(profile_dir, recorded, int(seed))
+        return seed if seed is not None else new_seed()
+    if seed is not None and seed != recorded:
+        _refuse_another(profile_dir, recorded, seed)
     return recorded
 
 
@@ -72,11 +89,12 @@ def record_session_seed(profile_dir: "Union[str, os.PathLike[str]]", seed: int) 
     has a record keeps it, and a different seed is refused here too: between
     `resolve_session_seed` and the launch another session may have recorded one.
     """
+    seed = check_seed(seed)
     recorded = _recorded(profile_dir)
     if recorded is not None:
-        if recorded != int(seed):
-            _refuse_another(profile_dir, recorded, int(seed))
+        if recorded != seed:
+            _refuse_another(profile_dir, recorded, seed)
         return
     record = Path(profile_dir) / SEED_FILE
     record.parent.mkdir(parents=True, exist_ok=True)
-    record.write_bytes(json.dumps({"seed": int(seed)}).encode("utf-8"))
+    record.write_bytes(json.dumps({"seed": seed}).encode("utf-8"))

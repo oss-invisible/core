@@ -7,7 +7,8 @@ on:
   # (fifteen jobs each) for every commit pushed to a branch with an open pull
   # request. Tags were never in the filter: the publish workflow runs the suite
   # itself. A branch without a pull request is run by branch.yml, which calls this
-  # workflow (`workflow_call`) only when the branch has no open pull request.
+  # workflow (`workflow_call`) only when the branch has no open pull request. The
+  # suite runs on GitHub, never in the pre-push hook.
   push:
     branches: [main]
   pull_request:
@@ -76,7 +77,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
-      - name: arm the pre-push publish gate
+      - name: arm the pre-push hook
         # A fresh clone has no core.hooksPath, and tests/test_release_wiring.py
         # says so. Do here what a developer does once.
         run: python -m invisible_core.hooks install
@@ -120,6 +121,11 @@ jobs:
             rm -f "$d/main-regressions.json"
           fi
           python "$d/ci_regressions.py" check --registry ci/regressions.json --main-registry "$d/main-regressions.json" --root .
+      # The repository is English: `python -m invisible_core.english` over the files git tracks. The pre-push hook does not run it. One leg, Linux 3.12: the
+      # check reads the tracked tree and does not depend on the OS or the Python version. This job is part of `gate`, the required verdict.
+      - name: the repository is English
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: python -m invisible_core.english --root .
       # RULE: A CRASH IS EXCUSED ONLY BY AN EXACT ENTRY OF ci/mozilla-defects.json THAT HOLDS FOR THE ENGINE UNDER TEST. The file is checked here
       # against the Firefox version of the seal (every row well formed, every id once, every range contains the engine: a row the port left
       # behind is red). The checker is read from origin/main, never from the branch being judged, and the step is RED when main does not have
@@ -140,11 +146,30 @@ jobs:
           python "$d/ci_mozilla_defects.py" check --file ci/mozilla-defects.json --engine-version "$version"
       # -rs prints WHY anything skipped, so a skip is readable in the log
       # instead of being indistinguishable from a pass.
+      # `-n 4 --dist loadfile`: the 4 processors of a runner of this public repository, one test FILE per worker at a time. The same tests, on the
+      # same 8 legs, with the same verdict (the junit below holds every test by name); only how many run at once changed (about 16 to 20 minutes
+      # in series). `--max-worker-restart 0`: under `--dist loadfile` a replacement for a worker that died (pytest-timeout ends it at its deadline)
+      # is handed a file already run and nothing after it, and the run waits for it forever (24 minutes measured, tests/test_e2e_run_ends_with_a_verdict.py,
+      # src/invisible_core/testing/e2e.py); with 0 a dead worker ends the run red and xdist says "worker crashed". A test that shares a port or a path with
+      # another file is made independent of it (its own tmp_path, port 0), never taken out of the run and never given a longer wait
+      # (tests/test_the_unit_suite_runs_in_parallel.py).
       - name: Run the suite
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest -q -rs | tee ci-report.txt
+          python -m pytest -q -rs -n 4 --dist loadfile --max-worker-restart 0 -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" | tee ci-report.txt
+
+      # The junit of the leg, kept whether the leg is green or red: what a reader confirms "these tests PASSED, by name" from (the step output of
+      # `pytest -q` has no names). The attempt is in the name: upload-artifact v4 answers 409 for a name the run already holds, which a re-run of the
+      # jobs would hit.
+      - name: Upload the junit of the leg
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: unit-junit-${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}-py${{ matrix.python }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
 
       # A suite that deselected itself into a green tick is what this step
       # exists to prevent, and pytest's exit code cannot distinguish it from a
@@ -378,6 +403,48 @@ jobs:
           print(f"{passed} cases ran")
           PY
 
+  # THE HEADLESS DISPLAY IS A REAL Xvfb, AND THIS IS WHERE IT IS RUN. The six e2e cases of tests/test_headless.py start the real X
+  # server the headless launch spawns (no browser): sessions racing for a display, a stop right after a start, a display that is not on
+  # the network, one that does not outlive a killed owner, one that refuses a client without the session's cookie, and a dual-stack
+  # listener on the X port. `tests` leaves them out (its addopts exclude e2e) and the gate of the series takes only the files that
+  # name INVPW_BINARY_PATH, which this file does not, so before this job nothing ran them. `_headless.py` starts only `Xvfb` (it
+  # writes the cookie itself, with no `xauth`), so that is the only package. A case that skips (no Xvfb on the PATH) checked
+  # nothing, so fewer than six passes is red.
+  headless-display:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev]"
+      - name: the real Xvfb, from the distribution
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          command -v Xvfb
+      - name: the six cases that start a real Xvfb
+        shell: bash
+        run: |
+          set -o pipefail   # or tee would swallow pytest's exit code
+          python -m pytest tests/test_headless.py -m e2e -o addopts="" -p no:rerunfailures -v -rs | tee headless-report.txt
+      # The six cases or nothing: a run in which one of them skipped checked nothing.
+      - name: Refuse a run in which the real-Xvfb cases did not all run
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+          text = pathlib.Path("headless-report.txt").read_text(encoding="utf-8", errors="ignore")
+          m = re.search(r"(\d+) passed", text)
+          passed = int(m.group(1)) if m else 0
+          if passed < 6:
+              print(f"only {passed} of the 6 real-Xvfb cases ran", file=sys.stderr)
+              sys.exit(1)
+          print(f"{passed} cases ran")
+          PY
+
   # THE ARM64 WINDOWS HOST RUNS THE x86_64 ENGINE, AND THIS IS WHERE THAT IS
   # MEASURED. `EMULATED_LEGS` in seal.py declares it; before 2026-09-25 an
   # ARM64 Python - the one uv installs on Snapdragon laptops - was refused with
@@ -503,6 +570,50 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
           STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -m e2e tests/test_the_look_and_feel_integers_are_the_windows_code_of_the_engine_e2e.py
+      # THE JUGGLER CONSTANTS THE CORE DUPLICATES ARE THE ENGINE'S. tests/test_juggler_contract.py reads the engine's source and skips without a tree,
+      # which is every other job: here the tree is the one rebuilt above at the sealed commit, so a skip is a guard that did not run, and fails the step.
+      # No `-m e2e`: the file's tests are unit tests, and the marker would deselect them.
+      - name: the Juggler constants the core duplicates are the engine's, and none of their tests skips
+        run: |
+          set -o pipefail
+          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_juggler_contract.py | tee contract.out
+          if grep -Eq "[0-9]+ skipped|^SKIPPED" contract.out; then
+            echo "tests/test_juggler_contract.py: a test skipped in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine, see the SKIPPED line above for why)."
+            echo "Fix: make the engine's tree readable to EngineSource (tests/_engine_source.py) here; a guard that skips on every round checks nothing."
+            echo "Rule: a constant the core duplicates from the Juggler changes together with the engine's, and a check that did not run is not a pass."
+            exit 1
+          fi
+      # THE CLOSED LIST OF PREFS A CHANGE OF THE PERSONA FILE SENDS IS THE ENGINE'S. The core's LIVE_PREFS and the LIVE_PREFS of the engine's
+      # juggler/PersonaLive.js are two copies, and this test is the one that reads the engine's. The seal pins an engine that predates the persona file
+      # (the step above reads that one), so the tree here is the one of the series line named in ci/engine-line, rebuilt the way the first step of this
+      # job rebuilds the sealed one. A skip here is a guard that did not run, and fails the step; so does a ref that does not exist and a file that is
+      # empty or names two lines.
+      - name: the closed list of persona-file prefs the core sends is the engine's, and its test does not skip
+        run: |
+          set -o pipefail
+          ref="$(grep -Ev '^[[:space:]]*(#|$)' ci/engine-line || true)"
+          if [ -z "$ref" ] || [ "$(printf '%s\n' "$ref" | wc -l)" -ne 1 ]; then
+            echo "ci/engine-line must hold exactly one line that is not a comment (the ref of the patch series whose engine this core is compared with); it holds: '$ref'"
+            exit 1
+          fi
+          ref="$(printf '%s' "$ref" | tr -d '[:space:]')"
+          case "$ref" in
+            *[!A-Za-z0-9._/-]*) echo "ci/engine-line names '$ref', which is not a ref"; exit 1 ;;
+          esac
+          git init -q series-line
+          git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "$ref" || {
+            echo "ci/engine-line names '$ref' and the patch series has no such ref: change the line to the branch of the engine line of the release"
+            exit 1; }
+          git -C series-line checkout -q FETCH_HEAD
+          # The closed directories of the series are not in this tree (materialize says so and compares the rest with the series' exported_tree_open):
+          # juggler/PersonaLive.js is in the open part.
+          python series-line/tools/engine.py materialize --into engine-line
+          STEALTH_FIREFOX_SRC="$PWD/engine-line" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py | tee live-prefs.out
+          if grep -Eq "[0-9]+ skipped|^SKIPPED" live-prefs.out || ! grep -Eq "[0-9]+ passed" live-prefs.out; then
+            echo "tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py: a test skipped or none passed in the job that has the tree of the series at '$ref' (see the SKIPPED line above for why)."
+            echo "Fix: the tree of that ref must hold juggler/PersonaLive.js (the line of the release must be one that has the persona file); a guard that skips on every round checks nothing."
+            exit 1
+          fi
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 (v4.3.0)
         with:
           path: ~/.cache/stealth-retail
@@ -536,7 +647,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
-      - name: arm the pre-push publish gate
+      - name: arm the pre-push hook
         # As in `tests`: tests/test_release_wiring.py refuses an unarmed clone.
         run: python -m invisible_core.hooks install
       - name: the default selection, with nothing outside this process
@@ -547,6 +658,9 @@ jobs:
         # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
         # `--timeout=900 --timeout-method=thread` (pytest-timeout) ends a test still running after 900 s: the run fails with the name of the test and its stacks, a declared
         # red and never a silent kill (thread method: a hung test may never reach the bytecode boundary a signal handler needs).
+        # Under xdist (-n 4) the last line of -v no longer names the running test (a line comes when a test ends, from any of 4 workers): the name of a hung
+        # test comes from the stack watchdog's dump (the real stderr of its worker) and from xdist's "worker crashed" line, and --max-worker-restart 0 makes the
+        # run end red when the guard kills the worker, at 900 s and not at the limit of the step.
         # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
         # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
         # 30-minute limit of the job, cancelled with no log (core #423).
@@ -563,7 +677,7 @@ jobs:
               exit 3
             fi
             exec sudo -u "$1" env -u DISPLAY PATH="$2" HOME="$3" \
-              python -m pytest -v -rs -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread
+              python -m pytest -v -rs -n 4 --dist loadfile --max-worker-restart 0 -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread
           ' _ "$USER" "$PATH" "$empty" 2>&1 | tee deprived-report.txt
       - name: keep the report of the default selection
         if: always()
@@ -613,7 +727,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
-      - name: arm the pre-push publish gate
+      - name: arm the pre-push hook
         run: python -m invisible_core.hooks install
       - name: the default selection, with nothing outside this process
         timeout-minutes: 40
@@ -622,6 +736,9 @@ jobs:
         # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
         # `--timeout=900 --timeout-method=thread` (pytest-timeout) ends a test still running after 900 s: the run fails with the name of the test and its stacks, a declared
         # red and never a silent kill (thread method: a hung test may never reach the bytecode boundary a signal handler needs).
+        # Under xdist (-n 4) the last line of -v no longer names the running test (a line comes when a test ends, from any of 4 workers): the name of a hung
+        # test comes from the stack watchdog's dump (the real stderr of its worker) and from xdist's "worker crashed" line, and --max-worker-restart 0 makes the
+        # run end red when the guard kills the worker, at 900 s and not at the limit of the step.
         # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
         # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
         # 30-minute limit of the job, cancelled with no log (core #423).
@@ -635,7 +752,7 @@ jobs:
             New-Item -ItemType Directory -Force (Join-Path $empty "AppData\Roaming"), (Join-Path $empty "AppData\Local") | Out-Null
             $env:USERPROFILE = $empty; $env:HOME = $empty
             $env:APPDATA = Join-Path $empty "AppData\Roaming"; $env:LOCALAPPDATA = Join-Path $empty "AppData\Local"
-            python -m pytest -v -rs -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread 2>&1 | Tee-Object -FilePath deprived-report.txt
+            python -m pytest -v -rs -n 4 --dist loadfile --max-worker-restart 0 -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 --timeout=900 --timeout-method=thread 2>&1 | Tee-Object -FilePath deprived-report.txt
             $code = $LASTEXITCODE
           } finally {
             Remove-NetFirewallRule -DisplayName "invisible-no-net" -ErrorAction SilentlyContinue
@@ -707,6 +824,9 @@ jobs:
       # The wrapper commit this run tries, resolved ONCE below and handed to every leg (empty where `run` is not true).
       wrapper-sha: ${{ steps.wrapper.outputs.sha }}
       wrapper-main-sha: ${{ steps.wrapper.outputs.main_sha }}
+      # The branch of the wrapper that commit is the head of (`main`, or the one a line names): the legs of the e2e run on the engine of the line's candidate
+      # when it is not `main` (ci/engine-candidate.json, scripts/ci_engine_candidate.py).
+      wrapper-branch: ${{ steps.wrapper.outputs.branch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -729,7 +849,14 @@ jobs:
           path: wrapper-proof
       - name: the wrapper commit it names pins this core
         run: |
-          python3 scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper-proof             --version "$(python3 scripts/wrapper_on_this_core.py tree-version)"
+          # The version proof is judged where a release is (`proof-scope`: a release/* pull request, a push to main, a merge group; the tag has its own text
+          # in wrapper-proof.yml). Elsewhere the file is the previous release's and cannot pin this tree: the form and the commit above are still checked.
+          # The check is skipped only when `proof-scope` prints exactly `not-judged`: a script that dies or prints nothing leaves the check to run.
+          if [ "$(python3 scripts/wrapper_on_this_core.py proof-scope)" = "not-judged" ]; then
+            echo "the version proof is not judged in this run (see the line above)"
+          else
+            python3 scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper-proof --version "$(python3 scripts/wrapper_on_this_core.py tree-version)"
+          fi
       # THE SERIES RUN THE FILE NAMES (`series_run`, written by `write-wrapper-proof` from the `release-plan` artifact of the series' candidate run
       # or of its published-gate run) must have concluded success, and its plan must name the same wrapper commit and the seal's series commit:
       # the wrapper this core is proved with is the one that run proved. The text is scripts/verify_series_run.sh, the same file the `series-run`
@@ -766,9 +893,11 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          # The branch of the core being tried: the pull request's head, or the pushed branch (branch.yml calls this workflow for a branch with no pull request).
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
         run: |
           if [ "$EVENT" = "merge_group" ]; then : > "$RUNNER_TEMP/pr_body.txt"; else printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"; fi
-          python3 scripts/wrapper_on_this_core.py wrapper-sha --event "$EVENT" --ref-type "$REF_TYPE" --body-file "$RUNNER_TEMP/pr_body.txt"
+          python3 scripts/wrapper_on_this_core.py wrapper-sha --event "$EVENT" --ref-type "$REF_TYPE" --body-file "$RUNNER_TEMP/pr_body.txt" --head-ref "$HEAD_REF" --line-file ci/wrapper-line
 
   # The job lives in wrapper-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here, and so does the choice
   # of the wrapper commit: the legs check out the one `wrapper-job-needed` resolved.
@@ -778,6 +907,7 @@ jobs:
     uses: ./.github/workflows/wrapper-on-this-core.yml
     with:
       wrapper-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
+      wrapper-branch: ${{ needs.wrapper-job-needed.outputs.wrapper-branch }}
 
   # The job lives in wrapper-unit-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here, and so does the choice
   # of the wrapper commit (and of the commit of the wrapper's main its judge is read from).
@@ -788,6 +918,56 @@ jobs:
     with:
       wrapper-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
       wrapper-main-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-main-sha }}
+
+  # THE WIDE JUDGE (#419). tests/test_every_value_of_a_seed_is_held.py holds the digests of every value 2,000 seeds give, on every leg of
+  # `tests`; `python tests/_every_value_of_a_seed.py wide` takes them over 200,000 seeds and compares them with its HELD_WIDE, which reaches
+  # the rare seeds 2,000 do not. Before it, `python tests/_no_impossible_value.py wide` checks on the same 200,000 seeds that none gives a
+  # value no real machine has (the invariants of tests/_no_impossible_value.py, each with its source). It runs where a value of a seed can move: on every push to main, and on a pull request or a merge group that
+  # touches the package (src/), its build, the judge or this job. scripts/wide_judge_needed.py decides, with its reason in the step summary
+  # (tested by tests/test_wide_judge_needed.py); an event it does not know is red. Anywhere else the job says so and is green, so `gate`
+  # requires `success` and a skip is never a pass. One leg, on Linux: the hand, read whole, has a digest for each system (the last bit of its
+  # floats is the libm's), and every other surface is the same on Linux and Windows. The step summary gives the seconds it took and the
+  # processors it had: 200,000 seeds took 6 to 9 minutes on 16 processors.
+  wide-judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: python3 scripts/wide_judge_needed.py
+      - if: steps.decide.outputs.run == 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - if: steps.decide.outputs.run == 'true'
+        run: python -m pip install -e ".[dev]"
+      - name: no impossible value over 200,000 seeds
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          start=$SECONDS
+          python tests/_no_impossible_value.py wide
+          echo "the invariants took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: every value of 200,000 seeds, against HELD_WIDE
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          start=$SECONDS
+          python tests/_every_value_of_a_seed.py wide
+          echo "the wide judge took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: the prefs of 200,000 seeds with the GPU pref put back as three, against the digests of before
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          start=$SECONDS
+          python tests/_every_value_of_a_seed.py wide-as-before
+          echo "the wide judge as before took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # RULE ci-14: A NEW ROW OF ci/regressions.json IS PROVED RED ON OLD BY GITHUB, NOT BY A PERSON. For every row this branch adds against main (a test id that main's
   # registry does not have), the job checks out the parent of the row's `fix` commit, runs only that row's test there (the test file from the head, over the old
@@ -903,7 +1083,7 @@ jobs:
   gate:
     needs: [noreply-identity, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core]
+            engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -924,9 +1104,11 @@ jobs:
           echo "default-selection-stays-inside: ${{ needs.default-selection-stays-inside.result }}"
           echo "default-selection-stays-inside-windows: ${{ needs.default-selection-stays-inside-windows.result }}"
           echo "engine-born-in-the-job: ${{ needs.engine-born-in-the-job.result }}"
+          echo "headless-display: ${{ needs.headless-display.result }}"
           echo "wrapper-job-needed: ${{ needs.wrapper-job-needed.result }}"
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
+          echo "wide-judge: ${{ needs.wide-judge.result }}"
           test "${{ needs.noreply-identity.result }}" = "success"
           test "${{ needs.tests.result }}" = "success"
           # Never skipped, so never waved through: a leg with nothing to prove is green by saying "no new row".
@@ -939,6 +1121,9 @@ jobs:
           test "${{ needs.default-selection-stays-inside.result }}" = "success"
           test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
           test "${{ needs.engine-born-in-the-job.result }}" = "success"
+          test "${{ needs.headless-display.result }}" = "success"
+          # Never skipped: where nothing can move a value of a seed, the job says so and is green.
+          test "${{ needs.wide-judge.result }}" = "success"
           # The decision itself must have been made: without it the job below would
           # read as "not needed" and a skip would pass.
           test "${{ needs.wrapper-job-needed.result }}" = "success"

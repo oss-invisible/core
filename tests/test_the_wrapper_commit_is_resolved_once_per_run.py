@@ -555,11 +555,12 @@ def test_three_calls_that_do_not_answer_are_a_declared_red(monkeypatch, capsys, 
 
 
 def test_the_worst_case_of_the_resolution_ends_before_the_job_that_runs_it():
-    """Two branches (a declared one and main), every attempt without an answer: the declared red comes before `wrapper-job-needed` hits its
-    own limit, which would end the job with no reason. A minute is left for the steps before the resolution."""
+    """Three branches (the twin, the wrapper line and main; a declared branch replaces the twin and the line), every attempt without an answer:
+    the declared red comes before `wrapper-job-needed` hits its own limit, which would end the job with no reason. A minute is left for the
+    steps before the resolution."""
     mod = _load_script()
     limit = _jobs(_load("ci.yml"))["wrapper-job-needed"]["timeout-minutes"] * 60
-    assert 2 * mod.LS_REMOTE_ATTEMPTS * mod.LS_REMOTE_TIMEOUT_SECONDS + 60 <= limit, (mod.LS_REMOTE_ATTEMPTS, mod.LS_REMOTE_TIMEOUT_SECONDS, limit)
+    assert 3 * mod.LS_REMOTE_ATTEMPTS * mod.LS_REMOTE_TIMEOUT_SECONDS + 60 <= limit, (mod.LS_REMOTE_ATTEMPTS, mod.LS_REMOTE_TIMEOUT_SECONDS, limit)
 
 
 # ----------------------------------------------------------------------------- what a leg takes

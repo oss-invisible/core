@@ -8,7 +8,9 @@ The rule it enforces: "a hung test leaves its name and its stack, and the run tu
 (`default-selection-stays-inside` on Linux and `default-selection-stays-inside-windows`) this file reads ci.yml with a YAML parser and the pytest command with
 `shlex`, and asks for every piece of that guard, each one a line of the report:
 
-  - `-v`, so the log has one line per test and its last line names the running test;
+  - `-v`, so the log has one line per test (under xdist, `-n 4`, a line comes when a test ends, from any of 4 workers, so the last line no longer names the
+    running test: the name of a hung test comes from the stack watchdog's dump, which goes to the real stderr of its worker, and from xdist's "worker crashed"
+    line, and `--max-worker-restart 0` (tests/test_the_unit_suite_runs_in_parallel.py) ends the run red when the per-test guard kills the worker);
   - the stack watchdog of this repository (`-p invisible_core.testing.stack_watchdog -o stack_watchdog_after=N`, N above 0), which writes the stack of every
     thread of a test still running after N seconds;
   - a per-test limit (`--timeout=N --timeout-method=thread`, pytest-timeout), above the watchdog's N, so the stacks are written before the guard ends the run;

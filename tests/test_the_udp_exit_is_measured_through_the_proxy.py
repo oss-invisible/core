@@ -1,17 +1,17 @@
-"""The UDP exit of a SOCKS5 proxy is MEASURED by the core and declared WITH the proxy.
+"""The UDP exit of a SOCKS5 proxy is MEASURED by the core and told to the engine in the road of the exit.
 
 A page behind a proxy that grants SOCKS5 UDP ASSOCIATE but sends the UDP out of an
 address other than the TCP exit sees srflx != the address of its HTTP: the classic
 leak. The core already discovers the TCP exit through the proxy (IP, timezone, city);
 `invisible_core._udp_exit` also measures the UDP exit through the same proxy (UDP
 ASSOCIATE, then a STUN Binding request with ICE's retransmissions) and the answer
-travels in the proxy's declaration on the pipe, as the optional field ``udp`` of
-``Browser.setBrowserProxy`` / ``Browser.setContextProxy``:
+is the verdict of the exit, and it travels in the proxy's declaration on the pipe as ``road.exit.udp`` of
+``Browser.setBrowserProxy`` / ``Browser.setContextProxy`` (``whole`` for ``coherent``, ``none`` for the rest):
 
-    coherent    a Binding response came back and its mapped address is the TCP exit
-    no          the proxy refused UDP, or the UDP leaves from another address
-    unmeasured  nothing came back within the budget, or an error before the answer
-    (absent)    not a SOCKS5 proxy: nothing was measured; the engine reads it as `no`
+    coherent    a Binding response came back and its mapped address is the TCP exit: the road is ``whole``
+    no          the proxy refused UDP, or the UDP leaves from another address: ``none``
+    unmeasured  nothing came back within the budget, or an error before the answer: ``none``
+    (None)      not a SOCKS5 proxy: nothing was measured; the road is ``none`` behind a proxy
 
 Hermetic: a fake SOCKS5 gateway with a UDP relay and STUN responders on loopback
 (`_udp_gateway.py`); the real STUN servers are constants the test replaces through
@@ -31,8 +31,14 @@ from _exit_support import echoes
 from _udp_gateway import FakeStun, UdpGateway
 
 from invisible_core import _geo, _udp_exit
+from invisible_core._exit import Exit
 
 pytestmark = pytest.mark.unit
+
+
+#: The road of an exit nobody measured behind a proxy (``Exit.unmeasured(proxied=True)``).
+_EXIT_UNMEASURED_BEHIND_A_PROXY = {"forms": {"name": "unmeasured", "address": "unmeasured", "port_80": "unmeasured"},
+                                   "exit": {"v4": True, "v6": None, "udp": "none"}}
 
 
 def measure_udp_exit(proxy, exit_ip, **kw):
@@ -234,13 +240,19 @@ def test_a_proxy_that_is_not_socks5_is_not_measured_and_has_no_field(stuns, sche
         assert gw.accepts == 0, "not even a connection was opened"
 
 
-def test_the_pipe_command_of_a_proxy_that_was_not_measured_has_no_udp_field():
+def test_the_pipe_command_of_a_proxy_that_was_not_measured_says_its_udp_road_is_none():
+    """A road with no UDP relay says ``none`` in the road of its exit, even when an exit made by hand carries a coherent probe: ``whole``
+    behind a proxy wants a relay AND a coherent verdict (``Exit.to_road``, the rule ``udpFlagFor`` of the engine applies). What the
+    caller wrote under ``udp`` is not carried, beside the road or in it, and ``webrtc_udp_leaves_by_the_exit`` reads the same line."""
+    from _exit_support import an_exit
+    from invisible_core._exit import UdpProbe
     for server in ("http://10.0.0.1:8080", "https://10.0.0.1:8080", "socks4://10.0.0.1:1080"):
-        assert "udp" not in _udp_exit.launch_proxy_command({"server": server})
-        from _exit_support import an_exit
-        from invisible_core._exit import UdpProbe
-        assert "udp" not in _udp_exit.context_proxy_command(
-            {"server": server, "udp": "coherent"}, an_exit(EXIT, udp=UdpProbe("mapped", EXIT, None)))
+        exit = an_exit(EXIT, udp=UdpProbe("mapped", EXIT, None))
+        method, launch = _udp_exit.launch_proxy_command({"server": server}, exit=exit)
+        assert method == "Browser.setBrowserProxy" and "udp" not in launch and launch["road"]["exit"]["udp"] == "none"
+        command = _udp_exit.context_proxy_command({"server": server, "udp": "coherent"}, exit)
+        assert "udp" not in command and command["road"]["exit"]["udp"] == "none"
+        assert _udp_exit.webrtc_udp_leaves_by_the_exit({"server": server}, exit) is False
 
 
 # (7) the credentials ---------------------------------------------------------------------------
@@ -268,17 +280,19 @@ def test_a_failure_does_not_put_the_credentials_in_the_log(caplog):
 
 
 # the servers: an explicit parameter of the launch ----------------------------------------------------------
-def test_the_default_servers_are_one_constant_of_two_ipv4_literals_and_one_ipv6_with_a_port():
-    """CHANGED (was two IPv4 literals): the measurement is per family, so a server of each family is asked
-    (the AAAA address of the second operator's STUN name, verified to answer a Binding request over IPv6)."""
+def test_the_default_servers_are_one_constant_of_ip_literals_with_a_port_on_3478_and_on_443():
+    """The measurement is per family, so a server of each family is asked: the three servers on port 3478, the port the operator
+    documents (two IPv4 anycast prefixes and the AAAA address of the second operator's STUN name), and then the IPv4 address of that
+    STUN name and the same IPv6 address on port 443, for a relay that carries UDP to port 443 only (an addition: the 3478 ones stay first)."""
     from invisible_core._udp_exit import DEFAULT_STUN_SERVERS
-    assert DEFAULT_STUN_SERVERS == ("141.101.90.1:3478", "162.159.207.1:3478", "[2606:4700:49::]:3478")
+    assert DEFAULT_STUN_SERVERS == ("141.101.90.1:3478", "162.159.207.1:3478", "[2606:4700:49::]:3478",
+                                    "162.159.207.0:443", "[2606:4700:49::]:443")
     versions = []
     for entry in DEFAULT_STUN_SERVERS:
         host, port = _udp_exit._server(entry)
         versions.append(ipaddress.ip_address(host).version)
         assert 0 < port < 65536
-    assert versions == [4, 4, 6]
+    assert versions == [4, 4, 6, 4, 6]
     # The form the launch parameter takes: the constant can be passed back as it is.
     assert _udp_exit.stun_servers(DEFAULT_STUN_SERVERS) == _udp_exit.stun_servers(None)
 
@@ -329,6 +343,8 @@ def test_the_environment_is_not_a_way_to_name_the_servers(stuns, monkeypatch):
 def declared(stuns, monkeypatch):
     """A fake STUN pair that maps to `mapped_ip`, as the launch parameter takes it; the TCP exit is EXIT."""
     echoes(monkeypatch, v4=EXIT)
+    # The language of "auto" refuses without the database, so these tests, about the UDP verdict, are given one with a country.
+    monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: "IT")
     return lambda mapped_ip: _addrs(stuns(mapped_ip))
 
 
@@ -426,8 +442,8 @@ def test_a_failed_tcp_discovery_leaves_the_udp_unmeasured_but_a_refusal_is_still
 
 
 def _first_pipe_command(monkeypatch, command):
-    """Launch against the fake browser with `command` as the proxy command; return the browser, with what the
-    process was given (argv, environment) in `.seen`."""
+    """Launch against the fake browser with `command`, the `(method, params)` of the first command, as `launch_proxy_command` gives it;
+    return the browser, with what the process was given (argv, environment) in `.seen`."""
     from invisible_core.juggler import connection
     from test_a_launch_has_one_deadline import _Browser
     browser = _Browser()
@@ -440,7 +456,7 @@ def _first_pipe_command(monkeypatch, command):
 
     monkeypatch.setattr(connection, "_spawn_posix", spawn)
     monkeypatch.setattr(connection, "_spawn_windows", spawn)
-    c = connection.launch("firefox", "profile", ready_timeout=3.0, proxy=command)
+    c = connection.launch("firefox", "profile", ready_timeout=3.0, proxy_command=command)
     try:
         c.startup_send("Browser.enable", {})
     finally:
@@ -451,29 +467,33 @@ def _first_pipe_command(monkeypatch, command):
 
 def test_the_first_pipe_command_of_a_socks5_launch_carries_the_measure(declared, monkeypatch):
     from invisible_core import prepare_session_geo
-    for mapped, expected in ((EXIT, "coherent"), (OTHER, "no")):
+    for mapped, expected in ((EXIT, "whole"), (OTHER, "none")):
         servers = declared(mapped)
         with UdpGateway() as gw:
             geo = prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers)
-            browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command(gw.proxy, udp_exit=geo.exit.udp_verdict))
+            browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command(gw.proxy, exit=geo.exit))
         assert browser.methods[:2] == ["Browser.setBrowserProxy", "Browser.enable"]
-        assert browser.params["Browser.setBrowserProxy"]["udp"] == expected
+        assert browser.params["Browser.setBrowserProxy"]["road"]["exit"]["udp"] == expected
 
 
-def test_a_socks5_launch_nothing_measured_says_unmeasured(monkeypatch):
-    browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}))
-    assert browser.params["Browser.setBrowserProxy"]["udp"] == "unmeasured"
+def test_a_socks5_launch_with_no_exit_says_every_form_unmeasured_and_its_udp_none(monkeypatch):
+    browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, exit=None))
+    road = browser.params["Browser.setBrowserProxy"]["road"]
+    assert road == {"forms": {"name": "unmeasured", "address": "unmeasured", "port_80": "unmeasured"},
+                    "exit": {"v4": True, "v6": None, "udp": "none"}}
 
 
-def test_a_session_without_a_proxy_carries_no_udp(monkeypatch):
-    browser = _first_pipe_command(monkeypatch, None)
+def test_a_session_without_a_proxy_says_its_road_is_the_direct_one(monkeypatch):
+    browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command(None, exit=None))
     assert browser.methods[:2] == ["Browser.setNoBrowserProxy", "Browser.enable"]
-    assert browser.params["Browser.setNoBrowserProxy"] in (None, {})
+    assert browser.params["Browser.setNoBrowserProxy"] == {
+        "road": {"forms": {"name": "accepted", "address": "accepted", "port_80": "accepted"},
+                 "exit": {"v4": True, "v6": None, "udp": "whole"}}}
 
 
 def test_no_stun_address_reaches_the_browser(declared, monkeypatch, tmp_path):
     """The STUN list reaches the browser in ONE place only: the pref ``stealthfox.network.exit_stun_servers`` of the profile, where the
-    engine observes the IPv6 address of the exit from (the engine of the 74, ``StealthPrefList.yaml``). The pipe commands, the environment
+    engine asks for its STUN observation of the exit (``StealthPrefList.yaml``; the host IPv6 address is the road's, not this answer's). The pipe commands, the environment
     and the argv hold none of it, and the profile holds it nowhere else."""
     from invisible_core import prepare_session_geo
     from invisible_core.launch import build_launch_plan
@@ -481,7 +501,7 @@ def test_no_stun_address_reaches_the_browser(declared, monkeypatch, tmp_path):
     needles = list(servers)        # "ip:port" (the proxy is on the same loopback address, so the bare IP proves nothing)
     with UdpGateway() as gw:
         geo = prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers)
-        browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command(gw.proxy, udp_exit=geo.exit.udp_verdict))
+        browser = _first_pipe_command(monkeypatch, _udp_exit.launch_proxy_command(gw.proxy, exit=geo.exit))
     dumped = repr(browser.params) + repr(browser.seen)
     assert not [n for n in needles if n in dumped], "an address of the STUN list reached the pipe or the process"
     assert not [k for k in browser.seen["env"] if "STUN" in k.upper()]
@@ -500,7 +520,7 @@ def test_parse_proxy_never_reads_a_udp_key():
     from invisible_core._proxy import parse_proxy
     for value in ("coherent", "no", "unmeasured", "yes", 7):
         endpoint = parse_proxy({"server": "socks5://10.0.0.1:1080", "udp": value})
-        assert endpoint.udp is None
+        assert "udp" not in endpoint._fields, "the endpoint has no field for the UDP: it is the road of the exit"
         assert "udp" not in endpoint.as_engine_command()
 
 
@@ -511,26 +531,28 @@ def test_a_launch_proxy_written_with_udp_coherent_carries_the_measure_not_the_cl
     with UdpGateway() as gw:
         geo = prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers)
         browser = _first_pipe_command(
-            monkeypatch, _udp_exit.launch_proxy_command(dict(gw.proxy, udp="coherent"), udp_exit=geo.exit.udp_verdict))
-    assert browser.params["Browser.setBrowserProxy"]["udp"] == "no"
+            monkeypatch, _udp_exit.launch_proxy_command(dict(gw.proxy, udp="coherent"), exit=geo.exit))
+    sent = browser.params["Browser.setBrowserProxy"]
+    assert "udp" not in sent and sent["road"]["exit"]["udp"] == "none"
 
 
-def test_a_launch_proxy_written_with_udp_coherent_and_never_measured_is_unmeasured(monkeypatch):
+def test_a_launch_proxy_written_with_udp_coherent_and_never_measured_is_none(monkeypatch):
     browser = _first_pipe_command(
-        monkeypatch, _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.9:1080", "udp": "coherent"}))
-    assert browser.params["Browser.setBrowserProxy"]["udp"] == "unmeasured"
+        monkeypatch, _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.9:1080", "udp": "coherent"}, exit=None))
+    sent = browser.params["Browser.setBrowserProxy"]
+    assert "udp" not in sent and sent["road"]["exit"]["udp"] == "none"
 
 
 def test_a_context_proxy_written_with_udp_coherent_carries_the_measure_not_the_claim(declared):
     import types
     from invisible_core.juggler.instance import Browser
     sent = []
-    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(OTHER),
+    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, live=None, udp_stun_servers=declared(OTHER),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
         Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=dict(gw.proxy, udp="coherent")))
     (method, params), = [x for x in sent if x[0] == "Browser.setContextProxy"]
-    assert params["udp"] == "no"
+    assert "udp" not in params and params["road"]["exit"]["udp"] == "none"
 
 
 # the context proxy, the core's own client -----------------------------------------------------------
@@ -538,12 +560,12 @@ def test_a_context_proxy_of_the_core_client_is_measured_before_it_is_sent(declar
     import types
     from invisible_core.juggler.instance import Browser
     sent = []
-    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(EXIT),
+    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, live=None, udp_stun_servers=declared(EXIT),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
         Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=gw.proxy))
     (method, params), = [s for s in sent if s[0] == "Browser.setContextProxy"]
-    assert params["udp"] == "coherent" and params["browserContextId"] == "ctx-1"
+    assert params["road"]["exit"]["udp"] == "whole" and params["browserContextId"] == "ctx-1"
     assert params["type"] == "socks"
 
 
@@ -570,42 +592,51 @@ def test_two_contexts_with_one_proxy_make_one_measurement_through_the_core_clien
     import types
     from invisible_core.juggler.instance import Browser
     sent = []
-    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, udp_stun_servers=declared(EXIT),
+    fake = types.SimpleNamespace(ENGINE_OPTIONS=Browser.ENGINE_OPTIONS, live=None, udp_stun_servers=declared(EXIT),
                                  exit_cache=_udp_exit.ExitCache(),
                                  context_send=lambda method, params, **kw: sent.append((method, params)))
     with UdpGateway() as gw:
         Browser.apply_context_options(fake, "ctx-1", dict(OWN, proxy=gw.proxy))
         Browser.apply_context_options(fake, "ctx-2", dict(OWN, proxy=gw.proxy))
         assert gw.associates == 1
-    assert [p["udp"] for m, p in sent if m == "Browser.setContextProxy"] == ["coherent", "coherent"]
+    assert [p["road"]["exit"]["udp"] for m, p in sent if m == "Browser.setContextProxy"] == ["whole", "whole"]
 
 
 # the launch of a client that composed no session ----------------------------------------------------------
-def test_a_launch_proxy_gets_the_verdict_it_is_handed_and_asks_no_network(declared):
+def test_a_launch_proxy_gets_the_exit_it_is_handed_and_asks_no_network(declared):
+    from _exit_support import an_exit
     from invisible_core import prepare_session_geo
+    from invisible_core._exit import UdpProbe
     servers = declared(EXIT)
     with UdpGateway() as gw:
         geo = prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers)
         assert geo.exit.udp_verdict == "coherent"
         before = gw.associates
-        assert _udp_exit.launch_proxy_command(dict(gw.proxy), udp_exit=geo.exit.udp_verdict)["udp"] == "coherent"
-        assert _udp_exit.launch_proxy_command(dict(gw.proxy), udp_exit="no")["udp"] == "no", "the verdict passed is the one declared"
+        assert _udp_exit.launch_proxy_command(dict(gw.proxy), exit=geo.exit)[1]["road"]["exit"]["udp"] == "whole"
+        refused = an_exit(EXIT, udp=UdpProbe("refused"))
+        assert _udp_exit.launch_proxy_command(dict(gw.proxy), exit=refused)[1]["road"]["exit"]["udp"] == "none", \
+            "the verdict of the exit handed in is the one declared"
         assert gw.associates == before, "the network was not asked"
 
 
-def test_a_launch_proxy_with_no_verdict_is_unmeasured_whatever_was_measured_before(declared):
+def test_a_launch_proxy_with_no_exit_is_the_unmeasured_one_whatever_was_measured_before(declared):
     """The core keeps no verdict: a measurement made a moment ago for this very proxy is not read back."""
     from invisible_core import prepare_session_geo
     servers = declared(EXIT)
     with UdpGateway() as gw:
         assert prepare_session_geo("Asia/Tokyo", gw.proxy, udp_stun_servers=servers).exit.udp_verdict == "coherent"
-        assert _udp_exit.launch_proxy_command(dict(gw.proxy))["udp"] == "unmeasured"
-        assert _udp_exit.launch_proxy_command(dict(gw.proxy), udp_exit=None)["udp"] == "unmeasured"
+        method, params = _udp_exit.launch_proxy_command(dict(gw.proxy), exit=None)
+        assert method == "Browser.setBrowserProxy" and params["road"] == _EXIT_UNMEASURED_BEHIND_A_PROXY
+        assert _udp_exit.launch_proxy_command(dict(gw.proxy), exit=None) == _udp_exit.launch_proxy_command(
+            dict(gw.proxy), exit=Exit.unmeasured(proxied=True))
 
 
-def test_the_verdict_is_named_so_an_old_positional_call_fails_loudly():
+def test_the_exit_is_named_so_an_old_positional_call_fails_loudly():
     """Until 67.77.0 the second argument of launch_proxy_command was the STUN servers; a caller still passing them by position would have its list
-    declared as the UDP verdict. The verdict is keyword-only, so that call is a TypeError instead of a wrong proxy command."""
+    taken for the exit. The exit is keyword-only, so that call is a TypeError instead of a wrong proxy command."""
+    from _exit_support import an_exit
+    from invisible_core._exit import UdpProbe
     with pytest.raises(TypeError):
         _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, ["192.0.2.1:3478"])
-    assert _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, udp_exit="no")["udp"] == "no"
+    refused = an_exit(EXIT, udp=UdpProbe("refused"))
+    assert _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, exit=refused)[1]["road"]["exit"]["udp"] == "none"

@@ -124,10 +124,10 @@ def test_the_ipv6_address_is_compared_after_normalisation(stuns):
 ])
 def test_the_verdict_is_derived_from_the_probe_and_the_exit(probe, v4, v6, expected):
     """``probe`` is the arguments of a ``UdpProbe`` (``None``: no relay); the class is imported here, where it is used."""
-    from invisible_core._exit import Exit, UdpProbe, udp_verdict_of
+    from invisible_core._exit import Exit, UdpProbe, udp_verdict_of, Forms, UNMEASURED
     probe = UdpProbe(*probe) if probe is not None else None
     assert udp_verdict_of(probe, v4, v6) == expected
-    assert Exit(None, v4, v6, probe, None).udp_verdict == expected, "the verdict reads the addresses of the exit, not `seen`"
+    assert Exit(None, v4, v6, probe, None, forms=Forms(UNMEASURED, UNMEASURED, UNMEASURED), stable=None).udp_verdict == expected, "the verdict reads the addresses of the exit, not `seen`"
 
 
 def test_the_servers_take_ipv6_in_brackets_and_the_error_names_both_forms():

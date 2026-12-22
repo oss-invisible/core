@@ -3,16 +3,16 @@
 A browser on a dual-stack network goes over IPv6, like a retail Firefox there, and a site can see which family a request came by
 (the first submission of a challenge page is refused when the family is not the one the site expects). The core used to declare
 ``v6=0`` for every session, so the engine switched IPv6 off for the whole browser. Now ``v6`` is the exit's: an echo that answers
-over IPv6 only answered, on the road the session uses. The declaration carries the bit only: the engine observes the address.
+over IPv6 only answered, on the road the session uses. The declaration carries the bit only: the address is the exit's, measured by the core and carried by the ``road`` of the proxy commands.
 
 The roads differ in who resolves the name of an echo, and the core asks the way the browser asks (the engine's proxy info leaves the
 resolution of a name to the browser for SOCKS: ``SessionRoute.js:140`` of the series main carries ``udpFlagFor(proxy)`` and never
 ``TRANSPARENT_PROXY_RESOLVES_HOST``):
 
     direct         the host's resolver           echoes by NAME, from the host
-    http, https    the browser, then a literal   echoes by LITERAL, through the proxy (engine 74: the CONNECT names the address)
-    socks5         the browser, then a literal   echoes by LITERAL (ATYP 1 or 4), never a name (ATYP 3)
-    socks4         the browser, then a literal   echoes by IPv4 LITERAL, never a name (4a), and no IPv6 at all
+    http, https    the browser, then a literal   echoes by LITERAL (the CONNECT names the address, engine 74) and by NAME (``CONNECT name:443``)
+    socks5         the browser, then a literal   echoes by LITERAL (ATYP 1 or 4) and by NAME (ATYP 3)
+    socks4         the browser, then a literal   echoes by IPv4 LITERAL only, never a name (4a), and no IPv6 at all
 
 The proxies here are fakes on loopback (port 0, shut down at the end of each test); the echoes are named by constants of ``_geo`` that
 each test points at documentation addresses (203.0.113.0/24, 3fff::/20: RFC 9637), never a real one. The names of the constants differ
@@ -58,7 +58,7 @@ def _point_the_echoes_at_the_test(monkeypatch):
 def _declaration(geo) -> str:
     """What the session declares, whichever version of the module made ``geo``."""
     exit = getattr(geo, "exit", None)
-    return network_to_declare(42, exit) if exit is not None else network_to_declare(42)
+    return network_to_declare(42, exit, proxy=None) if exit is not None else network_to_declare(42)
 
 
 def _verdict(geo):
@@ -166,9 +166,10 @@ class _HttpProxy(ThreadingHTTPServer):
         self._thread.join()
 
 
-def test_an_http_proxy_session_asks_the_echoes_by_literal_and_declares_the_ipv6_that_answers(real_road):
-    """CHANGED (was: the proxy receives the NAMES of the echoes): the engine 74 names the address the browser resolved in the CONNECT
-    (``netwerk/protocol/http/StealthConnectTarget.cpp`` of ``d1ec171b4c``), so the core asks the echoes by literal."""
+def test_an_http_proxy_session_asks_the_echoes_by_literal_and_by_name_and_declares_the_ipv6_that_answers(real_road):
+    """The engine 74 names the address the browser resolved in the CONNECT (``netwerk/protocol/http/StealthConnectTarget.cpp`` of
+    ``d1ec171b4c``), so the core asks the echoes by literal. CHANGED: it asks the echoes by name as well (the road is probed by form), so
+    the names reach the proxy too; the proxy here answers a name with a trace, which is no address, so the exit is the one by literal."""
     proxy = _HttpProxy()
     try:
         geo = prepare_session_geo("America/New_York", {"server": proxy.endpoint}, "en-US")
@@ -176,7 +177,7 @@ def test_an_http_proxy_session_asks_the_echoes_by_literal_and_declares_the_ipv6_
     finally:
         proxy.close()
     assert LITERAL4 in targets and LITERAL6 in targets, "the proxy receives the ADDRESSES of the echoes: %r" % targets
-    assert not [t for t in targets if "echo" in t], "a name of an echo reached the proxy: %r" % targets
+    assert NAME4 in targets and NAME6 in targets, "the names of the echoes are asked of the proxy as names: %r" % targets
     assert _declaration(geo).endswith(";v6=1"), _declaration(geo)
 
 
@@ -302,9 +303,12 @@ def _through(version, real_road):
     return geo, connects
 
 
-def test_a_socks5_session_sends_no_name_to_the_proxy_and_asks_the_ipv6_echo_as_an_ipv6_literal(real_road):
+def test_a_socks5_session_sends_the_names_as_names_and_asks_the_ipv6_echo_as_an_ipv6_literal(real_road):
+    """CHANGED (was ``..._sends_no_name_to_the_proxy_...``: ``not [c for c in connects if c[0] == "atyp3"]``): the road is probed by form,
+    so the names of the echoes reach the proxy as names (ATYP 3), and the addresses as addresses."""
     geo, connects = _through(5, real_road)
-    assert not [c for c in connects if c[0] == "atyp3"], "a NAME reached the proxy (ATYP 3), the browser never sends one: %r" % connects
+    assert ("atyp3", "echo4.invalid", 80) in connects and ("atyp3", "echo6.invalid", 80) in connects, (
+        "the names of the echoes are sent as names (ATYP 3): %r" % connects)
     assert ("atyp4", "3fff::50", 80) in connects, "the IPv6 echo is asked as an IPv6 literal (ATYP 4): %r" % connects
     assert ("atyp1", "203.0.113.50", 80) in connects, "the IPv4 echo is asked as an IPv4 literal (ATYP 1): %r" % connects
     assert _declaration(geo).endswith(";v6=1"), _declaration(geo)

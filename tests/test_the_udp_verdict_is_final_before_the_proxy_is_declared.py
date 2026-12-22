@@ -10,9 +10,10 @@ The rule now:
 
 * the measurement has no deadline of its own: it ends by an answer, a refusal, the control connection closing, or the end
   of nICEr's own STUN schedule (the time Firefox itself gives a STUN server, 11.1 s);
-* a launch and a context WAIT for the final verdict BEFORE the proxy is sent to the engine: the engine is told coherent,
-  no or unmeasured and nothing else (no value for "still running", no later command that completes the declaration);
-* a launch handed a verdict that is not final refuses;
+* a launch and a context WAIT for the final verdict BEFORE the proxy is sent to the engine: the engine is told ``whole`` or ``none``
+  and nothing else (no value for "still running", no later command that completes the declaration);
+* a launch has no way to be handed a verdict that is not final: it is given the exit, whose verdict is derived from its probe, and the
+  road of the exit (``whole`` for ``coherent``, ``none`` for the rest) is what the first command carries;
 * a browser keeps the final verdict of a proxy endpoint for its own life: only the first context with it pays the wait.
 
 The clock of the measurement is the module's (`_udp_exit.time`): a test moves it past three seconds and releases the
@@ -326,33 +327,34 @@ def test_a_context_with_a_proxy_does_not_return_before_the_verdict_is_final(stun
         thread.join()
         assert not thread.is_alive() and "error" not in box, box
     (command, params), = conn.proxy_commands()
-    assert command == "Browser.setContextProxy" and params["udp"] == "coherent"
+    assert command == "Browser.setContextProxy" and params["road"]["exit"]["udp"] == "whole"
     assert params["browserContextId"] == "ctx-1"
 
 
-@pytest.mark.parametrize("mapped, declared", [(EXIT, "coherent"), (OTHER, "no")])
+@pytest.mark.parametrize("mapped, declared", [(EXIT, "whole"), (OTHER, "none")])
 def test_a_context_proxy_carries_a_final_value_and_nothing_else_is_sent(stuns, monkeypatch, mapped, declared):
     echoes(monkeypatch, v4=EXIT)
     browser, conn = _browser(stuns(mapped))
     with UdpGateway() as gw:
         browser.new_context({"proxy": gw.proxy})
     (command, params), = conn.proxy_commands()
-    assert params["udp"] == declared
+    assert params["road"]["exit"]["udp"] == declared
     assert not [c for c, _ in conn.sent if "ProxyUdp" in c], "a command that completes a declaration later was sent"
-    assert all(p.get("udp", "coherent") in FINAL for _, p in conn.sent)
+    assert all(p["road"]["exit"]["udp"] in ("whole", "none") and "udp" not in p for _, p in conn.sent if "road" in p)
 
 
-def test_a_context_proxy_that_cannot_be_measured_is_declared_unmeasured_not_held(monkeypatch):
-    """The conftest answers an `error` for a proxy that is not on loopback: the verdict is final at once, as unmeasured."""
+def test_a_context_proxy_that_cannot_be_measured_is_declared_none_not_held(monkeypatch):
+    """The conftest answers an `error` for a proxy that is not on loopback: the verdict is final at once, as unmeasured, and the road
+    of the exit is ``none``."""
     echoes(monkeypatch, v4=EXIT)
     browser, conn = _browser(None)
     browser.new_context({"proxy": {"server": "socks5://192.0.2.1:1080"}})
     (command, params), = conn.proxy_commands()
-    assert params["udp"] == "unmeasured"
+    assert params["road"]["exit"]["udp"] == "none"
 
 
 # (5) a launch is handed a final verdict ---------------------------------------------------------------------------
-def _launch(monkeypatch, proxy, udp_exit, servers=None, captured=None, exit=None):
+def _launch(monkeypatch, proxy, exit=None, servers=None, captured=None):
     """`instance.launch` against a fake connection: returns (Browser, the connection's `launch` keywords)."""
     from invisible_core.juggler import instance
     conn = _Conn()
@@ -374,42 +376,37 @@ def _launch(monkeypatch, proxy, udp_exit, servers=None, captured=None, exit=None
     monkeypatch.setattr(instance, "SessionFiles", lambda *a, **k: _Files())
     monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
     monkeypatch.setattr(instance, "read_version", lambda executable: "70.0")
-    kept = {} if exit is None else {"exit": exit}
-    browser = instance.launch("firefox", prefs={}, profile_dir="p", proxy=proxy, udp_exit=udp_exit,
-                              udp_stun_servers=servers, **kept)
+    browser = instance.launch("firefox", prefs={}, profile_dir="p", proxy=proxy, exit=exit, udp_stun_servers=servers)
     return browser, captured
 
 
-def test_a_launch_given_a_verdict_that_is_not_final_refuses(monkeypatch):
-    """RED ON THE OLD CODE (there was no verdict object, and a bare `pending` was declared)."""
+def test_a_launch_is_given_an_exit_and_never_a_verdict_to_wait_for():
+    """CHANGED with the road on the pipe. A launch handed a ``UdpVerdict`` that was not final, or a word that was no verdict, was
+    refused: ``instance.launch`` and ``launch_proxy_command`` took the verdict as a parameter. They take the EXIT now (required,
+    keyword-only, no default), and its verdict is derived from its probe (``Exit.udp_verdict``), so a verdict that is not final cannot
+    reach the first command: there is no parameter to hand it by."""
+    import inspect
+
     from invisible_core.juggler import instance
+    for function in (instance.launch, _udp_exit.launch_proxy_command):
+        parameters = inspect.signature(function).parameters
+        assert "udp_exit" not in parameters, function.__qualname__
+        assert parameters["exit"].kind is inspect.Parameter.KEYWORD_ONLY and parameters["exit"].default is inspect.Parameter.empty
+    with pytest.raises(TypeError):
+        _udp_exit.launch_proxy_command({"server": "socks5://10.0.0.1:1080"}, udp_exit=_udp_exit.UdpVerdict(), exit=None)
+
+
+def test_a_launch_given_an_exit_declares_the_road_of_its_verdict(monkeypatch):
+    from _exit_support import an_exit
+    from invisible_core._exit import UdpProbe
     proxy = {"server": "socks5://10.0.0.1:1080"}
-    captured = {}
-    with pytest.raises(instance.EngineError) as refused:
-        _launch(monkeypatch, proxy, _udp_exit.UdpVerdict(), captured=captured)
-    message = str(refused.value)
-    assert "not final" in message and "UdpVerdict.wait()" in message and "Rule:" in message
-    assert "started" not in captured, "the browser was started for a launch that was refused"
-    with pytest.raises(ValueError, match="final"):
-        _udp_exit.launch_proxy_command(proxy, udp_exit=_udp_exit.UdpVerdict())
-
-
-@pytest.mark.parametrize("bare", ["pending", "maybe"])
-def test_a_launch_given_a_value_that_is_not_a_verdict_refuses(monkeypatch, bare):
-    from invisible_core.juggler import instance
-    with pytest.raises(instance.EngineError, match="not a verdict"):
-        _launch(monkeypatch, {"server": "socks5://10.0.0.1:1080"}, bare)
-
-
-def test_a_launch_given_a_final_verdict_declares_it(monkeypatch):
-    proxy = {"server": "socks5://10.0.0.1:1080"}
-    verdict = _udp_exit.UdpVerdict()
-    verdict.finish("no")
-    browser, captured = _launch(monkeypatch, proxy, verdict)
-    assert captured["proxy"]["udp"] == "no"
-    for value in FINAL:
-        assert _udp_exit.launch_proxy_command(proxy, udp_exit=value)["udp"] == value
-    assert _udp_exit.launch_proxy_command(proxy)["udp"] == "unmeasured"
+    refused = an_exit(EXIT, udp=UdpProbe("refused"))
+    browser, captured = _launch(monkeypatch, proxy, refused)
+    method, params = captured["proxy_command"]
+    assert method == "Browser.setBrowserProxy" and params["road"]["exit"]["udp"] == "none" and "udp" not in params
+    for probe, road in ((UdpProbe("mapped", EXIT, None), "whole"), (UdpProbe("refused"), "none"), (UdpProbe("silent"), "none")):
+        assert _udp_exit.launch_proxy_command(proxy, exit=an_exit(EXIT, udp=probe))[1]["road"]["exit"]["udp"] == road, probe
+    assert _udp_exit.launch_proxy_command(proxy, exit=None)[1]["road"]["exit"]["udp"] == "none"
 
 
 def test_the_geo_step_waits_and_its_answer_is_final(stuns, monkeypatch):
@@ -442,8 +439,8 @@ def test_two_contexts_with_one_proxy_endpoint_run_one_measurement_and_the_second
         _frozen_host(monkeypatch)
         browser.new_context({"proxy": dict(gw.proxy)})
         assert gw.associates == 1 and len(gw.datagrams) == asked, "the second context measured again"
-    declared = [p["udp"] for c, p in conn.proxy_commands()]
-    assert declared == ["coherent", "coherent"]
+    declared = [p["road"]["exit"]["udp"] for c, p in conn.proxy_commands()]
+    assert declared == ["whole", "whole"]
 
 
 class _WatchedFlights(dict):
@@ -490,7 +487,7 @@ def test_contexts_made_at_the_same_time_with_one_endpoint_share_the_one_measurem
             thread.join()
             assert not thread.is_alive() and "error" not in box, box
         assert gw.associates == 1
-    assert [p["udp"] for c, p in conn.proxy_commands()] == ["coherent"] * 3
+    assert [p["road"]["exit"]["udp"] for c, p in conn.proxy_commands()] == ["whole"] * 3
 
 
 def test_another_endpoint_is_measured_again(stuns, monkeypatch):
@@ -551,7 +548,7 @@ def test_a_verdict_that_compared_no_tcp_exit_is_not_kept(stuns, monkeypatch):
         echoes(monkeypatch, v4=EXIT)
         browser.new_context(dict(own, proxy=gw.proxy))
         assert gw.associates == 2
-    assert [p["udp"] for c, p in conn.proxy_commands()] == ["unmeasured", "coherent"]
+    assert [p["road"]["exit"]["udp"] for c, p in conn.proxy_commands()] == ["none", "whole"]
 
 
 def test_a_launch_that_measured_a_proxy_spares_its_first_context_the_wait(stuns, monkeypatch):
@@ -560,8 +557,43 @@ def test_a_launch_that_measured_a_proxy_spares_its_first_context_the_wait(stuns,
         from _exit_support import an_exit
         from invisible_core._exit import UdpProbe
         measured = an_exit(EXIT, udp=UdpProbe("mapped", EXIT, None))
-        browser, captured = _launch(monkeypatch, gw.proxy, None, stuns(EXIT), exit=measured)
-        assert captured["proxy"]["udp"] == "coherent", "the verdict of the launch's exit is the one declared"
+        browser, captured = _launch(monkeypatch, gw.proxy, measured, stuns(EXIT))
+        assert captured["proxy_command"][1]["road"]["exit"]["udp"] == "whole", "the verdict of the launch's exit is the one declared"
         browser.new_context({"proxy": gw.proxy})
         assert gw.associates == 0, "the launch's verdict was measured again for its own proxy"
-    assert [p["udp"] for c, p in browser.conn.proxy_commands()] == ["coherent"]
+    assert [p["road"]["exit"]["udp"] for c, p in browser.conn.proxy_commands()] == ["whole"]
+
+
+def _measure_counter(monkeypatch, result):
+    """``_geo.measure_exit`` replaced by one that counts its calls and gives ``result``: the measurements a test asks for."""
+    from _exit_support import fake_measure_exit
+    calls = []
+    monkeypatch.setattr(_geo, "measure_exit", fake_measure_exit(result, calls))
+    return calls
+
+
+def test_the_default_context_of_a_launch_takes_the_exit_the_launch_measured_even_unseen(stuns, monkeypatch):
+    """RED ON THE OLD CODE (one measurement): a proxy that shows no address (one that answers every CONNECT with a 525 after 10 s) gives an exit
+    that SAW nothing, which the cache did not keep, so the default context, the launch's own and behind the same proxy in the same
+    instant, measured it a second time in a row. It takes the exit the launch measured: no measurement, no second exchange, and the
+    road it declares is the one of the first command."""
+    from _exit_support import an_exit
+    proxy = {"server": "http://127.0.0.1:9"}
+    calls = _measure_counter(monkeypatch, an_exit(None, error=ConnectionError("525")))
+    unseen = an_exit(None, error=ConnectionError("525"))
+    browser, captured = _launch(monkeypatch, proxy, unseen, stuns(EXIT))
+    browser.default_context({"proxy": proxy, "timezoneId": "Europe/Rome", "locale": "it-IT"})
+    assert calls == [], "the default context measured the exit of the launch's proxy again (%d measurement)" % len(calls)
+    own = [p for c, p in browser.conn.proxy_commands() if c == "Browser.setContextProxy"]
+    assert len(own) == 1
+    assert own[0]["road"] == captured["proxy_command"][1]["road"], "the default context declared another road than the launch's"
+
+
+def test_a_context_born_after_the_launch_measures_an_exit_the_launch_did_not_see(stuns, monkeypatch):
+    """The rule of a context that is not the launch's: an exit that saw no address is not kept, so the next context asks again."""
+    from _exit_support import an_exit
+    proxy = {"server": "http://127.0.0.1:9"}
+    calls = _measure_counter(monkeypatch, an_exit(None, error=ConnectionError("525")))
+    browser, _ = _launch(monkeypatch, proxy, an_exit(None, error=ConnectionError("525")), stuns(EXIT))
+    browser.new_context({"proxy": proxy, "timezoneId": "Europe/Rome", "locale": "it-IT"})
+    assert len(calls) == 1, "a context born after the launch did not measure the exit the launch had not seen"

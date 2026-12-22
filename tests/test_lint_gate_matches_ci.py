@@ -8,6 +8,12 @@ refuses on live in the workflow alone, and `[tool.invisible.hooks]` declares no
 `lint`. This file holds both halves: CI's step is the one `ruff check` of the
 job with `--select F821,F811,F601`, and the hook declares no lint, so no second
 copy of the rule list can drift from the workflow.
+
+The language gate moved the same way, so the same file holds it: the pre-push does
+not run `python -m invisible_core.english`, the step "the repository is English" of
+the `tests` job does, and nothing but this file would notice if that step were
+removed. It is held as a step that exists, runs on a leg the matrix really has, cannot
+fail without failing the job, and is behind `gate`.
 """
 from __future__ import annotations
 
@@ -17,6 +23,7 @@ import shlex
 import tomllib
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 
@@ -65,5 +72,90 @@ def test_the_pre_push_hook_of_this_repository_declares_no_lint():
         f"[tool.invisible.hooks] declares lint = {declared!r}: the pre-push would run "
         f"ruff on the machine that pushes, while the CI `tests` job already runs it")
     from invisible_core import hooks
-    assert hooks.hook_config(_REPO)["lint"] == "", (
+    assert "lint" not in hooks.hook_config(_REPO), (
         "the hook configuration of this repository resolves to a lint gate")
+
+
+# --------------------------------------------------------------- the language gate
+
+#: The command of the step "the repository is English" in the `tests` job.
+_ENGLISH_RUN = ["python", "-m", "invisible_core.english", "--root", "."]
+#: One clause of the `if` of that step: `matrix.<axis> == '<value>'`, clauses joined by `&&`.
+_CLAUSE = r"matrix\.(\w+)\s*==\s*'([^']*)'"
+
+
+def english_gate_problems(workflow_text: str) -> list[str]:
+    """What is wrong with the language gate in this text of ci.yml (empty: nothing)."""
+    jobs = yaml.safe_load(workflow_text).get("jobs") or {}
+    tests = jobs.get("tests") or {}
+    steps = [s for s in tests.get("steps") or []
+             if isinstance(s.get("run"), str) and s["run"].split() == _ENGLISH_RUN]
+    if len(steps) != 1:
+        return [f"the `tests` job has {len(steps)} steps that run `{' '.join(_ENGLISH_RUN)}`, "
+                f"not one: the pre-push does not run the language gate, so nothing runs it"]
+    step, out = steps[0], []
+    matrix = (tests.get("strategy") or {}).get("matrix") or {}
+    condition = step.get("if")
+    if condition is not None:
+        text = str(condition).strip()
+        clauses = [c.strip() for c in text.split("&&")]
+        if not all(re.fullmatch(_CLAUSE, c) for c in clauses):
+            out.append(f"the `if` of the step is {text!r}: only `matrix.<axis> == '<value>'` "
+                       f"clauses joined by `&&` can be checked against the matrix")
+        else:
+            leg = {m[0]: m[1] for m in (re.fullmatch(_CLAUSE, c).groups() for c in clauses)}
+            for axis, value in leg.items():
+                if value not in [str(v) for v in matrix.get(axis) or []]:
+                    out.append(f"the `if` of the step names {axis} {value!r}, which the matrix of "
+                               f"the job does not have: the step would never run")
+            for excluded in matrix.get("exclude") or []:
+                if all(str(excluded.get(a)) == v for a, v in leg.items()):
+                    out.append(f"the matrix excludes the leg {leg}: the step would never run")
+    for where, holder in (("step", step), ("job", tests)):
+        if holder.get("continue-on-error") not in (None, False):
+            out.append(f"the {where} has continue-on-error: the language gate could fail "
+                       f"without failing the job")
+    if "tests" not in (jobs.get("gate") or {}).get("needs", []):
+        out.append("the job `tests` is not in the `needs` of `gate`: its verdict (the language "
+                   "gate with it) is not the one required")
+    return out
+
+
+def test_the_ci_job_runs_the_language_gate_on_a_leg_that_exists_behind_the_gate():
+    if not _WORKFLOW.is_file():
+        pytest.skip("an installed copy has no workflow")
+    problems = english_gate_problems(_WORKFLOW.read_text(encoding="utf-8"))
+    # The rule: the pre-push runs no language gate; this step of the `tests` job is where it runs.
+    assert not problems, "ci.yml no longer holds the language gate:\n  " + "\n  ".join(problems)
+
+
+@pytest.mark.parametrize("old, new, what", [
+    (None, None, "the step is removed"),
+    ("python -m invisible_core.english --root .", "python -m invisible_core.release --root .",
+     "the module is another"),
+    ("python -m invisible_core.english --root .", "python -m invisible_core.english --root docs",
+     "the root is not the repository"),
+    ("        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'\n        run: python -m invisible_core.english",
+     "        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.9'\n        run: python -m invisible_core.english",
+     "the `if` names a Python the matrix does not have"),
+    ("        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'\n        run: python -m invisible_core.english",
+     "        if: matrix.os == 'macos-latest' && matrix.python == '3.12'\n        run: python -m invisible_core.english",
+     "the `if` names an operating system the matrix does not have"),
+    ("        run: python -m invisible_core.english --root .\n",
+     "        continue-on-error: true\n        run: python -m invisible_core.english --root .\n",
+     "the step may fail without failing the job"),
+    ("    needs: [noreply-identity, tests, regressions-prove,", "    needs: [noreply-identity, regressions-prove,",
+     "`tests` is not behind `gate`"),
+])
+def test_the_language_gate_check_is_red_on_each_way_to_lose_the_gate(old, new, what):
+    text = _WORKFLOW.read_text(encoding="utf-8") if _WORKFLOW.is_file() else pytest.skip("no workflow")
+    if old is None:
+        # remove the whole step: its name, its `if` and its `run` (three lines)
+        step = re.search(r"      - name: the repository is English\n(?:        .*\n){2}", text)
+        assert step, "the step moved: this case must follow it"
+        broken = text.replace(step.group(0), "", 1)
+    else:
+        assert text.count(old) == 1, f"ci.yml no longer holds the text this case breaks ({what})"
+        broken = text.replace(old, new, 1)
+    assert broken != text
+    assert english_gate_problems(broken), f"the check stays green when {what}"

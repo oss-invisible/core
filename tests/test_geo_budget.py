@@ -249,8 +249,9 @@ def test_the_warning_distinguishes_the_proxy_case(monkeypatch, capsys):
     """Behind a proxy the mismatch is worse - the timezone follows the exit
     country while the language does not - so the message has to say which
     situation the reader is in."""
-    monkeypatch.setattr(_geo, "ip_to_country",
-                        lambda *a, **kw: (_ for _ in ()).throw(ValueError("no record")))
+    # An address the database has no country for is the lookup that still falls
+    # back to en-US with this warning (a database that cannot be read refuses).
+    monkeypatch.setattr(_geo, "ip_to_country", lambda *a, **kw: None)
     monkeypatch.setattr(_geo, "_proxy_is_set", lambda proxy: True)
     decide_session_locale("auto", egress_ip="203.0.113.7",
                           proxy={"server": "socks5://x:1"})

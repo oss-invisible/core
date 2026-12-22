@@ -252,7 +252,44 @@ def alive(proc: Any) -> bool:
     if proc is None or psutil is None:
         return False
     try:
-        return proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE
+        return (proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE
+                and not (os.name == "nt" and _has_exited(proc.pid)))
+    except Exception:
+        return False
+
+
+def _has_exited(pid: int) -> bool:
+    """Windows: whether the process `pid` names has ended, read from the process itself and never from the list of pids.
+
+    ⛔ psutil's `is_running` IS NOT THAT ON WINDOWS. Its check (`psutil_check_phandle`) reads an exit code that is not STILL_ACTIVE
+    and then asks whether the pid is still in the list of pids (`EnumProcesses`), and answers "running" if it is
+    (psutil/arch/windows/proc_utils.c, 7.2.2; `Process.wait` carries the same comment: "its PID may still stick around"). A process
+    whose last thread is gone, whose handle is signalled and whose exit code is set stays in that list for a while after it ended:
+    measured on a machine under load, 4 of 1600 `kill` + `wait` of a process left `is_running()` True for 11 to 394 reads, while
+    `GetExitCodeProcess` said 1 and `WaitForSingleObject(handle, 0)` said signalled. The process object is the authority: it is
+    signalled when every thread has ended.
+
+    Only a process that can be opened for `SYNCHRONIZE` and is signalled has ended; one that cannot be opened (access denied) or
+    that cannot be asked is not said to have ended, so the caller keeps psutil's answer. A pid that does not exist is ended."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k.WaitForSingleObject.restype = wintypes.DWORD
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = k.OpenProcess(0x00100000, False, int(pid))      # SYNCHRONIZE
+        if not handle:
+            return ctypes.get_last_error() == 87                    # ERROR_INVALID_PARAMETER: there is no such process
+        try:
+            return k.WaitForSingleObject(handle, 0) == 0            # WAIT_OBJECT_0: signalled, every thread has ended
+        finally:
+            k.CloseHandle(handle)
     except Exception:
         return False
 
@@ -847,10 +884,11 @@ def outlives_the_browser(command: Optional[Iterable[str]]) -> bool:
 
 def _running(proc: Any) -> bool:
     """`alive`, without the status call where there is no zombie to tell apart:
-    on Windows psutil answers a status by listing every process of the machine."""
+    on Windows psutil answers a status by listing every process of the machine.
+    On Windows a process that has ended is not running even while the system still lists its pid (`_has_exited`)."""
     if os.name == "nt":
         try:
-            return proc.is_running()
+            return proc.is_running() and not _has_exited(proc.pid)
         except Exception:
             return False
     return alive(proc)

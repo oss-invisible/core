@@ -13,6 +13,8 @@ What a test can make the gateway do:
 * ``silent``           the relay swallows everything (a firewall that drops UDP);
 * ``user``/``password`` the gateway demands them (method 0x02); without them it offers only 0x00 and
                        answers 0xFF to a client that does not offer it;
+* ``only_ports``       the relay forwards only the datagrams addressed to one of these ports and records, without forwarding, the
+                       others (a provider that carries UDP to port 443 and to no other, as two of the proxies of the survey do);
 * ``unspecified_bnd``  BND.ADDR of the grant is 0.0.0.0, so the client must use the address it
                        reached the proxy at;
 * ``hold``             a ``threading.Event``: the relay receives and records a datagram but forwards it (and so
@@ -21,6 +23,10 @@ What a test can make the gateway do:
 * ``v6_destinations``  a map from a destination the client names by IPv6 literal (ATYP 4, a documentation address) to the
                        (host, port) of a ``FakeStun`` on 127.0.0.1 that answers for it; a datagram to any other IPv6 destination is
                        recorded and goes nowhere (a relay that cannot reach it). Without the map nothing is forwarded over IPv6.
+* ``v4_destinations``  the IPv4 twin of ``v6_destinations`` (ATYP 1): when it is given, a datagram the client names by IPv4 literal goes to
+                       the mapped (host, port) of a ``FakeStun`` on 127.0.0.1, an IPv4 destination not in the map is recorded and goes
+                       nowhere (a test can name public literals without a datagram leaving loopback), and the reply is framed with the
+                       address and port the client named. Without it (None) a datagram goes to the address the client named.
 
 Everything it saw is kept: ``associates``, ``datagrams`` (destination, payload, as the relay received
 them), ``credentials_seen``, and ``control_open_during_udp`` (was the TCP control connection still
@@ -116,9 +122,13 @@ class UdpGateway:
                  user: Optional[str] = None, password: Optional[str] = None,
                  unspecified_bnd: bool = False, hold: Optional[threading.Event] = None,
                  close_after_associate: bool = False,
-                 v6_destinations: Optional[Dict[Tuple[str, int], Tuple[str, int]]] = None):
+                 v6_destinations: Optional[Dict[Tuple[str, int], Tuple[str, int]]] = None,
+                 v4_destinations: Optional[Dict[Tuple[str, int], Tuple[str, int]]] = None,
+                 only_ports: Optional[Tuple[int, ...]] = None):
         self.hold, self.close_after_associate = hold, close_after_associate
+        self.only_ports = only_ports
         self.v6_destinations = dict(v6_destinations or {})
+        self.v4_destinations = None if v4_destinations is None else dict(v4_destinations)
         self.associate_reply, self.drop_first, self.silent = associate_reply, drop_first, silent
         self.user, self.password = user, password
         self.unspecified_bnd = unspecified_bnd
@@ -213,6 +223,7 @@ class UdpGateway:
         return True
 
     def _handle(self, c: socket.socket) -> None:
+        handed = False   # the relay of an association closes itself, after it has read what the client sent (see ``_associate``)
         try:
             c.settimeout(30)
             if not self._greet(c):
@@ -226,13 +237,14 @@ class UdpGateway:
                 _recv_exact(c, _recv_exact(c, 1)[0])
             _recv_exact(c, 2)
             if cmd == 3:
-                self._associate(c)
+                handed = self._associate(c)
             else:
                 c.sendall(b"\x05\x07\x00\x01\x00\x00\x00\x00\x00\x00")
         except (OSError, ConnectionError):
             pass
         finally:
-            self._control_open = False
+            if not handed:
+                self._control_open = False
             try:
                 c.close()
             except OSError:
@@ -246,17 +258,18 @@ class UdpGateway:
         except OSError:
             pass
 
-    def _associate(self, c: socket.socket) -> None:
+    def _associate(self, c: socket.socket) -> bool:
+        """Serves one association until the control connection ends; True when the relay is left to close itself (``_control_open`` is its to turn off)."""
         self.associates += 1
         if self.associate_reply != 0:
             c.sendall(b"\x05" + bytes([self.associate_reply]) + b"\x00\x01\x00\x00\x00\x00\x00\x00")
-            return
+            return False
         relay = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         relay.bind(("127.0.0.1", 0))
         out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         out.bind(("127.0.0.1", 0))
         client: List[Optional[Tuple[str, int]]] = [None]
-        # where an answer came from -> the IPv6 literal the client named for it (its reply is framed with that address)
+        # where an answer came from -> the IPv6 (or, with ``v4_destinations``, IPv4) literal the client named for it (its reply is framed with that address)
         named_by: Dict[Tuple[str, int], Tuple[str, int]] = {}
         bnd = "0.0.0.0" if self.unspecified_bnd else "127.0.0.1"
         self.relay_address = relay.getsockname()
@@ -268,12 +281,28 @@ class UdpGateway:
             # running first, a request could reach the STUN server and its answer come back before the close: a race.)
             relay.close()
             out.close()
-            return
+            return False
+
+        closing = threading.Event()   # the control connection ended: what the client sent before is read, then the relay closes
 
         def inbound() -> None:
+            try:
+                _read_the_relay()
+            finally:
+                closing.wait()   # whatever ended the reading, the sockets live as long as the control connection
+                relay.close()
+                out.close()
+                self._control_open = False
+
+        def _read_the_relay() -> None:
+            relay.settimeout(0.05)   # a read that times out is an EMPTY buffer: with ``closing`` set, everything the client sent has been read
             while True:
                 try:
                     d, peer = relay.recvfrom(65536)
+                except socket.timeout:
+                    if closing.is_set():
+                        return
+                    continue
                 except OSError:
                     return
                 if len(d) < 10 or d[0:3] != b"\x00\x00\x00" or d[3] not in (1, 4):
@@ -285,7 +314,7 @@ class UdpGateway:
                     target = self.v6_destinations.get((host, dport))
                 else:
                     host, dport, payload = socket.inet_ntoa(d[4:8]), struct.unpack("!H", d[8:10])[0], d[10:]
-                    target = (host, dport)
+                    target = (host, dport) if self.v4_destinations is None else self.v4_destinations.get((host, dport))
                     if payload == END_OF_THE_COUNT:
                         # A test's own marker: logged, and it is neither the client (the replies go to the product) nor forwarded.
                         self.datagrams.append((host, dport, payload))
@@ -299,7 +328,9 @@ class UdpGateway:
                 self._per_destination[(host, dport)] = seen
                 if self.silent or seen <= self.drop_first or target is None:
                     continue
-                if d[3] == 4:
+                if self.only_ports is not None and dport not in self.only_ports:
+                    continue      # recorded above, goes nowhere: this relay carries UDP to those ports only
+                if d[3] == 4 or self.v4_destinations is not None:
                     named_by[target] = (host, dport)
                 if self.hold is not None:
                     # Recorded now, forwarded when the event is set (a thread each: the relay goes on receiving).
@@ -321,7 +352,9 @@ class UdpGateway:
                     continue
                 named = named_by.get((src[0], src[1]))
                 if named is not None:
-                    hdr = b"\x00\x00\x00\x04" + socket.inet_pton(socket.AF_INET6, named[0]) + struct.pack("!H", named[1])
+                    v6_named = ":" in named[0]
+                    hdr = (b"\x00\x00\x00\x04" if v6_named else b"\x00\x00\x00\x01") \
+                        + socket.inet_pton(socket.AF_INET6 if v6_named else socket.AF_INET, named[0]) + struct.pack("!H", named[1])
                 else:
                     hdr = b"\x00\x00\x00\x01" + socket.inet_aton(src[0]) + struct.pack("!H", src[1])
                 try:
@@ -338,5 +371,8 @@ class UdpGateway:
         except OSError:
             pass
         finally:
-            relay.close()
-            out.close()
+            # A client that sends its datagrams and closes at once (the measurement answers on the first reply and closes the control
+            # connection) has its datagrams in the buffer of the relay, and the thread that reads them may not have run yet: the relay
+            # is closed by that thread after it has read them all, never before (it reads what the client sent while the control was open).
+            closing.set()
+        return True

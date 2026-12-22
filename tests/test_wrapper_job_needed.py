@@ -156,8 +156,11 @@ def test_a_push_a_release_branch_a_declared_wrapper_branch_and_a_file_of_the_job
 
 def test_the_jobs_own_files_exist_and_include_the_script_and_its_test():
     mod = _mod()
-    for rel in mod.JOB_FILES:
+    for rel in set(mod.JOB_FILES) - set(mod.LINE_FILES):
         assert (ROOT / rel).exists(), rel
+    there = {rel: (ROOT / rel).exists() for rel in mod.LINE_FILES}
+    assert len(set(there.values())) == 1, f"the two files of an open line are there together, or neither is: {there}"
+    assert set(mod.LINE_FILES) == {"ci/wrapper-line", "ci/engine-candidate.json"} and set(mod.LINE_FILES) <= set(mod.JOB_FILES)
     assert {".github/workflows/ci.yml", "scripts/wrapper_job_needed.py", "tests/test_wrapper_job_needed.py"} <= set(mod.JOB_FILES)
 
 

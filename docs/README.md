@@ -35,6 +35,10 @@ when the code breaks it, why, the files, and what not to do. Each rule and each 
 | [core-18](decisions/core-18-input-goes-through-the-engine-and-the-bundle-leaves-the-page-alone.md) | Input and mutations go through the engine, and the bundle leaves the page alone. |
 | [core-19](decisions/core-19-names-resolved-by-doh-through-the-proxy.md) | Behind a proxy, names are resolved by the DoH of Firefox through the proxy. |
 | [core-20](decisions/core-20-a-difference-from-retail-cites-its-stock-test.md) | A written gap with retail or stock needs the test that compares it. |
+| [core-21](decisions/core-21-one-seed-one-draw-one-pick.md) | One kind of seed, read by one draw, with one pick. |
+| [core-22](decisions/core-22-every-table-is-written-by-its-script-from-a-pinned-source.md) | Every table of the generator is what its script writes from a pinned source. |
+| [core-23](decisions/core-23-no-seed-gives-a-value-no-real-machine-has.md) | No seed gives a value that no real machine has. |
+| [core-24](decisions/core-24-the-generator-is-layers-and-a-generation-changes-nothing.md) | The generator is layers, an import goes down only, and a generation changes nothing. |
 
 ## What a page reads
 
@@ -51,7 +55,7 @@ Values the core declares and the engine reads. The engine side of each one is in
 | [page-06](decisions/page-06-fonts-come-only-from-the-bundle.md) | Fonts come only from the bundle, always on. |
 | [page-07](decisions/page-07-the-gpu-is-one-validated-persona.md) | The GPU is one validated persona. |
 | [page-08](decisions/page-08-webgl-extensions-and-shader-language-are-declared.md) | WebGL extensions and the shader language are declared. |
-| [page-09](decisions/page-09-window-and-screen-are-declared-at-one-scale.md) | Window and screen are declared, at one scale. |
+| [page-09](decisions/page-09-window-and-screen-are-declared-at-one-scale.md) | Window and screen are declared, from the scale Windows names and the one a page lives. |
 | [page-10](decisions/page-10-navigator-hardware-and-theme-come-from-the-persona.md) | Navigator, hardware and theme come from the persona. |
 | [page-11](decisions/page-11-voices-codecs-branding-and-audio-come-from-the-profile.md) | Voices, codecs, branding and audio come from the profile. |
 | [page-12](decisions/page-12-timezone-and-language-follow-the-exit.md) | Timezone and language follow the exit, network calls follow retail. |

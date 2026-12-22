@@ -201,6 +201,10 @@ def job_problems(spec: dict) -> list[str]:
     return out
 
 
+#: How the wrapper's own unit leg runs the suite (its tests.yml, held there by tests/test_the_unit_legs_run_on_four_workers_by_file.py).
+UNIT_WORKERS = "-n 4 --dist loadfile --max-worker-restart 0"
+
+
 def unit_job_problems(spec: dict) -> list[str]:
     """`wrapper-unit-on-this-core`: the wrapper's required unit suite, run as the wrapper's own unit job runs it, judged by the wrapper's main."""
     jobs = spec.get("jobs") or {}
@@ -246,7 +250,8 @@ def unit_job_problems(spec: dict) -> list[str]:
     run_step = next((s for s in steps if "-m pytest" in str(s.get("run", ""))), {})
     for needle, what in (("-p no:rerunfailures", "pytest does not run with -p no:rerunfailures"),
                          ("--junitxml=", "pytest writes no junit"), ('"${ARGS[@]}"', "pytest does not take the selection of `args`"),
-                         ("-o addopts=''", "pytest keeps the addopts of the wrapper")):
+                         ("-o addopts=''", "pytest keeps the addopts of the wrapper"),
+                         (UNIT_WORKERS, "pytest does not run on four workers, one file to a worker, as in the wrapper's own leg")):
         if needle not in str(run_step.get("run", "")):
             out.append(what)
     if (run_step.get("env") or {}).get("SUITE_OS") is None or _bare(run_step["env"]["SUITE_OS"]) != "matrix.os":
@@ -387,6 +392,12 @@ def test_the_core_ci_runs_the_wrappers_unit_suite_on_this_core():
     assert _flat(job["if"]) == "needs.wrapper-job-needed.outputs.run=='true'"
 
 
+def test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg():
+    """One process took 26 minutes on Windows, and a slower runner was cut at the 30 of the job (run 50995512958, 80% of the suite done)."""
+    runs = [line.strip() for s in _spec()["jobs"][UNIT_JOB]["steps"] for line in str(s.get("run", "")).splitlines() if "-m pytest" in line]
+    assert len(runs) == 1 and f'python -m pytest "${{ARGS[@]}}" {UNIT_WORKERS} ' in runs[0], runs
+
+
 def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
     def broken(edit):
         spec = _spec()
@@ -400,6 +411,8 @@ def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
         run=step(j, "-m pytest")["run"].replace("-p no:rerunfailures", ""))))
     assert any("junit" in p for p in broken(lambda j: step(j, "-m pytest").update(
         run=step(j, "-m pytest")["run"].replace("--junitxml=", "--junit-prefix="))))
+    assert any("four workers" in p for p in broken(lambda j: step(j, "-m pytest").update(
+        run=step(j, "-m pytest")["run"].replace("--max-worker-restart 0", ""))))
     assert any("selection" in p for p in broken(lambda j: step(j, "ci_verdict.py args").update(
         run=step(j, "ci_verdict.py args")["run"].replace("wrapper.unit.all.", "wrapper.unit.udp."))))
     assert any("main's ci_verdict" in p for p in broken(lambda j: step(j, 'ci_verdict.py" judge').update(
@@ -659,6 +672,19 @@ def test_what_cannot_run_on_a_system_is_left_out_by_name_with_its_reason():
     assert sorted(n for p in plan for n in p["nodes"]) == nodes[:2]
 
 
+def test_the_e2e_of_the_declared_windows_version_is_left_out_of_linux_by_name_and_runs_on_windows():
+    # The wrapper's e2e of the declared Windows version skips its whole module off win32: on a Linux leg its six
+    # cases were skipped, and a skip is red (core PR #421, wrapper-on-this-core linux part 1). Linux leaves the
+    # file out by name; Windows runs it.
+    mod = _load_script()
+    winver = "tests/test_the_windows_version_is_the_declared_one_e2e.py"
+    assert winver in mod.excluded_nodes("linux")[0] and winver not in mod.excluded_nodes("windows")[0]
+    table = {winver: {"parallel": 1.0, "serial": 0.0}}
+    files = [winver, "tests/test_other.py"]
+    assert winver not in [f for p in mod.plan_parts(files, "linux", 2, lambda f: [], table) for f in p["files"]]
+    assert winver in [f for p in mod.plan_parts(files, "windows", 4, lambda f: [], table) for f in p["files"]]
+
+
 def test_the_tests_that_ask_for_the_processes_of_a_site_run_on_windows_too():
     # The wrapper of firefox-69 reads the type of each process from the engine's log on Windows
     # (tests/_processes.py), so these tests run there: an exclusion of them hid two tests that run
@@ -799,6 +825,10 @@ TODAY = {
     "tests/test_juggler_posix_pipe.py": (
         "import sys\nimport pytest\n\npytestmark = pytest.mark.skipif(\n    sys.platform == \"win32\",\n"
         "    reason=\"the POSIX leg does not execute on Windows\")\n\ndef test_the_posix_pipe_carries_messages_both_ways():\n    pass\n"),
+    "tests/test_the_windows_version_is_the_declared_one_e2e.py": (
+        "import sys\n\nimport pytest\n\npytestmark = [pytest.mark.e2e,\n"
+        "              pytest.mark.skipif(sys.platform != \"win32\", reason=\"the engine declares the version of Windows only on Windows\")]\n\n"
+        "def test_the_engine_starts_and_opens_a_page_with_the_windows_version_of_the_seed(firefox_binary):\n    pass\n"),
     "tests/test_the_working_clone_has_the_workbench_next_to_it.py": (
         "import pytest\n\ndef test_the_workbench_inventory_and_the_package_cannot_DRIFT():\n"
         "    tool = pathlib.Path(__file__).resolve().parents[3] / \"scripts\" \\\n        / \"inventario_voce6.py\"\n"
@@ -816,6 +846,7 @@ TODAY = {
 # The same text with the reason taken out of it: what each witness must notice.
 REASON_REMOVED = {
     "tests/test_juggler_posix_pipe.py": lambda t: t.replace("sys.platform == \"win32\"", "False"),
+    "tests/test_the_windows_version_is_the_declared_one_e2e.py": lambda t: t.replace("sys.platform != \"win32\"", "False"),
     "tests/test_the_working_clone_has_the_workbench_next_to_it.py": lambda t: t.replace("pytest.skip(", "print("),
     "tests/test_juggler_injected.py": lambda t: t.replace("pytest.skip(", "print("),
 }
@@ -877,6 +908,17 @@ def test_an_exclusion_whose_file_is_gone_or_has_no_witness_is_red(tmp_path):
         assert any("no witness" in f for f in mod.witness_problems(_wrapper_tree(tmp_path / "b"), "windows", "firefox-64"))
     finally:
         mod.WITNESSES.update(saved)
+
+
+def test_the_witness_of_a_windows_only_module_reads_its_module_mark_alone_or_in_a_list(tmp_path):
+    mod = _load_script()
+    rel = "tests/test_the_windows_version_is_the_declared_one_e2e.py"
+    alone = lambda t: t.replace("pytestmark = [pytest.mark.e2e,\n              pytest.mark", "pytestmark = pytest.mark").replace("Windows\")]", "Windows\")")
+    assert mod.witness_problems(_wrapper_tree(tmp_path / "alone", {rel: alone}), "linux", "firefox-64") == []
+    # the same skipif on one test, not on the module: the other tests of the file would run, so the reason is gone
+    one_test = lambda t: t.replace("pytestmark = [pytest.mark.e2e,\n              pytest.mark.skipif", "pytestmark = [pytest.mark.e2e]\n\n" "@pytest.mark.skipif").replace("Windows\")]", "Windows\")")
+    found = mod.witness_problems(_wrapper_tree(tmp_path / "one", {rel: one_test}), "linux", "firefox-64")
+    assert len(found) == 1 and found[0].startswith(rel + ":") and "off win32" in found[0]
 
 
 # ------------------------------------------- which branch of the wrapper the job tries
@@ -1109,8 +1151,9 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
     assert (tmp_path / "pr_body.txt").read_bytes() == hostile.encode("utf-8")
     assert not marker.exists()
     assert not out.exists()
-    # and a push, with the same body, gives main
-    env.update(EVENT="push")
+    # and a push to main (the only push this workflow runs on its own; a pushed branch follows the twin and the line:
+    # tests/test_the_wrapper_a_run_tries_follows_the_line.py), with the same body, gives main
+    env.update(EVENT="push", HEAD_REF="main")
     done = subprocess.run([bash, str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
     assert done.returncode == 0 and out.read_text(encoding="utf-8") == f"sha={'3' * 40}\nmain_sha={'3' * 40}\nbranch=main\n", done.stderr
 

@@ -41,6 +41,8 @@ import time
 
 import pytest
 import requests
+import socks
+import urllib3
 
 from _exit_support import only_seen_echoes, only_v4_literal_echoes, seen_of
 from invisible_core import _geo, decide_session_locale
@@ -71,6 +73,29 @@ def _http_error(status: int) -> requests.exceptions.HTTPError:
     response = requests.Response()
     response.status_code = status
     return requests.exceptions.HTTPError(f"{status} Server Error", response=response)
+
+
+def _socks_negotiation_timeout() -> requests.exceptions.ConnectTimeout:
+    """The ConnectTimeout the chain requests/urllib3/PySocks raises for a SOCKS proxy whose TCP connection opened and whose negotiation was
+    never answered: PySocks wraps the timeout in `GeneralProxyError("Socket error", socket.timeout)`, urllib3's `_new_conn` turns it into a
+    `ConnectTimeoutError` `from` it, the retry makes a `MaxRetryError` `from` that, and requests raises its own error inside that handler."""
+    try:
+        try:
+            try:
+                raise socks.GeneralProxyError("Socket error: timed out", socket.timeout("timed out"))
+            except socks.GeneralProxyError as negotiation:
+                raise urllib3.exceptions.ConnectTimeoutError(
+                    None, "Connection to api.ipify.org timed out. (connect timeout=5)") from negotiation
+        except urllib3.exceptions.ConnectTimeoutError as timeout:
+            raise urllib3.exceptions.MaxRetryError(None, "/", timeout) from timeout
+    except urllib3.exceptions.MaxRetryError as retries:
+        try:
+            raise requests.exceptions.ConnectTimeout(
+                "SOCKSHTTPSConnectionPool(host='api.ipify.org', port=443): Max retries exceeded with url: / "
+                "(Caused by ConnectTimeoutError(...))")
+        except requests.exceptions.ConnectTimeout as error:
+            assert error.__context__ is retries
+            return error
 
 
 # Every case: the exception one attempt raised, and the class it must be given.
@@ -112,6 +137,9 @@ _CASES = [
          "SOCKSHTTPSConnectionPool(...): Max retries exceeded "
          "(Caused by ProxyConnectionError(...))"),
      "connect_failed"),
+    ("socks proxy accepts the connection and never answers the negotiation",
+     _socks_negotiation_timeout(),
+     "socks_unanswered"),
     ("proxy accepts and then says nothing",
      requests.exceptions.ReadTimeout("Read timed out. (read timeout=5)"),
      "read_timeout"),
@@ -407,25 +435,25 @@ class _Reply:
         pass
 
 
-def _answering(monkeypatch, text: str) -> list:
+def _answering_through_a_proxy(monkeypatch, address: str) -> list:
+    """The exit of a session behind a proxy says ``address``. Every road behind a proxy asks by address and by name, so the echoes of the
+    family of ``address`` answer (in the form of the trace for an echo by address, the bare address for one by name) and the other family
+    is not asked."""
+    wanted = ipaddress.ip_address(address).version
+    literals, names = _geo._LITERAL_ECHOES, _geo._NAME_ECHOES
+    monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": literals["v4"] if wanted == 4 else (),
+                                                  "v6": literals["v6"] if wanted == 6 else ()})
+    monkeypatch.setattr(_geo, "_NAME_ECHOES", {"v4": names["v4"] if wanted == 4 else (),
+                                               "v6": names["v6"] if wanted == 6 else ()})
+    asked_by_name = {url for urls in _geo._NAME_ECHOES.values() for url in urls}
     calls: list = []
 
     def fake_get(url, proxies=None, timeout=None, family=None):
         calls.append(url)
-        return _Reply(text)
+        return _Reply(address if url in asked_by_name else "fl=1\nip=%s\nts=0\n" % address)
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
     return calls
-
-
-def _answering_through_a_proxy(monkeypatch, address: str) -> list:
-    """The exit of a session behind a proxy says ``address``. Every road behind a proxy asks by literal (engine 74: the CONNECT names
-    the address), so the echo of the family of ``address`` answers in the form of the trace and the other family is not asked."""
-    wanted = ipaddress.ip_address(address).version
-    literals = _geo._LITERAL_ECHOES
-    monkeypatch.setattr(_geo, "_LITERAL_ECHOES", {"v4": literals["v4"] if wanted == 4 else (),
-                                                  "v6": literals["v6"] if wanted == 6 else ()})
-    return _answering(monkeypatch, "fl=1\nip=%s\nts=0\n" % address)
 
 
 @pytest.mark.parametrize("address", [
@@ -515,18 +543,17 @@ def test_the_message_lists_every_endpoint_not_just_the_last(monkeypatch):
     The old message kept `last_err` only, so an attempt that named the real
     cause was overwritten by whatever failed after it.
     """
-    faults = [
-        _proxy_error("OSError('Tunnel connection failed: 407 Proxy Authentication Required')"),
-        _http_error(503),
-        requests.exceptions.ReadTimeout("Read timed out. (read timeout=5)"),
-    ]
-    only_v4_literal_echoes(monkeypatch, ECHOES)       # through a proxy the echoes are literals (engine 74)
+    faults = {
+        ECHOES[0]: _proxy_error("OSError('Tunnel connection failed: 407 Proxy Authentication Required')"),
+        ECHOES[1]: _http_error(503),
+        ECHOES[2]: requests.exceptions.ReadTimeout("Read timed out. (read timeout=5)"),
+    }
+    only_v4_literal_echoes(monkeypatch, ECHOES)       # through a proxy the probes are made side by side: each fault is its URL's
     seen: list = []
 
     def fake_get(url, proxies=None, timeout=None, family=None):
-        fault = faults[len(seen)]
         seen.append(url)
-        raise fault
+        raise faults[url]
 
     monkeypatch.setattr(_geo, "_http_get", fake_get)
 

@@ -127,11 +127,12 @@ the module that needs it loads through `invisible_core._retail.table(name)`:
 | R23 WebGL extension lists | `webgl_extensions.json` | `_webgl_personas._gpu_pool` (every Windows persona), and the extensions test |
 | R32 system fonts (shell font, form-control font, monospace size) | `system_fonts.json` | `_fpforge/profile.py` (`FONT_UI_*`, `FONT_DIALOG_FAMILY`, `FONT_MONOSPACE_SIZE`) |
 | R36 en-US voices | `voices.json` | `_fpforge/profile.py` (`VOICES`, and the en-US rows of `VOICES_IT`) |
-| R37 storage quota | `storage_quota.json` | `_fpforge/_sampler.py` (every cell of the storage table) |
+| R37 storage quota | `storage_quota.json` | `_fpforge/profile.py` (`STORAGE_QUOTA_MB`, the constant of the profile's quota) |
 
 ```
 python scripts/retail/gen_tables.py            write every table
-python scripts/retail/gen_tables.py --check    fail when a committed table is not what the captures give
+python scripts/retail/gen_tables.py --check    fail when a committed table is not what the captures give; the job `tests` of
+                                               `ci.yml` makes the same comparison (`tests/test_pinned_tables_are_generated.py`)
 ```
 
 A generator holds no retail value: it chooses an order and a spelling (it unescapes a CSS identifier, it

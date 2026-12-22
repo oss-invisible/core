@@ -7,21 +7,20 @@ declares one real device of its bucket and that device's 63 outcomes, measured o
 retail build with Mozilla's own MOZ_GFX_SPOOF_* variables (coord/gfxinfo):
 `zoom.stealth.gfx.feature_status` = "NAME|STATUS[|failureId],...".
 
-The five Direct3D 10 class slots (shader model 4: Intel HD Graphics vs_4_0 and
-vs_4_1 x2, GeForce 8800 GTX, Intel 945GM) were personas that do not exist on
-Windows 11, which has no driver for them. They were replaced in place by five
-real Windows 11 GPUs (same position and probability), so only the seeds that drew
-them changed persona.
+No persona is of the Direct3D 10 class (shader model 4): Windows 11 has no driver
+for those GPUs.
 """
 from __future__ import annotations
 
 import json
 import re
 import sys
+from pathlib import Path
 
 import pytest
 
 from invisible_core import _webgl_personas as W
+from invisible_core._fpforge.tables import DATA
 from invisible_core._fpforge import generate_profile
 from invisible_core.prefs import translate_profile_to_prefs
 
@@ -29,12 +28,9 @@ from _engine_source import EngineSource
 
 pytestmark = pytest.mark.unit
 
-_DATA = json.loads(W._DEVICES_PATH.read_text(encoding="utf-8"))
+_DATA = json.loads((DATA / "win_gfx_devices.json").read_text(encoding="utf-8"))
 _FEATURES = _DATA["_meta"]["features"]
-_POOL = json.loads(W._POOL_PATH.read_text(encoding="utf-8"))["win"]
-# the slot probabilities before the replacement: the in-place rule is that none moved
-_PROBS_BEFORE = [0.470921, 0.195745, 0.160284, 0.086524, 0.053901, 0.012766, 0.007092,
-                 0.004255, 0.001419, 0.001419, 0.001419, 0.001419, 0.001419, 0.001419]
+_POOL = json.loads((DATA / "webgl_gpu_pool.json").read_text(encoding="utf-8"))["win"]
 _SOURCE = EngineSource.pinned()
 
 
@@ -154,18 +150,10 @@ def test_no_direct3d10_class_persona_left():
         assert "vs_4_" not in e["prefs"]["zoom.stealth.webgl.renderer"], e["renderer_out"]
 
 
-def test_replaced_in_place():
-    # same probabilities in the same order: every other slot's cumulative boundary is unchanged
-    assert [e["prob"] for e in _POOL] == _PROBS_BEFORE
-
-
 def test_every_persona_has_a_real_device():
     for e in _POOL:
         renderer = e["prefs"]["zoom.stealth.webgl.renderer"]
-        labels = [d["label"] for d in _DATA["by_renderer"].get(renderer, [])]
-        assert labels, renderer
-        if e.get("device"):
-            assert e["device"] in labels
+        assert _DATA["by_renderer"].get(renderer), renderer
 
 
 def test_the_port_gives_mozilla_s_own_answers():
@@ -214,11 +202,7 @@ def test_every_device_sanitizes_to_its_bucket():
                     renderer, d["label"], _angle_renderer(d), shown, _sanitize(renderer)))
     for i, e in enumerate(_POOL):
         renderer = e["prefs"]["zoom.stealth.webgl.renderer"]
-        if e.get("device"):
-            devs = [W.choose_gfx_device({"renderer": renderer, "device": e["device"]}, 0)]
-        else:
-            devs = [d for d in _DATA["by_renderer"].get(renderer, []) if not d.get("slot_only")]
-        for d in devs:
+        for d in _DATA["by_renderer"].get(renderer, []):
             shown = _sanitize(_angle_renderer(d))
             if shown != _sanitize(renderer):
                 problems.append("slot %d can declare %s: %s shows %s, the slot declares %s" % (
@@ -261,10 +245,8 @@ def test_declared_from_the_profile_on_every_host(monkeypatch, platform):
     monkeypatch.setattr(sys, "platform", platform)
     for seed in range(0, 400, 7):
         prof = generate_profile(seed=seed)
-        persona = W.select_persona(seed)
-        assert prof.gpu.renderer == persona["renderer"]  # the device moved no persona
         dev = W.gfx_device_for(prof.gpu.renderer, prof.gpu.device)
-        assert dev is not None and dev == W.choose_gfx_device(persona, seed)
+        assert dev is not None and dev["label"] == prof.gpu.device
         prefs = translate_profile_to_prefs(prof, timezone="America/New_York")
         # the device's own outcomes, with the compositing features at the software decision
         # (test_software_compositing_is_declared)
@@ -272,22 +254,17 @@ def test_declared_from_the_profile_on_every_host(monkeypatch, platform):
         assert prefs["zoom.stealth.gfx.feature_status"] == expected_declaration(dev["feature_status"])
 
 
-def test_replacement_slots_declare_their_own_device():
-    pool = W._gpu_pool()
-    for p in pool:
-        if p["device"]:
-            for seed in range(50):
-                assert W.choose_gfx_device(p, seed)["label"] == p["device"]
+def _devices(renderer):
+    """The devices the profile draws for a renderer, with their weights (`_fpforge/data/gpu_devices.json`)."""
+    from invisible_core._fpforge.generate import TABLES
+    return TABLES["gpu_devices"].rows([renderer])
 
 
 def test_every_device_of_a_bucket_is_reachable():
-    by_label = {}
-    for seed in range(4000):
-        p = W.select_persona(seed)
-        d = W.choose_gfx_device(p, seed)
-        by_label.setdefault(p["renderer"], set()).add(d["label"])
-    for renderer, labels in by_label.items():
-        assert labels == {d["label"] for d in _DATA["by_renderer"][renderer]}, renderer
+    for renderer, devs in _DATA["by_renderer"].items():
+        assert {o.value for o in _devices(renderer)} == {d["label"] for d in devs}, renderer
+        seen = {generate_profile(seed, pin={"gpu.renderer": renderer}).gpu.device for seed in range(400)}
+        assert seen == {d["label"] for d in devs}, renderer
 
 
 # ── the engine's contract for zoom.stealth.gfx.feature_status (2026-11-01) ───
@@ -357,7 +334,8 @@ def test_every_session_emits_a_value_the_engine_accepts(monkeypatch, platform):
         prefs = translate_profile_to_prefs(generate_profile(seed=seed), timezone="America/New_York")
         assert contract_violations(prefs["zoom.stealth.gfx.feature_status"]) == [], seed
         # the engine's gate also refuses an empty renderer or vendor
-        assert prefs["zoom.stealth.webgl.renderer"] and prefs["zoom.stealth.webgl.vendor"], seed
+        from _gpu_prefs import gpu_of  # here and not at the top: the proof of a registry row collects this file on the code before the fix
+        assert gpu_of(prefs)["renderer"] and gpu_of(prefs)["vendor"], seed
 
 
 def test_a_session_without_a_persona_is_refused_not_emptied():
@@ -369,20 +347,23 @@ def test_a_session_without_a_persona_is_refused_not_emptied():
         translate_profile_to_prefs(alien, timezone="America/New_York")
 
 
-def test_a_profile_without_a_device_label_still_declares_one():
-    # a Profile made before the device existed carries "": the seed's own draw
+def test_a_profile_without_a_device_of_its_bucket_is_refused():
+    """The device is a field of the profile, drawn among its renderer's, and the prefs read it and nothing else."""
     import dataclasses
     prof = generate_profile(seed=12)
-    old = dataclasses.replace(prof, gpu=dataclasses.replace(prof.gpu, device=""))
-    a = translate_profile_to_prefs(prof, timezone="America/New_York")["zoom.stealth.gfx.feature_status"]
-    b = translate_profile_to_prefs(old, timezone="America/New_York")["zoom.stealth.gfx.feature_status"]
-    assert a == b
+    for device in ("", "a-device-of-no-bucket"):
+        other = dataclasses.replace(prof, gpu=dataclasses.replace(prof.gpu, device=device))
+        with pytest.raises(ValueError, match="no device"):
+            translate_profile_to_prefs(other, timezone="America/New_York")
 
 
-# ── weights inside a bucket (2026-11-01) ─────────────────────────────────────
-# Intel and AMD integrated buckets: the GPU family's share among Firefox desktop users;
-# NVIDIA and AMD discrete: equal (no family above the report's threshold).
+# ── weights inside a persona (#419) ──────────────────────────────────────────
+# gpu_devices.json, written by scripts/tables/mozilla_hardware.py from the week of Firefox's public hardware report kept
+# in scripts/tables/sources/mozilla-hardware-report.json: a device with a family weighs its family's share, the cards
+# of a vendor share equally what its share leaves beyond the families the report names for it.
 _UNSUPPORTED_BY_WINDOWS_11 = ("hd4000", "hd520")   # Ivy Bridge, Skylake
+_REPORT = json.loads((Path(__file__).resolve().parents[1] / "scripts" / "tables" / "sources"
+                      / "mozilla-hardware-report.json").read_text(encoding="utf-8"))["figures"]
 
 
 def test_no_device_of_a_cpu_windows_11_does_not_support():
@@ -390,36 +371,29 @@ def test_no_device_of_a_cpu_windows_11_does_not_support():
     assert not [l for l in labels if l.startswith(_UNSUPPORTED_BY_WINDOWS_11)]
 
 
-def test_a_bucket_is_weighed_by_family_or_not_at_all():
+def test_a_device_weighs_its_family_s_share_or_an_equal_part_of_its_vendor_s():
+    """Known-bad: a weight of a device written by hand in win_gfx_devices.json, as before #419, or the UHD 620 of Kaby
+    Lake Refresh weighed by a family the report does not count its id in (gen9-kabylake-gt2, twice its share)."""
     for renderer, devs in _DATA["by_renderer"].items():
-        devs = [d for d in devs if not d.get("slot_only")]   # the ones the unpinned slots draw
-        if not devs:
-            continue
-        families = {d["family"] is None for d in devs}
-        assert len(families) == 1, renderer
-        if None in {d["family"] for d in devs}:
-            assert {d["weight"] for d in devs} == {1.0}, renderer
-        else:
-            assert all(d["weight"] > 0 for d in devs), renderer
-    # a slot_only device is named by exactly one pool entry, and that entry is in its bucket
-    for renderer, devs in _DATA["by_renderer"].items():
+        weights = {o.value: o.weight for o in _devices(renderer)}
+        assert set(weights) == {d["label"] for d in devs}, renderer
         for d in devs:
-            if d.get("slot_only"):
-                owners = [e for e in _POOL if e.get("device") == d["label"]]
-                assert len(owners) == 1, (d["label"], len(owners))
-                assert owners[0]["prefs"]["zoom.stealth.webgl.renderer"] == renderer, d["label"]
+            if d["family"]:
+                assert weights[d["label"]] == float(_REPORT["gpuModel_" + d["family"]]), d["label"]
+            assert "weight" not in d and "slot_only" not in d, d["label"]
+        assert len({weights[d["label"]] for d in devs if not d["family"]}) <= 1, renderer
 
 
 def test_the_draw_follows_the_weights():
+    """The device is the profile's pick of `gpu.device` among its renderer's options, so the shares of 20,000 seeds
+    are the weights of the table."""
     import collections
-    for renderer, all_devs in _DATA["by_renderer"].items():
-        devs = [d for d in all_devs if not d.get("slot_only")]
-        persona = {"renderer": renderer, "device": None}
+
+    from invisible_core._fpforge.pick import pick_option
+    for renderer in _DATA["by_renderer"]:
+        options = _devices(renderer)
         n = 20000
-        got = collections.Counter(W.choose_gfx_device(persona, s)["label"] for s in range(n))
-        total = sum(d["weight"] for d in devs)
-        for d in devs:
-            assert abs(got[d["label"]] / n - d["weight"] / total) < 0.015, (renderer, d["label"])
-        for d in all_devs:
-            if d.get("slot_only"):
-                assert got[d["label"]] == 0, (renderer, d["label"])
+        got = collections.Counter(pick_option(s, "gpu.device", options) for s in range(n))
+        total = sum(o.p / o.q for o in options)
+        for o in options:
+            assert abs(got[o.value] / n - o.p / o.q / total) < 0.015, (renderer, o.value)

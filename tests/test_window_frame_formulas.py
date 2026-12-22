@@ -17,6 +17,8 @@ per scale. The expected values below are typed here, from the private RetailCapt
 * the per-dpi table of analysis/window-geometry/metrics-dpi/README.md (model of the
   disassembly, checked at 96 / 120 / 144 / 192 dpi against the runner's own values).
 """
+import dataclasses
+
 import pytest
 
 from invisible_core import window_frame as wf
@@ -122,6 +124,18 @@ def test_the_bar_is_rounded_once_on_the_sum_in_app_units():
     assert wf.apd(1.75) == 34
     assert _per_term_bar(1.75, "normal") == 148
     assert chrome_height_device(1.75, "normal") == 149
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("scale,density,expected", [
+    (2.25, "normal", 189), (2.25, "compact", 162),
+    (0.5, "normal", 43), (0.75, "normal", 64),
+], ids=["2.25-normal", "2.25-compact", "0.5-normal", "0.75-normal"])
+def test_the_bar_where_the_app_unit_does_not_divide_the_pixel_is_the_derived_value(scale, density, expected):
+    # Derived from Firefox 159 (FrameToWidgetOffset rounds the sum once with NS_lroundf, apd = lround(60 / scale)):
+    # 2.25 has apd 27, so (5094 au / 27) is 189 normal and 162 compact; the two captures of round r14
+    # (dpr1/1366x768/m_dppx0.5 and m_dppx0.75, retail mozInnerScreenY at devPixelsPerPx 0.5 and 0.75) read 43 and 64.
+    assert chrome_height_device(scale, density) == expected
 
 
 @pytest.mark.unit
@@ -329,7 +343,11 @@ def test_every_accepted_scale_has_prefs_equal_to_the_functions(scale):
 @pytest.mark.parametrize("scale", [1.33, 1.1, 1.8, 0.75, 2.75, 3.25, 5.5])
 def test_a_scale_windows_does_not_offer_has_no_frame(scale):
     assert scale not in WINDOW_FRAME_BY_DPR
-    p = generate_profile(seed=5, pin={"screen.dpr": scale})
+    whole = generate_profile(seed=5)
+    s = whole.screen
+    with pytest.raises(ValueError, match="pin screen.dpr: .* is not one of"):  # the generator refuses it
+        generate_profile(seed=5, pin={"screen.width": s.width, "screen.height": s.height, "screen.dpr": scale})
+    p = dataclasses.replace(whole, screen=dataclasses.replace(s, dpr=scale))  # made by hand, the frame refuses it
     with pytest.raises(ValueError, match="Windows does not offer"):
         p.screen.frame
 
@@ -391,11 +409,15 @@ def test_the_runner_resolutions_give_the_recorded_maximum(res, top):
     (1366, 768, 1.5, False), (3840, 2160, 3.5, True), (3840, 2160, 4.0, False),
 ])
 def test_a_scale_the_screen_does_not_offer_is_refused(w, h, scale, offered):
-    p = generate_profile(seed=7, pin={"screen.width": w, "screen.height": h, "screen.dpr": scale})
     assert wf.offers_scale(scale, w, h) is offered
     if offered:
+        p = generate_profile(seed=7, pin={"screen.width": w, "screen.height": h, "screen.dpr": scale})
         assert p.screen.frame == WINDOW_FRAME_BY_DPR[scale]
     else:
+        with pytest.raises(ValueError, match="does not offer %d%% on a %dx%d screen" % (scale * 100, w, h)):
+            generate_profile(seed=7, pin={"screen.width": w, "screen.height": h, "screen.dpr": scale})
+        whole = generate_profile(seed=7)  # a profile made by hand with it: the frame and the prefs refuse it as well
+        p = dataclasses.replace(whole, screen=dataclasses.replace(whole.screen, width=w, height=h, dpr=scale))
         with pytest.raises(ValueError, match="does not offer %d%% on a %dx%d screen" % (scale * 100, w, h)):
             p.screen.frame
         with pytest.raises(ValueError, match="does not offer"):
@@ -404,15 +426,20 @@ def test_a_scale_the_screen_does_not_offer_is_refused(w, h, scale, offered):
 
 @pytest.mark.unit
 def test_the_persona_pool_only_draws_screens_at_scales_windows_offers():
-    """Every (screen, scale) of cpt_screen_given_class_tier.json is offered by Windows: the
-    refusal never breaks a seed. Known-bad if the table gains e.g. 1920x1080 at 200%."""
-    import json
-    from importlib import resources
+    """Every (screen, scale) of the screen table is offered by Windows: the refusal never breaks a
+    seed. Known-bad if the table gains e.g. 1920x1080 at 200%."""
+    from invisible_core._fpforge.generate import TABLES
 
-    table = json.loads((resources.files("invisible_core._fpforge") / "data"
-                        / "cpt_screen_given_class_tier.json").read_text(encoding="utf-8"))["table"]
-    pairs = {(e["value"]["w"], e["value"]["h"], e["value"]["dpr"]) for rows in table.values() for e in rows}
-    assert len(pairs) == 15
+    pairs = {(o.value["width"], o.value["height"], o.value["dpr"])
+             for rows in TABLES["screens"].options.values() for o in rows}
+    # The table is what `scripts/tables/mozilla_hardware.py` computes from the report and StatCounter (25 options in the 77): the pairs are the script's, not a number typed here.
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("_tables_mozilla_hardware_frames", Path(__file__).resolve().parents[1] / "scripts" / "tables" / "mozilla_hardware.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    assert pairs == {(o["value"]["width"], o["value"]["height"], o["value"]["dpr"]) for o in script.screen_options()}
     not_offered = sorted(c for c in pairs if not wf.offers_scale(c[2], c[0], c[1]))
     assert not_offered == []
 

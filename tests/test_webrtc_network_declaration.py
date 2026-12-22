@@ -8,13 +8,14 @@ fields, a ``p6`` or a third one is malformed to the engine (``dom/media/webrtc/t
 
 * ``v4``: one private address, drawn from the seed with the frequencies of a measured population of home LANs;
 * ``v6``: ``1`` when the EXIT of the session has IPv6 on the road the session uses (``exit.v6``: an IPv6-only echo answered). It does
-  not depend on the UDP verdict. The IPv6 address of the host is not declared: the engine observes it with STUN on the exit.
+  not depend on the UDP verdict. The IPv6 address of the host is not declared here: it is the exit's, measured by the core and carried by the ``road`` of the proxy commands.
 
 The same seed and the same exit give the same declaration on every machine and with or without a proxy: the engine no longer
 reads the host's adapters, so a session without a proxy declares the same machine.
 """
 from __future__ import annotations
 
+import dataclasses
 import ipaddress
 import re
 from collections import Counter
@@ -44,7 +45,7 @@ def _dual_stack():
 
 def declared_network(seed, exit=None):
     """The product's function with the exit most of these tests want (the product's has NO default)."""
-    return _declared_network(seed, _ipv4_only() if exit is None else exit)
+    return _declared_network(seed, _ipv4_only() if exit is None else exit, proxy=None)
 
 _FORM = re.compile(r"^v4=(\d+\.\d+\.\d+\.\d+);v6=([01])$")
 
@@ -61,7 +62,7 @@ def test_the_declaration_has_exactly_the_fields_v4_and_v6():
     """``nr_stealth_network.h`` (engine of the 74): ``v4=<IPv4>;v6=<0|1>``, exactly two fields; a ``p6`` or a third field makes the
     declaration malformed and the engine gives no host candidate at all. Pinned for an exit with IPv4 only and for a dual-stack one."""
     for exit in (_ipv4_only(), _dual_stack()):
-        fields = network_to_declare(42, exit).split(";")
+        fields = network_to_declare(42, exit, proxy=None).split(";")
         assert [f.split("=", 1)[0] for f in fields] == ["v4", "v6"], fields
         assert fields[1] == ("v6=1" if exit.v6 else "v6=0")
 
@@ -108,13 +109,46 @@ def test_ipv6_follows_the_exit():
     assert on.v4 == declared_network(42).v4, "IPv6 must not move the address"
 
 
+def _ipv6_only():
+    return an_exit(EXIT6, v4=None, v6=EXIT6)
+
+
+def test_an_exit_without_ipv4_declares_v4_none_with_both_fields():
+    """The exit has no IPv4 (a proxy with an IPv6 exit only): the engine must be told, because the IPv4 literal of the DNS-over-HTTPS
+    bootstrap cannot be reached from it. ``v4=none`` in the same two-field form the engine parses, never a missing field."""
+    declared = declared_network(42, _ipv6_only())
+    assert declared.v4 == "none" and declared.v6 is True, declared
+    assert network_to_declare(42, _ipv6_only(), proxy=None) == "v4=none;v6=1"
+    assert network_to_declare(7, _ipv6_only(), proxy=None) == "v4=none;v6=1", "the seed does not decide the absence of IPv4"
+
+
+def test_an_exit_with_ipv4_declares_the_private_address_the_seed_draws_as_before():
+    """Negative control: for the same seed an exit WITH IPv4 declares the address it always declared (pinned in
+    ``test_the_same_seed_and_the_same_exit_give_the_same_declaration_everywhere``), with or without IPv6, and an exit without IPv4 does
+    not move the stream of the seed: the seed gives the same address to every exit that has IPv4."""
+    assert declared_network(42).env_value() == "v4=192.168.1.101;v6=0"
+    assert declared_network(42, _dual_stack()).env_value() == "v4=192.168.1.101;v6=1"
+    assert network_to_declare(2**31 - 1, _dual_stack(), proxy=None) == network_to_declare(2**31 - 1, _ipv4_only(), proxy=None).replace("v6=0", "v6=1")
+    assert declared_network(42, _ipv6_only()).env_value() != declared_network(42).env_value()
+    assert all(ipaddress.IPv4Address(declared_network(s).v4).is_private for s in range(200))
+
+
+def test_an_exit_of_which_nothing_is_known_is_declared_as_before_never_as_v4_none_and_v6_0():
+    """Negative control. An exit with neither family is an exit nobody measured (a launch given its zone and language measures none;
+    ``Exit.v4`` is ``None`` only for an exit KNOWN to have no IPv4 when ``Exit.v6`` is there). The engine refuses ``v4=none;v6=0`` (no
+    family at all) and gives no host candidate, so such a launch declares the address and ``v6=0`` it always declared."""
+    unknown = an_exit(None, v4=None, v6=None)
+    assert network_to_declare(42, unknown, proxy=None) == "v4=192.168.1.101;v6=0" == network_to_declare(42, _ipv4_only(), proxy=None)
+    assert unknown.has_no_ipv4 is False and _ipv6_only().has_no_ipv4 is True
+
+
 def test_the_udp_verdict_does_not_decide_ipv6():
     """IPv6 for DNS and HTTP is the browser's whatever the relay carries: the same exit with a relay that carries nothing
     declares the same IPv6."""
     from invisible_core._exit import UdpProbe
 
     dual = _dual_stack()
-    relayless = dual.__class__(dual.seen, dual.v4, dual.v6, UdpProbe("refused"), None)
+    relayless = dataclasses.replace(dual, udp=UdpProbe("refused"))
     assert relayless.udp_verdict == "no"
     assert declared_network(42, relayless).env_value() == declared_network(42, dual).env_value()
 
@@ -129,7 +163,7 @@ def test_the_exit_has_no_default():
 
 # What the core calls the IPv6 exit a home has (``invisible_core._exit.prefix6_of``): a global unicast address, not Teredo, 6to4 nor
 # documentation, and only a /64 is a prefix. The engine of the 74 takes no prefix from the core (``nr_stealth_network.h``: the
-# declaration is ``v4=...;v6=...``, the engine observes the address), so the table is the core's own definition, kept as the
+# declaration is ``v4=...;v6=...``, the address is the road's), so the table is the core's own definition, kept as the
 # cases it had.   (text, is it an IPv6 exit a home has)
 _HOME_EXIT_V6 = [
     ("2a01:e0a:1f2:3450::/64", True),
@@ -205,8 +239,8 @@ def test_every_session_declares_the_network_with_or_without_a_proxy():
     import inspect
 
     assert "proxied" not in inspect.signature(network_to_declare).parameters
-    assert network_to_declare(42, _ipv4_only()) == declared_network(42).env_value()
-    assert network_to_declare(42, _dual_stack()) == declared_network(42, _dual_stack()).env_value()
+    assert network_to_declare(42, _ipv4_only(), proxy=None) == declared_network(42).env_value()
+    assert network_to_declare(42, _dual_stack(), proxy=None) == declared_network(42, _dual_stack()).env_value()
 
 
 def test_the_core_own_direct_launch_declares_the_network(monkeypatch, tmp_path):
@@ -219,25 +253,25 @@ def test_the_core_own_direct_launch_declares_the_network(monkeypatch, tmp_path):
                             lambda tz, proxy, locale, _exit=exit, **_kw: SessionGeo("America/New_York", _exit))
         monkeypatch.delenv("STEALTHFOX_WEBRTC_NETWORK", raising=False)
         plan = build_launch_plan(42, profile_dir=tmp_path, binary_path="firefox", timezone="America/New_York")
-        assert plan.env["STEALTHFOX_WEBRTC_NETWORK"] == network_to_declare(42, exit)
+        assert plan.env["STEALTHFOX_WEBRTC_NETWORK"] == network_to_declare(42, exit, proxy=None)
 
 
 def test_the_declaration_travels_in_the_environment_variable_the_registry_names():
     assert environment.WEBRTC_NETWORK == "STEALTHFOX_WEBRTC_NETWORK"
     assert environment.WEBRTC_NETWORK in environment.SETTINGS and environment.WEBRTC_NETWORK in environment.READ
-    env = build_launch_env({}, network_declared="v4=192.168.1.9;v6=0", base_env={})
+    env = build_launch_env({}, network_declared="v4=192.168.1.9;v6=0", base_env={}, exit_has_no_ipv4=False)
     assert env["STEALTHFOX_WEBRTC_NETWORK"] == "v4=192.168.1.9;v6=0"
 
 
 def test_a_value_the_caller_already_set_wins():
     env = build_launch_env({}, network_declared="v4=192.168.1.9;v6=0",
-                           base_env={"STEALTHFOX_WEBRTC_NETWORK": "v4=10.0.0.5;v6=1"})
+                           base_env={"STEALTHFOX_WEBRTC_NETWORK": "v4=10.0.0.5;v6=1"}, exit_has_no_ipv4=False)
     assert env["STEALTHFOX_WEBRTC_NETWORK"] == "v4=10.0.0.5;v6=1"
 
 
 def test_an_environment_built_by_hand_without_a_declaration_has_no_variable():
     """Only a caller that composes an environment itself can leave it out; the two session builders never do."""
-    assert "STEALTHFOX_WEBRTC_NETWORK" not in build_launch_env({}, base_env={})
+    assert "STEALTHFOX_WEBRTC_NETWORK" not in build_launch_env({}, base_env={}, exit_has_no_ipv4=False)
 
 
 def test_the_address_is_declared_once_and_no_pref_repeats_it():
@@ -257,7 +291,7 @@ def test_the_address_is_declared_once_and_no_pref_repeats_it():
 
 
 def test_ipv6_is_one_fact_and_the_core_writes_no_pref_for_it(monkeypatch, tmp_path):
-    """IPv6 is ONE fact for the whole browser: ``v6=0`` means no IPv6 for DNS, HTTP and ICE alike (and ``v6=1`` is the exit's, never a constant). The ENGINE reads the
+    """IPv6 is ONE fact for the whole browser: ``v6=0`` means no IPv6 for ICE and no IPv6 connection for DNS answers and HTTP (and ``v6=1`` is the exit's, never a constant). The ENGINE reads the
     fact per context (``StealthExitFamily.cpp``: this declaration, or ``setContextProxy.v6`` for a context with a proxy of its own),
     so there is no ``network.dns.disableIPv6`` and the core writes NO pref (nor any launch-plan key) that mentions ``disableIPv6``. Pinned for the proxied and the direct session, in the
     prefs the core composes, in the user.js the plan writes, in its argv and environment, and in every pref key the

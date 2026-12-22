@@ -38,6 +38,10 @@ import re
 import subprocess
 import sys
 
+#: The two files of an open release line, the branch of the wrapper and the engine of its candidate: they are added together when a line opens and
+#: deleted together when it is merged (scripts/wrapper_on_this_core.py, `choose_wrapper_ref`), and both decide what the jobs run on.
+LINE_FILES = ("ci/wrapper-line", "ci/engine-candidate.json")
+
 #: The files of the jobs themselves: a change of any of them runs the jobs.
 JOB_FILES = (
     ".github/workflows/ci.yml",
@@ -47,6 +51,8 @@ JOB_FILES = (
     "scripts/wrapper_on_this_core.py",
     "scripts/wrapper_test_seconds.json",
     "scripts/wrapper_job_needed.py",
+    "scripts/verify_series_run.sh",
+    *LINE_FILES,
     "tests/test_the_wrapper_job_runs_on_the_core.py",
     "tests/test_wrapper_job_needed.py",
 )

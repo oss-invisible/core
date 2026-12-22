@@ -47,7 +47,9 @@ SKIP_DIRS = (".*", "build", "dist", "venv", "node_modules", "__pycache__", "*.eg
 #: Options of pytest that take a value in the next token (the value is not a path).
 VALUE_OPTIONS = {"-m", "-k", "-o", "-p", "-c", "-n", "-W", "--ignore", "--ignore-glob", "--deselect", "--junitxml", "--junit-xml",
                  "--rootdir", "--maxfail", "--timeout", "--durations", "--tb", "--confcutdir", "--basetemp", "--override-ini",
-                 "--cache-dir", "--import-mode", "--log-level", "--color", "--capture", "--junit-prefix", "--reruns"}
+                 "--cache-dir", "--import-mode", "--log-level", "--color", "--capture", "--junit-prefix", "--reruns",
+                 # pytest-xdist: the value is a number or a name, never a path (the parallel run of ci.yml: `-n 4 --dist loadfile --max-worker-restart 0`)
+                 "--dist", "--max-worker-restart", "--numprocesses"}
 HERE_ROOT = {None, "", ".", "./"}
 
 

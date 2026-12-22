@@ -290,7 +290,8 @@ def _emitted(monkeypatch) -> Dict[str, list]:
     socks = {"server": "socks5://127.0.0.1:1080", "username": "u", "password": "p"}
     # Seeds move the sampled values; these pins move WHICH prefs exist or the
     # branch a value comes from, so one seed is enough for them.
-    switches = [{"hardware.accessibility_overrides": True},
+    switches = [{"hardware.reduced_motion": True, "hardware.reduced_transparency": True, "hardware.inverted_colors": True,
+                 "hardware.accessibility_theme": True},
                 {"hardware.max_touch_points": 10}, {"desktop.overlay_scrollbars": False},
                 {"hardware.storage_enabled": False}, {"hardware.fake_media_devices": False}]
     runs = [(seed, pin, vd) for seed in (0, 42, 1561645783)

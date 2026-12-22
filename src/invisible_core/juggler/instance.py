@@ -32,16 +32,19 @@ has, and that reason did not change when the code was copied.
 """
 from __future__ import annotations
 
+import contextlib
 import itertools
+import sys
 import threading
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional
 
 from invisible_core import SessionLocale, parse_proxy
 from invisible_core._exit import Exit
+from invisible_core._fpforge.draw import check_seed
+from invisible_core.windows_version import windows_version_to_declare
 from invisible_core._geo import GeoTimezoneError
 from invisible_core._offloop import off_the_loop
-from invisible_core._udp_exit import (
-    ExitCache, UdpVerdict, launch_proxy_command, own_proxy_context)
+from invisible_core._udp_exit import ExitCache, launch_proxy_command, own_proxy_context
 
 from invisible_core.juggler import connection
 from invisible_core import write_user_js
@@ -50,6 +53,8 @@ from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.deadline import Deadline
 from invisible_core.juggler.injected import InjectedScript
 from invisible_core.juggler.lifecycle import Lifecycle
+from invisible_core.persona_file import (LiveContext, LiveState, PersonaWatcher, follows, live_commands, persona_path,
+                                         take_persona, values_from_declaration, write_persona)
 
 
 class EngineError(Exception):
@@ -103,6 +108,13 @@ def take_session_motion(prefs: Dict) -> tuple:
     writing a session identifier into the profile, which no test that drives a
     browser would notice.
 
+    ⛔ THE SEED IS CHECKED HERE, ONCE, WHERE THE ENGINE'S PREF ENTERS THE HAND,
+    with the same `check_seed` as the profile: an int in 0 .. 2**31 - 1. A float
+    or a str is not converted, and a seed the profile would refuse does not get
+    a hand of its own. (`CursorMotion` takes a stream seed derived with
+    `sub_seed`, up to 64 bits, so it cannot hold this check; the session seed
+    reaches it only through here and `from_seed`.)
+
     ⛔ A MALFORMED VALUE RAISES rather than falling back to no rhythm. Emitting
     input at pipe speed is precisely the failure these personae exist to
     remove, and a fallback would make it the quiet default whenever the
@@ -112,7 +124,7 @@ def take_session_motion(prefs: Dict) -> tuple:
     seed = rest.pop(SESSION_SEED_PREF, None)
     budget_ms = rest.pop(MOTION_BUDGET_PREF, None)
     return (rest,
-            (None if seed is None else int(seed)),
+            (None if seed is None else check_seed(seed)),
             (None if budget_ms is None else int(budget_ms) / 1000.0))
 
 
@@ -141,11 +153,13 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
            proxy: Optional[Dict[str, str]] = None,
            ready_timeout: Optional[float] = 60.0,
            udp_stun_servers: Optional[List[str]] = None,
-           udp_exit: Union[str, UdpVerdict, None] = None,
-           exit: Optional[Exit] = None,
+           exit: Optional[Exit],
            # The engine's launch line WITHOUT the profile; used only when the core must GENERATE the security state (a changed engine, no cached generation for it).
            # None is invisible's own launch line, `[executable, -headless, -no-remote]`.
-           engine_argv: Optional[List[str]] = None) -> "Browser":
+           engine_argv: Optional[List[str]] = None,
+           # The session's seed, from which the Windows version it declares is drawn (`windows_version.windows_version_to_declare`).
+           # None: no version is declared, and neither variable reaches the engine (not even one `env` carries).
+           seed: Optional[int] = None) -> "Browser":
     """Start the patched Firefox and hand back a `Browser` ready to open pages.
 
     `udp_stun_servers` (`"ip:port"` IPv4 literals and `"[ipv6]:port"` IPv6 literals; None = the public defaults) is where a
@@ -153,16 +167,13 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
     call measures with it; the browser's environment, argv and pipe never carry it (the launch's prefs carry it to the engine,
     in `stealthfox.network.exit_stun_servers`, composed by `prefs.py`).
 
-    `udp_exit` is the FINAL verdict the launch's geo step measured for `proxy` (`SessionGeo.exit.udp_verdict`: `coherent`, `no`,
-    `unmeasured`), or a `UdpVerdict` that is final; it is what `Browser.setBrowserProxy` declares as `udp`. A verdict that
-    is not final refuses the launch (`EngineError`, before the browser starts): the proxy goes to the engine once, with its
-    verdict, never with a promise of one. A launch that composed no session passes none, and the proxy is declared
-    `unmeasured`, never `coherent`.
-
-    `exit` is the exit the launch's geo step measured for `proxy` (`SessionGeo.exit`). When it is given and `udp_exit` is
-    not, `udp_exit` is the verdict of that exit (`exit.udp_verdict`): one fact, never two. The returned `Browser` keeps a
-    conclusive `exit` (one that saw an address) for the life of that browser only, so a context given the same proxy does
-    not measure it again.
+    `exit` is the exit the launch's geo step measured (`SessionGeo.exit`), keyword-only and with no default: a caller that has
+    none says `None`, and the session's first command is then built from `Exit.unmeasured` (`_udp_exit.launch_proxy_command`). The
+    first command, `Browser.setBrowserProxy` or `Browser.setNoBrowserProxy`, carries the road of that exit (`Exit.to_road`: its
+    forms, its families and the UDP road), the one fact; a road that cannot be told to the engine is an `EngineError`, before the
+    browser starts. This core speaks only to an engine that declares `road`: an engine that does not declare it refuses the command. The
+    returned `Browser` keeps a conclusive `exit` (one that saw an address) for the life of that browser only, so a context given
+    the same proxy does not measure it again.
 
     `env` is the WHOLE environment the browser gets, or None to inherit this
     process's. ⛔ A given environment is not a patch on top of `os.environ`:
@@ -189,6 +200,9 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         # would write a session identifier onto disk for no reader at all.
         browser_prefs, session_seed, motion_budget_s = take_session_motion(
             prefs or {})
+        # ⛔ WHAT THE LAUNCHER DECLARED FOR THE PERSONA FILE (the seed, the pin and the position) is taken out here too, before the
+        # profile sees the prefs: it names no pref of the browser (`persona_file.PERSONA_PREF`).
+        browser_prefs, declared = take_persona(browser_prefs)
         # The persona's keyboards, out of the prefs like the seed: declared by
         # `prefs._apply_locale`; from the language alone when a caller wrote
         # its prefs without it.
@@ -196,16 +210,17 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         layout = browser_prefs.pop(KEYBOARD_LAYOUT_PREF, None) or profiles_pref(
             browser_prefs.get("intl.accept_languages") or "")
         write_user_js(files.profile, browser_prefs, engine=executable, engine_argv=engine_argv)
+        # The persona file, written with the values this launch declares: the file a person edits to change the values that change while the
+        # session runs (`persona_file`). A launch that declares no seed has no machine to describe, and writes none.
+        persona = values_from_declaration(browser_prefs, declared, seed=seed, keyboard=layout)
+        if persona is not None:
+            write_persona(files.profile, persona)
         # ⛔ PARSED BEFORE THE BROWSER STARTS, so a proxy we cannot express
         # refuses the launch instead of leaving a process running without one.
-        proxy_command = None
-        if proxy:
-            if udp_exit is None and exit is not None:
-                udp_exit = exit.udp_verdict
-            try:
-                proxy_command = launch_proxy_command(proxy, udp_exit=udp_exit)
-            except ValueError as exc:
-                raise EngineError("the proxy cannot be applied: %s" % exc)
+        try:
+            proxy_command = launch_proxy_command(proxy, exit=exit)
+        except ValueError as exc:
+            raise EngineError("the proxy cannot be applied: %s" % exc)
         # ⛔ THE PROXY IS SET BY THE CORE'S `launch`, before any page exists,
         # and a proxy the engine refuses closes the browser there. ONE
         # DEADLINE, `ready_timeout`, bounds the readiness, the proxy and the
@@ -219,8 +234,9 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
                                  headless=bool(headless), env=files.env,
                                  argv_extra=list(args or []),
                                  ready_timeout=ready_timeout,
-                                 proxy=proxy_command,
-                                 locale=browser_prefs.get("intl.locale.requested"))
+                                 proxy_command=proxy_command,
+                                 locale=browser_prefs.get("intl.locale.requested"),
+                                 windows_version=None if seed is None else windows_version_to_declare(seed))
     except connection.ReplyTimeout:
         files.remove()
         raise
@@ -239,6 +255,11 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
                           layout=layout, udp_stun_servers=udp_stun_servers)
         if proxy and exit is not None:
             browser.exit_cache.remember(proxy, exit)
+        if persona is not None:
+            from invisible_core.persona_file import Location
+            declared_location = (declared or {}).get("location")
+            browser.watch_persona(files.profile, persona,
+                                  default_location=Location(**declared_location) if declared_location else None)
         return browser
     except BaseException:
         conn.close()
@@ -247,14 +268,16 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
 
 
 def _own_proxy_exit(options: Dict, udp_stun_servers: Optional[List[str]], cache: Optional[ExitCache],
-                    seed: Optional[int]) -> tuple:
+                    seed: Optional[int], *, launch_context: bool = False) -> tuple:
     """For a context given a proxy of its own: ``(the params of Browser.setContextProxy, the options with the exit's facts)``.
 
     The whole decision is :func:`invisible_core._udp_exit.own_proxy_context`, the one function of the core for that context; this
     only says its refusals as an `EngineError`, with the cause. A context whose exit cannot be seen and that needs it for a zone
-    it was not given is refused as a launch is, and nothing is invented or borrowed from the launch's own exit."""
+    it was not given is refused as a launch is, and nothing is invented. The default context (``launch_context``), the launch's own,
+    takes the exit the launch measured, whatever it saw; a context created later reuses it only when it saw an address, and one
+    given another proxy has the exit of that proxy."""
     try:
-        return own_proxy_context(options, udp_stun_servers, cache, seed)
+        return own_proxy_context(options, udp_stun_servers, cache, seed, launch_context=launch_context)
     except ValueError as exc:
         raise EngineError("the context proxy cannot be applied: %s" % exc)
     except GeoTimezoneError as exc:
@@ -331,6 +354,10 @@ class Browser:
         #: commas), which every page's hands type on. Until 58.55.0 a page made
         #: here typed on the US keyboard whatever the persona's language.
         self.layout = layout
+        #: The values the session declares now (`persona_file.LiveState`), and the watcher of its persona file; None until
+        #: `watch_persona` (a launch that declared no seed has none).
+        self.live: Optional[LiveState] = None
+        self._persona_watcher: Optional[PersonaWatcher] = None
         #: Every page of the session gets the next number, and its acts are
         #: numbered from it (`PageActs`): two tabs never draw the same click,
         #: field or typed string. The Playwright wrapper numbers its pages the
@@ -495,9 +522,12 @@ class Browser:
         result = self.conn.send("Browser.createBrowserContext",
                                 {"removeOnDetach": True}, timeout=None)
         context_id = result["browserContextId"]
-        self.apply_context_options(context_id, options)
-        context = Context(self, options, context_id)
-        self.contexts.append(context)
+        with self._values_held():
+            follow = self._follows(options)
+            self.apply_context_options(context_id, options)
+            context = Context(self, options, context_id)
+            context.follows = follow
+            self.contexts.append(context)
         return context
 
     def default_context(self, options: Optional[Dict] = None) -> "Context":
@@ -516,10 +546,58 @@ class Browser:
         applied the same way.
         """
         options = dict(options or {})
-        self.apply_context_options(None, options)
-        context = Context(self, options, None)
-        self.contexts.append(context)
+        with self._values_held():
+            follow = self._follows(options)
+            self.apply_context_options(None, options)
+            context = Context(self, options, None)
+            context.follows = follow
+            self.contexts.append(context)
         return context
+
+    # ── the persona file ────────────────────────────────────────────────────
+    def _values_held(self):
+        """The session's values stay as they are while a context is made, from the values it follows to its place in `contexts`: a change of the
+        persona file is applied before the context or after it, never between (`LiveState.exclusive`). No lock without a persona file."""
+        return contextlib.nullcontext() if self.live is None else self.live.exclusive
+
+    def _follows(self, options: Dict) -> frozenset:
+        """Which of the session's values a context made with `options` follows: those its caller did not write for it, whatever the value it
+        wrote (`persona_file.follows`). Decided once, when the context is made."""
+        return frozenset() if self.live is None else follows(options)
+
+    def watch_persona(self, profile_dir: Any, values: Any, default_location: Any = None, interval: float = 1.0) -> None:
+        """Look at the persona file of `profile_dir` from now on: a valid change of the changeable values reaches the browser at once (see
+        `invisible_core.persona_file`). The thread is this process's own and ends with the browser."""
+        self.live = LiveState(values, default_location)
+        self._persona_watcher = PersonaWatcher(
+            persona_path(profile_dir), self.live, self.apply_persona_change,
+            log=lambda message: print("invisible_core: " + message, file=sys.stderr), interval=interval).start()
+
+    def live_defaults(self) -> Dict[str, Any]:
+        """The context options a context made NOW follows the session in, for an adapter that makes contexts with defaults of its own
+        (Selenium's, Puppeteer's): ``timezoneId``, ``locale`` and ``geolocation`` as the session declares them after a change of its persona
+        file, and nothing before one (the adapter's own defaults are then the launch's). The adapter merges these over its launch defaults,
+        under what its caller wrote for the context. A context made with them has the session's values of that moment, and since the adapter
+        wrote the three it is its caller's own and no later change reaches it (`persona_file.follows`: a field written is the writer's)."""
+        if self.live is None or not self.live.changed():
+            return {}
+        return self.live.defaults()
+
+    def apply_persona_change(self, change: Any) -> None:
+        """Carry a change to the engine, and the keyboard to the pages: one message for the contexts' zone and languages and the prefs, the
+        existing position command for the position, and for the keyboard the layout this client types on (no pref)."""
+        contexts = [LiveContext(c.context_id, c.follows) for c in list(self.contexts) if not c.closed]
+        for command, params in live_commands(change, contexts):
+            self.conn.send(command, params)
+        if "keyboard" in change.fields:
+            self.set_layout(change.values.keyboard)
+
+    def set_layout(self, layout: str) -> None:
+        """The keyboard every page types on, now: the pages that exist and the ones made later."""
+        self.layout = layout
+        for context in list(self.contexts):
+            for page in list(context.pages):
+                page.actions.keyboard.set_layout(layout)
 
     def apply_context_options(self, context_id: Optional[str],
                               options: Dict) -> None:
@@ -543,7 +621,7 @@ class Browser:
         if options.get("proxy"):
             own_proxy_command, options = _own_proxy_exit(
                 options, getattr(self, "udp_stun_servers", None), getattr(self, "exit_cache", None),
-                getattr(self, "session_seed", None))
+                getattr(self, "session_seed", None), launch_context=context_id is None)
         for name, command, field in self.ENGINE_OPTIONS:
             value = options.get(name)
             if value in (None, ""):
@@ -564,20 +642,16 @@ class Browser:
                 # decision for that tag, and nothing here derives it: the
                 # default context carries the launch decision's primary
                 # and gets back the list the profile declared.
-                value = SessionLocale.of(value).accept_languages
+                # After a change of the persona file the session's list is the file's, which need not be the one the table gives for
+                # its first tag: a context that follows the session is given the session's list.
+                kept = self.live.locale_list(options) if self.live is not None else None
+                value = kept or SessionLocale.of(value).accept_languages
             self.context_send(command,
                               {"browserContextId": context_id, field: value})
         # ⛔ The rest of the option set, each one a lever that was arriving
         # and going nowhere. They share one property: they are sent ONCE, as
         # context options, and never again - so a place that forgets one is a
         # feature that silently does not exist rather than one that fails.
-        #
-        # A context may carry its OWN proxy, overriding the browser-level one.
-        # Same refusal as the launch path: a context whose proxy cannot be
-        # expressed must not come back usable.
-        if own_proxy_command is not None:
-            self.context_send("Browser.setContextProxy",
-                              dict(own_proxy_command, browserContextId=context_id))
         headers = options.get("extraHTTPHeaders")
         if headers:
             self.context_send("Browser.setExtraHTTPHeaders",
@@ -656,6 +730,17 @@ class Browser:
             self.context_send("Browser.setDefaultViewport",
                               {"browserContextId": context_id,
                                "viewport": wanted})
+        # A context may carry its OWN proxy, overriding the browser-level one.
+        # Same refusal as the launch path: a context whose proxy cannot be
+        # expressed must not come back usable.
+        #
+        # ⛔ LAST, AFTER EVERY OTHER COMMAND ABOUT THE CONTEXT, as Playwright's own FFBrowserContext.initialize sends it. The engine opens
+        # the context's DoH connection (the warm one) when it receives `Browser.setContextProxy`, so the context must already be complete
+        # by then: the certificate errors, offline, the credentials, the zone and the rest are in place before it opens, and not after.
+        # Only the MEASUREMENT of the exit stays first (above): it decides the zone, the language and the position that are sent before.
+        if own_proxy_command is not None:
+            self.context_send("Browser.setContextProxy",
+                              dict(own_proxy_command, browserContextId=context_id))
 
     def context_send(self, command: str, params: Dict,
                      timeout: Optional[float] = None) -> Any:
@@ -690,6 +775,8 @@ class Browser:
         if self._closed:
             return
         self._closed = True
+        if self._persona_watcher is not None:
+            self._persona_watcher.stop()
         try:
             self.conn.close()
         except Exception:
@@ -739,6 +826,8 @@ class Context:
         #: cookies and storage are the profile's.
         self.context_id = context_id
         self.pages: List["Page"] = []
+        #: The session's values this context follows (`persona_file.follows`), set by the browser when it makes the context.
+        self.follows: frozenset = frozenset()
         #: The caller's context-level init scripts, in order. The engine's
         #: command replaces the list, so the accumulation lives here.
         self._init_scripts: List[str] = []

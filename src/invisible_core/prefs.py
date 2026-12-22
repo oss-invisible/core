@@ -36,7 +36,7 @@ from ._fpforge import Profile
 from ._fpforge.profile import branding_archive, voices_for
 from ._locale import SessionLocale
 from ._retail import table as _retail_table
-from ._webgl_personas import choose_gfx_device, gfx_device_for, persona_for, render_noise_seed
+from ._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_device_for, persona_for, webgl_persona_of
 from ._proxy import configure_proxy
 from ._udp_exit import server_text, stun_servers
 
@@ -453,18 +453,25 @@ _BASELINE: Dict[str, Any] = {
     "network.parental_controls_cached_state":             False,
 
     # NAMES: the DNS-over-HTTPS PROVIDER is the core's declaration; the STATE is the engine's.
-    #   The engine (Juggler) derives `network.trr.mode` (3 behind a proxy, the default 0 without one),
-    #   `network.trr.exclude-etc-hosts` and `network.trr.excluded-domains` from the proxies it is given (the browser proxy
-    #   and every context proxy), so the core declares none of those three. The provider is one declaration for every
-    #   session: without a proxy the engine never turns TRR on, so these two keys are inert there.
-    #   Why TRR at all: a name THE PAGE chooses (`iceServers`) must not reach the resolver of the machine, and must still
-    #   resolve: the exit decides where it points. Mode 3 sends every lookup to DoH with no fallback to the system
-    #   resolver, and a DoH request is an ordinary channel, so the proxy road the session already has carries it.
+    #   The engine (Juggler, `TrrPrefs.js`) never writes `network.trr.mode`: the global mode keeps Firefox's default, 0, with
+    #   and without a proxy. WHICH lookups go over DoH is decided by the engine's resolver hook, per lookup, from the
+    #   context of the lookup: a context that has a proxy (the browser proxy or its own) resolves TRR_ONLY, with no fallback
+    #   to the system resolver; a context without one resolves natively, as in retail. What Juggler does write, from the
+    #   proxies and the roads it is given, are three prefs: `network.trr.exclude-etc-hosts`, `network.trr.excluded-domains`
+    #   and `network.trr.stealth.roads` (the road of the browser and of each context with a proxy of its own: the kind of
+    #   proxy, the forms it accepts and what the exit has); with no proxy anywhere it clears the first two, and the third
+    #   keeps the direct entry of the browser once its road is decided (`TrrPrefs.js:280-289`). So the core declares none of
+    #   those, nor the mode. The provider is one declaration for every session: without a proxy no lookup is DoH, so these
+    #   two keys are inert there.
+    #   Why DoH at all: a name THE PAGE chooses (`iceServers`) must not reach the resolver of the machine, and must still
+    #   resolve: the exit decides where it points. A DoH request is an ordinary channel, so the proxy road the session
+    #   already has carries it.
     #   `bootstrapAddr` is the address of the DoH host, so that finding it needs no DNS. 162.159.61.4 is one of the
     #   addresses `mozilla.cloudflare-dns.com` answered with on 2026-11-11 (172.64.41.4 is the other); it is Cloudflare's
     #   anycast and the certificate is still checked against the host name. Both are USER values on purpose: Firefox's DoH
-    #   heuristics (`DoHController`) stand down when `network.trr.mode` or `network.trr.uri` has a user value. A caller
-    #   (an e2e with a local DoH) overrides them through `extra_prefs`, which is applied last.
+    #   heuristics (`DoHController`) stand down when `network.trr.uri` has a user value (and when `network.trr.mode` has
+    #   one, which the engine does not write). A caller (an e2e with a local DoH) overrides them through `extra_prefs`,
+    #   which is applied last.
     "network.trr.uri":                                    "https://mozilla.cloudflare-dns.com/dns-query",
     "network.trr.bootstrapAddr":                          "162.159.61.4",
     # Names the DoH service never sends over DoH: `localhost` only (Firefox answers it itself, 127.0.0.1 and ::1, and no
@@ -1014,7 +1021,7 @@ _BASELINE: Dict[str, Any] = {
     # WebGL numeric param overrides - kept empty (A/B test 2026-04-22 showed
     # mismatches between the values we shipped and ANGLE's real envelope
     # raised the studied system's ML tampering score). Slot kept for future experiments.
-    "zoom.stealth.webgl.int_params":                      "",
+    "zoom.stealth.webgl.persona":                         "",
     "zoom.stealth.webgl.int2_params":                     "",
     "zoom.stealth.webgl.shader_precisions":               "",
     "zoom.stealth.webgl.float_params":                    "",
@@ -1199,7 +1206,7 @@ def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
     the shared ANGLE D3D11 caps (vendor-independent - identical on any host, per the
     ANGLE source) and whose extension list is FORCED below. That is a coherent fake
     GPU that passes the studied system host-independently (the host's real GPU never leaks). If no
-    validated persona exists for the sampled gpu_class yet, fall back to the host-real
+    validated persona exists for the sampled GPU yet, fall back to the host-real
     renderer (empty -> native ANGLE; SanitizeRenderer at ClientWebGLContext.cpp:2592).
     Apply the telemetry-derived real-Firefox GPU persona on EVERY host (Win/Linux/Mac).
     We must ALWAYS look Windows (rule), and the WebGL override is platform-independent:
@@ -1211,14 +1218,9 @@ def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
     Returns the persona, because `_apply_extension_lists` needs to know whether
     one was applied.
 
-    ⛔ This READS the profile's persona, it does not choose one. It used to call
-    `select_persona(profile.seed)`, which was a second answer to a question
-    `generate_profile` had already answered, and the two diverged as soon as a
-    `pin` arrived: the profile said one GPU and this function wrote another into
-    the prefs, so `pin={"gpu.renderer": ...}` changed the label and never the
-    browser. The choice lives in `_webgl_personas.choose_persona`, called once
-    from `generate_profile`; here we look the chosen entry back up by the
-    renderer+vendor the profile carries.
+    It reads the persona the profile drew, by its renderer and vendor, and does
+    not choose one: a pin of the GPU reaches the browser because the profile and
+    the prefs read one decision.
     """
     persona = persona_for(profile.gpu.renderer, profile.gpu.vendor)
     if persona:
@@ -1229,6 +1231,12 @@ def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
         for _k, _v in persona["prefs"].items():
             if _k == "zoom.stealth.webgl2.enabled":
                 prefs["webgl.enable-webgl2"] = bool(_v)
+            elif _k == PERSONA_RECORD_KEYS[0]:
+                # The renderer, the vendor and the integer parameters are ONE pref (`WEBGL_PERSONA_PREF`): the engine reads the three in one
+                # take, and a change of the GPU while the session runs (the persona file) is one write of it.
+                prefs[WEBGL_PERSONA_PREF] = webgl_persona_of(persona)
+            elif _k in PERSONA_RECORD_KEYS:
+                continue
             else:
                 prefs[_k] = _v
         _route_float_pairs(prefs)
@@ -1236,12 +1244,10 @@ def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
         # it for the real device behind the persona's bucket (NAME|STATUS[|failureId]):
         # the engine answers GetFeatureStatus from it on every host, before the
         # gfx.blacklist.* prefs and both blocklists, so the host adapter decides nothing.
-        # A Profile made before the device existed carries "": the same draw
-        # generate_profile makes, from the seed.
-        _device = (gfx_device_for(profile.gpu.renderer, profile.gpu.device)
-                   or choose_gfx_device(persona, profile.seed))
+        _device = gfx_device_for(profile.gpu.renderer, profile.gpu.device)
         if not _device:
-            raise ValueError("the persona %r has no real device to declare" % profile.gpu.renderer)
+            raise ValueError("the persona %r has no device %r to declare"
+                             % (profile.gpu.renderer, profile.gpu.device))
         prefs["zoom.stealth.gfx.feature_status"] = _declare_software_compositing(
             _device["feature_status"])
         if sys.platform == "win32":
@@ -1275,10 +1281,8 @@ def _apply_msaa(prefs: Dict[str, Any], profile: Profile) -> None:
     # retail Windows, so a divergence between our builds is closed by moving
     # LINUX onto what Windows does, never the reverse.
     #
-    # `profile.webgl.msaa_samples` stays SAMPLED - removing it from the forge
-    # would renormalise the draw and remap every identity - but nothing reads it
-    # any more, which is why it is no longer offered as a pin. The gate that
-    # holds this is `test_every_pinnable_key_reaches_the_browser_or_says_why`.
+    # `profile.webgl.msaa_samples` is the same constant, 4. No pref reads it, so
+    # it is not a pin (`test_every_field_declared_as_read_by_no_pref_reaches_none`).
     _msaa = 4
     # DEAD: appears in NO file of the engine source; MSAA sample counts come from the real GL driver.
     # prefs["zoom.stealth.webgl.msaa"]        = _msaa
@@ -1346,8 +1350,8 @@ def context_geometry(profile: Profile) -> Dict[str, Dict[str, int]]:
 
 
 def _apply_hardware(prefs: Dict[str, Any], profile: Profile) -> None:
-    # Coherent with the sampled gpu_class by construction (the forge draws
-    # hw_concurrency conditioned on the GPU class).
+    # A count the processors of the persona's device have: the profile draws it
+    # for the device (threads.json).
     prefs["zoom.stealth.hw_concurrency"]      = profile.hardware.concurrency
     prefs["zoom.stealth.storage.quota_mb"]    = profile.hardware.storage_quota_mb
     # ── Touch: ONE declaration, three surfaces that must agree ──────────────
@@ -1427,10 +1431,10 @@ def _apply_hardware(prefs: Dict[str, Any], profile: Profile) -> None:
     # BEFORE the per-platform native code (nsXPLookAndFeel), so declaring them
     # needs no patch at all - they were simply never declared, and answered from
     # the host on both platforms.
-    _a11y = 1 if profile.hardware.accessibility_overrides else 0
-    prefs["ui.prefersReducedMotion"]          = _a11y
-    prefs["ui.prefersReducedTransparency"]    = _a11y
-    prefs["ui.invertedColors"]                = _a11y
+    # Each from its own field of the profile (a person may change the first two while the session runs: `persona_file.FIELDS`).
+    prefs["ui.prefersReducedMotion"]          = int(profile.hardware.reduced_motion)
+    prefs["ui.prefersReducedTransparency"]    = int(profile.hardware.reduced_transparency)
+    prefs["ui.invertedColors"]                = int(profile.hardware.inverted_colors)
     # The fourth of the family, added 2026-08-24. It governs `forced-colors`
     # and, on the rebound, `prefers-contrast`: Gecko DERIVES the latter from the
     # contrast ratio of the effective colours and it has no override at all, but
@@ -1442,7 +1446,7 @@ def _apply_hardware(prefs: Dict[str, Any], profile: Profile) -> None:
     # gone, without this line the decision would not have come back here - it
     # would have gone to the HOST, via
     # LookAndFeel::GetInt(IntID::UseAccessibilityTheme).
-    prefs["ui.useAccessibilityTheme"]         = _a11y
+    prefs["ui.useAccessibilityTheme"]         = int(profile.hardware.accessibility_theme)
 
 
 def _apply_audio(prefs: Dict[str, Any], profile: Profile) -> None:
@@ -1837,7 +1841,7 @@ def _apply_locale(prefs: Dict[str, Any], locale: SessionLocale) -> None:
     # it since the requested locale moved to intl.locale.requested, and the
     # pinned engine names it only to translate a distribution.ini
     # (tests/test_pref_types.py).
-    prefs["intl.locale.requested"]     = locale.primary
+    prefs["intl.locale.requested"]     = locale.firefox_language or locale.primary
     prefs["privacy.spoof_english"]     = 0
     # juggler.locale.override seeds the BrowsingContext LanguageOverride FIELD in
     # the parent process (BrowsingContext::Attach), whose DidSet drives BOTH
@@ -1918,15 +1922,14 @@ def _apply_timezone(prefs: Dict[str, Any], timezone: Optional[str]) -> None:
 
 
 def _apply_render_seed(prefs: Dict[str, Any], profile: Profile) -> None:
-    # Cross-process seed (canvas noise + DWrite gamma share this). Only
-    # zoom.stealth.fpp.hw_seed is read by the C++; the old zoom.stealth.seed
-    # alias was never declared in the yaml and read by nothing - dropped
-    # 2026-06-10. The render-noise seed is DECOUPLED from the identity seed and
-    # drawn from a calibrated CLEAN pool: the canvas/WebGL render HASH it drives
-    # is the studied system's dominant tampering_ml signal, and some hw_seeds yield a
-    # "suspicious" render hash. render_noise_seed() maps to the clean pool while
-    # keeping per-seed determinism + diversity. See _webgl_personas.
-    prefs["zoom.stealth.fpp.hw_seed"] = render_noise_seed(profile.seed)
+    # The seed of the canvas and WebGL readback noise, which the C++ reads from
+    # zoom.stealth.fpp.hw_seed: one of a calibrated clean list, drawn as a field of
+    # the profile (WebGLProfile.render_noise_seed). ONE seed, for the noise of the
+    # canvas, of WebGL AND of the audio (StealthAudioNoise reads the same pref): a
+    # change of it, which a person may make while the session runs (the persona
+    # file's `canvas_noise_seed`, `persona_file.FIELDS`), moves the three together;
+    # there is no pref of the audio's own.
+    prefs["zoom.stealth.fpp.hw_seed"] = profile.webgl.render_noise_seed
 
 
 def _apply_extension_lists(prefs: Dict[str, Any], persona) -> None:
@@ -2032,8 +2035,12 @@ def translate_profile_to_prefs(
 #     get_default_stealth_prefs  humanize
 #
 # Measured consequence: a caller using `get_default_stealth_prefs` with a SOCKS
-# proxy got no `network.proxy.*` pref at all, so the auth prefs the patched
-# binary reads were simply absent. Nothing compared the three dicts.
+# proxy got no `network.proxy.*` pref at all, and at that time the routing and
+# the authentication of a SOCKS proxy were such prefs, so they were simply
+# absent. Today no scheme is routed by a pref (the road is the engine's
+# `Browser.setBrowserProxy` command); the one proxy pref of the composed dict
+# is `network.proxy.allow_bypass` false (`configure_proxy`, called by
+# `compose_session_prefs`). Nothing compared the three dicts.
 #
 # The layers and their order are the union of what the three did, unchanged:
 #
@@ -2055,12 +2062,14 @@ HUMANIZE_MAX_SECONDS = 1.5
 
 
 class ComposedPrefs(NamedTuple):
-    """The prefs, and the proxy Playwright still has to be told about.
+    """The prefs, and the proxy the engine still has to be told about.
 
-    Two returns because `configure_proxy` has two outputs: it writes the SOCKS
-    auth prefs (which the binary reads) and hands back the HTTP/HTTPS dict
-    (which only Playwright can act on). A composer that returned prefs alone
-    would force every caller to run the proxy step a second time to recover it.
+    Two returns because `configure_proxy` has two outputs: it writes
+    `network.proxy.allow_bypass` false (the only proxy pref, for every scheme)
+    and hands back the validated endpoint dict, which goes to the engine in
+    its `Browser.setBrowserProxy` command (the field keeps its old name,
+    `playwright_proxy`). A composer that returned prefs alone would force every
+    caller to run the proxy step a second time to recover it.
     """
     prefs: Dict[str, Any]
     playwright_proxy: Optional[Dict[str, str]]
@@ -2203,7 +2212,7 @@ def invisible_libraries_prefs(invisible_libraries: Any) -> Dict[str, Any]:
 #: written, and it is plain assignment, so a caller's `extra_prefs` cannot override it.
 DISPLAY_CORE_OWNED_PREF = "zoom.stealth.display.core_owned"
 
-#: The STUN servers the engine observes the IPv6 address of the exit from (``StealthExitStun.cpp``): ``ip:port`` entries
+#: The STUN servers the engine asks for its STUN observation of the exit (``StealthExitStun.cpp``): ``ip:port`` entries
 #: separated by commas, an IPv6 literal between brackets (``[2606:4700:49::]:3478``); the engine uses the IPv6 literals and
 #: ignores the IPv4 ones, and an empty list is no binding. The core writes it at every launch from the SAME list as its UDP
 #: measurement of the exit (:func:`exit_stun_servers_pref`), so there is ONE list and ONE place that turns it into text.
@@ -2251,7 +2260,7 @@ def compose_session_prefs(
 
     `udp_stun_servers` (`"ip:port"` IPv4 and `"[ipv6]:port"` IPv6 literals; None = the defaults of the UDP measurement) is
     the list the core measures the exit of a SOCKS5 proxy from, and the same list is written as the pref
-    `stealthfox.network.exit_stun_servers`, which is where the engine observes the IPv6 address of the exit from. It is
+    `stealthfox.network.exit_stun_servers`, which is where the engine asks for its STUN observation of the exit. It is
     keyword-only and None is the convention of every other `udp_stun_servers` of the core, so a caller that does not name
     one gets the defaults it already measures with.
     """

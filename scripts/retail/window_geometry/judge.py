@@ -13,7 +13,7 @@ Red when:
     origin, and the differences between launch a and launch b (the timing `now` left out) are printed, never red;
   * at every scale reached live (display mode), at every resolution, the MAXIMIZED step is not exactly what the core declares
     (invisible_core, read from the source of this checkout by frame_table.py): the invisible border (GetWindowRect width
-    minus work-area width, halved), screenX = round-half-up(-border / dpr) and round(mozInnerScreenY * dpr) =
+    minus work-area width, halved), screenX = round-half-up(-border / dpr) and round(mozInnerScreenY * the scale a page lives, 60 / apd(dpr)) =
     declared_maximized_ui(frame, the measured screen.availHeight in CSS px), i.e. the density rule, which depends on the
     window size. This is also the proof that Marionette does not change the frame.
 A scale Windows would not take is "not reachable live: derived path" and is not red by itself.
@@ -64,6 +64,7 @@ def derived(step: Dict[str, Any], dpr: float) -> Dict[str, Any]:
     """The numbers of a step the verdict and the table are made of (device pixels unless it says CSS)."""
     native, chrome, content = step["native"], step["chrome"], step["content"]
     left, top, right, bottom = native["window_rect"]
+    scale = frame_table.effective_scale(dpr)  # a page converts a device size by it (the work area); a window position by dpr
     work = native["work_rect"]
     client = native["client_rect"]
     origin_x, origin_y = native["client_origin"]
@@ -80,7 +81,7 @@ def derived(step: Dict[str, Any], dpr: float) -> Dict[str, Any]:
             "page_inner": [content["innerWidth"], content["innerHeight"]], "page_outer": [content["outerWidth"], content["outerHeight"]],
             "screen_wh": [screen.get("width"), screen.get("height")], "event_dxdy": [content["events"]["dx"], content["events"]["dy"]],
             "client_rect": list(client), "window_rect": [left, top, right, bottom],
-            "work_css": [(work[2] - work[0]) / dpr, (work[3] - work[1]) / dpr]}
+            "work_css": [(work[2] - work[0]) / scale, (work[3] - work[1]) / scale]}
 
 
 def check_maximized(run: Dict[str, Any], table: Dict[float, Any]) -> List[Tuple[str, str, Any, Any, bool]]:
@@ -90,12 +91,12 @@ def check_maximized(run: Dict[str, Any], table: Dict[float, Any]) -> List[Tuple[
     content = run["steps"]["maximized"]["content"]
     d = derived(run["steps"]["maximized"], dpr)
     screen_x = content["screenX"]
-    ui = half_up(content["mozInnerScreenY"] * dpr)
+    ui = half_up(content["mozInnerScreenY"] * frame_table.effective_scale(dpr))
     avail = content["screen"]["availHeight"]
     want_x, want_ui = half_up(-frame.border / dpr), frame_table.declared_maximized_ui(frame, avail)
     return [("border", "(GetWindowRect width - rcWork width) / 2", d["border"], frame.border, d["border"] == frame.border),
             ("screenX", "round-half-up(-border / dpr)", screen_x, want_x, screen_x == want_x),
-            ("maximized_ui", f"round(mozInnerScreenY * dpr) at availHeight {avail}", ui, want_ui, ui == want_ui)]
+            ("maximized_ui", f"round(mozInnerScreenY * effective scale) at availHeight {avail}", ui, want_ui, ui == want_ui)]
 
 
 def name_of(run: Dict[str, Any]) -> str:
@@ -299,7 +300,7 @@ def popup_lines(step_name: str, step: Dict[str, Any], dpr: float, frame: Any = N
     events = content["events"]
     return [f"    {step_name} (window.open features {step.get('features')!r}): native window rect {[left, top, right, bottom]} "
             f"size dev {right - left}x{bottom - top} client rect {client} client origin {origin} "
-            f"window top to client top {origin[1] - top} content top dev {half_up(content['mozInnerScreenY'] * dpr)} "
+            f"window top to client top {origin[1] - top} content top dev {half_up(content['mozInnerScreenY'] * frame_table.effective_scale(dpr))} "
             f"position dev {[left, top]} css {[left / dpr, top / dpr]} "
             f"border L/R/B {origin[0] - left}/{right - client_right}/{bottom - client_bottom}{model}",
             f"    {step_name} page: inner {[content['innerWidth'], content['innerHeight']]} outer "

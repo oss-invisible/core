@@ -58,3 +58,8 @@ def declared_maximized_ui(frame: Any, avail_height_css: float, path: Path = CONS
     """The chrome height (device px) a maximized window declares at this availHeight (CSS): the core's density rule."""
     return core_constants(path).declared_maximized_ui(frame, avail_height_css)
 
+
+def effective_scale(dpr: float, path: Path = CONSTANTS) -> float:
+    """The scale a page lives at the display scale Windows names (60 / apd(dpr), window_frame.effective_scale): what a page
+    reads as devicePixelRatio, and what turns a device size the page reads (mozInnerScreenY, the work area) into CSS."""
+    return core_constants(path).effective_scale(dpr)

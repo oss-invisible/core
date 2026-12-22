@@ -48,7 +48,9 @@ def test_the_generated_protocol_has_the_five_domains():
     # 81 since the proxy handshake: `Browser.setNoBrowserProxy`, the explicit "this session has no proxy" that the
     # Juggler waits for (with `Browser.setBrowserProxy`) before it lets a proxied channel start.
     # 82 since firefox-63: `Page.addBinding` (a binding of one page, for page.expose_function); the published firefox-63 declares it.
-    assert len(COMMANDS) == 82, "commands: %d" % len(COMMANDS)
+    # 83 since persona-live: `Browser.applyPersonaLive` (the change of the persona file reaches the engine in one message: the fields of the
+    # contexts and the prefs of a closed list); the engine declares it in Protocol.js and the mirror is regenerated from it.
+    assert len(COMMANDS) == 83, "commands: %d" % len(COMMANDS)
     assert len(EVENTS) == 35, "events: %d" % len(EVENTS)
 
 
@@ -78,23 +80,35 @@ def test_the_commands_the_client_will_use_are_declared():
     assert "Page.dispatchTrustedInputEvents" not in COMMANDS
 
 
-def test_both_proxy_commands_declare_the_measured_udp_exit():
-    """The proxy declaration carries the UDP exit the core measured (`_udp_exit`): an optional `udp`, one of three
-    words. The engine is a closed world, so a command sent with `udp` before the field is declared is REFUSED."""
-    for name in ("Browser.setBrowserProxy", "Browser.setContextProxy"):
-        field = COMMANDS[name]["params"]["fields"]["udp"]
-        assert field == {"k": "Optional",
-                         "of": {"k": "Enum", "values": ["coherent", "no", "unmeasured"]}}, name
-    assert len(COMMANDS) == 82, "the field adds no command"
+_PROXY_COMMANDS = ("Browser.setBrowserProxy", "Browser.setContextProxy", "Browser.setNoBrowserProxy")
+_FORM = {"k": "Enum", "values": ["accepted", "refused", "unmeasured"]}
 
 
-def test_only_the_context_proxy_declares_whether_its_exit_has_ipv6():
-    """A context given a proxy of its own declares ``v6``: whether the exit of THAT proxy has IPv6 (``_udp_exit.context_proxy_command``).
-    The field is optional and the engine reads it absent as an exit without IPv6; the browser's own proxy has none (the launch's network
-    is declared by the prefs), and the engine is a closed world: a ``v6`` sent to ``Browser.setBrowserProxy`` would be refused."""
-    context = COMMANDS["Browser.setContextProxy"]["params"]["fields"]
-    assert context.get("v6") == {"k": "Optional", "of": {"k": "Boolean"}}
-    assert "v6" not in COMMANDS["Browser.setBrowserProxy"]["params"]["fields"]
+def test_the_three_proxy_commands_declare_the_road_of_the_exit():
+    """The proxy declaration carries the ROAD of the exit the core measured (`Exit.to_road`): a required field `road`, the one type
+    `browserTypes.Road`. The engine is a closed world, so a command sent without `road`, or with it incomplete, is REFUSED. Changed
+    with the schema of the engine (Protocol.js: `browserTypes.Road` and the three commands): the field `udp` (an optional enum of
+    `coherent`, `no`, `unmeasured`) is now `road.exit.udp`, an enum of `whole`, `none`. Each form writes its enum inline, with no
+    alias of its own, so the generator of a published core reads the protocol: same fields, same values, no `ref` on a form.
+    `exit.v6` is the IPv6 address of the exit the core measured (a string), or null for an exit without IPv6: not a boolean."""
+    road = {"k": "Object", "ref": "browserTypes.Road", "fields": {
+        "forms": {"k": "Object", "fields": {"name": _FORM, "address": _FORM, "port_80": _FORM}},
+        "exit": {"k": "Object", "fields": {"v4": {"k": "Boolean"}, "v6": {"k": "Nullable", "of": {"k": "String"}},
+                                           "udp": {"k": "Enum", "values": ["whole", "none"]}}}}}
+    for name in _PROXY_COMMANDS:
+        assert COMMANDS[name]["params"]["fields"]["road"] == road, name
+    assert len(COMMANDS) == 83, "the field adds no command"
+
+
+def test_no_proxy_command_declares_udp_v4_or_v6_apart_from_the_road():
+    """The three fields that used to travel beside the proxy (`udp` on the two proxy commands, `v6` and `v4` on the context's) are
+    the `road` now, one fact in one place: the engine is a closed world, so one of them sent beside the road would be refused, and
+    `Browser.setNoBrowserProxy` takes the road alone. Changed with the schema of the engine (Protocol.js, the same three commands)."""
+    for name in _PROXY_COMMANDS:
+        fields = COMMANDS[name]["params"]["fields"]
+        for old in ("udp", "v4", "v6"):
+            assert old not in fields, "%s still declares %s" % (name, old)
+    assert set(COMMANDS["Browser.setNoBrowserProxy"]["params"]["fields"]) == {"road"}
 
 
 def test_every_protocol_name_this_package_writes_is_declared():

@@ -22,20 +22,22 @@ from pathlib import Path
 
 import pytest
 
+from _exit_support import a_session_without_a_proxy
 from invisible_core.launch import build_launch_env, build_launch_plan
+from invisible_core.windows_version import windows_version_to_declare
 
 NAME = "MOZ_CRASHREPORTER_DISABLE"
 
 
 @pytest.mark.unit
 def test_the_launch_environment_turns_the_crash_reporter_off():
-    assert build_launch_env({}, base_env={})[NAME] == "1"
+    assert build_launch_env({}, base_env={}, exit_has_no_ipv4=False)[NAME] == "1"
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("hosts", ["0", "", "no"])
 def test_what_the_caller_s_environment_says_does_not_turn_it_on(hosts):
-    assert build_launch_env({}, base_env={NAME: hosts})[NAME] == "1"
+    assert build_launch_env({}, base_env={NAME: hosts}, exit_has_no_ipv4=False)[NAME] == "1"
 
 
 @pytest.mark.unit
@@ -95,7 +97,10 @@ def test_an_engine_that_refuses_a_launch_leaves_no_crash_reporter(monkeypatch):
         assert dropped == 1, "%s is not declared by this core, so there is nothing to remove" % UNDECLARED
         user_js.write_text("\n".join(kept) + "\n", encoding="utf-8")
 
-        c = conn.launch(binary, profile, headless=True, env=plan.env, ready_timeout=60.0)
+        # The Windows version of the seed, so that the one declaration removed is the only one missing.
+        c = conn.launch(binary, profile, headless=True, env=plan.env, ready_timeout=60.0,
+                        windows_version=windows_version_to_declare(6023),
+                        proxy_command=a_session_without_a_proxy())
         try:
             c.send("Browser.enable", {"attachToDefaultContext": True})
             c.send("Browser.newPage", {})

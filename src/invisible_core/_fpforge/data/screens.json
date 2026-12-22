@@ -1,0 +1,211 @@
+{
+ "_meta": {
+  "source": "Firefox Public Data Report, hardware, week of 2026-12-07 (https://analysis-output.telemetry.mozilla.org/public-data-report/hardware/hwsurvey-weekly.json): the share of each of the 13 monitor resolutions it names (device pixels, first monitor, every system, `Other` left out, renormalised), times the scale of each, fitted by EM to the desktop screen resolutions of StatCounter, worldwide, Nov 2026 (https://gs.statcounter.com/chart.php?device=Desktop&device_hidden=desktop&multi-device=true&statType_hidden=resolution&region_hidden=ww&granularity=monthly&statType=Screen%20Resolution&region=Worldwide&fromInt=202611&toInt=202611&fromMonthYear=2026-11&toMonthYear=2026-11&csv=1, sha256 618c1fd2a402856897ae7545342bbd10fac9727ed68bb8a72b6602c01dfb32d4, CC BY-SA 3.0) on the scales Windows offers for the resolution (window_frame.offered_scales); a pair under 1e-06 of the screens is left out",
+  "sha256": "b43ef7b4d1974da961416bfbca976e653720a5a56bc295e710971e863f90c6a6",
+  "script": "scripts/tables/mozilla_hardware.py"
+ },
+ "kind": "one",
+ "parents": [],
+ "rows": [
+  {
+   "value": {
+    "width": 1024,
+    "height": 768,
+    "dpr": 1.0
+   },
+   "weight": 0.012912417763852864
+  },
+  {
+   "value": {
+    "width": 1280,
+    "height": 1024,
+    "dpr": 1.0
+   },
+   "weight": 0.02510933659746139
+  },
+  {
+   "value": {
+    "width": 1366,
+    "height": 768,
+    "dpr": 1.0
+   },
+   "weight": 0.1457709010158568
+  },
+  {
+   "value": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 1.0
+   },
+   "weight": 0.02139186605702832
+  },
+  {
+   "value": {
+    "width": 1600,
+    "height": 900,
+    "dpr": 1.0
+   },
+   "weight": 0.02275159350343968
+  },
+  {
+   "value": {
+    "width": 1600,
+    "height": 900,
+    "dpr": 1.25
+   },
+   "weight": 0.020779026376355397
+  },
+  {
+   "value": {
+    "width": 1680,
+    "height": 1050,
+    "dpr": 1.0
+   },
+   "weight": 0.01243113616286173
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1080,
+    "dpr": 1.0
+   },
+   "weight": 0.41391519464133464
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1080,
+    "dpr": 1.25
+   },
+   "weight": 0.11442706746057381
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1080,
+    "dpr": 1.5
+   },
+   "weight": 0.03517678070945754
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1200,
+    "dpr": 1.0
+   },
+   "weight": 0.013465337534262756
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1200,
+    "dpr": 1.25
+   },
+   "weight": 0.01995143632040397
+  },
+  {
+   "value": {
+    "width": 1920,
+    "height": 1200,
+    "dpr": 1.5
+   },
+   "weight": 0.023655322695326414
+  },
+  {
+   "value": {
+    "width": 2560,
+    "height": 1440,
+    "dpr": 1.0
+   },
+   "weight": 0.036745779725951944
+  },
+  {
+   "value": {
+    "width": 2560,
+    "height": 1440,
+    "dpr": 1.25
+   },
+   "weight": 0.007759213969381171
+  },
+  {
+   "value": {
+    "width": 2560,
+    "height": 1440,
+    "dpr": 2.0
+   },
+   "weight": 0.003299761486778365
+  },
+  {
+   "value": {
+    "width": 2560,
+    "height": 1600,
+    "dpr": 1.0
+   },
+   "weight": 0.013740733330952666
+  },
+  {
+   "value": {
+    "width": 2880,
+    "height": 1800,
+    "dpr": 1.5
+   },
+   "weight": 0.0013978130131439741
+  },
+  {
+   "value": {
+    "width": 2880,
+    "height": 1800,
+    "dpr": 2.0
+   },
+   "weight": 0.018511006583516818
+  },
+  {
+   "value": {
+    "width": 2880,
+    "height": 1800,
+    "dpr": 2.25
+   },
+   "weight": 0.0024556174555232456
+  },
+  {
+   "value": {
+    "width": 3440,
+    "height": 1440,
+    "dpr": 1.0
+   },
+   "weight": 0.011393706008952944
+  },
+  {
+   "value": {
+    "width": 3840,
+    "height": 2160,
+    "dpr": 1.5
+   },
+   "weight": 0.009414967786807216
+  },
+  {
+   "value": {
+    "width": 3840,
+    "height": 2160,
+    "dpr": 2.0
+   },
+   "weight": 0.009948307448758303
+  },
+  {
+   "value": {
+    "width": 3840,
+    "height": 2160,
+    "dpr": 2.5
+   },
+   "weight": 0.002750214687199351
+  },
+  {
+   "value": {
+    "width": 3840,
+    "height": 2160,
+    "dpr": 3.0
+   },
+   "weight": 0.0008454616648187394
+  }
+ ]
+}

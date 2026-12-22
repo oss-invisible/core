@@ -162,6 +162,27 @@ def apd(scale: float) -> int:
     return max(1, int(floor(AU_PER_CSS / scale + 0.5)))
 
 
+def effective_scale(scale: float) -> float:
+    """The scale a page lives, 60 / apd(scale): the devicePixelRatio of the retail, and the one number the CSS pixel is
+    worth in device pixels. At 175% Windows says 1.75 but apd is lround(60 / 1.75) = 34, so a page lives 60 / 34 =
+    1.7647; at the scales that divide 60 (1, 1.25, 1.5, 2, 2.5, 3, 4, 5) it is the scale itself. It is the float to show;
+    the arithmetic of a conversion stays in whole app units (`css_of_device`)."""
+    return AU_PER_CSS / apd(scale)
+
+
+def css_of_device(device: int, scale: float) -> int:
+    """Device pixels to CSS pixels as `screen.width / height / availWidth / availHeight` read them: the device size of
+    the screen in app units (device * apd, nsDeviceContext::GetRect / GetClientRect, gfx/src/nsDeviceContext.cpp
+    L202-217: LayoutDeviceIntRect::ToAppUnits(screen rect, AppUnitsPerDevPixel())) and then
+    CSSIntRect::FromAppUnitsRounded (nsScreen::GetRect L99, GetAvailRect L152; layout/base/Units.h L308-310:
+    NSAppUnitsToIntPixels(coord, 60.0f) = NSToIntRound(float(coord) / 60.0f), gfx/src/nsCoord.h L334-337; NS_lroundf,
+    xpcom/ds/nsMathUtils.h L31-33, is `int32_t(x + 0.5f)` for a positive x): half up. The division is in integers,
+    `_lround_div(device * apd, 60)`: a quotient is at most 16384 (a device size of at most 16384, apd of at most 60), so
+    its float ulp is at most 2**-9 and a quotient that is not a tie is at least 1/120 from one: Gecko's float rounding
+    and this integer one agree on every size, and no float decides a tie. A device size is not negative."""
+    return _lround_div(device * apd(scale), AU_PER_CSS)
+
+
 def border_au(css_px: int, scale: float) -> int:
     """A CSS border in app units after Servo's snap, floored to whole device
     pixels with a minimum of one (servo/components/style/values/specified/
@@ -175,7 +196,8 @@ def _offset_device(box_css: int, scale: float) -> int:
     CSS px plus the content border. Boxes keep their exact app-unit size and the
     offset the page sees is rounded once on the sum
     (BrowserParent::GetChildProcessOffset -> LayoutDeviceIntPoint::
-    FromAppUnitsRounded, dom/ipc/BrowserParent.cpp L2725-2759)."""
+    FromAppUnitsRounded, dom/ipc/BrowserParent.cpp L2725-2759, through
+    nsLayoutUtils::FrameToWidgetOffset, which rounds with NS_lroundf)."""
     return _lround_div(box_css * AU_PER_CSS + border_au(CONTENT_BORDER_CSS, scale), apd(scale))
 
 
@@ -255,3 +277,12 @@ def offers_scale(scale: float, width_px: int, height_px: int) -> bool:
     """Whether a display scale (1.25 = 125%) is one Windows offers on this screen."""
     return int(floor(scale * 100 + 0.5)) in offered_scales(width_px, height_px)
 
+
+
+def check_panel(width_px: int, height_px: int, scale: float) -> None:
+    """A ValueError unless Windows offers `scale` on a screen of this native resolution: the whole panel, as a record
+    (its width and height each have their own domain, and a scale is of the screen that offers it)."""
+    if not offers_scale(scale, width_px, height_px):
+        raise ValueError("Windows does not offer %d%% on a %dx%d screen: it keeps at least 800x600 effective pixels, so "
+                         "this screen offers up to %d%% (window_frame.max_offered_scale)"
+                         % (int(floor(scale * 100 + 0.5)), width_px, height_px, max_offered_scale(width_px, height_px)))

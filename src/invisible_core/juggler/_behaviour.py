@@ -88,6 +88,7 @@ from typing import (Any, Callable, Dict, Iterable, List, Optional, Sequence,
                     Tuple)
 
 from .._floats import exact_sum, log2 as exact_log2
+from .._fpforge.draw import check_seed
 from ..seedmix import sub_seed
 
 __all__ = [
@@ -391,6 +392,7 @@ class PointerPersona:
 
     @classmethod
     def from_seed(cls, seed: int) -> "PointerPersona":
+        seed = check_seed(seed)
         r = _rng(seed, "pointer-persona")
         return cls(
             seed=seed,
@@ -548,6 +550,7 @@ class TypingPersona:
 
     @classmethod
     def from_seed(cls, seed: int) -> "TypingPersona":
+        seed = check_seed(seed)
         r = _rng(seed, "typing-persona")
         return cls(
             seed=seed,
@@ -598,6 +601,7 @@ class InputLatency:
 
     @classmethod
     def from_seed(cls, seed: int) -> "InputLatency":
+        seed = check_seed(seed)
         r = _rng(seed, "input-latency")
         return cls(seed=seed, median_ms=r.uniform(6.0, 11.0),
                    sigma=r.uniform(0.30, 0.45))

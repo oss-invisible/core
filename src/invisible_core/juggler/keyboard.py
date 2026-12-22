@@ -337,23 +337,7 @@ class Keyboard:
         #: keyboard of the same language (msctf's defaults with no Toggle
         #: values). Windows keeps one active keyboard per language, and so does
         #: this class. Only a character no keyboard has is inserted as text.
-        self.profiles = _parse_profiles(layout)
-        self.layouts = [klid for _lang, klid in self.profiles]
-        self._closures = [closure_for(l) for l in self.layouts]
-        self._languages = list(dict.fromkeys(lang for lang, _klid in self.profiles))
-        #: The active keyboard of each language, as Windows remembers it.
-        self._current = {lang: next(i for i, (l, _k) in enumerate(self.profiles) if l == lang)
-                         for lang in self._languages}
-        self._active = 0
-        #: ⛔ AN OPEN CASE, DECLARED: a right-to-left system. msctf gives the
-        #: switch between keyboards of one language no shortcut when
-        #: SM_MIDEASTENABLED is set, and what sets it is not yet known (the
-        #: bit of gpsi->dwSRVIFlags; win32k's RTL test reads the UI language).
-        #: Until it is, a persona whose language is written right to left
-        #: never switches keyboard inside a language: a character only another
-        #: keyboard of the same language has is inserted as text.
-        first = int(self.profiles[0][0], 16)
-        self._intra_switch = not ((first & 0x3FF) in _RTL_PRIMARY or first in _RTL_LANGIDS)
+        self._set_profiles(layout)
         #: ⛔ THE RHYTHM HAS AN OWNER NOW, and this is it.
         #:
         #: A keypress used to be two protocol messages back to back, so a page
@@ -382,13 +366,47 @@ class Keyboard:
         #: (`_behaviour.InputLatency`, [B299]), drawn per key event; None
         #: sends none, and the engine hands the key over as it is born.
         self.latency = latency
-        #: ⛔ THE STROKE THE KEY EVENTS GO OUT IN (`_stroke.Stroke`), None outside one. Each event leaves at its planned instant on this
-        #: class's own clock and its reply is collected when the stroke ends: the schedule is never the engine's. `_at` is the instant
+        #: ⛔ THE STROKE THE KEY EVENTS GO OUT IN (`_stroke.Stroke`), None outside one. Each event carries its planned instant and is
+        #: written at once, or EARLY_MS before it when that is further (`_stroke.Stroke.send`): the engine holds it for the instant, and
+        #: its reply is collected when the stroke ends, so the schedule is never the engine's replies. `_at` is the instant
         #: (ms from the start of the stroke) of the last event sent, `_mark` the earliest instant the next one may have: `_hold` and
         #: `_due` only raise it, they do not sleep.
         self._stroke = None
         self._at = 0.0
         self._mark = 0.0
+
+    def _set_profiles(self, layout) -> None:
+        """The input profiles of the persona and everything derived from them, in one place: the constructor and
+        :meth:`set_layout` both come through here, so a keyboard changed while the session runs is the keyboard a new
+        one would be built as. Nothing is assigned until every part is built, so a layout that cannot be built leaves the
+        keyboard as it was."""
+        profiles = _parse_profiles(layout)
+        layouts = [klid for _lang, klid in profiles]
+        closures = [closure_for(l) for l in layouts]
+        languages = list(dict.fromkeys(lang for lang, _klid in profiles))
+        #: The active keyboard of each language, as Windows remembers it.
+        current = {lang: next(i for i, (l, _k) in enumerate(profiles) if l == lang) for lang in languages}
+        #: ⛔ AN OPEN CASE, DECLARED: a right-to-left system. msctf gives the
+        #: switch between keyboards of one language no shortcut when
+        #: SM_MIDEASTENABLED is set, and what sets it is not yet known (the
+        #: bit of gpsi->dwSRVIFlags; win32k's RTL test reads the UI language).
+        #: Until it is, a persona whose language is written right to left
+        #: never switches keyboard inside a language: a character only another
+        #: keyboard of the same language has is inserted as text.
+        first = int(profiles[0][0], 16)
+        self.profiles = profiles
+        self.layouts = layouts
+        self._closures = closures
+        self._languages = languages
+        self._current = current
+        self._active = 0
+        self._intra_switch = not ((first & 0x3FF) in _RTL_PRIMARY or first in _RTL_LANGIDS)
+
+    def set_layout(self, layout) -> None:
+        """The persona's keyboards, changed while the session runs (the persona file, `persona_file`): the next key is typed on
+        the new first keyboard, as when a user changes the input language of their Windows. The keys held and the modifiers
+        stay as they are: a key down when the layout changes is released as it was pressed."""
+        self._set_profiles(layout)
 
     # ── the resolution ──────────────────────────────────────────────────────
     @property
@@ -643,7 +661,7 @@ class Keyboard:
 
         ⛔ ON THE PLAN, NOT ON ANY REPLY. The engine answers a key event after it has held it for its `latency` (PageAgent
         `_dispatchKeyEvent`), and a loaded host answers later still; the hold counts from the instant the event was PLANNED, and
-        nothing here sleeps: the stroke does, on the client's clock, until the instant comes."""
+        nothing here sleeps: the instant is carried by the command, and the engine holds it until it comes."""
         self._mark = max(self._mark, self._at + ms)
 
     def _due(self, planned_ms: float) -> None:
@@ -793,7 +811,7 @@ class Keyboard:
                 lead_at[i], lag = next(timing)
             if ends[i]:
                 lag_at[i] = lag
-        # ⛔ EVERY EVENT IS SENT AT ITS PLANNED TIME FROM THE START OF THE ACTION, on this client's clock, and none waits for the reply of
+        # ⛔ EVERY EVENT CARRIES ITS PLANNED TIME FROM THE START OF THE ACTION, the engine holds it until then, and none waits for the reply of
         # another. The engine holds the reply of a key event for its `latency` (about 11 ms, PageAgent `_dispatchKeyEvent`) and a loaded
         # host answers later still (1.7 s, measured, with the page already holding the key): sending the next key behind that reply
         # made every key after it late, and what a page read as the rhythm was the host's. Key i goes down at `start`, the sum of the
@@ -859,7 +877,8 @@ class Keyboard:
         """The text goes in without key events. This is what is needed for
         a character that is not on the layout."""
         # No `stroke` and no `at`: the command does not declare them, and the protocol rejects what it does not declare. Inside a
-        # stroke it still goes at its instant, and its reply is collected with the others. The engine keeps it in the page's one
+        # stroke it is still written AT its instant (the client sleeps for it, where a tagged command goes up to EARLY_MS earlier), and its
+        # reply is collected with the others. The engine keeps it in the page's one
         # order of input commands, so it never overtakes a key still waiting for its birth.
         # ⛔ KNOWN LIMIT: an input event with no key (this one) is born at its delivery, not at the plan's instant: after a stall it
         # carries the delivery's time, where a key of the same stroke carries the plan's.

@@ -21,8 +21,8 @@ from ._fpforge import (
     ScreenProfile,
     WebGLProfile,
     generate_profile,
+    pin_keys,
 )
-from ._webgl_personas import forced_gpu_class, select_persona, render_noise_seed
 from .prefs import (
     context_geometry,
     ComposedPrefs,
@@ -56,6 +56,8 @@ from .seal import EngineMismatch, active_seal, verify_engine
 from .launch import LaunchPlan, build_launch_env, build_launch_plan, write_user_js
 # The host network a session declares to the engine (both env builders call it).
 from ._webrtc_network import network_to_declare
+# The Windows version a session declares to the engine, one draw per seed (`launch.build_launch_env` writes both variables).
+from .windows_version import windows_version_to_declare
 
 # One headline version, and it is the honest one.
 #
@@ -96,6 +98,7 @@ __all__ = [
     "resolve_session_seed",
     # fingerprint generation
     "generate_profile",
+    "pin_keys",
     "Profile",
     "GPUProfile",
     "ScreenProfile",
@@ -103,10 +106,6 @@ __all__ = [
     "AudioProfile",
     "CodecProfile",
     "WebGLProfile",
-    # webgl personas
-    "forced_gpu_class",
-    "select_persona",
-    "render_noise_seed",
     # prefs
     "translate_profile_to_prefs",
     "compose_session_prefs",
@@ -144,6 +143,7 @@ __all__ = [
     "LaunchPlan",
     "build_launch_env",
     "network_to_declare",
+    "windows_version_to_declare",
     "EngineMismatch",
     "active_seal",
     "verify_engine",

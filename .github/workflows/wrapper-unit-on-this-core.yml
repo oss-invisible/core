@@ -138,6 +138,8 @@ jobs:
           git show origin/main:scripts/ci_regressions.py > "$RUNNER_TEMP/core-main/ci_regressions.py"
           git show origin/main:scripts/ci_skips.py > "$RUNNER_TEMP/core-main/ci_skips.py"
           echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
+      # On four workers, one FILE to a worker, as the wrapper's own leg runs it (its tests.yml): the runners have four cores. In one process the Windows
+      # leg took 26 minutes, and run 50995512958 was cut at the 30 of the job with a fifth of the suite still to run. A worker that dies is not replaced.
       - name: the wrapper's unit suite (the selection of its gate), on this core
         working-directory: wrapper
         env:
@@ -146,7 +148,7 @@ jobs:
           unset PYTEST_ADDOPTS
           python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
           mapfile -t ARGS < "$RUNNER_TEMP/unit_args.txt"
-          python -m pytest "${ARGS[@]}" -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
+          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
       - name: the leg ran with the pinned GeoIP database
         if: always()
         working-directory: wrapper

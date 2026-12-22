@@ -11,6 +11,10 @@
 # Run from the root of the core's checkout. PYTHON names the interpreter (default python3); RUNNER_TEMP is where the files are written.
 set -euo pipefail
 PY="${PYTHON:-python3}"
+# The version of the proof is judged where a release is (a tag, a merge group, a push to main, a pull request from release/*): the scope is
+# decided by `proof-scope` from the variables every step has, so the text of this step is the same on every path and no `if:` can skip it.
+# Skipped only when `proof-scope` prints exactly `not-judged`: a script that dies or prints nothing leaves the check to run.
+if [ "$("$PY" scripts/wrapper_on_this_core.py proof-scope)" = "not-judged" ]; then exit 0; fi
 SERIES=oss-invisible/firefox_antidetect_patch
 D="$RUNNER_TEMP/release-plan"
 mkdir -p "$D"

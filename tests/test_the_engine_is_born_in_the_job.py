@@ -568,8 +568,8 @@ _ENGINE_CLIENT = textwrap.dedent("""
     prefs = dict(compose_session_prefs(
         profile, locale="en-US", timezone="America/New_York").prefs)
     browser = launch(binary, prefs=prefs, profile_dir=profile_dir,
-                     env=token.stamp(build_launch_env(prefs)), headless=True,
-                     ready_timeout=120)
+                     env=token.stamp(build_launch_env(prefs, exit_has_no_ipv4=False)), headless=True,
+                     ready_timeout=120, seed=20261114, exit=None)
     page = browser.new_context().new_page()
     page.lifecycle.goto("data:text/html,<p>born in the job</p>", until="load")
     print("TOKEN", token.value, flush=True)

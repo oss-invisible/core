@@ -17,13 +17,16 @@ produced the defect. So the other roads are DELETED, not fixed.
 
 **The one road is the engine's ``Browser.setBrowserProxy``.** It has always been
 there, it carries credentials, and it covers ``http``, ``https``, ``socks`` and
-``socks4`` alike - so the scheme decides nothing any more. ``parse_proxy`` reads
+``socks4`` alike - so the scheme no longer picks a way to route: it picks the
+kind of proxy of the road the command carries (``ROADS``, ``Exit.to_road``),
+which the engine reads for what the proxy is sent. ``parse_proxy`` reads
 the endpoint once; whoever holds the protocol connection sends the command. A
 caller with no connection is not given a second road: ``build_launch_plan``
 refuses a proxy and names the wrapper.
 
-What stays here is what was never routing: the prefs that close the channels a
-proxied session can still leak through.
+What stays here is what was never routing: the one pref that closes the channel
+a proxied session can still leak through (``network.proxy.allow_bypass``,
+``configure_proxy``).
 """
 from __future__ import annotations
 
@@ -37,7 +40,8 @@ from urllib.parse import unquote
 _PROXY_TYPES = {"http": "http", "https": "https",
                 "socks": "socks", "socks5": "socks", "socks4": "socks4"}
 
-#: What the `udp` field of the proxy declaration may say (`_udp_exit` measures it).
+#: The values of the UDP verdict of an exit (`_udp_exit` measures it, `Exit.udp_verdict` derives it). The proxy commands do not carry it:
+#: they carry the road of the exit (`Exit.to_road`), whose `udp` is `whole` or `none`.
 UDP_EXIT_VALUES = ("coherent", "no", "unmeasured")
 
 #: The port Playwright documents as the default for each scheme.
@@ -45,61 +49,85 @@ _DEFAULT_PORT = {"http": 80, "https": 443, "socks": 1080, "socks4": 1080}
 
 
 class Road(NamedTuple):
-    """What a session's road to the internet is, for the one question the measurement asks of it: how is an echo asked."""
+    """What a session's road to the internet is, for the one question the measurement asks of it: which probes can be made through it
+    (:func:`invisible_core._geo._probes_of`). A direct session has no proxy to probe: every column but ``udp_relay`` is empty, and its
+    exit is asked by name from the host."""
 
-    #: Who resolves the name of an echo: where the request goes. True only for a direct session (the system resolves it, and the
-    #: echoes are asked BY NAME). False behind any proxy: the browser resolves the name itself (DoH through the proxy) and the
-    #: proxy only ever gets an address, the destination of a SOCKS request or the target of an HTTP CONNECT, so the echoes are asked
-    #: BY LITERAL.
-    by_name: bool
-    #: The address families the road carries to a literal (``4``, ``6``). Empty for a road asked by name.
-    literal_families: "Tuple[int, ...]"
-    #: The scheme ``requests`` is given for the proxy, so that it sends what the browser sends: a literal stays a literal (a
-    #: SOCKS5 destination of type 1 or 4, never a name of type 3; ``socks5h`` and ``socks4a`` would send the name; an HTTP or HTTPS
-    #: proxy gets ``CONNECT <address>:443``, as the engine's tunnel writes it).
+    #: The scheme ``requests`` is given for the proxy when the destination of a probe is an ADDRESS, so that the proxy is sent what the
+    #: browser sends for an address: a SOCKS5 destination of type 1 or 4 (``socks5``, never ``socks5h``, which would send a name), an
+    #: HTTP or HTTPS proxy gets ``CONNECT <address>:443``. ``None`` for a direct session.
     scheme: Optional[str]
+    #: The scheme for a probe whose destination is a NAME, so that the proxy is sent the name and nothing resolves it on the way:
+    #: ``socks5h`` (a destination of type 3), and for HTTP and HTTPS the scheme of the proxy (``CONNECT <name>:443``). ``None`` for a
+    #: road that cannot be asked by name: a direct session, and SOCKS4 (the retail sends the address: ``network.proxy.socks_remote_dns``
+    #: is false, and the protocol without ``4a`` has no name).
+    name_scheme: Optional[str]
+    #: The address families probed by ADDRESS through the road (``4``, ``6``). Empty for a direct session.
+    address_families: "Tuple[int, ...]"
+    #: The address families probed by NAME through the road. Empty where ``name_scheme`` is ``None``.
+    name_families: "Tuple[int, ...]"
     #: Whether the road carries UDP through a relay of the proxy (SOCKS5 UDP ASSOCIATE), so whether its UDP exit is measured
-    #: (:mod:`invisible_core._udp_exit`) and declared with the proxy (``as_engine_command``). True only for SOCKS5: SOCKS4 has no
-    #: UDP, HTTP and HTTPS carry no datagram, and a direct session has no proxy to ask.
+    #: (:mod:`invisible_core._udp_exit`), and so whether the road of the exit can be ``whole`` behind the proxy (``Exit.udp_road``). True
+    #: only for SOCKS5: SOCKS4 has no UDP, HTTP and HTTPS carry no datagram, and a direct session has no proxy to ask.
     udp_relay: bool
+    #: Whether the proxy is spoken to by HTTP ``CONNECT`` (HTTP and HTTPS): the tunnel to port 80 is then opened by a ``CONNECT host:80``
+    #: written by the core, because ``requests`` sends a plain ``http://`` request to such a proxy as an absolute-URI ``GET`` and never
+    #: a ``CONNECT``. False for SOCKS, where ``requests`` opens the tunnel itself.
+    http_connect: bool
+    #: Whether the connection to the proxy itself is TLS (an HTTPS proxy). Read only where ``http_connect`` is true.
+    tls_to_proxy: bool
 
 
 # ⛔ THE ROADS ARE DATA, NOT CASES. One row per kind of session, read by one function (:func:`road_of`), and no line of the
 # measurement compares a scheme: a new kind of proxy is a new row, and whether a road has a UDP relay is a column of it
-# (``udp_relay``), never a comparison of its type. The sources are in the engine (citations are of commits read with ``git show``,
+# (``udp_relay``), never a comparison of its type.
+#
+# What a row says is how a PROBE is made through the proxy, and which probes can be made. The measurement asks the exit by FORM, not
+# by type of proxy: every probe the road allows is made once, side by side, and what the proxy accepted is read from which ones
+# answered (:func:`invisible_core._geo.judge_probes`). The sources are in the engine (citations are of commits read with ``git show``,
 # never of a working tree):
 #
-# * Behind any proxy the browser resolves the name itself, by DoH through the proxy. The proxy info Juggler builds for a session
-#   carries only the UDP flag (``automation/juggler/src/juggler/SessionRoute.js:140`` of the series main: ``udpFlagFor(proxy)``),
-#   never ``TRANSPARENT_PROXY_RESOLVES_HOST``; the test of the series is
-#   ``network/doh/src/juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs``.
-# * SOCKS: the socket transport sends the address of the lookup (ATYP 1 or 4).
-# * HTTP and HTTPS (engine 74, commit ``d1ec171b4c``): the tunnel names the address the browser resolved, not the name. A
-#   transaction to a name waits for its own lookup (``netwerk/protocol/http/StealthConnectTarget.cpp:221-248``, from
-#   ``nsHttpConnectionMgr.cpp:2022``), the answer is the FIRST address of the record (``StealthConnectTarget.cpp:136``,
-#   ``GetNextAddrAsString``; the others are not tried), and the three places that write the origin of a CONNECT write it from there:
-#   HTTP/1.1 ``nsHttpConnection.cpp:2069`` (``MakeConnectString``), the HTTP/2 tunnel ``Http2StreamTunnel.cpp:312`` and the HTTP/3 one
-#   ``Http3StreamTunnel.cpp:588``. An IPv6 address is an authority between brackets (``StealthConnectTarget.cpp:57-68``). An origin
-#   that already is a literal needs no lookup (``StealthConnectTarget.cpp:37-40``): the CONNECT carries it as it is.
+# * Behind any proxy the browser resolves the name itself, by DoH through the proxy. What the proxy is sent is decided by the road:
+#   the proxy info Juggler builds for a SOCKS record carries the UDP flag where the UDP of the road is whole
+#   (``automation/juggler/src/juggler/SessionRoute.js:154-159``, ``udpFlagFor``) and ``TRANSPARENT_PROXY_RESOLVES_HOST`` exactly where
+#   the engine says the name goes to the proxy (``nameFlagFor``, ``SessionRoute.js:110-122``; the rule is ``StealthRouteFor``,
+#   ``netwerk/base/StealthRoute.cpp:278-325``): a SOCKS5 road that accepts addresses has no such flag, a SOCKS5 road that does not
+#   (names only, or not measured) has it, a SOCKS4 road never has it, and an HTTP or HTTPS proxy never takes it (``SessionRoute.js:116-117``).
+#   The test of the series is ``network/doh/src/juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs``. The lines of the
+#   series files here are those of the series of the version 77 (``e8ee1cf3``); those of Mozilla's files are of the tree it exports.
+# * SOCKS: where the road accepts addresses the socket transport sends the address of the lookup (ATYP 1 or 4). A SOCKS4 proxy is asked
+#   only by IPv4 address: the retail does not ask a SOCKS proxy to resolve (``network.proxy.socks_remote_dns`` is false,
+#   ``StaticPrefList.yaml:16027-16030``).
+# * HTTP and HTTPS, where the road accepts addresses: the tunnel names the address the browser resolved, not the name. A transaction to
+#   a name waits for its own lookup (``StealthConnectTargetPending``, ``netwerk/protocol/http/StealthConnectTarget.cpp:537``, from
+#   ``nsHttpConnectionMgr.cpp:2022``), the answer is the FIRST address of the record that is of a family the exit has
+#   (``ChooseConnectAddress``, ``StealthConnectTarget.cpp:293-313``; the others are not tried), and the two places that write the origin
+#   of a CONNECT write it from there: HTTP/1.1 ``nsHttpConnection.cpp:2071`` (``MakeConnectString``) and the HTTP/2 tunnel
+#   ``Http2StreamTunnel.cpp:312``. The HTTP/3 tunnel is not hooked: only a proxy of the type ``masque`` opens one, and a session has none.
+#   An IPv6 address is an authority between brackets (``StealthConnectTarget.cpp:947-958``). An origin that already is a literal needs
+#   no lookup (``StealthConnectTarget.cpp:96-98`` and ``:932-941``): the CONNECT carries it as it is. Where the road takes names only
+#   or was not measured, the CONNECT names the site.
 #
-#   session        who resolves the name                          how the core asks the echoes
-#   direct         the system                                     by NAME, a socket of the host; `seen` DERIVED, no dual-stack echo
-#   http, https    the browser (DoH through the proxy), then      by LITERAL, through ``http://`` or ``https://`` (the proxy gets
-#                  a literal in the CONNECT                       ``CONNECT 1.1.1.1:443`` and ``CONNECT [2606:4700:4700::1111]:443``;
-#                                                                 no name reaches the proxy or the resolver of the host)
-#   socks (v5)     the browser (DoH through the proxy), then a    by LITERAL, through ``socks5://`` (PySocks sends an address of
-#                  literal, ATYP 1 or 4                           type 1 or 4; no name passes the host's resolver)
-#   socks4         the browser, then an IPv4 literal only (the    by LITERAL IPv4, through ``socks4://`` (never 4a, which sends
-#                  protocol has no IPv6)                          a name), and no IPv6 literal at all
+#   session        probes by ADDRESS                          probes by NAME
+#   direct         none (the exit is asked by name, from      none (a name is resolved by the system, and `seen` is DERIVED from the
+#                  the host, one echo after the other)         two families, no dual-stack echo)
+#   http, https    ``CONNECT 1.1.1.1:443``, IPv4 and IPv6     ``CONNECT name:443``, IPv4 and IPv6
+#   socks (v5)     destination of type 1 or 4, IPv4 and IPv6  destination of type 3 (``socks5h``), IPv4 and IPv6
+#   socks4         an IPv4 address (never ``4a``)             none
 #
-# And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and declared with the proxy. No road
+# And only a road whose ``udp_relay`` is true (socks v5: UDP ASSOCIATE) has its UDP exit measured and its road declared ``whole`` when the verdict is coherent (``Exit.to_road``). No road
 # asks a dual-stack echo for the address a site sees: on every road ``seen`` is derived from the two families (``_geo._seen_of``).
 ROADS: "Dict[Optional[str], Road]" = {
-    None: Road(by_name=True, literal_families=(), scheme=None, udp_relay=False),
-    "http": Road(by_name=False, literal_families=(4, 6), scheme="http", udp_relay=False),
-    "https": Road(by_name=False, literal_families=(4, 6), scheme="https", udp_relay=False),
-    "socks": Road(by_name=False, literal_families=(4, 6), scheme="socks5", udp_relay=True),
-    "socks4": Road(by_name=False, literal_families=(4,), scheme="socks4", udp_relay=False),
+    None: Road(scheme=None, name_scheme=None, address_families=(), name_families=(), udp_relay=False,
+               http_connect=False, tls_to_proxy=False),
+    "http": Road(scheme="http", name_scheme="http", address_families=(4, 6), name_families=(4, 6), udp_relay=False,
+                 http_connect=True, tls_to_proxy=False),
+    "https": Road(scheme="https", name_scheme="https", address_families=(4, 6), name_families=(4, 6), udp_relay=False,
+                  http_connect=True, tls_to_proxy=True),
+    "socks": Road(scheme="socks5", name_scheme="socks5h", address_families=(4, 6), name_families=(4, 6), udp_relay=True,
+                  http_connect=False, tls_to_proxy=False),
+    "socks4": Road(scheme="socks4", name_scheme=None, address_families=(4,), name_families=(), udp_relay=False,
+                   http_connect=False, tls_to_proxy=False),
 }
 
 
@@ -117,17 +145,16 @@ class ProxyEndpoint(NamedTuple):
     username: str
     password: str
     bypass: tuple
-    #: The measured UDP exit of a SOCKS5 proxy: ``coherent``, ``no`` or ``unmeasured``. ``parse_proxy`` NEVER sets it
-    #: (a ``udp`` key in what the caller wrote is not read, whatever road it came by): only `_udp_exit` does, from its
-    #: measurement, with ``_replace``. None means nothing was measured, and the command then has no field.
-    udp: Optional[str] = None
 
     @property
     def has_credentials(self) -> bool:
         return bool(self.username or self.password)
 
     def as_engine_command(self) -> Dict[str, Any]:
-        """The params of ``Browser.setBrowserProxy`` / ``setContextProxy``.
+        """The params of ``Browser.setBrowserProxy`` / ``setContextProxy`` WITHOUT their ``road``: the proxy as the caller wrote it.
+        The road of the exit travels with it (``Exit.to_road``), added by ``_udp_exit.launch_proxy_command`` and
+        ``_udp_exit.context_proxy_command``; this core speaks only to an engine that declares ``road`` (an engine that does not declare it
+        refuses the commands).
 
         Credentials are OMITTED rather than sent empty: the engine declares
         them Optional, and an empty string is a value, not an absence.
@@ -138,9 +165,6 @@ class ProxyEndpoint(NamedTuple):
             params["username"] = self.username
         if self.password:
             params["password"] = self.password
-        # The measured UDP exit travels WITH the proxy, for a road that has a UDP relay only (SOCKS5); absent means `no` to the engine.
-        if self.udp is not None and road_of(self).udp_relay:
-            params["udp"] = self.udp
         return params
 
 
@@ -217,7 +241,7 @@ def parse_proxy(proxy: Optional[Dict[str, Any]]) -> Optional[ProxyEndpoint]:
         bypass = [b.strip() for b in bypass.split(",") if b.strip()]
     # ⛔ `proxy.get("udp")` IS NOT READ, HERE OR ANYWHERE: this function is the one entry every road to the engine's
     # proxy command passes through (the launch, a context, a hand-made dict), so the caller cannot declare where the
-    # UDP leaves from. The value is measured (`_udp_exit`) and attached to the endpoint after this returns.
+    # UDP leaves from. It is measured (`_udp_exit`) and travels as the road of the exit (`Exit.to_road`).
     return ProxyEndpoint(type=kind, host=host, port=port,
                          username=username,
                          password=password,
@@ -249,13 +273,14 @@ def configure_proxy(
 
     # ⛔ NO IPv6 PREF IS WRITTEN HERE. The IPv6 of a session is the `v6` bit of the exit measured on the road of the session
     # (`_geo.measure_exit`), and the ENGINE reads it per context (`netwerk/base/StealthExitFamily.cpp`): the declaration of the
-    # launch (`_webrtc_network`) for a context with no proxy of its own, `Browser.setContextProxy` `v6` for one with a proxy of
+    # launch (`_webrtc_network`) for a context with no proxy of its own, the `road` of `Browser.setContextProxy` (`exit.v6`) for one with a proxy of
     # its own. There is no `network.dns.disableIPv6` and the core writes no pref for it: a pref from this side would be a second
     # copy of the same fact.
     #
     # Who picks the family of a request behind a proxy is the browser, for every kind of proxy (`ROADS`): it resolves the name
-    # itself (DoH through the proxy, `SessionRoute.js:140` of the series) and the proxy is sent an address of the family it chose,
-    # the destination of a SOCKS request or the target of an HTTP CONNECT (engine 74, `StealthConnectTarget.cpp` of `d1ec171b4c`).
+    # itself (DoH through the proxy) and, where the road accepts addresses, the proxy is sent an address of a family the exit has:
+    # the destination of a SOCKS request or the target of an HTTP CONNECT (`ChooseConnectAddress`, `StealthConnectTarget.cpp:293-313`
+    # of the series of the version 77); where it does not, the proxy is sent the name (`StealthRouteFor`, `StealthRoute.cpp:278-325`).
 
     result = dict(proxy)
 
@@ -303,8 +328,11 @@ def configure_proxy(
     # in those words instead of with `prefs == {}`.
     prefs["network.proxy.allow_bypass"] = False
 
-    # NAMES: not declared here. The engine (Juggler) derives the DNS-over-HTTPS STATE (`network.trr.mode`,
-    # `exclude-etc-hosts`, `excluded-domains`) from the proxies it is given, the browser proxy and every context proxy, so a
-    # proxy given per context is covered too. The PROVIDER (`network.trr.uri`, `bootstrapAddr`) is declared once for every
-    # session in `prefs.py`, with or without a proxy; this function writes no `network.trr.` key.
+    # NAMES: not declared here. The engine (Juggler, `TrrPrefs.js:265-269`) never writes `network.trr.mode`: the global mode keeps
+    # Firefox's default, 0, and the engine's resolver hook makes a lookup TRR_ONLY (over DoH, no fallback to the system resolver)
+    # when the context of the lookup has a proxy, the browser proxy or its own, so a proxy given per context is covered too
+    # (`StealthSessionResolver.cpp:129-155`). What Juggler writes from the proxies and the roads it is given are three prefs
+    # (`network.trr.exclude-etc-hosts`, `network.trr.excluded-domains` and `network.trr.stealth.roads`, `TrrPrefs.js:188-203`). The PROVIDER
+    # (`network.trr.uri`, `bootstrapAddr`) is declared once for every session in `prefs.py`, with or without a proxy; this
+    # function writes no `network.trr.` key.
     return result

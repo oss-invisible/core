@@ -33,8 +33,14 @@ A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized
 one test in it; without a title every test of the file counts).
 
     ci_regressions.py check --registry R [--main-registry M] [--root DIR] [--suites FILE] [--python PY] [--tree-root DIR]
-                            [--declared FILE ...]
-        schema (every field, no duplicate id); the registry only grows against M (a row of M is in R with every field equal; the one
+                            [--declared FILE ...] [--repo OWNER/REPO]
+        schema (every field, no duplicate id); a row whose `fix` is in OWNER/REPO has a `fix` that is an ancestor of HEAD of --root (a
+        shallow checkout is completed first): `candidate` never judges a row whose fix the tested commit does not contain. OWNER/REPO is the
+        GitHub repository of the `origin` remote of --root, never the job's; --repo is read only for a --root with no such remote. The OK
+        line says how many rows were judged and how many name a fix of another repository (those are not judged), or why none was judged.
+        Against M a row may change its `fix`, and nothing else, when M's is not an ancestor of origin/main and the new one is, and, when
+        M's commit can be read (or fetched from origin), both carry the same change (`git patch-id --stable`); the registry only grows
+        against M (a row of M is in R with every field equal; the one
         exception is a row whose `test` changed, when R's row has `replaced.old` equal to M's test, every other field equal, and the old
         id is no longer collected - only pytest ids and tree: ids can be checked for that, the other kinds are accepted); when M does
         not exist (the file is not on main yet) the check says so in its OK line and skips this; a `node:` row must have `os` exactly
@@ -503,13 +509,95 @@ def heir_of(old: dict, rows: list[dict]) -> tuple[dict | None, str | None]:
     return heir, None
 
 
+_GITHUB_REMOTE = re.compile(r"^(?:https?://(?:[^@/]*@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?$", re.I)
+
+
+def _repo_of(root: Path, given: str | None) -> str | None:
+    """The repository whose rows are judged: the GitHub repository of the `origin` remote of --root, never the job's (a job of one
+    repository runs the registry of another one that it checked out); `given` (--repo) only for a --root with no such remote."""
+    named = _GITHUB_REMOTE.match(_git_out(root, "config", "--get", "remote.origin.url").stdout.strip())
+    return named.group(1) if named else given
+
+
+def _history(root: Path) -> str:
+    """"" when the history of --root can answer an ancestry question, else why not. A checkout one commit deep (actions/checkout's default,
+    which the series and the wrapper use) is completed here, with main and HEAD only: an ancestry asked of a shallow clone proves nothing
+    when it says no."""
+    if _git_out(root, "rev-parse", "--is-shallow-repository").stdout.strip() != "true":
+        return ""
+    head = _git_out(root, "rev-parse", "HEAD").stdout.strip()
+    main = "+refs/heads/main:refs/remotes/origin/main"
+    got = _git_out(root, "fetch", "--quiet", "--no-tags", "--unshallow", "origin", main, head)
+    if got.returncode != 0:
+        # a HEAD that origin does not serve (a commit made in the job) is not asked for
+        got = _git_out(root, "fetch", "--quiet", "--no-tags", "--unshallow", "origin", main)
+    if got.returncode != 0 or _git_out(root, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        return "the checkout is shallow and its history cannot be fetched (%s)" % (got.stderr.strip().splitlines() or ["git said nothing"])[-1]
+    return ""
+
+
+def _fix_of(row: dict, repo: str | None) -> str | None:
+    """The sha of the row's fix when it is a well formed fix of `repo`, else None."""
+    fix = row.get("fix")
+    if repo is None or not isinstance(fix, str) or not _FIX.match(fix) or fix.partition("@")[0].lower() != repo.lower():
+        return None
+    return fix.partition("@")[2]
+
+
+def _readable(root: Path, sha: str) -> bool:
+    """True when the commit is in --root, after asking origin for it when it is not (a fix on a branch that was never merged)."""
+    if _git_out(root, "cat-file", "-e", sha + "^{commit}").returncode == 0:
+        return True
+    _git_out(root, "fetch", "--quiet", "--no-tags", "origin", sha)
+    return _git_out(root, "cat-file", "-e", sha + "^{commit}").returncode == 0
+
+
+def _patch_id(root: Path, sha: str) -> str | None:
+    """The stable patch-id of the change of a commit, None when it has none (a merge, an empty commit). Bytes, not text: a diff is not UTF-8."""
+    git = ["git", "-C", str(root)]
+    shown = subprocess.run([*git, "show", "--no-ext-diff", "--no-textconv", "--format=commit %H", sha], capture_output=True, timeout=300)
+    got = subprocess.run([*git, "patch-id", "--stable"], input=shown.stdout, capture_output=True, timeout=300).stdout.split()
+    return got[0].decode() if got else None
+
+
+def _is_ancestor(root: Path, sha: str, of: str) -> bool:
+    return _git_out(root, "merge-base", "--is-ancestor", sha, of).returncode == 0
+
+
 def check(registry: str, main_registry: str | None, root: Path, suites: str | None, python: str, tree_root: Path | None,
-          declared: list[str]) -> tuple[list[str], str]:
+          declared: list[str], repo: str | None = None) -> tuple[list[str], str]:
     rows, problems = load_registry(registry)
     notes: list[str] = []
     if rows is None:
         return problems, ""
     by_test = {r["test"]: r for r in rows if isinstance(r.get("test"), str)}
+
+    # 0. a fix of the repository judged is in the history of the commit judged: `candidate` judges a row only when the commit it tests
+    #    contains the fix, so a fix named by a commit of a side branch is a row that no run ever judges, in silence
+    repo = _repo_of(root, repo)
+    has_head = repo is not None and _git_out(root, "rev-parse", "--verify", "-q", "HEAD^{commit}").returncode == 0
+    own = [r for r in rows if _fix_of(r, repo)]
+    if not has_head:
+        notes.append("fix ancestry not checked: %s" % ("--root has no GitHub `origin` remote and no --repo was given" if repo is None
+                                                        else "--root has no HEAD"))
+    else:
+        why = _history(root) if own else ""
+        if why:
+            problems.append(_line(str(root), why, "check out the repository with fetch-depth: 0"))
+            has_head = False
+        else:
+            head = _git_out(root, "rev-parse", "HEAD").stdout.strip()
+            others = sum(1 for r in rows if isinstance(r.get("fix"), str) and _FIX.match(r["fix"]) and not _fix_of(r, repo))
+            notes.append("fix ancestry: %d row(s) of %s judged, %d of another repository not judged" % (len(own), repo, others))
+            for r in own:
+                sha = _fix_of(r, repo)
+                if _is_ancestor(root, sha, head):
+                    continue
+                problems.append(_line(
+                    "%s row (%s)" % (registry, r.get("test")),
+                    "its fix %s is not in the history of the commit judged (%s): the candidate would never judge the row" % (sha[:12], head[:12]),
+                    "write the commit of main that carries the same change, found with `git log -p --no-merges origin/main | git patch-id "
+                    "--stable | grep $(git show %s | git patch-id --stable | cut -c1-40)` (second column)" % sha))
 
     # 1. only grows against main
     renames: list[tuple[str, str]] = []  # (old id, new id) accepted subject to the old id being gone
@@ -530,6 +618,21 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                     if new is not None:
                         if new != old:
                             changed = sorted(k for k in set(new) | set(old) if new.get(k) != old.get(k))
+                            was, now = _fix_of(old, repo), _fix_of(new, repo)
+                            # the one field of a row of main that may change: a fix that main does not contain, for one that it does
+                            if (changed == ["fix"] and has_head and was and now and _is_ancestor(root, now, "origin/main")
+                                    and not _is_ancestor(root, was, "origin/main")):
+                                if not _readable(root, was):
+                                    notes.append("the fix of %s corrected (the old fix %s cannot be read: its change not compared)"
+                                                 % (test, was[:12]))
+                                elif _patch_id(root, was) is not None and _patch_id(root, was) == _patch_id(root, now):
+                                    notes.append("the fix of %s corrected" % test)
+                                else:
+                                    problems.append(_line(
+                                        "%s row (%s)" % (registry, test),
+                                        "its new fix %s does not carry the change of the old one %s (git patch-id --stable)" % (now[:12], was[:12]),
+                                        "write the commit of main that carries the change of the old fix"))
+                                continue
                             problems.append(_line("%s row (%s)" % (registry, test), "a row of main changed (%s)" % ", ".join(changed),
                                                   "the registry only grows: restore the fields; a replaced test is a new row with 'replaced'"))
                         continue
@@ -1697,6 +1800,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--python", default=sys.executable)
     c.add_argument("--tree-root", type=Path, default=None)
     c.add_argument("--declared", action="append", default=[])
+    c.add_argument("--repo", default=None, metavar="OWNER/REPO",
+                   help="the repository of --root when it has no GitHub `origin` remote: every fix of its own rows must be an ancestor of HEAD")
     k = sub.add_parser("candidate")
     k.add_argument("--registry", action="append", required=True, help="PATH or PATH=PREFIX")
     k.add_argument("--junit-dir", required=True)
@@ -1739,7 +1844,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if problems else 0
     if args.mode == "check":
         root = args.root if args.root is not None else Path.cwd()
-        problems, summary = check(args.registry, args.main_registry, root, args.suites, args.python, args.tree_root, args.declared)
+        problems, summary = check(args.registry, args.main_registry, root, args.suites, args.python, args.tree_root, args.declared, args.repo)
         ok = "OK ci_regressions check: %s" % summary
     else:
         if any(not split_registry(item)[0] for item in args.registry):

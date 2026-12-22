@@ -62,11 +62,11 @@ def _launching(seen, refuse_proxy=False, fail=False, silent_enable=False,
         if fail:
             raise RuntimeError("the browser exited during startup")
         conn = FakeConnection(profile_dir, silent_enable)
-        if kwargs.get("proxy") is not None and refuse_proxy:
+        if kwargs["proxy_command"][0] == "Browser.setBrowserProxy" and refuse_proxy:
             conn.close()
             raise ProtocolError("the engine refused the proxy, so the browser "
                                 "was closed rather than left running without one")
-        if kwargs.get("proxy") is not None and silent_proxy:
+        if kwargs["proxy_command"][0] == "Browser.setBrowserProxy" and silent_proxy:
             conn.close()
             raise ReplyTimeout("Timeout 60000ms exceeded while the browser was "
                                "starting: Browser.setBrowserProxy: no response")
@@ -83,7 +83,7 @@ def test_the_browser_runs_on_the_session_s_files_and_close_takes_them_away(priva
     and `close()` hands them to it after the browser."""
     seen = []
     monkeypatch.setattr(module.connection, "launch", _launching(seen))
-    b = launch("x", prefs={"a": True}, env={"PATH": "p"})
+    b = launch("x", prefs={"a": True}, env={"PATH": "p"}, exit=None)
     (profile, env), = seen
     profile, tmp = pathlib.Path(profile), pathlib.Path(env["TMP"])
     assert (profile / "user.js").exists()
@@ -100,7 +100,7 @@ def test_a_profile_the_caller_named_survives(private_temp, monkeypatch, tmp_path
     theirs = tmp_path_factory.mktemp("caller_owns")
     seen = []
     monkeypatch.setattr(module.connection, "launch", _launching(seen))
-    b = launch("x", profile_dir=str(theirs), env={})
+    b = launch("x", profile_dir=str(theirs), env={}, exit=None)
     assert seen[0][0] == str(theirs)
     b.close()
     assert (theirs / "user.js").exists(), "the CALLER's profile was deleted"
@@ -111,7 +111,7 @@ def test_a_launch_that_fails_leaves_nothing_behind(private_temp, monkeypatch):
     seen = []
     monkeypatch.setattr(module.connection, "launch", _launching(seen, fail=True))
     with pytest.raises(RuntimeError):
-        launch("x", env={})
+        launch("x", env={}, exit=None)
     assert seen, "the engine was never asked"
     assert os.listdir(private_temp) == []
 
@@ -121,7 +121,7 @@ def test_a_proxy_the_engine_refuses_leaves_nothing_behind(private_temp, monkeypa
     monkeypatch.setattr(module.connection, "launch",
                         _launching(seen, refuse_proxy=True))
     with pytest.raises(EngineError):
-        launch("x", env={}, proxy={"server": "socks5://127.0.0.1:1"})
+        launch("x", env={}, proxy={"server": "socks5://127.0.0.1:1"}, exit=None)
     assert seen, "the engine was never asked"
     assert os.listdir(private_temp) == []
 
@@ -135,7 +135,7 @@ def test_a_proxy_left_unanswered_is_a_timeout_not_a_refusal(private_temp, monkey
     monkeypatch.setattr(module.connection, "launch",
                         _launching(seen, silent_proxy=True))
     with pytest.raises(TimeoutError, match="exceeded") as caught:
-        launch("x", env={}, proxy={"server": "socks5://127.0.0.1:1"})
+        launch("x", env={}, proxy={"server": "socks5://127.0.0.1:1"}, exit=None)
     assert not isinstance(caught.value, EngineError)
     assert os.listdir(private_temp) == []
 
@@ -149,10 +149,12 @@ def test_the_caller_s_timeout_and_proxy_reach_the_core(private_temp, monkeypatch
 
     monkeypatch.setattr(module.connection, "launch", fake_launch)
     launch("x", env={}, proxy={"server": "socks5://127.0.0.1:1080"},
-           ready_timeout=12.5).close()
+           ready_timeout=12.5, exit=None).close()
     assert calls[0]["ready_timeout"] == 12.5
-    assert calls[0]["proxy"]["host"] == "127.0.0.1"
-    assert calls[0]["proxy"]["port"] == 1080
+    method, params = calls[0]["proxy_command"]
+    assert method == "Browser.setBrowserProxy"
+    assert params["host"] == "127.0.0.1"
+    assert params["port"] == 1080
 
 
 def test_a_browser_that_fails_to_enable_is_closed_and_leaves_nothing(private_temp, monkeypatch):
@@ -162,7 +164,7 @@ def test_a_browser_that_fails_to_enable_is_closed_and_leaves_nothing(private_tem
     monkeypatch.setattr(module.connection, "launch",
                         _launching(seen, silent_enable=True, conns=conns))
     with pytest.raises(TimeoutError):
-        launch("x", env={})
+        launch("x", env={}, exit=None)
     conn, = conns
     assert conn.profile_at_close is True, "the browser was not closed, or closed after its profile went"
     assert os.listdir(private_temp) == []
@@ -172,6 +174,6 @@ def test_a_proxy_that_cannot_be_expressed_leaves_nothing_behind(private_temp, mo
     seen = []
     monkeypatch.setattr(module.connection, "launch", _launching(seen))
     with pytest.raises(EngineError):
-        launch("x", env={}, proxy={"server": "ftp://127.0.0.1:21"})
+        launch("x", env={}, proxy={"server": "ftp://127.0.0.1:21"}, exit=None)
     assert seen == [], "the browser was started for a proxy that cannot be applied"
     assert os.listdir(private_temp) == []

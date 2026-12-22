@@ -1,11 +1,10 @@
-"""Where a SOCKS5 proxy's UDP leaves from, MEASURED, and declared with the proxy.
+"""Where a SOCKS5 proxy's UDP leaves from, MEASURED, and told to the engine as the road of the exit.
 
 A page behind a proxy that grants SOCKS5 UDP ASSOCIATE, but whose UDP leaves from an address other than the TCP
 exit, sees a server-reflexive candidate that is not the address of its HTTP: the classic leak. A home line has ONE
 address PER FAMILY. So the exit measurement the core already makes for the TCP side (:func:`invisible_core._geo.measure_exit`:
 the addresses a site sees, one fact, :class:`invisible_core._exit.Exit`) also measures the UDP side through the same proxy,
-beside the echoes, and the answer travels IN THE PROXY DECLARATION on the pipe: the optional field ``udp`` of
-``Browser.setBrowserProxy`` and ``Browser.setContextProxy``, one of
+beside the echoes. The answer is the UDP VERDICT of the exit (:attr:`invisible_core._exit.Exit.udp_verdict`), one of
 
     ``coherent``    the relay carries EVERY family the exit has (a STUN Binding response came back for it) with the SAME
                     address as the exit's, carries no family the exit lacks, and carries at least one
@@ -14,10 +13,14 @@ beside the echoes, and the answer travels IN THE PROXY DECLARATION on the pipe: 
                     UDP over one family is this)
     ``unmeasured``  the schedule of the exchange ended with no response, the control connection closed, or an error
                     before the answer
-    (absent)        not a SOCKS5 proxy: nothing measured. The engine reads absent as ``no``
+    (None)          not a SOCKS5 proxy: nothing measured
 
-The engine acts on ``coherent`` only; ``no`` and ``unmeasured`` are both "a router that drops UDP". The distinction is
-reported, not acted on: a silence is not a refusal. Only these three values (or none) are ever declared: a proxy goes to
+It travels to the engine as the ``udp`` of the ROAD of the exit (:meth:`invisible_core._exit.Exit.to_road`), in the field ``road`` of
+``Browser.setBrowserProxy``, ``Browser.setContextProxy`` and ``Browser.setNoBrowserProxy``: ``whole`` when the verdict is ``coherent``
+(or when there is no proxy), ``none`` for anything else. The engine acts on ``coherent`` alone, that is, on ``whole``; ``no`` and
+``unmeasured`` are both "a router that drops UDP". The distinction stays in the verdict, for the report: a silence is not a refusal.
+``udp`` of the road says what the road of the datagrams does, not that the UDP was measured. This core speaks only to an engine
+that declares ``road``: an engine that does not declare it refuses these commands. A proxy goes to
 the engine with its FINAL verdict, never with a promise of one (a page could see the hold).
 
 NO DEADLINE OF OUR OWN
@@ -36,7 +39,7 @@ srflx. Now the exchange ends only by one of
 The verdict is an object (:class:`UdpVerdict`) that is final or not yet. WHAT A PAGE CAN SEE NEVER DEPENDS ON THE WAIT:
 a launch (``prepare_session_geo``) and a context given a proxy (``Browser.new_context``) wait for the final value and
 only then send the proxy, with it, to the engine. There is no value for "still running" on the pipe and no command that
-completes a declaration later. A launch handed a verdict that is not final refuses (:func:`launch_proxy_command`).
+completes a declaration later: the road of a command is that of an :class:`Exit`, which only exists once measured.
 
 Within one browser the exit of a proxy endpoint, verdict included, is kept (:class:`ExitCache`, held by the ``Browser``, gone
 with it): only the first context with that proxy pays the wait, and every fact that context shows a page (its zone, language
@@ -55,9 +58,9 @@ ATYP 0x01 and an IPv4 address, or ATYP 0x04 and an IPv6 one, then the port) and 
 association dies with it.
 
 RETRANSMISSION is nICEr's (:func:`nicer_schedule`): at 0, 100, 300, 700, 1500, 3100 and 6300 ms, the same transaction
-id each time, so a lost first datagram still gives ``coherent``. EVERY transmission goes to BOTH servers, and not
+id each time, so a lost first datagram still gives ``coherent``. EVERY transmission goes to EVERY server, and not
 alternately: alternating would give each server fewer transmissions and a dead server would cost a round; sending to
-both gives each transmission two independent chances (a server down, a datagram lost, one anycast site slow). The
+all gives each transmission an independent chance per server (a server down, a datagram lost, one anycast site slow). The
 transaction id is per server and constant across retransmissions, so a reply says which server it came from and a
 duplicate is harmless. The clock of the schedule starts with the exchange, connect and handshake included: what is due
 while the association is not made goes out ONCE when it is (the engine holds its datagrams the same way). The exchange
@@ -68,6 +71,8 @@ association, and keeps the mapped address each family gave. It ends when every f
 for) has answered, or at the end of the schedule: a relay that carries IPv4 only behind an exit with IPv6 therefore costs the
 whole schedule, and answers ``no``. The comparison is on the address after ``ipaddress`` normalisation
 (an IPv4-mapped IPv6 result never equals either family).
+A family is answered when ANY server of that family answers, on any port, so a server the relay does not carry (a port it drops)
+costs nothing once another server of the family has answered.
 
 THE SERVERS ARE AN EXPLICIT PARAMETER OF THE LAUNCH, never an environment variable and never a browser declaration.
 :data:`DEFAULT_STUN_SERVERS` are the defaults; ``udp_stun_servers`` (a list of ``"ip:port"`` IPv4 literals and
@@ -82,6 +87,7 @@ its first observation of an exit from those servers); the environment, the argv 
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import ipaddress
 import logging
@@ -91,21 +97,24 @@ import socket
 import struct
 import threading
 import time
-from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
-from ._exit import UNMEASURED, Exit, UdpProbe, udp_verdict_of
+from ._exit import Exit, UdpProbe, udp_verdict_of
 from ._proxy import UDP_EXIT_VALUES, ProxyEndpoint, parse_proxy, road_of
 
 log = logging.getLogger(__name__)
 
-#: The STUN servers asked when the launch names none: two public anycast IPv4 addresses and one IPv6, in the form the
-#: ``udp_stun_servers`` parameter takes (``"ip:port"`` and ``"[ipv6]:port"``: an IP literal and a port, the core never
-#: resolves a name). The IPv4 pair is two different anycast prefixes, so a lost datagram, a slow site or one prefix refused
-#: by the proxy's network does not make the measurement blind. The IPv6 one is the AAAA record of the STUN name of the second anycast operator,
-#: which answers a Binding request over IPv6 (verified 2026-12-10). Source and date of verification are recorded in the
-#: study notes (invisible_WebRTC/notes), not here. The addresses are not guaranteed by their operator: a change makes the
-#: answer ``unmeasured`` or ``no``, never a wrong ``coherent``.
-DEFAULT_STUN_SERVERS: Tuple[str, ...] = ("141.101.90.1:3478", "162.159.207.1:3478", "[2606:4700:49::]:3478")
+#: The STUN servers asked when the launch names none, in the form the ``udp_stun_servers`` parameter takes (``"ip:port"`` and
+#: ``"[ipv6]:port"``: an IP literal and a port, the core never resolves a name). The first three are the two public anycast IPv4
+#: prefixes and the IPv6 address of the second operator's STUN name, on port 3478, the port the operator documents: the two IPv4
+#: prefixes are different, so a lost datagram, a slow site or one prefix refused by the proxy's network does not make the
+#: measurement blind. The last two are the IPv4 address of the operator's STUN name and the same IPv6 address, on port 443, for a
+#: relay that carries UDP to port 443 only (a class of providers seen in the survey of real proxies). The 443 entries are an
+#: addition, never a substitute. Source and date of verification are recorded in the study notes (invisible_WebRTC/notes), not
+#: here. The addresses are not guaranteed by their operator: if the 443 entries stop answering, the measurement gives what it gave
+#: without them, and a change makes the answer ``unmeasured`` or ``no``, never a wrong ``coherent``.
+DEFAULT_STUN_SERVERS: Tuple[str, ...] = ("141.101.90.1:3478", "162.159.207.1:3478", "[2606:4700:49::]:3478",
+                                         "162.159.207.0:443", "[2606:4700:49::]:443")
 
 # ── the schedule: nICEr's, not ours ─────────────────────────────────────────
 #: The STUN client of the engine (nICEr, `stun_client_ctx.cpp`, read at engine commit 2f8d1d70a7) retransmits a Binding
@@ -144,9 +153,9 @@ def nicer_schedule(rto_ms: float = NICER_RTO_MS, backoff: float = NICER_BACKOFF,
 #: When each round of the request is sent, in seconds from the start of the exchange, and when the exchange ends.
 SCHEDULE, END = nicer_schedule()
 
-#: The values of the ``udp`` field.
+#: The values of the UDP verdict.
 VALUES = UDP_EXIT_VALUES
-#: The final ones: what a verdict becomes (every value the field may carry).
+#: The final ones: what a verdict becomes.
 FINAL_VALUES = UDP_EXIT_VALUES
 
 _MAGIC = b"\x21\x12\xa4\x42"
@@ -222,6 +231,44 @@ Wanted = Callable[[], Optional[FrozenSet[int]]]
 
 def _family(address: str) -> int:
     return 6 if ":" in address else 4
+
+
+class LookupFailed(tuple):
+    """What the lookup of the name of a proxy gives when it fails (``invisible_core._geo._proxy_addresses``): the name itself as the only
+    element, which is what that function answered before it kept the error, and the ``error`` the resolver gave, kept as it came. Whoever
+    connects to the addresses of a measure (:func:`connect_in_turn`) never takes the name of this tuple for an address: it raises the error,
+    without asking the resolver again."""
+
+    error: BaseException
+
+    def __new__(cls, name: str, error: BaseException) -> "LookupFailed":
+        found = super().__new__(cls, (name,))
+        found.error = error
+        return found
+
+
+def connect_in_turn(addresses: Sequence[str], connect: Callable[[str], socket.socket], family: int = socket.AF_UNSPEC) -> socket.socket:
+    """The socket ``connect(address)`` opens at the first of ``addresses`` whose TCP connection opens, the addresses of the name of a proxy
+    looked up ONCE (the same rule as ``socket.create_connection`` and ``urllib3`` (``util/connection.py``) apply to the addresses of a name:
+    in the order the system gave them, the next one only when the connection to the previous one failed, each with the timeout ``connect``
+    gives it, and the error of the last one when none opens). ``family`` keeps the addresses of one family (``socket.AF_INET`` or
+    ``socket.AF_INET6``; ``socket.AF_UNSPEC``: all), as ``urllib3`` does for a host that cannot use the other.
+
+    ``addresses`` of a lookup that failed (:class:`LookupFailed`) raises that error, a copy of it, and opens nothing: the resolver is
+    asked once per measure, whether it answers or not."""
+    if isinstance(addresses, LookupFailed):
+        raise copy.copy(addresses.error)
+    error: Optional[OSError] = None
+    for address in addresses:
+        if family != socket.AF_UNSPEC and (":" in address) != (family == socket.AF_INET6):
+            continue
+        try:
+            return connect(address)
+        except OSError as exc:
+            error = exc
+    if error is None:
+        raise OSError("getaddrinfo returns an empty list")
+    raise error
 
 
 def _monotonic() -> float:
@@ -356,8 +403,12 @@ def _mapped(answers: Dict[int, str]) -> UdpProbe:
 
 
 def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: Optional[float] = None,
-                   schedule: Optional[Sequence[float]] = None, wanted: Optional[Wanted] = None) -> UdpProbe:
+                   schedule: Optional[Sequence[float]] = None, wanted: Optional[Wanted] = None,
+                   addresses: Optional[Sequence[str]] = None) -> UdpProbe:
     """The exchange, for a SOCKS5 endpoint. Never raises: whatever goes wrong is an outcome.
+
+    The control connection is opened at ``addresses``, the addresses of the name of the proxy that the measure of the exit looked up once
+    (:func:`connect_in_turn`); ``None``: at the name, which the system looks up for it.
 
     Every transmission goes to every server, an IPv4 one by ATYP 1 and an IPv6 one by ATYP 4, in ONE association; the mapped
     address of each family that answers is kept (the first of each).
@@ -404,7 +455,11 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
         return _mapped(answers) if answers else UdpProbe(outcome)
 
     try:
-        ctl = socket.create_connection((endpoint.host, endpoint.port), timeout=max(clock.left(), 0.001))
+        connect_timeout = max(clock.left(), 0.001)
+        if addresses is None:
+            ctl = socket.create_connection((endpoint.host, endpoint.port), timeout=connect_timeout)
+        else:
+            ctl = connect_in_turn(addresses, lambda address: socket.create_connection((address, endpoint.port), timeout=connect_timeout))
         relay = _associate(ctl, endpoint, clock)
         udp = socket.socket(socket.AF_INET6 if ":" in relay[0] else socket.AF_INET, socket.SOCK_DGRAM)
         # One transaction id per server, the same across retransmissions (ICE's rule).
@@ -557,19 +612,19 @@ class PendingMeasurement:
     the verdict of an exit and :meth:`result` is that verdict, waited for."""
 
     def __init__(self, endpoint: ProxyEndpoint, servers: Sequence[Server], budget: Optional[float] = None,
-                 schedule: Optional[Sequence[float]] = None) -> None:
+                 schedule: Optional[Sequence[float]] = None, addresses: Optional[Sequence[str]] = None) -> None:
         self._lock = threading.Lock()
         self._finished = threading.Event()
         self._probe: Optional[UdpProbe] = None
         self._need: Optional[FrozenSet[int]] = None
         self._verdicts: List[Tuple[UdpVerdict, Optional[str], Optional[str]]] = []
-        self._thread = threading.Thread(target=self._run, args=(endpoint, tuple(servers), budget, schedule),
+        self._thread = threading.Thread(target=self._run, args=(endpoint, tuple(servers), budget, schedule, addresses),
                                         name="invisible-udp-exit", daemon=True)
         self._thread.start()
 
-    def _run(self, endpoint, servers, budget, schedule) -> None:
+    def _run(self, endpoint, servers, budget, schedule, addresses) -> None:
         try:
-            probe = probe_udp_exit(endpoint, servers, budget, schedule, lambda: self._need)
+            probe = probe_udp_exit(endpoint, servers, budget, schedule, lambda: self._need, addresses)
         except BaseException:  # noqa: BLE001 - a verdict that never ends would hold a launch for good
             probe = UdpProbe("error")
         with self._lock:
@@ -617,14 +672,16 @@ class PendingMeasurement:
 
 
 def start_measurement(proxy: Optional[Dict[str, Any]],
-                      udp_stun_servers: Optional[Sequence[Any]] = None) -> Optional[PendingMeasurement]:
+                      udp_stun_servers: Optional[Sequence[Any]] = None,
+                      addresses: Optional[Sequence[str]] = None) -> Optional[PendingMeasurement]:
     """Start measuring a SOCKS5 proxy's UDP exit on a thread, to be joined with the TCP exit once it is known;
-    None when the proxy is not SOCKS5."""
+    None when the proxy is not SOCKS5. ``addresses`` are those of the name of the proxy, looked up once by the measure of the exit
+    (:func:`invisible_core._geo._proxy_addresses`) and handed to the control connection (:func:`probe_udp_exit`); ``None``: the name."""
     servers = stun_servers(udp_stun_servers)
     endpoint = _endpoint_to_measure(proxy)
     if endpoint is None:
         return None
-    return PendingMeasurement(endpoint, servers)
+    return PendingMeasurement(endpoint, servers, addresses=addresses)
 
 
 # ── what a context's proxy costs ────────────────────────────────────────────
@@ -642,12 +699,15 @@ class ExitCache:
     language and position, its IPv6, its UDP verdict), and those are one fact (:class:`invisible_core._exit.Exit`), so what is
     kept is the whole fact and not one field of it. The key is the endpoint's scheme, host and port and the IDENTITY of its
     credentials (a digest: the secret itself is never a key, a log line or a repr). Only an exit that SAW an address is kept
-    (``seen`` is not ``None``): one that saw none says nothing of the proxy and the next context asks again. Two contexts given
-    the same endpoint at the same time run ONE measurement: the second waits for the first and reuses its exit."""
+    for the contexts born later (``seen`` is not ``None``): one that saw none says nothing of the proxy and the next context
+    asks again. The exit the LAUNCH measured is kept apart, whatever it saw, for the one context that is the launch's own (the
+    default one): it lives in the same instant, behind the same proxy, so it takes that exit and does not measure it again. Two
+    contexts given the same endpoint at the same time run ONE measurement: the second waits for the first and reuses its exit."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._exits: Dict[Tuple[Any, ...], Exit] = {}
+        self._launch: Optional[Tuple[Tuple[Any, ...], Exit]] = None
         self._flights: Dict[Tuple[Any, ...], threading.Lock] = {}
 
     @staticmethod
@@ -658,19 +718,34 @@ class ExitCache:
         return None if endpoint is None else _key_of(endpoint)
 
     def remember(self, proxy: Optional[Dict[str, Any]], exit: Exit) -> None:
-        """Keep a CONCLUSIVE exit measured elsewhere: the launch's geo step measured the exit of the session's own proxy
-        (``SessionGeo.exit``), and a context given the same proxy reuses it."""
+        """Keep the exit the launch's geo step measured for the session's own proxy (``SessionGeo.exit``). It is kept in two
+        ways. As the LAUNCH's exit, whatever it saw (even no address: a proxy that answers every CONNECT with a 525 after 10 s), for the default
+        context, which is the launch's own and lives in the same instant behind the same proxy (``exit_for(...,
+        launch_context=True)``). And, only when it is CONCLUSIVE, with the exits a context born later reuses (and a follower of
+        the exit): one that saw no address says nothing of the proxy, and those ask again."""
         key = self.key(proxy)
-        if key is not None and exit.seen is not None:
-            with self._lock:
+        if key is None:
+            return
+        with self._lock:
+            self._launch = (key, exit)
+            if exit.seen is not None:
                 self._exits.setdefault(key, exit)
 
-    def exit_for(self, proxy: Dict[str, Any], measure: Callable[[], Exit]) -> Exit:
+    def exit_for(self, proxy: Dict[str, Any], measure: Callable[[], Exit], *, launch_context: bool = False) -> Exit:
         """The exit of ``proxy``: the kept one at once, else ``measure()`` (one at a time per endpoint; it waits for the end
-        of the exchange) and kept when conclusive. ValueError for a proxy that names none or cannot be read."""
+        of the exchange) and kept when conclusive. ``launch_context`` is True for the default context only: it is the
+        launch's own, so with the endpoint of the launch it takes the exit the launch measured, conclusive or not, and does not
+        measure the same proxy a second time in the same instant (a proxy that shows no address would be asked for its whole
+        budget twice in a row). A context born after the launch measures when no conclusive exit is kept. ValueError for a proxy
+        that names none or cannot be read."""
         key = self.key(proxy)
         if key is None:
             raise ValueError("the proxy names no server")
+        if launch_context:
+            with self._lock:
+                launched = self._launch
+            if launched is not None and launched[0] == key:
+                return launched[1]
         with self._lock:
             kept = self._exits.get(key)
             if kept is not None:
@@ -692,46 +767,48 @@ class ExitCache:
 
 
 def context_exit(proxy: Dict[str, Any], udp_stun_servers: Optional[Sequence[Any]] = None,
-                 cache: Optional[ExitCache] = None) -> Exit:
+                 cache: Optional[ExitCache] = None, *, launch_context: bool = False) -> Exit:
     """The exit of a context's own ``proxy``, as ONE fact: :func:`invisible_core._geo.measure_exit` on the road of that proxy
     (the echoes through it and, for SOCKS5, the UDP exchange beside them), with the STUN servers of the launch. It waits for the
     exchange to end, so nothing is declared before its verdict; through the browser's ``cache`` only the first context with an
-    endpoint measures (and the proxy of the launch is already there: :meth:`ExitCache.remember`). ValueError for a proxy that
-    cannot be read or names no server, and for a bad ``udp_stun_servers``, before any network."""
+    endpoint measures (and the proxy of the launch is already there: :meth:`ExitCache.remember`). ``launch_context`` is True for
+    the default context, the launch's own: behind the proxy of the launch it takes the exit the launch measured, conclusive or
+    not, since it lives in the same instant and a second measurement would ask the same proxy again for its whole budget; with no
+    ``cache`` it changes nothing. ValueError for a proxy that cannot be read or names no server, and for a bad
+    ``udp_stun_servers``, before any network."""
     servers = stun_servers(udp_stun_servers)
     if parse_proxy(proxy) is None:
         raise ValueError("the proxy names no server")
     from . import _geo
     if cache is None:
         return _geo.measure_exit(proxy, servers)
-    return cache.exit_for(proxy, lambda: _geo.measure_exit(proxy, servers))
+    return cache.exit_for(proxy, lambda: _geo.measure_exit(proxy, servers), launch_context=launch_context)
 
 
-def _command(proxy: Dict[str, Any], udp: Any) -> Optional[Dict[str, Any]]:
-    """The engine command of ``proxy`` with ``udp`` as the measurement says. ``parse_proxy`` is the ONE reader of
-    what the caller wrote and it never reads a ``udp`` key: the field comes from here and from nowhere else."""
+def webrtc_udp_leaves_by_the_exit(proxy: Optional[Dict[str, Any]], exit: Exit) -> bool:
+    """Whether the UDP of WebRTC leaves from the exit of the session: with no proxy the host IS the exit; behind a proxy only
+    when the ``udp`` of the road the commands carry is ``whole`` (:meth:`Exit.to_road`: a road with a UDP relay, SOCKS5, and a relay
+    that carries the families of the exit with its addresses), the one case that makes the engine relay UDP through the proxy
+    (``Kind::Socks5`` of ``StealthPcUdpProxy.cpp``, and ``udpFlagFor`` of ``SessionRoute.js``: socks and ``whole``). Any other proxy (HTTP, HTTPS, SOCKS4,
+    a SOCKS5 whose verdict is ``no`` or ``unmeasured``) is ``Kind::Blocked``: WebRTC sends no UDP at all, so what the exit lacks is
+    not what a candidate would show. PURE; a proxy that cannot be read is a ``ValueError``, as everywhere else."""
     endpoint = parse_proxy(proxy)
     if endpoint is None:
-        return None
-    # `as_engine_command` writes the field for a road that has a UDP relay only.
-    return endpoint._replace(udp=udp).as_engine_command()
+        return True
+    return exit.to_road(road_of(endpoint))["exit"]["udp"] == "whole"
 
 
 def context_proxy_command(proxy: Dict[str, Any], exit: Exit) -> Dict[str, Any]:
     """The params of ``Browser.setContextProxy`` (without the context id) for ``proxy`` whose exit is ``exit``
-    (:func:`context_exit`). PURE: no network, so the command is never sent before the exit it declares. The proxy is
-    ``parse_proxy(...).as_engine_command()`` as it renders it; for a road with a UDP relay (SOCKS5) ``udp`` is the FINAL
-    verdict of the exit (``unmeasured`` when it has none); and ``v6`` is ALWAYS there: ``True`` when the exit has IPv6 and
-    ``False`` when it has none, because the engine reads an absent ``v6`` as an exit without IPv6 and a context's declared
-    network is that of ITS exit, not the launch's. It is the one builder of these params. Whatever the caller wrote under
-    ``udp`` or ``v6`` is not read. ValueError for a proxy that cannot be read or names no server."""
+    (:func:`context_exit`). PURE: no network, so the command is never sent before the exit it declares. It is the proxy as
+    ``parse_proxy(...).as_engine_command()`` renders it and the ROAD of that exit (``exit.to_road(road_of(endpoint))``: its forms, its
+    families and the UDP road), the one builder of these params: a context's declared network is that of ITS exit, not the launch's.
+    Whatever the caller wrote under ``udp``, ``v6``, ``v4`` or ``road`` is not read. ValueError for a proxy that cannot be read or
+    names no server."""
     endpoint = parse_proxy(proxy)
     if endpoint is None:
         raise ValueError("the proxy names no server")
-    udp = (exit.udp_verdict or UNMEASURED) if road_of(endpoint).udp_relay else None
-    command = endpoint._replace(udp=udp).as_engine_command()
-    command["v6"] = exit.v6 is not None
-    return command
+    return {**endpoint.as_engine_command(), "road": exit.to_road(road_of(endpoint))}
 
 
 def _written(value: Any) -> bool:
@@ -741,26 +818,32 @@ def _written(value: Any) -> bool:
 
 
 def own_proxy_context(options: Mapping[str, Any], udp_stun_servers: Optional[Sequence[Any]],
-                      cache: Optional[ExitCache], seed: Optional[int]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+                      cache: Optional[ExitCache], seed: Optional[int], *,
+                      launch_context: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """For a context given a proxy of its own (``options["proxy"]``): ``(the params of Browser.setContextProxy without the
     context id, a COPY of the options with the exit's facts)``. It is the ONE function of the core for that context, and every
     adapter (the Juggler client, the Playwright wrapper) calls it and translates its exceptions.
 
     The exit of THAT proxy is measured once per endpoint per browser (:func:`context_exit`, through ``cache``; it waits for the
-    UDP exchange, so the engine is never told a proxy without its verdict) and :func:`context_proxy_command` turns it into the
+    UDP exchange, so the engine is never told a proxy without its verdict). ``launch_context`` is True only for the default
+    context, the launch's own: with the proxy of the launch it takes the exit the launch measured, even one that saw no address,
+    and does not measure it again (the same proxy, the same instant); every context born later measures when no conclusive
+    exit is kept. :func:`context_proxy_command` turns the exit into the
     command, ``v6`` and ``udp`` included. The ``timezoneId``, the ``locale`` and the ``geolocation`` the caller did not write
     (absent, empty or ``"auto"``: :func:`_written`) are the exit's, decided by the function the launch decides them with
     (:func:`invisible_core._geo.session_geo_of`), so the edge cases are the launch's and are not decided twice: a zone asked
     as ``"auto"`` with no address to read it from is a :class:`invisible_core._geo.GeoTimezoneError`, a zone written needs no
     address and a language asked as ``"auto"`` with none is the fallback the launch announces. What the caller wrote is
-    untouched and wins; nothing is borrowed from the launch's own exit. ``options`` is never changed.
+    untouched and wins. The default context (``launch_context``), the launch's own, takes the exit the launch measured, whatever it
+    saw; a context created later reuses it only when it saw an address (:meth:`ExitCache.remember`) and otherwise measures, and a
+    context given another proxy has the exit of that proxy. ``options`` is never changed.
 
     ``ValueError`` for a proxy that cannot be read or names no server and for a bad ``udp_stun_servers`` (before any network);
-    :class:`invisible_core._geo.GeoTimezoneError` for an exit the browser cannot go out by (a proxy that refuses the CONNECT to
-    an address) and for a zone asked of an exit that cannot be resolved."""
+    :class:`invisible_core._geo.GeoTimezoneError` for a zone asked as ``"auto"`` of an exit that cannot be seen or resolved (a proxy that
+    opens no tunnel to the echoes is one: a zone written goes on with the exit unmeasured)."""
     from ._geo import session_geo_of
     proxy = options["proxy"]
-    exit = context_exit(proxy, udp_stun_servers, cache)
+    exit = context_exit(proxy, udp_stun_servers, cache, launch_context=launch_context)
     command = context_proxy_command(proxy, exit)
     decided = dict(options)
     zone, language = decided.get("timezoneId"), decided.get("locale")
@@ -777,31 +860,17 @@ def own_proxy_context(options: Mapping[str, Any], udp_stun_servers: Optional[Seq
     return command, decided
 
 
-def launch_proxy_command(proxy: Dict[str, Any], *,
-                         udp_exit: Union[str, UdpVerdict, None] = None) -> Optional[Dict[str, Any]]:
-    """The params of ``Browser.setBrowserProxy`` for ``proxy``, WITHOUT touching the network.
+def launch_proxy_command(proxy: Optional[Dict[str, Any]], *, exit: Optional[Exit]) -> Tuple[str, Dict[str, Any]]:
+    """The FIRST command of a session, as ``(method, params)``, WITHOUT touching the network: ``Browser.setBrowserProxy`` with the
+    proxy and the road of its exit when there is a proxy, ``Browser.setNoBrowserProxy`` with the road alone when there is none.
 
-    The measurement belongs to the launch's geo step (``prepare_session_geo``, beside the TCP discovery, which waits for
-    it): its FINAL verdict (``SessionGeo.exit.udp_verdict``) is the ``udp_exit`` argument, handed here by whoever launches; a
-    :class:`UdpVerdict` is accepted when it is final. A verdict that is not final, or a value that is not one of
-    :data:`VALUES`, refuses with a ValueError: the proxy is declared once, with its verdict, never with a promise of
-    one. ``unmeasured`` when none is given (a client that composed no session): never ``coherent`` without a
-    measurement. Whatever the caller wrote under ``udp`` is not read."""
+    ``exit`` is the exit the launch's geo step measured (``SessionGeo.exit``), keyword-only and with no default: the caller says it.
+    ``None`` means the caller has no exit, and then it is :meth:`Exit.unmeasured` (born there, here and nowhere else): accepted
+    forms and the UDP ``whole`` without a proxy, unmeasured forms and ``none`` behind one, the families (v4 yes, v6 no). A proxy
+    that cannot be read is a ``ValueError``. This core speaks only to an engine that declares ``road``."""
     endpoint = parse_proxy(proxy)
-    if endpoint is None or not road_of(endpoint).udp_relay:
-        return _command(proxy, None)
-    if isinstance(udp_exit, UdpVerdict):
-        if not udp_exit.final:
-            raise ValueError(
-                "launch: the UDP verdict handed with the proxy is not final, the exchange is still running. A proxy "
-                "is declared to the engine once, with its final verdict (%s): a page could see a hold otherwise. "
-                "Wait for it before launching (UdpVerdict.wait()), or pass SessionGeo.exit.udp_verdict, which "
-                "prepare_session_geo returns final. Rule: the proxy is declared with a final UDP verdict."
-                % ", ".join(FINAL_VALUES))
-        udp_exit = udp_exit.value
-    if udp_exit is not None and udp_exit not in VALUES:
-        raise ValueError(
-            "launch: udp_exit=%r is not a verdict. The proxy's UDP exit is declared as one of %s, measured by "
-            "prepare_session_geo (SessionGeo.exit.udp_verdict); pass that or nothing. Rule: the proxy is declared with a "
-            "final UDP verdict." % (udp_exit, ", ".join(VALUES)))
-    return _command(proxy, udp_exit or UNMEASURED)
+    if exit is None:
+        exit = Exit.unmeasured(proxied=endpoint is not None)
+    if endpoint is None:
+        return "Browser.setNoBrowserProxy", {"road": exit.to_road(road_of(None))}
+    return "Browser.setBrowserProxy", {**endpoint.as_engine_command(), "road": exit.to_road(road_of(endpoint))}

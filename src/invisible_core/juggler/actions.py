@@ -130,7 +130,8 @@ class Actions:
     _landing_target = None
 
     #: ⛔ THE STROKE THE POINTER'S EVENTS GO OUT IN (`_stroke.Stroke`), None outside one: a path, a click, a wheel notch. Each event
-    #: leaves at its planned instant on this client's clock and its reply is collected when the stroke ends, so what the engine
+    #: is written at once, or at most `_stroke.EARLY_MS` before its planned instant, carrying that instant (`at`): the engine holds it
+    #: until then, so the client does not sleep before it. Its reply is collected when the stroke ends, so what the engine
     #: answers late never moves the next event. A mouse event sent outside a stroke (`mouse.down()`, one `mouse.move()`) waits for
     #: its own reply, as it always did.
     _stroke = None
@@ -1312,8 +1313,10 @@ class Actions:
         dropped entirely: `event.shiftKey` came back false on a click the
         caller had explicitly modified, with no error anywhere."""
         plan = self._click_plan(clicks, delay_ms)
-        # ⛔ ONE STROKE FOR THE CLICK: each press goes at its planned instant (`at`) and none waits for the reply of the one before
-        # it. The release is the press plus its dwell, the next press that plus the gap, and the stroke runs to the end of the last gap.
+        # ⛔ ONE STROKE FOR THE CLICK: each press and release carries its planned instant (`at`) and none waits for the reply of the one
+        # before it. The release is the press plus its dwell, the next press that plus the gap. They are written at once (or EARLY_MS
+        # before the instant when it is further): the ENGINE holds each for its instant, so a client thread that wakes late cannot delay a
+        # release past the press's transient user activation. Only the call itself runs to the end of the last gap.
         at = 0.0
         with self._stroking() as stroke:
             for n in range(1, clicks + 1):
@@ -1537,8 +1540,9 @@ class Actions:
         from ._behaviour import born
         born(p, self.input_latency, self.acts)
         if self._stroke is not None:
-            # In a stroke the event leaves at `at_ms` (its planned instant, from the start of the stroke; now when none is given)
-            # and its reply is read when the stroke ends: the landing is kept then, before the commit that sent it returns.
+            # In a stroke the event carries `at_ms` (its planned instant, from the start of the stroke; now when none is given), which
+            # the engine holds it for, and its reply is read when the stroke ends: the landing is kept then, before the commit that sent
+            # it returns. A `paced` event (a walk's) was already waited for by the pacer.
             landing = self._landing_target is not None
 
             def kept(answer, event_type=event_type, landing=landing):

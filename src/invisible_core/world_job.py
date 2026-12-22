@@ -3,7 +3,7 @@
     python -m invisible_core.world_job            # judge the repository you are in
     python -m invisible_core.world_job --selftest
 
-The pre-push runs the default selection, so two things together make it free of
+The default selection is what CI's `tests` job runs, so two things together make it free of
 the world (the engine, a display, the network): the `e2e` marker excludes the
 tests that need it, and `invisible_core.testing.world`, loaded by the root
 conftest, refuses one that is not marked and reaches for it anyway. This gate

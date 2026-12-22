@@ -1,0 +1,411 @@
+{
+ "_meta": {
+  "source": "the generator of main 7e81d82: browsing_pool.json, each site with its probability of cpt_browsing_given_class.json averaged over the classes by their share of the GPU personas of the Mozilla report (CLASS_WEIGHTS)",
+  "sha256": "413de1a3606ed3cf2fbe3b74dfa25a1de764dbeff4b2716f7282b27532373cc5",
+  "script": "scripts/tables/from_the_tables_of_main.py"
+ },
+ "kind": "each",
+ "parents": [],
+ "rows": [
+  {
+   "value": {
+    "name": "youtube.com",
+    "category": "media",
+    "cookie_profile": "ga_only"
+   },
+   "weight": 0.85
+  },
+  {
+   "value": {
+    "name": "wikipedia.org",
+    "category": "reference",
+    "cookie_profile": "minimal"
+   },
+   "weight": 0.7429097126377073
+  },
+  {
+   "value": {
+    "name": "mozilla.org",
+    "category": "reference",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.4358194252754146
+  },
+  {
+   "value": {
+    "name": "w3schools.com",
+    "category": "dev",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.38581942527541463
+  },
+  {
+   "value": {
+    "name": "mdn.io",
+    "category": "dev",
+    "cookie_profile": "minimal"
+   },
+   "weight": 0.28581942527541465
+  },
+  {
+   "value": {
+    "name": "duckduckgo.com",
+    "category": "reference",
+    "cookie_profile": "minimal"
+   },
+   "weight": 0.3429097126377073
+  },
+  {
+   "value": {
+    "name": "github.com",
+    "category": "dev",
+    "cookie_profile": "ga_cf"
+   },
+   "weight": 0.5145485631885366
+  },
+  {
+   "value": {
+    "name": "stackoverflow.com",
+    "category": "dev",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.5145485631885366
+  },
+  {
+   "value": {
+    "name": "npmjs.com",
+    "category": "dev",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.2787291379131219
+  },
+  {
+   "value": {
+    "name": "gitlab.com",
+    "category": "dev",
+    "cookie_profile": "ga_cf"
+   },
+   "weight": 0.22872913791312194
+  },
+  {
+   "value": {
+    "name": "pypi.org",
+    "category": "dev",
+    "cookie_profile": "minimal"
+   },
+   "weight": 0.22872913791312194
+  },
+  {
+   "value": {
+    "name": "docs.python.org",
+    "category": "dev",
+    "cookie_profile": "minimal"
+   },
+   "weight": 0.2787291379131219
+  },
+  {
+   "value": {
+    "name": "rust-lang.org",
+    "category": "dev",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.13581942527541463
+  },
+  {
+   "value": {
+    "name": "go.dev",
+    "category": "dev",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.13581942527541463
+  },
+  {
+   "value": {
+    "name": "amazon.com",
+    "category": "shop",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.8070902873622927
+  },
+  {
+   "value": {
+    "name": "ebay.com",
+    "category": "shop",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.41418057472458536
+  },
+  {
+   "value": {
+    "name": "etsy.com",
+    "category": "shop",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.3141805747245854
+  },
+  {
+   "value": {
+    "name": "bestbuy.com",
+    "category": "shop",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.55
+  },
+  {
+   "value": {
+    "name": "target.com",
+    "category": "shop",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.4070902873622927
+  },
+  {
+   "value": {
+    "name": "nytimes.com",
+    "category": "news",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.44290971263770734
+  },
+  {
+   "value": {
+    "name": "cnn.com",
+    "category": "news",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.5570902873622927
+  },
+  {
+   "value": {
+    "name": "bbc.com",
+    "category": "news",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.44290971263770734
+  },
+  {
+   "value": {
+    "name": "theguardian.com",
+    "category": "news",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.3429097126377073
+  },
+  {
+   "value": {
+    "name": "reuters.com",
+    "category": "news",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.2929097126377073
+  },
+  {
+   "value": {
+    "name": "apnews.com",
+    "category": "news",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.3
+  },
+  {
+   "value": {
+    "name": "washingtonpost.com",
+    "category": "news",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.2929097126377073
+  },
+  {
+   "value": {
+    "name": "techcrunch.com",
+    "category": "news",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.42872913791312195
+  },
+  {
+   "value": {
+    "name": "theverge.com",
+    "category": "news",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.47872913791312194
+  },
+  {
+   "value": {
+    "name": "arstechnica.com",
+    "category": "news",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.37872913791312196
+  },
+  {
+   "value": {
+    "name": "wired.com",
+    "category": "news",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.44290971263770734
+  },
+  {
+   "value": {
+    "name": "engadget.com",
+    "category": "news",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.3429097126377073
+  },
+  {
+   "value": {
+    "name": "9to5mac.com",
+    "category": "news",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.2929097126377073
+  },
+  {
+   "value": {
+    "name": "medium.com",
+    "category": "community",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.4358194252754146
+  },
+  {
+   "value": {
+    "name": "dev.to",
+    "category": "community",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.23581942527541463
+  },
+  {
+   "value": {
+    "name": "reddit.com",
+    "category": "community",
+    "cookie_profile": "ga_cf"
+   },
+   "weight": 0.6929097126377073
+  },
+  {
+   "value": {
+    "name": "news.ycombinator.com",
+    "category": "community",
+    "cookie_profile": "minimal"
+   },
+   "weight": 0.2787291379131219
+  },
+  {
+   "value": {
+    "name": "quora.com",
+    "category": "community",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.36418057472458537
+  },
+  {
+   "value": {
+    "name": "stackexchange.com",
+    "category": "community",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.37872913791312196
+  },
+  {
+   "value": {
+    "name": "imdb.com",
+    "category": "media",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.6070902873622926
+  },
+  {
+   "value": {
+    "name": "rottentomatoes.com",
+    "category": "media",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.4070902873622927
+  },
+  {
+   "value": {
+    "name": "metacritic.com",
+    "category": "media",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.35
+  },
+  {
+   "value": {
+    "name": "allrecipes.com",
+    "category": "misc",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.36418057472458537
+  },
+  {
+   "value": {
+    "name": "epicurious.com",
+    "category": "misc",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.25709028736229267
+  },
+  {
+   "value": {
+    "name": "tripadvisor.com",
+    "category": "misc",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.4070902873622927
+  },
+  {
+   "value": {
+    "name": "weather.com",
+    "category": "reference",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.6070902873622926
+  },
+  {
+   "value": {
+    "name": "timeanddate.com",
+    "category": "reference",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.25
+  },
+  {
+   "value": {
+    "name": "thesaurus.com",
+    "category": "reference",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.30709028736229266
+  },
+  {
+   "value": {
+    "name": "kayak.com",
+    "category": "shop",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.35
+  },
+  {
+   "value": {
+    "name": "booking.com",
+    "category": "shop",
+    "cookie_profile": "ga_consent_clarity"
+   },
+   "weight": 0.4570902873622927
+  },
+  {
+   "value": {
+    "name": "airbnb.com",
+    "category": "shop",
+    "cookie_profile": "ga_consent"
+   },
+   "weight": 0.4
+  }
+ ]
+}

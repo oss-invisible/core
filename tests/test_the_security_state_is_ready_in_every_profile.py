@@ -6,9 +6,13 @@ engine wrote into its profile: no pref, no network on a warm cache, no thread. N
 network seam of the core) is a fake service that serves the feed, the three collections and the attachments and records every URL it was asked, and the engine is the stand-in
 of `_fake_security_state_engine.py` (which refuses whatever the generate contract forbids), reached through the one seam of the module (`_security_state._engine_for`).
 
-No test measures a time and none reads a clock: the time of a fetch and the "now" of every decision (the age warning, the copy without the CRLite files, the refusal to generate
-from stale data) are passed as data, and a launch that is given none reads `ss._now`, which the `cache` fixture fixes at `T0`. Every refusal is judged by the TREE of the cache,
-which must be exactly what it was.
+No test measures a time and none reads a clock: the time of a fetch and the "now" of every decision (the age in the warning) are passed as data, and a launch that is given none reads
+`ss._now`, which the `cache` fixture fixes at `T0`. Every refusal is judged by the TREE of the cache, which must be exactly what it was.
+
+The rules of what a launch places come from Firefox 159's cert_storage (security/manager/ssl/cert_storage/src/lib.rs): `note_crlite_update_time` stores now() (:446), so a generation made
+from cached data would carry the time of the generation; an update reuses the data of the profile, with no version check, and recreates the database only when it cannot open it
+(:222-231); the engine itself ignores a CRLite filter installed ten days ago or more (:464-481). So the engine runs only on data downloaded or confirmed current in the same call, and a
+launch places the newest generation whole, whatever its age and the build that made it.
 """
 from __future__ import annotations
 
@@ -19,6 +23,7 @@ import sys
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -284,23 +289,38 @@ def test_only_the_two_newest_versions_are_kept(cache, service, engine):
     assert ss._newest(root_of(cache)).stamps == (1000, 1102, 1200)
 
 
-# --- the engine changed: a new generation from the cached data, with no network --------------------------------------------------------------------------
+# --- the engine changed: the newest generation is placed whole, with no engine and no network ------------------------------------------------------------
 
 @pytest.mark.integration
-def test_an_engine_that_changed_generates_again_from_the_cached_data_and_asks_nobody(cache, service, engine):
-    """The known-bad is a cache that hands the cert_storage of one engine build to another, or one that downloads again to regenerate: the new build id gets its own
-    `generated-<build>` from the version's own files, the transport is not touched, and the generation of the old build is still there."""
+def test_an_engine_that_changed_reuses_the_newest_generation_runs_no_engine_and_asks_nobody(cache, service, engine):
+    """cert_storage/src/lib.rs:222-231: a retail Firefox that updates reuses the data of its profile, with no version check. The known-bad is a launch that runs the engine again on
+    the cached data (lib.rs:446: the generation would be dated now, whatever the age of the data), one that downloads again, or one that hands the browser nothing: the engine
+    of another build gets the generation of the build that made it, the engine is NOT run, the transport is not touched, and no `generated-<build>` of the new build appears."""
     first, _ = ss.update_security_state(now=T0)
     engine.build_id = BUILD_B
     service.calls.clear()
+    before = snapshot(cache)
     ready = REAL_ENSURE(now=T0)
-    assert ready is not None and ready.path == ready_of(cache, "1000-1100-1200", BUILD_B)
+    assert ready is not None and ready.path == first
     assert service.calls == []
-    assert engine.runs == [BUILD_A, BUILD_B]
-    assert first.is_dir() and (first / SECURITY_STATE_DIR_NAME).is_dir(), "the old generation stays"
+    assert engine.runs == [BUILD_A], "the engine was not run for the new build"
+    assert not ready_of(cache, "1000-1100-1200", BUILD_B).exists() and snapshot(cache) == before
     assert ready.updated_utc == T0_UTC
-    assert REAL_ENSURE(now=T0).path == ready.path and engine.runs == [BUILD_A, BUILD_B], "once generated, it is a lookup"
-    assert json.loads((ready.path / SECURITY_STATE_RESULT_NAME).read_text())["engine"]["build_id"] == BUILD_B
+    assert REAL_ENSURE(now=T0).path == first and engine.runs == [BUILD_A], "and it is the same on the next launch"
+    assert json.loads((ready.path / SECURITY_STATE_RESULT_NAME).read_text())["engine"]["build_id"] == BUILD_A
+
+
+@pytest.mark.unit
+def test_with_several_generations_in_the_newest_version_the_one_of_the_highest_build_is_placed(cache):
+    """The newest generation of the newest version, made by any build, is what an engine with none of its own gets: the highest build id (they are timestamps)."""
+    _make_version(cache, (2000, 1, 1), BUILD_B)
+    older = root_of(cache) / "2000-1-1" / "generated-20240101000000"
+    older.mkdir()
+    (older / SECURITY_STATE_RESULT_NAME).write_text("{}")
+    ready = ss._placeable(root_of(cache), ss._Engine(None, gen.EngineId("159.0", BUILD_A)))
+    assert ready is not None and ready.path == ready_of(cache, "2000-1-1", BUILD_B) and ready.made_by_another_build is True
+    own = ss._placeable(root_of(cache), ss._Engine(None, gen.EngineId("159.0", "20240101000000")))
+    assert own is not None and own.path == older and own.made_by_another_build is False
 
 
 @pytest.mark.integration
@@ -315,14 +335,23 @@ def test_a_fetch_after_an_engine_change_with_nothing_newer_asks_the_feed_and_gen
 
 
 @pytest.mark.integration
-def test_a_regeneration_that_fails_leaves_the_version_as_it_was_and_the_launch_warns(cache, service, engine, capsys):
-    ss.update_security_state(now=T0)
+def test_a_fetch_whose_generation_fails_leaves_the_version_as_it_was_and_the_launch_places_the_previous_one(cache, service, engine, capsys):
+    """A fetch with nothing newer confirms the data current and generates for the new engine (lib.rs:446: dated now, which is true of data just confirmed). When that generation
+    fails the cache is exactly as it was, the fetch says so in one line and returns the generation that was ready, and a launch of the new engine places that one whole
+    (lib.rs:222-231: no version check), running no engine."""
+    first, _ = ss.update_security_state(now=T0)
     engine.build_id = BUILD_B
     engine.mode = "exit1"
     before = snapshot(cache)
-    assert REAL_ENSURE(now=T0) is None
+    capsys.readouterr()
+    assert ss.update_security_state(now=T0) == (first, False)
     assert snapshot(cache) == before
-    assert capsys.readouterr().err.count("could not be made") == 1
+    err = capsys.readouterr().err
+    assert err.count("could not update the security state") == 1 and "the one in the cache stays" in err
+    ready = REAL_ENSURE(now=T0)
+    assert ready is not None and ready.path == first
+    assert engine.runs == [BUILD_A, BUILD_B], "only the fetch ran the engine, and it failed"
+    assert capsys.readouterr().err == ""
 
 
 # --- every launch copies ---------------------------------------------------------------------------------------------------------------------------
@@ -366,7 +395,7 @@ def _plan_user_js(monkeypatch, tmp_path: Path, **launch_kw) -> Path:
     monkeypatch.setattr(_dl, "ensure_binary", lambda ver=None: "/fake/firefox")
     monkeypatch.setattr(_geo, "prepare_session_geo",
                         lambda tz, proxy, locale="auto", **_kw: SessionGeo("America/New_York", an_exit("198.51.100.4"), locale=decide_session_locale("en-US")))
-    monkeypatch.setattr(_fp, "generate_profile", lambda seed, pin=None: object())
+    monkeypatch.setattr(_fp, "generate_profile", lambda seed, pin=None: SimpleNamespace(windows_version="10.0.26300.9711"))
     monkeypatch.setattr(_prefs, "translate_profile_to_prefs", lambda fp, **kw: {"zoom.stealth.screen.dpr": 1.25})
     monkeypatch.setattr(_proxy, "configure_proxy", lambda proxy, prefs: None)
     pdir = tmp_path / "plan_profile"
@@ -390,7 +419,7 @@ def _instance_profile(monkeypatch, tmp_path: Path, **launch_kw) -> Path:
 
     monkeypatch.setattr(connection, "launch", stop)
     with pytest.raises(_Stop):
-        instance.launch("my-firefox", prefs={"a": 1}, profile_dir=str(tmp_path / "instance_profile"), **launch_kw)
+        instance.launch("my-firefox", prefs={"a": 1}, profile_dir=str(tmp_path / "instance_profile"), exit=None, **launch_kw)
     return seen["profile"]
 
 
@@ -431,23 +460,28 @@ ONE_SECOND = timedelta(seconds=1)
 
 @pytest.mark.integration
 def test_data_ten_days_old_or_more_is_a_warning_on_stderr_once_and_just_under_ten_days_is_not(cache, service, engine, tmp_path, capsys):
-    ss.update_security_state(now=T0)
+    """lib.rs:464-481: the engine ignores a CRLite filter installed ten days ago or more, so from exactly ten days the warning says it ignores the filter until its first sync,
+    with the age in days and `invisible-playwright fetch`. Ten days less a second says nothing. The profile gets the state whole in every case (lib.rs:222-231: a retail profile
+    keeps its data)."""
+    ready, _ = ss.update_security_state(now=T0)
+    cached = state_files(ready)
     capsys.readouterr()
     assert ss.place_security_state(tmp_path / "a", now=T0 + TEN_DAYS - ONE_SECOND) is True
     assert capsys.readouterr().err == "", "ten days less a second is fresh"
     assert ss.place_security_state(tmp_path / "b", now=T0 + TEN_DAYS) is True
     err = capsys.readouterr().err
-    assert err.count("revocation data is 10 days old") == 1 and "left out" in err and "invisible-playwright fetch" in err, "exactly ten days is stale"
+    assert err.count("security state was generated 10 days ago") == 1 and "ignores the CRLite filter until its first sync" in err and "invisible-playwright fetch" in err, "exactly ten days is stale"
+    assert "another engine build" not in err
     assert ss.place_security_state(tmp_path / "c", now=T0 + timedelta(days=30)) is True
     assert capsys.readouterr().err == "", "once per process"
-    assert sorted(state_files(tmp_path / "c")) == ["data.safe.bin"] and sorted(state_files(tmp_path / "a")) == sorted(state_files(ready_of(cache, "1000-1100-1200")))
+    assert state_files(tmp_path / "c") == cached and state_files(tmp_path / "b") == cached and state_files(tmp_path / "a") == cached
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize("age", [TEN_DAYS, TEN_DAYS + ONE_SECOND, timedelta(days=45)])
-def test_a_launch_with_stale_data_copies_only_the_data_without_the_crlite_filter_and_the_deltas(cache, service, engine, tmp_path, capsys, age):
-    """(b) The known-bad is a stale profile that still carries `crlite.filter` and the deltas: cert_storage would take them for fresh, because their time is the time of OUR
-    generation. With data ten days old (exactly: it is stale) the profile has `security_state/data.safe.bin` and nothing of the filters; the cache keeps them whole."""
+def test_a_launch_with_stale_data_copies_everything_the_crlite_filter_and_the_deltas_included(cache, service, engine, tmp_path, capsys, age):
+    """(b) lib.rs:222-231 and :464-481: a retail Firefox keeps the data of its profile and the engine itself ignores a CRLite filter that is ten days old or more. The known-bad is a
+    stale profile that is stripped of `crlite.filter` and the deltas: with data ten days old (exactly: it is stale) or more the profile has the state whole, and the cache is as it was."""
     ready, _ = ss.update_security_state(now=T0)
     cached = state_files(ready)
     assert "crlite.filter" in cached and any(n.endswith(".delta") for n in cached)
@@ -455,11 +489,9 @@ def test_a_launch_with_stale_data_copies_only_the_data_without_the_crlite_filter
     capsys.readouterr()
     before = snapshot(cache)
     assert ss.place_security_state(tmp_path / "p", now=T0 + age) is True
-    state = state_files(tmp_path / "p")
-    assert sorted(state) == ["data.safe.bin"] and state["data.safe.bin"] == cached["data.safe.bin"]
-    assert not [n for n in state if n == "crlite.filter" or n.endswith(".delta")]
+    assert state_files(tmp_path / "p") == cached
     err = capsys.readouterr().err
-    assert "CRLite filters are left out" in err and "invisible-playwright fetch" in err and "%d days old" % age.days in err
+    assert "ignores the CRLite filter until its first sync" in err and "invisible-playwright fetch" in err and "%d days ago" % age.days in err
     assert snapshot(cache) == before and service.calls == [], "the cache is as it was and nothing was asked"
 
 
@@ -472,55 +504,153 @@ def test_a_launch_with_data_ten_days_less_a_second_old_copies_everything_and_say
     assert capsys.readouterr().err == ""
 
 
+ELEVEN_DAYS = timedelta(days=11)
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize("age", [TEN_DAYS, TEN_DAYS + ONE_SECOND])
-def test_an_engine_that_changed_is_not_generated_for_when_the_cached_data_is_stale(cache, service, engine, tmp_path, capsys, age):
-    """(a) The known-bad is a generation made at launch from old data: cert_storage would date it at the moment of the generation and the old filters would look fresh, which a
-    retail Firefox never does. Ten days exactly, and ten days and a second: the engine is not run, nothing is asked, the cache is as it was, the launch copies nothing and the
-    warning says to run fetch."""
-    ss.update_security_state(now=T0)
+def test_an_engine_that_changed_places_the_previous_generation_whole_and_says_so_when_the_cached_data_is_stale(cache, service, engine, tmp_path, capsys, age):
+    """(a) lib.rs:446 and :222-231: a generation made now from old data would be dated now, and a retail profile keeps its data after an update. The known-bad is a launch that
+    refuses, or runs the engine on the old data: ten days exactly, and ten days and a second, the engine is not run, nothing is asked, the cache is as it was, and the profile gets
+    the previous generation whole. The warning (lib.rs:464-481) gives the age, that the engine ignores the CRLite filter until its first sync, that another build made it, and fetch."""
+    first, _ = ss.update_security_state(now=T0)
     engine.build_id = BUILD_B
     service.calls.clear()
     capsys.readouterr()
     before = snapshot(cache)
-    assert REAL_ENSURE(now=T0 + age) is None
-    assert ss.place_security_state(tmp_path / "p", now=T0 + age) is False
-    assert not (tmp_path / "p" / SECURITY_STATE_DIR_NAME).exists()
+    ready = REAL_ENSURE(now=T0 + age)
+    assert ready is not None and ready.path == first
+    assert ss.place_security_state(tmp_path / "p", now=T0 + age) is True
+    assert state_files(tmp_path / "p") == state_files(first)
     assert engine.runs == [BUILD_A], "no generation was run"
     assert service.calls == [] and snapshot(cache) == before
     err = capsys.readouterr().err
-    assert err.count("could not be made") == 1 and "invisible-playwright fetch" in err, "one warning per process, and it names fetch"
+    assert err.count("security state was generated %d days ago" % age.days) == 1 and "ignores the CRLite filter until its first sync" in err
+    assert "another engine build" in err and "invisible-playwright fetch" in err and err.count("warning") == 1, "one warning per process"
 
 
 @pytest.mark.integration
-def test_an_engine_that_changed_is_generated_for_when_the_cached_data_is_ten_days_less_a_second_old(cache, service, engine, tmp_path, capsys):
-    ss.update_security_state(now=T0)
+def test_an_engine_that_changed_places_the_previous_generation_when_the_cached_data_is_ten_days_less_a_second_old(cache, service, engine, tmp_path, capsys):
+    """lib.rs:446 and :222-231: fresh data and a new engine build is not a reason to run the engine either. The previous generation is placed whole, no engine is run, and nothing
+    is said: the generation is under ten days old, so the engine uses its filter (lib.rs:464-481), whichever build made it."""
+    first, _ = ss.update_security_state(now=T0)
     engine.build_id = BUILD_B
     service.calls.clear()
     capsys.readouterr()
     ready = REAL_ENSURE(now=T0 + TEN_DAYS - ONE_SECOND)
-    assert ready is not None and ready.path == ready_of(cache, "1000-1100-1200", BUILD_B)
-    assert engine.runs == [BUILD_A, BUILD_B], "one generation"
+    assert ready is not None and ready.path == first
+    assert engine.runs == [BUILD_A], "no generation was run"
     assert service.calls == []
     assert ss.place_security_state(tmp_path / "p", now=T0 + TEN_DAYS - ONE_SECOND) is True
-    assert state_files(tmp_path / "p") == state_files(ready.path)
+    assert state_files(tmp_path / "p") == state_files(first)
     assert capsys.readouterr().err == ""
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("age", [TEN_DAYS, TEN_DAYS + ONE_SECOND])
-def test_a_fetch_with_nothing_newer_after_an_engine_change_does_not_generate_from_stale_data(cache, service, engine, capsys, age):
-    """(a) `update_security_state` too: the feed has nothing newer, the engine changed, the data is stale: no generation, `(None, False)`, the cache exactly as it was."""
-    ss.update_security_state(now=T0)
+def test_an_engine_that_changed_places_the_previous_generation_whole_when_the_data_is_eleven_days_old(cache, service, engine, tmp_path, capsys):
+    """(a) The state of a profile after an engine update, as a retail Firefox keeps it (cert_storage/src/lib.rs:222-231: the data of the profile is reused, no version check), and
+    a generation made now from eleven-day-old data would be dated now (lib.rs:446). The previous generation is placed WHOLE, the CRLite filter and the deltas included, the engine
+    is not run and the network is not asked."""
+    first, _ = ss.update_security_state(now=T0)
+    cached = state_files(first)
+    assert "crlite.filter" in cached and any(n.endswith(".delta") for n in cached)
     engine.build_id = BUILD_B
     service.calls.clear()
     capsys.readouterr()
     before = snapshot(cache)
-    assert ss.update_security_state(now=T0 + age) == (None, False)
-    assert engine.runs == [BUILD_A]
-    assert service.calls == [SECURITY_STATE_LATEST_URL], "only the feed was asked"
+    assert ss.place_security_state(tmp_path / "p", now=T0 + ELEVEN_DAYS) is True
+    assert state_files(tmp_path / "p") == cached
+    assert engine.runs == [BUILD_A], "the engine was not run"
+    assert service.calls == [], "the network was not asked"
     assert snapshot(cache) == before
-    assert "could not update the security state" in capsys.readouterr().err
+
+
+@pytest.mark.integration
+def test_the_same_engine_with_data_eleven_days_old_places_the_crlite_filter_and_the_deltas(cache, service, engine, tmp_path, capsys):
+    """(b) lib.rs:464-481: it is the engine that ignores a CRLite filter installed ten days ago or more, until its first sync; the core does not strip it from the profile. With the
+    same engine and data eleven days old the profile gets `crlite.filter` and every delta, and the warning says the engine ignores the filter until its first sync."""
+    ready, _ = ss.update_security_state(now=T0)
+    cached = state_files(ready)
+    assert "crlite.filter" in cached and "20261112-0-default.filter.delta" in cached
+    service.calls.clear()
+    capsys.readouterr()
+    assert ss.place_security_state(tmp_path / "p", now=T0 + ELEVEN_DAYS) is True
+    state = state_files(tmp_path / "p")
+    assert "crlite.filter" in state and "20261112-0-default.filter.delta" in state
+    assert state == cached
+    err = capsys.readouterr().err
+    assert "security state was generated 11 days ago" in err and "ignores the CRLite filter until its first sync" in err and "another engine build" not in err
+    assert service.calls == [] and engine.runs == [BUILD_A]
+
+
+@pytest.mark.integration
+def test_an_engine_that_changed_with_fresh_data_reuses_the_generation_and_runs_no_engine(cache, service, engine, tmp_path, capsys):
+    """(c) lib.rs:446: the engine is not run on cached data because the build changed (the generation would be dated now); lib.rs:222-231: the data of the profile is reused. With
+    fresh data and a new build the generation of the previous one is the answer, the engine is not run, the network is not asked, and no `generated-<build>` of the new build is made."""
+    first, _ = ss.update_security_state(now=T0)
+    engine.build_id = BUILD_B
+    service.calls.clear()
+    capsys.readouterr()
+    moment = T0 + timedelta(days=1)
+    ready = REAL_ENSURE(now=moment)
+    assert ready is not None and ready.path == first
+    assert engine.runs == [BUILD_A], "the engine was not run"
+    assert service.calls == [], "the network was not asked"
+    assert not ready_of(cache, "1000-1100-1200", BUILD_B).exists()
+    assert ss.place_security_state(tmp_path / "p", now=moment) is True
+    assert state_files(tmp_path / "p") == state_files(first)
+    assert capsys.readouterr().err == "", "a generation under ten days old, from whichever build, gets no warning"
+
+
+@pytest.mark.integration
+def test_the_age_of_a_placed_state_is_the_age_of_its_generation_not_of_its_data(cache, service, engine, tmp_path, capsys):
+    """cert_storage/src/lib.rs:446 stamps the filters with the moment they are written, and :464-481 judges them by it. A fetch thirty days after the data was downloaded, with nothing
+    newer and a new engine build, generates for it from data the feed has just confirmed current: that generation is fresh, so its launch gets the state whole and no warning, while
+    the generation of the old build, made thirty days ago, is the one that warns."""
+    first, _ = ss.update_security_state(now=T0)
+    engine.build_id = BUILD_B
+    later = T0 + timedelta(days=30)
+    path, changed = ss.update_security_state(now=later)
+    assert (path, changed) == (ready_of(cache, "1000-1100-1200", BUILD_B), False)
+    assert json.loads((path / SECURITY_STATE_RESULT_NAME).read_text())["generated_utc"] == "2026-12-20T10:00:00Z"
+    assert json.loads((first / SECURITY_STATE_RESULT_NAME).read_text())["generated_utc"] == T0_UTC
+    capsys.readouterr()
+    assert ss.place_security_state(tmp_path / "p", now=later + ONE_SECOND) is True
+    assert state_files(tmp_path / "p") == state_files(path)
+    assert capsys.readouterr().err == ""
+    engine.build_id = BUILD_A
+    ready_a = REAL_ENSURE(now=later)
+    assert ready_a is not None and ready_a.path == first and ready_a.updated_utc == T0_UTC
+
+
+@pytest.mark.unit
+def test_a_generation_is_aged_from_its_own_record_and_from_the_date_of_its_data_when_it_has_none(cache):
+    """The moment a generation was made is `generated_utc` of its result file; one that records none (a generation of an older core) is aged by the `updated_utc` of its version."""
+    _make_version(cache, (1000, 1, 1), BUILD_A)
+    eng = ss._Engine(None, gen.EngineId("159.0", BUILD_A))
+    assert ss._lookup(root_of(cache), eng).updated_utc == T0_UTC
+    result = root_of(cache) / "1000-1-1" / ("generated-" + BUILD_A) / SECURITY_STATE_RESULT_NAME
+    result.write_text(json.dumps({"generated_utc": "2026-12-01T00:00:00Z"}))
+    assert ss._lookup(root_of(cache), eng).updated_utc == "2026-12-01T00:00:00Z"
+    result.write_text(json.dumps({"generated_utc": "yesterday"}))
+    assert ss._lookup(root_of(cache), eng).updated_utc == T0_UTC, "a record that is no date is no record"
+    other = ss._placeable(root_of(cache), ss._Engine(None, gen.EngineId("159.0", BUILD_B)))
+    assert other is not None and other.made_by_another_build is True and other.updated_utc == T0_UTC
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("age", [TEN_DAYS, TEN_DAYS + ONE_SECOND])
+def test_a_fetch_with_nothing_newer_after_an_engine_change_generates_from_the_data_the_feed_confirmed(cache, service, engine, capsys, age):
+    """lib.rs:446: a generation is dated now, which is true of data the changes feed has just confirmed current. `update_security_state` asks the feed, finds nothing newer and
+    generates for the new engine from the cached data, whatever the `updated_utc` of that data: only the feed was asked."""
+    ss.update_security_state(now=T0)
+    engine.build_id = BUILD_B
+    service.calls.clear()
+    capsys.readouterr()
+    assert ss.update_security_state(now=T0 + age) == (ready_of(cache, "1000-1100-1200", BUILD_B), False)
+    assert engine.runs == [BUILD_A, BUILD_B]
+    assert service.calls == [SECURITY_STATE_LATEST_URL], "only the feed was asked"
+    assert capsys.readouterr().err == ""
 
 
 @pytest.mark.integration
@@ -850,25 +980,26 @@ def _fresh_data_for_an_engine_that_changed(engine, service) -> None:
 
 @pytest.mark.integration
 @pytest.mark.parametrize("road", sorted(ROADS))
-def test_a_launch_of_a_changed_engine_generates_once_with_the_callers_launch_line_and_asks_nobody(cache, service, engine, monkeypatch, tmp_path, road):
-    """The known-bad is a public launch that does not carry `engine_argv`: with fresh data and no generation for the engine it runs, the core generates with the default line
-    `[binary, -headless, -no-remote]` instead of the caller's (the fake engine refuses any other line than the expected one)."""
+def test_a_launch_of_a_changed_engine_carries_the_callers_launch_line_to_the_seam_runs_no_engine_and_asks_nobody(cache, service, engine, monkeypatch, tmp_path, road):
+    """The known-bad is a public launch that does not carry `engine_argv`: the identity of the engine in use is read from the caller's line. With fresh data and no generation for the
+    engine (lib.rs:446, :222-231) the launch places the previous generation and runs no engine, so the line is only the seam's."""
     _fresh_data_for_an_engine_that_changed(engine, service)   # first: the fake is told to expect the caller's line only after the old build was generated
     line = _minapp_line(tmp_path, monkeypatch)
     build, binary = ROADS[road]
     profile = build(monkeypatch, tmp_path, engine_argv=line)
-    assert engine.argvs == [line] and engine.runs == [BUILD_B]
+    assert engine.argvs == [line] and engine.runs == []
     assert engine.args == [binary]
-    assert state_files(profile), "the generated state is in the profile"
+    assert state_files(profile), "the previous generation is in the profile"
     assert service.calls == []
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize("road", sorted(ROADS))
-def test_a_launch_with_no_launch_line_gives_none_to_the_generation(cache, service, engine, monkeypatch, tmp_path, road):
-    """The guard: without `engine_argv` the core's own line (`default_argv` of the engine) is what the generation uses; the seam is told None."""
+def test_a_launch_with_no_launch_line_gives_none_to_the_seam_and_runs_no_engine_for_a_changed_engine(cache, service, engine, monkeypatch, tmp_path, road):
+    """The guard: without `engine_argv` the seam is told None (the core's own line, `default_argv` of the engine, is what a generation uses when one is made); a changed engine
+    makes none (lib.rs:446, :222-231)."""
     _fresh_data_for_an_engine_that_changed(engine, service)
     build, binary = ROADS[road]
     build(monkeypatch, tmp_path)
-    assert engine.argvs == [None] and engine.runs == [BUILD_B] and engine.args == [binary]
+    assert engine.argvs == [None] and engine.runs == [] and engine.args == [binary]
     assert service.calls == []

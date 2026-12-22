@@ -121,7 +121,7 @@ def _a_normal_launch(spawn_to, tmp_path, engine_tree, servers, proxy):
     fake = spawn_to[0] = _Browser()
     browser = instance.launch("firefox", prefs=dict(composed.prefs), profile_dir=str(tmp_path / "profile"),
                               proxy=proxy, headless=True, ready_timeout=10.0, udp_stun_servers=servers,
-                              udp_exit=geo.exit.udp_verdict, exit=geo.exit)
+                              exit=geo.exit)
     try:
         Keyboard(types.SimpleNamespace(), "S", None, layout="00000410")
     except Exception:  # noqa: BLE001 - the keyboard needs a client to type; building it is what matters
@@ -129,7 +129,7 @@ def _a_normal_launch(spawn_to, tmp_path, engine_tree, servers, proxy):
     if proxy:
         sent = []
         fake_browser = types.SimpleNamespace(
-            ENGINE_OPTIONS=instance.Browser.ENGINE_OPTIONS, udp_stun_servers=servers,
+            ENGINE_OPTIONS=instance.Browser.ENGINE_OPTIONS, live=None, udp_stun_servers=servers,
             context_send=lambda method, params, **kw: sent.append((method, params)))
         # (the zone and the language an exit decides are written, so that this stays about what the core KEEPS)
         instance.Browser.apply_context_options(
@@ -141,6 +141,8 @@ def _a_normal_launch(spawn_to, tmp_path, engine_tree, servers, proxy):
 def test_a_normal_launch_changes_nothing_the_core_keeps(monkeypatch, tmp_path, engine_tree):
     from invisible_core.juggler import connection
     monkeypatch.setattr(_geo, "_http_get", lambda *a, **kw: _Echo())
+    # The language of "auto" refuses without the database: the stub one has a country for the exit.
+    monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: "JP")
     # The seams of the spawn are put in place BEFORE the first snapshot: they are the test's, not the core's.
     spawn_to = [None]
     monkeypatch.setattr(connection, "_spawn_windows", lambda *a: spawn_to[0].spawn(*a))
@@ -176,6 +178,8 @@ def test_two_launches_without_a_proxy_ask_for_the_exit_twice(monkeypatch, tmp_pa
         return _Echo()
 
     monkeypatch.setattr(_geo, "_http_get", echo)
+    # The language of "auto" refuses without the database: the stub one has a country for the exit.
+    monkeypatch.setattr(_geo, "ip_to_country", lambda ip, mmdb: "JP")
     _geo.prepare_session_geo("Asia/Tokyo", None, "auto", seed=1)
     _geo.prepare_session_geo("Asia/Tokyo", None, "auto", seed=1)
     # a direct session asks one echo per family; it is the IPv4 one that is counted (the first that answers), once per launch

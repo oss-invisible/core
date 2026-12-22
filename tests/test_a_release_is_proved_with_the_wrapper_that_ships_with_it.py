@@ -46,9 +46,9 @@ SERIES_COMMIT_71 = "6f09ecfbd218413d0bae815aab37cdc3a57fce8e"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
 # What THIS tree's ci/wrapper-proof.json and _version.py hold: on the release branch, the wrapper release that pins this core and the final
 # candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
-THIS_TREE_WRAPPER = "9691219cf75befecf33b50953e365564f8bf2bef"
-THIS_TREE_RUN = 49535381093
-THIS_TREE_VERSION = "74.88.0"
+THIS_TREE_WRAPPER = "7791342bf9a8006fb813cf624dd8374c3c96ee14"
+THIS_TREE_RUN = 50908772307
+THIS_TREE_VERSION = "77.91.0"
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
 CORE_RELEASED_AT_70_83_0 = """
@@ -921,6 +921,16 @@ _FAKE_GH = r"""gh() {
 VERIFY_SERIES_RUN = ROOT / "scripts" / "verify_series_run.sh"
 
 
+# The variables that `proof-scope` reads (scripts/wrapper_on_this_core.py), declared for every run of the step so that the test never takes the
+# event of the runner it runs on (a pull request of a CI branch is `not-judged`, and the step then exits 0 without judging anything). The scope is
+# one where the version proof IS judged: the tag path (wrapper-proof.yml) is a push of a tag; the pull request path (ci.yml) is a pull request from
+# a `release/*` branch.
+_JUDGED_SCOPE = {
+    "wrapper-proof.yml": {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/tags/v76.90.0", "GITHUB_REF_TYPE": "tag", "GITHUB_HEAD_REF": ""},
+    "ci.yml": {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/1/merge", "GITHUB_REF_TYPE": "branch", "GITHUB_HEAD_REF": "release/76.90.0"},
+}
+
+
 def _series_step(tmp_path: Path, proof: dict, run: dict, artifacts: dict, plan_zip: bytes | None, seal=SEAL,
                  workflow="ci.yml", job="wrapper-job-needed") -> subprocess.CompletedProcess:
     """Executes the step `the series run it names ran that wrapper commit` of ``job`` of ``workflow`` (ci.yml's `wrapper-job-needed`, the pull
@@ -948,7 +958,8 @@ def _series_step(tmp_path: Path, proof: dict, run: dict, artifacts: dict, plan_z
         (fake / "plan.zip").write_bytes(plan_zip)   # no file: the download fails
     (fake / "bin" / "gh").write_text("#!/usr/bin/env bash\n" + _FAKE_GH + 'gh "$@"\n', encoding="utf-8", newline="\n")
     (fake / "bin" / "gh").chmod(0o755)
-    env = {"FAKE": fake.as_posix(), "PYTHON": Path(sys.executable).as_posix(), "PATH": str(fake / "bin") + os.pathsep + os.environ["PATH"]}
+    env = {"FAKE": fake.as_posix(), "PYTHON": Path(sys.executable).as_posix(), "PATH": str(fake / "bin") + os.pathsep + os.environ["PATH"],
+           **_JUDGED_SCOPE[workflow]}
     return _run_step(step["run"], core, env)
 
 

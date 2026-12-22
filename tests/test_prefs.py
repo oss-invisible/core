@@ -10,6 +10,7 @@
 # core's pre-push gate and its publish gate were both green over all six.
 #
 # `test_no_test_reaches_the_core_through_a_shim` in the wrapper keeps them here.
+import dataclasses
 import re
 import sys
 
@@ -18,6 +19,7 @@ import pytest
 from invisible_core._fpforge import generate_profile
 from invisible_core._fpforge.palette import _WIN_DARK_COLORS, _WIN_LIGHT_COLORS
 from invisible_core.prefs import translate_profile_to_prefs
+from _gpu_prefs import gpu_of
 
 
 @pytest.mark.unit
@@ -26,14 +28,12 @@ def test_translate_includes_gpu_renderer_windows(monkeypatch):
     (prevalence-weighted; full coherent renderer+vendor+params+extensions). The chosen GPU's
     renderer/vendor are applied verbatim and the renderer is in ANGLE D3D11 wire format."""
     monkeypatch.setattr(sys, "platform", "win32")
-    from invisible_core._webgl_personas import select_persona
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    persona = select_persona(42)
-    assert prefs["zoom.stealth.webgl.renderer"] == persona["renderer"]
-    assert prefs["zoom.stealth.webgl.renderer"].endswith(", D3D11)")
-    assert prefs["zoom.stealth.webgl.vendor"] == persona["vendor"]
-    assert "Google Inc." in prefs["zoom.stealth.webgl.vendor"]
+    assert gpu_of(prefs)["renderer"] == p.gpu.renderer
+    assert gpu_of(prefs)["renderer"].endswith(", D3D11)")
+    assert gpu_of(prefs)["vendor"] == p.gpu.vendor
+    assert "Google Inc." in gpu_of(prefs)["vendor"]
 
 
 @pytest.mark.unit
@@ -107,8 +107,16 @@ def test_the_window_frame_is_declared_in_device_pixels_per_scale(dpr, frame, vie
 def test_a_scale_windows_does_not_offer_is_refused(scale):
     """The frame exists at the twelve scales Windows offers (100..500%) and
     nowhere else; a frame interpolated for 133% would be one no Windows
-    machine draws."""
-    p = generate_profile(seed=7, pin={"screen.dpr": scale})
+    machine draws. Pinned alone, the scale is refused where the screen is drawn, since no option of the table has
+    it; pinned with a whole screen, by the domain of the scale; a profile made by hand with it, by the prefs."""
+    with pytest.raises(ValueError, match="pin screen.width, screen.height, screen.dpr together"):
+        generate_profile(seed=7, pin={"screen.dpr": scale})
+    whole = generate_profile(seed=7)
+    s = whole.screen
+    with pytest.raises(ValueError, match="pin screen.dpr: .* is not one of"):  # the domain of the scale
+        generate_profile(seed=7, pin={"screen.width": s.width, "screen.height": s.height, "screen.dpr": scale})
+    # the profile the generator refuses, made by hand: the prefs refuse it as well
+    p = dataclasses.replace(whole, screen=dataclasses.replace(s, dpr=scale))
     with pytest.raises(ValueError, match="Windows does not offer"):
         translate_profile_to_prefs(p, timezone="America/New_York")
 
@@ -175,7 +183,7 @@ def test_a_launch_keeps_the_first_run_record_in_the_profile(tmp_path, monkeypatc
     monkeypatch.setattr(instance.connection, "launch", lambda *a, **kw: _Conn())
     prefs = translate_profile_to_prefs(generate_profile(seed=42),
                                        timezone="America/New_York")
-    browser = instance.launch("x", prefs=prefs, env={})
+    browser = instance.launch("x", prefs=prefs, env={}, exit=None)
     try:
         user_js = pathlib.Path(browser._files.profile, "user.js").read_text(
             encoding="utf-8")
@@ -212,9 +220,9 @@ def test_gpu_renderer_persona_on_windows(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    r = prefs["zoom.stealth.webgl.renderer"]
+    r = gpu_of(prefs)["renderer"]
     assert r and r.startswith("ANGLE (") and r.rstrip().endswith(", D3D11)")
-    assert prefs["zoom.stealth.webgl.vendor"].startswith("Google Inc. (")
+    assert gpu_of(prefs)["vendor"].startswith("Google Inc. (")
 
 
 @pytest.mark.unit
@@ -259,10 +267,10 @@ def test_webgl_extensions_persona_on_windows(monkeypatch):
     # the chosen GPU's real native-order lists (carried in the persona's coherent `prefs`),
     # NOT cleared. Order is load-bearing (must match the GPU's real capture verbatim).
     monkeypatch.setattr(sys, "platform", "win32")
-    from invisible_core._webgl_personas import select_persona
+    from invisible_core._webgl_personas import persona_for
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    persona = select_persona(42)
+    persona = persona_for(p.gpu.renderer, p.gpu.vendor)
     assert prefs["zoom.stealth.webgl.extensions"] == persona["prefs"]["zoom.stealth.webgl.extensions"]
     assert prefs["zoom.stealth.webgl2.extensions"] == persona["prefs"]["zoom.stealth.webgl2.extensions"]
     assert prefs["zoom.stealth.webgl.extensions"]  # non-empty (a real GPU's ext list)
@@ -475,13 +483,11 @@ def test_gpu_renderer_set_from_profile_on_linux(monkeypatch):
     # override is platform-independent (SanitizeRenderer is pure string regex), so the same
     # persona renderer/vendor is presented on Linux too - no more "Generic Renderer".
     monkeypatch.setattr(sys, "platform", "linux")
-    from invisible_core._webgl_personas import select_persona
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, timezone="America/New_York")
-    persona = select_persona(42)
-    assert prefs["zoom.stealth.webgl.renderer"] == persona["renderer"]
-    assert prefs["zoom.stealth.webgl.renderer"].endswith(", D3D11)")
-    assert prefs["zoom.stealth.webgl.vendor"] == persona["vendor"]
+    assert gpu_of(prefs)["renderer"] == p.gpu.renderer
+    assert gpu_of(prefs)["renderer"].endswith(", D3D11)")
+    assert gpu_of(prefs)["vendor"] == p.gpu.vendor
 
 
 @pytest.mark.unit
@@ -656,24 +662,15 @@ def test_the_three_touch_surfaces_come_from_one_declaration():
 
 
 @pytest.mark.unit
-def test_a_touch_persona_ships_from_the_data_file_with_no_pin(monkeypatch):
-    """The count is DRAWN, so the table alone decides it - no pin, no code.
+def test_the_touch_count_is_a_declared_constant_until_it_is_measured():
+    """No share of touchscreens among Windows Firefox users is measured, so the count is the desktop's 0, declared
+    with its source (#419); the test above shows a touchscreen persona is one pin away, and a measured table would
+    make the field drawn with one line of its declaration."""
+    from invisible_core._fpforge.generate import REGISTRY
 
-    The test above pins the field, which would pass just as well if the value
-    were still a constant with a pin override on top. This one changes only the
-    sampled table and asks for an ordinary profile: if the three prefs move, the
-    field is genuinely a sampled persona field and a touchscreen persona is a
-    data change. That is the whole claim of the 2026-08-10 move.
-    """
-    from invisible_core._fpforge import _sampler
-
-    monkeypatch.setattr(_sampler, "_CPT_TOUCH",
-                        {k: [{"value": 10, "prob": 1.0}] for k in _sampler._CPT_TOUCH})
-    p = translate_profile_to_prefs(generate_profile(42), timezone="America/New_York")
-    assert p["zoom.stealth.max_touch_points"] == 10
-    assert p["dom.w3c_touch_events.enabled"] == 1
-    assert p["zoom.stealth.pointer.primary"] == 6
-    assert p["zoom.stealth.pointer.all"] == 7
+    touch = REGISTRY.field("hardware.max_touch_points")
+    assert (touch.declared.kind, touch.value) == ("constant", 0) and touch.declared.source
+    assert {generate_profile(seed).hardware.max_touch_points for seed in range(50)} == {0}
 
 
 @pytest.mark.unit
@@ -695,26 +692,16 @@ def test_the_storage_quota_is_a_value_firefox_can_actually_report():
     reader can talk themselves into and the byte figure is the one the page
     sees.
 
-    ASSERTED OVER THE TABLE, NOT OVER SAMPLES. The first version of this test
-    checked four seeds, and its first mutation SURVIVED: putting one CPT entry
-    back to 400 GiB changed nothing, because none of those four seeds happens
-    to draw that row. A gate that samples a distribution cannot see a value
-    that is merely rare - which is the property that let this defect last as
-    long as it did in the first place.
+    Asserted on the declaration, not over samples, so a value that would be
+    merely rare cannot hide: the quota is one constant, the retail table's.
     """
     from invisible_core import _retail
-    from invisible_core._fpforge import _sampler
+    from invisible_core._fpforge.generate import REGISTRY
 
-    # The cap is the retail table's (generated from the captures, R37), given to every cell.
+    # The cap is the retail table's (generated from the captures, R37).
     cap = _retail.table("storage_quota")
-    bad = {}
-    for key, rows in _sampler._CPT_STORAGE.items():
-        for row in rows:
-            if row["value"] != cap["quota_mb"]:
-                bad.setdefault(key, []).append(row["value"])
-    assert not bad, (
-        "these CPT entries hold a quota Firefox cannot report - the cap is "
-        f"{cap['quota_mb']} MB: {bad}")
+    field = REGISTRY.field("hardware.storage_quota_mb")
+    assert (field.declared.kind, field.value) == ("constant", cap["quota_mb"])
 
     # And the sampled path on top, because a correct table reached through a
     # broken translation is still the wrong number on the wire.
