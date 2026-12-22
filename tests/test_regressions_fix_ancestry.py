@@ -144,3 +144,19 @@ def test_a_shallow_checkout_whose_history_cannot_be_fetched_is_red(tmp_path, his
     git(clone, "remote", "set-url", "origin", (tmp_path / "gone").as_uri())
     code, out = check(tmp_path, clone, [row(history["main"])], None, monkeypatch, capsys)
     assert code == 1 and "cannot be fetched" in out, out
+
+
+def test_a_shallow_checkout_that_another_process_completed_meanwhile_is_judged(tmp_path, history, monkeypatch, capsys):
+    """Two runs of the checker share one checkout: the second one's `fetch --unshallow` finds a complete repository and git refuses it."""
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", history["root"].as_uri(), str(clone)], capture_output=True, check=True)
+    ask, done = reg._git_out, []
+
+    def with_another_run(gitdir, *args):
+        if "--unshallow" in args and not done:
+            done.append(git(clone, "fetch", "-q", "--unshallow", "origin"))
+        return ask(gitdir, *args)
+
+    monkeypatch.setattr(reg, "_git_out", with_another_run)
+    code, out = check(tmp_path, clone, [row(history["main"])], None, monkeypatch, capsys)
+    assert done and code == 0 and "cannot be fetched" not in out, out
