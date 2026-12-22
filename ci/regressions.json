@@ -2286,5 +2286,16 @@
   "fix": "oss-invisible/core@c00950b3dd60110c3833ddc06f036a8351084250",
   "pr": "oss-invisible/core#470",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_close_does_not_hold_the_loop.py::test_no_tree_is_built_on_a_stand_in_of_the_venvs_python_whose_processes_the_test_does_not_read",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a stand-in engine of a test was the venv's python.exe, a launcher that starts the real interpreter as its child later, so the tree listed one process or two by when it was read (gate runs 51177828699, job 158065496634: [8368, 7276] for [7276])",
+  "fix": "oss-invisible/core@2fd7679738b7dbcdc0675e01ce3419443fd19264",
+  "pr": "oss-invisible/core#474",
+  "added": "2026-12-22"
  }
 ]
