@@ -153,7 +153,9 @@ jobs:
         # interface, from the API, or from a clone without `core.hooksPath`
         # meets none of them, and tags are not covered by the branch
         # protection. This step is the only one standing on the server's side.
-        run: python -m pytest -q
+        # THE SAME COMMAND as the legs of ci.yml (job `tests`): an order no round runs could turn red only here, and a red here
+        # burns a version number. tests/test_the_unit_suite_runs_in_parallel.py compares the two.
+        run: python -m pytest -q -n 4 --dist loadfile --max-worker-restart 0
 
       - name: version gate
         # Exit codes: 0 pass, 1 refused, 2 gate broken, 4 no usable ledger.

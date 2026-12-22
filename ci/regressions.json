@@ -1639,6 +1639,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_unit_suite_runs_in_parallel.py::test_the_publication_runs_the_suite_as_the_rounds_do",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the publication ran the whole suite in one process, in an order no round runs: a red there could only show on the tag and burns a version number",
+  "fix": "oss-invisible/core@cacfcc2ff4d94563e8ef1ab5e5f5a35f410f3fa1",
+  "pr": "oss-invisible/core#472",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_the_auto_locale_refuses_without_the_geoip_database.py::test_auto_without_the_database_refuses_and_declares_no_language",
   "os": [
    "linux",
