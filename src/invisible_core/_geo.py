@@ -1612,7 +1612,7 @@ class _Probe(NamedTuple):
 class _Answer(NamedTuple):
     """What one probe got, as :func:`judge_probes` reads it: ``address`` is what the echo reported (``None``: the probe failed), ``twin``
     whether the twin of the probe, the same destination on port 80, was tunnelled, and ``refused`` whether the PROXY answered the request
-    without opening the tunnel (a status of HTTP other than a 2xx and a 407, a reply of SOCKS other than 0: the attempt of kind
+    without opening the tunnel (a status of HTTP other than 200 and a 407, a reply of SOCKS other than 0: the attempt of kind
     ``proxy_rejected``). A time that ran out is not a refusal, and neither is a 407 (the credentials)."""
 
     form: str
