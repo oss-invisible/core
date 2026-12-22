@@ -2242,5 +2242,16 @@
     "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
     "pr": "oss-invisible/core#467",
     "added": "2026-12-22"
+  },
+  {
+    "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_a_line_that_ended_is_red_in_every_round_that_can_reach_the_queue",
+    "os": [
+      "linux",
+      "windows"
+    ],
+    "defect": "ci/wrapper-line named a branch deleted when the line was merged into the wrapper's main: the round of the pull request was green, because it tried the branch its body declared, and the merge queue, which has no body, was the first red (run 50992338883)",
+    "fix": "oss-invisible/core@e3633932fe4824a42c3ae492537e66c44eac3fe6",
+    "pr": "oss-invisible/core#469",
+    "added": "2026-12-22"
   }
 ]
