@@ -52,6 +52,8 @@ def _decode_support(av1_enabled: bool) -> str:
 NODES = (
     pref("zoom.stealth.audio.sample_rate", ("audio.sample_rate",)),
     pref("zoom.stealth.audio.output_latency_ms", ("audio.output_latency_ms",)),
+    pref("zoom.stealth.audio.start_delay_min_ms", ("audio.start_delay_min_ms",)),
+    pref("zoom.stealth.audio.start_delay_max_ms", ("audio.start_delay_max_ms",)),
     pref("zoom.stealth.audio.max_channel_count", ("audio.max_channel_count",)),
 
     pref("media.navigator.streams.fake", ("hardware.fake_media_devices",), bool),

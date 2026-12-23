@@ -1023,15 +1023,23 @@ class HardwareProfile:
         return bool(self.reduced_motion or self.reduced_transparency or self.inverted_colors or self.accessibility_theme)
 
 
+#: retail 159.0, resume() to running of a launch's first AudioContext, the machine warm.
+_FIRST_STREAM = "oss-invisible/RetailCaptures bdc09d5, notes/audio-output-latency.md"
+
+
 @dataclass(frozen=True, kw_only=True)
 class AudioProfile:
-    """The audio output a page reads: one for every persona, until a share of Windows outputs is measured (#419)."""
+    """The audio output a page reads: one rate and one channel count for every persona, until a share of Windows
+    outputs is measured (#419), and the latency drawn from the retail readings."""
     #: AudioContext.sampleRate, in Hz.
     sample_rate: int = constant(48000, source="#419: one output for every Windows persona, 48 kHz",
                                 domain=one_of(44100, 48000, 88200, 96000, 176400, 192000))
     #: The output latency a page reads, in ms.
-    output_latency_ms: int = constant(20, source="the latency main's cpt_audio_given_class.json gave most often "
-                                                 "at 48 kHz", domain=between(0, 1000))
+    output_latency_ms: int = drawn("audio_output_latency", domain=between(0, 1000))
+    #: The two ends of the time the first stream of a process takes to start, in ms; the engine draws one time
+    #: between them for each process.
+    start_delay_min_ms: int = constant(137, source=_FIRST_STREAM, domain=between(0, 10000))
+    start_delay_max_ms: int = constant(552, source=_FIRST_STREAM, domain=between(0, 10000))
     #: The channels of the output.
     max_channel_count: int = constant(2, source="#419: one output for every Windows persona, stereo",
                                       domain=between(1, 32))
@@ -1200,6 +1208,8 @@ _PREFS_DICT_FIELDS = {
     "accessibility_overrides": "hardware.accessibility_overrides",
     "audio_sample_rate": "audio.sample_rate",
     "audio_output_latency_ms": "audio.output_latency_ms",
+    "audio_start_delay_min_ms": "audio.start_delay_min_ms",
+    "audio_start_delay_max_ms": "audio.start_delay_max_ms",
     "audio_max_channel_count": "audio.max_channel_count",
     "av1_enabled": "codec.av1_enabled",
     "webm_encoder_enabled": "codec.webm_encoder_enabled",
