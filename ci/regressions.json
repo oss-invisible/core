@@ -2667,5 +2667,27 @@
   "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
   "pr": "oss-invisible/core#506",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_content_keeps_the_root_element.py::test_the_content_has_the_root_element_and_its_attributes[no-shadow-root]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.content() lost the <html> element of the document and its attributes: it gave only what is inside it",
+  "fix": "oss-invisible/core@776bb11deb3befc97cb09dae0ddd52c28ad3e3f5",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_content_keeps_the_root_element.py::test_the_content_has_the_root_element_and_its_attributes[a-shadow-root]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.content() lost the <html> element of the document and its attributes: it gave only what is inside it",
+  "fix": "oss-invisible/core@776bb11deb3befc97cb09dae0ddd52c28ad3e3f5",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  }
 ]
