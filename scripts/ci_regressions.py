@@ -126,7 +126,8 @@ one test in it; without a title every test of the file counts).
         into it from the head, with the ES modules it imports by a relative specifier (`from './x.mjs'`, `import './x.mjs'`,
         `import('./x.mjs')`) inside its own folder (widened to its `tests/` folder), transitively, and never a file that the fix commit
         changes other than the test file (a helper the fix adds is red, as for pytest). A `node:` row in the form "series" is proved in the
-        tree that the series runs its node tests in, where `juggler/` is the union of every `<folder>/src/juggler/` (a test may read from
+        tree that the series runs its node tests in, where `juggler/` is the union of every `<folder>/src/juggler/` and every other
+        `<folder>/src/<path>` of the parent is at `<path>`, unless two folders hold it (a test may read from
         disk a file that sits in the `src` of another folder). That tree is built apart from the worktree: `juggler/` of the parent, one
         file per path. A path held by two or more folders is red, whatever the folders, with the path and every folder in the line (the
         tree has one file per path); the head is checked the same way. The test file and its ES modules come from the head, resolved by tree
@@ -1351,6 +1352,17 @@ def _juggler_files(top: Path) -> dict[str, list[str]]:
     return out
 
 
+def _other_files(top: Path) -> dict[str, list[str]]:
+    """{tree path: [its `src` folder]} for every file under `<folder>/src/` of `top` outside `juggler/` that one folder alone holds."""
+    out: dict[str, list[str]] = {}
+    for src in _series_src_dirs(top):
+        for here, dirs, names in os.walk(top / src):
+            dirs[:] = [d for d in dirs if d not in (".git", "node_modules") and (Path(here) != top / src or d != "juggler")]
+            for name in names:
+                out.setdefault((Path(here) / name).relative_to(top / src).as_posix(), []).append(src)
+    return {path: held for path, held in out.items() if len(held) == 1}
+
+
 def _double_paths(files: dict[str, list[str]], where: str) -> str | None:
     """The reason when a tree path is held by more than one `src` folder in `where` ("the parent", "the head"), else None."""
     double = {path: srcs for path, srcs in sorted(files.items()) if len(srcs) > 1}
@@ -1364,14 +1376,19 @@ def _node_union(root: Path, tree: Path, union: Path, test_path: str, fixed: set[
     """Make in `union` the tree the series runs its node tests in, from the parent worktree `tree` and the head `root`; None, or why it
     cannot be made. `juggler/` is the union of every `<folder>/src/juggler/` of the parent; the test file and the ES modules it imports
     (tree path `test_path`, scope see `_import_scope`) come from the head, resolved by tree path in the union of the head, and never a file
-    of `fixed` (the series paths of the files the fix commit changes) other than the test file."""
+    of `fixed` (the series paths of the files the fix commit changes) other than the test file.
+
+    The series' other files are part of the tree too (`security/...` beside `juggler/`), and a test may import or read them: every
+    `<folder>/src/<path>` of the parent outside `juggler/` is laid at `<path>`, always in its version of the parent. A path that two
+    folders hold is left out: nothing says which of the two the tree has."""
     parent_files = _juggler_files(tree)
     head_files = _juggler_files(root)
     for files, where in ((parent_files, "the parent of the fix"), (head_files, "the head")):
         why = _double_paths(files, where)
         if why:
             return why
-    for path, (src,) in parent_files.items():
+    others = _other_files(tree)
+    for path, (src,) in [*parent_files.items(), *others.items()]:
         (union / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(tree / src / path, union / path)
     srcs = {s for files in (parent_files, head_files) for held in files.values() for s in held}

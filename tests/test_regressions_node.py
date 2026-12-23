@@ -509,6 +509,50 @@ def test_a_path_of_juggler_in_two_folders_of_the_parent_is_red(tmp_path, capsys)
     assert len(worktrees(repo)) == 1, "the temporary worktree is removed"
 
 
+MODULE = "stillborn/security-state/src/security/manager/Module.sys.mjs"
+MODULE_TEST = """\
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { VALUE } from '../../security/manager/Module.sys.mjs';
+
+test('the module outside juggler/ has the value two', () => {
+  assert.equal(VALUE, 2);
+});
+"""
+
+
+def module_repo(tmp_path, extra=()):
+    """c1: a module of security/ (VALUE = 1) in a folder's src. c2: the fix. c3: a test of juggler/ that imports it."""
+    repo = tmp_path / "toy"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    put(repo, SRC + "/Thing.mjs", THING_OLD)
+    put(repo, MODULE, "export const VALUE = 1;\n")
+    for rel, text in extra:
+        put(repo, rel, text)
+    c1 = commit(repo, "the defect")
+    put(repo, MODULE, "export const VALUE = 2;\n")
+    c2 = commit(repo, "the fix")
+    put(repo, SRC + "/tests/module.test.mjs", MODULE_TEST)
+    commit(repo, "the test")
+    return repo, c1, c2
+
+
+def test_a_node_test_of_a_module_outside_juggler_is_proved_on_the_module_of_the_parent(tmp_path, capsys):
+    repo, c1, c2 = module_repo(tmp_path)
+    code, out = run_prove(repo, capsys, [row("node:juggler/tests/module.test.mjs", c2)])
+    assert code == 0, out
+    assert "it fails by assertion on the parent %s (as required)" % c1[:12] in out
+    assert len(worktrees(repo)) == 1, "the temporary worktree is removed"
+
+
+def test_a_path_outside_juggler_that_two_folders_hold_is_left_out_of_the_union(tmp_path, capsys):
+    repo, c1, c2 = module_repo(tmp_path, extra=[("storage/src/security/manager/Module.sys.mjs", "export const VALUE = 1;\n")])
+    code, out = run_prove(repo, capsys, [row("node:juggler/tests/module.test.mjs", c2)])
+    assert code == 1
+    assert "no proof" in out and "Module.sys.mjs" in out
+
+
 def test_a_node_row_of_a_series_outside_juggler_is_red_in_check_and_in_prove(tmp_path, capsys):
     repo = tmp_path / "toy"
     repo.mkdir()
