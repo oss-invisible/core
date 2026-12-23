@@ -27,6 +27,7 @@ pytestmark = pytest.mark.e2e
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "src" / "invisible_core" / "data" / "retail"
 TABLES = sorted(p.name for p in DATA.glob("*.json"))
+MACHINE = sorted(p.name for p in (DATA.parent / "machine").glob("*.json"))
 
 
 @pytest.fixture(scope="module")
@@ -46,7 +47,10 @@ def test_the_built_wheel_contains_every_retail_table(wheel):
     names = set(zipfile.ZipFile(wheel).namelist())
     for table in TABLES:
         assert f"invisible_core/data/retail/{table}" in names, f"{table} is not in the wheel"
-    assert "invisible_core/_retail.py" in names
+    assert MACHINE
+    for table in MACHINE:
+        assert f"invisible_core/data/machine/{table}" in names, f"{table} is not in the wheel"
+    assert "invisible_core/data.py" in names
     # the captures and their scripts are the repository's, never the user's
     assert not [n for n in names if n.startswith(("captures/", "scripts/")) or "/captures/" in n]
 
@@ -64,14 +68,14 @@ def test_the_installed_package_loads_the_retail_tables(wheel, tmp_path):
         "sys.path.insert(0, sys.argv[1])\n"
         "import invisible_core\n"
         "from pathlib import Path\n"
-        "from invisible_core import _retail, constants, prefs\n"
+        "from invisible_core import constants, data, prefs\n"
         "root = Path(invisible_core.__file__).resolve().parent\n"
         "out = {'file': str(root), 'tables': {}}\n"
         "for name in sys.argv[2:]:\n"
-        "    out['tables'][name] = _retail.table(name)\n"
+        "    out['tables'][name] = data.document(name, data.RETAIL)\n"
         "out['ua'] = constants.USER_AGENT\n"
-        "out['webgpu_limits'] = len(prefs._WIN_WEBGPU_LIMITS.split(chr(10)))\n"
-        "out['encode'] = prefs._WIN_ENCODE_SUPPORT.split(chr(10))\n"
+        "out['webgpu_limits'] = len(prefs.media._WIN_WEBGPU_LIMITS.split(chr(10)))\n"
+        "out['encode'] = prefs.media._WIN_ENCODE_SUPPORT.split(chr(10))\n"
         "print(json.dumps(out))\n"
     )
     names = [Path(t).stem for t in TABLES]

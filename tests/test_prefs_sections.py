@@ -14,6 +14,7 @@ whole dict; this covers the seams the split created.
 """
 from __future__ import annotations
 
+import dataclasses
 import sys
 
 import pytest
@@ -63,38 +64,24 @@ def test_the_pipeline_runs_the_overlay_last():
     assert calls[-1] == "_apply_caller_overlay", (
         f"the caller overlay is not last; the pipeline ends with {calls[-1]!r}, "
         f"so a user override can be silently overwritten by whatever follows it")
-    assert calls[-2] == "_apply_extension_lists"
-    assert calls[0] == "_apply_gpu_persona", (
-        "the persona must be applied first: _apply_extension_lists is told "
-        "whether one was, and everything else may overwrite what it set")
 
 
 # ------------------------------------------------------------ the sections
 
-def test_a_persona_suppresses_the_extension_clearing(profile):
-    """With a persona the coherent extension lists were already applied; with
-    none, they are cleared so the host-real renderer reports its native set. The
-    two are the same decision seen from two ends, which is why the persona is
-    passed along rather than recomputed."""
-    if sys.platform.startswith("linux"):
-        pytest.skip("the extension clearing is a Windows/mac path")
-    with_persona = {}
-    P._apply_extension_lists(with_persona, persona={"prefs": {}})
-    assert with_persona == {}
-
-    without = {}
-    P._apply_extension_lists(without, persona=None)
-    assert without == {"zoom.stealth.webgl.extensions": "",
-                       "zoom.stealth.webgl2.extensions": ""}
+def test_a_gpu_with_no_persona_is_refused(profile):
+    """The pool is closed: a GPU that no persona holds cannot be presented, and the cause is named here rather than at
+    the engine's declaration gate."""
+    other = dataclasses.replace(profile, gpu=dataclasses.replace(profile.gpu, renderer="no such GPU, D3D11)"))
+    with pytest.raises(ValueError, match="no validated GPU persona"):
+        P.translate_profile_to_prefs(other, timezone="America/New_York")
 
 
 def _locale_prefs(tag):
-    """`_apply_locale` takes the DECISION since 36.x, never a raw tag."""
+    """The prefs of a session in the language `tag` decides."""
     from invisible_core._locale import decide_session_locale
 
-    prefs = {}
-    P._apply_locale(prefs, decide_session_locale(tag))
-    return prefs
+    return P.translate_profile_to_prefs(generate_profile(42), locale=decide_session_locale(tag),
+                                        timezone="America/New_York")
 
 
 def test_the_locale_defaults_to_en_US_and_normalises_underscores():
@@ -170,18 +157,20 @@ def test_the_primary_tag_of_the_list_is_what_every_tag_shaped_pref_says():
         assert prefs["intl.locale.requested"] == first, tag
 
 
+def _zone_pref(zone):
+    """The zone pref a whole session writes for `zone`."""
+    return P.translate_profile_to_prefs(generate_profile(42), timezone=zone)["juggler.timezone.override"]
+
+
 def test_no_timezone_is_refused_and_never_written_empty():
     """Until 49.46.0 this was `test_no_timezone_writes_no_timezone_pref`: an
     empty zone left the pref ABSENT, and an absent override is the host's zone.
     The owner's rule of 2026-10-17 (28-valori-dell-host.md A16) makes the zone
     always declared, so an empty one is refused; what still holds from the old
     test is that "" is never written as a value."""
-    prefs = {}
     with pytest.raises(ValueError):
-        P._apply_timezone(prefs, "")
-    assert "juggler.timezone.override" not in prefs
-    P._apply_timezone(prefs, " Europe/Rome ")
-    assert prefs["juggler.timezone.override"] == "Europe/Rome"
+        P.session.asked("en-US", "")
+    assert _zone_pref(" Europe/Rome ") == "Europe/Rome"
 
 
 @pytest.mark.parametrize("zone, hint", [
@@ -196,14 +185,11 @@ def test_a_zone_the_engine_cannot_open_is_refused(zone, hint):
     (js/src/vm/DateTime.cpp). The known-bad inputs are a wrong case, a name
     that is no zone, and an offset Intl accepts but ICU does not open by name;
     before this, all three were written as the session's zone."""
-    prefs = {}
     with pytest.raises(ValueError, match="not an IANA zone") as err:
-        P._apply_timezone(prefs, zone)
-    assert "juggler.timezone.override" not in prefs
+        _zone_pref(zone)
     if hint:
         assert repr(hint) in str(err.value), "the right spelling is not offered"
-    P._apply_timezone(prefs, "America/Phoenix")
-    assert prefs["juggler.timezone.override"] == "America/Phoenix"
+    assert _zone_pref("America/Phoenix") == "America/Phoenix"
 
 
 def test_the_theme_moves_the_os_flag_and_not_the_palette(profile):
@@ -213,11 +199,10 @@ def test_the_theme_moves_the_os_flag_and_not_the_palette(profile):
     28-valori-dell-host.md); the theme decides only what the OS says it is."""
     from invisible_core._fpforge.palette import _WIN_DARK_COLORS, _WIN_LIGHT_COLORS
 
-    dark, light = {}, {}
-    P._apply_theme(dark, generate_profile(42, pin={"dark_theme": True}))
+    dark = P.compose(P.desktop.NODES, generate_profile(42, pin={"dark_theme": True}))
     assert dark["ui.systemUsesDarkTheme"] == 1
 
-    P._apply_theme(light, generate_profile(42, pin={"dark_theme": False}))
+    light = P.compose(P.desktop.NODES, generate_profile(42, pin={"dark_theme": False}))
     assert light["ui.systemUsesDarkTheme"] == 0
     palette = set(_WIN_LIGHT_COLORS) | set(_WIN_DARK_COLORS)
     assert palette <= set(dark) and palette <= set(light)
@@ -229,8 +214,7 @@ def test_the_codec_prefs_use_names_the_binary_actually_reads(profile):
     name the binary never reads is a no-op, and the per-seed codec diversity it
     was meant to produce was fictional - every identity reported the same codec
     surface."""
-    prefs = {}
-    P._apply_codecs(prefs, profile)
+    prefs = P.compose(P.media.NODES, profile)
     assert "media.webm.enabled" in prefs and "media.mp4.enabled" in prefs
     assert not any("mediasource" in k for k in prefs), sorted(prefs)
 

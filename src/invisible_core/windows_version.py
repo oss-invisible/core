@@ -15,7 +15,7 @@ Two spellings of one tuple, never two draws: :func:`gfx_spoof_value` renders the
 :func:`invisible_core.launch.build_launch_env` writes both from it, over whatever the caller's environment says.
 
 THE FORMULA. The version is the field ``windows_version`` of the profile (``_fpforge/profile.py``), drawn by the generator like
-every other field, with its own stream (the key of the field) and no parents. Its table, ``_fpforge/data/windows_versions.json``, is
+every other field, with its own stream (the key of the field) and no parents. Its table, ``data/machine/windows_versions.json``, is
 written by ``scripts/tables/windows_version.py`` from ``scripts/tables/sources/windows-version.json``: the joint frequency of (build,
 UBR) among the installations of Firefox 159 on Windows 11 that sent a crash report in the window its ``_meta`` names, from Mozilla
 crash-stats. The builds are the three Windows 11 builds that share one set of system files (24H2, 25H2 and 26H2: 26100, 26200, 26300).

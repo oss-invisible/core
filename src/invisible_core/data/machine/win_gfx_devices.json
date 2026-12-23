@@ -1,5 +1,8 @@
 {
  "_meta": {
+  "source": "official Firefox 159.0 build 20261022150525 on Windows 11, read on 2026-11-01 (measured, below)",
+  "script": null,
+  "no script": "measured by hand; no script here writes it",
   "what": "per pool renderer, the real Windows devices behind it and the blocklist outcome (nsIGfxInfo::GetFeatureStatus) official Firefox gives each, for zoom.stealth.gfx.feature_status",
   "measured": "2026-11-01, official Firefox 159.0 build 20261022150525, Windows 11 26100 declared (MOZ_GFX_SPOOF_*), every live feature of widget/GfxInfoFeatureDefs.inc, read at 5 s and 90 s (identical)",
   "features": [
@@ -67,7 +70,7 @@
    "WEBGL_ANGLE_METAL",
    "WEBRENDER_ANGLE_METAL"
   ],
-  "weights": "The weights the profile draws the devices with are _fpforge/data/gpu_devices.json, written by scripts/tables/mozilla_hardware.py from Firefox's public hardware report; `family` is the report's name of the device's GPU family, which is gpu-db's (the database the report names its families with, which counts 5917 in gen9-kabylake-gt1.5), and families of CPUs Windows 11 does not support are left out. The thread counts a device comes with are _fpforge/data/threads.json, written by scripts/tables/processor_threads.py from the processors of its family.",
+  "weights": "The weights the profile draws the devices with are data/machine/gpu_devices.json, written by scripts/tables/mozilla_hardware.py from Firefox's public hardware report; `family` is the report's name of the device's GPU family, which is gpu-db's (the database the report names its families with, which counts 5917 in gen9-kabylake-gt1.5), and families of CPUs Windows 11 does not support are left out. The thread counts a device comes with are data/machine/threads.json, written by scripts/tables/processor_threads.py from the processors of its family.",
   "left_out": {
    "mtl_8826": "Meteor Lake reports 'Intel(R) Arc(TM) Graphics' on most machines, which sanitizes to the Arc A750 bucket, not HD Graphics",
    "hd3200_9001": "no Windows 11 driver: a real Radeon HD 3200 runs on Microsoft Basic Display there",

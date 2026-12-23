@@ -159,9 +159,9 @@ def test_the_provider_is_declared_in_one_place_only():
     for p in _SRC.rglob("*.py"):
         for n in ast.walk(ast.parse(p.read_bytes())):
             if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("network.trr."):
-                spelled.setdefault(n.value, []).append(p.name)
-    assert spelled == {"network.trr.uri": ["prefs.py"], "network.trr.bootstrapAddr": ["prefs.py"],
-                       "network.trr.builtin-excluded-domains": ["prefs.py"]}, spelled
+                spelled.setdefault(n.value, []).append(p.relative_to(_SRC).as_posix())
+    assert spelled == {"network.trr.uri": ["prefs/network.py"], "network.trr.bootstrapAddr": ["prefs/network.py"],
+                       "network.trr.builtin-excluded-domains": ["prefs/network.py"]}, spelled
 
 
 def test_an_extra_prefs_override_wins_for_each_provider_key():

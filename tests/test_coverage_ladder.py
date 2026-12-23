@@ -3,7 +3,7 @@
 Until 50.48.0 the core declared ClearType gamma 2200 and, beside it, a ladder as
 a constant of its own; measured on retail Firefox 151, that constant is the one
 gamma 1800 draws, so the two described different machines. Now the ladder is a
-row of `_fpforge/data/coverage_ladders.json`, keyed by (gamma, contrast) and
+row of `data/machine/coverage_ladders.json`, keyed by (gamma, contrast) and
 generated from captures (no formula reproduces the bytes), and a key without a
 measured row is refused at birth.
 """
@@ -18,7 +18,7 @@ from invisible_core._fpforge import profile as P
 from invisible_core._fpforge.generate import generate_profile
 from invisible_core.prefs import translate_profile_to_prefs
 
-_DATA = Path(P.__file__).resolve().parent / "data" / "coverage_ladders.json"
+_DATA = Path(P.__file__).resolve().parent.parent / "data" / "machine" / "coverage_ladders.json"
 
 
 def _prefs(pin=None):

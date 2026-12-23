@@ -1,6 +1,6 @@
-"""The one reader of the generator's data (#419): `load` for a table, `read` for a file that is not one.
+"""The tables of draws of the generator (#419): `load` reads one and checks it.
 
-A table is a JSON file of `_fpforge/data`, written by a script of the repository from a pinned public source:
+A table is a JSON file of `data/machine`, written by a script of the repository from a pinned public source:
 
     {"_meta": {"source": ..., "sha256": ..., "script": ...},
      "kind": "one" | "each",
@@ -16,16 +16,16 @@ its options and their values, where a JSON object is a read-only mapping and a J
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Dict, Mapping, Sequence, Tuple
 
+from ..data import MACHINE, document, frozen
 from .draw import text
 from .pick import Option, option
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = MACHINE
 
 _KEYS = ("_meta", "kind", "parents", "rows")
 _META = ("source", "sha256", "script")
@@ -50,15 +50,6 @@ class Table:
         return self.options[key]
 
 
-def _frozen(value: object) -> object:
-    """`value` with every dict a read-only mapping and every list a tuple."""
-    if isinstance(value, dict):
-        return MappingProxyType({key: _frozen(v) for key, v in value.items()})
-    if isinstance(value, list):
-        return tuple(_frozen(v) for v in value)
-    return value
-
-
 def _options(name: str, kind: str, options: object) -> Tuple[Option, ...]:
     if not isinstance(options, list) or not options:
         raise ValueError(f"{name}: a row set is a non-empty list of options")
@@ -72,7 +63,7 @@ def _options(name: str, kind: str, options: object) -> Tuple[Option, ...]:
         if o.text in seen:
             raise ValueError(f"{name}: the option {o.value!r} is listed twice")
         seen.add(o.text)
-        out.append(o._replace(value=_frozen(o.value)))
+        out.append(o._replace(value=frozen(o.value)))
     if kind == "one" and not any(o.p for o in out):
         raise ValueError(f"{name}: a row set of kind 'one' needs an option with a weight above 0")
     return tuple(out)
@@ -113,13 +104,4 @@ def parse(name: str, data: object) -> Table:
 
 def load(name: str, directory: Path = DATA) -> Table:
     """The table `name` (`<directory>/<name>.json`), checked as `parse` checks it."""
-    return parse(name, json.loads((directory / f"{name}.json").read_text(encoding="utf-8")))
-
-
-def read(name: str, directory: Path = DATA) -> Dict[str, Any]:
-    """A file of the folder that is not a table of draws (`<directory>/<name>.json`): the JSON object it holds. It is
-    read from the file on every call, so what a caller does to it reaches no other."""
-    data = json.loads((directory / f"{name}.json").read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError(f"{name}: a data file is a JSON object")
-    return data
+    return parse(name, document(name, directory))

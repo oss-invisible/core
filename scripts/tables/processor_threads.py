@@ -35,7 +35,7 @@ from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
+DATA = ROOT / "src" / "invisible_core" / "data" / "machine"
 SOURCES = Path(__file__).resolve().parent / "sources"
 PROCESSORS = SOURCES / "integrated-gpu-processors.json"
 REPORT = SOURCES / "mozilla-hardware-report.json"

@@ -9,7 +9,7 @@ function of the persona and the session language, and each consumer keeps only
 the call that hands the list to its own driver.
 
 Consumes the `browsing_history` the persona Profile draws (`Profile.browsing_history`,
-from `_fpforge/data/browsing_history.json`). For each visited site it
+from `data/machine/browsing_history.json`). For each visited site it
 builds 1-5 realistic cookies whose composition is chosen by the site's
 `cookie_profile` tag (analytics-only / consent / bot-defense / etc.). All
 values are seeded deterministically from the persona seed, so a given persona

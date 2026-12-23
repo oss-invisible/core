@@ -25,5 +25,6 @@ def test_no_persona_declares_a_geo_provider_network_url(monkeypatch, platform, s
 
 @pytest.mark.unit
 def test_the_source_has_no_such_key():
-    source = pathlib.Path(prefs_module.__file__).read_text(encoding="utf-8")
+    modules = sorted(pathlib.Path(prefs_module.__file__).parent.glob("*.py"))
+    source = chr(10).join(m.read_text(encoding="utf-8") for m in modules)
     assert '"geo.provider.network.url' not in source

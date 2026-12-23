@@ -10,7 +10,7 @@
 
 **Why.** Several readers of the browser read the same canvases. They must agree without sharing state. Text, sharp edges and gradients must not break, because a real machine differs from another in which blend a pixel gets, never by a third colour.
 
-**Files.** `src/invisible_core/prefs.py` (`_apply_render_seed`, `zoom.stealth.canvas.edge_tolerance`, `privacy.baselineFingerprintingProtection`), `firefox_antidetect_patch: fingerprint/canvas/noise-projection/FEATURE.md`.
+**Files.** `src/invisible_core/prefs/__init__.py` (`_apply_render_seed`, `zoom.stealth.canvas.edge_tolerance`, `privacy.baselineFingerprintingProtection`), `firefox_antidetect_patch: fingerprint/canvas/noise-projection/FEATURE.md`.
 
 **Don't.**
 - Derive the projection again in another file, or let the page choose the output. *Question:* Is the projection derived again in another file, or can the page choose the output (grep result)?

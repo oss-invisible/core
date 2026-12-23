@@ -25,7 +25,7 @@ from _gpu_prefs import gpu_of
 pytestmark = pytest.mark.unit
 
 _DATA = pathlib.Path(
-    __import__("invisible_core").__file__).parent / "_fpforge" / "data"
+    __import__("invisible_core").__file__).parent / "data" / "machine"
 
 #: Strings that mean "no GPU driver" on some platform. llvmpipe/softpipe are
 #: Mesa's rasterizers, SwiftShader is Google's, "Microsoft Basic Render Driver"

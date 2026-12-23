@@ -1,9 +1,9 @@
 """The Windows system colour palette, for both colour schemes.
 
-The default of `DesktopProfile.palette`. It lived in `prefs.py` as two dicts
+The default of `DesktopProfile.palette`. It lived in `prefs` as two dicts
 until 49.46.0, a constant the prefs wrote; a value a pref decides is a field of
 the Profile (pinnable, inspectable, overridable), and the field needs its
-default here, below `prefs.py`, which reads the Profile.
+default here, below `prefs`, which reads the Profile.
 """
 from __future__ import annotations
 

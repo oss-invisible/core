@@ -55,7 +55,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
+from ._fpforge.declare import Pref
 from ._fpforge.draw import check_seed
+from .prefs import NODES
 from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_for, webgl_persona_of
 
 #: The file, inside a profile directory.
@@ -72,23 +74,33 @@ class FieldSpec(NamedTuple):
     prefs: Tuple[str, ...]
 
 
-#: THE TABLE of the values that change while the browser runs: field of the file -> pin keys of the profile -> prefs the browser is told. The
-#: only one: ``LIVE_FIELDS``, ``PREF_FIELD`` and ``LIVE_PREFS`` are read from it, and so is the list of the machine's pins the next start reads.
-FIELDS: Mapping[str, FieldSpec] = {
-    "timezone": FieldSpec((), ("juggler.timezone.override",)),
-    "languages": FieldSpec((), ("juggler.locale.override", "intl.accept_languages")),
-    "firefox_language": FieldSpec((), ("intl.locale.requested",)),
-    "keyboard": FieldSpec((), ()),
-    "location": FieldSpec((), ()),
-    "processors": FieldSpec(("hardware.concurrency",), ("zoom.stealth.hw_concurrency",)),
-    "canvas_noise_seed": FieldSpec(("webgl.render_noise_seed",), ("zoom.stealth.fpp.hw_seed",)),
-    "media_devices_delay_ms": FieldSpec(("hardware.media_enumeration_ms",), ("zoom.stealth.media.enumeration_ms",)),
-    "storage_quota_mb": FieldSpec(("hardware.storage_quota_mb",), ("zoom.stealth.storage.quota_mb",)),
-    "reduced_motion": FieldSpec(("hardware.reduced_motion",), ("ui.prefersReducedMotion",)),
-    "reduced_transparency": FieldSpec(("hardware.reduced_transparency",), ("ui.prefersReducedTransparency",)),
-    "voices": FieldSpec(("hardware.voices",), ("zoom.stealth.voices.list",)),
-    "gpu": FieldSpec(("gpu.renderer", "gpu.vendor"), ("zoom.stealth.webgl.persona",)),
-}
+def _field(name: str, *pins: str) -> Tuple[str, FieldSpec]:
+    """The row of the field `name`: its pin keys, and the prefs whose node says `live=name`."""
+    return name, FieldSpec(pins, tuple(n.name for n in NODES if isinstance(n, Pref) and n.live == name))
+
+
+#: THE TABLE of the values that change while the browser runs: field of the file -> pin keys of the profile -> prefs the browser is told
+#: (each pref says its field where it is declared, in `invisible_core.prefs`). ``LIVE_FIELDS``, ``PREF_FIELD`` and ``LIVE_PREFS`` are read
+#: from it, and so is the list of the machine's pins the next start reads.
+FIELDS: Mapping[str, FieldSpec] = dict((
+    _field("timezone"),
+    _field("languages"),
+    _field("firefox_language"),
+    _field("keyboard"),
+    _field("location"),
+    _field("processors", "hardware.concurrency"),
+    _field("canvas_noise_seed", "webgl.render_noise_seed"),
+    _field("media_devices_delay_ms", "hardware.media_enumeration_ms"),
+    _field("storage_quota_mb", "hardware.storage_quota_mb"),
+    _field("reduced_motion", "hardware.reduced_motion"),
+    _field("reduced_transparency", "hardware.reduced_transparency"),
+    _field("voices", "hardware.voices"),
+    _field("gpu", "gpu.renderer", "gpu.vendor"),
+))
+
+_NO_ROW = sorted(n.name for n in NODES if isinstance(n, Pref) and n.live and n.live not in FIELDS)
+if _NO_ROW:
+    raise ValueError("prefs declared live for a field the persona file does not have: %s" % ", ".join(_NO_ROW))
 
 #: THE VALUES that change while the browser runs, and nothing else.
 LIVE_FIELDS = tuple(FIELDS)
@@ -415,7 +427,7 @@ def _machine_value(name: str, value: Any) -> Any:
         if value not in known:
             raise PersonaFileError("processors %r is a thread count no processor of the table has (%s)" % (value, sorted(known)))
     elif name == "media_devices_delay_ms":
-        # 0 is what a launch with real devices writes (`prefs._apply_hardware`: no time declared); `_check_media_devices` says whether it fits the pin
+        # 0 is what a launch with real devices writes (the `fake_media_devices` nodes of `prefs.media`: no time declared); `_check_media_devices` says whether it fits the pin
         if value != 0 and value not in {o.value for o in TABLES["media_enumeration_ms"].rows([])}:
             raise PersonaFileError("media_devices_delay_ms %r is not 0 (real devices) or a time of the table of the first enumeration" % (value,))
     return value
@@ -606,9 +618,9 @@ def machine_profile(values: PersonaValues):
 
 def live_prefs(values: PersonaValues) -> Dict[str, Any]:
     """The prefs of ``LIVE_PREFS`` for these values, from the composition the launch uses (``translate_profile_to_prefs``) and nothing after
-    it: the zone through ``_apply_timezone`` (refuses a name that is not an IANA zone), the language lists and the language of Firefox through
-    ``_apply_locale`` (the session's locale carries both), and the machine's values through the profile they pin (each pref is written by
-    ``prefs.py`` from its own field). The voices follow the file only when it wrote them: a change of language never gives the pref a new
+    it: the zone through ``prefs.session.asked`` (refuses a name that is not an IANA zone), the language lists and the language of Firefox through
+    ``prefs.session`` (the session's locale carries both), and the machine's values through the profile they pin (each pref is written by
+    ``prefs`` from its own field). The voices follow the file only when it wrote them: a change of language never gives the pref a new
     value of its own (``diff`` sends the prefs of the fields that changed)."""
     from ._locale import SessionLocale
     from .prefs import translate_profile_to_prefs

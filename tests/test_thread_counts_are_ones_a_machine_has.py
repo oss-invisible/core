@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / "scripts" / "tables" / "sources"
 FAMILIES = json.loads((SOURCES / "integrated-gpu-processors.json").read_text(encoding="utf-8"))["families"]
 FIGURES = json.loads((SOURCES / "mozilla-hardware-report.json").read_text(encoding="utf-8"))["figures"]
-DEVICES = json.loads((ROOT / "src" / "invisible_core" / "_fpforge" / "data" / "win_gfx_devices.json")
+DEVICES = json.loads((ROOT / "src" / "invisible_core" / "data" / "machine" / "win_gfx_devices.json")
                      .read_text(encoding="utf-8"))["by_renderer"]
 RENDERER = {d["label"]: renderer for renderer, devs in DEVICES.items() for d in devs}
 FAMILY = {d["label"]: d["family"] for devs in DEVICES.values() for d in devs}

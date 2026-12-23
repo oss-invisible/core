@@ -87,7 +87,7 @@ class UnknownKey(ValueError):
 
 #: The persona's keyboards, as Windows writes its input profiles: LANGID:KLID
 #: joined by semicolons, the language's first (`profiles_for`). Declared once, with the session's language and country,
-#: by `prefs._apply_locale`; server-only: `instance.launch` and the wrapper's
+#: by `prefs.session`; server-only: `instance.launch` and the wrapper's
 #: server take it out of the prefs before the profile is written, and hand it
 #: to every page's keyboard.
 KEYBOARD_LAYOUT_PREF = "invisible.server.keyboard_layout"

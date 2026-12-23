@@ -26,7 +26,7 @@
           "symbol": "USER_AGENT, PLATFORM_OVERRIDE, OSCPU_OVERRIDE, APPVERSION_OVERRIDE (read from the file)"
         },
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_NAVIGATOR_OVERRIDES (read from constants)"
         }
       ],
@@ -66,7 +66,7 @@
       "what": "Brand prefs of the official branding (release notes URLs, selfxss count, welcome URL)",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_BASELINE['app.releaseNotesURL' ...]"
         }
       ],
@@ -110,7 +110,7 @@
       "what": "Three retail API keys (Safe Browsing, location, Mozilla)",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_BASELINE['zoom.stealth.apikey.*']"
         }
       ],
@@ -130,7 +130,7 @@
       "what": "First-run prefs of a fresh retail profile: preonboarding, terms-of-use version and date",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_BASELINE (browser.preonboarding.*, termsofuse)"
         }
       ],
@@ -150,12 +150,12 @@
       "what": "Prefs declared as retail 151 has them: field-sizing, fingerprinting protection and its overrides, cookieBehavior",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_BASELINE['layout.css.field-sizing.enabled', 'privacy.baselineFingerprintingProtection*']"
         },
         {
-          "file": "src/invisible_core/prefs.py",
-          "symbol": "_apply_hardware (network.cookie.cookieBehavior)"
+          "file": "src/invisible_core/prefs/privacy.py",
+          "symbol": "NODES (network.cookie.cookieBehavior)"
         }
       ],
       "status": "by-hand",
@@ -182,7 +182,7 @@
       "what": "Fission defaults as retail on desktop: autostart, isolation strategy, process count",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_BASELINE['fission.*']"
         }
       ],
@@ -202,7 +202,7 @@
       "what": "TLS ClientHello of retail: cipher 0xC009 not offered (JA3/JA4 form)",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_BASELINE['security.ssl3.ecdhe_ecdsa_aes_128_sha']"
         }
       ],
@@ -224,8 +224,8 @@
       "what": "HTTP request headers of retail: set, order, Accept-Language q-values",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
-          "symbol": "_apply_hardware (network.cookie.cookieBehavior comment: header order found from the wire)"
+          "file": "src/invisible_core/prefs/privacy.py",
+          "symbol": "NODES (network.cookie.cookieBehavior comment: header order found from the wire)"
         },
         {
           "file": "src/invisible_core/_locale.py",
@@ -250,7 +250,7 @@
       "what": "DoH default provider uri, bootstrap address, excluded domains",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_BASELINE['network.trr.*']"
         }
       ],
@@ -359,12 +359,12 @@
       "what": "Media decode support per track mime type (declared)",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/media.py",
           "symbol": "_WIN_DECODE_SUPPORT"
         },
         {
-          "file": "src/invisible_core/prefs.py",
-          "symbol": "_apply_codecs (decode_support, video/av1 line)"
+          "file": "src/invisible_core/prefs/media.py",
+          "symbol": "NODES (decode_support, video/av1 line)"
         }
       ],
       "status": "by-hand",
@@ -391,7 +391,7 @@
           "symbol": "$"
         },
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/media.py",
           "symbol": "_WIN_ENCODE_SUPPORT (read from the file)"
         }
       ],
@@ -431,12 +431,12 @@
       "what": "mediaCapabilities.decodingInfo table by container and codec family (10 rows)",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/media.py",
           "symbol": "_WIN_DECODING_INFO"
         },
         {
-          "file": "src/invisible_core/prefs.py",
-          "symbol": "_apply_codecs (decoding_info)"
+          "file": "src/invisible_core/prefs/media.py",
+          "symbol": "NODES (decoding_info)"
         }
       ],
       "status": "by-hand",
@@ -459,8 +459,8 @@
       "what": "Widevine answer (EME enabled), speech synthesis and VP8 hardware prefs",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
-          "symbol": "_apply_codecs (media.eme.enabled, mediadatadecoder_vp8_hardware_enabled)"
+          "file": "src/invisible_core/prefs/media.py",
+          "symbol": "NODES (media.eme.enabled, mediadatadecoder_vp8_hardware_enabled)"
         }
       ],
       "status": "by-hand",
@@ -484,7 +484,7 @@
           "symbol": "$"
         },
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/media.py",
           "symbol": "_WIN_WEBGPU_FEATURES, _WIN_WEBGPU_LIMITS (read from the file)"
         },
         {
@@ -536,7 +536,7 @@
           "symbol": "_with_retail_extensions (win[*].prefs zoom.stealth.webgl.extensions / webgl2.extensions)"
         },
         {
-          "file": "src/invisible_core/_fpforge/data/webgl_gpu_pool.json",
+          "file": "src/invisible_core/data/machine/webgl_gpu_pool.json",
           "symbol": "win[*].prefs (holds no extension list: the loader puts the pair after the vendor)"
         }
       ],
@@ -577,11 +577,11 @@
       "what": "Baseline WebGL1/2 extension lists (27 and 16 names), used when no persona is applied",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_WEBGL1_EXTENSIONS"
         },
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_WEBGL2_EXTENSIONS"
         }
       ],
@@ -606,7 +606,7 @@
       "what": "WebGL numeric answers per GPU model: 41 int params, 3 int2 params, 1 float param, 12 shader-precision triples (3 distinct sets over 14 Windows personas)",
       "targets": [
         {
-          "file": "src/invisible_core/_fpforge/data/webgl_gpu_pool.json",
+          "file": "src/invisible_core/data/machine/webgl_gpu_pool.json",
           "symbol": "win[*].prefs int_params / int2_params / float_params / shader_precisions"
         }
       ],
@@ -632,7 +632,7 @@
       "what": "WebGL renderer and vendor strings: 14 pool entries (ANGLE ... or similar)",
       "targets": [
         {
-          "file": "src/invisible_core/_fpforge/data/webgl_gpu_pool.json",
+          "file": "src/invisible_core/data/machine/webgl_gpu_pool.json",
           "symbol": "win[*].renderer_out / vendor"
         }
       ],
@@ -640,7 +640,7 @@
       "measurement": {
         "file": null,
         "missing": true,
-        "evidence": "the capture's own renderer and vendor strings are the capture host's GPU and are redacted by rule (capture_format.DROP); in the private raw capture the Intel integrated string equals the renderer of the pool's 6 Intel HD personas. The pool entries are an offline extract of third-party telemetry, a population no page capture of one machine can give; the weights the profile draws them with are _fpforge/data/gpu_personas.json"
+        "evidence": "the capture's own renderer and vendor strings are the capture host's GPU and are redacted by rule (capture_format.DROP); in the private raw capture the Intel integrated string equals the renderer of the pool's 6 Intel HD personas. The pool entries are an offline extract of third-party telemetry, a population no page capture of one machine can give; the weights the profile draws them with are data/machine/gpu_personas.json"
       },
       "host_needed": "Windows 11 desktop, one capture per GPU model (the strings are the GPU itself)",
       "note": "population table with its source named; the sanitizing rule (SanitizeRenderer buckets) is Firefox source"
@@ -654,7 +654,7 @@
       "what": "WebGL MSAA samples (4), ESSL version, stencil mask",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_apply_msaa (webgl.msaa-samples, webgl.msaa-force)"
         }
       ],
@@ -681,7 +681,7 @@
       "what": "Graphics feature statuses, 20 devices x 63 features",
       "targets": [
         {
-          "file": "src/invisible_core/_fpforge/data/win_gfx_devices.json",
+          "file": "src/invisible_core/data/machine/win_gfx_devices.json",
           "symbol": "$"
         }
       ],
@@ -701,11 +701,11 @@
       "what": "Software compositing statuses declared for every persona (16 features)",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_SOFTWARE_COMPOSITING_STATUS"
         },
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_WIN_SOFTWARE_COMPOSITING_PREFS"
         }
       ],
@@ -754,8 +754,8 @@
           "symbol": "DesktopProfile"
         },
         {
-          "file": "src/invisible_core/prefs.py",
-          "symbol": "_apply_desktop, _apply_theme"
+          "file": "src/invisible_core/prefs/desktop.py",
+          "symbol": "NODES, _palette_prefs"
         }
       ],
       "status": "by-hand",
@@ -809,8 +809,8 @@
           "symbol": "FONT_UI_FAMILY, FONT_UI_SIZE, FONT_DIALOG_FAMILY, FONT_MONOSPACE_SIZE, FontProfile"
         },
         {
-          "file": "src/invisible_core/prefs.py",
-          "symbol": "_apply_fonts"
+          "file": "src/invisible_core/prefs/fonts.py",
+          "symbol": "NODES (ui.font.*, font.size.monospace.*)"
         }
       ],
       "status": "generated",
@@ -850,8 +850,8 @@
       "what": "Thai minimum font size: font.minimum-size.th 10 (the one of the 28 language groups with an OS-conditional default)",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
-          "symbol": "_apply_fonts (font.minimum-size.th)"
+          "file": "src/invisible_core/prefs/fonts.py",
+          "symbol": "NODES (font.minimum-size.th)"
         }
       ],
       "status": "by-hand",
@@ -914,7 +914,7 @@
       "what": "Glyph-edge coverage ladders per ClearType setting: 12 (gamma, contrast) settings x 17 levels",
       "targets": [
         {
-          "file": "src/invisible_core/_fpforge/data/coverage_ladders.json",
+          "file": "src/invisible_core/data/machine/coverage_ladders.json",
           "symbol": "$"
         }
       ],
@@ -1048,8 +1048,8 @@
       "what": "Accessibility, pointer and touch defaults of a Windows desktop",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
-          "symbol": "_apply_hardware (ui.prefers*, ui.useAccessibilityTheme, zoom.stealth.pointer.*, dom.w3c_touch_events.enabled, zoom.stealth.max_touch_points)"
+          "file": "src/invisible_core/prefs/desktop.py",
+          "symbol": "NODES (ui.prefers*, ui.useAccessibilityTheme, zoom.stealth.pointer.*, dom.w3c_touch_events.enabled, zoom.stealth.max_touch_points)"
         }
       ],
       "status": "by-hand",
@@ -1094,7 +1094,7 @@
       "what": "WebRTC ICE prefs: mDNS host obfuscation, no relay-only",
       "targets": [
         {
-          "file": "src/invisible_core/prefs.py",
+          "file": "src/invisible_core/prefs/__init__.py",
           "symbol": "_BASELINE['media.peerconnection.*']"
         }
       ],
