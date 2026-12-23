@@ -152,8 +152,8 @@ jobs:
         run: |
           unset PYTEST_ADDOPTS
           python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
-          mapfile -t ARGS < "$RUNNER_TEMP/unit_args.txt"
-          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
+          # The selection goes to pytest in a file (`@file`, one argument to a line): on the command line it passes the 32767 characters of Windows.
+          python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
       - name: the leg ran with the pinned GeoIP database
         if: always()
         working-directory: wrapper

@@ -2722,5 +2722,16 @@
   "fix": "oss-invisible/core@9fca8211c4abc82dbe765d100c992aa1860ee525",
   "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_core_ci_runs_the_wrappers_unit_suite_on_this_core",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the job that runs the wrapper's unit suite on this core passed the selection on the command line, which Windows refuses past 32767 characters (Argument list too long)",
+  "fix": "oss-invisible/core@8b103a8a516ee9dc65e07a1c5e02af4c4bc0f7b4",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
  }
 ]
