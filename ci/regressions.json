@@ -1474,6 +1474,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_link_on_two_lines_is_measured_from_the_box_of_both",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a position on a link that wraps over two lines was measured from the box of its first line, so the click landed elsewhere than with Playwright",
+  "fix": "oss-invisible/core@7b137497764987f7df6035e538e9a89234fd70a2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_profile_to_prefs_dict.py::test_to_prefs_dict_has_the_keys_of_the_base_but_the_ones_the_profile_has_no_field_for",
   "os": [
    "linux",
