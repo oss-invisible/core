@@ -2526,7 +2526,7 @@
   ],
   "defect": "nothing on a pull request refused a change that weakens a test that exists (a skip, an xfail, a removed assertion): only the reading of the diff did",
   "fix": "oss-invisible/core@88b089239aa911daa5d443752909649409800fd3",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#502",
   "added": "2026-12-23"
  },
  {
@@ -2537,7 +2537,7 @@
   ],
   "defect": "jobs that run pytest declared no timeout-minutes, so a hung test would have kept the job six hours and left no log; every job that runs pytest now has a ceiling and a test still running after 300 s writes the stack of every thread",
   "fix": "oss-invisible/core@f386030361cd74f3f16c3f301c1dfc94ac25f6c6",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#502",
   "added": "2026-12-23"
  }
 ]
