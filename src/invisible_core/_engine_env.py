@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import atexit
 import os
+import sys
 import tempfile
 from typing import Dict, Mapping, Optional
 
@@ -177,6 +178,35 @@ def with_the_windows_version(env: Mapping[str, str], declared_version: Optional[
         result[environment.WINDOWS_VERSION] = declared_version
         result[GFX_SPOOF_WINDOWS_VERSION] = gfx_spoof_value(declared_version)
     return result
+
+
+def _takes_a_file(folder: str) -> bool:
+    """Whether a file can really be written under `folder`, which is made if it is not there."""
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        with tempfile.TemporaryFile(dir=folder):
+            return True
+    except OSError:
+        return False
+
+
+def a_cache_it_can_write(env: Mapping[str, str]) -> Dict[str, str]:
+    """``XDG_CACHE_HOME`` for a Linux session whose own cache directory cannot be written, else nothing.
+
+    Firefox makes its local data folder under ``$XDG_CACHE_HOME`` (``$HOME/.cache`` when that is not an absolute path) as it starts; when it
+    cannot, the profile service fails and it shows "Profile Missing", a window nobody can answer (a read-only home, #635). The folder is the
+    core's own, next to the empty configuration directories of `away_from_the_host`.
+
+    Asked by `juggler.connection.launch` on the composed environment, and not by `compose`: it makes folders, and only the process about to
+    start has a use for them (the security state generator composes too, and gives the engine directories of its own)."""
+    if not sys.platform.startswith("linux") or not env.get("HOME"):
+        return {}
+    cache = env.get("XDG_CACHE_HOME", "")
+    if _takes_a_file(cache if os.path.isabs(cache) else os.path.join(env["HOME"], ".cache")):
+        return {}
+    ours = os.path.join(tempfile.gettempdir(), "%s%d" % (AWAY_PREFIX, os.getpid()), "cache-home")
+    os.makedirs(ours, mode=0o700, exist_ok=True)
+    return {"XDG_CACHE_HOME": ours}
 
 
 def compose(env: Mapping[str, str], locale_tag: Optional[str] = None,

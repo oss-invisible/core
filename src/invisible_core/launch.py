@@ -257,9 +257,13 @@ def cached_font_manifest_path(manifest: str) -> "Path | None":
         return None
     raw = manifest.encode("ascii")
     digest = hashlib.sha256(raw).hexdigest()[:16]
-    d = state_dir("fonts")
-    d.mkdir(parents=True, exist_ok=True)
-    out = d / f"bundle-fonts-{digest}.list"
+    name = f"bundle-fonts-{digest}.list"
+    out = state_dir("fonts") / name
+    if not (out.is_file() and out.stat().st_size == len(raw)):
+        # A read-only cache that already holds the file is used as it is; one that must be written and cannot be goes under the temporary directory.
+        d = writable_root(state_dir("fonts"))
+        d.mkdir(parents=True, exist_ok=True)
+        out = d / name
     if not out.is_file() or out.stat().st_size != len(raw):
         assert bytes([13, 10]) not in raw, "il manifest ha terminazioni CRLF"
         # The file is addressed by the hash of its own bytes, so an existing one is the same file: it is never replaced
@@ -295,6 +299,7 @@ def cached_font_manifest_path(manifest: str) -> "Path | None":
 # Imported here rather than at module scope: download.py imports seal.py,
 # and pulling that chain in at import time would make launch.py the heavy
 # module in a package whose consumers import it first.
+from ._cached_asset import writable_root
 from .download import state_dir
 
 from .process import SessionToken
