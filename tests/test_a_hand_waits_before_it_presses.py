@@ -17,6 +17,7 @@ from invisible_core.juggler._behaviour import (
     PageActs, PointerPersona, plan_click, plan_press_settle,
 )
 from invisible_core.juggler.actions import Actions
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -60,7 +61,7 @@ class _Fake:
 
 def _actions(monkeypatch, persona):
     clock = [0.0]
-    monkeypatch.setattr(actions_module.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    own_time(monkeypatch, actions_module, sleep=lambda s: clock.__setitem__(0, clock[0] + s))
     c = _Fake(clock)
     a = Actions(c, "S", None, None, acts=PageActs(1))
     a.pointer_persona = persona
