@@ -1,6 +1,8 @@
 """The network of every session: WebRTC, the proxy, names, TLS (core-11, core-12, core-19)."""
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from .._fpforge.declare import fixed
 
 _WEBRTC = "a retail Firefox behind a NAT; the network is declared by _webrtc_network (core-12)"
@@ -8,6 +10,39 @@ _PROXY = "one proxy endpoint and no road around it (core-11)"
 _DOH = "the DoH provider of the core (core-19)"
 _TLS = "the ClientHello of retail Firefox (JA3/JA4 measured on tls.peet.ws)"
 _PREFETCH = "the DNS times of a retail Firefox connected directly (nsHttpChannel.cpp)"
+
+
+class Rollout(NamedTuple):
+    """A Mozilla rollout that sets ``pref`` to ``value`` on the whole of a release channel: the state a user browses in.
+
+    ``buckets`` is the share out of 10000 and ``targeting`` the record's own filter; only a rollout to everybody (10000,
+    channel and version the only filters) is declared. ``read_for`` is the Firefox version the record was read for:
+    the engine of another version is red until the record is read again (a rollout ends, or becomes the default).
+    """
+
+    slug: str
+    pref: str
+    value: bool
+    buckets: int
+    targeting: str
+    published: str
+    read_on: str
+    read_for: str
+
+    @property
+    def url(self) -> str:
+        return ("https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/"
+                "nimbus-desktop-experiments/records/%s" % self.slug)
+
+
+#: A profile of ours is always new, and a new profile takes a rollout a few seconds after start: declared here, the pref is
+#: born with the browser, as a user who has started Firefox before has it.
+ROLLOUTS = (
+    Rollout("happy-eyeballs-release-rollout", "network.http.happy_eyeballs_enabled", True, 10000,
+            "release channel, Firefox 157 or later", "2026-09-28", "2026-12-23", "159.0"),
+    Rollout("compression-dictionaries-rollout-153-release", "network.http.dictionaries.enable", True, 10000,
+            "aurora, beta and release channels, Firefox 153 or later", "2026-07-22", "2026-12-23", "159.0"),
+)
 
 BASELINE = (
     # WebRTC on, the host candidate hidden behind an mDNS name as in retail. UDP and the srflx are the engine's, over the
@@ -39,4 +74,5 @@ BASELINE = (
     # site. `network.dns.disablePrefetch*` stay at the engine default: do not declare them.
     fixed("network.dns.prefetch_via_proxy", True, source=_PREFETCH),
     fixed("privacy.partition.network_state.connection_with_proxy", True, source=_PREFETCH),
-)
+) + tuple(fixed(rollout.pref, rollout.value, source="the Mozilla rollout %s (%s)" % (rollout.slug, rollout.url))
+          for rollout in ROLLOUTS)
