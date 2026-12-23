@@ -341,3 +341,26 @@ def test_a_position_is_the_point_the_engine_is_asked_to_bring_in_view():
     rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append(rect)
     a.click("#x", position={"x": 3, "y": 4}, trial=True)
     assert scrolled == [{"x": 3.0, "y": 4.0, "width": 0, "height": 0}], scrolled
+
+
+def test_a_new_attempt_after_a_point_on_something_else_turns_the_alignment_as_playwright_does():
+    """A point in view can still be under an overlay scrollbar or a sticky header: the engine's "only if needed" scroll moves nothing and
+    the same attempt would repeat until the timeout. Playwright's server takes the whole element to the end, the centre and the start on
+    the attempts that follow, then asks for the protocol scroll again."""
+    a, rec = _recording_actions()
+    scrolled = []
+    verdicts = ["<html></html>"] * 5 + ["done"]
+    rec.check_hit_target = lambda frame, element, point: verdicts.pop(0)
+    rec.frame_origin = lambda frame: {"x": 0, "y": 0}
+    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append("protocol")
+    rec.scroll_element = lambda frame, element, align: scrolled.append(align)
+    a.click("#x", frame_id="child-frame", timeout=10.0, trial=True)
+    assert scrolled == ["protocol", "end", "center", "start", "protocol", "end"]
+
+
+def test_a_first_attempt_that_hits_scrolls_nothing_of_its_own():
+    a, rec = _recording_actions()
+    scrolled = []
+    rec.scroll_element = lambda frame, element, align: scrolled.append(align)
+    a.click("#x", timeout=1.0, trial=True)
+    assert scrolled == []
