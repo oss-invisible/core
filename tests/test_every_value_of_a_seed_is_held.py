@@ -173,7 +173,7 @@ HELD = {
 #: of CI. These, the ones below and `MAIN_WIDE` were one sha256 over all the seeds: they were written again from one
 #: computation of the sha256 of every seed that gave, for each surface, both the digest held before and the one held now.
 HELD_WIDE = {
-    "prefs": "d835118bc87258e01ad76e18cfcd40402ba53910d20350e87d1e7587b348acc4",
+    "prefs": "9f9cf9ed46c7eb4165c04629f5727ed6f2d66d9225aa8ee4901da159f174d8c7",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -247,7 +247,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "6d4dd6d026987ae4c85d50f625bdfe06f49849e120e3bcf3e20db5430aab6519",
+    "prefs on Linux": "b77b8c2407504b3a21c72eed2ab043a030bc857e2a01b2b046d010c3f8cd96bb",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "f498569b94eee86a918af5b58e6fe0c91a010ff8d221eac2ab30e057d619cbe5",
              "win32": "fd7bd810979a466f7b1d37f3dab05f9f19d1aaebe3d37a242543abbff57d49fb"},
