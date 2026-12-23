@@ -504,6 +504,9 @@ def _is_a_closed_pipe(exc: OSError) -> bool:
 #: it never finished starting, so it is not a browser that is exiting (`process.BROWSER_EXIT_LIMIT` is for those).
 STARTUP_CLOSE_WAIT = 5.0
 
+#: What a command of a page that is gone raises: the words Playwright's own client uses, on every client of this core.
+TARGET_GONE = "Target page, context or browser has been closed"
+
 
 class PendingReply:
     """The reply of a command already written (`Connection.send_async`), waited on whenever the caller chooses."""
@@ -535,6 +538,8 @@ class PendingReply:
         response, place = box[0]
         if "closed" in response:
             raise conn._closed_error(method)
+        if "gone" in response:
+            raise TargetClosedError(TARGET_GONE)
         if "interrupted" in response:
             raise Interrupted(*response["interrupted"])
         if "error" in response:
@@ -565,6 +570,8 @@ class Connection(EventListeners):
         self._next_id = 0
         #: msg id -> (woken when the reply is in, the reply's box, session)
         self._pending: dict[int, tuple] = {}
+        #: the sessions of the targets the browser has detached: nothing sent there is ever answered
+        self._ended_sessions: set = set()
         self._lock = threading.Lock()
         # ⛔ ONE WRITER AT A TIME ON THE PIPE. `send` used to write outside
         # `_lock`, which was fine while every command came from one thread.
@@ -674,6 +681,8 @@ class Connection(EventListeners):
                         box.append(({"interrupted": [method, params]},
                                     self.delivered))
                         ready.set()
+                if method == "Browser.detachedFromTarget":
+                    self._end_session(params.get("sessionId"))
             return
         with self._lock:
             entry = self._pending.pop(msg_id, None)
@@ -682,6 +691,25 @@ class Connection(EventListeners):
             # Its place in the stream, read HERE, on the reader thread, before
             # the next message is delivered (`send_placed`).
             box.append((msg, self.delivered))
+            ready.set()
+
+    def _end_session(self, session: Optional[str]) -> None:
+        """The target of `session` is gone: what waits for a reply from it ends now with TargetClosedError, and so does
+        what is sent to it afterwards (the release of a press whose page closed on the press).
+
+        The engine does not answer a command whose page went away under it (`window.close()` inside the click that is
+        being dispatched): it lets its own limit run out and answers an error about the page not handling the event.
+        Playwright's client rejects what a session still waits for when the session is disposed; this is that.
+        `Browser.detachedFromTarget` arrives on the browser's session, so `ends_waits` cannot see it."""
+        if not session:
+            return
+        with self._lock:
+            self._ended_sessions.add(session)
+            ended = [(k, v) for k, v in self._pending.items() if v[2] == session]
+            for k, _ in ended:
+                del self._pending[k]
+        for _, (ready, box, _) in ended:
+            box.append(({"gone": True}, self.delivered))
             ready.set()
 
     def _why_closed(self) -> str:
@@ -772,6 +800,8 @@ class Connection(EventListeners):
             # the transport.
             box: list = []
             ready = threading.Event()
+            if session and session in self._ended_sessions:
+                raise TargetClosedError(TARGET_GONE)
             self._pending[msg_id] = (ready, box, session)
         msg: dict = {"id": msg_id, "method": method, "params": params or {}}
         if session:
