@@ -35,6 +35,8 @@ EXCEPTIONS: Dict[str, str] = {
     "_security_state:_WARNED": "the warning is printed once; the state it is about is read from the cache directory on every call",
     "_security_state:_AGE_WARNED": "the age warning is printed once; the age is read from the manifest on every call",
     "_security_state:_SLOT": "the flight of a generation in progress, shared by the callers that ask at the same moment",
+    "_security_state:_RENEWAL": "the renewal thread in progress, shared by the launches that ask at the same moment; a new one starts when it has ended",
+    "_security_state:_RENEWAL_SAID": "the message of a failed renewal is printed once; it holds no value a caller reads",
     "_cached_asset:FlightSlot": "the class of those flights: a download in progress, empty once it ends",
     "_geo:_egress_flight": "the request in flight, shared by callers that ask at the same moment; empty once it ends",
     "_geo:_egress_lock": "the lock of the flight above",
