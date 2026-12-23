@@ -138,7 +138,7 @@ def test_build_launch_env_no_font_env_but_webrtc():
     # Fonts are handled entirely in the binary (always bundle-only, self-contained),
     # so build_launch_env must NOT set any STEALTHFOX_FONTLIST/SYSTEMUI env - even
     # when legacy font prefs are passed. The declared network is still wired.
-    prefs = {"zoom.stealth.font.fontlist": "Arial,Calibri", "zoom.stealth.font.system_ui": "Segoe UI"}
+    prefs = {"zoom.stealth.font.fontlist": "Arial,Calibri", "zoom.stealth.fonts.generics": ""}
     env = build_launch_env(prefs, network_declared="v4=192.168.1.5;v6=0", base_env={}, exit_has_no_ipv4=False)
     assert "STEALTHFOX_FONTLIST" not in env
     assert "STEALTHFOX_SYSTEMUI" not in env
