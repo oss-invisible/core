@@ -2680,7 +2680,7 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[-rs]",
+  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[report]",
   "os": [
    "linux",
    "windows"
@@ -2691,7 +2691,7 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[-k no_such_test]",
+  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[selection]",
   "os": [
    "linux",
    "windows"

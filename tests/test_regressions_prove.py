@@ -121,7 +121,7 @@ def test_a_test_that_fails_on_the_parent_of_its_fix_is_green(toy, capsys):
     assert cases(Path(repo).parent / "prove.xml") == {"tests/test_toy.py::test_the_value_is_two": []}
 
 
-@pytest.mark.parametrize("addopts", ["-rs", "-k no_such_test"])
+@pytest.mark.parametrize("addopts", ["-rs", "-k no_such_test"], ids=["report", "selection"])
 def test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest(toy, capsys, monkeypatch, addopts):
     """-rs replaces the default report letters (no FAILED line in the tail) and -k deselects the test: both would change the verdict."""
     repo, c = toy
