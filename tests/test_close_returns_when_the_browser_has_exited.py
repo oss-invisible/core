@@ -9,7 +9,7 @@ Now:
 
 * `Connection.close` returns when the parent AND the processes that belong to it (content, GPU, socket, rdd, utility, forkserver) are
   gone, told from the launch's job (Windows) or process group (POSIX). The only processes allowed to be left are the ones Firefox
-  starts to outlive itself, known by their COMMAND LINE (`process.outlives_the_browser`: an executable named `pingsender`, or the
+  starts to outlive itself (and what those start), known by their COMMAND LINE (`process.outlives_the_browser`: an executable named `pingsender`, or the
   `-backgroundtask` argument), never as "whoever is left";
 * the sender is not waited for by `close()` and not ended before it has finished. The launch's reaper (`process.Reaper`, a thread
   that is not a daemon) waits for the tree to be empty (`SENDER_GRACE`), ends what is left, releases the launch and removes the
@@ -36,6 +36,7 @@ import sys
 import textwrap
 import threading
 import time
+from types import SimpleNamespace
 
 import psutil
 import pytest
@@ -240,8 +241,8 @@ def held(browser, dirs):
     if hasattr(_process.EngineTree, "_survives"):
         real_survives = _process.EngineTree._survives
 
-        def counted(self, pid):
-            answer = real_survives(self, pid)
+        def counted(self, pid, *args):
+            answer = real_survives(self, pid, *args)
             asked.setdefault(pid, []).append(answer)
             return answer
 
@@ -591,6 +592,67 @@ def test_a_command_line_that_cannot_be_read_is_asked_again_on_every_platform(mon
     tree = P.EngineTree(os.getpid())
     assert [tree._survives(7) for _ in range(3)] == [False] * 3
     assert len(seen) == 3
+
+
+def _family(monkeypatch, commands, parents, *, final=True):
+    """A tree of processes written down: the command line and the parent of each pid, read through the tree's two seams.
+    Returns the pids whose command line was read, in order."""
+    reads = []
+    monkeypatch.setattr(P, "_command_line_is_final", lambda: final)
+    monkeypatch.setattr(P, "_command_line_of", lambda pid: (reads.append(pid), commands[pid])[1])
+    monkeypatch.setattr(P, "_parent_of", lambda pid: parents.get(pid), raising=False)
+    return reads
+
+
+def _gone_but_for(tree, monkeypatch, pids):
+    """One look of `wait_browser_gone` (a deadline already past) at a tree whose members are `pids`."""
+    tree.group, tree.job = False, None
+    monkeypatch.setattr(tree, "members", lambda: [SimpleNamespace(pid=pid) for pid in pids])
+    return tree.wait_browser_gone(time.monotonic() - 1)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("final", [True, False])
+def test_what_a_sender_starts_is_not_waited_for(monkeypatch, final):
+    """The background task is a Firefox of its own: its socket process (child), and what that starts (grandchild), say
+    nothing of the task on their command line. They are its, so `close()` does not wait for them."""
+    reads = _family(monkeypatch, {10: WINDOWS_SENDER, 11: WINDOWS_CONTENT, 12: WINDOWS_CONTENT},
+                    {11: 10, 12: 11}, final=final)
+    tree = P.EngineTree(os.getpid())
+    assert _gone_but_for(tree, monkeypatch, [12, 11, 10]) is True
+    assert not final or max(reads.count(pid) for pid in (10, 11, 12)) == 1, "read more than once: %r" % reads
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("parents", [
+    {21: 20},        # the child of a process of the browser that has died and is no longer listed
+    {21: 30},        # the child of a sender that is not one of this launch
+    {},              # no parent to be read
+    {21: 22, 22: 21},  # numbers that lead back to each other
+], ids=["dead-browser-parent", "parent-outside-the-launch", "no-parent", "cycle"])
+def test_a_child_of_the_browser_is_waited_for(monkeypatch, parents):
+    """Never admitted for being left: only an ancestor in this launch whose command line says it outlives the browser."""
+    _family(monkeypatch, {20: WINDOWS_PARENT, 21: WINDOWS_CONTENT, 22: WINDOWS_CONTENT, 30: WINDOWS_SENDER}, parents)
+    tree = P.EngineTree(os.getpid())
+    listed = [21, 22] if 22 in parents else [21]
+    assert _gone_but_for(tree, monkeypatch, listed) is False
+
+
+@pytest.mark.unit
+def test_a_child_of_a_sender_stays_one_after_the_sender_has_gone(monkeypatch):
+    """On POSIX the child of a dead process is given another parent: the yes read while the sender lived is kept."""
+    parents = {11: 10}
+    _family(monkeypatch, {10: WINDOWS_SENDER, 11: WINDOWS_CONTENT}, parents, final=False)
+    tree = P.EngineTree(os.getpid())
+    assert _gone_but_for(tree, monkeypatch, [10, 11]) is True
+    parents[11] = 1
+    assert _gone_but_for(tree, monkeypatch, [11]) is True
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(sys.platform == "win32", reason="a parent number outlives its process on Windows")
+def test_the_parent_of_a_process_is_the_one_that_started_it():
+    assert P._parent_of(os.getpid()) == os.getppid()
 
 
 #: The leader of a group: a sender (argv[0] `pingsender`, held for ever) and a process that is not one (held until `release`), both
