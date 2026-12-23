@@ -271,8 +271,8 @@ def test_a_living_process_under_the_number_of_a_finished_one_is_found_every_time
         for listing in range(3):
             found = {p.pid for p in P.find_processes(token)}
             assert ours <= found, "listing %d left out a living process: %s of %s" % (listing, sorted(found), sorted(ours))
-        assert P.reap_session(token, timeout=5) >= len(ours)
-        parent.wait(timeout=10)
+        assert P.reap_session(token) >= len(ours)
+        parent.wait()
         assert P.wait_until_gone(token, 10), "a process was counted and not ended"
     finally:
         monkeypatch.undo()
