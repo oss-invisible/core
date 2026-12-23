@@ -2453,6 +2453,28 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_no_step_reads_a_script_from_the_web_with_one_try",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Windows step piped the uv installer from the web into the shell with one try, so one dropped connection turned a whole run red",
+  "fix": "oss-invisible/core@2df1c521bf764b5c403425caf846475bb4518187",
+  "pr": "oss-invisible/core#493",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_a_fetch_of_the_checker_is_asked_again_only_when_origin_was_not_reached",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the registry checker asked a git fetch once, so one dropped connection or one failed name lookup turned a whole run red",
+  "fix": "oss-invisible/core@2df1c521bf764b5c403425caf846475bb4518187",
+  "pr": "oss-invisible/core#493",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
   "os": [
    "linux",
