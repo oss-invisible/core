@@ -9,23 +9,30 @@ from .._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_devic
 from ..constants import MSAA_SAMPLES
 
 
-def _persona_prefs(renderer: str, vendor: str) -> Dict[str, Any]:
-    """Every WebGL value of the persona drawn by the profile, read back by its renderer and vendor, on every host: the
-    renderer and the vendor, the extension lists, the getParameter values and the shader precisions, so that the name a
-    page reads and the numbers beside it are one GPU. The engine takes the declared values and never asks the host."""
+def _persona(renderer: str, vendor: str) -> Dict[str, Any]:
+    """The persona of the pool that the profile drew, read back by its renderer and vendor."""
     persona = persona_for(renderer, vendor)
     if not persona:
         # The engine refuses to start on an empty pair (the declaration gate), so the cause is named here instead.
         raise ValueError("no validated GPU persona for renderer %r / vendor %r: a session always presents one from the "
                          "pool" % (renderer, vendor))
+    return persona
+
+
+def _persona_record(renderer: str, vendor: str) -> str:
+    """The renderer, the vendor and the integer parameters, ONE pref: the engine reads the three in one take, and a
+    change of the GPU while the session runs (the persona file) is one write."""
+    return webgl_persona_of(_persona(renderer, vendor))
+
+
+def _persona_prefs(renderer: str, vendor: str) -> Dict[str, Any]:
+    """Every other WebGL value of the persona: the extension lists, the getParameter values and the shader precisions,
+    so that the name a page reads (`_persona_record`) and the numbers beside it are one GPU, on every host. The engine
+    takes the declared values and never asks the host."""
     out: Dict[str, Any] = {}
-    for key, value in persona["prefs"].items():
+    for key, value in _persona(renderer, vendor)["prefs"].items():
         if key == "zoom.stealth.webgl2.enabled":
             out["webgl.enable-webgl2"] = bool(value)
-        elif key == PERSONA_RECORD_KEYS[0]:
-            # The renderer, the vendor and the integer parameters are ONE pref (`WEBGL_PERSONA_PREF`): the engine reads
-            # the three in one take, and a change of the GPU while the session runs (the persona file) is one write.
-            out[WEBGL_PERSONA_PREF] = webgl_persona_of(persona)
         elif key not in PERSONA_RECORD_KEYS:
             out[key] = value
     return out
@@ -82,6 +89,7 @@ def _feature_status(renderer: str, label: str) -> str:
 
 
 NODES = (
+    pref(WEBGL_PERSONA_PREF, ("gpu.renderer", "gpu.vendor"), _persona_record, live="gpu"),
     pref_block(("gpu.renderer", "gpu.vendor"), _persona_prefs, names=("webgl.", "zoom.stealth.webgl")),
     pref("zoom.stealth.gfx.feature_status", ("gpu.renderer", "gpu.device"), _feature_status),
     # Windows only: on Linux the compositor is already software (llvmpipe goes to software WebRender through
@@ -96,7 +104,7 @@ NODES = (
     fixed("webgl.msaa-force", MSAA_SAMPLES > 0, source="constants.MSAA_SAMPLES"),
     # The seed of the noise of the canvas, WebGL and audio readbacks (one of a calibrated clean list): one seed, so a
     # change of it moves the three together.
-    pref("zoom.stealth.fpp.hw_seed", ("webgl.render_noise_seed",)),
+    pref("zoom.stealth.fpp.hw_seed", ("webgl.render_noise_seed",), live="canvas_noise_seed"),
 )
 
 _SHADER = "ANGLE on Windows emits ESSL, on every host (page-08)"

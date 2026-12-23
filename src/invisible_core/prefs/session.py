@@ -75,23 +75,24 @@ NODES = (
     # the channel class the retail serves its branding with (netwerk/protocol/res/StealthBranding.h), and its
     # declaration gate refuses a launch without it.
     pref("zoom.stealth.branding.archive", ("branding",), lambda branding: branding_archive(branding).as_uri()),
+    # Seeds the BrowsingContext LanguageOverride in the parent (BrowsingContext::Attach), which drives both
+    # navigator.languages (the full list) and the realm's Intl default locale (its first tag).
+    pref("juggler.locale.override", ("asked.locale",), lambda locale: locale.accept_languages, live="languages"),
     # ONE decision, two shapes: a pref shaped like one tag gets `primary`, a pref shaped like a list gets the whole
     # list; neither is derived from the tag the caller asked for. Firefox derives Accept-Language and
     # navigator.languages from intl.accept_languages, so there is no second copy of the header.
-    pref("intl.accept_languages", ("asked.locale",), lambda locale: locale.accept_languages),
+    pref("intl.accept_languages", ("asked.locale",), lambda locale: locale.accept_languages, live="languages"),
     pref_block(("asked.locale",), _keyboard, names=("invisible.server.",)),
-    pref("intl.locale.requested", ("asked.locale",), lambda locale: locale.firefox_language or locale.primary),
+    pref("intl.locale.requested", ("asked.locale",), lambda locale: locale.firefox_language or locale.primary,
+         live="firefox_language"),
     fixed("privacy.spoof_english", 0, source="retail: the session's language is the declared one"),
-    # Seeds the BrowsingContext LanguageOverride in the parent (BrowsingContext::Attach), which drives both
-    # navigator.languages (the full list) and the realm's Intl default locale (its first tag).
-    pref("juggler.locale.override", ("asked.locale",), lambda locale: locale.accept_languages),
     # The sole source of the session's zone: every realm, worker and worklet whose context declares none, and
     # document.lastModified and EXSLT's date (intl/locale/StealthSessionPrefs.h). The launch writes no TZ.
-    pref("juggler.timezone.override", ("asked.zone",)),
+    pref("juggler.timezone.override", ("asked.zone",), live="timezone"),
     # The speechSynthesis voices, for the session's language: a machine that browses in a language has its voices; a
     # `hardware.voices` pin wins. Never empty: the engine's declaration gate refuses an empty list.
     pref("zoom.stealth.voices.list", ("hardware.voices", "asked.locale"),
-         lambda pinned, locale: pinned or voices_for(locale.languages[0])),
+         lambda pinned, locale: pinned or voices_for(locale.languages[0]), live="voices"),
 )
 
 

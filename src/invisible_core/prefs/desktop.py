@@ -33,8 +33,8 @@ def _palette_prefs(palette: str) -> Dict[str, str]:
 
 
 NODES = (
-    pref("zoom.stealth.hw_concurrency", ("hardware.concurrency",)),
-    pref("zoom.stealth.storage.quota_mb", ("hardware.storage_quota_mb",)),
+    pref("zoom.stealth.hw_concurrency", ("hardware.concurrency",), live="processors"),
+    pref("zoom.stealth.storage.quota_mb", ("hardware.storage_quota_mb",), live="storage_quota_mb"),
     # Touch is one declaration for three surfaces: maxTouchPoints, the Touch interfaces and `any-pointer: coarse`.
     pref("zoom.stealth.max_touch_points", ("hardware.max_touch_points",)),
     # 1 = on, 0 = off, never 2: at 2 the engine asks the host (dom/events/TouchEvent.cpp).
@@ -43,8 +43,9 @@ NODES = (
     pref("zoom.stealth.pointer.all", ("hardware.max_touch_points",),
          lambda points: _FINE_HOVER | _COARSE if points > 0 else _FINE_HOVER),
     # The accessibility media features: Firefox reads these generic prefs before the platform code (nsXPLookAndFeel).
-    pref("ui.prefersReducedMotion", ("hardware.reduced_motion",), int),
-    pref("ui.prefersReducedTransparency", ("hardware.reduced_transparency",), int),
+    pref("ui.prefersReducedMotion", ("hardware.reduced_motion",), int, live="reduced_motion"),
+    pref("ui.prefersReducedTransparency", ("hardware.reduced_transparency",), int,
+         live="reduced_transparency"),
     pref("ui.invertedColors", ("hardware.inverted_colors",), int),
     # `forced-colors` and, derived from the colours, `prefers-contrast`; without it the host answers.
     pref("ui.useAccessibilityTheme", ("hardware.accessibility_theme",), int),

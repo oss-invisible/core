@@ -58,7 +58,7 @@ NODES = (
     # With the fake devices the enumeration is declared: the engine takes this long on the first one and does not ask
     # the host's audio stack for its speakers. 0, stock Firefox, when the devices are real.
     pref("zoom.stealth.media.enumeration_ms", ("hardware.media_enumeration_ms", "hardware.fake_media_devices"),
-         lambda ms, fake: int(ms) if fake else 0),
+         lambda ms, fake: int(ms) if fake else 0, live="media_devices_delay_ms"),
 
     fixed("media.eme.enabled", True, source="StaticPrefList: true on Windows, false on Linux"),
     pref("media.av1.enabled", ("codec.av1_enabled",)),

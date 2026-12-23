@@ -170,11 +170,15 @@ class Pref:
     source: str = ""
     #: "linux" or "win32" for a pref only one engine reads; None for both.
     on: Optional[str] = None
+    #: The field of the persona file that changes this pref while the browser runs; "" for a pref that holds from the
+    #: next start. `persona_file` reads the list of the prefs that change from here and nowhere else.
+    live: str = ""
 
 
-def pref(name: str, parents: Sequence[str], fn: Callable[..., Any] = _unchanged, *, on: Optional[str] = None) -> Pref:
+def pref(name: str, parents: Sequence[str], fn: Callable[..., Any] = _unchanged, *, on: Optional[str] = None,
+         live: str = "") -> Pref:
     """The pref `name`, computed from the fields `parents`; with one parent and no `fn`, the field itself."""
-    return Pref(name, tuple(parents), fn, on=on)
+    return Pref(name, tuple(parents), fn, on=on, live=live)
 
 
 def fixed(name: str, value: Any, *, source: str, on: Optional[str] = None) -> Pref:  # noqa: ANN401
