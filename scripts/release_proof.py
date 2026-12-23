@@ -139,7 +139,7 @@ def write_proof(run_id: int, facts: dict) -> None:
     """ci/wrapper-proof.json from the run's plan, judged by the same check the tag runs; restored when it does not hold."""
     base = f"repos/{proofs.SERIES_REPO}/actions"
     record = api(f"{base}/runs/{run_id}")
-    number = proofs.artifact_id(api(f"{base}/runs/{run_id}/artifacts"))
+    number = proofs.artifact_id(api(f"{base}/runs/{run_id}/artifacts?name={proofs.PLAN_ARTIFACT}&per_page=100"))
     if not number:
         raise Stop(f"run {run_id} has no `{proofs.PLAN_ARTIFACT}` artifact")
     blob = must(["gh", "api", f"{base}/artifacts/{number}/zip"], binary=True)

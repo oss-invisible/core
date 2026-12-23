@@ -52,8 +52,12 @@ class Gh:
             out = json.dumps({"object": {"sha": WRAPPER}})
         elif "contents/pyproject.toml" in path:
             out = f'dependencies = ["invisible-core=={self.pin}"]'
-        elif path.endswith("/artifacts"):
-            out = json.dumps({"artifacts": [{"id": 7, "name": "release-plan", "expired": False}]})
+        elif path.split("?")[0].endswith("/artifacts"):
+            # as GitHub: a run of the gate keeps more than one page, and the plan is not on the first one unless it is asked by name
+            page = [{"id": 100 + i, "name": f"junit-{i}", "expired": False} for i in range(30)]
+            if "name=release-plan" in path:
+                page = [{"id": 7, "name": "release-plan", "expired": False}]
+            out = json.dumps({"artifacts": page})
         elif path.endswith("/zip"):
             blob = io.BytesIO()
             with zipfile.ZipFile(blob, "w") as z:
