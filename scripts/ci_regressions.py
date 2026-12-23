@@ -1236,7 +1236,8 @@ def _missing_fixture(junit: Path) -> str | None:
 
 
 def _holds_on_head(test: str, root: Path, python: str, plugin: list[str]) -> tuple[bool, str]:
-    """(the test passes on the head with the forced order, the last lines of pytest)."""
+    """(the test passes on the head with the forced order, the last lines of pytest). Passing is a test case that ran to the end: a plugin
+    that skips it or marks it xfail on the head exits 0 too, and proves nothing."""
     env = dict(os.environ)
     if (root / "src").is_dir():
         env["PYTHONPATH"] = str((root / "src").resolve())
@@ -1244,12 +1245,20 @@ def _holds_on_head(test: str, root: Path, python: str, plugin: list[str]) -> tup
         env.pop("PYTHONPATH", None)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", *plugin]
-    try:
-        run = subprocess.run(cmd, cwd=str(root), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                             timeout=PROVE_TIMEOUT)
-    except (subprocess.TimeoutExpired, OSError) as exc:
-        return False, "the run on the head did not finish (%s)" % exc
-    return run.returncode == 0, " | ".join([ln.strip() for ln in (run.stdout + chr(10) + run.stderr).splitlines() if ln.strip()][-2:])
+    with tempfile.TemporaryDirectory(prefix="prove-head-") as tmp:
+        junit = Path(tmp) / "head.xml"
+        try:
+            run = subprocess.run([*cmd, "--junit-xml", str(junit)], cwd=str(root), env=env, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=PROVE_TIMEOUT)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            return False, "the run on the head did not finish (%s)" % exc
+        try:
+            cases = list(ET.parse(junit).getroot().iter("testcase"))
+        except (OSError, ET.ParseError):
+            cases = []
+        ran = bool(cases) and not any(c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped"))
+    tail = " | ".join([ln.strip() for ln in (run.stdout + chr(10) + run.stderr).splitlines() if ln.strip()][-2:])
+    return run.returncode == 0 and ran, tail
 
 
 def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
