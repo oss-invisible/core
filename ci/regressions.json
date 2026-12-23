@@ -575,6 +575,17 @@
   "added": "2026-12-15"
  },
  {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_an_exit_told_later_ends_the_measurement_in_the_round_of_its_answer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an exit with one address family the UDP measurement waited for a later round and sent more STUN requests through the proxy",
+  "fix": "oss-invisible/core@39112ad825e0823017da9fbc80c7ff9c4d0adbf3",
+  "pr": "oss-invisible/core#479",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[an-archive-with-another-sha256]",
   "os": [
    "linux",
