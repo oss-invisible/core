@@ -916,6 +916,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_juggler_lifecycle.py::test_the_fall_back_is_found_past_a_navigation_of_the_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED, or resolved on a navigation of the page, when the page navigated while goto waited: the client looked only at the frame's last navigation, asked before the fall back had started, and did not require the given-up load to have been upgraded",
+  "fix": "oss-invisible/core@873e6cba8f51adbed1bb841faca267fcf7e49794",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone.py::test_an_address_with_no_country_takes_the_country_of_the_zone",
   "os": [
    "linux",
