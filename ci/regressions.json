@@ -2689,5 +2689,16 @@
   "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
   "pr": "oss-invisible/core#506",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_reply_is_announced_in_the_order_it_came.py::test_the_callbacks_are_called_in_the_order_of_the_replies_and_on_the_reader",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a reply could only be waited for, one thread each, so calls in flight together ended at the client in the order its threads woke, not in the order the browser answered",
+  "fix": "oss-invisible/core@4754d16411c94958038626ff12c578e1ea8fa311",
+  "pr": "oss-invisible/core#513",
+  "added": "2026-12-23"
  }
 ]
