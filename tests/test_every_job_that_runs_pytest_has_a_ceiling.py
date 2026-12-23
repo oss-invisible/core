@@ -1,0 +1,86 @@
+"""A pytest job that hangs ends at its own ceiling and leaves the stacks of its threads.
+
+A job without ``timeout-minutes`` is cancelled by GitHub after six hours. Every job that runs pytest declares a ceiling, and a test still
+running after ``stack_watchdog_after`` seconds (pyproject.toml) writes the stack of every thread to the log, which fails nothing, before
+the lowest of those ceilings.
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+
+pytestmark = pytest.mark.unit
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+
+# a step that calls pytest by name
+_STEP = re.compile(r"-m pytest\b|(?:^|[;&|(]\s*)pytest\s", re.M)
+
+
+def _pytest_jobs(document):
+    return {name: job for name, job in document.get("jobs", {}).items()
+            if any(_STEP.search(step.get("run") or "") for step in job.get("steps", []))}
+
+
+def _without_a_ceiling(document):
+    return sorted(name for name, job in _pytest_jobs(document).items() if not isinstance(job.get("timeout-minutes"), int))
+
+
+def _documents():
+    return [(path.name, yaml.safe_load(path.read_text(encoding="utf-8"))) for path in WORKFLOWS]
+
+
+def test_every_job_that_runs_pytest_declares_timeout_minutes():
+    missing = ["%s: %s" % (name, job) for name, document in _documents() for job in _without_a_ceiling(document)]
+    assert not missing, "these jobs run pytest with no timeout-minutes, so a hang lasts six hours: %s" % missing
+
+
+def test_the_stacks_of_a_hung_test_are_written_before_the_lowest_ceiling(pytestconfig):
+    after = float(pytestconfig.getini("stack_watchdog_after"))
+    ceilings = [job["timeout-minutes"] for _, document in _documents() for job in _pytest_jobs(document).values()
+                if isinstance(job.get("timeout-minutes"), int)]
+    assert ceilings, "no job that runs pytest was found"
+    assert 0 < after < 60 * min(ceilings), "no dump, or a dump that would come after the job is already cancelled: %s s" % after
+
+
+@pytest.mark.parametrize("command", ["python -m pytest tests -q", "xvfb-run -a python -u -m pytest -m e2e", "set -x; pytest tests"])
+def test_a_job_with_no_ceiling_is_found(command):
+    document = {"jobs": {"leg": {"steps": [{"run": command}]}, "other": {"steps": [{"run": "pip install pytest"}]}}}
+    assert _without_a_ceiling(document) == ["leg"]
+    document["jobs"]["leg"]["timeout-minutes"] = 35
+    assert _without_a_ceiling(document) == []
+
+
+def test_the_child_that_hangs():
+    """Returns at once, unless the test below runs it in a pytest of its own and tells it which file releases it."""
+    release = os.environ.get("INVPW_CEILING_RELEASE")
+    if release:
+        deadline = time.monotonic() + 120
+        while not Path(release).exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+
+def test_a_test_that_hangs_writes_its_stacks_to_the_stderr_of_the_run_and_does_not_fail(tmp_path):
+    release = tmp_path / "release"
+    env = {**os.environ, "INVPW_CEILING_RELEASE": str(release)}
+    child = subprocess.Popen(
+        [sys.executable, "-m", "pytest", "%s::test_the_child_that_hangs" % Path(__file__), "-q", "-p", "no:cacheprovider",
+         "-o", "stack_watchdog_after=0.2"],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
+    seen = []
+    for line in child.stderr:
+        seen.append(line)
+        if "in test_the_child_that_hangs" in line:
+            release.touch()
+    code = child.wait()
+    said = "".join(seen)
+    assert "in test_the_child_that_hangs" in said, "no stack of the hung test reached the stderr of the run: %r" % said[-2000:]
+    assert code == 0, (code, said[-2000:])

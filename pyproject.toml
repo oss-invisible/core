@@ -119,7 +119,10 @@ markers = [
 #
 # `integration` is NOT excluded. It is in-process and fast, it is what covers
 # the release wiring, and it is the selection a push most needs.
-addopts = "-m 'not slow and not e2e' --strict-markers"
+# `-p ...stack_watchdog` with `stack_watchdog_after`: a test still running after 300 s writes the stack of every thread to the stderr of the
+# run, and fails nothing (never pytest's faulthandler_timeout, which dumps without the GIL: tests/test_no_file_arms_a_gil_free_thread_dump.py).
+addopts = "-m 'not slow and not e2e' --strict-markers -p invisible_core.testing.stack_watchdog"
+stack_watchdog_after = 300
 
 # ⛔ THE SUITE TESTS *THIS* CHECKOUT, not whatever the shared interpreter's
 # editable install happens to point at. This repository has not been bitten
