@@ -66,6 +66,13 @@ class ActionMissed(RuntimeError):
     """
 
 
+#: How the element is scrolled when an attempt ended with the point on something else, in the order Playwright's server takes them
+#: (`_retryPointerAction`): None is the engine's "only if needed" scroll of the point, then the element scrolled to the end, the centre
+#: and the start of its boxes, and over again. The engine moves only the axis that is out of view, so a point that is in view but under
+#: an overlay scrollbar, or a sticky header, stays where it is however many times it is asked.
+_RETRY_ALIGNMENTS = (None, "end", "center", "start")
+
+
 class WrongHitTarget(RuntimeError):
     """The event would have landed on ANOTHER element. RETRYABLE condition.
 
@@ -355,6 +362,7 @@ class Actions:
         deadline = Deadline(timeout)
         reason = "haven't tried yet"
         turns = 0
+        misses = 0
         while True:
             turns += 1
             element = None
@@ -421,13 +429,19 @@ class Actions:
                     # action would go to the exact centre. Until then the element is measured, and scrolled, by its centre.
                     chosen = None if callable(position) else position
                     point = self._center_point(f, element, chosen, deadline)
+                    align = _RETRY_ALIGNMENTS[misses % len(_RETRY_ALIGNMENTS)]
+                    if point is not None and align is not None:
+                        # Another attempt after a point that was not the element's: the whole element is scrolled, whether or not
+                        # the point is in view, and the point is measured on what comes out of it.
+                        self.inj.scroll_element(f, element, align)
+                        point = self._center_point(f, element, chosen, deadline)
                     # ⛔ A FRAME'S ELEMENT IS ASKED OF THE ENGINE EVEN WHEN ITS POINT IS INSIDE THE MAIN VIEWPORT. The point is in
                     # the main frame's space, where an element that a scrolled frame has pushed out of ITS OWN viewport, or a
                     # frame that its parent has scrolled out of view, still has coordinates inside the main viewport; the
                     # click then aimed at a place the frame does not show, and the hit test answered `<html>`. The engine's
                     # command is "only if needed" and looks at the element's frame and every frame above it (across
                     # processes), so it is the one to ask; for the main frame the viewport test is the whole question.
-                    if point is not None and (f != self.lifecycle.main_frame or not self._in_viewport(point)):
+                    elif point is not None and (f != self.lifecycle.main_frame or not self._in_viewport(point)):
                         # The point asked for, when there is one: the engine
                         # brings that rect of the element into view.
                         rect = None
@@ -530,6 +544,7 @@ class Actions:
                 # to report something about what it did afterwards must say so
                 # in its RESULT: a retry loop cannot un-press a button, so it
                 # must never be handed a reason to press one twice.
+                misses += 1
                 reason = "the event would have landed elsewhere (%s)" % e
             finally:
                 # Only what this loop resolved. Disposing the caller's handle
