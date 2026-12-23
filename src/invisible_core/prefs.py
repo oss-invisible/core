@@ -1052,6 +1052,10 @@ _BASELINE: Dict[str, Any] = {
     # default) so no GPU-name leak; requestAdapter may be null on a GPU-less host, which
     # is itself plausible for a real Windows machine.
     "dom.webgpu.enabled":                                 True,
+    # The same default, one line down (StaticPrefList.yaml
+    # `dom.webgpu.service-workers.enabled`: true on XP_WIN, early beta only
+    # elsewhere): a retail Windows service worker has `navigator.gpu`.
+    "dom.webgpu.service-workers.enabled":                 True,
 
     # Audio fingerprint noise OFF. RE 2026-06-22: the per-session OfflineAudioContext
     # noise (gated by hw_seed) was THE dominant driver of the studied system's tampering_ml on Windows
