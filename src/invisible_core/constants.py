@@ -28,7 +28,7 @@ from .seal import active_seal, normalize_arch
 from .window_frame import (  # noqa: F401  (re-exported: the frame functions live in window_frame.py)
     CONTENT_BORDER_CSS, NAVBAR_CSS_COMPACT, NAVBAR_CSS_NORMAL, TABSTRIP_CSS_COMPACT,
     TABSTRIP_CSS_NORMAL, WINDOWS_SCALES, apd, border, caption, chrome_height_device, css_of_device, dpi_of_scale,
-    effective_scale, popup_client_top, popup_toolbar, popup_ui,
+    effective_scale, min_track_height, min_track_width, popup_client_top, popup_toolbar, popup_ui,
 )
 
 _SEAL = active_seal()
@@ -146,6 +146,10 @@ class WindowFrame(NamedTuple):
     ui_normal: int
     #: Chrome height above the content with the compact density.
     ui_compact: int
+    #: The smallest window Windows lets one be resized or opened to, border
+    #: included (SM_CXMINTRACK / SM_CYMINTRACK at the scale's dpi).
+    min_track_width: int
+    min_track_height: int
 
 
 def _frame(scale: float) -> WindowFrame:
@@ -153,7 +157,8 @@ def _frame(scale: float) -> WindowFrame:
     return WindowFrame(
         border=border(dpi), popup_ui=popup_ui(scale), popup_client_top=popup_client_top(dpi),
         ui_normal=chrome_height_device(scale, "normal"),
-        ui_compact=chrome_height_device(scale, "compact"))
+        ui_compact=chrome_height_device(scale, "compact"),
+        min_track_width=min_track_width(dpi), min_track_height=min_track_height(dpi))
 
 
 #: The display scales the persona pool SAMPLES today
