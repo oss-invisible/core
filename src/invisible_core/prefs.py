@@ -1311,6 +1311,10 @@ def _apply_screen(prefs: Dict[str, Any], profile: Profile) -> None:
     # The engine reads it as the client origin of a popup for an out-of-process
     # frame before its first matrix (retail 159.0: 31 / 38 / 45 / 58).
     prefs["zoom.stealth.screen.popup_client_top"] = frame.popup_client_top
+    # No window is sized below these, real or declared: the host's own minimum
+    # is at the host's scale.
+    prefs["zoom.stealth.screen.min_track_width"]  = frame.min_track_width
+    prefs["zoom.stealth.screen.min_track_height"] = frame.min_track_height
     # The screen itself in device pixels, so the engine builds Mozilla's own screens
     # (ScreenHelperWin / ScreenHelperGTK) as the declared one; the work area below is
     # this minus the taskbar.
