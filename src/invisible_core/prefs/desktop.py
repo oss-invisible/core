@@ -50,8 +50,8 @@ NODES = (
     pref("zoom.stealth.max_touch_points", ("hardware.max_touch_points",)),
     # 1 = on, 0 = off, never 2: at 2 the engine asks the host (dom/events/TouchEvent.cpp).
     pref("dom.w3c_touch_events.enabled", ("hardware.max_touch_points",), lambda points: 1 if points > 0 else 0),
-    fixed("zoom.stealth.pointer.primary", _FINE_HOVER, source="core-14: the primary pointer is the mouse"),
-    pref("zoom.stealth.pointer.all", ("hardware.max_touch_points",),
+    fixed("ui.primaryPointerCapabilities", _FINE_HOVER, source="core-14: the primary pointer is the mouse"),
+    pref("ui.allPointerCapabilities", ("hardware.max_touch_points",),
          lambda points: _FINE_HOVER | _COARSE if points > 0 else _FINE_HOVER),
     # The accessibility media features: Firefox reads these generic prefs before the platform code (nsXPLookAndFeel).
     pref("ui.prefersReducedMotion", ("hardware.reduced_motion",), int, live="reduced_motion"),

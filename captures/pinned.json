@@ -1049,7 +1049,7 @@
       "targets": [
         {
           "file": "src/invisible_core/prefs/desktop.py",
-          "symbol": "NODES (ui.prefers*, ui.useAccessibilityTheme, zoom.stealth.pointer.*, dom.w3c_touch_events.enabled, zoom.stealth.max_touch_points)"
+          "symbol": "NODES (ui.prefers*, ui.useAccessibilityTheme, ui.primaryPointerCapabilities, ui.allPointerCapabilities, dom.w3c_touch_events.enabled, zoom.stealth.max_touch_points)"
         }
       ],
       "status": "by-hand",
