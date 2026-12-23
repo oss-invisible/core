@@ -7,8 +7,12 @@ of the two places wins; with no network or no room the copy in the cache is used
 from __future__ import annotations
 
 import errno
+import os
+import stat
 import tempfile
 import zipfile
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -125,3 +129,39 @@ def test_the_font_manifest_of_a_read_only_cache_goes_under_the_temporary_directo
 
     assert temporary in path.parents
     assert path.read_bytes() == b"Arial\n"
+
+
+# The name under the temporary directory can be guessed, so it is taken only when it is a directory of this user alone. What the system says
+# about it is faked, so that every system and every user run the same cases; only `lstat` is faked, so following a link would be seen.
+@pytest.mark.unit
+@pytest.mark.parametrize("mode, owner", [(stat.S_IFLNK | 0o777, 1000), (stat.S_IFDIR | 0o700, 0), (stat.S_IFDIR | 0o720, 1000), (stat.S_IFREG | 0o600, 1000)],
+                         ids=["a symbolic link", "of another user", "writable by the group", "a file"])
+def test_a_temporary_state_that_is_not_this_users_alone_is_refused(tmp_path, monkeypatch, temporary, mode, owner):
+    _unwritable_cache(tmp_path, monkeypatch)
+    base = temporary / "invisible-playwright-state-1000"
+    base.mkdir()
+    real = os.lstat
+    monkeypatch.setattr(os, "getuid", lambda: 1000, raising=False)
+    monkeypatch.setattr(os, "lstat", lambda path, *a, **k: SimpleNamespace(st_mode=mode, st_uid=owner) if Path(path) == base else real(path, *a, **k))
+
+    with pytest.raises(PermissionError, match="not a directory of this user alone"):
+        launch.cached_font_manifest_path("Arial\n")
+
+    assert list(base.iterdir()) == []
+
+
+@pytest.mark.unit
+def test_the_temporary_state_is_made_for_this_user_alone(tmp_path, monkeypatch, temporary):
+    _unwritable_cache(tmp_path, monkeypatch)
+    made, real = {}, Path.mkdir
+
+    def mkdir(self, mode=0o777, *args, **kwargs):
+        made.setdefault(self.name, mode)
+        return real(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", mkdir)
+
+    path = launch.cached_font_manifest_path("Arial\n")
+
+    base = next(p for p in path.parents if p.parent == temporary)
+    assert made[base.name] == 0o700
