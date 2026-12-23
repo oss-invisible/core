@@ -242,7 +242,7 @@ jobs:
           set -o pipefail   # or tee would swallow pytest's exit code
           CASES="test_a_killed_client_leaves_no_engine_process or test_after_close_no_process_of_the_session_is_left"
           WANT=2
-          RUN=(python -m pytest tests/test_the_engine_is_born_in_the_job.py -m e2e -o addopts="" -v -rs -p no:cacheprovider)
+          RUN=(python -m pytest tests/test_the_engine_is_born_in_the_job.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
           if [ "$RUNNER_OS" = "Linux" ]; then
             CASES="$CASES or test_an_interrupted_client_leaves_no_engine_process"
             WANT=3
@@ -270,7 +270,7 @@ jobs:
           INVPW_BINARY_PATH: ${{ env.FF }}
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest tests/test_a_launch_registers_nothing_to_start_at_sign_in.py -m e2e -o addopts="" -v -rs -p no:cacheprovider | tee signin-report.txt
+          python -m pytest tests/test_a_launch_registers_nothing_to_start_at_sign_in.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider | tee signin-report.txt
           python - <<'PY'
           import pathlib, re, sys
           text = pathlib.Path("signin-report.txt").read_text(encoding="utf-8", errors="ignore")
@@ -294,7 +294,7 @@ jobs:
           INVPW_BINARY_PATH: ${{ env.FF }}
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py -m e2e -o addopts="" -v -rs -p no:cacheprovider)
+          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
           if [ "$RUNNER_OS" = "Linux" ]; then
             RUN=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}")
           fi
