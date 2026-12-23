@@ -15,8 +15,10 @@ import threading
 
 import pytest
 
+from invisible_core.juggler import lifecycle
 from invisible_core.juggler.connection import (
-    EventListeners, ProtocolError, TargetClosedError)
+    EventListeners, ProtocolError, ReplyTimeout, TargetClosedError)
+from invisible_core.juggler.deadline import Deadline
 from invisible_core.juggler.lifecycle import Lifecycle, NavigationError, NavigationInterrupted
 
 pytestmark = pytest.mark.timeout(60)
@@ -33,6 +35,8 @@ class _Engine(EventListeners):
         self.page_closes = page_closes
         self.events = events
         self.asked: list = []
+        self.silent = False      # the page stays and never answers the question
+        self.bound = object()    # the limit the question was sent with
 
     def send_placed(self, method, params=None, session=None, timeout=None):
         place = self.delivered      # the reply's place, read before any event of the navigation is sent
@@ -46,6 +50,9 @@ class _Engine(EventListeners):
         if method == "Page.navigate":
             return {"navigationId": OURS}
         assert method == "Page.describeNode" and session == S, (method, session)
+        self.bound = timeout
+        if self.silent:
+            raise ReplyTimeout("no reply")
         if self.page_closes:
             raise TargetClosedError("Target page, context or browser has been closed")
         raise ProtocolError("no such object")
@@ -88,3 +95,26 @@ def test_a_goto_interrupted_by_another_navigation_asks_nothing_more():
     with pytest.raises(NavigationInterrupted):
         goto()
     assert engine.asked == ["Page.navigate"]
+
+
+class _Spent(Deadline):
+    """A deadline that has little left, whatever the clock says."""
+
+    def left(self, floor: float = 0.0):
+        return None if self.seconds is None else LEFT
+
+
+LEFT = 7.0
+
+
+@pytest.mark.parametrize("timeout, bound", [(30.0, LEFT), (None, None)])
+def test_a_page_that_does_not_answer_keeps_the_abort_within_the_gotos_deadline(monkeypatch, timeout, bound):
+    monkeypatch.setattr(lifecycle, "Deadline", _Spent)
+    engine = _Engine(False, [_STARTED, _ABORTED])
+    engine.silent = True
+    life = Lifecycle(engine, S)
+    engine.dispatch_event("Page.frameAttached", {"frameId": F}, S)
+    with pytest.raises(NavigationError) as error:
+        life.goto(URL, frame_id=F, timeout=timeout)
+    assert str(error.value) == "NS_BINDING_ABORTED"
+    assert engine.bound == bound
