@@ -290,5 +290,3 @@ def test_the_verdict_is_red_unless_every_seed_is_judged_once(small, tmp_path, ch
     change(folder)
     with pytest.raises(SystemExit, match=message):
         small.covered(folder, "wide")
-
-

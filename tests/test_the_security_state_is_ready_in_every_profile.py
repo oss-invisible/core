@@ -398,8 +398,8 @@ def test_every_launch_copies_the_generated_directory_into_its_profile_and_writes
         for f in (profile / SECURITY_STATE_DIR_NAME).iterdir():
             assert os.stat(f).st_nlink == 1 and not f.is_symlink(), "a copy, never a link: %s" % f
         text = user_js.read_text(encoding="utf-8")
-        assert text == 'user_pref("a", 1);\nuser_pref("b", "x");\n'
-        assert not [p for p in PREFS_OF_THE_SECURITY_STATE if p in text]
+        assert text == 'user_pref("a", 1);\nuser_pref("b", "x");\n' + generated_at_line(T0)
+        assert not [p for p in PREFS_OF_THE_SECURITY_STATE if '"%s"' % p in text]
     assert service.calls == [] and engine.runs == runs
     (tmp_path / "p1" / SECURITY_STATE_DIR_NAME / "crlite.filter").write_bytes(b"a session rewrote its own copy")
     assert state_files(ready) == cached and state_files(tmp_path / "p2") == cached, "no session writes into the cache or into another profile"
@@ -463,7 +463,7 @@ def test_every_road_of_the_core_s_launch_places_the_state_once_with_the_engine_i
     build, binary = ROADS[road]
     profile = build(monkeypatch, tmp_path)
     assert state_files(profile) == state_files(ready)
-    assert not [p for p in PREFS_OF_THE_SECURITY_STATE if p in user_js_of(profile)]
+    assert not [p for p in PREFS_OF_THE_SECURITY_STATE if '"%s"' % p in user_js_of(profile)]
     assert engine.args == [binary]
     assert service.calls == []
 
@@ -777,6 +777,26 @@ def test_a_fetch_with_no_network_keeps_the_cache_and_says_so_without_raising(cac
     assert capsys.readouterr().err.count("the one in the cache stays") == 1
 
 
+# --- the date of the state, for the engine --------------------------------------------------------------------------------------------------------
+
+def generated_at_line(moment: datetime) -> str:
+    return 'user_pref("zoom.stealth.securitystate.generated_at", %d);\n' % int(moment.timestamp())
+
+
+@pytest.mark.integration
+def test_the_profile_says_when_its_state_was_made(cache, service, engine, tmp_path, monkeypatch):
+    """The engine takes the state for ours for seven days from this date. A generated state: the moment it was generated, not the moment of the launch. A ready directory
+    the user gave: the moment of the launch. Nothing copied: 0, written too, because `prefs.js` of a reused profile keeps the previous value."""
+    ready, _ = ss.update_security_state(now=T0)
+    later = T0 + timedelta(hours=20)
+    monkeypatch.setattr(ss, "_now", lambda: later)
+    assert write_user_js(tmp_path / "generated", {}).read_text(encoding="utf-8").endswith(generated_at_line(T0))
+    monkeypatch.setenv("STEALTHFOX_SECURITY_STATE", str(ready))
+    assert write_user_js(tmp_path / "given", {}).read_text(encoding="utf-8").endswith(generated_at_line(later))
+    monkeypatch.setattr(ss, "ensure_security_state", lambda *a, **kw: None)
+    assert write_user_js(tmp_path / "given", {}).read_text(encoding="utf-8").endswith('user_pref("zoom.stealth.securitystate.generated_at", 0);\n')
+
+
 # --- the launch with a cold cache -----------------------------------------------------------------------------------------------------------------
 
 @pytest.mark.unit
@@ -786,7 +806,7 @@ def test_a_cold_launch_with_no_network_starts_without_the_state_and_says_so_once
     service.offline = True
     profile = tmp_path / "profile"
     user_js = write_user_js(profile, {"a": 1})
-    assert user_js.read_text(encoding="utf-8") == 'user_pref("a", 1);\n'
+    assert user_js.read_text(encoding="utf-8") == 'user_pref("a", 1);\nuser_pref("zoom.stealth.securitystate.generated_at", 0);\n'
     assert not (profile / SECURITY_STATE_DIR_NAME).exists()
     assert capsys.readouterr().err.count("could not be made") == 1
     assert REAL_ENSURE() is None

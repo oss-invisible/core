@@ -47,7 +47,8 @@ def _pref_literal(name: str, v: Any) -> str:
 
 def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], *, engine: "Optional[str | os.PathLike[str]]" = None,
                   engine_argv: Optional[Sequence[str]] = None) -> Path:
-    """Write ``prefs`` as ``user_pref(...)`` lines into ``<profile_dir>/user.js``.
+    """Write ``prefs`` as ``user_pref(...)`` lines into ``<profile_dir>/user.js``, followed by the date of the security state placed in the profile
+    (seconds since the epoch, `_security_state.place_and_date`).
 
     Creates ``profile_dir`` if missing; overwrites any existing ``user.js``.
 
@@ -76,8 +77,6 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     d = Path(profile_dir)
     d.mkdir(parents=True, exist_ok=True)
     out = d / "user.js"
-    lines = [f"user_pref({json.dumps(k)}, {_pref_literal(k, v)});" for k, v in prefs.items()]
-    out.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     # ⛔ THE SECURITY STATE (the intermediates, OneCRL and the CRLite filters a retail Firefox has in `cert_storage` from its first second) IS PLACED HERE, AND ONLY
     # HERE: this is the one writer, so every launch of the core and of the wrapper passes through it exactly once, and the directory has one author. It is COPIED
     # into the profile (`<profile>/security_state/`, generated once by the engine and kept in the cache), never linked: the engine rewrites those files in place, and a
@@ -87,9 +86,14 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     # with nothing ever generated, nothing to copy and no network there is NO directory, one warning is said once, and
     # the browser starts like a retail one with a new profile (`_security_state.place_security_state`). `engine` is the binary this launch will run, when the caller
     # chose it; `engine_argv` is its launch line without the profile (None: the invisible one, `[engine, -headless, -no-remote]`).
-    from ._security_state import place_security_state
+    # THE DATE OF WHAT WAS PLACED is the one pref the writer adds (`_security_state.place_and_date`): the engine takes the state for ours for seven days from it and
+    # then refreshes it as Mozilla's code does; 0 = nothing was placed, Mozilla's code alone. Always written: `prefs.js` of a reused profile keeps the previous value.
+    from ._security_state import place_and_date
 
-    place_security_state(d, engine=engine, engine_argv=engine_argv)
+    written = dict(prefs)
+    written.update(place_and_date(d, engine=engine, engine_argv=engine_argv))
+    lines = [f"user_pref({json.dumps(k)}, {_pref_literal(k, v)});" for k, v in written.items()]
+    out.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     return out
 
 
