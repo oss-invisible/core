@@ -1584,6 +1584,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_security_state_is_generated_by_the_engine.py::test_the_work_profile_is_what_the_contract_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine that generates the security state ran with telemetry on and asked the network of the machine for the telemetry server",
+  "fix": "oss-invisible/core@fbade64cb308cd699d52b012b6a7ee06f6753404",
+  "pr": "oss-invisible/core#487",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_behind_an_http_proxy_with_credentials_every_probe_sends_them_as_the_retail_does.py::test_a_password_without_a_username_reaches_the_proxy_as_the_browser_sends_it",
   "os": [
    "linux",
