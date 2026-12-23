@@ -91,11 +91,19 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
-    return with_the_fonts_of_before(gpu_pref_as_three(prefs)) if os.environ.get(AS_THREE) else prefs
+    return with_the_fonts_of_before(prefs_of_before(prefs)) if os.environ.get(AS_THREE) else prefs
 
 
 #: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref: `wide-as-before` sets it, and the processes of the pool inherit it.
 AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
+
+
+def prefs_of_before(prefs):
+    """The prefs as they were named before: the GPU as three prefs, and the quota in place of the volume it gives."""
+    from invisible_core.prefs.desktop import quota_of_volume_kib
+    prefs = gpu_pref_as_three(prefs)
+    prefs["zoom.stealth.storage.quota_mb"] = quota_of_volume_kib(prefs.pop("zoom.stealth.storage.disk_capacity_kib"))
+    return prefs
 
 
 #: The output latency of every seed before it was drawn from the seed.

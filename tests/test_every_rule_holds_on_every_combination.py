@@ -61,7 +61,9 @@ RULES = {
                    prefs=(P + "max_touch_points", "dom.w3c_touch_events.enabled", P + "pointer.all")),
     "render-seed": Reads(("webgl.render_noise_seed",), prefs=(P + "fpp.hw_seed",)),
     "history": Reads(("browsing_history",), profile=("browsing_history",)),
-    "quota": Reads(("hardware.storage_quota_mb",), prefs=(P + "storage.quota_mb",)),
+    "quota": Reads(("hardware.storage_quota_mb", "hardware.disk_size_gb", "hardware.disk_reserved_mib",
+                    "hardware.disk_capacity_kib"), prefs=(P + "storage.disk_capacity_kib",),
+                   profile=("hardware.storage_quota_mb",)),
 }
 
 

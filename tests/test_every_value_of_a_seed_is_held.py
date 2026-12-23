@@ -30,6 +30,11 @@ No drawn value moved: with no pin only the surfaces `font.manifest`, `prefs` and
 `profile`. The bridge tests below put the table and the old manifest (`_font_manifest_before.list`) back and find the digests of
 before.
 
+The disk moved the prefs and the profile of EVERY seed, by name and by fields: the pref `zoom.stealth.storage.quota_mb` is now the
+volume of the profile (`zoom.stealth.storage.disk_capacity_kib`), and the profile has three new fields (`hardware.disk_size_gb`,
+`disk_reserved_mib`, `disk_capacity_kib`), drawn with no parent in streams of their own. The bridges put the quota back from the
+volume, and take the three fields out, and find the digests of before, so no other value of any seed moved.
+
 The output latency of the audio device is drawn from the seed (22, 32 or 42 ms, where it was 20 for every seed), and the profile declares the two
 bounds of the start delay (`audio.start_delay_min_ms`, `_max_ms`, the same for every seed). The surfaces that moved for it are `prefs`, `prefs on
 Linux`, `audio.output_latency_ms`, the two new fields and the `profile` of the sets with a pin; the tests of before put the latency back at 20 and
@@ -52,7 +57,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "15568815c3b9f12248ff59271b2be43e1275064c4af47dc8a84ed6ea1a82d7a1",
+        "prefs": "4d2e714be2e2493cf513aa5c682ff1c75ec426b9e7485316b5a05d763c951341",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -71,6 +76,9 @@ HELD = {
         "hardware.cpu_family": "c57f6a3825eecb0c00e01106f89fc0f92c6278dc7212931cfb71f898182fd968",
         "hardware.concurrency": "911411e7a9fb2953b5591a87ff8ad26364eeb7eb1284e2549f4826b4c3f1ce85",
         "hardware.storage_quota_mb": "e9a077dc3c5ad7619a566691e37250e6c1b44fe0b7013799b2870731ec2c096c",
+        "hardware.disk_size_gb": "f6a7f54cc793a6fe5755edbbedf806de7c8fab7c934beed58401bafeac18c9c2",
+        "hardware.disk_reserved_mib": "6b820d7622ba554d017e95955dc5784822dcc71959a63ff8eeb92676161cdde1",
+        "hardware.disk_capacity_kib": "472e869e46b2b345105b259c3fedbcf79ab911d2e720a1540c11ffdeaca17452",
         "hardware.max_touch_points": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "hardware.voices": "e4254b85b91934a487db572876a3b63d3b7c855b5911f5a81d418b0e4b2f27c4",
         "hardware.fake_media_devices": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
@@ -123,7 +131,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "7ad40af2332a3a00a3f449c78f1f22377657f95118ba4a1ccdfbee21b2bee8a3",
+        "prefs on Linux": "8eb49c262ca57b27de32e1658d8fc668880422010920f4e9b37d4c229c8b320a",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "ee6100326616063edf7eacd5d2daff1e3679aa78d10fa3b90f26c4da27b25d9f",
                  "win32": "c38a779e6cffeba0144711884348782909f9db97f88fbd3b426fa01116386398"},
@@ -131,32 +139,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "c90120df186479070066c0dcc5e8d698f93edfb73ad4559dcdf6b4ce773ce664",
-        "profile": "e918aeace5ce82fbb996a72958d58e5abd10db6943406897fb8c1566b5ccc23c",
+        "prefs": "ba074d027cb7055a83ee837d3b0c1d5309103f9579f18971f6e009d5d4ab6673",
+        "profile": "a0d005eace605bd812475834b2f6c4e7da62e827ba46e5382d3cdb4319b31678",
     },
     "screen": {
-        "prefs": "412efb0cef4a4b39bce2239b20708b31068aa5c82a1404213cb8e4a54e8857ee",
-        "profile": "04ddab62d550af1377c11a1087b3d5434bde5b8b881806cb94969c218c5263f1",
+        "prefs": "adfb5c2ff4b19632e62948cb9c21b8d30eaecb2398d6c3c7c55d74df03bc4230",
+        "profile": "c2689c4e3f1339f83af382f63b7c9b82713f868120ecc2b85267bad5a76bcbc7",
     },
     "gpu.device": {
-        "prefs": "c02bccb27921c54ce7c9fc1fae1cb40d0bd4b3237f726b1354615b7174518173",
-        "profile": "e01067b2c90426a530c739e310ba1f0f8c07124a59b682062586343809b04b49",
+        "prefs": "b30733df11905f68c969ed88f34b992f0a634fe003f1c0bc8a9901a6573945f9",
+        "profile": "71816903353948d84f0cd08b9a3875633ce9a4f2caef64eac31419b9bea9f525",
     },
     "screen.taskbar_px": {
-        "prefs": "f2d25597250d9479e9fa376bd0f96ebe094125ec65a7840507be1175deae7e64",
-        "profile": "2275279f9fa6900d78d251cabcc808cd89395e53495627920a06bf0db87805e0",
+        "prefs": "9a8b384c42d2b9109607a77a4c3d78791588380b1c685c25090c7451d1f5c259",
+        "profile": "26908e6d3b17493e4f4e1d4c219603047975a6fecbc4e51990c7d2b25843b37f",
     },
     "codec": {
-        "prefs": "fb9ed8f7c2b02a7757c6fbf1d517c8ec2868155b0043c9c91ffe5ecc08b5b5c9",
-        "profile": "b6e3db6f7e90516445630460822fc79c83a401adaeb4d07683f9a9ac7a337336",
+        "prefs": "04313bfb992e891db931e67a4fb8834b4e5cfb4a08b7fee634e08f51c3aca0a2",
+        "profile": "d3527d7b0e1bc02307b9ce82c4a59d60f9073abf10788afd293f16e9f3ab16b5",
     },
     "hardware.concurrency": {
-        "prefs": "da4f32de3fbfb6a8d7c2db8321bf4bc8f86ce141ee4ad66031fa0b1839c49c46",
-        "profile": "938ce97db73f3a813aa2effed4754c5e50e3625788715630ec5262a430d1c085",
+        "prefs": "d01499d8ac6be4ee8af8478f4348dfa2fd47c5599c4cf1ddac132b6e4311f5fb",
+        "profile": "ee93cedf53cdba1414cfd99b7f38368b02f43e420a9661ce6590b2333db976fa",
     },
     "font": {
-        "prefs": "14f6992d5f57efd55910805ee22f2cf137dd120bb417188997156c3a542f8d35",
-        "profile": "21f2f7e75deced7a6f347dfb02712c9c760501291d94f157fcabcbd720efe3f5",
+        "prefs": "cb0f8ad549a39460aa421d4be18c48a942b345f99a8447ec5ef43b9833a73816",
+        "profile": "fcce2631d8e33a9df53d5b118b96eef144f7eb34f232ea7d32e060ce6e3ede72",
     },
 }
 
@@ -184,6 +192,9 @@ HELD_WIDE = {
     "hardware.cpu_family": "cc977bb4d6e82ccab2f5c74234432db84ef8f40c7cd6dc5084047eeda19c6071",
     "hardware.concurrency": "e3f332e02167fc97d6a36b9662a570869b8d1f1aad3b91a9ed9965962d3a55c3",
     "hardware.storage_quota_mb": "1ee1ffb1a15a09d885d66b5ebe2ef450e5e98e842803a4e3759f6368a13ad2c8",
+    "hardware.disk_capacity_kib": "8fbcaf7c51af8ba52b4487ec0e5660317fecc9d0bb7237ac8bc45b10c2526c99",
+    "hardware.disk_reserved_mib": "9cf96c7ea962e580e4573b3040517afd1ec517dd3d96e3b38d058f85f1f87745",
+    "hardware.disk_size_gb": "8c43d87997bc55a213c0b614f7791cf70fd207ba2bfd34abaf5ff60d723c85e3",
     "hardware.max_touch_points": "b6538a393ef74feb290bda8eb5154c628f0763b295ad6bd33d60206313744dc6",
     "hardware.voices": "51f6f09f9cb26d382a0b19722195f302da3f8b2a83b62da0b462a73557b6df4c",
     "hardware.fake_media_devices": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
@@ -306,13 +317,16 @@ def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name
     real = judge._prefs
 
     def as_before(profile, platform):
-        return judge.with_the_fonts_of_before(judge.gpu_pref_as_three(real(profile, platform)))
+        return judge.with_the_fonts_of_before(judge.prefs_of_before(real(profile, platform)))
 
     monkeypatch.setattr(judge, "_prefs", as_before)
     got = judge.digests(judge.SEEDS, pins)
     held = judge.on_this_system(BEFORE_THE_GPU_PREF[pins])
     assert {surface: got[surface] for surface in held} == held
 
+
+#: The fields of the machine's disk, which the profile did not have before.
+DISK_FIELDS = ("hardware.disk_size_gb", "hardware.disk_reserved_mib", "hardware.disk_capacity_kib")
 
 #: The `profile` digests of the sets with a pin as they were on main of the 77 before the persona file (K5, 96865cb5): the profile held ONE flag
 #: `hardware.accessibility_overrides`, and the file of the persona has it as four fields.
@@ -343,6 +357,8 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
         profile["hardware.accessibility_overrides"] = flags.pop()
         profile["hardware.generics"] = judge.GENERICS
         profile["font.manifest"] = judge.MANIFEST_BEFORE
+        for name in DISK_FIELDS:
+            del profile[name]
         profile["desktop.srgb_output"] = True  # the field went with the pref it wrote; every seed had True
         profile["audio.output_latency_ms"] = judge.LATENCY_BEFORE_ITS_DRAW
         del profile["audio.start_delay_min_ms"], profile["audio.start_delay_max_ms"]

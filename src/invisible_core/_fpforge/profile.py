@@ -1022,6 +1022,18 @@ class ScreenProfile:
         area's full width, and its height minus the UI above the content."""
         return _content_area(self.width, self.height, self.dpr, self.taskbar_px)
 
+def _volume_kib(quota_mb: int, size_gb: int, reserved_mib: int) -> int:
+    """The KiB of the system volume. At the cap of the quota it is that of a GPT disk of `size_gb`: partitions aligned to
+    1 MiB after the first MiB, and a volume one 4096-byte sector under its partition. Another quota is the one a volume
+    of ten times its size gives: Firefox answers a tenth of the volume (half is the storage limit, a fifth of it one
+    site's)."""
+    if quota_mb != STORAGE_QUOTA_MB:
+        return quota_mb * 10 * 1024
+    disk = (97696368 + 1953504 * (size_gb - 50)) * 512
+    partition_mib = (disk - 33 * 512) // (1 << 20) - 1 - reserved_mib
+    return partition_mib * 1024 - 4
+
+
 @dataclass(frozen=True, kw_only=True)
 class HardwareProfile:
     #: The family of the machine's processor: the processors that carry one integrated GPU family, named as a public
@@ -1033,6 +1045,15 @@ class HardwareProfile:
     concurrency: int = drawn("threads", parents=("hardware.cpu_family",), domain=between(1, 128, source='dom.maxHardwareConcurrency, the most Firefox answers (StaticPrefList.yaml:6065)'))
     #: navigator.storage.estimate().quota, in MB.
     storage_quota_mb: int = constant(STORAGE_QUOTA_MB, source="data/retail/storage_quota.json (R37)", domain=_INT32)
+    #: The size the system disk is sold with, in GB.
+    disk_size_gb: int = drawn("disk_sizes", pref=False, domain=one_of(256, 512, 1000, 1024, 2000, source="the sizes of disk_sizes.json"))
+    #: What the EFI, reserved and recovery partitions take of the disk, in MiB.
+    disk_reserved_mib: int = drawn("disk_reserved", pref=False, domain=between(616, 1376, source="the partitions of disk_reserved.json"))
+    #: The size of the volume that holds the profile, in KiB: what Firefox asks Windows for, and starts every storage
+    #: limit from (GetTemporaryStorageLimit, dom/quota/ActorsParent.cpp).
+    disk_capacity_kib: int = derived(_volume_kib, parents=("hardware.storage_quota_mb", "hardware.disk_size_gb", "hardware.disk_reserved_mib"),
+                                     source="the sectors of a disk of that size (IDEMA LBA1-03), less the partitions "
+                                            "beside the volume and one 4096-byte sector", domain=_INT32)
     #: navigator.maxTouchPoints: a desktop Windows machine reports 0, and no share of touchscreens is measured.
     max_touch_points: int = constant(0, source="a desktop Windows machine", domain=between(0, 255, source='our limit on the pin: a desktop reports 0, and a number above it is a digitizer that no PC has'))
     #: The speechSynthesis voices, "name|lang|default|localService" records. Empty is the voices of the session's

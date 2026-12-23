@@ -207,9 +207,16 @@ def _history(profile, prefs):
 
 
 def _quota(profile, prefs):
-    quota = prefs.get(P + "storage.quota_mb")
-    if type(quota) is not int or not 0 < quota <= _QUOTA_CAP_MB:
-        return "a quota of %r MB, over 0 and at most %d" % (quota, _QUOTA_CAP_MB)
+    quota, volume = profile.hardware.storage_quota_mb, prefs.get(P + "storage.disk_capacity_kib")
+    if type(quota) is not int or not 10 <= quota <= _QUOTA_CAP_MB:
+        # 10 MB: the least Firefox gives one site, std::max<int64_t>(x, 10 MB) in GetGroupLimitForLimit
+        # (dom/quota/ActorsParent.cpp:8389).
+        return ("a quota of %r MB, at least 10, the least Firefox gives one site (GetGroupLimitForLimit), and at most %d"
+                % (quota, _QUOTA_CAP_MB))
+    if type(volume) is not int or min(volume // 10240, _QUOTA_CAP_MB) != quota:
+        return ("a quota of %d MB (hardware.storage_quota_mb) on a volume of %r KiB (hardware.disk_capacity_kib): Firefox "
+                "gives one site a tenth of the volume, at most %d MB, so below that the volume is ten times the quota"
+                % (quota, volume, _QUOTA_CAP_MB))
 
 
 INVARIANTS = (
@@ -273,7 +280,8 @@ INVARIANTS = (
               "(maxTouchPoints, pointer and hover, the audio noise)", _render_seed),
     Invariant("history", "no site is in the browsing history twice",
               "browsing_history.json lists each site once, and a history is the set of the sites visited", _history),
-    Invariant("quota", "the storage quota is over 0 and at most the 10 GiB group cap of Firefox",
+    Invariant("quota", "the storage quota is the one the declared volume gives: a tenth of it, at least 10 MB and "
+              "at most the 10 GiB group cap of Firefox",
               "src/invisible_core/data/retail/storage_quota.json (capture R37): the 10 GiB group cap, "
               "std::min(limit / 5, 10 GB) in dom/quota/ActorsParent.cpp, so a disk under 100 GiB gives less "
               "(tests/test_prefs.py)", _quota),

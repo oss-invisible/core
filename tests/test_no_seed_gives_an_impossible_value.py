@@ -65,7 +65,7 @@ BROKEN = {
     "msaa": lambda: _machine(prefs={"webgl.msaa-samples": 8}),
     "touch": lambda: _machine(prefs={"dom.w3c_touch_events.enabled": 1}),
     "render-seed": lambda: _machine(prefs={P + "fpp.hw_seed": 0}),
-    "quota": lambda: _machine(prefs={P + "storage.quota_mb": 0}),
+    "quota": lambda: _machine(prefs={P + "storage.disk_capacity_kib": 0}),
     "history": lambda: _machine(profile=lambda p: replace(p, browsing_history=[*p.browsing_history,
                                                                                p.browsing_history[0]])),
 }

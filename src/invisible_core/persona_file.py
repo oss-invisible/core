@@ -58,6 +58,7 @@ from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Op
 from ._fpforge.declare import Pref
 from ._fpforge.draw import check_seed
 from .prefs import NODES
+from .prefs.desktop import quota_of_volume_kib
 from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_for, webgl_persona_of
 
 #: The file, inside a profile directory.
@@ -294,7 +295,7 @@ def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mappi
         languages=languages, firefox_language=str(prefs.get("intl.locale.requested") or ""), keyboard=str(layout),
         location=_location_of(location) if location else None,
         processors=read("processors", int), canvas_noise_seed=read("canvas_noise_seed", int),
-        media_devices_delay_ms=read("media_devices_delay_ms", int), storage_quota_mb=read("storage_quota_mb", int),
+        media_devices_delay_ms=read("media_devices_delay_ms", int), storage_quota_mb=read("storage_quota_mb", quota_of_volume_kib),
         reduced_motion=read("reduced_motion", bool), reduced_transparency=read("reduced_transparency", bool),
         voices=read("voices", str) if "hardware.voices" in pin else None,
         gpu=Gpu(**parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])),

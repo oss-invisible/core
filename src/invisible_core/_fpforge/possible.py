@@ -16,12 +16,24 @@ from . import generate
 from .profile import Profile
 
 
+def _with_the_quota_of_the_volume(pin: Optional[Mapping[str, object]]) -> Optional[Mapping[str, object]]:
+    if pin is None:
+        return None
+    volume = pin.get("hardware.disk_capacity_kib")
+    if type(volume) is not int or "hardware.storage_quota_mb" in pin:
+        return pin
+    from ..prefs.desktop import quota_of_volume_kib
+    return {**pin, "hardware.storage_quota_mb": quota_of_volume_kib(volume)}
+
+
 def generate_profile(seed: int, pin: Optional[Mapping[str, object]] = None,
                      viewport: Optional[Mapping[str, int]] = None) -> Profile:
     """The profile of `seed`, as `generate.generate_profile` gives it, with a ValueError for a pin that makes a machine
     no real one is (`_invariants.check_possible`). A value that no invariant names, such as the dark theme or the
-    audio, stays free to pin. `viewport` is the page size the client asks for: the screen holds it, or a ValueError."""
-    profile = generate.generate_profile(seed, pin, viewport)
+    audio, stays free to pin. `viewport` is the page size the client asks for: the screen holds it, or a ValueError.
+
+    A volume pinned with no quota gives the quota Firefox computes from it; the two pinned together have to agree."""
+    profile = generate.generate_profile(seed, _with_the_quota_of_the_volume(pin), viewport)
     if pin:
         from .. import _invariants
         _invariants.check_possible(profile, pin)
