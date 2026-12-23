@@ -24,6 +24,11 @@ Linux` of every set and of the 200,000 seeds of `HELD_WIDE`, taken again from th
 flag `hardware.accessibility_overrides` is four fields, `reduced_motion`, `reduced_transparency`, `inverted_colors` and
 `accessibility_theme` (the `profile` of the sets with a pin; no pref moved for it).
 
+The prefs moved once more when the core declared the smallest window Windows allows at the scale
+(`zoom.stealth.screen.min_track_width` and `.min_track_height`, a function of `screen.dpr`, held by
+tests/test_window_frame_formulas.py): two new prefs for every seed and no other value, so only `prefs` and `prefs on
+Linux` moved, in every set and in `HELD_WIDE`, and `BEFORE_THE_GPU_PREF` is found again without the two.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -41,7 +46,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "88d302bd8dc75bf0b794ab190d49c8015a56aec5e22bf0499d1882662eb8d156",
+        "prefs": "4c19ec16b929c97ee3891cbb46b58d4fcdaddb6d217f6b65db3a948898503cfd",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -112,7 +117,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "fa94d438d6170c652407eb38c310685df86dd68f529a25608fd305a4b280f684",
+        "prefs on Linux": "37e0982a552fdd3d081182d875aa9d034b5558e722b3125f30491b277c10c710",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
@@ -120,31 +125,31 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "67a55ab93deabdb9ccf8cb1350c37c946a56451c32a129211fd8b91f115346ab",
+        "prefs": "72aa44bbe8ce06f135b61f34bae923afc7e15667e0706d01fb9b9c8ca9babf7e",
         "profile": "101264e61e55bd0a19db82cbeac1ebc193a33cc81e0da2c327e288b25464758d",
     },
     "screen": {
-        "prefs": "6ab1887606123c902a8253d6cd72141130967ae8fe1dfc801fbebc73d43e3559",
+        "prefs": "8d1b4f8b01622b40404fb9ed135db1034cc4d784e36fb76caae0f68bee1c86e2",
         "profile": "61299763ef1f32ec86a78d84c0bf0305240f939b76ba88d1999e7ddf0926cfa2",
     },
     "gpu.device": {
-        "prefs": "f9247619f6bd37355563a2764f7fb730c19e6cb89847a212fc09bb214cde1c91",
+        "prefs": "447e2627f3c856f56a9408c37f7c8d386547d474cd97bdf7aac33ada0ac2c283",
         "profile": "6c072b34f503c7e573e309551cd7fdc4e6d12121b5aba3b417a95456b129509a",
     },
     "screen.taskbar_px": {
-        "prefs": "ee1bb26978c08be8ad1073a4dca3c8a1fb1673301f057bc9cb747ba26c387667",
+        "prefs": "3a291bd8b2312a4e7c1652ff70763002f1eee446604e75333e9fcb18e418a1ae",
         "profile": "196e19c3e3118190d00fe43fa659b28deee48a84c18fe58dc153b5415dc61f09",
     },
     "codec": {
-        "prefs": "6eb1cf49c228d8562de988a1e204183473670d50313893a0483faa1390176f4f",
+        "prefs": "730b43864fd7085fe3daecc021c3ad8402ce302694d034552c1a3d68ec3dbc0d",
         "profile": "ef1106d930cac53a147bdc46d83bdf50d2da5ed7042435f7a1937db3ea6d9a96",
     },
     "hardware.concurrency": {
-        "prefs": "34a3c32b3b15c80efc0549ab6c33bce49b2969f192189f74d0474268e8f6fee0",
+        "prefs": "1783de6364bcdf602fc852fdcabd4252e6d9e2cdb21e74b8e1a54b0837a86212",
         "profile": "0891ae402493d56f8383245108fd670b0d15a773b4f9f6e94190a53fa1e36ec7",
     },
     "font": {
-        "prefs": "28d54d8bf24e41115eda17ac3b4981844fa2e23d45b829d0f350f3de89c3643b",
+        "prefs": "272bcbb8ea796841e6bcbd66a731bc3f4f8885aefb1a529ae835d9ae29783de0",
         "profile": "4b05d1b9644c446ca6735cdca22ed1ce7c0ae3c732336b3ee69ababa83b022d5",
     },
 }

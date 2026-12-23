@@ -99,9 +99,12 @@ AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
 
 
 def gpu_pref_as_three(prefs):
-    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`)."""
+    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`), and without the
+    two prefs of the minimum track size, which the core declared after (their values: tests/test_window_frame_formulas.py)."""
     from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
     prefs = dict(prefs)
+    for name in ("zoom.stealth.screen.min_track_width", "zoom.stealth.screen.min_track_height"):
+        del prefs[name]
     gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
     prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
     return prefs
