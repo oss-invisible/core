@@ -1185,7 +1185,7 @@ def test_a_plugin_that_takes_the_test_off_on_the_head_proves_nothing(racy, capsy
     put(racy, "tests/forced/takes_off.py",
         "import pytest\nimport race\n\n\ndef pytest_collection_modifyitems(items):\n"
         "    if not race.result([\"a\", \"b\", \"ack\"]):\n        for item in items:\n"
-        "            item.add_marker(pytest.mark.%s)\n    else:\n        race.deliver = lambda q: list(reversed(q))\n" % mark)
+        "            item.add_marker(pytest.mark.%s)\n\n\nrace.deliver = lambda q: list(reversed(q))\n" % mark)
     commit(racy, "a plugin that takes the test off where the fix is")
     code, out = run_prove(racy, capsys, [_race_row(fix, "tests/forced/takes_off.py")])
     assert code == 1 and "and on the head too" in out, out
