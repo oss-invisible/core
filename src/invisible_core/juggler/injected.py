@@ -1065,6 +1065,13 @@ class InjectedScript:
         and the closed root's text is present in the first and absent in the
         second.
 
+        `getHTML` serialises only what is INSIDE the element, so the root
+        element's own tags come from a shallow copy of it in an inert document,
+        which has no custom element registry (a clone in the page's document
+        runs the page's constructor, and the page counts it); a document with no
+        shadow root is its `outerHTML`, which is upstream's answer byte for
+        byte.
+
         ⛔ NO FALLBACK. If `getHTML` is missing the call raises, and that is
         correct: this package pins its own engine through the seal, so a
         missing `getHTML` means the engine is not the one we pinned, and
@@ -1083,9 +1090,18 @@ class InjectedScript:
             "  walk(document);"
             "  const doctype = document.doctype"
             "    ? new XMLSerializer().serializeToString(document.doctype) : '';"
-            "  if (!document.documentElement) return doctype;"
-            "  return doctype + document.documentElement.getHTML("
-            "    {serializableShadowRoots: true, shadowRoots: roots});"
+            "  const top = document.documentElement;"
+            "  if (!top) return doctype;"
+            "  if (!roots.length) return doctype + top.outerHTML;"
+            "  const inert = document.contentType === 'text/html'"
+            "    ? document.implementation.createHTMLDocument('')"
+            "    : document.implementation.createDocument(null, null, null);"
+            "  const shell = inert.importNode(top, false).outerHTML"
+            "    .replace(/\\/>$/, '></' + top.nodeName + '>');"
+            "  const end = shell.lastIndexOf('</');"
+            "  return doctype + shell.slice(0, end) + top.getHTML("
+            "    {serializableShadowRoots: true, shadowRoots: roots})"
+            "    + shell.slice(end);"
             "})()")
 
     def border_widths(self, frame_id: str, element: str) -> tuple:
