@@ -217,6 +217,10 @@ class PendingRemote:
         """`PendingReply.add_done_callback`, with ``fn(self)``: on the reader thread, never blocking."""
         self._reply.add_done_callback(lambda _: fn(self), timeout)
 
+    def closed(self) -> bool:
+        """`PendingReply.closed`."""
+        return self._reply.closed()
+
     def result(self) -> dict:
         """The RemoteObject, raising what `call_raw` raises. Only once the callback has been called: it does not wait."""
         if not self._reply.done():

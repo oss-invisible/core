@@ -531,6 +531,11 @@ class PendingReply:
         """Whether the reply, or what ends the wait for it, is in: `wait(0)` then answers without waiting."""
         return self._ready.is_set()
 
+    def closed(self) -> bool:
+        """Whether the wait ended because the pipe closed. `wait` then builds its error with the browser's last lines, which can
+        take `ProcessOutput.DRAIN`: a caller that must not wait (an event loop) calls it from a thread of its own."""
+        return self._ready.is_set() and "closed" in self._box[0][0]
+
     def add_done_callback(self, fn: Callable[["PendingReply"], None], timeout: Optional[float] = None) -> None:
         """Call ``fn(self)`` once, when the wait for this reply ends: the reply, an engine error, an interruption, a page that
         left, a closed pipe, or ``timeout`` seconds without any of them. ``fn`` then reads the outcome with ``wait(0)``, which

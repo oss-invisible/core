@@ -143,12 +143,17 @@ def test_a_closed_pipe_a_gone_page_an_interruption_and_a_timeout_reach_the_callb
     browser.writes({"method": "Page.dialogOpened", "params": {}, "sessionId": "paused"},
                    {"method": "Browser.detachedFromTarget", "params": {"sessionId": "page"}})
     first = list(heard.wait())                          # these three end while the pipe is open
+    open_call = conn.send_async("A.also_open")
+    assert not open_call.closed()
     browser.goes_away()
     outcomes = {name: outcome for name, outcome, _ in first + closed.wait()}
     assert isinstance(outcomes["timeout"], ReplyTimeout), outcomes
     assert isinstance(outcomes["gone"], TargetClosedError), outcomes
     assert isinstance(outcomes["interrupted"], Interrupted), outcomes
     assert isinstance(outcomes["closed"], TargetClosedError), outcomes
+    # which wait ended with the pipe, told without building its error
+    conn._reader.join()
+    assert open_call.closed()
     assert not conn._pending and not conn._callbacks and not conn.deadlines()._due
 
 
