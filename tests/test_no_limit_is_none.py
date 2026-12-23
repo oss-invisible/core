@@ -123,9 +123,6 @@ def test_wait_for_state_without_a_limit_waits_for_the_event():
     from invisible_core.juggler.lifecycle import Lifecycle
 
     class _Connection(EventListeners):
-        def post(self, method, params=None, session=None):
-            pass
-
         def send(self, method, params=None, session=None, timeout=30):
             return None
 

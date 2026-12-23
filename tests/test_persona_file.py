@@ -680,9 +680,6 @@ class _KeyConn:
     def __init__(self):
         self.sent = []
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params=None, session=None, timeout=None):
         self.sent.append((method, params))
         return {}
@@ -709,9 +706,6 @@ class _Conn(EventListeners):
 
     def startup_send(self, method, params=None):
         return {}
-
-    def post(self, method, params=None, session=None):
-        pass
 
     def send(self, method, params=None, session=None, timeout=None):
         self.sent.append((method, params))

@@ -78,9 +78,6 @@ class _Conn:
     def __init__(self):
         self.asked: list = []
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params=None, **kw):
         self.asked.append((method, "landsOn" in (params or {})))
         if method == "Page.dispatchMouseEvent" and "landsOn" in (params or {}):
@@ -250,9 +247,6 @@ def test_the_origin_of_a_frame_is_the_engines_not_the_pages():
     class Conn:
         def __init__(self):
             self.sent = []
-
-        def post(self, method, params=None, session=None):
-            pass
 
         def send(self, method, params=None, **kw):
             self.sent.append((method, params, kw.get("session")))

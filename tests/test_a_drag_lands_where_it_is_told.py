@@ -23,9 +23,6 @@ class _Fake:
         self.sent = []
         self.boxes = dict(BOXES)
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params, **kw):
         self.sent.append((method, dict(params)))
         if method == "Page.getContentQuads":
@@ -43,7 +40,7 @@ class _Injected:
     def query_selector(self, frame, selector, strict=False):
         return selector
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         return {"ok": True}
 
     def check_hit_target(self, frame, element, point):

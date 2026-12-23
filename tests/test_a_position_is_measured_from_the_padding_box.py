@@ -17,9 +17,6 @@ class _Fake:
     def __init__(self):
         self.sent = []
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params, **kw):
         self.sent.append((method, dict(params)))
         if method == "Page.getContentQuads":
@@ -42,7 +39,7 @@ class _Injected:
     def query_selector(self, frame, selector, strict=False):
         return selector
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         return {"ok": True}
 
     def check_hit_target(self, frame, element, point):
@@ -101,9 +98,6 @@ def test_a_link_on_two_lines_is_measured_from_the_box_of_both():
                 "p3": {"x": x + w, "y": y + h}, "p4": {"x": x, "y": y + h}}
 
     class _Wrapped(_Fake):
-        def post(self, method, params=None, session=None):
-            pass
-
         def send(self, method, params, **kw):
             if method == "Page.getContentQuads":
                 return {"quads": [quad(120.0, 0.0, 60.0, 20.0), quad(0.0, 20.0, 100.0, 20.0)]}

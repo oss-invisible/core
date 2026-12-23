@@ -58,9 +58,6 @@ class _Engine(EventListeners):
                             {"executionContextId": context,
                              "auxData": {"frameId": F, "name": name}}, S)
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params=None, session=None, timeout=None):
         params = params or {}
         context = params.get("executionContextId")
@@ -148,7 +145,7 @@ class _Resolver:
     def query_selector(self, frame, selector, strict=False):
         return "element"
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         if self.refuse_states:
             self.refuse_states -= 1
             raise ContextDestroyed("Execution context was destroyed")
@@ -162,13 +159,8 @@ class _Lifecycle:
     main_frame = F
 
 
-class _Connection:
-    def post(self, method, params=None, session=None):
-        pass
-
-
 def _actions(resolver):
-    return Actions(_Connection(), S, _Lifecycle(), resolver, acts=PageActs(1))
+    return Actions(object(), S, _Lifecycle(), resolver, acts=PageActs(1))
 
 
 def test_the_action_loop_starts_over_when_the_world_goes_during_resolution():

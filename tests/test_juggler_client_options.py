@@ -37,9 +37,6 @@ class _Engine:
     def __init__(self):
         self.moves: list = []
 
-    def post(self, method, params=None, session=None):
-        pass
-
     def send(self, method, params=None, session=None, timeout=None):
         if method == "Page.dispatchMouseEvent":
             if params["type"] == "mousemove":
