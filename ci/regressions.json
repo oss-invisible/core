@@ -2667,5 +2667,16 @@
   "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
   "pr": "oss-invisible/core#506",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_profile_path_firefox_cannot_start_with.py::test_a_path_past_the_limit_is_refused_before_any_process",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Windows a profile folder whose full path is longer than 208 characters made Firefox exit with code 1 two seconds into the launch, with no reason said",
+  "fix": "oss-invisible/core@3ff71c97d7784e7bfe4b2f3846b705cd557fcaea",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  }
 ]
