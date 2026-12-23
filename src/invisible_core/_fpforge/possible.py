@@ -17,7 +17,9 @@ from .profile import Profile
 
 
 def _with_the_quota_of_the_volume(pin: Optional[Mapping[str, object]]) -> Optional[Mapping[str, object]]:
-    volume = (pin or {}).get("hardware.disk_capacity_kib")
+    if pin is None:
+        return None
+    volume = pin.get("hardware.disk_capacity_kib")
     if type(volume) is not int or "hardware.storage_quota_mb" in pin:
         return pin
     from ..prefs.desktop import quota_of_volume_kib
