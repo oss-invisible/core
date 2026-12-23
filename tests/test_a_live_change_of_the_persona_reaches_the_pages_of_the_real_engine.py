@@ -14,7 +14,9 @@ WHAT THE REAL ENGINE IS ASKED, and a page is the one that answers (the reads are
   message (a zone, a language) have not reached the page either;
 * the world of the caller (`page.evaluate`, where `evaluate_in_caller` runs) and the page's own world read the same zone and the same
   language after a message: the caller's sandbox is made once, at the birth of the frame, and a message that moved only the window's realm
-  left the sandbox with the zone and the locale it was born with.
+  left the sandbox with the zone and the locale it was born with;
+* a second launch on the profile of the browser that runs is refused by the lock the engine takes on its profile, before it writes a persona
+  file that this browser would read as a person's edit and give to its pages.
 
 Needs a firefox binary of the engine of the round, which knows the command: `INVPW_BINARY_PATH=<firefox>` (a binary that does not know it
 answers every case with a protocol error, and that is the red of this file). No waits on a clock: the engine applies the message before it
@@ -55,8 +57,7 @@ def _binary() -> str:
     return path
 
 
-@pytest.fixture(scope="module")
-def browser(tmp_path_factory):
+def _launch(profile_dir: str, timezone: str):
     """The real engine, launched the way the core launches it for a session with a seed (so the session has a persona file)."""
     from invisible_core import build_launch_env
     from invisible_core._fpforge import generate_profile
@@ -64,10 +65,14 @@ def browser(tmp_path_factory):
     from invisible_core.prefs import compose_session_prefs
 
     binary = _binary()
-    profile = generate_profile(seed=SEED)
-    prefs = dict(compose_session_prefs(profile, locale="en-US", timezone="America/New_York").prefs)
-    launched = launch(binary, prefs=prefs, profile_dir=str(tmp_path_factory.mktemp("persona_live") / "p"),
-                      env=build_launch_env(prefs, exit_has_no_ipv4=False), headless=True, seed=SEED, exit=None)
+    prefs = dict(compose_session_prefs(generate_profile(seed=SEED), locale="en-US", timezone=timezone).prefs)
+    return launch(binary, prefs=prefs, profile_dir=profile_dir, env=build_launch_env(prefs, exit_has_no_ipv4=False),
+                  headless=True, seed=SEED, exit=None)
+
+
+@pytest.fixture(scope="module")
+def browser(tmp_path_factory):
+    launched = _launch(str(tmp_path_factory.mktemp("persona_live") / "p"), "America/New_York")
     try:
         yield launched
     finally:
@@ -197,3 +202,16 @@ def test_the_callers_world_reads_the_zone_and_the_language_the_page_reads_after_
     for world, read in after.items():
         assert read == {"zone": zone, "offset": ZONES[zone], "locale": tag}, \
             "%s did not follow the message (zone %s, language %s): it reads %r" % (world, zone, tag, read)
+
+
+def test_a_second_launch_on_the_profile_of_this_browser_is_refused_and_its_pages_read_what_they_read(browser, pages):
+    """The lock that says the profile is in use is the engine's own, and only the engine can say that the core asks for the right one
+    (`tests/test_a_launch_on_a_profile_in_use_writes_nothing.py` has every road of a launch, with a stand-in for the browser)."""
+    before = pages.read("named")
+    assert before["zone"] not in ZONES, "the session already reads the zone the second launch asks for: %r" % (before,)
+
+    with pytest.raises(RuntimeError, match="already running on the profile"):
+        _launch(browser._files.profile, next(iter(ZONES)))
+
+    assert browser._persona_watcher.poll() is None, "the browser that runs found a change in its persona file"
+    assert pages.read("named") == before, "the second launch changed what the page of the first browser reads"

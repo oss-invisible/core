@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import hashlib
 import os
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 from . import _engine_env
 from . import environment
 from ._headless import DESKTOP_ENV
+from ._profile_lock import held_by_a_browser
 from ._webrtc_network import network_to_declare
 
 
@@ -45,13 +47,40 @@ def _pref_literal(name: str, v: Any) -> str:
                     "(a fraction is written as a string)" % (name, type(v).__name__))
 
 
+#: How long a launch waits for a browser that still holds its profile, and how often it asks. They are Firefox's own two numbers
+#: (`LockProfile`, toolkit/xre/nsAppRunner.cpp): a browser that is closing holds the profile a moment longer than its window.
+PROFILE_WAIT_S = 5.0
+PROFILE_ASK_EVERY_S = 0.1
+
+
+class ProfileInUse(RuntimeError):
+    """A running browser holds the profile this launch was given."""
+
+
+def _refuse_a_profile_in_use(profile_dir: Path) -> None:
+    """Returns when no running browser holds ``profile_dir``; raises ``ProfileInUse`` when one still does after ``PROFILE_WAIT_S``.
+
+    ⛔ ASKED BEFORE THE FIRST BYTE. A browser started on a profile in use never gets it, but its launch had already written the files, and
+    the client of the browser that runs reads a ``persona.json`` written by somebody else as a person's edit
+    (``persona_file.PersonaWatcher``). So a program started twice by mistake gave the open pages of the first browser its own zone,
+    languages, position and machine, and then failed at the end of the launch timeout with an error that did not name the cause.
+    """
+    until = time.monotonic() + PROFILE_WAIT_S
+    while held_by_a_browser(profile_dir):
+        if time.monotonic() >= until:
+            raise ProfileInUse("Firefox is already running on the profile %s. Close that browser, or give this launch a profile directory "
+                               "of its own." % profile_dir)
+        time.sleep(PROFILE_ASK_EVERY_S)
+
+
 def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], *, engine: "Optional[str | os.PathLike[str]]" = None,
                   engine_argv: Optional[Sequence[str]] = None, proxied: bool = False) -> Path:
     """Write ``prefs`` as ``user_pref(...)`` lines into ``<profile_dir>/user.js``, followed by the date of the security state placed in the profile
     (seconds since the epoch, `_security_state.place_and_date`).
     `proxied` says that the launch has a proxy: the date is then the moment of the launch, so that the browser does not sync the state through it.
 
-    Creates ``profile_dir`` if missing; overwrites any existing ``user.js``.
+    Creates ``profile_dir`` if missing; overwrites any existing ``user.js``. A profile a running browser holds is refused with
+    ``ProfileInUse``, before any write: every launch of the core passes here before it writes anything else in the profile.
 
     ⛔ THE ONE WRITER, since 38.34.0. The Juggler client carried its own
     (`_write_user_js`), which every wrapper's launch went through, while this
@@ -75,6 +104,7 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     every newline, and a prefs file is read by the browser, not by git.
     """
     d = Path(profile_dir)
+    _refuse_a_profile_in_use(d)
     d.mkdir(parents=True, exist_ok=True)
     out = d / "user.js"
     # ⛔ THE SECURITY STATE (the intermediates, OneCRL and the CRLite filters a retail Firefox has in `cert_storage` from its first second) IS PLACED HERE, AND ONLY
