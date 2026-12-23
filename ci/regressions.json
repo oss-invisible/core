@@ -1348,7 +1348,7 @@
    "windows"
   ],
   "defect": "the judge of the wrapper unit suite re-read the wrapper's main after the suite had run, so a main fetched in between gave the suite and its judge two different mains",
-  "fix": "oss-invisible/core@ab8a9816f0b065640b83850389a2a6c7d7ddfbe6",
+  "fix": "oss-invisible/core@00cca345954a10d0b33f7ad734511ee015bd0ed7",
   "pr": "oss-invisible/core#505",
   "added": "2026-12-23"
  },
