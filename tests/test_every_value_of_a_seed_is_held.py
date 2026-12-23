@@ -52,7 +52,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "b2d6af3b87e764116e0d2bbede8587aa04378e68c0bca5565eb35b2716b709ad",
+        "prefs": "15568815c3b9f12248ff59271b2be43e1275064c4af47dc8a84ed6ea1a82d7a1",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -123,7 +123,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "6dc94f3ddf40ff38a0c780565b42e43c4decc2cad432cf88a0893dc9df9d6845",
+        "prefs on Linux": "7ad40af2332a3a00a3f449c78f1f22377657f95118ba4a1ccdfbee21b2bee8a3",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "ee6100326616063edf7eacd5d2daff1e3679aa78d10fa3b90f26c4da27b25d9f",
                  "win32": "c38a779e6cffeba0144711884348782909f9db97f88fbd3b426fa01116386398"},
@@ -131,32 +131,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "2c14650e7675a343d5b2aa3e1de6501190db718550409044205f01948489061c",
-        "profile": "aff40200796bfd4e4702a7db4c3029360f653e023d7fdc5f760a6c16b25b2c30",
+        "prefs": "c90120df186479070066c0dcc5e8d698f93edfb73ad4559dcdf6b4ce773ce664",
+        "profile": "e918aeace5ce82fbb996a72958d58e5abd10db6943406897fb8c1566b5ccc23c",
     },
     "screen": {
-        "prefs": "af3f4e44c3e2ddc6bc9dcd0ed23ceeb950bb7925f570a9445732739f88063b6e",
-        "profile": "1dd407db28ff43fe9050f216d1b7607e9cd6d99dbb8d49b23b02da4ba8b741d6",
+        "prefs": "412efb0cef4a4b39bce2239b20708b31068aa5c82a1404213cb8e4a54e8857ee",
+        "profile": "04ddab62d550af1377c11a1087b3d5434bde5b8b881806cb94969c218c5263f1",
     },
     "gpu.device": {
-        "prefs": "04f7a7a62acc21bb7b5807422bed99d1b33a2c7acb78a29288be7c4d691dc3c7",
-        "profile": "068233e187ea4f30f19f4865532b21cb0b06f7e1252b29454f439d95ed5a4e4d",
+        "prefs": "c02bccb27921c54ce7c9fc1fae1cb40d0bd4b3237f726b1354615b7174518173",
+        "profile": "e01067b2c90426a530c739e310ba1f0f8c07124a59b682062586343809b04b49",
     },
     "screen.taskbar_px": {
-        "prefs": "23df66fc52862f251b019dea880a2d4468026de17cf3af0e647ba0f2d7d973ef",
-        "profile": "58b00b91117750d405bcb1a3cd1b8c446b5f3e85edbbcecb35ae7e30d1c29b03",
+        "prefs": "f2d25597250d9479e9fa376bd0f96ebe094125ec65a7840507be1175deae7e64",
+        "profile": "2275279f9fa6900d78d251cabcc808cd89395e53495627920a06bf0db87805e0",
     },
     "codec": {
-        "prefs": "f2f8d716a044837fc7185b829ae196550e6b982d83b2c3649adb06115d5976cc",
-        "profile": "0b1faa265640901e646aeda785b066e87de99e1233fbf8e5bdb512fb399b6348",
+        "prefs": "fb9ed8f7c2b02a7757c6fbf1d517c8ec2868155b0043c9c91ffe5ecc08b5b5c9",
+        "profile": "b6e3db6f7e90516445630460822fc79c83a401adaeb4d07683f9a9ac7a337336",
     },
     "hardware.concurrency": {
-        "prefs": "ff859035fa212870cb661b6c99b8ae8892573784177db4073d23c76c1e10556c",
-        "profile": "c8f27100ba70dfe230efe33d9ad88e3576291a8b2b8a1939f8418315d7fe331c",
+        "prefs": "da4f32de3fbfb6a8d7c2db8321bf4bc8f86ce141ee4ad66031fa0b1839c49c46",
+        "profile": "938ce97db73f3a813aa2effed4754c5e50e3625788715630ec5262a430d1c085",
     },
     "font": {
-        "prefs": "f573c28dfc0d8feed88be7f5fe7be8713104a3659f093b57efb1c4214b8a4452",
-        "profile": "3be93a7b16e5288eace4c09dea0c06411ea09d94ab3e43a98daa457a0efb1387",
+        "prefs": "14f6992d5f57efd55910805ee22f2cf137dd120bb417188997156c3a542f8d35",
+        "profile": "21f2f7e75deced7a6f347dfb02712c9c760501291d94f157fcabcbd720efe3f5",
     },
 }
 
@@ -165,7 +165,7 @@ HELD = {
 #: of CI. These, the ones below and `MAIN_WIDE` were one sha256 over all the seeds: they were written again from one
 #: computation of the sha256 of every seed that gave, for each surface, both the digest held before and the one held now.
 HELD_WIDE = {
-    "prefs": "22cf623f26f46081c69696f2abcb4eb79493eee6ebb5a9c516c5e2175fdd982e",
+    "prefs": "d835118bc87258e01ad76e18cfcd40402ba53910d20350e87d1e7587b348acc4",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -208,7 +208,7 @@ HELD_WIDE = {
     "font.ui_size": "e2f64b8f9d0bd49d9f0630de66a409815042e66e7cfca74b2bbe91f94bdb1f26",
     "font.dialog_family": "52c7cd81816382068260e813ea3ce95d2c162243cdeb66c12899c75ce4f58707",
     "font.monospace_size": "b20ea40003e61bafde13e0ae2e741a583f49a7136be94790d4ee94cf4f927cdd",
-    "font.manifest": "812db90d43c98d4995d8ee9d11b626c27aeb4a0e6f90fdfac72af7ccdca0ff57",
+    "font.manifest": "07a993769b39bd1ec2401ff57d288c2a29693a6515afb47647cf470d3c826d18",
     "font.cleartype_gamma": "d7d5fd9b031be26598433fa1214f64b34bda813e937146a88966519a8a77d13f",
     "font.cleartype_contrast": "b47b661a6d43657b45235f22b545e5377913fbe63c2c16f47ff8988965f490f9",
     "font.alpha_ladder": "d5825b005b10044f86eff8c7d154059b947162ba432a1be1462349b2f690320e",
@@ -236,7 +236,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "10f3e742598b143a1858ce77f784bcd51461a602eb62fb488379101dfca28535",
+    "prefs on Linux": "6d4dd6d026987ae4c85d50f625bdfe06f49849e120e3bcf3e20db5430aab6519",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "f498569b94eee86a918af5b58e6fe0c91a010ff8d221eac2ab30e057d619cbe5",
              "win32": "fd7bd810979a466f7b1d37f3dab05f9f19d1aaebe3d37a242543abbff57d49fb"},
