@@ -1180,6 +1180,15 @@ def test_a_race_is_proved_with_its_order_forced(racy, capsys):
     assert "with tests/forced/late_message.py it fails on the parent" in out and "passes on the head" in out
 
 
+def test_the_callers_pytest_addopts_does_not_reach_the_forced_run_on_the_head(racy, capsys, monkeypatch):
+    """-k deselects the test: in the run on the head it would turn a fix that holds into one that does not."""
+    fix = _race(racy, FIXED)
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k no_such_test")
+    code, out = run_prove(racy, capsys, [_race_row(fix)])
+    assert code == 0, out
+    assert "passes on the head" in out
+
+
 def test_a_plugin_that_does_not_force_the_order_proves_nothing(racy, capsys):
     fix = _race(racy, FIXED)
     code, out = run_prove(racy, capsys, [_race_row(fix, "tests/forced/nothing.py")])

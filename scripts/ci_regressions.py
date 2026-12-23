@@ -1245,7 +1245,7 @@ def _missing_fixture(junit: Path) -> str | None:
 def _holds_on_head(test: str, root: Path, python: str, plugin: list[str]) -> tuple[bool, str]:
     """(the test passes on the head with the forced order, the last lines of pytest). Passing is a test case that ran to the end: a plugin
     that skips it or marks it xfail on the head exits 0 too, and proves nothing."""
-    env = dict(os.environ)
+    env = _inner_env()
     if (root / "src").is_dir():
         env["PYTHONPATH"] = str((root / "src").resolve())
     else:
