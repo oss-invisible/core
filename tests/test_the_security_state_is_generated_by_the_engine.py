@@ -482,9 +482,9 @@ def test_just_under_ten_days_is_not_a_warning():
 
 @pytest.mark.unit
 def test_ten_days_exactly_is_a_warning_that_says_the_engine_ignores_the_crlite_filter_until_its_first_sync():
-    """cert_storage/src/lib.rs:464-481: the engine ignores a CRLite filter installed ten days ago or more and falls back to OCSP until its first sync."""
+    """cert_storage/src/lib.rs:464-481: the engine ignores a CRLite filter installed ten days ago or more and falls back to OCSP."""
     text = gen.age_warning(_updated(CRLITE_MAX_AGE_S), NOW)
-    assert text and "10 days ago" in text and "ignores the CRLite filter until its first sync" in text and "invisible-playwright fetch" in text
+    assert text and "10 days ago" in text and "ignores the CRLite filter" in text and "invisible-playwright fetch" in text
     assert "another engine build" not in text
     assert "10 days ago" in gen.age_warning(_updated(CRLITE_MAX_AGE_S + 1), NOW)
     assert "15 days ago" in gen.age_warning(_updated(15 * 86400 + 5), NOW)
@@ -496,7 +496,7 @@ def test_a_generation_made_by_another_engine_build_is_a_warning_only_when_it_is_
     for age in (3 * 86400, CRLITE_MAX_AGE_S - 1, -3600):
         assert gen.age_warning(_updated(age), NOW, made_by_another_build=True) is None, age
     both = gen.age_warning(_updated(12 * 86400), NOW, made_by_another_build=True)
-    assert both and "12 days ago" in both and "another engine build" in both and "ignores the CRLite filter until its first sync" in both and "invisible-playwright fetch" in both
+    assert both and "12 days ago" in both and "another engine build" in both and "ignores the CRLite filter" in both and "invisible-playwright fetch" in both
     assert "another engine build" in gen.age_warning(_updated(CRLITE_MAX_AGE_S), NOW, made_by_another_build=True)
 
 
@@ -514,7 +514,7 @@ def test_a_generation_records_the_moment_it_was_made_in_its_result_file_and_noth
 @pytest.mark.parametrize("garbage", ["", "yesterday", "2026-13-45T00:00:00Z", None, 17])
 def test_a_date_that_cannot_be_read_is_a_warning(garbage):
     text = gen.age_warning(garbage, NOW)
-    assert text and "age is unknown" in text and "ignores the CRLite filter until its first sync" in text and "invisible-playwright fetch" in text
+    assert text and "age is unknown" in text and "ignores the CRLite filter" in text and "invisible-playwright fetch" in text
 
 
 # --- the launch line is the caller's -----------------------------------------------------------------------------------------------------------------

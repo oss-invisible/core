@@ -133,7 +133,8 @@ def record_check(root: Path) -> None:
 @contextmanager
 def machine_lock(root: Path, wait_s: float):
     """Held while the source is asked and the asset downloaded: one process at a time, the others wait and then read what it left. Best effort by design - a
-    root that cannot be written, or a holder that does not let go within `wait_s`, means going on without it, not failing the launch."""
+    root that cannot be written, or a holder that does not let go within `wait_s`, means going on without it, not failing the launch. What it gives is whether the lock
+    was taken: a caller that must not download beside another reads it."""
     handle = None
     try:
         root.mkdir(parents=True, exist_ok=True)
@@ -159,7 +160,7 @@ def machine_lock(root: Path, wait_s: float):
                     break
                 time.sleep(0.05)
     try:
-        yield
+        yield locked
     finally:
         if handle is not None:
             try:

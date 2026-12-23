@@ -24,27 +24,34 @@ WHEN THE ENGINE RUNS. A generation is made only on data downloaded, or confirmed
 stores now(): lib.rs:446), so a generation made now from old data would look fresh.
 
 WHAT A LAUNCH PLACES. The newest version's generation for the engine in use; when it has none (the engine changed), the newest existing generation of that version, made by any
-build, whole, with no engine run and no request (a retail Firefox does the same with the data of its profile after an update). Data ten days old or more is placed whole too, the CRLite
-filter and the deltas included, and the core never changes the files' times: the engine itself ignores a CRLite filter installed ten days ago or more, and falls back to OCSP until its
-first sync (lib.rs:464-481); Remote Settings, active in the browser, refreshes the state after startup, so the core adds no refresh at launch. The only thing said is a warning on stderr,
-once per process (`_security_state_generate.age_warning`), and only when the placed GENERATION is ten days old or more, counted from the moment it was made: the age in days, that the engine
-ignores the CRLite filter until its first sync, "another engine build" when that made it, and `invisible-playwright fetch`. A younger generation gets no warning, whichever build made it.
-A ready directory the user gave has no age: copied whole, no warning.
+build, whole, with no engine run. Data ten days old or more is placed whole too, the CRLite filter and the deltas included, and the core never changes the files' times: the engine
+itself ignores a CRLite filter installed ten days ago or more, and falls back to OCSP (lib.rs:464-481). Nothing in the browser refreshes the state: Remote Settings does not sync these
+collections in this engine, so only the core renews it. A warning on stderr, once per process (`_security_state_generate.age_warning`), says when the placed GENERATION is ten days old
+or more, counted from the moment it was made. A ready directory the user gave has no age: copied whole, no warning.
+
+RENEWAL. The age is that of the generation a launch is about to place (`generated_utc`). Up to RENEW_AFTER_S (24 hours) nothing is asked. Older, a daemon thread runs the same work as
+`update_security_state` and the launch does not wait: what it makes enters the cache by a rename and serves the next launch. Older than RENEW_IN_LINE_AFTER_S (5 days) the launch waits
+for it, so that a program that only ever runs for a few seconds is renewed too: it waits at most RENEW_ANSWER_S for the changes feed to answer and then, once it has, for the whole
+renewal; a renewal that fails leaves the launch going on with what there is, and says so. With nothing newer on the server, a generation older than 24 hours is generated again from the
+data the server just confirmed current. One renewal at a time in a process and, by the lock, on a machine: whoever does not get the lock downloads nothing.
 
 THE ROADS:
   * `update_security_state` is what `invisible-playwright fetch` calls, because the user asked: it reads the changes feed (one request, a few hundred bytes) EVERY time, and
     only when a collection is newer than the newest version does it download, and only that collection (an unchanged one is copied from the newest version, never linked;
-    the CRLite files already held are not downloaded again). With nothing newer the feed has just confirmed the cached data current, so an engine the newest version has no
-    generation for gets one from that data, whatever its age (no other request). There is no schedule and no state file.
-  * `ensure_security_state` / `place_security_state` is what a launch calls BEFORE the browser starts (`launch.write_user_js`, the one writer). A warm cache is answered with NO request
-    and no engine, whatever the age of its data: the generation for the engine in use, or else the newest generation there is (see what a launch places). A cold cache downloads and
-    generates once, in line. With nothing ever generated and a download or a generation that fails there is no state, one warning per process, and the browser starts like a retail one
-    with a new profile and no network.
+    the CRLite files already held are not downloaded again). With nothing newer the feed has just confirmed the cached data current, so an engine with no generation, or with one
+    older than 24 hours, gets one from that data (no other request). There is no schedule and no state file.
+  * `ensure_security_state` / `place_security_state` is what a launch calls BEFORE the browser starts (`launch.write_user_js`, the one writer). A warm cache is answered with no
+    request while the generation is 24 hours old or less, and is renewed as above when it is older. A cold cache downloads and generates once, in line. With nothing ever generated
+    and a download or a generation that fails there is no state, one warning per process, and the browser starts like a retail one with a new profile and no network.
   * `STEALTHFOX_SECURITY_STATE` names a ready directory (`securitystate-result.json` and, when it has data, `security_state/`): it is copied as it is and nothing is asked,
     downloaded or generated.
+
+The requests of the core are made by this Python process with its own HTTP client (the system proxy settings of the environment apply), not by the browser and not through the
+proxy of a launch.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import platform
@@ -52,6 +59,8 @@ import re
 import shutil
 import sys
 import hashlib
+import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -62,6 +71,7 @@ from . import _intermediates as _im
 from . import _revocations as _rv
 from . import download, environment
 from ._security_state_generate import (
+    GENERATE_TIMEOUT_S,
     EngineId,
     GenerationError,
     Inputs,
@@ -170,6 +180,39 @@ def _the_engine(engine, engine_argv: Optional[Sequence[str]] = None) -> _Engine:
     return _Engine(argv, eid)
 
 
+#: A generation older than this is renewed by the launch that places it.
+RENEW_AFTER_S = 24 * 3600
+#: Older than this the launch waits for the renewal (the engine ignores a CRLite filter at ten days).
+RENEW_IN_LINE_AFTER_S = 5 * 24 * 3600
+#: How long a launch that waits gives the changes feed to answer: the bound the GeoIP check of a launch has.
+RENEW_ANSWER_S = 15.0
+#: A staging directory older than this was left by a process that ended inside a renewal.
+STAGING_STALE_S = 3600
+
+_RENEWAL_LOCK = threading.Lock()
+_RENEWAL: "Optional[Tuple[threading.Thread, threading.Event]]" = None
+_GENERATING = threading.Lock()
+_EXITING = threading.Event()
+
+
+@atexit.register
+def _finish_generating() -> None:
+    """At exit a renewal thread is ended where it is; one that is running the engine is waited for, so that no engine process and no work profile outlives the program."""
+    _EXITING.set()
+    if _GENERATING.acquire(timeout=GENERATE_TIMEOUT_S + 10):
+        _GENERATING.release()
+
+
+def _older_than(updated_utc: Optional[str], now: datetime, limit_s: float) -> bool:
+    """True when the moment `updated_utc` is more than `limit_s` before `now`, or is no moment, or is that far in the future."""
+    try:
+        made = datetime.strptime(updated_utc or "", "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return True
+    moment = now if now.tzinfo is not None else now.replace(tzinfo=timezone.utc)
+    return abs((moment - made).total_seconds()) > limit_s
+
+
 def _generated_name(eid: EngineId) -> str:
     if _BUILD_ID.fullmatch(eid.build_id or "") is None:
         raise GenerationError("the engine's build id is not a plain name: %r" % (eid.build_id,))
@@ -260,13 +303,20 @@ def _made_utc(generated: Path, manifest: dict) -> Optional[str]:
     return manifest.get("updated_utc")
 
 
+def _generation(version: Path, eid: EngineId) -> Optional[Path]:
+    """The newest generation of a version for this engine: `generated-<build_id>`, or a later one of the same engine, `generated-<build_id>.<moment>`."""
+    name = _generated_name(eid)
+    found = sorted(g for g in version.glob(name + "*") if (g.name == name or g.name.startswith(name + ".")) and _generated_ok(g))
+    return found[-1] if found else None
+
+
 def _lookup(root: Path, eng: _Engine) -> Optional[Ready]:
     """What a launch finds on a warm cache: the newest version's generation for this engine. No request, no file but the directory's own."""
     newest = _newest(root)
     if newest is None:
         return None
-    generated = newest.path / _generated_name(eng.id)
-    if not _generated_ok(generated):
+    generated = _generation(newest.path, eng.id)
+    if generated is None:
         return None
     manifest = _read_manifest(newest.path) or {}
     return Ready(generated, _made_utc(generated, manifest))
@@ -351,25 +401,34 @@ def _inputs_in(directory: Path) -> Inputs:
 
 def _generate_into(out_dir: Path, data_dir: Path, eng: _Engine, now: datetime) -> None:
     argv, eid = eng.resolved()
-    generate(argv, _inputs_in(data_dir), eid, out_dir, generated_utc=_utc(now))
+    with _GENERATING:
+        if _EXITING.is_set():
+            raise GenerationError("the program is ending")
+        generate(argv, _inputs_in(data_dir), eid, out_dir, generated_utc=_utc(now))
 
 
 def _ensure_generated(version: Path, eng: _Engine, now: datetime) -> Path:
-    """The `generated-<build_id>` of a version for this engine, made from the version's own files when it is not there (no network). It is built in a staging directory and
-    renamed in: immutable once in place. Called only on data the changes feed has confirmed current, or has just downloaded, in the same call (`update_security_state`,
-    `_build_version`): a launch never calls it, because a generation made now from old data would be dated now (cert_storage/src/lib.rs:446). The result file records `now` as
-    the moment of the generation."""
-    destination = version / _generated_name(eng.id)
-    if _generated_ok(destination):
-        return destination
-    staging = _asset.new_staging(_root(), STAGING_PREFIX)
-    try:
-        _generate_into(staging, version, eng, now)
-        _asset.put_in_place(staging, destination, _generated_ok)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
+    """The generation of a version for this engine that is 24 hours old or less, made from the version's own files when there is none (no network). It is built in a staging
+    directory and renamed in under a name of its own, so a generation is immutable once in place and a launch that is copying the previous one is not disturbed; the two newest of
+    the engine are kept. Called only on data the changes feed has confirmed current, or has just downloaded, in the same call (`update_security_state`, `_build_version`): a launch
+    never calls it on unconfirmed data, because a generation made now from old data would be dated now (cert_storage/src/lib.rs:446). The result file records `now` as the moment
+    of the generation."""
+    have = _generation(version, eng.id)
+    if have is not None and not _older_than(_made_utc(have, _read_manifest(version) or {}), now, RENEW_AFTER_S):
+        return have
+    name = _generated_name(eng.id)
+    destination = version / (name if have is None else "%s.%s" % (name, _utc(now).replace("-", "").replace(":", "")))
+    if not _generated_ok(destination):
+        staging = _asset.new_staging(_root(), STAGING_PREFIX)
+        try:
+            _generate_into(staging, version, eng, now)
+            _asset.put_in_place(staging, destination, _generated_ok)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
     if not _generated_ok(destination):
         raise SecurityStateError("the generation is not in %s after it was put in place" % destination)
+    for old in sorted(g for g in version.glob(name + "*") if g.name == name or g.name.startswith(name + "."))[:-2]:
+        shutil.rmtree(old, ignore_errors=True)
     return destination
 
 
@@ -428,7 +487,8 @@ def update_security_state(*, engine: "Optional[str | os.PathLike[str]]" = None, 
     engine. The identity a generation is tied to is read from `engine` when given, else from `engine_argv[0]`.
 
     Called by `invisible-playwright fetch`, so it asks the changes feed EVERY time and downloads only what is newer; with nothing newer the feed has just confirmed the cached
-    data current, so it generates for the engine when the newest version has no generation for it, from that data and with no other request. One process of the machine at a time. `STEALTHFOX_SECURITY_STATE` set -> nothing is asked: `(that directory,
+    data current, so it generates for the engine when the newest version has no generation for it, or one older than 24 hours, from that data and with no other request. One process of the
+    machine at a time: without the machine lock nothing is downloaded. `STEALTHFOX_SECURITY_STATE` set -> nothing is asked: `(that directory,
     False)`. `now` is the clock of the fetch (what the version's `updated_utc` says); None is the real clock, and only here. Never raises: no network, or anything that does
     not add up, leaves the cache as it was, says so in one line on stderr and returns what is ready."""
     override = os.environ.get(environment.SECURITY_STATE)
@@ -438,25 +498,85 @@ def update_security_state(*, engine: "Optional[str | os.PathLike[str]]" = None, 
     eng: Optional[_Engine] = None
     try:
         eng = _the_engine(engine, engine_argv)
-        moment = _now() if now is None else now
-        with _asset.machine_lock(root, _asset.LOCK_WAIT_S):
-            feed = _latest(download.DOWNLOAD_ATTEMPTS)
-            newest = _newest(root)
-            if newest is not None and all(feed[c] <= newest.stamps[i] for i, c in enumerate(COLLECTIONS)):
-                return _ensure_generated(newest.path, eng, moment), False
-            built = _build_version(root, newest, feed, moment, eng, download.DOWNLOAD_ATTEMPTS)
-            return built / _generated_name(eng.id), built != getattr(newest, "path", None)
+        return _update(root, eng, _now() if now is None else now, download.DOWNLOAD_ATTEMPTS)
     except Exception as exc:
-        kept = None
+        return _not_updated(root, eng, exc), False
+
+
+def _update(root: Path, eng: _Engine, now: datetime, attempts: int, *, only_when_old: bool = False,
+            answered: Optional[threading.Event] = None) -> Tuple[Optional[Path], bool]:
+    """The work of `update_security_state` and of a renewal, under the machine lock; without the lock nothing is downloaded. `only_when_old` (a renewal) does nothing when what
+    another process left while this one waited is 24 hours old or less. `answered` is set when the changes feed has answered."""
+    with _asset.machine_lock(root, _asset.LOCK_WAIT_S) as locked:
+        if not locked:
+            raise SecurityStateError("another process holds the lock of the security state")
+        if only_when_old:
+            have = _placeable(root, eng)
+            if have is not None and not _older_than(have.updated_utc, now, RENEW_AFTER_S):
+                return have.path, False
+        _drop_stale_staging(root)
+        feed = _latest(attempts)
+        if answered is not None:
+            answered.set()
+        newest = _newest(root)
+        if newest is not None and all(feed[c] <= newest.stamps[i] for i, c in enumerate(COLLECTIONS)):
+            return _ensure_generated(newest.path, eng, now), False
+        built = _build_version(root, newest, feed, now, eng, attempts)
+        return _generation(built, eng.id), built != getattr(newest, "path", None)
+
+
+def _drop_stale_staging(root: Path) -> None:
+    """Removes what a process that ended inside a renewal left beside the root (the times compared are file times: the machine's clock)."""
+    for left in root.parent.glob(STAGING_PREFIX + "*"):
         try:
-            ready = _placeable(root, eng) if eng is not None else None
-            kept = ready.path if ready is not None else None
-        except Exception:
-            kept = None
-        print("invisible_core: could not update the security state (%s); %s" % (
-            exc, "the one in the cache stays" if kept is not None else "there is none in the cache, and the browser starts without it"),
-            file=sys.stderr, flush=True)
-        return kept, False
+            if time.time() - left.stat().st_mtime > STAGING_STALE_S:
+                shutil.rmtree(left, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def _not_updated(root: Path, eng: Optional[_Engine], exc: Exception) -> Optional[Path]:
+    """Says in one line that the state could not be updated; the ready directory that stays, or None."""
+    kept = None
+    try:
+        ready = _placeable(root, eng) if eng is not None else None
+        kept = ready.path if ready is not None else None
+    except Exception:
+        kept = None
+    print("invisible_core: could not update the security state (%s); %s" % (
+        exc, "the one in the cache stays" if kept is not None else "there is none in the cache, and the browser starts without it"),
+        file=sys.stderr, flush=True)
+    return kept
+
+
+def _renewal(root: Path, eng: _Engine, now: datetime, answered: threading.Event) -> None:
+    try:
+        _update(root, eng, now, 1, only_when_old=True, answered=answered)
+    except Exception as exc:
+        _not_updated(root, eng, exc)
+    finally:
+        answered.set()
+
+
+def _renew_if_old(root: Path, eng: _Engine, ready: Ready, now: datetime) -> Ready:
+    """What a launch places, after the renewal its age asks for (see RENEWAL at the top): `ready` itself unless the launch waited and a newer one is in the cache."""
+    global _RENEWAL
+    if not _older_than(ready.updated_utc, now, RENEW_AFTER_S):
+        return ready
+    with _RENEWAL_LOCK:
+        if _RENEWAL is None or not _RENEWAL[0].is_alive():
+            answered = threading.Event()
+            thread = threading.Thread(target=_renewal, args=(root, eng, now, answered), name="invisible-security-state", daemon=True)
+            thread.start()
+            _RENEWAL = (thread, answered)
+        thread, answered = _RENEWAL
+    if not _older_than(ready.updated_utc, now, RENEW_IN_LINE_AFTER_S):
+        return ready
+    if not answered.wait(RENEW_ANSWER_S):
+        print("invisible_core: the security state is not renewed after %d seconds; this launch starts with the one in the cache" % RENEW_ANSWER_S, file=sys.stderr, flush=True)
+        return ready
+    thread.join()
+    return _placeable(root, eng) or ready
 
 
 # --- the launch -----------------------------------------------------------------------------------------------------------------------------------------
@@ -489,10 +609,10 @@ def _ensure(engine, engine_argv, now: datetime) -> Optional[Ready]:
     try:
         eng = _the_engine(engine, engine_argv)
         root = _root()
-        return _asset.ensure_once(
+        ready = _asset.ensure_once(
             _SLOT,
             cached=lambda: _placeable(root, eng),
-            check_due=lambda: False,   # a generation in the cache is the answer: with one there is nothing to ask
+            check_due=lambda: False,   # a generation in the cache is the answer: its age decides the renewal below
             mark_checked=lambda: None,
             fetch=lambda: _make_ready(root, eng, now),
         )
@@ -500,6 +620,11 @@ def _ensure(engine, engine_argv, now: datetime) -> Optional[Ready]:
         _warn_once("the security state (intermediates, OneCRL, CRLite) could not be made (%s); the browser starts like a retail one with a new profile. "
                    "Connect once to download it, or set %s to a ready directory." % (exc, environment.SECURITY_STATE))
         return None
+    try:
+        return _renew_if_old(root, eng, ready, now)
+    except Exception as exc:
+        _not_updated(root, eng, exc)
+        return ready
 
 
 def ensure_security_state(*, engine: "Optional[str | os.PathLike[str]]" = None, engine_argv: Optional[Sequence[str]] = None,
@@ -508,9 +633,9 @@ def ensure_security_state(*, engine: "Optional[str | os.PathLike[str]]" = None, 
 
     Resolution order:
       1. ``STEALTHFOX_SECURITY_STATE`` -> that directory (user-supplied / CI), as `Ready(dir, None)`; one that does not hold `securitystate-result.json` is an error.
-      2. The newest version in the cache has a generation for this engine -> it, with NO request, however old it is: newer data is looked for only by `update_security_state`.
-      3. The newest version has no generation for this engine (the engine changed) -> its newest generation, made by any build, whole: no engine is run and nobody is asked, whatever
-         the age of the data (a generation made now from old data would be dated now: cert_storage/src/lib.rs:446). `Ready.made_by_another_build` says so.
+      2. The newest version in the cache has a generation for this engine -> it, with no request while it is 24 hours old or less; older, it is renewed (see RENEWAL at the top).
+      3. The newest version has no generation for this engine (the engine changed) -> its newest generation, made by any build, whole: no engine is run on unconfirmed data
+         (a generation made now from old data would be dated now: cert_storage/src/lib.rs:446), and the renewal of 2 applies. `Ready.made_by_another_build` says so.
       4. A cold cache -> downloaded and generated once, in line (the callers of one process share it, other processes wait for the machine lock and read what it left).
       5. Nothing was ever generated and the download or the generation fails -> a warning on stderr once per process, and None: the browser starts like a retail one with a new
          profile and no network."""
@@ -536,7 +661,7 @@ def place_security_state(profile_dir: "str | os.PathLike[str]", *, engine: "Opti
 
     `ensure_security_state` (looked up in this module's globals, so a test that stubs it stubs the launch) and `place_in_profile` (a copy, whole, never a link: the engine rewrites the
     files in place). Nothing is left out of the copy whatever the age of the data, and the core never changes the files' times: the engine ignores a CRLite filter installed ten days
-    ago or more (cert_storage/src/lib.rs:464-481) and Remote Settings refreshes the state after startup. A warning of `age_warning` is printed once per process, only when the generation
+    ago or more (cert_storage/src/lib.rs:464-481), and only the core renews the state (see RENEWAL at the top). A warning of `age_warning` is printed once per process, only when the generation
     is ten days old or more (counted from when it was made): the age in days, what the engine does with a filter that old, and that another engine build made it. A ready directory the user gave has no age: copied whole, no warning. With
     nothing ready, or nothing to copy (a ready directory with no data), the profile is not touched. A copy that fails is removed whole and said once: half a `cert_storage` is worse
     than none. `now` is the clock of the decision; None is the real clock, and only here."""
