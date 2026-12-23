@@ -1,7 +1,5 @@
 """The fake clock of the download tests."""
-import time
-import types
-
+from _module_time import own_time
 from invisible_core import download
 
 
@@ -22,8 +20,5 @@ def _fake_clock(readings):
 
 def fake_download_clock(monkeypatch, readings):
     """`download` reads `_fake_clock(readings)`; the rest of the process keeps
-    the real clock: `download.time` becomes a copy of the `time` module."""
-    copy = types.ModuleType("time")
-    copy.__dict__.update(time.__dict__)
-    copy.monotonic = _fake_clock(readings)
-    monkeypatch.setattr(download, "time", copy)
+    the real clock."""
+    own_time(monkeypatch, download, monotonic=_fake_clock(readings))

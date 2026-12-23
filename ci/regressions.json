@@ -256,6 +256,17 @@
   "added": "2026-12-02"
  },
  {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_local_application_data_of_the_engine_is_an_empty_folder_of_the_core",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with a home the launch cannot write and no XDG_CACHE_HOME, the engine could not create its folder under ~/.cache, opened a dialog nobody closes and the launch ended at its timeout",
+  "fix": "oss-invisible/core@686c6413d837b99d2d9f9fcbb9b451fd580c627f",
+  "pr": "oss-invisible/core#475",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_prefs_sections.py::test_a_persona_declares_the_windows_look_and_feel_integer",
   "os": [
    "linux",
@@ -2308,5 +2319,27 @@
   "fix": "oss-invisible/core@2fd7679738b7dbcdc0675e01ce3419443fd19264",
   "pr": "oss-invisible/core#474",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test replaced a function of the time module on the system module, so its fake clock was the clock of the whole process and a test could fail by chance",
+  "fix": "oss-invisible/core@d8de6965985e5fce30e353d87b76ed7b277c7250",
+  "pr": "oss-invisible/core#473",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_two_proxies_are_judged_by_their_order_not_by_the_clock.py::test_a_slow_machine_does_not_make_the_two_proxies_wait_for_each_other",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the test of the measure through two proxies judged that they did not wait for each other by a bound of 2.7 s on two answers of 1.5 s, and a Windows runner took 2.84 s with the requests in parallel (run 51197663510)",
+  "fix": "oss-invisible/core@92d189b0fdc8b163eb5353bee061c2553d0592da",
+  "pr": "oss-invisible/core#473",
+  "added": "2026-12-23"
  }
 ]
