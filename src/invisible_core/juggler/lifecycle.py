@@ -46,7 +46,7 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
-from .connection import Interrupted, TargetClosedError
+from .connection import Interrupted, ProtocolError, TargetClosedError
 from .deadline import Deadline
 from .favicon import FaviconRequests
 
@@ -868,6 +868,39 @@ class Lifecycle:
         before the command whose outcome this waits for (a `NavigationMark`
         carries it); an event after it ends the wait with `Interrupted`.
         Not given, it is read now."""
+        try:
+            return self._wait_for_state(
+                frame_id, state, navigation, timeout, after, url, began,
+                replaced, children, asked)
+        except NavigationInterrupted:
+            raise
+        except NavigationError as stopped:
+            if str(stopped) == "NS_BINDING_ABORTED":
+                self._raise_if_page_closed(frame_id, timeout)
+            raise
+
+    def _raise_if_page_closed(self, frame_id: str,
+                              timeout: Optional[float]) -> None:
+        """Raise TargetClosedError if the navigation was stopped because its
+        page was closing, which is what Playwright answers then.
+
+        The engine reports the abort first and `Browser.detachedFromTarget`
+        right after it, so the abort alone does not say which of the two this
+        is. A command that the page's own process has to answer does: a page
+        that is there refuses the unknown object, and one that is going never
+        answers it, so the detach ends it (`Connection._end_session`)."""
+        try:
+            self.c.send("Page.describeNode",
+                        {"frameId": frame_id, "objectId": "none"},
+                        session=self.session, timeout=timeout)
+        except (ProtocolError, Interrupted):
+            pass
+
+    def _wait_for_state(self, frame_id: str, state: str,
+                        navigation: Optional[str], timeout: Optional[float],
+                        after: Optional[int], url: Optional[str],
+                        began: Optional[int], replaced: str, children: bool,
+                        asked: Optional[int]) -> Optional[str]:
         if state not in STATES:
             raise ValueError("unknown state: %r (the states are %s)"
                               % (state, ", ".join(STATES)))
