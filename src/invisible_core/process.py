@@ -632,6 +632,8 @@ class EngineJob:
         #: pid -> a handle to a process of the tree, opened while the job listed it (`hold`), kept until the job is closed.
         #: A pid with an open handle is not given to another process.
         self._held: Dict[int, Any] = {}
+        #: Whether every process still held when the job was closed had ended.
+        self._ended_at_close = True
 
     @classmethod
     def create(cls, platform: str | None = None) -> Optional["EngineJob"]:
@@ -756,26 +758,54 @@ class EngineJob:
             return int(info.ActiveProcesses)
 
     def hold(self) -> None:
-        """Opens a handle to every process the job lists now and that is not held yet.
+        """Opens a handle to every process the job lists now and that is not held yet, and closes the handles of the
+        processes that have ended.
 
         ⛔ THE JOB'S COUNT SAYS A PROCESS HAS LEFT THE JOB, NOT THAT IT HAS ENDED. A process leaves the count and the list
         before its object is signalled: after `TerminateJobObject` and a count of 0, 108 of 400 processes were not
         signalled yet, up to 20 ms (277 of 400, up to 65 ms, with 200 MB each), with their files still open. The process
-        object is the authority, and only a handle opened while the job lists the process can be waited on afterwards."""
+        object is the authority, and only a handle opened while the job lists the process can be waited on afterwards.
+
+        ⛔ Between the list and the open the pid can pass to another process: a handle is kept only if `IsProcessInJob`
+        says its process is of this job. A session lives long and many of its processes end before it does: an ended
+        one is let go of here, not at the close."""
+        import ctypes
         from ctypes import wintypes
 
         pids = self.pids()
         k = self._kernel32
         with self._lock:
+            if not self.handle:
+                return
+            for pid, handle in list(self._held.items()):
+                if self._signalled(handle):
+                    k.CloseHandle(ctypes.c_void_p(self._held.pop(pid)))
             new = [pid for pid in pids if pid not in self._held]
             if not new:
                 return
             k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
             k.OpenProcess.restype = wintypes.HANDLE
+            k.IsProcessInJob.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
+            k.IsProcessInJob.restype = wintypes.BOOL
             for pid in new:
-                handle = k.OpenProcess(0x00100000, False, int(pid))      # SYNCHRONIZE
-                if handle:
+                # SYNCHRONIZE to wait on it, PROCESS_QUERY_LIMITED_INFORMATION for `IsProcessInJob`.
+                handle = k.OpenProcess(0x00100000 | 0x1000, False, int(pid))
+                if not handle:
+                    continue
+                member = wintypes.BOOL()
+                if k.IsProcessInJob(handle, self.handle, ctypes.byref(member)) and member.value:
                     self._held[pid] = handle
+                else:
+                    k.CloseHandle(ctypes.c_void_p(handle))
+
+    def _signalled(self, handle) -> bool:
+        """Whether the process of `handle` has ended. Under `_lock`."""
+        from ctypes import wintypes
+
+        k = self._kernel32
+        k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k.WaitForSingleObject.restype = wintypes.DWORD
+        return k.WaitForSingleObject(handle, 0) == 0                     # WAIT_OBJECT_0
 
     def held(self) -> List[int]:
         """The pids of the processes a handle is held on."""
@@ -784,19 +814,17 @@ class EngineJob:
 
     def wait_ended(self, pids: List[int], deadline: float) -> bool:
         """True once every one of `pids` that is held has ended (its object is signalled), False at `deadline`."""
-        from ctypes import wintypes
-
-        k = self._kernel32
-        with self._lock:
-            handles = [self._held[pid] for pid in pids if pid in self._held]
-        if handles:
-            k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-            k.WaitForSingleObject.restype = wintypes.DWORD
-        for handle in handles:
-            left = max(0, int((deadline - time.monotonic()) * 1000))
-            if k.WaitForSingleObject(handle, left) != 0:                 # WAIT_OBJECT_0
+        while True:
+            # Asked under the lock and without blocking: `hold` and `close` close handles from other threads.
+            with self._lock:
+                if not self.handle:
+                    return self._ended_at_close
+                pids = [pid for pid in pids if pid in self._held and not self._signalled(self._held[pid])]
+            if not pids:
+                return True
+            if time.monotonic() >= deadline:
                 return False
-        return True
+            time.sleep(0.01)
 
     def wait_empty(self, deadline: float) -> bool:
         """True once no process of the tree is alive, False at `deadline` (a `time.monotonic()` value): the job's count
@@ -858,6 +886,7 @@ class EngineJob:
         with self._lock:
             handle, self.handle = self.handle, None
             held, self._held = list(self._held.values()), {}
+            self._ended_at_close = all([self._signalled(one) for one in held])
             for one in held + ([handle] if handle else []):
                 self._kernel32.CloseHandle(c_void_p(one))
 
