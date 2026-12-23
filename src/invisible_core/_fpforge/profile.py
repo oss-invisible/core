@@ -907,14 +907,14 @@ class ScreenProfile:
     #: The long side of a screen Windows runs is at least 800 and the short side at least 600
     #: (`window_frame.MIN_EFFECTIVE_LONG_SIDE`), and a Direct3D 11 texture, so a framebuffer, is at most 16384.
     width: int = part("screen.panel", domain=between(800, 16384, source='window_frame.MIN_EFFECTIVE_LONG_SIDE; the largest Direct3D 11 texture'))
-    height: int = part("screen.panel", domain=between(600, 16384, source='window_frame.MIN_EFFECTIVE_LONG_SIDE (the short side); the largest Direct3D 11 texture'))
+    height: int = part("screen.panel", domain=between(600, 16384, source='window_frame.MIN_EFFECTIVE_SHORT_SIDE; the largest Direct3D 11 texture'))
     #: The work area: the whole width, and the height down to the taskbar. No pref reads them; the engine derives the
     #: available rectangle from the width, the height and the taskbar.
     avail_width: int = derived(_whole_width, parents=("screen.width",), source="the work area takes the whole width",
                                pref=False)
     avail_height: int = derived(_above_the_taskbar, parents=("screen.height", "screen.taskbar_px", "screen.dpr"),
                                 source="the work area ends at the taskbar, at the scale", pref=False)
-    dpr: float = part("screen.panel", domain=one_of(*WINDOWS_SCALES, source='the scales Windows offers (constants.WINDOW_FRAME_BY_DPR)'))
+    dpr: float = part("screen.panel", domain=one_of(*WINDOWS_SCALES, source='the scales Windows offers (window_frame.WINDOWS_SCALE_PERCENTS)'))
     #: "1080p", "1440p", "2160p" or "ultrawide", a label of the panel. No pref reads it.
     tier: str = derived(_screen_tier, parents=("screen.width", "screen.height"),
                         source="the width of the panel and its aspect", pref=False)
@@ -997,7 +997,7 @@ class HardwareProfile:
     #: No pref reads it.
     cpu_family: str = drawn("cpu_families", parents=("gpu.device",), pref=False)
     #: navigator.hardwareConcurrency: a thread count of the processors of the family.
-    concurrency: int = drawn("threads", parents=("hardware.cpu_family",), domain=between(1, 256, source='our limit on the pin: Firefox answers 128 at most (dom.maxHardwareConcurrency), so a larger number is not what a page reads'))
+    concurrency: int = drawn("threads", parents=("hardware.cpu_family",), domain=between(1, 256, source='our limit on the pin: the engine answers the pinned number as it is, while Firefox on its own answers 128 at most (dom.maxHardwareConcurrency)'))
     #: navigator.storage.estimate().quota, in MB.
     storage_quota_mb: int = constant(STORAGE_QUOTA_MB, source="data/retail/storage_quota.json (R37)", domain=_INT32)
     #: navigator.maxTouchPoints: a desktop Windows machine reports 0, and no share of touchscreens is measured.
@@ -1039,7 +1039,7 @@ class AudioProfile:
     """The audio output a page reads: one for every persona, until a share of Windows outputs is measured (#419)."""
     #: AudioContext.sampleRate, in Hz.
     sample_rate: int = constant(48000, source="#419: one output for every Windows persona, 48 kHz",
-                                domain=one_of(44100, 48000, 88200, 96000, 176400, 192000, source='our limit on the pin: the standard rates of a Windows output format; another is an output no page reads'))
+                                domain=one_of(44100, 48000, 88200, 96000, 176400, 192000, source='our limit on the pin: the standard rates from 44100 up; a Windows output can run at others, which a pin cannot name'))
     #: The output latency a page reads, in ms.
     output_latency_ms: int = constant(20, source="the latency main's cpt_audio_given_class.json gave most often "
                                                  "at 48 kHz", domain=between(0, 1000, source='our limit on the pin: above a second, sound and picture of a page are visibly apart'))
@@ -1066,7 +1066,7 @@ class CodecProfile:
 class WebGLProfile:
     #: The MSAA sample count, the constant prefs/gpu.py declares webgl.msaa-samples with; no pref reads this field.
     msaa_samples: int = constant(MSAA_SAMPLES, source="constants.MSAA_SAMPLES", pref=False,
-                                 domain=one_of(0, 2, 4, 8, 16, source='the sample counts of Direct3D 11 (0 is off); webgl.msaa-samples'))
+                                 domain=one_of(0, 2, 4, 8, 16, source='webgl.msaa-samples, 0 is off; our limit on the pin: Direct3D 11 counts go to 32, and above 16 is refused'))
     #: zoom.stealth.fpp.hw_seed, the seed of the canvas and WebGL readback noise, one of a calibrated clean list. A pin
     #: may name another seed, never 0.
     render_noise_seed: int = drawn("webgl_render_noise_seeds", check=_render_noise_seed, domain=between(1, 2**31 - 1, source='a positive int32: zoom.stealth.fpp.hw_seed, and 0 is no seed'))
@@ -1172,7 +1172,7 @@ class DesktopProfile:
     #: ui.hourCycle, 0 = the locale decides, which is what Windows does. On
     #: Linux this IntID read GNOME's clock-format live, so a host set to 24h
     #: changed every `toLocaleTimeString()`.
-    hour_cycle: int = constant(0, source=_RETAIL_DESKTOP, domain=between(0, 24, source='ui.hourCycle: 0 the locale; our limit on the pin, the engine reads 12 and 24 only (OSPreferences_gtk.cpp)'))
+    hour_cycle: int = constant(0, source=_RETAIL_DESKTOP, domain=between(0, 24, source='ui.hourCycle: 0 the locale; our limit on the pin, only the GTK build reads it, as 12 or 24 (OSPreferences_gtk.cpp)'))
     #: Tabbing into a pre-filled field selects all of it
     #: (ui.selectTextfieldsOnKeyFocus): hardcoded on Windows, the live
     #: gtk-entry-select-on-focus on Linux.
