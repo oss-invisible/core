@@ -29,11 +29,9 @@ def test_the_messages_of_many_threads_never_splice(monkeypatch):
 
     # The pieces on every system, so the test says the same on Windows, whose pipes happen not to split a write.
     monkeypatch.setattr(os, "write", in_pieces)
-    connection = Connection.__new__(Connection)
-    connection._write_lock = threading.Lock()
-    connection._lock = threading.Lock()
-    connection._to_browser = write
-    connection._error = None
+    # The connection as a launch builds it, its write lock included: a second pipe stands for what the browser says.
+    from_browser, browser_says = os.pipe()
+    connection = Connection(write, from_browser)
     received = bytearray()
 
     def drain():
@@ -54,7 +52,8 @@ def test_the_messages_of_many_threads_never_splice(monkeypatch):
         writer.start()
     for writer in writers:
         writer.join()
-    os.close(write)
+    os.close(browser_says)  # The browser ends: the connection's reader ends, and the close releases the write end.
+    connection.close()
     reader.join()
     os.close(read)
 
