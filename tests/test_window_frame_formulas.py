@@ -158,6 +158,34 @@ def test_the_popup_toolbar_between_the_measured_scales_is_the_popup_frame_model(
     assert wf.popup_toolbar(scale) == expected
 
 
+#: GetSystemMetricsForDpi(SM_CXMINTRACK / SM_CYMINTRACK) on a Windows 11 runner
+#: (oss-invisible/playwright run 51202954017).
+MEASURED_MIN_TRACK = {96: (136, 39), 120: (166, 47), 144: (198, 56), 168: (232, 64), 192: (258, 71)}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("dpi", sorted(MEASURED_MIN_TRACK))
+def test_the_minimum_track_size_is_the_one_windows_answers(dpi):
+    assert (wf.min_track_width(dpi), wf.min_track_height(dpi)) == MEASURED_MIN_TRACK[dpi]
+
+
+@pytest.mark.unit
+def test_the_caption_font_average_width_at_every_accepted_scale():
+    assert [wf.caption_font_average_width(wf.dpi_of_scale(s)) for s in wf.WINDOWS_SCALES] == [
+        7, 8, 10, 12, 13, 15, 17, 20, 23, 27, 30, 33]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("scale", wf.WINDOWS_SCALES)
+def test_the_written_minimum_track_size_is_the_frames(scale):
+    width, height = (3840, 2160) if scale <= 3.5 else (7680, 4320)
+    p = generate_profile(seed=5, pin={"screen.width": width, "screen.height": height, "screen.dpr": scale})
+    prefs = translate_profile_to_prefs(p, timezone="America/New_York")
+    dpi = wf.dpi_of_scale(scale)
+    assert prefs["zoom.stealth.screen.min_track_width"] == wf.min_track_width(dpi)
+    assert prefs["zoom.stealth.screen.min_track_height"] == wf.min_track_height(dpi)
+
+
 @pytest.mark.unit
 def test_the_frame_table_is_built_from_the_functions_and_matches_the_measurements():
     assert FRAME_SCALES == SCALES  # what the persona pool samples today
