@@ -112,7 +112,8 @@ def test_write_user_js_writes_lf_bytes_in_insertion_order(tmp_path):
     driver byte for byte, which writes LF and keeps the caller's order."""
     out = write_user_js(tmp_path / "p", {"z.last": 1, "a.first": "x", "m.mid": False})
     assert out.read_bytes() == (b'user_pref("z.last", 1);\nuser_pref("a.first", "x");\n'
-                                b'user_pref("m.mid", false);\n')
+                                b'user_pref("m.mid", false);\n'
+                                b'user_pref("zoom.stealth.securitystate.generated_at", 0);\n')
 
 
 def test_write_user_js_refuses_a_type_firefox_has_no_pref_for(tmp_path):
@@ -129,8 +130,8 @@ def test_write_user_js_creates_dir_and_overwrites(tmp_path):
     write_user_js(d, {"a": 1})
     write_user_js(d, {"b": 2})
     text = (d / "user.js").read_text(encoding="utf-8")
-    assert 'user_pref("b", 2);' in text
-    assert "a" not in text  # overwritten, not appended
+    assert text == ('user_pref("b", 2);\n'
+                    'user_pref("zoom.stealth.securitystate.generated_at", 0);\n')  # overwritten, not appended
 
 
 def test_build_launch_env_no_font_env_but_webrtc():
