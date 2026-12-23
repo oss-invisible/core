@@ -2517,5 +2517,38 @@
   "fix": "oss-invisible/core@64c55b5f91e28073635a6a12d6d69acaa4931ff6",
   "pr": "oss-invisible/core#491",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_headless.py::test_the_display_ends_with_its_last_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Xvfb was started with `-terminate 10`: the delay exists only from xorg-server 21.1, and the 1.20 of Debian 11 and RHEL 9 refuses it, so a headless launch did not start",
+  "fix": "oss-invisible/core@449bee6a007fb37916e493c2036f62ed2995f7c1",
+  "pr": "oss-invisible/core#500",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_read_only_cache_never_stops_a_launch.py::test_the_font_manifest_of_a_read_only_cache_goes_under_the_temporary_directory",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch failed when the cache could not be written, as in a container with a read-only root",
+  "fix": "oss-invisible/core@d8685ff5295045e0ebbf8ae2205e9d255326a120",
+  "pr": "oss-invisible/core#500",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_read_only_home_gets_a_cache_of_the_core.py::test_a_home_that_cannot_be_written_gets_a_cache_that_can",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Linux session whose home cannot be written stopped at the Profile Missing window",
+  "fix": "oss-invisible/core@7fc436015605314d3d3420130c66abd1bbcc8fb3",
+  "pr": "oss-invisible/core#500",
+  "added": "2026-12-23"
  }
 ]

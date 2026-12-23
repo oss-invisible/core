@@ -69,13 +69,21 @@ def __getattr__(name):
 
 
 def _geoip_root() -> Path:
-    return state_dir("geoip")
+    """Where the database is downloaded to: the cache, or the temporary directory when the cache cannot be written."""
+    return _asset.writable_root(state_dir("geoip"))
 
 
 def _cached_geoip_mmdb() -> Path | None:
     """Newest cached mmdb across tag dirs, or None. Tag dirs are date strings
-    (e.g. ``2026.06.17``) so a lexical sort is chronological."""
-    return _asset.newest_file(_geoip_root(), "*/*.mmdb")
+    (e.g. ``2026.06.17``) so a lexical sort is chronological. Both places are looked at, the cache and the one downloads go to, and the newer date
+    wins: a cache mounted read-only keeps its copy (an image prepared with ``fetch``) while the newer ones land in the temporary directory."""
+    roots = [state_dir("geoip")]
+    try:
+        roots.append(_geoip_root())
+    except OSError:
+        pass  # nowhere to write: the copy in the cache is all there is
+    found = [mmdb for root in roots for mmdb in (_asset.newest_file(root, "*/*.mmdb"),) if mmdb is not None]
+    return max(found, key=lambda mmdb: mmdb.parent.name) if found else None
 
 
 def _check_state_path() -> Path:
@@ -270,13 +278,20 @@ def ensure_geoip_mmdb() -> Path:
 
     # A process asks GitHub at most once, and one flight of the process does it (`_cached_asset.ensure_once`). The names are looked up at CALL time: the
     # tests (and the e2e harness) replace them on this module.
-    return _asset.ensure_once(
-        _SLOT,
-        cached=lambda: _cached_geoip_mmdb(),
-        check_due=lambda: _check_is_due(),
-        mark_checked=lambda: _mark_checked(),
-        fetch=lambda: _check_and_fetch(),
-    )
+    try:
+        return _asset.ensure_once(
+            _SLOT,
+            cached=lambda: _cached_geoip_mmdb(),
+            check_due=lambda: _check_is_due(),
+            mark_checked=lambda: _mark_checked(),
+            fetch=lambda: _check_and_fetch(),
+        )
+    except OSError:
+        # Nowhere to write, or no room left: a copy at hand is used, the launch goes on.
+        have = _cached_geoip_mmdb()
+        if have:
+            return have
+        raise
 
 
 def _check_and_fetch() -> Path:
