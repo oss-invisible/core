@@ -201,7 +201,6 @@ _RENEWAL_LOCK = threading.Lock()
 _RENEWAL: "Optional[Tuple[threading.Thread, threading.Event]]" = None
 _GENERATING = threading.Lock()
 _EXITING = threading.Event()
-_FAILED_UTC: "Optional[str]" = None
 _RENEWAL_SAID = False
 
 
@@ -210,14 +209,12 @@ class _LockHeld(RuntimeError):
 
 
 def _record_failure(root: Path, now: datetime) -> None:
-    """Remembers a renewal that failed, in this process and, best effort, for the other processes of the machine."""
-    global _FAILED_UTC
-    _FAILED_UTC = _utc(now)
+    """Writes down, best effort, that a renewal failed: the processes of the machine read it before they try again."""
     path = root / FAILURE_NAME
     tmp = path.with_name(path.name + ".%d.tmp" % os.getpid())
     try:
         root.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(json.dumps({"failed_utc": _FAILED_UTC}), encoding="utf-8")
+        tmp.write_text(json.dumps({"failed_utc": _utc(now)}), encoding="utf-8")
         os.replace(tmp, path)
     except OSError:
         try:
@@ -227,8 +224,6 @@ def _record_failure(root: Path, now: datetime) -> None:
 
 
 def _forget_failure(root: Path) -> None:
-    global _FAILED_UTC
-    _FAILED_UTC = None
     try:
         (root / FAILURE_NAME).unlink()
     except OSError:
@@ -236,8 +231,6 @@ def _forget_failure(root: Path) -> None:
 
 
 def _failed_lately(root: Path, now: datetime) -> bool:
-    if not _older_than(_FAILED_UTC, now, RENEW_RETRY_S):
-        return True
     try:
         stamp = json.loads((root / FAILURE_NAME).read_bytes().decode("utf-8"))["failed_utc"]
         return not _older_than(stamp, now, RENEW_RETRY_S)

@@ -145,7 +145,6 @@ def cache(tmp_path, monkeypatch) -> Path:
     monkeypatch.setattr(download, "_SLEEP", lambda seconds: None)   # the retries ask again at once
     monkeypatch.setattr(download, "_note", lambda message: None)
     monkeypatch.setattr(ss, "_RENEWAL", None, raising=False)
-    monkeypatch.setattr(ss, "_FAILED_UTC", None, raising=False)
     monkeypatch.setattr(ss, "_RENEWAL_SAID", False, raising=False)
     yield cache_dir
     renewal_done()
@@ -1230,7 +1229,6 @@ def test_the_lock_the_exit_waits_for_is_held_until_the_generation_is_in_place(ca
 def _another_process(monkeypatch) -> None:
     """What a second process of the machine starts with: the same cache, nothing in memory."""
     monkeypatch.setattr(ss, "_RENEWAL", None)
-    monkeypatch.setattr(ss, "_FAILED_UTC", None)
     monkeypatch.setattr(ss, "_RENEWAL_SAID", False)
     monkeypatch.setattr(ss, "_SLOT", asset.FlightSlot())
 
