@@ -49,6 +49,12 @@ def test_a_name_that_a_block_writes_again_is_refused():
         prefs.compose(nodes, SimpleNamespace())
 
 
+def test_a_name_that_two_blocks_write_is_refused():
+    block = pref_block((), lambda: {"a.name": 1}, names=("a.",))
+    with pytest.raises(ValueError, match="written twice"):
+        prefs.compose((block, block), SimpleNamespace())
+
+
 @pytest.mark.parametrize("value", [None, 1])
 def test_a_block_cannot_write_the_name_of_a_node_that_this_engine_does_not_write(monkeypatch, value):
     other = "linux" if value == 1 else None
