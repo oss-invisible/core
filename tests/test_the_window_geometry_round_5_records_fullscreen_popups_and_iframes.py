@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from _retail_scripts import load_window_geometry
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -219,7 +220,7 @@ def faithful_and_instant(monkeypatch):
         return value, bool(ready(value))
 
     monkeypatch.setattr(measure, "wait_stable", stub)
-    monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, measure, sleep=lambda seconds: None)
 
 
 def button_centre(name):
@@ -849,7 +850,7 @@ def test_a_key_chord_is_sent_with_sendinput_each_key_down_in_order_then_up_in_re
         user32 = User32()
 
     monkeypatch.setattr(measure, "api", lambda: Api())
-    monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, measure, sleep=lambda seconds: None)
     assert measure.press((CTRL, PLUS)) == [1, 1, 1, 1]
     assert sent == [(CTRL, 0), (PLUS, 0), (PLUS, measure.KEYEVENTF_KEYUP), (CTRL, measure.KEYEVENTF_KEYUP)]
 
