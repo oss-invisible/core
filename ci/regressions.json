@@ -2550,5 +2550,27 @@
   "fix": "oss-invisible/core@7fc436015605314d3d3420130c66abd1bbcc8fb3",
   "pr": "oss-invisible/core#500",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_trickled_download_reaches_the_deadline.py::test_one_byte_and_a_held_line_meet_the_deadline[urllib3]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a download that trickled never met its deadline: iter_content(65536) returned nothing until it held 64 KiB, so the check after each piece did not run",
+  "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_trickled_download_reaches_the_deadline.py::test_one_byte_and_a_held_line_meet_the_deadline[http-client]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a download that trickled never met its deadline: iter_content(65536) returned nothing until it held 64 KiB, so the check after each piece did not run",
+  "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  }
 ]
