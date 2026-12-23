@@ -101,7 +101,8 @@ def test_a_trial_resolves_both_ends_and_sends_no_event():
     a.drag_and_drop("#source", "#target", trial=True,
                     source_position={"x": 7, "y": 9}, target_position={"x": 61, "y": 13})
     assert [m for m, _ in c.sent if m == "Page.dispatchMouseEvent"] == []
-    assert [p["objectId"] for m, p in c.sent if m == "Page.getContentQuads"] == ["#source", "#target"]
+    assert [p["objectId"] for m, p in c.sent if m == "Page.getContentQuads"] == [
+        "#source", "#source", "#target", "#target"]
 
 
 class _Appears(_Injected):
