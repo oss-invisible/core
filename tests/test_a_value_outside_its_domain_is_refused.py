@@ -93,6 +93,12 @@ def test_a_pin_outside_the_domain_of_its_field_is_refused_with_the_field_and_the
     assert "pin " + key + ":" in str(refused.value) and re.search(r"is not (one of|between|a text)", str(refused.value))
 
 
+def test_the_text_rendering_mode_that_does_not_match_retail_is_refused():
+    """page-05: DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC (5), measured against retail, does not match it."""
+    with pytest.raises(ValueError, match="font.cleartype_rendering_mode"):
+        generate_profile(1, pin={"font.cleartype_rendering_mode": 5})
+
+
 def test_a_value_of_another_type_is_refused_before_the_domain():
     with pytest.raises(ValueError, match="screen.height: '720' is not a int"):
         generate_profile(SEED, pin={"screen.width": 1280, "screen.height": "720", "screen.dpr": 1.0})

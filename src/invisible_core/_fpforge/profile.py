@@ -782,6 +782,13 @@ def _screen_tier(width: int, height: int) -> str:
     return "ultrawide"
 
 
+def _rendering_mode(value: int) -> int:
+    """DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC is refused: measured against retail, it does not match it (page-05)."""
+    if value == 5:
+        raise ValueError("font.cleartype_rendering_mode cannot be 5, NATURAL_SYMMETRIC (page-05)")
+    return value
+
+
 def _text_quality(value: int) -> int:
     if value not in SYSTEM_TEXT_QUALITIES:
         raise ValueError("font.system_text_quality must be one of %s, not %r" % (SYSTEM_TEXT_QUALITIES, value))
@@ -1090,8 +1097,9 @@ class FontProfile:
     cleartype_level: int = constant(FONT_CLEARTYPE_LEVEL, source=_UNTUNED, domain=between(0, 100))
     #: DWRITE_PIXEL_GEOMETRY: flat, RGB, BGR.
     cleartype_pixel_structure: int = constant(FONT_CLEARTYPE_PIXEL_STRUCTURE, source=_UNTUNED, domain=one_of(0, 1, 2))
-    #: DWRITE_RENDERING_MODE: DEFAULT (0) to NATURAL_SYMMETRIC (5), and OUTLINE (6).
-    cleartype_rendering_mode: int = constant(FONT_CLEARTYPE_RENDERING_MODE, source=_UNTUNED, domain=between(0, 6))
+    #: DWRITE_RENDERING_MODE, without NATURAL_SYMMETRIC (5): measured against retail it does not match (page-05).
+    cleartype_rendering_mode: int = constant(FONT_CLEARTYPE_RENDERING_MODE, source=_UNTUNED,
+                                             check=_rendering_mode, domain=between(0, 6))
     freetype_gamma: int = constant(FONT_FREETYPE_GAMMA, source="the FreeType curve that matches DirectWrite's",
                                    domain=between(50, 500))
     freetype_contrast: int = constant(FONT_FREETYPE_CONTRAST, source="the FreeType curve that matches DirectWrite's",
