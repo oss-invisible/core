@@ -2953,5 +2953,27 @@
   "fix": "oss-invisible/core@af29f0b1b9ce56fac501a6de8a923f218e900d2f",
   "pr": "oss-invisible/core#523",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_close_returns_when_the_browser_has_exited.py::test_what_a_sender_starts_is_not_waited_for[True]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
+  "fix": "oss-invisible/core@7ba5608c28ef455af1bbf4c12a1efbba1942b620",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_close_returns_when_the_browser_has_exited.py::test_a_child_of_a_sender_stays_one_after_the_sender_has_gone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
+  "fix": "oss-invisible/core@7ba5608c28ef455af1bbf4c12a1efbba1942b620",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  }
 ]
