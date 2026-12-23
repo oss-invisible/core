@@ -46,6 +46,11 @@ NODES = (
     pref("zoom.stealth.screen.frame_border", _PANEL, lambda w, h, dpr: _frame_at(dpr, w, h).border),
     pref("zoom.stealth.screen.maximized_ui", _PANEL + ("screen.taskbar_px",), _maximized_ui),
     pref("zoom.stealth.screen.popup_ui", _PANEL, lambda w, h, dpr: _frame_at(dpr, w, h).popup_ui),
+    # The bars of the restored browser window in the two densities. Firefox picks
+    # the density from the window's own inner height, so the engine takes the two
+    # and picks once the client has chosen a viewport.
+    pref("zoom.stealth.screen.normal_ui", _PANEL, lambda w, h, dpr: _frame_at(dpr, w, h).ui_normal),
+    pref("zoom.stealth.screen.compact_ui", _PANEL, lambda w, h, dpr: _frame_at(dpr, w, h).ui_compact),
     # The client origin of a popup for an out-of-process frame before its first matrix (retail 159.0).
     pref("zoom.stealth.screen.popup_client_top", _PANEL, lambda w, h, dpr: _frame_at(dpr, w, h).popup_client_top),
     # No window is sized below these, real or declared: the host's own minimum

@@ -114,11 +114,13 @@ def gpu_pref_as_three(prefs):
     """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`),
     with the `force_srgb` pref the core wrote until the engine declared the output colour profile, with the output latency
     before it was drawn, without the two bounds of the start delay, which did not exist, and without the two prefs of the
-    minimum track size, which the core declared after (their values: tests/test_window_frame_formulas.py)."""
+    minimum track size and of the two bars of a restored window, which the core declared after (their values:
+    tests/test_window_frame_formulas.py and tests/test_chrome_density_and_maximized_bar.py)."""
     from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
     prefs = dict(prefs)
     prefs["gfx.color_management.force_srgb"] = True
-    for name in ("zoom.stealth.screen.min_track_width", "zoom.stealth.screen.min_track_height"):
+    for name in ("zoom.stealth.screen.min_track_width", "zoom.stealth.screen.min_track_height",
+                 "zoom.stealth.screen.normal_ui", "zoom.stealth.screen.compact_ui"):
         del prefs[name]
     gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
     prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))

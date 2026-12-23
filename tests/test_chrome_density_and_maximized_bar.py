@@ -103,10 +103,13 @@ def test_declared_maximized_ui_is_the_density_rule(dpr, avail_css, expected):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("w,h,dpr", [(1920, 1080, 1.5), (3840, 2160, 2.0), (1920, 1080, 1.0)])
-def test_only_the_maximized_bar_is_declared_to_the_engine(w, h, dpr):
+def test_the_maximized_bar_and_the_two_bars_of_a_restored_window_are_declared_to_the_engine(w, h, dpr):
     p, prefs = _declared(w, h, dpr)
     got = prefs["zoom.stealth.screen.maximized_ui"]
     assert got == declared_maximized_ui(p.screen.frame, p.screen.css_avail_height) and type(got) is int
+    for name, density in (("normal_ui", "normal"), ("compact_ui", "compact")):
+        assert prefs["zoom.stealth.screen." + name] == chrome_height_device(dpr, density), name
+        assert type(prefs["zoom.stealth.screen." + name]) is int, name
     for gone in ("ui_normal", "ui_compact", "compact_below_css", "restored_position",
                  "min_inner_width_css", "min_inner_height_css"):
         assert "zoom.stealth.screen." + gone not in prefs, gone
