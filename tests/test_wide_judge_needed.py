@@ -1,7 +1,7 @@
 """Does a run have to take the digests of 200,000 seeds? The rules of scripts/wide_judge_needed.py (#419).
 
 tests/test_every_value_of_a_seed_is_held.py holds 2,000 seeds on every leg of the suite; the `wide-judge` job of
-ci.yml takes 200,000 where a value of a seed can move, their digests and their invariants, and `gate` requires it.
+ci.yml takes the digests of 200,000 where a value of a seed can move, and `gate` requires it.
 What is held here:
 
   1. A push, a change of the package (`src/`), of its build (`pyproject.toml`), of the judge or of the job needs it; a
@@ -83,7 +83,6 @@ def _decide(tmp_path, changed, event="pull_request"):
 
 @pytest.mark.parametrize("changed", [["src/invisible_core/prefs.py"], ["src/invisible_core/data/machine/threads.json"],
                                      ["pyproject.toml"], ["tests/_every_value_of_a_seed.py"],
-                                     ["tests/_no_impossible_value.py"],
                                      ["tests/test_every_value_of_a_seed_is_held.py"], [".github/workflows/ci.yml"],
                                      ["scripts/wide_judge_needed.py"]])
 def test_the_package_its_build_the_judge_and_the_job_need_it(tmp_path, changed):
@@ -130,8 +129,7 @@ def test_the_jobs_own_files_exist():
 
 
 #: What the pieces and the verdict of the wide judge run, by what is judged.
-JUDGES = {"invariants": ("tests/_no_impossible_value.py wide-piece", "tests/_no_impossible_value.py wide-verdict pieces/invariants"),
-          "wide": ("tests/_every_value_of_a_seed.py wide-piece wide",
+JUDGES = {"wide": ("tests/_every_value_of_a_seed.py wide-piece wide",
                    "tests/_every_value_of_a_seed.py wide-verdict wide pieces/wide"),
           "wide-as-before": ("tests/_every_value_of_a_seed.py wide-piece wide-as-before",
                              "tests/_every_value_of_a_seed.py wide-verdict wide-as-before pieces/wide-as-before")}
@@ -169,7 +167,7 @@ def _problems(spec: dict) -> list[str]:
     matrix = ((piece.get("strategy") or {}).get("matrix")) or {}
     commands = {j.get("name"): j.get("command") for j in matrix.get("judge") or []}
     if commands != {name: command for name, (command, _) in JUDGES.items()}:
-        out.append("the matrix does not judge the three things")
+        out.append("the matrix does not judge the two things")
     pieces = matrix.get("piece") or []
     runs = [str(s.get("run", "")) for s in piece.get("steps") or []]
     if set(matrix) != {"judge", "piece"} or pieces != list(range(len(pieces))) or not any(
@@ -187,6 +185,11 @@ def _problems(spec: dict) -> list[str]:
         if 'test "${{ needs.%s.result }}" = "success"' % job not in str(gate.get("steps")):
             out.append(f"gate does not require the success of {job}")
     return out
+
+
+def _runs(step: dict, command: str) -> bool:
+    """A line of the step is exactly the command: `wide` is not found inside `wide-as-before`."""
+    return f"python {command}" in [line.strip() for line in str(step.get("run", "")).splitlines()]
 
 
 def _ci() -> dict:
@@ -218,7 +221,7 @@ def test_the_check_of_the_workflow_can_fail():
                  lambda j: j["wide-judge-piece"]["strategy"]["matrix"].update(exclude=[{"piece": 0}])):
         assert broken(kept) == ["the pieces of the matrix are not the pieces the command cuts"]
     assert broken(lambda j: j["wide-judge-piece"]["strategy"]["matrix"]["judge"].pop(0)) == [
-        "the matrix does not judge the three things"]
+        "the matrix does not judge the two things"]
     assert broken(lambda j: j["wide-judge"].pop("needs")) == ["wide-judge does not wait for the pieces"]
     for _, command in JUDGES.values():
         assert broken(lambda j: j["wide-judge"].update(
@@ -289,11 +292,3 @@ def test_the_verdict_is_red_unless_every_seed_is_judged_once(small, tmp_path, ch
         small.covered(folder, "wide")
 
 
-def test_the_verdict_on_the_invariants_is_red_on_a_seed_that_breaks_one(small, tmp_path):
-    import _no_impossible_value as invariants
-    entries = invariants.wide_intervals(range(small.INTERVALS), jobs=1)
-    small.write_record(tmp_path / "all.json", "invariants", entries)
-    read = small.covered(tmp_path, "invariants")
-    assert invariants.report(read) is True
-    read[2]["found"].append([11, invariants.INVARIANTS[0].name, "x"])
-    assert invariants.report(read) is False

@@ -2298,72 +2298,72 @@
   "pr": "oss-invisible/core#466",
   "added": "2026-12-21"
  },
-  {
-    "test": "tests/test_regressions_fix_ancestry.py::test_a_row_whose_fix_the_commit_judged_does_not_contain_is_red",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "a row whose fix is a commit of a trial branch was skipped by every candidate, in silence",
-    "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
-    "pr": "oss-invisible/core#467",
-    "added": "2026-12-21"
-  },
-  {
-    "test": "tests/test_regressions_fix_ancestry.py::test_a_row_of_main_may_trade_a_fix_that_main_lacks_for_one_that_it_holds",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "a row of main could not replace a fix that main does not contain with the commit that is on main",
-    "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
-    "pr": "oss-invisible/core#467",
-    "added": "2026-12-21"
-  },
-  {
-    "test": "tests/test_regressions_fix_ancestry.py::test_the_repository_judged_is_the_one_of_root_origin_never_the_jobs",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "a job that ran the registry of another repository judged its rows of the job's repository on the wrong history",
-    "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
-    "pr": "oss-invisible/core#467",
-    "added": "2026-12-22"
-  },
-  {
-    "test": "tests/test_regressions_fix_ancestry.py::test_a_new_fix_that_carries_another_change_than_the_old_one_is_red",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "a row of main could trade its fix for any commit of main, also one that does not carry the fix",
-    "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
-    "pr": "oss-invisible/core#467",
-    "added": "2026-12-22"
-  },
-  {
-    "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_a_line_that_ended_is_red_in_every_round_that_can_reach_the_queue",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "ci/wrapper-line named a branch deleted when the line was merged into the wrapper's main: the round of the pull request was green, because it tried the branch its body declared, and the merge queue, which has no body, was the first red (run 50992338883)",
-    "fix": "oss-invisible/core@e3633932fe4824a42c3ae492537e66c44eac3fe6",
-    "pr": "oss-invisible/core#469",
-    "added": "2026-12-22"
-  },
-  {
-    "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "the job that runs the wrapper's unit suite on this core kept one process after the wrapper's own legs moved to four workers: 26 minutes on Windows with a limit of 30, so a slower runner was cut with a fifth of the suite still to run and the round was red with no failing test (run 50995512958)",
-    "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
-    "pr": "oss-invisible/core#469",
-    "added": "2026-12-22"
-  },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_row_whose_fix_the_commit_judged_does_not_contain_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row whose fix is a commit of a trial branch was skipped by every candidate, in silence",
+  "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_row_of_main_may_trade_a_fix_that_main_lacks_for_one_that_it_holds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row of main could not replace a fix that main does not contain with the commit that is on main",
+  "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_the_repository_judged_is_the_one_of_root_origin_never_the_jobs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a job that ran the registry of another repository judged its rows of the job's repository on the wrong history",
+  "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_new_fix_that_carries_another_change_than_the_old_one_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row of main could trade its fix for any commit of main, also one that does not carry the fix",
+  "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_a_line_that_ended_is_red_in_every_round_that_can_reach_the_queue",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ci/wrapper-line named a branch deleted when the line was merged into the wrapper's main: the round of the pull request was green, because it tried the branch its body declared, and the merge queue, which has no body, was the first red (run 50992338883)",
+  "fix": "oss-invisible/core@e3633932fe4824a42c3ae492537e66c44eac3fe6",
+  "pr": "oss-invisible/core#469",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the job that runs the wrapper's unit suite on this core kept one process after the wrapper's own legs moved to four workers: 26 minutes on Windows with a limit of 30, so a slower runner was cut with a fifth of the suite still to run and the round was red with no failing test (run 50995512958)",
+  "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
+  "pr": "oss-invisible/core#469",
+  "added": "2026-12-22"
+ },
  {
   "test": "tests/test_regressions_fix_ancestry.py::test_a_shallow_checkout_that_another_process_completed_meanwhile_is_judged",
   "os": [
@@ -2417,6 +2417,28 @@
   "defect": "the test of the measure through two proxies judged that they did not wait for each other by a bound of 2.7 s on two answers of 1.5 s, and a Windows runner took 2.84 s with the requests in parallel (run 51197663510)",
   "fix": "oss-invisible/core@92d189b0fdc8b163eb5353bee061c2553d0592da",
   "pr": "oss-invisible/core#473",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_the_text_rendering_mode_that_does_not_match_retail_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin of font.cleartype_rendering_mode 5 (NATURAL_SYMMETRIC) was accepted, a text rendering mode that does not match retail Firefox",
+  "fix": "oss-invisible/core@594e446166d3075f774b25a6823f73fa79e3f3d2",
+  "pr": "oss-invisible/core#495",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_a_value_the_engine_would_cut_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin the engine cuts (processors above 128, ClearType contrast above 100, FreeType gamma above 400 or contrast above 100) was accepted and declared, and no page ever read it",
+  "fix": "oss-invisible/core@69602bcb6d298f29e4ee2e3fa948b427e84aab78",
+  "pr": "oss-invisible/core#495",
   "added": "2026-12-23"
  }
 ]

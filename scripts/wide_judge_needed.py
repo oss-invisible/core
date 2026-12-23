@@ -3,8 +3,7 @@
 
 tests/test_every_value_of_a_seed_is_held.py holds the digests of every value 2,000 seeds give, on every leg of the
 suite. `python tests/_every_value_of_a_seed.py wide` takes them over 200,000 seeds and compares them with HELD_WIDE of
-the same file: what a rare seed gives, which 2,000 seeds do not reach. `python tests/_no_impossible_value.py wide`
-checks on the same seeds that none gives a value no real machine has. They cost minutes, so the job runs them where a
+the same file: what a rare seed gives, which 2,000 seeds do not reach. They cost minutes, so the job runs them where a
 value of a seed can move:
 
   * the event is a push (to main: the workflow only runs on main);
@@ -31,9 +30,7 @@ JOB_FILES = (
     ".github/workflows/ci.yml",
     "scripts/wide_judge_needed.py",
     "tests/_every_value_of_a_seed.py",
-    "tests/_no_impossible_value.py",
     "tests/test_every_value_of_a_seed_is_held.py",
-    "tests/test_no_seed_gives_an_impossible_value.py",
     "tests/test_wide_judge_needed.py",
 )
 

@@ -921,8 +921,8 @@ jobs:
 
   # THE WIDE JUDGE (#419). tests/test_every_value_of_a_seed_is_held.py holds the digests of every value 2,000 seeds give, on every leg of
   # `tests`; `python tests/_every_value_of_a_seed.py wide` takes them over 200,000 seeds and compares them with its HELD_WIDE, which reaches
-  # the rare seeds 2,000 do not. Before it, `python tests/_no_impossible_value.py wide` checks on the same 200,000 seeds that none gives a
-  # value no real machine has (the invariants of tests/_no_impossible_value.py, each with its source). It runs where a value of a seed can move: on every push to main, and on a pull request or a merge group that
+  # the rare seeds 2,000 do not. The invariants of a seed's machine are not taken here: tests/test_every_rule_holds_on_every_combination.py
+  # reads each one, in the suite, on every combination of the fields it reads. It runs where a value of a seed can move: on every push to main, and on a pull request or a merge group that
   # touches the package (src/), its build, the judge or this job. scripts/wide_judge_needed.py decides, with its reason in the step summary
   # (tested by tests/test_wide_judge_needed.py); an event it does not know is red. Anywhere else the job says so and is green, so `gate`
   # requires `success` and a skip is never a pass. One leg, on Linux: the hand, read whole, has a digest for each system (the last bit of its
@@ -936,7 +936,6 @@ jobs:
       fail-fast: false
       matrix:
         judge:
-          - {name: invariants, command: tests/_no_impossible_value.py wide-piece}
           - {name: wide, command: tests/_every_value_of_a_seed.py wide-piece wide}
           - {name: wide-as-before, command: tests/_every_value_of_a_seed.py wide-piece wide-as-before}
         piece: [0, 1, 2, 3, 4]
@@ -995,11 +994,6 @@ jobs:
       - if: steps.decide.outputs.run == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
         with:
-          pattern: wide-judge-invariants--*
-          path: pieces/invariants
-      - if: steps.decide.outputs.run == 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
-        with:
           pattern: wide-judge-wide--*
           path: pieces/wide
       - if: steps.decide.outputs.run == 'true'
@@ -1007,9 +1001,6 @@ jobs:
         with:
           pattern: wide-judge-wide-as-before--*
           path: pieces/wide-as-before
-      - name: no impossible value over 200,000 seeds
-        if: steps.decide.outputs.run == 'true'
-        run: python tests/_no_impossible_value.py wide-verdict pieces/invariants
       - name: every value of 200,000 seeds, against HELD_WIDE
         if: steps.decide.outputs.run == 'true'
         run: python tests/_every_value_of_a_seed.py wide-verdict wide pieces/wide
