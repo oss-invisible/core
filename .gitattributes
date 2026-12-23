@@ -45,3 +45,6 @@ scripts/chain_guard/data/** -text
 
 # The sheet tools bundle is an encrypted binary file, read byte for byte by gpg on every system.
 scripts/sheets/data/** -text
+
+# The font manifest of before the 78, read byte for byte by the seed digests (tests/_every_value_of_a_seed.py).
+tests/_font_manifest_before.list -text
