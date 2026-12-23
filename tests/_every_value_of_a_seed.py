@@ -84,7 +84,7 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
-    return with_the_generics(gpu_pref_as_three(prefs)) if os.environ.get(AS_THREE) else prefs
+    return with_the_fonts_of_before(gpu_pref_as_three(prefs)) if os.environ.get(AS_THREE) else prefs
 
 
 #: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref: `wide-as-before` sets it, and the processes of the pool inherit it.
@@ -128,9 +128,14 @@ GENERICS = chr(10).join([
 ])
 
 
-def with_the_generics(prefs):
-    """The prefs with the generic-family table of before put back."""
-    return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS})
+#: The font manifest the core declared until the 78, when it listed the fonts of an older Windows: the same for every seed. Kept only to find the
+#: digests of before again.
+MANIFEST_BEFORE = (HERE / "_font_manifest_before.list").read_bytes().decode("utf-8")
+
+
+def with_the_fonts_of_before(prefs):
+    """The prefs with the generic-family table and the font manifest of before put back."""
+    return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS, "zoom.stealth.fonts.manifest": MANIFEST_BEFORE})
 
 
 def _hand(seed):
@@ -244,7 +249,7 @@ def wide():
 
 
 def wide_as_before():
-    """The 200,000 seeds with the GPU pref put back as three and the generic-family table put back: the two surfaces of the prefs are the digests of before the GPU pref, so no seed gives a page another GPU."""
+    """The 200,000 seeds with the GPU pref put back as three and the generic-family table and the font manifest put back: the two surfaces of the prefs are the digests of before the GPU pref, so no seed gives a page another GPU."""
     from test_every_value_of_a_seed_is_held import BEFORE_THE_GPU_PREF_WIDE
     os.environ[AS_THREE] = "1"
     got, held = digests(_seeds(200_000), jobs=None), on_this_system(BEFORE_THE_GPU_PREF_WIDE)
