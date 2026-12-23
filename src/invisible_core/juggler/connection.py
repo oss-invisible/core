@@ -42,7 +42,7 @@ import time
 import weakref
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from .. import _engine_env
+from .. import _engine_env, _linux_deps
 from .._offloop import off_the_loop
 from .. import process as _process_module
 from ..process import TOKEN_VAR, TREE_REFRESH, EngineTree, Reaper, SessionToken, register_tree
@@ -1561,8 +1561,16 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     argv.append("-silent")
 
     full_env = _engine_env.compose(os.environ if env is None else env, locale, windows_version)
+    full_env.update(_engine_env.a_cache_it_can_write(full_env))
     spawn = _spawn_windows if sys.platform == "win32" else _spawn_posix
-    to_browser, from_browser, p = spawn(executable, argv, full_env)
+    try:
+        to_browser, from_browser, p = spawn(executable, argv, full_env)
+    except FileNotFoundError as error:
+        # The file is there and the kernel does not find what runs it: the loader of another C library (Alpine).
+        if not sys.platform.startswith("linux") or not os.path.exists(executable):
+            raise
+        raise RuntimeError("the browser cannot run on this system. %s"
+                           % _linux_deps.install_advice(_linux_deps.read_os_release())) from error
     # The security state (intermediates, OneCRL, CRLite) is NOT placed here: `launch.write_user_js` copies it into the profile, before this function is called, from the
     # cache, and writes no pref for it. A newer one is looked for by the age of the generation: see RENEWAL in `_security_state`.
     # ⛔ THE SESSION'S TOKEN MEANS THIS LAUNCH'S TREE from here on: `find_processes` and `reap` list and end it from the
@@ -1604,8 +1612,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         coda = "\n".join(("    " + r) for r in output.tail()) or "    (nothing)"
         raise RuntimeError(
             "the browser exited during startup, before the protocol could be "
-            "used.\n  exit code : %s\n  command   : %s\n  it printed:\n%s"
-            % (p.returncode, " ".join([executable] + argv), coda))
+            "used.\n  exit code : %s\n  command   : %s\n  it printed:\n%s%s"
+            % (p.returncode, " ".join([executable] + argv), coda, _linux_deps.startup_hint(executable)))
     c = Connection(to_browser, from_browser, p)
     c.ready_seen = seen
     c.output = output

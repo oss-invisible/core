@@ -407,13 +407,13 @@ jobs:
           print(f"{passed} cases ran")
           PY
 
-  # THE HEADLESS DISPLAY IS A REAL Xvfb, AND THIS IS WHERE IT IS RUN. The six e2e cases of tests/test_headless.py start the real X
+  # THE HEADLESS DISPLAY IS A REAL Xvfb, AND THIS IS WHERE IT IS RUN. The eight e2e cases of tests/test_headless.py start the real X
   # server the headless launch spawns (no browser): sessions racing for a display, a stop right after a start, a display that is not on
-  # the network, one that does not outlive a killed owner, one that refuses a client without the session's cookie, and a dual-stack
+  # the network, one that does not outlive a killed owner, one that refuses a client without the session's cookie, one that a client coming and going does not end, one whose killed owner had no other client, and a dual-stack
   # listener on the X port. `tests` leaves them out (its addopts exclude e2e) and the gate of the series takes only the files that
   # name INVPW_BINARY_PATH, which this file does not, so before this job nothing ran them. `_headless.py` starts only `Xvfb` (it
   # writes the cookie itself, with no `xauth`), so that is the only package. A case that skips (no Xvfb on the PATH) checked
-  # nothing, so fewer than six passes is red.
+  # nothing, so fewer than eight passes is red.
   headless-display:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -429,12 +429,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb
           command -v Xvfb
-      - name: the six cases that start a real Xvfb
+      - name: the eight cases that start a real Xvfb
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_headless.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -p no:rerunfailures -v -rs | tee headless-report.txt
-      # The six cases or nothing: a run in which one of them skipped checked nothing.
+      # The eight cases or nothing: a run in which one of them skipped checked nothing.
       - name: Refuse a run in which the real-Xvfb cases did not all run
         shell: bash
         run: |
@@ -443,8 +443,8 @@ jobs:
           text = pathlib.Path("headless-report.txt").read_text(encoding="utf-8", errors="ignore")
           m = re.search(r"(\d+) passed", text)
           passed = int(m.group(1)) if m else 0
-          if passed < 6:
-              print(f"only {passed} of the 6 real-Xvfb cases ran", file=sys.stderr)
+          if passed < 8:
+              print(f"only {passed} of the 8 real-Xvfb cases ran", file=sys.stderr)
               sys.exit(1)
           print(f"{passed} cases ran")
           PY
