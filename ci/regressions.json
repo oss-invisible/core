@@ -322,6 +322,17 @@
   "added": "2026-12-06"
  },
  {
+  "test": "tests/test_a_context_an_adapter_makes_has_the_position_of_its_session.py::test_a_context_with_no_position_of_its_own_is_born_with_the_sessions_and_follows_the_file",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context made with no position of its own was born without the position of the session, so an adapter had to write it and the context stopped following the persona file",
+  "fix": "oss-invisible/core@f3f286f4afb89f895f8d63c1fc016b9431fd47eb",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_tar_in_a_workflow_is_given_no_path.py::test_a_tar_that_extracts_in_a_workflow_is_given_no_path",
   "os": [
    "linux",
