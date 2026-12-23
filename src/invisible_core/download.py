@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 import platform
 import re
@@ -16,6 +17,7 @@ from pathlib import Path
 
 import platformdirs
 import requests
+import urllib3.exceptions
 
 from . import _trust, environment
 from ._owned_dirs import LOCK_NAME, hold_dir, release_owned_dir, sweep_locked
@@ -452,6 +454,49 @@ def _download_file(url, dst: Path, chunk_size: int = 1 << 16, progress=None,
     return _with_retries(_one_attempt, name, attempts)
 
 
+def _arriving(r, chunk_size: int):
+    """The body of ``r``, each piece as soon as the socket has it.
+
+    ``r.iter_content(n)`` hands nothing over until it holds n bytes or the
+    stream ends, so a connection that sends one byte at a time never comes back
+    to the caller and the deadline is never looked at. ``read1`` answers with
+    what has arrived. urllib3 2 has it on ``r.raw``; urllib3 1, which
+    ``requests`` still allows, has it only on the ``http.client`` response
+    underneath, which neither decodes a ``Content-Encoding`` nor complains
+    about a short body. The errors are the ones ``iter_content`` raises, so
+    what is asked again does not change.
+    """
+    raw = getattr(r, "raw", None)
+    read = getattr(raw, "read1", None)
+    below = None
+    if read is None:
+        below = getattr(raw, "_fp", None)
+        read = getattr(below, "read1", None)
+        if read is None or r.headers.get("Content-Encoding", "identity") != "identity":
+            yield from r.iter_content(chunk_size)
+            return
+    try:
+        while True:
+            if below is None:
+                chunk = read(chunk_size, decode_content=True)
+            else:
+                chunk = read(chunk_size)
+            if not chunk:
+                break
+            yield chunk
+        missing = getattr(below, "length", None)
+        if missing:
+            raise http.client.IncompleteRead(b"", missing)
+    except (urllib3.exceptions.ProtocolError, http.client.HTTPException) as exc:
+        raise requests.exceptions.ChunkedEncodingError(exc)
+    except urllib3.exceptions.DecodeError as exc:
+        raise requests.exceptions.ContentDecodingError(exc)
+    except urllib3.exceptions.SSLError as exc:
+        raise requests.exceptions.SSLError(exc)
+    except (urllib3.exceptions.ReadTimeoutError, OSError) as exc:
+        raise requests.ConnectionError(exc)
+
+
 def _download_once(url: str, dst: Path, chunk_size: int = 1 << 16, progress=None) -> None:
     """One attempt. If ``progress`` is given it is called with
     ``(bytes_done, total_bytes)`` as the download proceeds (total is 0 when the
@@ -479,7 +524,7 @@ def _download_once(url: str, dst: Path, chunk_size: int = 1 << 16, progress=None
         total = int(r.headers.get("Content-Length") or 0)
         done = 0
         with open(dst, "wb") as f:
-            for chunk in r.iter_content(chunk_size):
+            for chunk in _arriving(r, chunk_size):
                 if chunk:
                     f.write(chunk)
                     done += len(chunk)
