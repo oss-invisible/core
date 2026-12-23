@@ -1448,7 +1448,7 @@
   ],
   "defect": "a goto in flight when its page closed raised the abort of the navigation, which the engine reports just before it reports the page as detached, instead of the closed-page error",
   "fix": "oss-invisible/core@fff7ff3b80ef50f0392be3b47573fccd7a5a12ce",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#507",
   "added": "2026-12-23"
  },
  {
@@ -1493,6 +1493,13 @@
   "defect": "the certificate state of a profile (intermediates, OneCRL, CRLite) was renewed only by `fetch`: a machine that did not run it again kept one generation for ever, and from ten days on the engine ignores the CRLite filter",
   "fix": "oss-invisible/core@64c55b5f91e28073635a6a12d6d69acaa4931ff6",
   "pr": "oss-invisible/core#491",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_seeds_share_the_gpu_vendors_as_firefox_users_do.py::test_the_seeds_share_the_gpu_vendors_as_firefox_users_do",
+  "defect": "an NVIDIA GPU came out of 48 seeds in 100 where about 14 in 100 Windows machines of the three vendors have one",
+  "fix": "oss-invisible/core@e8a1759c4c9ed4268546d2615da11ccfb624b930",
+  "pr": "oss-invisible/core#433",
   "added": "2026-12-23"
  },
  {
@@ -1734,7 +1741,7 @@
   ],
   "defect": "an action on a page covered by another tab waited for animation frames of a hidden page, seconds each, and with many covered pages that animate ran out its whole timeout",
   "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#507",
   "added": "2026-12-23"
  },
  {
@@ -2255,6 +2262,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_world_registry_has_one_guard.py::test_a_read_answers_while_the_new_documents_worlds_arrive",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a read right after goto could fail with 'Locator.count: dictionary changed size during iteration': the command's thread walked the registry of the page's worlds to forget a dead one while the reader thread wrote the new document's worlds, and the pop after the walk could drop a world just born (run 51335980534 of the wrapper)",
+  "fix": "oss-invisible/core@bb997e7a70f1c590d42383ce22e18ccf1049b63c",
+  "pr": "oss-invisible/core#507",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1600x1200]",
   "os": [
    "linux",
@@ -2504,7 +2522,7 @@
   ],
   "defect": "a command in flight on a page that closed under it (window.close() inside the click being dispatched) got no reply and ended 5 s later with an error about the page not handling the event, instead of the closed-page error at once",
   "fix": "oss-invisible/core@170a03429e24d9141eeeb1ddebbf7802fc711a2b",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#507",
   "added": "2026-12-23"
  },
  {
@@ -2649,5 +2667,27 @@
     "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
     "pr": "oss-invisible/core#469",
     "added": "2026-12-22"
-  }
+  },
+ {
+  "test": "tests/test_a_trickled_download_reaches_the_deadline.py::test_one_byte_and_a_held_line_meet_the_deadline[urllib3]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a download that trickled never met its deadline: iter_content(65536) returned nothing until it held 64 KiB, so the check after each piece did not run",
+  "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
+  "pr": "oss-invisible/core#506",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_trickled_download_reaches_the_deadline.py::test_one_byte_and_a_held_line_meet_the_deadline[http-client]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a download that trickled never met its deadline: iter_content(65536) returned nothing until it held 64 KiB, so the check after each piece did not run",
+  "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
+  "pr": "oss-invisible/core#506",
+  "added": "2026-12-23"
+ }
 ]
