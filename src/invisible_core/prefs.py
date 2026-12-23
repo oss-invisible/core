@@ -381,6 +381,31 @@ _WIN_LOOK_AND_FEEL: Dict[str, int] = {
 # ──────────────────────────────────────────────────────────────────────
 
 _BASELINE: Dict[str, Any] = {
+    # The middle button as on Windows. The Linux build defaults to the X11 habit
+    # (modules/libpref/init/all.js `middlemouse.paste` and
+    # `middlemouse.scrollbarPosition` true, browser/app/profile/firefox.js
+    # `general.autoScroll` false), which a page reads: the host's selection is
+    # pasted into its field, the page does not autoscroll, and a middle click on
+    # a scrollbar jumps there. These are the Windows defaults of the same files.
+    "middlemouse.paste":                                  False,
+    "middlemouse.scrollbarPosition":                      False,
+    "general.autoScroll":                                 True,
+    # The other preferences whose default differs from the Windows build and
+    # that a page can read through behaviour (StaticPrefList.yaml, all.js and
+    # firefox.js, XP_WIN): the selection is not copied to the X11 primary
+    # selection, a middle click on a link opens a tab, holding the button on a
+    # scrollbar track stops at the pointer, a thumb dragged away from its bar
+    # snaps back, the fullscreen transition takes its 200 ms, the names of the
+    # fallback fonts are read after a minute, and the parser yields to pending
+    # input while a page loads.
+    "clipboard.autocopy":                                 False,
+    "middlemouse.openNewWindow":                          False,
+    "layout.scrollbars.click_and_hold_track.continue_to_end": False,
+    "slider.snapMultiplier":                              6,
+    "full-screen-api.transition-duration.enter":          "200 200",
+    "full-screen-api.transition-duration.leave":          "200 200",
+    "gfx.font_loader.delay":                              60000,
+    "content.sink.pending_event_mode":                    1,
     # Turn off Firefox's own resistFingerprinting; we do our own via patches.
     # The CSS property set a page enumerates has to match retail, and ours was
     # one short. Measured 2026-08-10 against a Firefox 151.0 downloaded from
@@ -1052,6 +1077,10 @@ _BASELINE: Dict[str, Any] = {
     # default) so no GPU-name leak; requestAdapter may be null on a GPU-less host, which
     # is itself plausible for a real Windows machine.
     "dom.webgpu.enabled":                                 True,
+    # The same default, one line down (StaticPrefList.yaml
+    # `dom.webgpu.service-workers.enabled`: true on XP_WIN, early beta only
+    # elsewhere): a retail Windows service worker has `navigator.gpu`.
+    "dom.webgpu.service-workers.enabled":                 True,
 
     # Audio fingerprint noise OFF. RE 2026-06-22: the per-session OfflineAudioContext
     # noise (gated by hw_seed) was THE dominant driver of the studied system's tampering_ml on Windows

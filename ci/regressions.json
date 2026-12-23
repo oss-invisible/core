@@ -388,6 +388,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_every_job_that_runs_pytest_has_a_ceiling.py::test_every_job_that_runs_pytest_declares_timeout_minutes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "jobs that run pytest declared no timeout-minutes, so a hung test would have kept the job six hours and left no log; every job that runs pytest now has a ceiling and a test still running after 300 s writes the stack of every thread",
+  "fix": "oss-invisible/core@f386030361cd74f3f16c3f301c1dfc94ac25f6c6",
+  "pr": "oss-invisible/core#502",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_regressions_node.py::test_a_node_test_that_fails_by_assertion_on_the_parent_of_its_fix_is_proved",
   "os": [
    "linux",
@@ -905,6 +916,17 @@
   "added": "2026-12-14"
  },
  {
+  "test": "tests/test_juggler_lifecycle.py::test_goto_follows_the_fall_back_to_http",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED while the page opened: the engine falls back to http with a new navigation that closes the first, and the client followed only the first",
+  "fix": "oss-invisible/core@c1ee6e5be8f833ba4756f243c3958edeb9c069f8",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone.py::test_an_address_with_no_country_takes_the_country_of_the_zone",
   "os": [
    "linux",
@@ -1298,6 +1320,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_ci_tests_not_weakened.py::test_ci_runs_the_check_on_a_pull_request_with_the_judge_of_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nothing on a pull request refused a change that weakens a test that exists (a skip, an xfail, a removed assertion): only the reading of the diff did",
+  "fix": "oss-invisible/core@88b089239aa911daa5d443752909649409800fd3",
+  "pr": "oss-invisible/core#502",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_core_trusts_the_authorities_of_the_system.py::test_a_download_trusts_the_authorities_of_the_system",
   "os": [
    "linux",
@@ -1417,6 +1450,17 @@
   "fix": "oss-invisible/core@a181f1a96966e3f302e9e8dec229c13e1723dad9",
   "pr": "oss-invisible/core#430",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_probes_speak_to_a_proxy_as_the_browser_does.py::test_the_connect_of_the_probe_on_443_is_the_one_of_the_browser",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the probes of the exit sent a proxy a CONNECT and a SOCKS5 greeting that the browser does not send",
+  "fix": "oss-invisible/core@d5ca2eed89e9de732809893ef862410df4b45b1a",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-22"
  },
  {
   "test": "tests/test_a_proxy_that_refuses_some_addresses_of_a_family_of_the_exit_has_the_road_of_the_names.py::test_behind_a_proxy_that_tunnels_two_ipv4_literals_and_refuses_the_others_the_road_is_the_names",
@@ -2200,6 +2244,39 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_prefs.py::test_webgpu_is_in_a_service_worker_as_on_windows",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Linux a service worker had no navigator.gpu, where Firefox on Windows has it",
+  "fix": "oss-invisible/core@4e6b752d84f3af3037590aa1d3a6c1cd51080d99",
+  "pr": "oss-invisible/core#503",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_prefs.py::test_the_middle_button_is_the_one_of_windows",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Linux a middle click pasted the host's selection into the page, jumped on a scrollbar and did not autoscroll",
+  "fix": "oss-invisible/core@3b1a03f24aa6629a43e85b23ea80f9c937786356",
+  "pr": "oss-invisible/core#503",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_prefs.py::test_a_preference_a_page_reads_has_the_value_of_the_windows_build",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Linux, preferences whose default differs from the Windows build were read by a page through behaviour (middle click, scrollbars, fullscreen transition, font names, parser yielding)",
+  "fix": "oss-invisible/core@65f72f8463a19c2b7342d7495d9407416bd63016",
+  "pr": "oss-invisible/core#503",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_launch.py::test_build_launch_plan_writes_userjs_env_and_argv",
   "os": [
    "linux",
@@ -2516,6 +2593,39 @@
   "defect": "the certificate state of a profile (intermediates, OneCRL, CRLite) was renewed only by `fetch`: a machine that did not run it again kept one generation for ever, and from ten days on the engine ignores the CRLite filter",
   "fix": "oss-invisible/core@64c55b5f91e28073635a6a12d6d69acaa4931ff6",
   "pr": "oss-invisible/core#491",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_headless.py::test_the_display_ends_with_its_last_client",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Xvfb was started with `-terminate 10`: the delay exists only from xorg-server 21.1, and the 1.20 of Debian 11 and RHEL 9 refuses it, so a headless launch did not start",
+  "fix": "oss-invisible/core@449bee6a007fb37916e493c2036f62ed2995f7c1",
+  "pr": "oss-invisible/core#500",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_read_only_cache_never_stops_a_launch.py::test_the_font_manifest_of_a_read_only_cache_goes_under_the_temporary_directory",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch failed when the cache could not be written, as in a container with a read-only root",
+  "fix": "oss-invisible/core@d8685ff5295045e0ebbf8ae2205e9d255326a120",
+  "pr": "oss-invisible/core#500",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_read_only_home_gets_a_cache_of_the_core.py::test_a_home_that_cannot_be_written_gets_a_cache_that_can",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Linux session whose home cannot be written stopped at the Profile Missing window",
+  "fix": "oss-invisible/core@7fc436015605314d3d3420130c66abd1bbcc8fb3",
+  "pr": "oss-invisible/core#500",
   "added": "2026-12-23"
  }
 ]
