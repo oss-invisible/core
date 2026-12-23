@@ -1914,6 +1914,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_whoever_uses_the_core_alone_has_the_viewport_choose_the_screen",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a caller of the core alone had no way to ask for a page bigger than the screen of its seed gives: the viewport did not choose the screen",
+  "fix": "oss-invisible/core@fd8e2dee425f7933127ab6e3dc570a24c3722e74",
+  "pr": "oss-invisible/core#481",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_the_screen_of_a_seed_holds_the_viewport_the_client_asks_for[1366-600]",
   "os": [
    "linux",
