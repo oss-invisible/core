@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from _retail_scripts import load_window_geometry
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -49,7 +50,7 @@ def faithful_and_instant(monkeypatch):
         return value, bool(ready(value))
 
     monkeypatch.setattr(measure, "wait_stable", stub)
-    monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, measure, sleep=lambda seconds: None)
 
 
 # ---------------------------------------------------------------------------- the pages
@@ -163,7 +164,7 @@ def test_the_left_button_goes_up_even_when_a_move_raised(monkeypatch):
 def test_the_drag_waits_between_the_button_down_and_the_first_move_and_holds_on_the_target_before_it_goes_up(monkeypatch):
     sleeps = []
     real_input(monkeypatch)
-    monkeypatch.setattr(measure.time, "sleep", lambda seconds: sleeps.append(seconds))
+    own_time(monkeypatch, measure, sleep=lambda seconds: sleeps.append(seconds))
     measure.drag_mouse(SOURCE, TOP_TARGET)
     assert sleeps == [surfaces.DRAG_DOWN_PAUSE, surfaces.DRAG_HOLD], sleeps
 

@@ -1,7 +1,7 @@
 """`generate_profile` of the package: the loop of `generate`, and a pin that makes an impossible machine is refused (#419).
 
 The machine of a seed keeps every invariant of `_invariants.py`, each a fact about real Windows machines with its
-source, and the 2,000 seeds of the gate and the 200,000 of CI show it. A pin is the one way to a machine that breaks one,
+source, and the 2,000 seeds of the gate and every combination of the fields each rule reads show it. A pin is the one way to a machine that breaks one,
 so only a call with a pin reads them: the ValueError names the pins that moved a value, the invariant and the value that
 breaks it. A call with no pin does nothing more than the loop.
 

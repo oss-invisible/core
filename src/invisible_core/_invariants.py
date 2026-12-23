@@ -10,9 +10,9 @@ There is one list and three readers of it:
 
     `check_possible`   a pin that makes a machine with a broken invariant is refused where it is given
                        (`_fpforge/possible.py`, which `generate_profile` is);
-    the 2,000 seeds of the gate, and the 200,000 of the `wide-judge` job of CI
-                       (`tests/test_no_seed_gives_an_impossible_value.py`, `tests/_no_impossible_value.py wide`):
-                       no seed, without a pin, gives a machine that breaks one.
+    the suite          (`tests/test_every_rule_holds_on_every_combination.py`, and the 2,000 seeds of
+                       `tests/test_no_seed_gives_an_impossible_value.py`): no seed, without a pin, gives a machine
+                       that breaks one.
 
 A value outside the domain of its own field (`_fpforge/declare.py`: `one_of`, `between`, `matching`) is refused earlier,
 by the generator, and so is a screen whose scale its panel does not offer; an invariant is about the machine as a whole,

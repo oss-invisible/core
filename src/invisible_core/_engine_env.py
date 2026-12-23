@@ -7,7 +7,8 @@ it as raw material: whatever it carries of the host's, `MOZ_*`, the GL and toolk
 the language, does not reach the engine, and what the core declares is written over it.
 
 The lists are `environment`'s (`HOST_FAMILIES`, `HOST_NAMES`, `FAMILIES_PASSED`). What the core writes of the toolkit
-(the theme, the input method, the configuration directories, the session bus) is `away_from_the_host`.
+(the theme, the input method, the configuration directories, the session bus) and where the engine keeps its local
+application data is `away_from_the_host`.
 """
 from __future__ import annotations
 
@@ -54,7 +55,7 @@ NO_CRASH_REPORTER = {"MOZ_CRASHREPORTER_DISABLE": "1"}
 #: the Windows build has no GTK and reads neither, and one environment for both builds is the thing that cannot drift.
 GTK_DECLARED = {"GTK_THEME": "Adwaita", "GTK_IM_MODULE": "gtk-im-context-none"}
 
-#: The folder of the empty directories GTK is pointed at, `<temporary directory>/<prefix><pid>`. A name of the process, so
+#: The folder of the empty directories the engine and GTK are pointed at, `<temporary directory>/<prefix><pid>`. A name of the process, so
 #: that every composition of it (`launch.build_launch_env` and `juggler.connection.launch` compose twice) names the same
 #: folder and the core keeps nothing in memory to find it again; held by the lock of `_owned_dirs`, swept by the next
 #: session if its owner was killed (`juggler._profile.SessionFiles`), removed when the process ends.
@@ -80,23 +81,28 @@ def away_from_the_host() -> Dict[str, str]:
         live as long as the process that composes the environment, which outlives every session it starts);
       * `GTK_THEME` and `GTK_IM_MODULE` (`GTK_DECLARED`);
       * `DBUS_SESSION_BUS_ADDRESS`: a `unix:path=` inside the core's directory that is never created, so there is no
-        session bus to find and no `dbus-launch` to start.
+        session bus to find and no `dbus-launch` to start;
+      * `MOZ_LOCAL_APP_DATA`: an empty directory the core owns, where the engine puts the local application data that is
+        not the profile's (`toolkit/xre/nsXREDirProvider.cpp`, `GetUserDataDirectory` with `aLocal`). Without it the
+        engine creates that folder under `$XDG_CACHE_HOME`, or `~/.cache`, when it starts, and where the home cannot be
+        written and `XDG_CACHE_HOME` is not set it opens a dialog nobody closes and the launch ends at its timeout.
 
     The engine finds its profile by `-profile`, which every launch of the core passes (`launch.build_launch_plan`,
     `juggler.connection.launch`), so an empty configuration directory costs it nothing. `XDG_CACHE_HOME` and `HOME` keep
     passing: the fontconfig cache and the profile-less defaults are theirs.
 
-    Written on every platform, like `DISPLAY_BACKEND`: the directories and the variables are inert on the Windows build,
-    which reads none of them, and a branch on `sys.platform` here is the drift that decision refuses."""
+    Written on every platform, like `DISPLAY_BACKEND`: the toolkit's variables are inert on the Windows build, which
+    reads none of them (`MOZ_LOCAL_APP_DATA` it reads, and keeps its local data there instead of the user's folder), and a branch on `sys.platform` here is the drift that decision refuses."""
     pid = os.getpid()
     root = os.path.join(tempfile.gettempdir(), "%s%d" % (AWAY_PREFIX, pid))
     config_home = os.path.join(root, "config-home")
     config_dirs = os.path.join(root, "config-dirs")
+    local_app_data = os.path.join(root, "local-app-data")
     if _owned_dirs.named_dir(root):
         atexit.register(_remove_at_exit, root, pid)
-    for directory in (config_home, config_dirs):
+    for directory in (config_home, config_dirs, local_app_data):
         os.makedirs(directory, mode=0o700, exist_ok=True)
-    out = {"XDG_CONFIG_HOME": config_home, "XDG_CONFIG_DIRS": config_dirs,
+    out = {"XDG_CONFIG_HOME": config_home, "XDG_CONFIG_DIRS": config_dirs, "MOZ_LOCAL_APP_DATA": local_app_data,
            "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + os.path.join(root, "no-bus", "session")}
     out.update(GTK_DECLARED)
     return out

@@ -12,7 +12,8 @@ Each field of a group of `Profile` (gpu, screen, ...) and each field of `Profile
 - `the_seed()`: the seed itself.
 
 Each of them takes `domain=`, the values the field can take on a real Windows machine: `one_of(...)`, `between(lo, hi)`
-or `matching(pattern)`. A value outside it, given by a pin, a table, a derivation or a constant, is refused by the
+or `matching(pattern)`. Each says in `source=` where its limits are known from; a limit with no source is "our limit on the
+pin", with what a value beyond it would do. A value outside it, given by a pin, a table, a derivation or a constant, is refused by the
 generator with the field and the domain in the message (`generate._typed`, `generate.check_tables`). Every field a pin
 may name has one (`tests/test_a_value_outside_its_domain_is_refused.py`). A field of a tuple has the domain of each
 element. `check=` is for what a domain cannot say: a record's `check` reads the whole record.
@@ -54,6 +55,8 @@ class Domain:
     lo: Optional[float] = None
     hi: Optional[float] = None
     pattern: str = ""
+    #: Where the limits are known from, or what a value beyond them would do.
+    source: str = ""
 
     def holds(self, value: object) -> bool:
         """Whether `value` is in the domain; for a tuple or a list, whether each element is."""
@@ -74,25 +77,31 @@ class Domain:
         return f"a text that matches {self.pattern!r}"
 
 
-def one_of(*values: Any) -> Domain:  # noqa: ANN401
+def _sourced(source: str) -> str:
+    if not source.strip():
+        raise ValueError("a domain says where its limits are known from")
+    return source
+
+
+def one_of(*values: Any, source: str) -> Domain:  # noqa: ANN401
     """The domain of the listed values, and only them."""
     if not values:
         raise ValueError("one_of names at least one value")
-    return Domain("one_of", values=tuple(values))
+    return Domain("one_of", values=tuple(values), source=_sourced(source))
 
 
-def between(lo: float, hi: float) -> Domain:
+def between(lo: float, hi: float, *, source: str) -> Domain:
     """The domain of the numbers from `lo` to `hi`, both included."""
     if not lo <= hi:
         raise ValueError(f"between {lo!r} and {hi!r}: the first is not above the second")
-    return Domain("between", lo=lo, hi=hi)
+    return Domain("between", lo=lo, hi=hi, source=_sourced(source))
 
 
-def matching(pattern: str) -> Domain:
+def matching(pattern: str, *, source: str) -> Domain:
     """The domain of the texts that `pattern` matches whole (a newline is matched by `.`). For a text that has a
     format and no list of values: a manifest, a palette, a list of voices."""
     re.compile(pattern)
-    return Domain("matching", pattern=pattern)
+    return Domain("matching", pattern=pattern, source=_sourced(source))
 
 
 @dataclass(frozen=True)

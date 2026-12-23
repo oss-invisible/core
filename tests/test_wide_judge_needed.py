@@ -1,7 +1,7 @@
 """Does a run have to take the digests of 200,000 seeds? The rules of scripts/wide_judge_needed.py (#419).
 
 tests/test_every_value_of_a_seed_is_held.py holds 2,000 seeds on every leg of the suite; the `wide-judge` job of
-ci.yml takes 200,000 where a value of a seed can move, their digests and their invariants, and `gate` requires it.
+ci.yml takes the digests of 200,000 where a value of a seed can move, and `gate` requires it.
 What is held here:
 
   1. A push, a change of the package (`src/`), of its build (`pyproject.toml`), of the judge or of the job needs it; a
@@ -14,7 +14,9 @@ What is held here:
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -81,7 +83,6 @@ def _decide(tmp_path, changed, event="pull_request"):
 
 @pytest.mark.parametrize("changed", [["src/invisible_core/prefs.py"], ["src/invisible_core/data/machine/threads.json"],
                                      ["pyproject.toml"], ["tests/_every_value_of_a_seed.py"],
-                                     ["tests/_no_impossible_value.py"],
                                      ["tests/test_every_value_of_a_seed_is_held.py"], [".github/workflows/ci.yml"],
                                      ["scripts/wide_judge_needed.py"]])
 def test_the_package_its_build_the_judge_and_the_job_need_it(tmp_path, changed):
@@ -127,14 +128,17 @@ def test_the_jobs_own_files_exist():
         assert (ROOT / rel).exists(), rel
 
 
-def _problems(spec: dict) -> list[str]:
-    """What keeps the workflow from running `wide` where the script says so, and `gate` from requiring it."""
-    jobs = spec.get("jobs") or {}
-    job = jobs.get("wide-judge")
-    if not job:
-        return ["ci.yml has no job wide-judge"]
-    out = []
+#: What the pieces and the verdict of the wide judge run, by what is judged.
+JUDGES = {"wide": ("tests/_every_value_of_a_seed.py wide-piece wide",
+                   "tests/_every_value_of_a_seed.py wide-verdict wide pieces/wide"),
+          "wide-as-before": ("tests/_every_value_of_a_seed.py wide-piece wide-as-before",
+                             "tests/_every_value_of_a_seed.py wide-verdict wide-as-before pieces/wide-as-before")}
+
+
+def _decides(job: dict) -> list[str]:
+    """What keeps a job from running its steps exactly where scripts/wide_judge_needed.py says so."""
     steps = job.get("steps") or []
+    out = [] if "if" not in job else ["the job has a condition of its own"]
     decide = [s for s in steps if s.get("id") == "decide"]
     if not decide or "scripts/wide_judge_needed.py" not in str(decide[0].get("run", "")):
         out.append("the job does not decide with scripts/wide_judge_needed.py")
@@ -146,18 +150,46 @@ def _problems(spec: dict) -> list[str]:
                 out.append(f"{key} is not the pull request's or the merge group's")
         if "github.event_name" not in env.get("EVENT", ""):
             out.append("EVENT is not the event's name")
-    for command in ("tests/_every_value_of_a_seed.py wide", "tests/_no_impossible_value.py wide"):
-        if not [s for s in steps if command in str(s.get("run", ""))]:
-            out.append(f"no step runs {command}")
     out += [f"the step {s.get('name') or s.get('run') or s.get('uses')!r} runs whatever the decision"
             for s in steps if s.get("id") != "decide" and "actions/checkout" not in str(s.get("uses", ""))
             and str(s.get("if", "")).strip() != DECIDED]
-    gate = jobs.get("gate") or {}
-    if "wide-judge" not in (gate.get("needs") or []):
-        out.append("gate does not need wide-judge")
-    if 'test "${{ needs.wide-judge.result }}" = "success"' not in str(gate.get("steps")):
-        out.append("gate does not require the success of wide-judge")
     return out
+
+
+def _problems(spec: dict) -> list[str]:
+    """What keeps the workflow from judging the 200,000 seeds in pieces where the script says so, and `gate` from
+    requiring the one verdict over them."""
+    jobs = spec.get("jobs") or {}
+    piece, verdict = jobs.get("wide-judge-piece"), jobs.get("wide-judge")
+    if not piece or not verdict:
+        return [f"ci.yml has no job {name}" for name in ("wide-judge-piece", "wide-judge") if not jobs.get(name)]
+    out = [f"wide-judge-piece: {p}" for p in _decides(piece)] + [f"wide-judge: {p}" for p in _decides(verdict)]
+    matrix = ((piece.get("strategy") or {}).get("matrix")) or {}
+    commands = {j.get("name"): j.get("command") for j in matrix.get("judge") or []}
+    if commands != {name: command for name, (command, _) in JUDGES.items()}:
+        out.append("the matrix does not judge the two things")
+    pieces = matrix.get("piece") or []
+    runs = [str(s.get("run", "")) for s in piece.get("steps") or []]
+    if set(matrix) != {"judge", "piece"} or pieces != list(range(len(pieces))) or not any(
+            "python ${{ matrix.judge.command }} ${{ matrix.piece }} %d " % len(pieces) in run for run in runs):
+        out.append("the pieces of the matrix are not the pieces the command cuts")
+    if verdict.get("needs") != "wide-judge-piece":
+        out.append("wide-judge does not wait for the pieces")
+    for name, (_, command) in JUDGES.items():
+        if not [s for s in verdict.get("steps") or [] if str(s.get("run", "")).strip() == "python " + command]:
+            out.append(f"no step runs {command}")
+    gate = jobs.get("gate") or {}
+    for job in ("wide-judge-piece", "wide-judge"):
+        if job not in (gate.get("needs") or []):
+            out.append(f"gate does not need {job}")
+        if 'test "${{ needs.%s.result }}" = "success"' % job not in str(gate.get("steps")):
+            out.append(f"gate does not require the success of {job}")
+    return out
+
+
+def _runs(step: dict, command: str) -> bool:
+    """A line of the step is exactly the command: `wide` is not found inside `wide-as-before`."""
+    return f"python {command}" in [line.strip() for line in str(step.get("run", "")).splitlines()]
 
 
 def _ci() -> dict:
@@ -166,25 +198,95 @@ def _ci() -> dict:
 
 def test_the_check_of_the_workflow_can_fail():
     spec = _ci()
-    no_gate = copy.deepcopy(spec)
-    no_gate["jobs"]["gate"]["needs"].remove("wide-judge")
-    always = copy.deepcopy(spec)
-    for step in always["jobs"]["wide-judge"]["steps"]:
-        step.pop("if", None)
-    pr_only = copy.deepcopy(spec)
-    decide = next(s for s in pr_only["jobs"]["wide-judge"]["steps"] if s.get("id") == "decide")
-    decide["env"]["BASE_SHA"] = "${{ github.event.pull_request.base.sha }}"
-    no_invariants = copy.deepcopy(spec)
-    no_invariants["jobs"]["wide-judge"]["steps"] = [s for s in no_invariants["jobs"]["wide-judge"]["steps"]
-                                                    if "_no_impossible_value" not in str(s.get("run", ""))]
-    gone = copy.deepcopy(spec)
-    del gone["jobs"]["wide-judge"]
-    assert "gate does not need wide-judge" in _problems(no_gate)
-    assert any("runs whatever the decision" in p for p in _problems(always))
-    assert "BASE_SHA is not the pull request's or the merge group's" in _problems(pr_only)
-    assert _problems(no_invariants) == ["no step runs tests/_no_impossible_value.py wide"]
-    assert _problems(gone) == ["ci.yml has no job wide-judge"]
+
+    def broken(change):
+        other = copy.deepcopy(spec)
+        change(other["jobs"])
+        return _problems(other)
+
+    def steps(jobs, job):
+        return jobs[job]["steps"]
+
+    assert "gate does not need wide-judge" in broken(lambda j: j["gate"]["needs"].remove("wide-judge"))
+    assert "gate does not need wide-judge-piece" in broken(lambda j: j["gate"]["needs"].remove("wide-judge-piece"))
+    for job in ("wide-judge-piece", "wide-judge"):
+        assert any("runs whatever the decision" in p
+                   for p in broken(lambda j: [s.pop("if", None) for s in steps(j, job)]))
+        assert f"{job}: the job has a condition of its own" in broken(lambda j: j[job].update({"if": "false"}))
+        assert f"{job}: BASE_SHA is not the pull request's or the merge group's" in broken(
+            lambda j: next(s for s in steps(j, job) if s.get("id") == "decide")["env"].update(
+                BASE_SHA="${{ github.event.pull_request.base.sha }}"))
+        assert broken(lambda j: j.pop(job)) == [f"ci.yml has no job {job}"]
+    for kept in (lambda j: j["wide-judge-piece"]["strategy"]["matrix"]["piece"].pop(),
+                 lambda j: j["wide-judge-piece"]["strategy"]["matrix"].update(exclude=[{"piece": 0}])):
+        assert broken(kept) == ["the pieces of the matrix are not the pieces the command cuts"]
+    assert broken(lambda j: j["wide-judge-piece"]["strategy"]["matrix"]["judge"].pop(0)) == [
+        "the matrix does not judge the two things"]
+    assert broken(lambda j: j["wide-judge"].pop("needs")) == ["wide-judge does not wait for the pieces"]
+    for _, command in JUDGES.values():
+        assert broken(lambda j: j["wide-judge"].update(
+            steps=[s for s in steps(j, "wide-judge") if command not in str(s.get("run", ""))])) == [
+                f"no step runs {command}"]
 
 
 def test_ci_runs_wide_where_the_script_says_and_gate_requires_it():
     assert _problems(_ci()) == []
+
+
+@pytest.fixture
+def small(monkeypatch):
+    """The judges of the 200,000 seeds over 20 seeds in 4 intervals of 5."""
+    monkeypatch.syspath_prepend(str(ROOT / "tests"))
+    import _every_value_of_a_seed as judge
+    for name, value in (("WIDE_SEEDS", 20), ("INTERVAL", 5), ("INTERVALS", 4)):
+        monkeypatch.setattr(judge, name, value)
+    return judge
+
+
+def _pieces(judge, folder: Path, pieces: int = 3) -> Path:
+    folder.mkdir()
+    for piece in range(pieces):
+        judge.write_record(folder / f"{piece}.json", "wide",
+                           judge.wide_intervals("wide", judge.piece_of(piece, pieces), jobs=1))
+    return folder
+
+
+def test_the_pieces_give_the_digests_of_every_interval_in_order(small, tmp_path):
+    seeds = small._seeds(20)[:20]
+    by_interval = [small.digests(seeds[i:i + 5]) for i in range(0, 20, 5)]
+    want = {surface: hashlib.sha256(b"".join(bytes.fromhex(d[surface]) for d in by_interval)).hexdigest()
+            for surface in by_interval[0]}
+    for pieces in (1, 3, 4):
+        folder = _pieces(small, tmp_path / str(pieces), pieces)
+        assert small.joined(small.covered(folder, "wide")) == want
+
+
+@pytest.mark.parametrize("pieces", (1, 5, 20))
+def test_the_pieces_take_every_interval_once(pieces):
+    sys.path.insert(0, str(ROOT / "tests"))
+    try:
+        import _every_value_of_a_seed as judge
+    finally:
+        sys.path.remove(str(ROOT / "tests"))
+    assert (judge.WIDE_SEEDS, judge.INTERVAL * judge.INTERVALS) == (200_000, 200_000)
+    assert [i for piece in range(pieces) for i in judge.piece_of(piece, pieces)] == list(range(judge.INTERVALS))
+
+
+def _rewrite(path: Path, change) -> None:
+    record = json.loads(path.read_text(encoding="ascii"))
+    change(record)
+    path.write_text(json.dumps(record), encoding="ascii")
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda folder: (folder / "1.json").unlink(), "missing"),
+    (lambda folder: (folder / "again.json").write_bytes((folder / "1.json").read_bytes()), "judged twice"),
+    (lambda folder: _rewrite(folder / "1.json", lambda r: r["intervals"].update({"9": r["intervals"]["1"]})), "unknown"),
+    (lambda folder: _rewrite(folder / "1.json", lambda r: r["intervals"]["1"].update(seeds=4)), "did not judge"),
+    (lambda folder: _rewrite(folder / "1.json", lambda r: r.update(judged="invariants")), "judged invariants, not wide"),
+], ids=["a gap", "twice", "beyond the seeds", "fewer seeds", "another judge"])
+def test_the_verdict_is_red_unless_every_seed_is_judged_once(small, tmp_path, change, message):
+    folder = _pieces(small, tmp_path / "pieces")
+    change(folder)
+    with pytest.raises(SystemExit, match=message):
+        small.covered(folder, "wide")

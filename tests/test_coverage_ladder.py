@@ -79,7 +79,7 @@ def test_a_pinned_gamma_takes_its_own_ladder():
 
 @pytest.mark.parametrize("pin", [{"font.cleartype_gamma": 2000},
                                  {"font.cleartype_contrast": 75},
-                                 {"font.cleartype_gamma": 1800, "font.cleartype_contrast": 101}])
+                                 {"font.cleartype_gamma": 1800, "font.cleartype_contrast": 99}])
 def test_a_key_that_was_never_measured_is_refused(pin):
     with pytest.raises(ValueError, match="no measured coverage ladder"):
         generate_profile(42, pin=pin)
