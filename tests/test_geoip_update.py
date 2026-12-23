@@ -159,7 +159,7 @@ def test_resolve_tag_from_permalink_redirect(monkeypatch):
                    "https://github.com/daijro/geoip-all-in-one/releases/download/"
                    "2026.06.17/geoip-aio-all.mmdb.zip"}
 
-    monkeypatch.setattr(dl.requests, "head", lambda *a, **k: _Resp())
+    monkeypatch.setattr(dl._trust, "head", lambda *a, **k: _Resp())
     assert dl._resolve_latest_geoip_tag() == "2026.06.17"
 
 
@@ -168,7 +168,7 @@ def test_resolve_tag_permalink_fails_falls_back_to_api(monkeypatch):
     def head_boom(*a, **k):
         raise OSError("no network for HEAD")
 
-    monkeypatch.setattr(dl.requests, "head", head_boom)
+    monkeypatch.setattr(dl._trust, "head", head_boom)
     monkeypatch.setattr(dl, "_latest_geoip_tag_api", lambda: "2026.06.17")
     assert dl._resolve_latest_geoip_tag() == "2026.06.17"
 
@@ -178,7 +178,7 @@ def test_resolve_tag_all_fail_returns_none(monkeypatch):
     def boom(*a, **k):
         raise OSError("offline")
 
-    monkeypatch.setattr(dl.requests, "head", boom)
+    monkeypatch.setattr(dl._trust, "head", boom)
     monkeypatch.setattr(dl, "_latest_geoip_tag_api", boom)
     assert dl._resolve_latest_geoip_tag() is None
 

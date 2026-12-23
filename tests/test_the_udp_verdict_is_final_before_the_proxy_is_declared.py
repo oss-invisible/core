@@ -212,6 +212,32 @@ def test_no_answer_at_all_ends_by_nicers_schedule_and_not_before(stuns, monkeypa
         assert verdict.final
 
 
+def test_an_exit_told_later_ends_the_measurement_in_the_round_of_its_answer(stuns, monkeypatch):
+    """RED ON THE OLD CODE: still running. The relay answers over IPv4 to the first transmission, the exit (IPv4 only) is known
+    0.2 s later, and the IPv6 server never answers. The transmission that follows the round of the answer (0.1 s) is due, so
+    the measurement ends; counted from the transmissions made by then, it waited for the one at 0.3 s."""
+    clock = _frozen_host(monkeypatch)
+    heard = threading.Event()
+    parse = _udp_exit._parse_reply
+
+    def parse_and_tell(datagram, transaction_ids):
+        address = parse(datagram, transaction_ids)
+        if address is not None:
+            heard.set()
+        return address
+
+    monkeypatch.setattr(_udp_exit, "_parse_reply", parse_and_tell)
+    with UdpGateway() as gw:
+        measurement = _udp_exit.start_measurement(gw.proxy, stuns(EXIT, count=1) + ["[2001:db8::1]:3478"])
+        heard.wait()
+        _let_the_loop_see(clock, 0.0, lambda: False)      # the answer is taken in, still in the first round
+        _let_the_loop_see(clock, 0.2, lambda: False)
+        verdict = measurement.verdict_for(EXIT, None)
+        _let_the_loop_see(clock, 0.0, lambda: measurement._finished.is_set())
+        assert measurement._finished.is_set(), "the measurement still waits for a later transmission of the schedule"
+        assert verdict.wait() == "coherent"
+
+
 def test_the_end_of_the_schedule_is_where_the_engine_gives_up():
     """Seven transmissions, the timer doubling from 100 ms, then 16 rto: the loop of `stun_client_ctx.cpp`."""
     sends, end = _udp_exit.nicer_schedule()

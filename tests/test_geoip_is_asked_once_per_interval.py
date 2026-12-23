@@ -30,7 +30,7 @@ class _Net:
         self.apis = 0
         self.tag = tag
         self.online = online
-        monkeypatch.setattr(dl.requests, "head", self._head)
+        monkeypatch.setattr(dl._trust, "head", self._head)
         monkeypatch.setattr(dl, "_latest_geoip_tag_api", self._api)
 
     def _head(self, *a, **k):
