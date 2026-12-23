@@ -11,7 +11,7 @@
 
 **Why.** On a host without a GPU, or on a Windows VM, a page would lose WebGL2, accelerated ANGLE and WebGPU, which retail Windows has. The page must see Direct3D 12 and the retail table, not the table of the GL of the host. `canPlayType`, MSE and `mediaCapabilities` must show a Windows with decoders, and the page sees the two APIs together.
 
-**Files.** `src/invisible_core/data/machine/webgl_gpu_pool.json`, `src/invisible_core/prefs/__init__.py`, `src/invisible_core/prefs/media.py`, `firefox_antidetect_patch: platform/declaration-gate/FEATURE.md`, `firefox_antidetect_patch: fingerprint/webgpu/adapter-declaration/src/dom/webgpu/StealthWebGPUDeclaration.cpp`, `firefox_antidetect_patch: fingerprint/media/decode-declaration/hooks.patch`.
+**Files.** `src/invisible_core/data/machine/webgl_gpu_pool.json`, `src/invisible_core/prefs/__init__.py`, `src/invisible_core/prefs/gpu.py`, `src/invisible_core/prefs/media.py`, `firefox_antidetect_patch: platform/declaration-gate/FEATURE.md`, `firefox_antidetect_patch: fingerprint/webgpu/adapter-declaration/src/dom/webgpu/StealthWebGPUDeclaration.cpp`, `firefox_antidetect_patch: fingerprint/media/decode-declaration/hooks.patch`.
 
 **Don't.**
 - Measure the GPU of the host that runs the session, declare an adapter other than `d3d12`, or serve an extension the GL does not support. *Question:* Is the GPU of the host measured, an adapter other than `d3d12` declared, or an extension served that the GL does not support (grep result)?

@@ -14,6 +14,7 @@ whole dict; this covers the seams the split created.
 """
 from __future__ import annotations
 
+import dataclasses
 import sys
 
 import pytest
@@ -63,29 +64,16 @@ def test_the_pipeline_runs_the_overlay_last():
     assert calls[-1] == "_apply_caller_overlay", (
         f"the caller overlay is not last; the pipeline ends with {calls[-1]!r}, "
         f"so a user override can be silently overwritten by whatever follows it")
-    assert calls[-2] == "_apply_extension_lists"
-    assert calls[0] == "_apply_gpu_persona", (
-        "the persona must be applied first: _apply_extension_lists is told "
-        "whether one was, and everything else may overwrite what it set")
 
 
 # ------------------------------------------------------------ the sections
 
-def test_a_persona_suppresses_the_extension_clearing(profile):
-    """With a persona the coherent extension lists were already applied; with
-    none, they are cleared so the host-real renderer reports its native set. The
-    two are the same decision seen from two ends, which is why the persona is
-    passed along rather than recomputed."""
-    if sys.platform.startswith("linux"):
-        pytest.skip("the extension clearing is a Windows/mac path")
-    with_persona = {}
-    P._apply_extension_lists(with_persona, persona={"prefs": {}})
-    assert with_persona == {}
-
-    without = {}
-    P._apply_extension_lists(without, persona=None)
-    assert without == {"zoom.stealth.webgl.extensions": "",
-                       "zoom.stealth.webgl2.extensions": ""}
+def test_a_gpu_with_no_persona_is_refused(profile):
+    """The pool is closed: a GPU that no persona holds cannot be presented, and the cause is named here rather than at
+    the engine's declaration gate."""
+    other = dataclasses.replace(profile, gpu=dataclasses.replace(profile.gpu, renderer="no such GPU, D3D11)"))
+    with pytest.raises(ValueError, match="no validated GPU persona"):
+        P.translate_profile_to_prefs(other, timezone="America/New_York")
 
 
 def _locale_prefs(tag):

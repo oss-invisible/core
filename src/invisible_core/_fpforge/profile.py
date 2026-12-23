@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Tuple
 from ..data import RETAIL, read
 from .._webgl_personas import _gfx_devices
 from .. import constants
-from ..constants import TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
+from ..constants import MSAA_SAMPLES, TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import WINDOWS_SCALES, check_panel, css_of_device, max_offered_scale, offers_scale
 from .declare import Content, between, constant, derived, drawn, matching, one_of, part, the_seed
 from .palette import PALETTE
@@ -1053,8 +1053,8 @@ class CodecProfile:
 
 @dataclass(frozen=True, kw_only=True)
 class WebGLProfile:
-    #: The MSAA sample count: webgl.msaa-samples is 4 on both platforms (page-10), and no pref reads this field.
-    msaa_samples: int = constant(4, source="webgl.msaa-samples, 4 on both platforms", pref=False,
+    #: The MSAA sample count, the constant prefs/gpu.py declares webgl.msaa-samples with; no pref reads this field.
+    msaa_samples: int = constant(MSAA_SAMPLES, source="constants.MSAA_SAMPLES", pref=False,
                                  domain=one_of(0, 2, 4, 8, 16))
     #: zoom.stealth.fpp.hw_seed, the seed of the canvas and WebGL readback noise, one of a calibrated clean list. A pin
     #: may name another seed, never 0.

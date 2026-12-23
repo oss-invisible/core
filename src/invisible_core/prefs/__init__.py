@@ -36,10 +36,9 @@ from .._fpforge import Profile
 from .._fpforge.declare import Pref, PrefBlock, registry
 from .._fpforge.profile import branding_archive, voices_for
 from .._locale import SessionLocale
-from .._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_device_for, persona_for, webgl_persona_of
 from .._proxy import configure_proxy
 from .._udp_exit import server_text, stun_servers
-from . import desktop, fonts, media, privacy, screen
+from . import desktop, fonts, gpu, media, privacy, screen
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -85,7 +84,7 @@ def compose(nodes: Iterable[Union[Pref, PrefBlock]], profile: Profile) -> Dict[s
     return out
 
 
-NODES = _declared(screen.NODES + desktop.NODES + privacy.NODES + fonts.NODES + media.NODES)
+NODES = _declared(screen.NODES + desktop.NODES + privacy.NODES + fonts.NODES + media.NODES + gpu.NODES)
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -116,62 +115,6 @@ _NAVIGATOR_OVERRIDES: Dict[str, str] = {
 # The system colour palette lives in `_fpforge.palette`, the default of the
 # `desktop.palette` field: a value a pref decides is a field of the Profile,
 # and this module only writes it (`desktop.NODES`).
-
-
-# ──────────────────────────────────────────────────────────────────────
-#  WebGL extensions - Windows ANGLE canonical lists. Empty string =
-#  fall back to native Mesa/ANGLE; non-empty = `getSupportedExtensions`
-#  returns this list verbatim and `IsSupported()` rejects anything else.
-# ──────────────────────────────────────────────────────────────────────
-
-_WEBGL1_EXTENSIONS = ",".join([
-    "ANGLE_instanced_arrays",
-    "EXT_blend_minmax",
-    "EXT_color_buffer_half_float",
-    "EXT_float_blend",
-    "EXT_frag_depth",
-    "EXT_shader_texture_lod",
-    "EXT_sRGB",
-    "EXT_texture_compression_bptc",
-    "EXT_texture_compression_rgtc",
-    "EXT_texture_filter_anisotropic",
-    "OES_element_index_uint",
-    "OES_fbo_render_mipmap",
-    "OES_standard_derivatives",
-    "OES_texture_float",
-    "OES_texture_float_linear",
-    "OES_texture_half_float",
-    "OES_texture_half_float_linear",
-    "OES_vertex_array_object",
-    "WEBGL_color_buffer_float",
-    "WEBGL_compressed_texture_s3tc",
-    "WEBGL_compressed_texture_s3tc_srgb",
-    "WEBGL_debug_renderer_info",
-    "WEBGL_debug_shaders",
-    "WEBGL_depth_texture",
-    "WEBGL_draw_buffers",
-    "WEBGL_lose_context",
-    "WEBGL_provoking_vertex",
-])
-
-_WEBGL2_EXTENSIONS = ",".join([
-    "EXT_color_buffer_float",
-    "EXT_color_buffer_half_float",
-    "EXT_float_blend",
-    "EXT_texture_compression_bptc",
-    "EXT_texture_compression_rgtc",
-    "EXT_texture_filter_anisotropic",
-    "OES_draw_buffers_indexed",
-    "OES_texture_float_linear",
-    "OES_texture_half_float_linear",
-    "OVR_multiview2",
-    "WEBGL_compressed_texture_s3tc",
-    "WEBGL_compressed_texture_s3tc_srgb",
-    "WEBGL_debug_renderer_info",
-    "WEBGL_debug_shaders",
-    "WEBGL_lose_context",
-    "WEBGL_provoking_vertex",
-])
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -780,7 +723,7 @@ _BASELINE: Dict[str, Any] = {
     # `webgl.force-enabled` and `gfx.blacklist.webgl.angle` were here until 2026-11-01: they
     # kept Mozilla's blocklist from refusing WebGL2 and accelerated ANGLE on a
     # Microsoft Basic / Hyper-V host adapter. The engine now answers every gfx
-    # feature from zoom.stealth.gfx.feature_status (see _apply_gpu_persona), before
+    # feature from zoom.stealth.gfx.feature_status (see prefs/gpu.py), before
     # either pref is read, so they would be ignored.
 
     # Canvas 2D on the CPU (Skia) on every host. Measured 2026-11-01 on official
@@ -824,17 +767,6 @@ _BASELINE: Dict[str, Any] = {
     # each engine reads the half that concerns it.
     "zoom.stealth.text.freetype_hintstyle":               1,
     "zoom.stealth.text.freetype_antialias":               1,
-
-    # WebGL extensions whitelist - non-empty pre-empts native enumeration.
-    "zoom.stealth.webgl.extensions":                      _WEBGL1_EXTENSIONS,
-    "zoom.stealth.webgl2.extensions":                     _WEBGL2_EXTENSIONS,
-    # WebGL numeric param overrides - kept empty (A/B test 2026-04-22 showed
-    # mismatches between the values we shipped and ANGLE's real envelope
-    # raised the studied system's ML tampering score). Slot kept for future experiments.
-    "zoom.stealth.webgl.persona":                         "",
-    "zoom.stealth.webgl.int2_params":                     "",
-    "zoom.stealth.webgl.shader_precisions":               "",
-    "zoom.stealth.webgl.float_params":                    "",
 
     # DevTools anti-detection.
     "zoom.stealth.debugger.force_detach":                 True,
@@ -902,200 +834,6 @@ _BASELINE: Dict[str, Any] = {
 #  locales, four timezones, three overlay shapes and both virtual_display
 #  values, hashed before and after. Identical.
 # ---------------------------------------------------------------------------
-
-
-#: WebGL enums whose getParameter answer is a Float32Array by SPECIFICATION,
-#: even when every value in it happens to be a whole number.
-#:
-#: They have to be listed because the pool JSON cannot carry the distinction:
-#: the generator buckets a two-element answer by Python type, JSON has one
-#: number type, and [1.0, 1024.0] round-trips as [1, 1024]. So all three landed
-#: in int2_params, and the engine's int2 branch builds an Int32Array.
-#:
-#: Measured 2026-08-09 against stock Firefox 151 on the same machine:
-#:
-#:     DEPTH_RANGE                stock Float32Array   ours Int32Array
-#:     ALIASED_POINT_SIZE_RANGE   stock Float32Array   ours Int32Array
-#:     ALIASED_LINE_WIDTH_RANGE   stock Float32Array   ours Int32Array
-#:
-#: The VALUES agreed - [0,1], [1,1024], [1,1] - only the type was wrong, and the
-#: type is what a page reads with one instanceof, no reference data and no
-#: second machine. MAX_VIEWPORT_DIMS (3386) is deliberately NOT here: the
-#: specification really does make that one an Int32Array.
-#:
-#: DEPTH_RANGE left the pool on 2026-10-31 with every other piece of context
-#: state (tests/test_webgl_pool_declares_constants_only.py): Firefox answers it
-#: from the live context, which a declared value froze.
-_WEBGL_FLOAT_PAIR_ENUMS = ("33901", "33902")
-
-
-def _route_float_pairs(prefs: Dict[str, Any]) -> None:
-    """Move the spec-float pairs out of int2_params and into float_params.
-
-    Done here rather than in the pool data so it holds for every persona and for
-    any pool regenerated later, and so the reason travels with the code instead
-    of with fourteen JSON rows.
-    """
-    src = str(prefs.get("zoom.stealth.webgl.int2_params", "") or "")
-    if not src:
-        return
-    keep, moved = [], []
-    for entry in src.split(","):
-        enum = entry.split("|", 1)[0]
-        (moved if enum in _WEBGL_FLOAT_PAIR_ENUMS else keep).append(entry)
-    if not moved:
-        return
-    prefs["zoom.stealth.webgl.int2_params"] = ",".join(keep)
-    existing = str(prefs.get("zoom.stealth.webgl.float_params", "") or "")
-    prefs["zoom.stealth.webgl.float_params"] = ",".join(
-        ([existing] if existing else []) + moved)
-
-
-
-# Software compositing for every persona, declared by the core, the same on every machine
-# (owner's decision 2026-11-15). The decision is the one official Firefox 159 takes on a
-# Windows machine with no GPU, measured on GitHub windows-2022 (adapter Microsoft Hyper-V
-# Video 0x000b): Direct3D11 compositing and WebRender are blocklisted with
-# FEATURE_FAILURE_VM_VENDOR, and the GPU process stays up (WebGL needs it: gfxPlatform.cpp).
-# Only the compositing features are replaced; WebGL, WebGPU, media and every other feature
-# keep what the persona's real device declares. DIRECT3D_11_LAYERS is the feature behind
-# the "D3D11_COMPOSITING" line of about:support; WEBRENDER_ANGLE_METAL is OK on that runner
-# too, as every device declares it.
-_VM_FAILURE = "FEATURE_FAILURE_VM_VENDOR"
-_SOFTWARE_COMPOSITING_STATUS: Dict[str, str] = {
-    "DIRECT3D_9_LAYERS": "4|" + _VM_FAILURE,
-    "DIRECT3D_10_LAYERS": "4|" + _VM_FAILURE,
-    "DIRECT3D_10_1_LAYERS": "4|" + _VM_FAILURE,
-    "DIRECT3D_11_LAYERS": "4|" + _VM_FAILURE,
-    "GPU_PROCESS": "1",
-    "WEBRENDER": "4|" + _VM_FAILURE,
-    "WEBRENDER_COMPOSITOR": "4|" + _VM_FAILURE,
-    "WEBRENDER_SCISSORED_CACHE_CLEARS": "4|" + _VM_FAILURE,
-    "WEBRENDER_OPTIMIZED_SHADERS": "4|" + _VM_FAILURE,
-    "WEBRENDER_SHADER_CACHE": "4|" + _VM_FAILURE,
-    "WEBRENDER_PARTIAL_PRESENT": "4|" + _VM_FAILURE,
-    "WEBRENDER_DCOMP": "4|" + _VM_FAILURE,
-    "WEBRENDER_ANGLE_METAL": "1",
-    "D3D11_KEYED_MUTEX": "4|" + _VM_FAILURE,
-    "DX_INTEROP2": "4|" + _VM_FAILURE,
-    "CANVAS2D_ACCELERATION": "4|" + _VM_FAILURE,
-    "ACCELERATED_CANVAS2D": "4|" + _VM_FAILURE,
-}
-
-# Windows only: on Linux the compositor is already software (llvmpipe goes to software
-# WebRender through gfx.webrender.reject-software-driver, true on GTK), so no pref there.
-_WIN_SOFTWARE_COMPOSITING_PREFS: Dict[str, Any] = {
-    "gfx.webrender.software":       True,   # STEALTH-HOOK declared software compositing: owner's decision 2026-11-15, same on every machine
-    "gfx.webrender.software.d3d11": False,  # STEALTH-HOOK declared software compositing: owner's decision 2026-11-15, no D3D11 compositor, same on every machine
-}
-
-
-def _declare_software_compositing(table: str) -> str:
-    """The persona's feature table with ONLY the compositing features replaced by the
-    decision official Firefox 159 takes with no GPU. Order, names and every other entry
-    are the device's own."""
-    out = []
-    for entry in table.split(","):
-        name = entry.split("|", 1)[0]
-        out.append("%s|%s" % (name, _SOFTWARE_COMPOSITING_STATUS[name])
-                   if name in _SOFTWARE_COMPOSITING_STATUS else entry)
-    return ",".join(out)
-
-
-def _apply_gpu_persona(prefs: Dict[str, Any], profile: Profile):
-    """The validated WebGL persona, and the reason it is applied on every host.
-
-    On Linux we spoof to a Windows ANGLE renderer string (profile.gpu.renderer)
-    so cross-platform sessions report a consistent Windows GPU identity.
-    On Windows/mac, spoofing a renderer string ALONE is unsafe - the ~81
-    getParameter values stay real, so a name<->params hash mismatch the studied system flags
-    (setting GTX 980 over real Arc A750 params scored ~0.70). Instead we apply a
-    VALIDATED PERSONA (see _webgl_personas): a {renderer, vendor} whose params are
-    the shared ANGLE D3D11 caps (vendor-independent - identical on any host, per the
-    ANGLE source) and whose extension list is FORCED below. That is a coherent fake
-    GPU that passes the studied system host-independently (the host's real GPU never leaks). If no
-    validated persona exists for the sampled GPU yet, fall back to the host-real
-    renderer (empty -> native ANGLE; SanitizeRenderer at ClientWebGLContext.cpp:2592).
-    Apply the telemetry-derived real-Firefox GPU persona on EVERY host (Win/Linux/Mac).
-    We must ALWAYS look Windows (rule), and the WebGL override is platform-independent:
-    SanitizeRenderer (ClientWebGLContext.cpp) is pure string regex, and the param/extension
-    overrides are pref-driven, so the C++ presents the SAME Windows ANGLE GPU regardless of
-    the host's real GL backend (it never consults it when the pref is set). This is why a
-    Windows GPU shows correctly even on a Linux/Mesa host (no more "Generic Renderer").
-
-    Returns the persona, because `_apply_extension_lists` needs to know whether
-    one was applied.
-
-    It reads the persona the profile drew, by its renderer and vendor, and does
-    not choose one: a pin of the GPU reaches the browser because the profile and
-    the prefs read one decision.
-    """
-    persona = persona_for(profile.gpu.renderer, profile.gpu.vendor)
-    if persona:
-        # Apply the FULL coherent WebGL override (renderer + vendor + webgl1/webgl2 extensions
-        # + ~100 getParameter values + shader-precision formats). Setting ALL of them - not just
-        # the renderer string - keeps renderer<->params coherent (the studied system cross-checks them); a
-        # string-only spoof over the host's real params is the old ~0.85 mismatch.
-        for _k, _v in persona["prefs"].items():
-            if _k == "zoom.stealth.webgl2.enabled":
-                prefs["webgl.enable-webgl2"] = bool(_v)
-            elif _k == PERSONA_RECORD_KEYS[0]:
-                # The renderer, the vendor and the integer parameters are ONE pref (`WEBGL_PERSONA_PREF`): the engine reads the three in one
-                # take, and a change of the GPU while the session runs (the persona file) is one write of it.
-                prefs[WEBGL_PERSONA_PREF] = webgl_persona_of(persona)
-            elif _k in PERSONA_RECORD_KEYS:
-                continue
-            else:
-                prefs[_k] = _v
-        _route_float_pairs(prefs)
-        # The blocklist outcome of every gfx feature, as official Firefox 159 gives
-        # it for the real device behind the persona's bucket (NAME|STATUS[|failureId]):
-        # the engine answers GetFeatureStatus from it on every host, before the
-        # gfx.blacklist.* prefs and both blocklists, so the host adapter decides nothing.
-        _device = gfx_device_for(profile.gpu.renderer, profile.gpu.device)
-        if not _device:
-            raise ValueError("the persona %r has no device %r to declare"
-                             % (profile.gpu.renderer, profile.gpu.device))
-        prefs["zoom.stealth.gfx.feature_status"] = _declare_software_compositing(
-            _device["feature_status"])
-        if sys.platform == "win32":
-            prefs.update(_WIN_SOFTWARE_COMPOSITING_PREFS)
-    else:
-        # ⛔ This emitted empty renderer and vendor until 2026-11-01, which left
-        # WebGL to the host and its blocklist. The engine refuses to start on an
-        # empty pair (the declaration gate), so the cause is named here instead.
-        raise ValueError(
-            "no validated GPU persona for renderer %r / vendor %r: a session always "
-            "presents one from the pool" % (profile.gpu.renderer, profile.gpu.vendor))
-    return persona
-
-
-def _apply_msaa(prefs: Dict[str, Any], profile: Profile) -> None:
-    # MSAA: 4 (Firefox's default for ANGLE) on BOTH builds, so gl.SAMPLES is
-    # constant across all sessions and identical on the two platforms. Different
-    # MSAA values cause different CN-set parameters hashes even with the same
-    # renderer -> detectable variation. Vanilla Intel Arc A750 parameters hash
-    # (66544db8) verified at msaa=4.
-    #
-    # ⛔ THIS READ `profile.webgl.msaa_samples if sys.platform is linux else 4`
-    # until 2026-09-15, which applied the remedy above to Windows only and left
-    # Linux doing the thing the same comment calls detectable. Measured that day
-    # on eight seeds, the two builds emitted a DIFFERENT value on seven of them,
-    # and across 200 seeds Linux spread over {0, 2, 4, 8} while Windows was 4
-    # every time. The persona's declared GL_MAX_SAMPLES is the same on both, so
-    # on Linux a page could read a SAMPLES the persona's GPU does not pair with.
-    #
-    # The direction is not a preference: the target is Windows and the judge is
-    # retail Windows, so a divergence between our builds is closed by moving
-    # LINUX onto what Windows does, never the reverse.
-    #
-    # `profile.webgl.msaa_samples` is the same constant, 4. No pref reads it, so
-    # it is not a pin (`test_every_field_declared_as_read_by_no_pref_reaches_none`).
-    _msaa = 4
-    # DEAD: appears in NO file of the engine source; MSAA sample counts come from the real GL driver.
-    # prefs["zoom.stealth.webgl.msaa"]        = _msaa
-    prefs["webgl.msaa-samples"]             = _msaa
-    prefs["webgl.msaa-force"]               = _msaa > 0
 
 
 def context_geometry(profile: Profile) -> Dict[str, Dict[str, int]]:
@@ -1261,20 +999,6 @@ def _apply_render_seed(prefs: Dict[str, Any], profile: Profile) -> None:
     prefs["zoom.stealth.fpp.hw_seed"] = profile.webgl.render_noise_seed
 
 
-def _apply_extension_lists(prefs: Dict[str, Any], persona) -> None:
-    """Windows/mac extension list.
-
-      - persona active -> the coherent webgl1/webgl2 extension lists (in the GPU's real
-        native order) were ALREADY applied above from the GPU pool's `prefs`, alongside the
-        matching renderer + params + shader-precisions. Nothing to do here.
-      - no persona -> clear so the host-real renderer reports its native extension set
-        (matches real vanilla captures for that host's GPU).
-    """
-    if not sys.platform.startswith("linux") and not persona:
-        prefs["zoom.stealth.webgl.extensions"]  = ""
-        prefs["zoom.stealth.webgl2.extensions"] = ""
-
-
 def _apply_caller_overlay(prefs: Dict[str, Any],
                           extra_prefs: Optional[Dict[str, Any]]) -> None:
     """LAST, so users can override anything we set.
@@ -1328,8 +1052,6 @@ def translate_profile_to_prefs(
     """
     prefs: Dict[str, Any] = dict(_BASELINE)
 
-    persona = _apply_gpu_persona(prefs, profile)
-    _apply_msaa(prefs, profile)
     prefs.update(compose(NODES, profile))
     _apply_branding(prefs, profile)
     session_locale = SessionLocale.of(locale)
@@ -1337,7 +1059,6 @@ def translate_profile_to_prefs(
     _apply_voices(prefs, profile, session_locale)
     _apply_timezone(prefs, timezone)
     _apply_render_seed(prefs, profile)
-    _apply_extension_lists(prefs, persona)
     _apply_caller_overlay(prefs, extra_prefs)
 
     return prefs

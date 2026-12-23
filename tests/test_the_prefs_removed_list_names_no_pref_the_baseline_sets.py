@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 import invisible_core.prefs as prefs
+from invisible_core._fpforge import generate_profile
 from invisible_core._fpforge.declare import Pref
 
 _NAME = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -85,8 +86,9 @@ def test_the_removed_list_names_no_pref_the_baseline_sets():
     assert names, "the 'Removed here' list expanded to no pref name"
     malformed = [n for n in names if not _NAME.match(n)]
     assert not malformed, "names in the 'Removed here' list that do not look like prefs: %s" % malformed
-    # The baseline: the dict of prefs.py and the constants declared as nodes without parents.
+    # The baseline: the dict of prefs.py and the prefs the nodes declare.
     constants = {node.name for node in prefs.NODES if isinstance(node, Pref) and not node.parents}
+    constants |= set(prefs.compose(prefs.NODES, generate_profile(42)))
     set_by_baseline = sorted(n for n in names if n in prefs._BASELINE or n in constants)
     assert not set_by_baseline, (
         "the 'Removed here' list in prefs.py names prefs the baseline sets: %s. The list must name only prefs the baseline leaves to "

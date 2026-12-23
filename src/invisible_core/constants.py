@@ -88,6 +88,9 @@ WEBDRIVER: bool = False
 # with nothing tying them together.
 TASKBAR_PX: int = 48
 
+# The MSAA sample count of a WebGL context, 4 on both platforms (page-10): Firefox's default for ANGLE.
+MSAA_SAMPLES: int = 4
+
 # --- The browser chrome above the page, Firefox 159 -------------------------
 #
 # The window frame (resize border, caption, popup toolbar, the bar above a main

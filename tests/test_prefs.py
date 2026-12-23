@@ -523,8 +523,8 @@ def test_the_canvas_noise_spares_two_colour_blends_on_both_builds(monkeypatch, p
 
 @pytest.mark.unit
 def test_webgl_extensions_preserved_on_linux(monkeypatch):
-    # WE1: on Linux the curated WebGL1/2 extension lists from _BASELINE
-    # remain in the prefs dict so the patched binary publishes them
+    # WE1: on Linux the persona's WebGL1/2 extension lists
+    # are in the prefs dict so the patched binary publishes them
     # instead of native Mesa's set.
     monkeypatch.setattr(sys, "platform", "linux")
     p = generate_profile(seed=42)
