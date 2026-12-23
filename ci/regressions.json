@@ -791,7 +791,7 @@
   ],
   "defect": "a drag pressed and released on the exact centre of its two elements, a point a hand does not hit twice, and the offsets a client gave for either end were dropped without a word",
   "fix": "oss-invisible/core@3c0dfadcf0dc2df1c2a4dcf89b6c073b610540a6",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#490",
   "added": "2026-12-23"
  },
  {
@@ -1503,7 +1503,7 @@
   ],
   "defect": "a pointer action's position was added to the corner of the border box, so on an element with a border it landed on the border where Playwright lands inside it",
   "fix": "oss-invisible/core@b3aff3c080241420b731e0df8a7973b3d720a257",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#490",
   "added": "2026-12-23"
  },
  {
@@ -1514,7 +1514,7 @@
   ],
   "defect": "a position on a link that wraps over two lines was measured from the box of its first line, so the click landed elsewhere than with Playwright",
   "fix": "oss-invisible/core@7b137497764987f7df6035e538e9a89234fd70a2",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#490",
   "added": "2026-12-23"
  },
  {
