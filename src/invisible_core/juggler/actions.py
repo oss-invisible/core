@@ -1200,8 +1200,15 @@ class Actions:
     def drag_and_drop(self, source: str, target: str, *,
                       timeout: Optional[float] = 30.0,
                       frame_id: Optional[str] = None,
+                      source_position=None, target_position=None,
                       **opts):
         """`drag_and_drop`, in four beats.
+
+        ⛔ `source_position` AND `target_position` ARE OFFSETS FROM THE TOP-LEFT of
+        each end, the `position` every pointer action takes: the caller's, or the
+        point a hand would land on. They are read when each end is resolved, so a
+        target that moved after the press is dropped on at the same offset in its
+        new box. Without them both ends are the exact centre of the element.
 
         ⛔ THE FIRST `mousemove` AFTER THE `mousedown` IS NOT SKIPPED.
         Gecko gives birth to a drag from a movement with the button held
@@ -1227,12 +1234,12 @@ class Actions:
             # the target first would measure it on a page the press is about to
             # change - the same reason the real path resolves them separately.
             self._retry(source, lambda f, el, p: p, timeout=timeout,
-                        frame_id=frame_id, **opts)
+                        frame_id=frame_id, position=source_position, **opts)
             self._retry(target, lambda f, el, p: p, timeout=timeout,
-                        frame_id=frame_id, **opts)
+                        frame_id=frame_id, position=target_position, **opts)
             return None
         start = self._retry(source, lambda f, el, p: p, timeout=timeout,
-                            frame_id=frame_id, **opts)
+                            frame_id=frame_id, position=source_position, **opts)
         # The approach is a path too: the cursor was somewhere before this call,
         # and arriving at the source in one event is the same tell as crossing
         # the page in one.
@@ -1247,7 +1254,7 @@ class Actions:
             return point
         try:
             return self._retry(target, run, timeout=timeout, frame_id=frame_id,
-                               **opts)
+                               position=target_position, **opts)
         except BaseException:
             # ⛔ A button left down poisons EVERY subsequent action: the
             # `buttons` field of every event after would say "pressed".

@@ -1,0 +1,101 @@
+"""A drag lands on the points it is given, at both ends.
+
+⛔ THE DEFECT. `drag_and_drop` took no point, so both ends were the exact centre of
+their element: a press and a release on a pixel no hand hits twice, and the same
+pixel in every install. A client that gave an offset (`sourcePosition`,
+`targetPosition`) had it dropped without a word.
+"""
+from __future__ import annotations
+
+import pytest
+
+from invisible_core.juggler._behaviour import PageActs
+from invisible_core.juggler.actions import Actions
+
+pytestmark = pytest.mark.unit
+
+#: The box of each end, as `Page.getContentQuads` answers it: left, top, width, height.
+BOXES = {"#source": (10.0, 20.0, 100.0, 40.0), "#target": (300.0, 200.0, 80.0, 60.0)}
+
+
+class _Fake:
+    def __init__(self):
+        self.sent = []
+        self.boxes = dict(BOXES)
+
+    def send(self, method, params, **kw):
+        self.sent.append((method, dict(params)))
+        if method == "Page.getContentQuads":
+            x, y, w, h = self.boxes[params["objectId"]]
+            return {"quads": [{"p1": {"x": x, "y": y}, "p2": {"x": x + w, "y": y},
+                               "p3": {"x": x + w, "y": y + h}, "p4": {"x": x, "y": y + h}}]}
+        return {}
+
+
+class _Lifecycle:
+    main_frame = "F"
+
+
+class _Injected:
+    def query_selector(self, frame, selector, strict=False):
+        return selector
+
+    def element_states(self, frame, element, states):
+        return {"ok": True}
+
+    def check_hit_target(self, frame, element, point):
+        return "done"
+
+    def dispose(self, frame, element):
+        pass
+
+    def evaluate(self, frame, expression, **kw):
+        return {"w": 1000, "h": 800}
+
+    def scroll_into_view(self, frame, element, rect=None):
+        pass
+
+
+def _actions():
+    c = _Fake()
+    return Actions(c, "S", _Lifecycle(), _Injected(), acts=PageActs(1)), c
+
+
+def _buttons(c):
+    return [(p["type"], p["x"], p["y"]) for m, p in c.sent
+            if m == "Page.dispatchMouseEvent" and p["type"] in ("mousedown", "mouseup")]
+
+
+def test_each_end_is_pressed_and_released_at_its_offset():
+    a, c = _actions()
+    a.drag_and_drop("#source", "#target", source_position={"x": 7, "y": 9},
+                    target_position={"x": 61, "y": 13})
+    assert _buttons(c) == [("mousedown", 17.0, 29.0), ("mouseup", 361.0, 213.0)]
+
+
+def test_without_an_offset_both_ends_are_the_centre():
+    a, c = _actions()
+    a.drag_and_drop("#source", "#target")
+    assert _buttons(c) == [("mousedown", 60.0, 40.0), ("mouseup", 340.0, 230.0)]
+
+
+def test_a_target_that_moved_after_the_press_gets_the_offset_in_its_new_box():
+    a, c = _actions()
+    press = c.send
+
+    def send(method, params, **kw):
+        if method == "Page.dispatchMouseEvent" and params["type"] == "mousedown":
+            c.boxes["#target"] = (500.0, 400.0, 80.0, 60.0)
+        return press(method, params, **kw)
+
+    c.send = send
+    a.drag_and_drop("#source", "#target", target_position={"x": 61, "y": 13})
+    assert _buttons(c)[-1] == ("mouseup", 561.0, 413.0)
+
+
+def test_a_trial_resolves_both_ends_and_sends_no_event():
+    a, c = _actions()
+    a.drag_and_drop("#source", "#target", trial=True,
+                    source_position={"x": 7, "y": 9}, target_position={"x": 61, "y": 13})
+    assert [m for m, _ in c.sent if m == "Page.dispatchMouseEvent"] == []
+    assert [p["objectId"] for m, p in c.sent if m == "Page.getContentQuads"] == ["#source", "#target"]
