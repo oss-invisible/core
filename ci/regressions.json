@@ -1342,6 +1342,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_main_fetched_while_the_suite_runs_is_not_the_one_the_judge_reads",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the judge of the wrapper unit suite re-read the wrapper's main after the suite had run, so a main fetched in between gave the suite and its judge two different mains",
+  "fix": "oss-invisible/core@00cca345954a10d0b33f7ad734511ee015bd0ed7",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_ci_runs_once_per_commit.py::test_every_workflow_cancels_on_pull_requests_and_nowhere_else",
   "os": [
    "linux",
@@ -1426,7 +1437,7 @@
   ],
   "defect": "a goto in flight when its page closed raised the abort of the navigation, which the engine reports just before it reports the page as detached, instead of the closed-page error",
   "fix": "oss-invisible/core@fff7ff3b80ef50f0392be3b47573fccd7a5a12ce",
-  "pr": "oss-invisible/core#507",
+  "pr": "oss-invisible/core#492",
   "added": "2026-12-23"
  },
  {
@@ -1719,7 +1730,7 @@
   ],
   "defect": "an action on a page covered by another tab waited for animation frames of a hidden page, seconds each, and with many covered pages that animate ran out its whole timeout",
   "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
-  "pr": "oss-invisible/core#507",
+  "pr": "oss-invisible/core#498",
   "added": "2026-12-23"
  },
  {
@@ -2500,7 +2511,7 @@
   ],
   "defect": "a command in flight on a page that closed under it (window.close() inside the click being dispatched) got no reply and ended 5 s later with an error about the page not handling the event, instead of the closed-page error at once",
   "fix": "oss-invisible/core@170a03429e24d9141eeeb1ddebbf7802fc711a2b",
-  "pr": "oss-invisible/core#507",
+  "pr": "oss-invisible/core#492",
   "added": "2026-12-23"
  },
  {
@@ -2666,6 +2677,72 @@
   "defect": "a download that trickled never met its deadline: iter_content(65536) returned nothing until it held 64 KiB, so the check after each piece did not run",
   "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
   "pr": "oss-invisible/core#506",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[report]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a PYTEST_ADDOPTS of the caller reached the pytest started by the registry judge, so the outcome it read depended on who had called it",
+  "fix": "oss-invisible/core@70b4e6cbb43105da64142f0060ea3b7b548f2018",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[selection]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a PYTEST_ADDOPTS of the caller reached the pytest started by the registry judge, so the outcome it read depended on who had called it",
+  "fix": "oss-invisible/core@70b4e6cbb43105da64142f0060ea3b7b548f2018",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_ci_red_on_main.py::test_the_callers_pytest_addopts_does_not_reach_the_run_on_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a PYTEST_ADDOPTS of the caller reached the run of a test on main's code, so the outcome it read depended on who had called it",
+  "fix": "oss-invisible/core@096d1c1a1c596221e4f8c2b7ec8511f329b7235b",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_forced_run_on_the_head",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a PYTEST_ADDOPTS of the caller reached the forced run of a race on the head, so a fix that holds could be judged as one that does not",
+  "fix": "oss-invisible/core@9fca8211c4abc82dbe765d100c992aa1860ee525",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_core_ci_runs_the_wrappers_unit_suite_on_this_core",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the job that runs the wrapper's unit suite on this core passed the selection on the command line, which Windows refuses past 32767 characters (Argument list too long)",
+  "fix": "oss-invisible/core@8b103a8a516ee9dc65e07a1c5e02af4c4bc0f7b4",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_reply_is_announced_in_the_order_it_came.py::test_the_callbacks_are_called_in_the_order_of_the_replies_and_on_the_reader",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a reply could only be waited for, one thread each, so calls in flight together ended at the client in the order its threads woke, not in the order the browser answered",
+  "fix": "oss-invisible/core@4754d16411c94958038626ff12c578e1ea8fa311",
+  "pr": "oss-invisible/core#513",
   "added": "2026-12-23"
  }
 ]
