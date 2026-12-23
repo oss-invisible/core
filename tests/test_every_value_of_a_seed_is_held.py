@@ -41,7 +41,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "88d302bd8dc75bf0b794ab190d49c8015a56aec5e22bf0499d1882662eb8d156",
+        "prefs": "6db7714b2ac27d972a4a47f1f8093a6499a0c98ee4bf90a7d5d72aefcaf24d56",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -69,7 +69,6 @@ HELD = {
         "hardware.reduced_transparency": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "hardware.inverted_colors": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "hardware.accessibility_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
-        "hardware.generics": "0e7008cc3afd2df227a2fa2336cf1adff8fa03d90f8033f3e7e7c659b5969688",
         "audio.sample_rate": "fcac6aacbf869e12ce3ed558f9e7bdd83098ffe740fcb255adb23e7bbf50121c",
         "audio.output_latency_ms": "f76f0724e9eb15a77bc94437d6b667b72127fcc024c28e357a8b950147602a99",
         "audio.max_channel_count": "b7d6c9a414c5c4eae188ad5ab59b23cd66c5fb44fe1fa22d7f506f0bfccd04c3",
@@ -112,7 +111,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "fa94d438d6170c652407eb38c310685df86dd68f529a25608fd305a4b280f684",
+        "prefs on Linux": "2e7988fdde7aa7695756531ac3d1c0c9072c150a97047a692b4a38143969ea22",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
@@ -120,32 +119,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "67a55ab93deabdb9ccf8cb1350c37c946a56451c32a129211fd8b91f115346ab",
-        "profile": "101264e61e55bd0a19db82cbeac1ebc193a33cc81e0da2c327e288b25464758d",
+        "prefs": "52fece6ea11335b9ff677e66c36b431011d5e5e7ec6adb4658e9c509a9899b51",
+        "profile": "168be3b89d816b1dc461a400024b334c23904ca3799c96d604508faf679fe21b",
     },
     "screen": {
-        "prefs": "6ab1887606123c902a8253d6cd72141130967ae8fe1dfc801fbebc73d43e3559",
-        "profile": "61299763ef1f32ec86a78d84c0bf0305240f939b76ba88d1999e7ddf0926cfa2",
+        "prefs": "b24a33b584b4bbdd315f82c2673ed7f3d1d41d134c106049cb52c64ad6fa7623",
+        "profile": "83cde8df2bad7b2d1c9f51f389b3cebbd9740bd9a4a445a5e36c411dd4a7e600",
     },
     "gpu.device": {
-        "prefs": "f9247619f6bd37355563a2764f7fb730c19e6cb89847a212fc09bb214cde1c91",
-        "profile": "6c072b34f503c7e573e309551cd7fdc4e6d12121b5aba3b417a95456b129509a",
+        "prefs": "96ef8485f275600872714243406cd6814afccf5843fbd33513695474db527f81",
+        "profile": "4fa7e52322111954a4da654484fcba1a99892f5a62571358f4c7eb24bd4baab6",
     },
     "screen.taskbar_px": {
-        "prefs": "ee1bb26978c08be8ad1073a4dca3c8a1fb1673301f057bc9cb747ba26c387667",
-        "profile": "196e19c3e3118190d00fe43fa659b28deee48a84c18fe58dc153b5415dc61f09",
+        "prefs": "4af2345286f467488162cadbaa813880b71e6e3809cc08341ab506acde533fea",
+        "profile": "ef6d72768d79fdb674ea78f7763c36c3b5d2ba50f98bfbbe179fd840ce7eca64",
     },
     "codec": {
-        "prefs": "6eb1cf49c228d8562de988a1e204183473670d50313893a0483faa1390176f4f",
-        "profile": "ef1106d930cac53a147bdc46d83bdf50d2da5ed7042435f7a1937db3ea6d9a96",
+        "prefs": "b76929050c2dbd2bc0a7257f33e625d76120909dcd8151eb9412a831b01ddec3",
+        "profile": "d8e0ea184085b3f4ed29cd90b81c5e75c09a0a79d281506b63e3f83017a1e554",
     },
     "hardware.concurrency": {
-        "prefs": "34a3c32b3b15c80efc0549ab6c33bce49b2969f192189f74d0474268e8f6fee0",
-        "profile": "0891ae402493d56f8383245108fd670b0d15a773b4f9f6e94190a53fa1e36ec7",
+        "prefs": "ae791361ef641bd606016d9ebbcba62586ca60b3dc6299da639a7932381c4688",
+        "profile": "38453b4b9c33b8b09c1d940ef0ce397be69fdc964b486ed423303c073b08057f",
     },
     "font": {
-        "prefs": "28d54d8bf24e41115eda17ac3b4981844fa2e23d45b829d0f350f3de89c3643b",
-        "profile": "4b05d1b9644c446ca6735cdca22ed1ce7c0ae3c732336b3ee69ababa83b022d5",
+        "prefs": "ee2f9c9926f7294b54542cbdbcd93f736896f4c4618279fa96beba45ffc1b9f0",
+        "profile": "9561ac2758bc1653b326e2eba8fe62939c9b9410a48d0cab88889218f4ca0eed",
     },
 }
 
@@ -179,7 +178,6 @@ HELD_WIDE = {
     "hardware.reduced_transparency": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "hardware.inverted_colors": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
     "hardware.accessibility_theme": "665b299fa15399bcfd6e702e45b737f064bdadc46726b87e19a686c95948b6d8",
-    "hardware.generics": "06edf70efc65ec334998e9b5027fb9f59d8dbbe51816e70bb31fae6f9864e04d",
     "audio.sample_rate": "db37c23576b613da674332f9dd7d6ee02698bb0352c011c2771cad5d8888725d",
     "audio.output_latency_ms": "51deb7a2e8b954e5c933aa1699a2b32e4dc34f74216fa0a466edd4d7b9701c8c",
     "audio.max_channel_count": "4abd52b63f2dfd4c3b9507da49d5d63dfb54f1f5315f699a2bdcf13c8ea5a291",
@@ -285,11 +283,12 @@ def test_the_wide_digests_of_main_are_fixed_by_hand():
 @pytest.mark.parametrize("pins", judge.PINS)
 def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name(pins, monkeypatch):
     """The three prefs `zoom.stealth.webgl.renderer`, `.vendor` and `.int_params` became ONE, `zoom.stealth.webgl.persona`. With the one put back as the
-    three, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU, and no other pref moved."""
+    three, and the generic-family table of before put back, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU,
+    and no other pref moved."""
     real = judge._prefs
 
     def as_before(profile, platform):
-        return judge.gpu_pref_as_three(real(profile, platform))
+        return judge.with_the_generics(judge.gpu_pref_as_three(real(profile, platform)))
 
     monkeypatch.setattr(judge, "_prefs", as_before)
     got = judge.digests(judge.SEEDS, pins)
@@ -315,7 +314,7 @@ FOUR_FIELDS = ("hardware.reduced_motion", "hardware.reduced_transparency", "hard
 def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibility_fields_but_for_their_names(pins, monkeypatch):
     """The `profile` surface of a set with a pin is every field of the profile of each seed. With the four accessibility fields folded back into the
     one flag they were (all four are the same value for every seed of the gate, which this asserts), the digest is the one of K5: only those
-    keys moved, no seed has another value of any other field."""
+    keys moved, no seed has another value of any other field. The generic-family table of before is put back the same way."""
     real = judge.values
 
     def as_before(seed, pins="no pin"):
@@ -324,6 +323,7 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
         flags = {profile.pop(name) for name in FOUR_FIELDS}
         assert len(flags) == 1, (seed, flags)
         profile["hardware.accessibility_overrides"] = flags.pop()
+        profile["hardware.generics"] = judge.GENERICS
         return dict(out, profile=profile)
 
     monkeypatch.setattr(judge, "values", as_before)

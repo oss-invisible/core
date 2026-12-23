@@ -155,37 +155,6 @@ BRANDING_SETS = ("official", "unofficial")
 #: The retail brand, which is what a page expects of a Firefox.
 BRANDING = "official"
 
-#: The generic-family table a Windows Firefox resolves to. Moved out of C++ on
-#: 2026-08-09; the engine keeps the same rows compiled in as the floor for a
-#: browser launched without this package.
-GENERICS = chr(10).join([
-    # Windows Firefox's own default family: gfxDWriteFontList::GetDefaultFontForPlatform
-    # tries Arial first (gfx/thebes/gfxDWriteFontList.cpp:1017-1022 in Firefox 159), the same
-    # on every Windows machine, so a constant and not a sampled field. The engine on
-    # Windows reads only the four CSS generics and ignores this row.
-    "-moz-default||Arial",
-    "cursive||Comic Sans MS",
-    "serif|x-math|Cambria Math",
-    "sans-serif|ja|Yu Gothic UI",
-    "serif|ja|Yu Gothic UI",
-    "monospace|ja|Yu Gothic UI",
-    "sans-serif|ko|Malgun Gothic",
-    "serif|ko|Malgun Gothic",
-    "monospace|ko|Malgun Gothic",
-    "sans-serif|zh-CN|Microsoft YaHei UI",
-    "serif|zh-CN|Microsoft YaHei UI",
-    "monospace|zh-CN|Microsoft YaHei UI",
-    "sans-serif|zh-TW|Microsoft JhengHei UI",
-    "serif|zh-TW|Microsoft JhengHei UI",
-    "monospace|zh-TW|Microsoft JhengHei UI",
-    "sans-serif|zh-HK|Microsoft JhengHei UI",
-    "serif|zh-HK|Microsoft JhengHei UI",
-    "monospace|zh-HK|Microsoft JhengHei UI",
-    "serif||Times New Roman",
-    "sans-serif||Arial",
-    "monospace||Consolas",
-])
-
 #: The canonical Windows values. Not sampled - see FontProfile for why.
 #: Generated from the retail captures (`data/retail/system_fonts.json`, R32 of
 #: captures/pinned.json); the size is a string because Preferences::GetFloat parses text,
@@ -1012,10 +981,6 @@ class HardwareProfile:
     inverted_colors: bool = constant(INVERTED_COLORS, source="an ordinary Windows desktop", domain=one_of(True, False))
     #: The Windows high-contrast theme (`ui.useAccessibilityTheme`): it governs `forced-colors` and `prefers-contrast`. Off on an ordinary desktop.
     accessibility_theme: bool = constant(ACCESSIBILITY_THEME, source="an ordinary Windows desktop", domain=one_of(True, False))
-    #: The CSS generic families, "generic|lang|family" records, one per line.
-    generics: str = constant(GENERICS, source="Windows Firefox 159 (gfxDWriteFontList.cpp)",
-                             domain=matching(r"[^|\n]*\|[^|\n]*\|[^|\n]+(?:\n[^|\n]*\|[^|\n]*\|[^|\n]+)*"))
-
     @property
     def accessibility_overrides(self) -> bool:
         """The one flag the dict of `Profile.to_prefs_dict` has always carried: whether any of the four accessibility facts is on. Read
@@ -1196,7 +1161,6 @@ _PREFS_DICT_FIELDS = {
     "fake_media_devices": "hardware.fake_media_devices",
     "media_enumeration_ms": "hardware.media_enumeration_ms",
     "storage_enabled": "hardware.storage_enabled",
-    "generics": "hardware.generics",
     "accessibility_overrides": "hardware.accessibility_overrides",
     "audio_sample_rate": "audio.sample_rate",
     "audio_output_latency_ms": "audio.output_latency_ms",

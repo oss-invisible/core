@@ -84,7 +84,7 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
-    return gpu_pref_as_three(prefs) if os.environ.get(AS_THREE) else prefs
+    return with_the_generics(gpu_pref_as_three(prefs)) if os.environ.get(AS_THREE) else prefs
 
 
 #: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref: `wide-as-before` sets it, and the processes of the pool inherit it.
@@ -98,6 +98,39 @@ def gpu_pref_as_three(prefs):
     gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
     prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
     return prefs
+
+
+#: The generic-family table the core declared until the 78, as the pref `zoom.stealth.fonts.generics` and the profile field `hardware.generics`: the
+#: CSS generics now come from the Windows font prefs of the engine's all.js. Kept here only to find the digests of before again: it was the same for
+#: every seed.
+GENERICS = chr(10).join([
+    "-moz-default||Arial",
+    "cursive||Comic Sans MS",
+    "serif|x-math|Cambria Math",
+    "sans-serif|ja|Yu Gothic UI",
+    "serif|ja|Yu Gothic UI",
+    "monospace|ja|Yu Gothic UI",
+    "sans-serif|ko|Malgun Gothic",
+    "serif|ko|Malgun Gothic",
+    "monospace|ko|Malgun Gothic",
+    "sans-serif|zh-CN|Microsoft YaHei UI",
+    "serif|zh-CN|Microsoft YaHei UI",
+    "monospace|zh-CN|Microsoft YaHei UI",
+    "sans-serif|zh-TW|Microsoft JhengHei UI",
+    "serif|zh-TW|Microsoft JhengHei UI",
+    "monospace|zh-TW|Microsoft JhengHei UI",
+    "sans-serif|zh-HK|Microsoft JhengHei UI",
+    "serif|zh-HK|Microsoft JhengHei UI",
+    "monospace|zh-HK|Microsoft JhengHei UI",
+    "serif||Times New Roman",
+    "sans-serif||Arial",
+    "monospace||Consolas",
+])
+
+
+def with_the_generics(prefs):
+    """The prefs with the generic-family table of before put back."""
+    return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS})
 
 
 def _hand(seed):
@@ -211,7 +244,7 @@ def wide():
 
 
 def wide_as_before():
-    """The 200,000 seeds with the GPU pref put back as three: the two surfaces of the prefs are the digests of before the GPU pref, so no seed gives a page another GPU."""
+    """The 200,000 seeds with the GPU pref put back as three and the generic-family table put back: the two surfaces of the prefs are the digests of before the GPU pref, so no seed gives a page another GPU."""
     from test_every_value_of_a_seed_is_held import BEFORE_THE_GPU_PREF_WIDE
     os.environ[AS_THREE] = "1"
     got, held = digests(_seeds(200_000), jobs=None), on_this_system(BEFORE_THE_GPU_PREF_WIDE)

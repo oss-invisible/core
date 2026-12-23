@@ -25,7 +25,6 @@ def _ladder(steps: tuple) -> str:
 
 
 NODES = (
-    pref("zoom.stealth.fonts.generics", ("hardware.generics",)),
     *(pref(f"ui.font.{element}",
            ("font.dialog_family" if element in _DIALOG_FONT_ELEMENTS else "font.ui_family",))
       for element in _UI_FONT_ELEMENTS),
