@@ -31,8 +31,8 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-import requests
 
+from . import _trust
 from .constants import (
     INTERMEDIATES_BUNDLE_PATH,
     INTERMEDIATES_COLLECTION_ID,
@@ -62,7 +62,7 @@ class IntermediatesError(RuntimeError):
 def _get(url: str) -> bytes:
     """The bytes of `url`. The only function of this module (and of `_revocations`, which uses it) that reaches the network: a failure is a `requests` exception, so `_with_retries` reads its
     status the way it does for the other downloads."""
-    with requests.get(url, timeout=(10, 60), stream=True) as r:
+    with _trust.get(url, timeout=(10, 60), stream=True) as r:
         r.raise_for_status()
         body = bytearray()
         for chunk in r.iter_content(1 << 16):

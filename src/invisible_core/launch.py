@@ -9,7 +9,7 @@ import os
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from . import _engine_env
 from . import environment
@@ -330,6 +330,9 @@ def build_launch_plan(
     timezone: str = "auto",
     locale: str = "auto",
     pin: Optional[Dict[str, Any]] = None,
+    # The page size the caller will ask its client for, {"width": int, "height": int} in CSS pixels: the screen is drawn among the ones whose
+    # content area holds it (`generate_profile`). None draws the screen from the seed alone.
+    viewport: Optional[Mapping[str, int]] = None,
     binary_ver: Optional[str] = None,
     # <M> THE BINARY THE CALLER ALREADY HAS. Without this parameter the function
     # ALWAYS resolves an engine - `ensure_binary()` - even when the caller is
@@ -433,7 +436,7 @@ def build_launch_plan(
     # browser was closed) are the pin of this start, under the caller's own.
     from .persona_file import pin_of_profile
     pin = pin_of_profile(profile_dir, pin, seed=seed)
-    fp = generate_profile(seed=seed, pin=pin)
+    fp = generate_profile(seed=seed, pin=pin, viewport=viewport)
     # One composition for all three entry points (prefs). This path takes the
     # proxy layer and the hard-kill layer; it does NOT write the humanize prefs,
     # which is what humanize=None means - see compose_session_prefs.

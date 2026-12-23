@@ -2,8 +2,7 @@
 
 Two processes in different PID namespaces that share the temporary directory
 cannot see each other's pids; a sweep that asked the pid removed a live
-session's profile (wrapper issue #635: Firefox then reports "Could not find
-profile folder"). The owner now holds an OS lock on ``<dir>/.owner.lock`` for
+session's profile (Firefox then reports "Could not find profile folder"). The owner now holds an OS lock on ``<dir>/.owner.lock`` for
 the life of the directory, which the OS drops at any death, SIGKILL included,
 and the sweep asks the lock.
 
@@ -57,7 +56,7 @@ def _spawn_owner(root):
 
 
 def test_a_live_owner_whose_pid_cannot_be_seen_keeps_its_directory(root):
-    """⛔ KNOWN-BAD (wrapper issue #635): the sweep asked the pid. The child is
+    """⛔ KNOWN-BAD: the sweep asked the pid. The child is
     alive and holds its directory; a sweep that sees no such pid at all (what a
     process in another PID namespace sees) must still leave it."""
     child, pid, directory = _spawn_owner(root)

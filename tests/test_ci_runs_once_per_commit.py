@@ -25,6 +25,9 @@ What the workflows promise, checked here on the files themselves:
      pins the previous core, against the release's core.
      ci.yml keys its own group on the literal `ci-`: in a called workflow
      `github.workflow` is the caller's name.
+  3c. A push to a release line (`release/**`) runs ci.yml whole, through
+     release-line.yml, which starts on nothing else, has no group and cancels
+     nothing.
   4. A hunt workflow has its own group and caps every matrix at 8 parallel
      jobs.
 
@@ -271,6 +274,39 @@ def test_the_push_triggers_a_gate_reads_are_still_there():
     assert "pull_request" in ci, "ci must run on pull requests: the `gate` context comes from there"
     publish = triggers(load((WORKFLOWS / "publish.yml").read_text(encoding="utf-8")))
     assert publish["push"]["tags"] == ["v*"], "publish must start on a release tag"
+
+
+def problems_release_line(spec: dict) -> list[str]:
+    """Why this is not the round of a release line."""
+    out = []
+    ev = triggers(spec)
+    if list(ev) != ["push"] or ev["push"] != {"branches": ["release/**"]}:
+        out.append(f"release-line.yml: must start on a push to release/** and on nothing else ({ev!r})")
+    if "concurrency" in spec:
+        out.append("release-line.yml: every commit of a line keeps its round, so it takes no concurrency group")
+    used = {job.get("uses"): job for job in spec.get("jobs", {}).values()}
+    for called in ("ci.yml",):
+        job = used.get("./.github/workflows/" + called)
+        if job is None or "if" in job or "needs" in job:
+            out.append(f"release-line.yml: must call {called} on every push of the line")
+    return out
+
+
+def test_a_push_to_a_release_line_runs_the_rounds_of_main():
+    spec = load((WORKFLOWS / "release-line.yml").read_text(encoding="utf-8"))
+    assert problems_release_line(spec) == []
+
+
+@pytest.mark.parametrize("broken, said", [
+    ({"on": {"push": {"branches": ["main"]}}}, "release/**"),
+    ({"on": {"push": {"branches": ["release/**"]}, "pull_request": None}}, "nothing else"),
+    ({"concurrency": {"group": "g", "cancel-in-progress": True}}, "concurrency"),
+    ({"jobs": {}}, "must call"),
+])
+def test_a_release_line_round_that_skips_a_commit_is_caught(broken, said):
+    spec = load((WORKFLOWS / "release-line.yml").read_text(encoding="utf-8"))
+    problems = problems_release_line({**spec, **broken})
+    assert problems and all(said in p for p in problems), problems
 
 
 def test_the_context_the_branch_protection_requires_keeps_its_name():

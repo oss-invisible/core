@@ -283,6 +283,22 @@ def test_an_engine_that_hangs_is_ended_with_its_whole_tree(run, tmp_path, monkey
     assert not run.out_dir.exists() and list(run.work_root.iterdir()) == []
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("mode", ["ok", "hang"])
+def test_the_engine_of_a_generation_is_ended_from_its_launch_and_no_environment_of_the_machine_is_read(run, tmp_path, monkeypatch, mode):
+    monkeypatch.setenv("FAKE_ENGINE_PIDFILE", str(tmp_path / "launch.pids"))
+    read = []
+    real_environ = psutil.Process.environ
+    monkeypatch.setattr(psutil.Process, "environ", lambda self: (read.append(self.pid), real_environ(self))[1])
+    if mode == "hang":
+        monkeypatch.setattr(gen, "_wait_for_exit", lambda proc, timeout_s: None)
+        with pytest.raises(gen.GenerationError, match="did not finish"):
+            run(mode)
+    else:
+        assert run(mode)["ok"] is True
+    assert read == [], "the machine was searched for the engine's tree: the environment of %d processes was read" % len(read)
+
+
 class _Proc:
     def __init__(self, raises=None, code=0):
         self.raises, self.code = raises, code
