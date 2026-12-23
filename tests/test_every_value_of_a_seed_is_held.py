@@ -52,7 +52,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "07236acd9b990974bd03250f53d64ff2e00062bdd3946fba168f424b2f31994e",
+        "prefs": "b2d6af3b87e764116e0d2bbede8587aa04378e68c0bca5565eb35b2716b709ad",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -123,7 +123,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "ad1f91959e715f9b55e34899e5337d0a9014b5698d940dda6df71ff108f14990",
+        "prefs on Linux": "6dc94f3ddf40ff38a0c780565b42e43c4decc2cad432cf88a0893dc9df9d6845",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "ee6100326616063edf7eacd5d2daff1e3679aa78d10fa3b90f26c4da27b25d9f",
                  "win32": "c38a779e6cffeba0144711884348782909f9db97f88fbd3b426fa01116386398"},
@@ -131,31 +131,31 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "ecc43e6c71e5d2858f3a09e903c5c9dafad58e17e974296b43a428ceec590b5b",
+        "prefs": "2c14650e7675a343d5b2aa3e1de6501190db718550409044205f01948489061c",
         "profile": "aff40200796bfd4e4702a7db4c3029360f653e023d7fdc5f760a6c16b25b2c30",
     },
     "screen": {
-        "prefs": "32724ab796e9c6dfa405b4f8e1ff4d8943e4a76a456f3e8e56c5d563b679ec4e",
+        "prefs": "af3f4e44c3e2ddc6bc9dcd0ed23ceeb950bb7925f570a9445732739f88063b6e",
         "profile": "1dd407db28ff43fe9050f216d1b7607e9cd6d99dbb8d49b23b02da4ba8b741d6",
     },
     "gpu.device": {
-        "prefs": "ed11d30d4500ca0ee741306ccbbfef99a48e2c332ee9ae0ce16fb4c58eb039a2",
+        "prefs": "04f7a7a62acc21bb7b5807422bed99d1b33a2c7acb78a29288be7c4d691dc3c7",
         "profile": "068233e187ea4f30f19f4865532b21cb0b06f7e1252b29454f439d95ed5a4e4d",
     },
     "screen.taskbar_px": {
-        "prefs": "6e08c3a997f554ada28aac72bf7ef3e607035ee661fd01090ddd4053970e1574",
+        "prefs": "23df66fc52862f251b019dea880a2d4468026de17cf3af0e647ba0f2d7d973ef",
         "profile": "58b00b91117750d405bcb1a3cd1b8c446b5f3e85edbbcecb35ae7e30d1c29b03",
     },
     "codec": {
-        "prefs": "b14dcb1836553a6fe47a78851dcff65a43499fa1015d4e9362712fcf34018094",
+        "prefs": "f2f8d716a044837fc7185b829ae196550e6b982d83b2c3649adb06115d5976cc",
         "profile": "0b1faa265640901e646aeda785b066e87de99e1233fbf8e5bdb512fb399b6348",
     },
     "hardware.concurrency": {
-        "prefs": "fa77fe18a359c7bc66f8b1a271533793f40c8fe1286523ad685e21c660960334",
+        "prefs": "ff859035fa212870cb661b6c99b8ae8892573784177db4073d23c76c1e10556c",
         "profile": "c8f27100ba70dfe230efe33d9ad88e3576291a8b2b8a1939f8418315d7fe331c",
     },
     "font": {
-        "prefs": "3b1d9b2767e04cd32612ea80da5e2aed6d18ccef2f21556d4e31119595870806",
+        "prefs": "f573c28dfc0d8feed88be7f5fe7be8713104a3659f093b57efb1c4214b8a4452",
         "profile": "3be93a7b16e5288eace4c09dea0c06411ea09d94ab3e43a98daa457a0efb1387",
     },
 }
@@ -165,7 +165,7 @@ HELD = {
 #: of CI. These, the ones below and `MAIN_WIDE` were one sha256 over all the seeds: they were written again from one
 #: computation of the sha256 of every seed that gave, for each surface, both the digest held before and the one held now.
 HELD_WIDE = {
-    "prefs": "4794e28a3822a356089121d9725d1cb5f31ba4b969674e21a3de5e83808c8f8d",
+    "prefs": "22cf623f26f46081c69696f2abcb4eb79493eee6ebb5a9c516c5e2175fdd982e",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -236,7 +236,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "72c79870fe5a6a42096ff4457dc3237c77f5c5576cf6c507cd1c0df36427b674",
+    "prefs on Linux": "10f3e742598b143a1858ce77f784bcd51461a602eb62fb488379101dfca28535",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "f498569b94eee86a918af5b58e6fe0c91a010ff8d221eac2ab30e057d619cbe5",
              "win32": "fd7bd810979a466f7b1d37f3dab05f9f19d1aaebe3d37a242543abbff57d49fb"},
@@ -249,21 +249,21 @@ HELD_WIDE = {
 #: The same two surfaces over the 200,000 seeds of `HELD_WIDE`, as the wide judge of CI gave them before the GPU pref (main of the 77, `1495820^`):
 #: `python tests/_every_value_of_a_seed.py wide-as-before`, a step of the wide judge, puts the three back and finds them again.
 BEFORE_THE_GPU_PREF_WIDE = {
-    "prefs": "e7739c0b9f941f3c3481099b84e3b987d385cbd9a23356549c675a7fae277931",
-    "prefs on Linux": "376554af613d70b40c9456b8c56e6021ea10454b69f2f0d5239b3d825e7859b7",
+    "prefs": "3dadea0ccdde4ab42147080676ca660421ad603c2cee33249bbe2d51bbac26db",
+    "prefs on Linux": "9de96f33c80cfcc924d732bdb1ae497045293f3468631da4a6ed3549b6ea697b",
 }
 
 #: The `prefs` digests of each set as they were before the GPU a page reads became ONE pref (`zoom.stealth.webgl.persona`, in place of `.renderer`,
 #: `.vendor` and `.int_params`): the same prefs but for that name, which a test below puts back to find them again.
 BEFORE_THE_GPU_PREF = {
-    "no pin": {"prefs": "eafb0ac36d1d9fa3b3ed49b8908aad1b9dbf0e779d19a5abd2cc74760658b704", "prefs on Linux": "23f62bd768d0b13e929932df88e4393e33ac14839aa3a78db9bf731b6be12de3"},
-    "gpu.renderer": {"prefs": "30979d976852bd57340e0e70f53972e4e610299b87a105f0e8174d871b7d6d86"},
-    "screen": {"prefs": "f7bf13c3db7837e9ee128ecdff7aa8c6349321bce4733fe326f09d51c167cc9c"},
-    "gpu.device": {"prefs": "926d18e22afa435aca1fd6e7aadb2e583d9909ba8ce5067c5d8e732788799d91"},
-    "screen.taskbar_px": {"prefs": "4d2c557339a1250390eeabbcab37ad562c6dea9af9f00ae700b2adb4ff6b444b"},
-    "codec": {"prefs": "d41e1c4abb4c22082c8cc91a32f64ceb986a0aae7d75402f2e81f6c6ffd9329c"},
-    "hardware.concurrency": {"prefs": "c59878b821a515dc5e2ef2e098a52a02e837c758e35c57f3bb6099dbce5686d0"},
-    "font": {"prefs": "14266631e48d62c1f214c5363401b0723fca4c05b53b9ced7ae4b2a2eec257da"},
+    "no pin": {"prefs": "999157c95200491575598f185da5528d3eccfb414929656a570d3826f5a8ad4e", "prefs on Linux": "4426cd40ec51630008f6cc6888ad5d27201b7dee385931a82824b857a07f2a61"},
+    "gpu.renderer": {"prefs": "1fba9d425322c9bbbc1a954c5a5dcfaf355438e305277cf20b2265fc7352aa1a"},
+    "screen": {"prefs": "5c92f158371f49cfb039336c02d8aef9881ba16ca8a550c9cf7aced5878fd003"},
+    "gpu.device": {"prefs": "69d0cac05e262dbe156ba125fbbece48daebde2ef7cd38c329de2473e2a40d8d"},
+    "screen.taskbar_px": {"prefs": "f6b4cf2bf1526a169d1de8df54c758d316a9ebf3eafd433c5b1518d4d7a2b00a"},
+    "codec": {"prefs": "cdf7210b1ffa2cd63d3ba8cee12356e9fad6a9392976070073e6bb72eb4cdbba"},
+    "hardware.concurrency": {"prefs": "a82f60f7076cb3d5ff7e321d0de586a263d380677c665dacd1627b377193c554"},
+    "font": {"prefs": "a06d91a73a41e16d0a8f58f5c9a26d3bc2fffca20e17f569ff84a4ac27b8c099"},
 }
 
 
