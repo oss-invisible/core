@@ -50,3 +50,16 @@ def test_a_change_made_while_another_is_sent_is_not_lost():
     inj.add_init_script("a")
     second.join(2.0)
     assert engine.held == ["a", "b"]
+
+
+@pytest.mark.parametrize("given, sent", [({}, 30.0), ({"timeout": None}, None)])
+def test_the_bound_of_the_install_is_the_callers(given, sent):
+    seen = []
+
+    class Engine(_Engine):
+        def send(self, method, params=None, session=None, timeout="unsaid"):
+            seen.append((method, timeout))
+            return {}
+
+    InjectedScript(Engine(), S).install(**given)
+    assert seen == [("Page.setInitScripts", sent)]

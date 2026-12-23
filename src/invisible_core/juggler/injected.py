@@ -324,14 +324,17 @@ class InjectedScript:
             self.contexts.clear()
 
     # ── the world ───────────────────────────────────────────────────────────
-    def install(self) -> None:
+    def install(self, timeout: Optional[float] = 30.0) -> None:
         """Creates the utility world. An EMPTY script is enough: what
         matters is the `worldName`, which is the only thing that makes
-        the context come into being."""
-        with self._scripts_lock:
-            self._push_scripts()
+        the context come into being.
 
-    def _push_scripts(self) -> None:
+        `timeout=None` waits for the reply without a bound of its own: it ends with the reply, the end of the target or a closed pipe
+        (the construction of a popup, which waits as long as the engine takes)."""
+        with self._scripts_lock:
+            self._push_scripts(timeout)
+
+    def _push_scripts(self, timeout: Optional[float] = 30.0) -> None:
         """Send the WHOLE list, because the command replaces it.
 
         ⛔ ONE PLACE OWNS THIS LIST. `Page.setInitScripts` takes the complete
@@ -346,7 +349,7 @@ class InjectedScript:
                     "worldKind": "caller"}]
         scripts += [{"script": s} for s in self._init_scripts]
         self.c.send("Page.setInitScripts", {"scripts": scripts},
-                    session=self.session)
+                    session=self.session, timeout=timeout)
 
     def add_init_script(self, source: str) -> None:
         """A script the caller wants run before anything on every document.
