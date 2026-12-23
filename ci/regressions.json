@@ -1562,13 +1562,13 @@
   "added": "2026-12-19"
  },
  {
-  "test": "tests/test_a_covered_page_is_brought_to_front_before_it_is_waited_on.py::test_the_page_is_brought_to_the_front_before_the_first_check",
+  "test": "tests/test_a_covered_page_is_brought_to_front_before_it_is_waited_on.py::test_a_hidden_page_is_brought_to_the_front_and_checked_again",
   "os": [
    "linux",
    "windows"
   ],
   "defect": "an action on a page covered by another tab waited for animation frames of a hidden page, seconds each, and with many covered pages that animate ran out its whole timeout",
-  "fix": "oss-invisible/core@b31f8ba035d5781fe4beca205a7b64d74b000a59",
+  "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-23"
  },
