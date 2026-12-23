@@ -2233,6 +2233,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_world_registry_has_one_guard.py::test_a_read_answers_while_the_new_documents_worlds_arrive",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a read right after goto could fail with 'Locator.count: dictionary changed size during iteration': the command's thread walked the registry of the page's worlds to forget a dead one while the reader thread wrote the new document's worlds, and the pop after the walk could drop a world just born (run 51335980534 of the wrapper)",
+  "fix": "oss-invisible/core@bb997e7a70f1c590d42383ce22e18ccf1049b63c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1600x1200]",
   "os": [
    "linux",
