@@ -1437,7 +1437,7 @@
   ],
   "defect": "a goto in flight when its page closed raised the abort of the navigation, which the engine reports just before it reports the page as detached, instead of the closed-page error",
   "fix": "oss-invisible/core@fff7ff3b80ef50f0392be3b47573fccd7a5a12ce",
-  "pr": "oss-invisible/core#507",
+  "pr": "oss-invisible/core#492",
   "added": "2026-12-23"
  },
  {
@@ -1730,7 +1730,7 @@
   ],
   "defect": "an action on a page covered by another tab waited for animation frames of a hidden page, seconds each, and with many covered pages that animate ran out its whole timeout",
   "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
-  "pr": "oss-invisible/core#507",
+  "pr": "oss-invisible/core#498",
   "added": "2026-12-23"
  },
  {
@@ -2511,7 +2511,7 @@
   ],
   "defect": "a command in flight on a page that closed under it (window.close() inside the click being dispatched) got no reply and ended 5 s later with an error about the page not handling the event, instead of the closed-page error at once",
   "fix": "oss-invisible/core@170a03429e24d9141eeeb1ddebbf7802fc711a2b",
-  "pr": "oss-invisible/core#507",
+  "pr": "oss-invisible/core#492",
   "added": "2026-12-23"
  },
  {
