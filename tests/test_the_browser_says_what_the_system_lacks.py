@@ -11,6 +11,8 @@ import pytest
 
 from invisible_core import _linux_deps
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.mark.parametrize("os_release, expected", [
     ({"ID": "debian", "VERSION_CODENAME": "trixie"}, "apt-get install -y xvfb libgtk-3-0t64 libasound2t64"),

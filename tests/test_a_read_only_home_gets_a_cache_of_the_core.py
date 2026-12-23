@@ -13,6 +13,8 @@ from invisible_core import _engine_env
 from invisible_core.juggler import connection
 from _exit_support import a_session_without_a_proxy
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.fixture
 def linux(monkeypatch):
