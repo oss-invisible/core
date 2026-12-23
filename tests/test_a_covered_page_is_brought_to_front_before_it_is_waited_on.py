@@ -39,7 +39,9 @@ class _Connection:
 class _Page:
     """Answers as the injected script does: `hidden` only when asked to."""
 
-    def __init__(self, log, hidden=False, stays_hidden=False, ok=True):
+    def __init__(self, log, hidden=False, stays_hidden=False, ok=True,
+                 not_ready=0):
+        self.not_ready = not_ready
         self.log = log
         self.hidden = hidden
         self.stays_hidden = stays_hidden
@@ -52,7 +54,9 @@ class _Page:
         self.log.append(("element_states", unless_hidden))
         if unless_hidden and self.hidden and "stable" in states:
             return {"ok": False, "hidden": True}
-        return {"ok": True} if self.ok else {"ok": False, "missing": "enabled"}
+        ready = self.ok and not self.not_ready
+        self.not_ready = max(0, self.not_ready - 1)
+        return {"ok": True} if ready else {"ok": False, "missing": "enabled"}
 
     def dispose(self, frame, element):
         pass
@@ -84,10 +88,9 @@ def test_a_hidden_page_is_brought_to_the_front_and_checked_again():
 
 
 def test_a_page_that_stays_hidden_is_waited_on_once_a_turn():
-    log = _retry({"hidden": True, "stays_hidden": True, "ok": False},
-                 once=False, timeout=0.3)
-    assert len(log) >= 6
-    assert log == [_ASK, _FRONT, _WAIT] * (len(log) // 3)
+    log = _retry({"hidden": True, "stays_hidden": True, "not_ready": 2},
+                 once=False, timeout=None)
+    assert log == [_ASK, _FRONT, _WAIT] * 3
 
 
 def test_a_forced_action_waits_for_nothing_and_brings_nothing_forward():
