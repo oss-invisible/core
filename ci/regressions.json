@@ -2519,6 +2519,13 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_seeds_share_the_gpu_vendors_as_firefox_users_do.py::test_the_seeds_share_the_gpu_vendors_as_firefox_users_do",
+  "defect": "an NVIDIA GPU came out of 48 seeds in 100 where about 14 in 100 Windows machines of the three vendors have one",
+  "fix": "oss-invisible/core@e8a1759c4c9ed4268546d2615da11ccfb624b930",
+  "pr": "oss-invisible/core#433",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_headless.py::test_the_display_ends_with_its_last_client",
   "os": [
    "linux",
