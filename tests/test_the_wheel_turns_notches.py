@@ -107,3 +107,22 @@ def test_a_small_distance_is_one_notch_and_none_is_nothing(monkeypatch):
     a, engine, clock = _actions(monkeypatch)
     assert a.wheel(0, 0, plan=_plan()) == 0 and not engine.sent
     assert a.wheel(0, 5) == 1
+
+
+def test_a_client_with_no_generator_draws_the_hand_of_the_session(monkeypatch):
+    a, engine, clock = _actions(monkeypatch)
+    monkeypatch.setattr(a, "_viewport", lambda: VIEWPORT)
+    plan = a.hand_plan()
+    one, five = plan(1, 0), plan(5, 0)
+    upto = next(i for i, s in enumerate(one) if s.kind == "wheel") + 1
+    assert five[:upto] == one[:upto], "the first notch leaves before the count is known"
+    assert a.wheel(0, 1000, plan=plan, budget_s=1.5) == 10
+    at = _instants_ms(engine)
+    assert min(b - c for c, b in zip(at, at[1:])) >= _pacing.MIN_NOTCH_GAP_MS - 1e-6
+    assert any(m == "Page.dispatchMouseEvent" for _t, m, _p in engine.sent)
+
+
+def test_without_a_hand_there_is_no_plan(monkeypatch):
+    a, engine, clock = _actions(monkeypatch)
+    a.motion = None
+    assert a.hand_plan() is None

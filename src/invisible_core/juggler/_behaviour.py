@@ -1170,7 +1170,7 @@ def plan_scroll(
     Returns a single interleaved timeline: a ``kind == "wheel"`` step is one notch
     (its axis and direction are the caller's, `Actions.wheel`) and repeats the
     current pointer position, everything else is a pointer move. The steps of
-    ``ticks`` notches begin with those of one notch: the caller sends the first
+    ``ticks`` notches begin, up to the first notch, as those of one: the caller sends the first
     before it knows how many follow.
 
     [lit] a notched wheel produces discrete detents, so ticks are discrete and
