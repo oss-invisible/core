@@ -167,6 +167,19 @@ def test_the_config_directories_are_the_same_in_every_composition_of_the_process
     assert _compose()["XDG_CONFIG_DIRS"] == _compose()["XDG_CONFIG_DIRS"]
 
 
+def test_the_local_application_data_of_the_engine_is_an_empty_folder_of_the_core():
+    """Without `MOZ_LOCAL_APP_DATA` the engine creates a folder under `$XDG_CACHE_HOME`, or `~/.cache`, when it starts
+    (`nsXREDirProvider::GetUserDataDirectory`), and where the home cannot be written the launch ends at its timeout."""
+    import os
+
+    env = compose({"HOME": "/srv/read-only-home", "MOZ_LOCAL_APP_DATA": "/srv/desktop/local", "PATH": "/usr/bin"})
+    folder = env.get("MOZ_LOCAL_APP_DATA", "")
+    assert folder and folder != "/srv/desktop/local", "the engine's local data is the host's, or under its home: %r" % folder
+    assert os.path.isdir(folder) and os.listdir(folder) == [], folder
+    assert os.path.dirname(folder) == os.path.dirname(env["XDG_CONFIG_HOME"]), "it lies in the core's own directory: %s" % folder
+    assert compose(env)["MOZ_LOCAL_APP_DATA"] == folder, "a second composition names the first one's folder"
+
+
 def test_the_session_bus_is_a_path_that_does_not_exist():
     import os
 
