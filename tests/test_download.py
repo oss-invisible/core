@@ -38,6 +38,8 @@ import io
 import tarfile
 from pathlib import Path
 
+import time
+from types import SimpleNamespace
 import pytest
 import requests
 import responses
@@ -543,6 +545,20 @@ class _FakeResponse:
             yield c
 
 
+def _the_clock_of_the_download(monkeypatch, clock):
+    """The fake clock is the download module's `time` and nothing else's. Set on
+    the `time` module itself it is the clock of the whole process, and a thread
+    another test left running takes one of the readings: the download then starts
+    on the second one and no deadline ever passes."""
+    monkeypatch.setattr(download, "time", SimpleNamespace(monotonic=clock))
+
+
+def test_the_fake_clock_is_read_by_the_download_and_by_nothing_else(monkeypatch):
+    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 10**9]))
+    time.monotonic()  # any other reader in the process
+    assert [download.time.monotonic(), download.time.monotonic()] == [0.0, 10.0**9]
+
+
 def _fake_clock(readings):
     """A monotonic() returning `readings` in order, ABSOLUTE seconds, holding
     the last one once they run out. Absolute rather than per-call increments:
@@ -565,7 +581,7 @@ def test_a_trickling_download_is_refused_when_it_passes_the_deadline(
         download.requests, "get",
         lambda *a, **k: _FakeResponse([b"a", b"b", b"c"], total=3))
     # started=0, first chunk at 5s (under the bound), second at 25s (over it)
-    monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 5, 25]))
+    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 5, 25]))
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
     dst = tmp_path / "engine.zip"
     with pytest.raises(RuntimeError) as exc:
@@ -583,7 +599,7 @@ def test_a_download_inside_the_deadline_completes(tmp_path, monkeypatch):
     monkeypatch.setattr(
         download.requests, "get",
         lambda *a, **k: _FakeResponse([b"ab", b"cd"], total=4))
-    monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 1, 1, 1]))
+    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 1, 1, 1]))
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
     dst = tmp_path / "engine.zip"
     download._download_file("https://example.com/engine.zip", dst)
@@ -598,7 +614,7 @@ def test_a_keepalive_that_sends_no_payload_still_trips_the_deadline(
     monkeypatch.setattr(
         download.requests, "get",
         lambda *a, **k: _FakeResponse([b"", b"", b""], total=99))
-    monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 99, 99, 99]))
+    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 99, 99, 99]))
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
     with pytest.raises(RuntimeError, match="deadline"):
         download._download_file("https://example.com/e.zip", tmp_path / "e.zip")
@@ -609,7 +625,7 @@ def test_deadline_zero_removes_the_bound(tmp_path, monkeypatch):
     monkeypatch.setattr(
         download.requests, "get",
         lambda *a, **k: _FakeResponse([b"x"], total=1))
-    monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 10**9]))
+    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 10**9]))
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "0")
     dst = tmp_path / "e.zip"
     download._download_file("https://example.com/e.zip", dst)
@@ -776,7 +792,7 @@ def test_the_deadline_is_a_bound_and_not_a_failure_to_repeat(tmp_path, monkeypat
     multiply the wait the bound exists to cap: 3 x 1800s instead of 1800s."""
     monkeypatch.setattr(download.requests, "get",
                         lambda *a, **k: _FakeResponse([b"x"] * 10, total=10))
-    monkeypatch.setattr(download.time, "monotonic", _fake_clock([0, 10**9]))
+    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 10**9]))
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "1800")
 
     with pytest.raises(RuntimeError) as exc:
