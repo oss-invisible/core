@@ -131,6 +131,9 @@ MOZ_PASSED = MOZ_SET_BY_THE_CORE + MOZ_DIAGNOSTICS
 #: Prefixes of the host's variables that never reach the engine (upper case).
 #: `MOZ_` is the one with a way in (`MOZ_PASSED`); the others have only what
 #: the core writes itself (`TOOLKIT_SET_BY_THE_CORE`).
+#: `WGPU_` is read by the engine's own WebGPU server (wgpu): the validation and compliance flags of its instance
+#: (`InstanceFlags::with_env`) decide which adapters a page can get, and `WGPU_TRACE` makes it record every call of
+#: every device, which a page sees as a slowdown. A host value there reaches what a page reads.
 #: `FONTCONFIG_` and `FC_` are read by libfontconfig itself: `FONTCONFIG_FILE`, `FONTCONFIG_PATH` and `FONTCONFIG_SYSROOT`
 #: when it builds its configuration (the root in `FcConfigCreate`), `FC_LANG` in `FcGetDefaultLangs`, which
 #: `FcDefaultSubstitute` reaches (`fcdefault.c`), and `FC_DEBUG` for its trace. The engine runs on its own empty
@@ -138,7 +141,7 @@ MOZ_PASSED = MOZ_SET_BY_THE_CORE + MOZ_DIAGNOSTICS
 #: folder, root or language of fontconfig is a host value on the road to the font list and to the language of text with
 #: no `lang`: they never reach the engine. `HOME`, `XDG_CACHE_HOME` and `XDG_DATA_*` stay: they place the profile, the caches and the schemas, and name no font and no language.
 HOST_FAMILIES = ("MOZ_", "MESA_", "LIBGL_", "GALLIUM_", "GALLIVM_", "LP_", "__GL", "__EGL",
-                 "EGL_", "DRI_", "GDK_", "GTK_", "DBUS_", "LC_", "FONTCONFIG_", "FC_")
+                 "EGL_", "DRI_", "GDK_", "GTK_", "DBUS_", "LC_", "FONTCONFIG_", "FC_", "WGPU_")
 #: Variables of the host by exact name (a prefix would take `TZDIR` and `LANGEXT` along, or every `XDG_` of the
 #: session, `XDG_CACHE_HOME` and `XDG_RUNTIME_DIR` among them, which pass). The host's zone and language: the
 #: engine's own paths read them before the session's declaration is asked: ICU's default zone and locale
