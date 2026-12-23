@@ -27,6 +27,14 @@
       "twin": "check-allows-declared-first-release"
     },
     {
+      "id": "publish-gate-tag-names-the-version",
+      "source": "publish.yml:gate",
+      "check": "the tag names the version being built",
+      "kind": "negative",
+      "covers": "a tag, pushed or dispatched, whose number is not the version of the tree it is on",
+      "twin": "check-allows-moved-version"
+    },
+    {
       "id": "check-allows-declared-first-release",
       "source": "release.py",
       "check": "cmd_check: if not ledger['released'] -> return EXIT_OK",
@@ -683,11 +691,22 @@
       ]
     },
     {
+      "id": "ci-gate-wide-judge-piece-is-green",
+      "source": "ci.yml:gate",
+      "check": "wide-judge-piece=success",
+      "kind": "positive",
+      "covers": "job wide-judge-piece (the three proofs of wide-judge over the 200,000 seeds, cut in intervals, a fifth of them on each runner; the verdict over them is wide-judge; no `if:`, so it always runs and a skip is red) succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
       "id": "ci-gate-wide-judge-is-green",
       "source": "ci.yml:gate",
       "check": "wide-judge=success",
       "kind": "positive",
-      "covers": "job wide-judge (the digests of 200,000 seeds against HELD_WIDE, or one line saying that nothing in the change can move a value of a seed; no `if:`, so it always runs and a skip is red) succeeded (positive)",
+      "covers": "job wide-judge (the digests of 200,000 seeds against HELD_WIDE, or one line saying that nothing in the change can move a value of a seed; no `if:`, so it runs whenever its pieces succeeded, and a skip is red) succeeded (positive)",
       "proved_by": [
         "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
         "test_the_ci_gate_is_red_for_each_job_that_is_not_green"

@@ -105,14 +105,14 @@ jobs:
         run: |
           if [ "$EVENT" = "workflow_dispatch" ] || [ "$REF_TYPE" = "tag" ]; then
             # A release: wrapper-proof.yml has no `needs:`, so no job before the legs can hand them main's commit: the judge's main is fetched by name here.
-            git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+            python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
             TAG="$(python ../scripts/wrapper_on_this_core.py previous-release --published PUBLISHED.json --pyproject pyproject.toml)"
-            git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+            python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
             JUDGE_REF="refs/tags/$TAG"
           else
             # The commit of the wrapper's main the caller resolved with the commit under test: a main that moved in the middle of the run is not read.
             MAIN="$(python ../scripts/wrapper_on_this_core.py leg-sha --input wrapper-main-sha --given "$MAIN_GIVEN" --event "$EVENT" --ref-type "$REF_TYPE")"
-            git fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"
+            python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"
             JUDGE_REF="origin/main"
           fi
           echo "the judge is read from origin/main, the list from $JUDGE_REF"

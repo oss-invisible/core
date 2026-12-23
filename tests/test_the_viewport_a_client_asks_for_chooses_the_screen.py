@@ -213,3 +213,34 @@ def test_a_field_that_declares_a_content_area_reads_only_constants():
     for key in content[0].declared.content.reads:
         assert REGISTRY.field(key).declared.kind == "constant"
     generate.check_tables(REGISTRY, TABLES)
+
+
+class _Drawn(Exception):
+    """Raised by the double of the generator: the entry point asked for the machine."""
+
+
+@pytest.mark.parametrize("entry", ["get_default_stealth_prefs", "build_launch_plan"])
+def test_whoever_uses_the_core_alone_has_the_viewport_choose_the_screen(entry, monkeypatch, tmp_path):
+    """The two entry points of the core that make a machine pass the viewport to the generator. Known-bad: they called it with the seed and the
+    pin only, and had no parameter to say the page size."""
+    from types import SimpleNamespace
+
+    from invisible_core import _fpforge, _geo, config, launch
+
+    geo = SimpleNamespace(locale=None, timezone="Europe/Rome")
+    monkeypatch.setattr(_geo, "prepare_session_geo", lambda *a, **kw: geo)
+    monkeypatch.setattr(config, "prepare_session_geo", lambda *a, **kw: geo)
+    asked = {}
+
+    def generator(seed, pin=None, viewport=None):
+        asked.update(seed=seed, viewport=viewport)
+        raise _Drawn
+
+    monkeypatch.setattr(_fpforge, "generate_profile", generator)
+    monkeypatch.setattr(config, "generate_profile", generator)
+    with pytest.raises(_Drawn):
+        if entry == "build_launch_plan":
+            launch.build_launch_plan(7, profile_dir=tmp_path, binary_path="engine", viewport=_vp(1280, 720))
+        else:
+            config.get_default_stealth_prefs(seed=7, viewport=_vp(1280, 720))
+    assert asked == {"seed": 7, "viewport": _vp(1280, 720)}
