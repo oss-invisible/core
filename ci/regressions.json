@@ -1342,6 +1342,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_goto_in_a_page_that_closes.py::test_a_goto_whose_page_closes_ends_with_target_closed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto in flight when its page closed raised the abort of the navigation, which the engine reports just before it reports the page as detached, instead of the closed-page error",
+  "fix": "oss-invisible/core@fff7ff3b80ef50f0392be3b47573fccd7a5a12ce",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_an_engine_that_changed_places_the_previous_generation_whole_when_the_data_is_eleven_days_old",
   "os": [
    "linux",
@@ -2231,6 +2242,17 @@
   "fix": "oss-invisible/core@a5bf45733a7974ad6d3d48367ac25c7b7c1b3943",
   "pr": "oss-invisible/core#465",
   "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_a_closed_page_ends_its_commands.py::test_a_command_waiting_for_a_page_that_is_detached_ends_with_target_closed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a command in flight on a page that closed under it (window.close() inside the click being dispatched) got no reply and ended 5 s later with an error about the page not handling the event, instead of the closed-page error at once",
+  "fix": "oss-invisible/core@170a03429e24d9141eeeb1ddebbf7802fc711a2b",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_wrapper_e2e_legs_take_the_engine_of_the_pointer.py::test_the_proof_that_the_persona_file_reaches_the_pages_runs_after_a_red_of_the_step_before_it",
