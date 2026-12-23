@@ -14,7 +14,7 @@ _SEAL = Path(__file__).resolve().parent.parent / "src" / "invisible_core" / "sea
 
 @pytest.mark.parametrize("pref", ["network.http.happy_eyeballs_enabled", "network.http.dictionaries.enable"])
 def test_a_session_is_born_with_the_pref_of_the_rollout(pref):
-    assert translate_profile_to_prefs(generate_profile(1), timezone="America/New_York")[pref] is True
+    assert translate_profile_to_prefs(generate_profile(1), timezone="America/New_York").get(pref) is True
 
 
 def test_every_rollout_is_to_everybody_and_was_read_for_the_firefox_of_the_engine():
