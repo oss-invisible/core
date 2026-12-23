@@ -42,9 +42,15 @@ class _Browser:
             data += os.read(self.to_r, 65536)
         return json.loads(data[:-1])
 
+    def hangs_up(self) -> None:
+        """The browser end closes; the reader delivers what was said before, then ends what still waits."""
+        if self.from_w is not None:
+            os.close(self.from_w)
+            self.from_w = None
+            self.connection._reader.join()
+
     def release(self) -> None:
-        os.close(self.from_w)
-        self.connection._reader.join()
+        self.hangs_up()
         self.connection.close()
         os.close(self.to_r)
 
@@ -75,6 +81,9 @@ def _in_flight(browser: _Browser, session: str) -> tuple:
 def test_a_command_waiting_for_a_page_that_is_detached_ends_with_target_closed(browser):
     t, caught = _in_flight(browser, "closing")
     browser.detaches("closing")
+    # Hanging up after the detach, in that order: a command the detach did not end is ended by the end of the pipe, with
+    # another error, so the test fails by name instead of waiting for an answer that never comes.
+    browser.hangs_up()
     t.join()
     assert type(caught[0]) is TargetClosedError and str(caught[0]) == GONE, caught
 

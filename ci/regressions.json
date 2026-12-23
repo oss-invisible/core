@@ -784,6 +784,17 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_a_drag_lands_where_it_is_told.py::test_each_end_is_pressed_and_released_at_its_offset",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a drag pressed and released on the exact centre of its two elements, a point a hand does not hit twice, and the offsets a client gave for either end were dropped without a word",
+  "fix": "oss-invisible/core@3c0dfadcf0dc2df1c2a4dcf89b6c073b610540a6",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
   "os": [
    "linux",
@@ -1342,6 +1353,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_goto_in_a_page_that_closes.py::test_a_goto_whose_page_closes_ends_with_target_closed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto in flight when its page closed raised the abort of the navigation, which the engine reports just before it reports the page as detached, instead of the closed-page error",
+  "fix": "oss-invisible/core@fff7ff3b80ef50f0392be3b47573fccd7a5a12ce",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_an_engine_that_changed_places_the_previous_generation_whole_when_the_data_is_eleven_days_old",
   "os": [
    "linux",
@@ -1496,6 +1518,28 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_click_presses_inside_the_border",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pointer action's position was added to the corner of the border box, so on an element with a border it landed on the border where Playwright lands inside it",
+  "fix": "oss-invisible/core@b3aff3c080241420b731e0df8a7973b3d720a257",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_link_on_two_lines_is_measured_from_the_box_of_both",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a position on a link that wraps over two lines was measured from the box of its first line, so the click landed elsewhere than with Playwright",
+  "fix": "oss-invisible/core@7b137497764987f7df6035e538e9a89234fd70a2",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_profile_to_prefs_dict.py::test_to_prefs_dict_has_the_keys_of_the_base_but_the_ones_the_profile_has_no_field_for",
   "os": [
    "linux",
@@ -1527,6 +1571,17 @@
   "fix": "oss-invisible/core@c7c073e908cc8baede09a7a3869be7fb0c885692",
   "pr": "oss-invisible/core#442",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_covered_page_is_brought_to_front_before_it_is_waited_on.py::test_a_hidden_page_is_brought_to_the_front_and_checked_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an action on a page covered by another tab waited for animation frames of a hidden page, seconds each, and with many covered pages that animate ran out its whole timeout",
+  "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_profile_to_prefs_dict.py::test_screen_avail_h_is_the_height_the_engine_is_given_at_a_scale_other_than_1",
@@ -2233,6 +2288,17 @@
   "added": "2026-12-21"
  },
  {
+  "test": "tests/test_a_closed_page_ends_its_commands.py::test_a_command_waiting_for_a_page_that_is_detached_ends_with_target_closed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a command in flight on a page that closed under it (window.close() inside the click being dispatched) got no reply and ended 5 s later with an error about the page not handling the event, instead of the closed-page error at once",
+  "fix": "oss-invisible/core@170a03429e24d9141eeeb1ddebbf7802fc711a2b",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_wrapper_e2e_legs_take_the_engine_of_the_pointer.py::test_the_proof_that_the_persona_file_reaches_the_pages_runs_after_a_red_of_the_step_before_it",
   "os": [
    "linux",
@@ -2264,6 +2330,17 @@
   "fix": "oss-invisible/core@0dee2a337199796503d2e3e8f947d94d9447d607",
   "pr": "oss-invisible/core#466",
   "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_process_guard.py::test_a_living_process_under_the_number_of_a_finished_one_is_found_every_time_and_ended",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a living process under the number of a finished one could be skipped by the scan and left running",
+  "fix": "oss-invisible/core@25f4599e62063ce8effec0de9dc06a77ff976e62",
+  "pr": "oss-invisible/core#489",
+  "added": "2026-12-22"
  },
  {
   "test": "tests/test_the_probes_of_a_measure_verify_with_one_tls_context_read_once.py::test_a_measure_behind_an_https_proxy_reads_the_bundle_of_authorities_once",
@@ -2387,6 +2464,28 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_no_step_reads_a_script_from_the_web_with_one_try",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Windows step piped the uv installer from the web into the shell with one try, so one dropped connection turned a whole run red",
+  "fix": "oss-invisible/core@2df1c521bf764b5c403425caf846475bb4518187",
+  "pr": "oss-invisible/core#493",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_a_fetch_of_the_checker_is_asked_again_only_when_origin_was_not_reached",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the registry checker asked a git fetch once, so one dropped connection or one failed name lookup turned a whole run red",
+  "fix": "oss-invisible/core@2df1c521bf764b5c403425caf846475bb4518187",
+  "pr": "oss-invisible/core#493",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
   "os": [
    "linux",
@@ -2406,6 +2505,17 @@
   "defect": "the test of the measure through two proxies judged that they did not wait for each other by a bound of 2.7 s on two answers of 1.5 s, and a Windows runner took 2.84 s with the requests in parallel (run 51197663510)",
   "fix": "oss-invisible/core@92d189b0fdc8b163eb5353bee061c2553d0592da",
   "pr": "oss-invisible/core#473",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_launch_with_a_generation_of_25_hours_does_not_wait_and_the_next_one_has_the_renewed_state",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the certificate state of a profile (intermediates, OneCRL, CRLite) was renewed only by `fetch`: a machine that did not run it again kept one generation for ever, and from ten days on the engine ignores the CRLite filter",
+  "fix": "oss-invisible/core@64c55b5f91e28073635a6a12d6d69acaa4931ff6",
+  "pr": "oss-invisible/core#491",
   "added": "2026-12-23"
  }
 ]

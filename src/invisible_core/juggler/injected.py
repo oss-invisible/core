@@ -834,7 +834,7 @@ class InjectedScript:
             {"objectId": element}, float(point[0]), float(point[1]))
 
     def element_states(self, frame_id: str, element: str,
-                       states: list) -> dict:
+                       states: list, unless_hidden: bool = False) -> dict:
         """Asks the injected script whether the element is actionable.
 
         Returns `{"ok": True}` or `{"ok": False, "missing": "<state>"}`.
@@ -843,15 +843,22 @@ class InjectedScript:
         the function is `async` and the value must be awaited: without
         `await` you would get a Promise and every element would come out
         actionable.
+
+        With `unless_hidden`, a `stable` asked of a hidden document answers
+        `{"ok": False, "hidden": True}` at once, without waiting for frames
+        that a hidden document draws late.
         """
         return self.call(
             frame_id,
-            "async (injected, el, states) => {"
+            "async (injected, el, states, unlessHidden) => {"
+            "  if (unlessHidden && states.includes('stable')"
+            "      && el.ownerDocument.hidden)"
+            "    return { ok: false, hidden: true };"
             "  const r = await injected.checkElementStates(el, states);"
             "  if (r === undefined) return { ok: true };"
             "  if (typeof r === 'string') return { ok: false, missing: r };"
             "  return { ok: false, missing: r.missingState }; }",
-            {"objectId": element}, states)
+            {"objectId": element}, states, bool(unless_hidden))
 
     def read(self, frame_id: str, element: str, what: str, *args) -> Any:
         """One of `_READS` on an element handle."""
@@ -1019,6 +1026,23 @@ class InjectedScript:
             "  return doctype + document.documentElement.getHTML("
             "    {serializableShadowRoots: true, shadowRoots: roots});"
             "})()")
+
+    def border_widths(self, frame_id: str, element: str) -> tuple:
+        """The element's left and top border in whole css pixels, `(0, 0)` for a node that has no style.
+
+        What `position` is measured from: Playwright's offsets start at the padding box (`getElementBorderWidth`, the same
+        `parseInt` of the computed widths), while the quads are the border box.
+        """
+        widths = self.call(
+            frame_id,
+            "(injected, node) => {"
+            "  const view = node.nodeType === 1 && node.ownerDocument && node.ownerDocument.defaultView;"
+            "  if (!view) return [0, 0];"
+            "  const style = view.getComputedStyle(node);"
+            "  return [parseInt(style.borderLeftWidth || '', 10) || 0,"
+            "          parseInt(style.borderTopWidth || '', 10) || 0]; }",
+            {"objectId": element})
+        return float(widths[0]), float(widths[1])
 
     def bounding_box(self, frame_id: str, element: str):
         """`bounding_box`: x, y, width, height from the quads, or None.
