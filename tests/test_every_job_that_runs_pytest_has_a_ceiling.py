@@ -10,7 +10,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -59,27 +58,25 @@ def test_a_job_with_no_ceiling_is_found(command):
     assert _without_a_ceiling(document) == []
 
 
+@pytest.mark.timeout(60)
 def test_the_child_that_hangs():
-    """Returns at once, unless the test below runs it in a pytest of its own and tells it which file releases it."""
-    release = os.environ.get("INVPW_CEILING_RELEASE")
-    if release:
-        deadline = time.monotonic() + 120
-        while not Path(release).exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
+    """Returns at once, unless the test below runs it in a pytest of its own, with ``-s``, and holds it on its standard input."""
+    if os.environ.get("INVPW_CEILING_HOLD"):
+        sys.stdin.readline()
 
 
-def test_a_test_that_hangs_writes_its_stacks_to_the_stderr_of_the_run_and_does_not_fail(tmp_path):
-    release = tmp_path / "release"
-    env = {**os.environ, "INVPW_CEILING_RELEASE": str(release)}
+@pytest.mark.timeout(120)
+def test_a_test_that_hangs_writes_its_stacks_to_the_stderr_of_the_run_and_does_not_fail():
     child = subprocess.Popen(
-        [sys.executable, "-m", "pytest", "%s::test_the_child_that_hangs" % Path(__file__), "-q", "-p", "no:cacheprovider",
+        [sys.executable, "-m", "pytest", "%s::test_the_child_that_hangs" % Path(__file__), "-q", "-s", "-p", "no:cacheprovider",
          "-o", "stack_watchdog_after=0.2"],
-        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
+        cwd=ROOT, env={**os.environ, "INVPW_CEILING_HOLD": "1"}, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE, text=True, errors="replace")
     seen = []
     for line in child.stderr:
         seen.append(line)
-        if "in test_the_child_that_hangs" in line:
-            release.touch()
+        if "in test_the_child_that_hangs" in line and not child.stdin.closed:
+            child.stdin.close()
     code = child.wait()
     said = "".join(seen)
     assert "in test_the_child_that_hangs" in said, "no stack of the hung test reached the stderr of the run: %r" % said[-2000:]
