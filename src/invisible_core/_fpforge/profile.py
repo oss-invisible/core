@@ -997,7 +997,7 @@ class HardwareProfile:
     #: No pref reads it.
     cpu_family: str = drawn("cpu_families", parents=("gpu.device",), pref=False)
     #: navigator.hardwareConcurrency: a thread count of the processors of the family.
-    concurrency: int = drawn("threads", parents=("hardware.cpu_family",), domain=between(1, 256, source='our limit on the pin: the engine answers the pinned number as it is, while Firefox on its own answers 128 at most (dom.maxHardwareConcurrency)'))
+    concurrency: int = drawn("threads", parents=("hardware.cpu_family",), domain=between(1, 128, source='dom.maxHardwareConcurrency, the most Firefox answers (StaticPrefList.yaml:6065)'))
     #: navigator.storage.estimate().quota, in MB.
     storage_quota_mb: int = constant(STORAGE_QUOTA_MB, source="data/retail/storage_quota.json (R37)", domain=_INT32)
     #: navigator.maxTouchPoints: a desktop Windows machine reports 0, and no share of touchscreens is measured.
@@ -1097,7 +1097,7 @@ class FontProfile:
     #: The glyph rasterisation parameters, in the units of their prefs, read once at startup. The ClearType tuning
     #: is a user's choice whose shares are not measured, so every persona is the untuned machine (#419).
     cleartype_gamma: int = constant(FONT_CLEARTYPE_GAMMA, source=_UNTUNED, domain=between(1000, 2200, source='the range of SPI_GETFONTSMOOTHINGCONTRAST, the gamma DirectWrite starts from, in thousandths'))
-    cleartype_contrast: int = constant(FONT_CLEARTYPE_CONTRAST, source=_UNTUNED, domain=between(0, 1000, source="our limit on the pin, in hundredths: DirectWrite's glyphs use 100 at most (ScaledFontDWrite.cpp)"))
+    cleartype_contrast: int = constant(FONT_CLEARTYPE_CONTRAST, source=_UNTUNED, domain=between(0, 100, source='in hundredths, cut at 1.0 where the glyphs are drawn (ScaledFontDWrite.cpp:453)'))
     cleartype_level: int = constant(FONT_CLEARTYPE_LEVEL, source=_UNTUNED, domain=between(0, 100, source="DirectWrite's ClearType level, 0 to 1, in hundredths"))
     #: DWRITE_PIXEL_GEOMETRY: flat, RGB, BGR.
     cleartype_pixel_structure: int = constant(FONT_CLEARTYPE_PIXEL_STRUCTURE, source=_UNTUNED, domain=one_of(0, 1, 2, source='DWRITE_PIXEL_GEOMETRY: flat, RGB, BGR'))
@@ -1105,9 +1105,9 @@ class FontProfile:
     cleartype_rendering_mode: int = constant(FONT_CLEARTYPE_RENDERING_MODE, source=_UNTUNED,
                                              check=_rendering_mode, domain=between(0, 6, source='the values of DWRITE_RENDERING_MODE'))
     freetype_gamma: int = constant(FONT_FREETYPE_GAMMA, source="the FreeType curve that matches DirectWrite's",
-                                   domain=between(50, 500, source='our limit on the pin: Skia draws 400 at most (DrawTargetSkia.cpp), so a larger gamma is not what is drawn'))
+                                   domain=between(50, 400, source='in hundredths, cut at 400 where Skia is set up (DrawTargetSkia.cpp:1929)'))
     freetype_contrast: int = constant(FONT_FREETYPE_CONTRAST, source="the FreeType curve that matches DirectWrite's",
-                                      domain=between(0, 1000, source='our limit on the pin: Skia draws 100 at most (DrawTargetSkia.cpp), so a larger contrast is not what is drawn'))
+                                      domain=between(0, 100, source='in hundredths, cut at 100 where Skia is set up (DrawTargetSkia.cpp:1932)'))
     #: The text quality the engine would otherwise ask the host for: 0 none, 4 standard antialiasing, 5 ClearType
     #: ([B362]).
     system_text_quality: int = constant(FONT_SYSTEM_TEXT_QUALITY, source="an untuned Windows desktop",

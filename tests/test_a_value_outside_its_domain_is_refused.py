@@ -99,6 +99,14 @@ def test_the_text_rendering_mode_that_does_not_match_retail_is_refused():
         generate_profile(1, pin={"font.cleartype_rendering_mode": 5})
 
 
+@pytest.mark.parametrize("key, first_refused", [("hardware.concurrency", 129), ("font.cleartype_contrast", 101),
+                                                ("font.freetype_gamma", 401), ("font.freetype_contrast", 101)])
+def test_a_value_the_engine_would_cut_is_refused(key, first_refused):
+    """A pin the engine cuts, or answers where Firefox never would, is a declared value no page reads."""
+    with pytest.raises(ValueError, match="pin %s: .*is not between" % key):
+        generate_profile(SEED, pin={key: first_refused})
+
+
 def test_a_value_of_another_type_is_refused_before_the_domain():
     with pytest.raises(ValueError, match="screen.height: '720' is not a int"):
         generate_profile(SEED, pin={"screen.width": 1280, "screen.height": "720", "screen.dpr": 1.0})
