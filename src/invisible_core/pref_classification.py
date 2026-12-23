@@ -98,6 +98,7 @@ DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
             P + "screen.min_track_height"),
     "cores": (P + "hw_concurrency",),
     "render_noise": (P + "fpp.hw_seed",),
+    "audio_latency": (P + "audio.output_latency_ms",),
 }
 
 #: dimension -> a prefix: every pref under it is a function of the dimension's own prefs, checked as one group.
