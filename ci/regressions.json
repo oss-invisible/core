@@ -328,7 +328,7 @@
    "windows"
   ],
   "defect": "a context made with no position of its own was born without the position of the session, so an adapter had to write it and the context stopped following the persona file",
-  "fix": "oss-invisible/core@f3f286f4afb89f895f8d63c1fc016b9431fd47eb",
+  "fix": "oss-invisible/core@642000622e63d17f27f496898f73f1ae44f0e684",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-23"
  },
