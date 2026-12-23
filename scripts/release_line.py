@@ -24,6 +24,7 @@ from pathlib import Path
 
 LEDGER = "PUBLISHED.json"
 VERSION_FILE = "src/invisible_core/_version.py"
+CHANGELOG = "CHANGELOG.md"  # `record` realigns its date when the project has one
 PROOF_FILE = "ci/wrapper-proof.json"
 WRAPPER_REPO = "oss-invisible/playwright"
 _REVISION = re.compile(r"^CORE_REVISION = (\d+)$", re.M)
@@ -70,8 +71,8 @@ def next_version_text(text: str, published: str) -> str:
 
 def only_the_record(names: list) -> None:
     """Refuse a commit that is not the ledger entry, with or without the next number."""
-    if LEDGER not in names or set(names) - {LEDGER, VERSION_FILE}:
-        raise Refused(f"the record commit may touch {LEDGER} and {VERSION_FILE} only, and touches {names}")
+    if LEDGER not in names or set(names) - {LEDGER, VERSION_FILE, CHANGELOG}:
+        raise Refused(f"the record commit may touch {LEDGER}, {VERSION_FILE} and {CHANGELOG} only, and touches {names}")
 
 
 def git(*args: str, check: bool = True) -> str:
@@ -156,7 +157,10 @@ def cmd_ledger(args) -> None:
             fh.write(next_version_text(text, entry))
         git("add", "--", VERSION_FILE)
     git("add", "--", LEDGER)
-    only_the_record(git("diff", "--cached", "--name-only").splitlines())
+    if Path(CHANGELOG).is_file():
+        git("add", "--", CHANGELOG)
+    # every tracked change of the run, staged or not: one the commit would leave behind stops here
+    only_the_record(git("diff", "HEAD", "--name-only").splitlines())
     git("commit", "--quiet", "-m", f"record {entry} as published")
     answer(branch=branch, version=entry)
 

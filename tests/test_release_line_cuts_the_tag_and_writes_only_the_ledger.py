@@ -127,3 +127,20 @@ def test_publish_judges_a_tag_started_by_hand_and_records_with_the_script():
         assert by_name[name]["if"] == "startsWith(github.ref, 'refs/tags/')", name
     assert not [step for step in steps if "event_name == 'push'" in str(step.get("if", ""))]
     assert "does not name the version" in by_name["the tag names the version being built"]["run"]
+
+
+def test_a_change_the_record_commit_would_leave_behind_stops_it(tmp_path, monkeypatch, capsys):
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    _git(tmp_path, "init", "--quiet", "--bare", "-b", "main", str(origin))
+    _git(tmp_path, "clone", "--quiet", str(origin), str(work))
+    (work / rl.LEDGER).write_text(json.dumps({"released": []}), encoding="utf-8")
+    (work / "other").write_text("o")
+    _git(work, "add", "-A")
+    _git(work, "commit", "--quiet", "-m", "base")
+    _git(work, "push", "--quiet", "origin", "HEAD:main")
+    (work / rl.LEDGER).write_text(json.dumps({"released": [{"version": "77.92.0"}]}), encoding="utf-8")
+    (work / "other").write_text("changed by the run")
+    monkeypatch.chdir(work)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    assert rl.main(["ledger", "--default", "main"]) == 1
+    assert "may touch" in capsys.readouterr().out
