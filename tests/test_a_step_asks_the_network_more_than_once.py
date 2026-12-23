@@ -81,6 +81,59 @@ def test_a_curl_that_reads_asks_again_even_when_the_name_did_not_resolve():
     assert once == [], "these ask once:\n%s" % "\n".join(once)
 
 
+def test_no_step_reads_a_script_from_the_web_with_one_try():
+    once = ["%s: %s" % (where, command[:160]) for where, command in _commands() if re.search(r"\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\s+https?://", command)]
+    assert once == [], "PowerShell asks once: download with curl.exe and its retries, then run the file\n%s" % "\n".join(once)
+
+
+class Answers:
+    """A git that answers in turn: each one an exit code and what it says on stderr."""
+
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), []
+
+    def __call__(self, cmd, **kwargs):
+        self.calls.append(list(cmd))
+        code, said = self.answers.pop(0)
+        return subprocess.CompletedProcess(cmd, code, "", said)
+
+
+AWAY = (128, "fatal: unable to access 'https://github.com/o/r/': Could not resolve host: github.com")
+NOT_SERVED = (128, "fatal: remote error: upload-pack: not our ref 0000")
+
+
+@pytest.fixture
+def checker(monkeypatch):
+    module = importlib.import_module("ci_regressions")
+    waits = []
+    monkeypatch.setattr(module.time, "sleep", waits.append)
+    return module, waits
+
+
+@pytest.mark.parametrize("answers, asked, code", [((AWAY, AWAY, (0, "")), 3, 0), ((AWAY,) * 5, 5, 128), ((NOT_SERVED,), 1, 128)])
+def test_a_fetch_of_the_checker_is_asked_again_only_when_origin_was_not_reached(checker, monkeypatch, tmp_path, answers, asked, code):
+    module, waits = checker
+    git = Answers(*answers)
+    monkeypatch.setattr(module.subprocess, "run", git)
+    got = module._git_out(tmp_path, "fetch", "--quiet", "origin", "main")
+    assert got.returncode == code and len(git.calls) == asked and waits == [5, 15, 30, 60][:asked - 1]
+
+
+def test_a_command_of_the_checker_that_is_no_fetch_is_asked_once(checker, monkeypatch, tmp_path):
+    module, waits = checker
+    git = Answers(AWAY)
+    monkeypatch.setattr(module.subprocess, "run", git)
+    assert module._git_out(tmp_path, "cat-file", "-e", "HEAD").returncode == 128 and waits == []
+
+
+def test_the_fetch_that_proves_a_run_is_on_the_old_code_is_asked_again(checker, tmp_path):
+    module, waits = checker
+    # merge-base cannot decide, the fix commit is missing, its fetch meets the network away once
+    run = Answers((128, ""), (1, ""), AWAY, (0, ""), (0, ""), (1, ""), (0, "false"))
+    module._fix_is_absent(run, tmp_path, "a" * 40, "b" * 40)
+    assert waits == [5] and [c[3] for c in run.calls].count("fetch") == 2
+
+
 class Git:
     """A `subprocess.run` that answers what the test says, one answer for each try: 0, an exit code, or None for a command that hangs."""
 
