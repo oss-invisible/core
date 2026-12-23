@@ -79,7 +79,7 @@ jobs:
         # the file is read from the listing of its tree; a git command that fails is red, never "not there".
         shell: bash
         run: |
-          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
           d="$RUNNER_TEMP/chain-guard-floor"
           rm -rf "$d"
           mkdir -p "$d"
@@ -220,7 +220,7 @@ jobs:
         # judged. Whether main has the file is read from the listing of its tree; a git command that fails is red, never "not there".
         shell: bash
         run: |
-          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
           d="$RUNNER_TEMP/chain-guard-bite-floor"
           rm -rf "$d"
           mkdir -p "$d"
