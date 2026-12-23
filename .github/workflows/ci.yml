@@ -281,7 +281,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: uv, from its own installer (Windows)
         if: runner.os == 'Windows'
@@ -531,7 +531,7 @@ jobs:
             # A seal from the patch series: the sealed commit is the Mozilla tag with
             # the series applied, on no remote. Rebuild it the way the engine's CI did.
             git init -q series
-            git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
+            python scripts/ci_git_network.py git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
             git -C series checkout -q FETCH_HEAD
             python series/tools/engine.py materialize --into engine
             # A series with closed directories (a CLOSED.json in a folder, tools/closed.py of the series) builds the sealed commit only with their files, which
@@ -555,7 +555,7 @@ jobs:
           cd engine
           git remote add origin https://github.com/oss-invisible/firefox_antidetect_patch
           git sparse-checkout set --no-cone /scripts/ /python/mozbuild/
-          git fetch -q --depth 1 --filter=blob:none origin "${{ steps.seal.outputs.source }}"
+          python ../scripts/ci_git_network.py git fetch -q --depth 1 --filter=blob:none origin "${{ steps.seal.outputs.source }}"
           git checkout -q FETCH_HEAD
           cd ..
           fi
@@ -601,7 +601,7 @@ jobs:
             *[!A-Za-z0-9._/-]*) echo "ci/engine-line names '$ref', which is not a ref"; exit 1 ;;
           esac
           git init -q series-line
-          git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "$ref" || {
+          python scripts/ci_git_network.py git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "$ref" || {
             echo "ci/engine-line names '$ref' and the patch series has no such ref: change the line to the branch of the engine line of the release"
             exit 1; }
           git -C series-line checkout -q FETCH_HEAD

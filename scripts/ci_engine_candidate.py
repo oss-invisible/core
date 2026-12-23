@@ -4,9 +4,10 @@
 A round whose wrapper comes from a branch of the wrapper (`wrapper-job-needed`: the one the pull request declares, the twin of the branch, or the wrapper line of the
 release, `ci/wrapper-line`) is a round of a line: the wrapper of the line is tested on the engine of the line's candidate, not on the published one (decision of 20/12).
 The candidate is named by ONE file of the core, `ci/engine-candidate.json` (the pointer). A round whose wrapper is the wrapper's main has no pointer and runs on the
-published engine, as it always did; so does a release (a tag or a manual run: `ci/wrapper-proof.json` and the seal name the published engine, the pointer is not read).
-The pointer is there if and only if the wrapper of the round comes from a branch; the other three cases (pointer on a round of main, no pointer on a line, a pointer
-that does not hold) are red with a message that says where, what and how to correct it. There is no silent return to the published engine.
+published engine, as it always did; so does a round of a line of the published engine (ci/wrapper-line names `release/<N>.x` with N the engine of the seal, and
+there is no pointer); so does a release (a tag or a manual run: `ci/wrapper-proof.json` and the seal name the published engine, the pointer is not read).
+The pointer is there if and only if the wrapper of the round comes from a branch of a line with a new engine; the other three cases (pointer on a round of main, no
+pointer on such a line, a pointer that does not hold) are red with a message that says where, what and how to correct it. There is no silent return to the published engine.
 
     ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40 [--pointer PATH]
         Writes the pointer from the run N of the series. Asks the API (and reads the small `release-plan` artifact of the run, for the seal tag) and downloads nothing
@@ -43,6 +44,8 @@ from pathlib import Path
 
 SERIES_REPO = "oss-invisible/firefox_antidetect_patch"
 POINTER = "ci/engine-candidate.json"
+LINE_FILE = "ci/wrapper-line"
+SEAL_FILE = "src/invisible_core/seal.json"
 #: the two systems of the e2e legs: the name of the leg in the artifacts of the series, by the OS of the runner
 SYSTEMS = {"linux": "linux-x86_64", "windows": "win-x86_64"}
 PLAN_ARTIFACT = "release-plan"
@@ -61,8 +64,9 @@ _SEAL_TAG = re.compile(r"firefox-[0-9]+-candidate")
 _LINE = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._/-]*")
 
 WHERE_ACTION = "ci/engine-candidate.json (step 'The engine of the round' of .github/workflows/wrapper-on-this-core.yml)"
-RULE = ("a wrapper leg of a round of a line runs the e2e on the engine of its candidate, a round whose wrapper is main (and a release) on the published engine, and the pointer "
-        "ci/engine-candidate.json is there if and only if the wrapper of the round comes from a branch (scripts/ci_engine_candidate.py)")
+RULE = ("a wrapper leg of a round of a line runs the e2e on the engine of its candidate, a round whose wrapper is main (and a release, and a line of the published engine) on the "
+        "published engine, and the pointer ci/engine-candidate.json is there if and only if the wrapper of the round comes from a line with a new engine "
+        "(scripts/ci_engine_candidate.py)")
 
 
 class Red(Exception):
@@ -276,6 +280,22 @@ def _is_release(event: str, ref_type: str) -> bool:
     return event == "workflow_dispatch" or ref_type == "tag"
 
 
+def _line_of_the_published_engine(line_file: Path, seal: Path, where: str) -> str | None:
+    """The branch ci/wrapper-line names when it is `release/<N>.x` and N is the engine of the seal: a line that ships with the engine already published.
+    None otherwise (no file, another name, another engine). A file that cannot be read is red, as it is for the choice of the wrapper."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from wrapper_on_this_core import WrapperRefError, read_wrapper_line
+
+    try:
+        line = read_wrapper_line(line_file)
+    except WrapperRefError as error:
+        raise red(where, str(error), "write the line file with one branch name, or delete it")
+    if line is None:
+        return None
+    engine = json.loads(seal.read_text(encoding="utf-8"))["tag"].split("-")[1]
+    return line if line == "release/%s.x" % engine else None
+
+
 def cmd_resolve(args) -> int:
     where = WHERE_ACTION
     pointer_path = Path(args.pointer)
@@ -295,6 +315,11 @@ def cmd_resolve(args) -> int:
         print("mode=published")
         return 0
     if not present:
+        line = _line_of_the_published_engine(Path(args.line_file), Path(args.seal), where)
+        if line:
+            print("the line %s is of the engine the seal names and has no pointer: the e2e run on the published engine" % line, file=sys.stderr)
+            print("mode=published")
+            return 0
         raise red(where, "this round tries the wrapper branch %s but has no %s" % (args.wrapper_branch, POINTER),
                   "this round has no %s: run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40` with the run of the line's candidate and commit the file "
                   "(a branch cut from the line has it already)" % POINTER)
@@ -409,6 +434,8 @@ def main(argv=None) -> int:
     two.add_argument("--wrapper-branch", default="")
     two.add_argument("--core-ref", default="HEAD")
     two.add_argument("--pointer", default=POINTER)
+    two.add_argument("--line-file", default=LINE_FILE)
+    two.add_argument("--seal", default=SEAL_FILE)
     two.add_argument("--out", default="")
     three = sub.add_parser("download", help="download, check and unpack the engine of the plan")
     three.add_argument("--plan", required=True)

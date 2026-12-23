@@ -89,7 +89,7 @@ jobs:
             VERSION=$(python -c "import importlib.util as u;s=u.spec_from_file_location('_v','src/invisible_core/_version.py');m=u.module_from_spec(s);s.loader.exec_module(m);print(m.__version__)")
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          CODE=$(curl -s -o /dev/null -w '%{http_code}'                  "https://pypi.org/pypi/invisible-core/$VERSION/json")
+          CODE=$(curl --retry 5 --retry-all-errors -s -o /dev/null -w '%{http_code}'                  "https://pypi.org/pypi/invisible-core/$VERSION/json")
           case "$CODE" in
             200) echo "present=yes" >> "$GITHUB_OUTPUT"
                  echo "::notice::invisible-core $VERSION is already on the index. Nothing to publish; this is a no-op, not a failure." ;;
