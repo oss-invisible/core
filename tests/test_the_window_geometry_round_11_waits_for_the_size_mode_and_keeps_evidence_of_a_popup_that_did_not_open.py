@@ -21,6 +21,7 @@ from _retail_scripts import ROOT, load_window_geometry
 from test_the_window_geometry_judge_compares_with_the_core_table import TABLE, evaluate, two_launches
 from test_the_window_geometry_popup_sizes_opens_seven_popups_by_a_real_click_and_reads_each_at_three_moments import Clock, PopupBrowser
 from test_the_window_geometry_rollup_is_real_input_while_a_popup_is_open_recorded_by_the_page import RollupBrowser
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -47,7 +48,7 @@ def looping(read, ready=lambda v: True, **kwargs):
 @pytest.fixture(autouse=True)
 def waits_without_a_clock(monkeypatch):
     monkeypatch.setattr(measure, "wait_stable", looping)
-    monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, measure, sleep=lambda seconds: None)
 
 
 # ---------------------------------------------------------------------------- 1. the size mode of the maximized window
