@@ -89,3 +89,22 @@ def test_the_rect_brought_into_view_is_the_point_in_the_elements_own_box():
     a = Actions(c, "S", _Lifecycle(), injected, acts=PageActs(1))
     a.click("#e", position={"x": 5, "y": 7}, trial=True)
     assert injected.scrolled[0] == {"x": 25.0, "y": 19.0, "width": 0, "height": 0}
+
+
+def test_a_link_on_two_lines_is_measured_from_the_box_of_both():
+    """The first line starts at x=120, the second at x=0: the box of the element starts at (0, 0)."""
+    def quad(x, y, w, h):
+        return {"p1": {"x": x, "y": y}, "p2": {"x": x + w, "y": y},
+                "p3": {"x": x + w, "y": y + h}, "p4": {"x": x, "y": y + h}}
+
+    class _Wrapped(_Fake):
+        def send(self, method, params, **kw):
+            if method == "Page.getContentQuads":
+                return {"quads": [quad(120.0, 0.0, 60.0, 20.0), quad(0.0, 20.0, 100.0, 20.0)]}
+            return super().send(method, params, **kw)
+
+    injected = _Injected()
+    injected.border_widths = lambda frame, element: (0.0, 0.0)
+    a = Actions(_Wrapped(), "S", _Lifecycle(), injected, acts=PageActs(1))
+    assert a._center_point("F", "#e", {"x": 5, "y": 25}) == (5.0, 25.0)
+    assert a._center_point("F", "#e") == (150.0, 10.0)

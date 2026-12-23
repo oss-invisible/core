@@ -284,12 +284,16 @@ class Actions:
         quads = r.get("quads") or []
         if not quads:
             return None
-        q = quads[0]
-        points = [q["p1"], q["p2"], q["p3"], q["p4"]]
         if isinstance(position, dict) and "x" in position and "y" in position:
+            # ⛔ THE BOX OF EVERY QUAD: an inline element on more than one line
+            # has one quad per line, and Playwright measures from the box that
+            # holds them all, not from the first line.
+            points = [q[k] for q in quads for k in ("p1", "p2", "p3", "p4")]
             left, top = self.inj.border_widths(frame_id, element)
             return (min(p["x"] for p in points) + left + float(position["x"]),
                     min(p["y"] for p in points) + top + float(position["y"]))
+        q = quads[0]
+        points = [q["p1"], q["p2"], q["p3"], q["p4"]]
         return (_floats.exact_sum(p["x"] for p in points) / 4.0,
                 _floats.exact_sum(p["y"] for p in points) / 4.0)
 
