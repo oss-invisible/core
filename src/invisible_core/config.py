@@ -39,6 +39,7 @@ from typing import Any, Dict, List, Mapping, Optional, Union
 from ._fpforge import generate_profile
 from ._geo import prepare_session_geo
 from .session_seed import resolve_session_seed
+from .persona_file import MACHINE_PREF, machine_pref
 from .prefs import compose_session_prefs, invisible_libraries_prefs
 
 
@@ -170,6 +171,11 @@ def get_default_stealth_prefs(
     Returns:
         Dict ready to pass as ``firefox_user_prefs=`` to
         ``playwright.firefox.launch()`` or ``launch_persistent_context()``.
+        Keep it whole: one key, ``invisible.server.machine``, names the seed,
+        the pin and the viewport the prefs were made from, and the server of
+        ``invisible-playwright`` composes the rest of that machine from it (no
+        page reads it). Prefs without that key, or changed where the machine
+        is and not through ``extra_prefs``, are refused by that server.
     """
     # Refused before the seed, the profile or the network are touched.
     invisible_libraries_prefs(invisible_libraries)
@@ -191,7 +197,7 @@ def get_default_stealth_prefs(
     #   * humanize accepts any value the way the wrapper always has. `float()`
     #     bare raised ValueError on humanize="fast", out of a pref builder, and
     #     wrote maxTime = "-1.0" for humanize=-1.
-    return compose_session_prefs(
+    prefs = compose_session_prefs(
         profile,
         locale=geo.locale,
         timezone=geo.timezone,
@@ -203,6 +209,11 @@ def get_default_stealth_prefs(
         invisible_libraries=invisible_libraries,
         udp_stun_servers=udp_stun_servers,
     ).prefs
+    # What made the machine, beside its prefs: a server of this package that is given them composes the rest of the SAME
+    # machine (``persona_file.take_machine``). The other parameters are not the machine: the zone, the language and the STUN
+    # list are in the prefs, and the rest is how this session is driven.
+    prefs[MACHINE_PREF] = machine_pref(resolved_seed, pin, viewport, extra_prefs)
+    return prefs
 
 
 def get_default_args() -> List[str]:
