@@ -1,5 +1,8 @@
 name: branch
 
+# A BRANCH NAMED probe/**, proof/** OR study/** IS NEVER MERGED, so no round starts on its pushes. A pull request from
+# such a branch still has its own round: ci.yml's `pull_request` has no branch filter.
+
 # THE ROUND OF A BRANCH THAT HAS NO PULL REQUEST. ci.yml runs on pull requests, on the merge queue and on main; a branch
 # pushed without a pull request would run nothing there until someone opens one. Every push of a branch other than main
 # starts this workflow, which calls ci.yml, unless the branch has an open pull request (any base: ci.yml's `pull_request`
@@ -18,7 +21,7 @@ name: branch
 # One residual duplicate: a pull request opened while this round runs starts its own round on the same commit.
 on:
   push:
-    branches-ignore: [main, "gh-readonly-queue/**", "release/**"]
+    branches-ignore: [main, "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**"]
 
 permissions:
   contents: read
