@@ -1097,7 +1097,7 @@ class FontProfile:
     #: The glyph rasterisation parameters, in the units of their prefs, read once at startup. The ClearType tuning
     #: is a user's choice whose shares are not measured, so every persona is the untuned machine (#419).
     cleartype_gamma: int = constant(FONT_CLEARTYPE_GAMMA, source=_UNTUNED, domain=between(1000, 2200, source='the range of SPI_GETFONTSMOOTHINGCONTRAST, the gamma DirectWrite starts from, in thousandths'))
-    cleartype_contrast: int = constant(FONT_CLEARTYPE_CONTRAST, source=_UNTUNED, domain=between(0, 100, source='in hundredths, cut at 1.0 where the glyphs are drawn (ScaledFontDWrite.cpp:453)'))
+    cleartype_contrast: int = constant(FONT_CLEARTYPE_CONTRAST, source=_UNTUNED, domain=between(0, 100, source='in hundredths, cut at 1.0 where the glyphs are drawn (ScaledFontDWrite.cpp:446)'))
     cleartype_level: int = constant(FONT_CLEARTYPE_LEVEL, source=_UNTUNED, domain=between(0, 100, source="DirectWrite's ClearType level, 0 to 1, in hundredths"))
     #: DWRITE_PIXEL_GEOMETRY: flat, RGB, BGR.
     cleartype_pixel_structure: int = constant(FONT_CLEARTYPE_PIXEL_STRUCTURE, source=_UNTUNED, domain=one_of(0, 1, 2, source='DWRITE_PIXEL_GEOMETRY: flat, RGB, BGR'))
