@@ -165,7 +165,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
     `udp_stun_servers` (`"ip:port"` IPv4 literals and `"[ipv6]:port"` IPv6 literals; None = the public defaults) is where a
     SOCKS5 proxy's UDP exit is measured from, for the session's proxy and for every context proxy it is later given. This
     call measures with it; the browser's environment, argv and pipe never carry it (the launch's prefs carry it to the engine,
-    in `stealthfox.network.exit_stun_servers`, composed by `prefs.py`).
+    in `stealthfox.network.exit_stun_servers`, composed by `prefs`).
 
     `exit` is the exit the launch's geo step measured (`SessionGeo.exit`), keyword-only and with no default: a caller that has
     none says `None`, and the session's first command is then built from `Exit.unmeasured` (`_udp_exit.launch_proxy_command`). The
@@ -204,7 +204,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         # profile sees the prefs: it names no pref of the browser (`persona_file.PERSONA_PREF`).
         browser_prefs, declared = take_persona(browser_prefs)
         # The persona's keyboards, out of the prefs like the seed: declared by
-        # `prefs._apply_locale`; from the language alone when a caller wrote
+        # `prefs.session`; from the language alone when a caller wrote
         # its prefs without it.
         from .keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
         layout = browser_prefs.pop(KEYBOARD_LAYOUT_PREF, None) or profiles_pref(

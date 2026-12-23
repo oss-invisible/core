@@ -1,7 +1,7 @@
 """The GPU personas a Windows Firefox presents, and the real devices behind them.
 
 A persona is the renderer and vendor pair a page reads, with what comes with it: the getParameter values and the
-shader precisions of `_fpforge/data/webgl_gpu_pool.json`, and the extension lists of `data/retail/webgl_extensions.json`.
+shader precisions of `data/machine/webgl_gpu_pool.json`, and the extension lists of `data/retail/webgl_extensions.json`.
 Which persona and which device a seed has is drawn with the rest of the profile (`_fpforge/profile.py`); this module
 reads them back for the prefs. A renderer ends ", D3D11)", the full ANGLE
 wire format, or Firefox's SanitizeRenderer answers "Generic Renderer".
@@ -10,8 +10,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from . import _retail
-from ._fpforge.tables import read
+from .data import RETAIL, read
 
 # Vendor-independent ext lists (native order, Arc host capture). Identical for every persona
 # because the set+order is fixed by Firefox+ANGLE on D3D11 FL11_0, not by the GPU vendor.
@@ -91,7 +90,7 @@ def _gpu_pool() -> List[Dict]:
     """The Windows personas of the pool (a session always claims Windows), one for each persona of gpu_personas.json,
     read from the file on every call: {key, renderer, vendor, prefs}, the prefs being the
     zoom.stealth.webgl.* values the persona declares."""
-    lists = _retail.table("webgl_extensions")
+    lists = read("webgl_extensions", RETAIL)
     pool: List[Dict] = []
     for e in read("webgl_gpu_pool")["win"]:
         prefs = _with_retail_extensions(e["prefs"], lists)
@@ -119,7 +118,7 @@ def persona_for(renderer: str, vendor: str) -> Optional[Dict]:
 # driver, and inside three buckets the outcomes differ (video decoder reuse, zero-copy
 # decode, hardware encode, native GL WebGL). So a persona also declares one real
 # device of its bucket, and the blocklist outcomes official Firefox 159 gives that
-# device: `_fpforge/data/win_gfx_devices.json`, measured on the retail build with
+# device: `data/machine/win_gfx_devices.json`, measured on the retail build with
 # Mozilla's MOZ_GFX_SPOOF_* variables (coord/gfxinfo). The engine answers
 # GetFeatureStatus from them on every host, so the host adapter decides nothing.
 def _gfx_devices() -> Dict[str, List[Dict]]:

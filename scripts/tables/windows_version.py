@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
+DATA = ROOT / "src" / "invisible_core" / "data" / "machine"
 SOURCE = Path(__file__).resolve().parent / "sources" / "windows-version.json"
 SCRIPT = "scripts/tables/windows_version.py"
 SOURCE_TEXT = ("the installations of Firefox 159 on Windows 11 per (build, UBR), counted from the crash reports of "

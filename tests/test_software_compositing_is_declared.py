@@ -123,20 +123,25 @@ def test_linux_declares_no_compositing_pref(monkeypatch, seed):
         assert name not in prefs
 
 
+def _declaration(name):
+    """A declaration of `name` in the source: a key of a dict, or the name of a node (`fixed`, `pref`)."""
+    return r'(?:"%s"\s*:|\b(?:fixed|pref)\(\s*"%s")' % (re.escape(name), re.escape(name))
+
+
 def test_each_pref_is_declared_once_in_the_source_and_nowhere_else_in_the_package():
-    root = Path(P.__file__).parent
+    root = Path(P.__file__).parent.parent
     for name in _PREFS:
         hits = []
         for f in root.rglob("*"):
             if f.suffix in (".py", ".json", ".js", ".txt", ".cfg"):
                 text = f.read_text(encoding="utf-8", errors="replace")
-                hits += [(f.name, m) for m in re.findall(r'"%s"\s*:' % re.escape(name), text)]
-        assert [h[0] for h in hits] == ["prefs.py"], (name, hits)
+                hits += [(f.relative_to(root).as_posix(), m) for m in re.findall(_declaration(name), text)]
+        assert [h[0] for h in hits] == ["prefs/gpu.py"], (name, hits)
         assert len(hits) == 1, (name, hits)
 
 
 def test_the_declaration_carries_its_reason_on_the_line():
-    source = Path(P.__file__).read_text(encoding="utf-8")
+    source = (Path(P.__file__).parent / "gpu.py").read_text(encoding="utf-8")
     for name in _PREFS:
-        line = next(l for l in source.splitlines() if re.search(r'"%s"\s*:' % re.escape(name), l))
+        line = next(l for l in source.splitlines() if re.search(_declaration(name), l))
         assert "STEALTH-HOOK" in line and "2026-11-15" in line, line

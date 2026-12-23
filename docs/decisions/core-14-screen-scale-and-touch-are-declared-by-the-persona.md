@@ -13,7 +13,7 @@
 
 **Why.** These are values of the declared persona, not of the machine, and forcing the scale with a pref gives an incoherent window: a scale forced over a persona declared at another scale gives an `innerWidth` wider than the window. One declaration avoids contradictions between the touch surfaces.
 
-**Files.** `src/invisible_core/prefs.py`, `src/invisible_core/_fpforge/profile.py` (`HardwareProfile`), `firefox_antidetect_patch: platform/declaration-gate/FEATURE.md`, `firefox_antidetect_patch: platform/declaration-gate/src/gfx/thebes/gtest/TestStealthScaleDeclaration.cpp`, `firefox_antidetect_patch: fingerprint/hardware/profile/hooks.patch`.
+**Files.** `src/invisible_core/prefs/__init__.py`, `src/invisible_core/_fpforge/profile.py` (`HardwareProfile`), `firefox_antidetect_patch: platform/declaration-gate/FEATURE.md`, `firefox_antidetect_patch: platform/declaration-gate/src/gfx/thebes/gtest/TestStealthScaleDeclaration.cpp`, `firefox_antidetect_patch: fingerprint/hardware/profile/hooks.patch`.
 
 **Don't.**
 - Force the DPR with `layout.css.devPixelsPerPx` outside the persona, or leave the screen, the colour depth or the concurrency to the compiled defaults. *Question:* Is the DPR forced outside the persona, or the screen, colour depth or concurrency left to compiled defaults (grep result)?

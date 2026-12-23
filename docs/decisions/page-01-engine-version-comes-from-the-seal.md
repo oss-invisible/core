@@ -8,7 +8,7 @@
 
 **Why.** The retail of the same version is the only reference a page can be compared with. A browser that declares a version other than the one it runs is the most serious mismatch there is.
 
-**Files.** `src/invisible_core/seal.py` (`engine_problems`), `src/invisible_core/constants.py` (`FIREFOX_UPSTREAM_VERSION`, `UA_VERSION`, `USER_AGENT`), `src/invisible_core/prefs.py` (`_NAVIGATOR_OVERRIDES`). The engine side: `firefox_antidetect_patch: UPSTREAM.json`, `firefox_antidetect_patch: platform/release/src/browser/config/upstream_source.txt`, `firefox_antidetect_patch: platform/ci/src/scripts/check_upstream_source.py`.
+**Files.** `src/invisible_core/seal.py` (`engine_problems`), `src/invisible_core/constants.py` (`FIREFOX_UPSTREAM_VERSION`, `UA_VERSION`, `USER_AGENT`), `src/invisible_core/prefs/__init__.py` (`_NAVIGATOR_OVERRIDES`). The engine side: `firefox_antidetect_patch: UPSTREAM.json`, `firefox_antidetect_patch: platform/release/src/browser/config/upstream_source.txt`, `firefox_antidetect_patch: platform/ci/src/scripts/check_upstream_source.py`.
 
 **Don't.**
 - Pin a value taken from another version. *Question:* Is any value pinned from another version (grep result, retail capture version)?

@@ -40,7 +40,7 @@ import time
 import types
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 from urllib.parse import quote, urlsplit
-# At import, as in prefs.py: zoneinfo resolves its search path from the real
+# At import, as in prefs: zoneinfo resolves its search path from the real
 # platform the first time it is imported.
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -2217,7 +2217,7 @@ def prepare_session_geo(
     (:data:`invisible_core._udp_exit.DEFAULT_STUN_SERVERS`). A name or
     a bad port raises ``ValueError`` naming the parameter, with or without a proxy. The Python process measures with it, and the
     launch writes the same list to the pref the engine reads its servers from, ``stealthfox.network.exit_stun_servers``
-    (``prefs.py``); the browser's environment, argv and pipe never carry it.
+    (``prefs``); the browser's environment, argv and pipe never carry it.
 
     ``SessionGeo.exit.udp_verdict`` is always FINAL: this call waits for the UDP exchange, which has no deadline of its own (it ends
     by an answer, a refusal, the control connection closing or the end of nICEr's schedule, 11.1 s:

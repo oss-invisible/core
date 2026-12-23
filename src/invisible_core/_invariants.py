@@ -31,7 +31,8 @@ import collections
 import re
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Tuple
 
-from . import _retail, _webgl_personas
+from . import _webgl_personas
+from .data import RETAIL as _RETAIL, read as _read_data
 from ._fpforge import generate
 from ._fpforge.generate import TABLES
 from ._fpforge.profile import Profile
@@ -50,7 +51,7 @@ CORE_ULTRA_THREADS = (10, 14, 18, 22)
 WINDOWS_11_BUILD = 22000
 #: The most a quota can be: Firefox caps the group limit at 10 GiB (`storage_quota.json`, capture R37); a small disk
 #: gives less.
-_QUOTA_CAP_MB = _retail.table("storage_quota")["quota_mb"]
+_QUOTA_CAP_MB = _read_data("storage_quota", _RETAIL)["quota_mb"]
 CODECS = ("media.av1.enabled", "media.encoder.webm.enabled", "media.webm.enabled", "media.mp4.enabled")
 
 _ANGLE = re.compile(r"ANGLE \(([^,]+), [^,]+ Direct3D11 vs_5_0 ps_5_0, D3D11\)")

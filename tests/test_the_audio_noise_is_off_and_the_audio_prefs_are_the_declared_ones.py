@@ -4,7 +4,7 @@
 sum with noise is a sign of tampering on Windows, and without the noise the
 value is the one every real Firefox gives. The other audio prefs are the
 profile's (sample rate, output latency, channel count): they are written outside
-`_BASELINE`, by `_apply_audio`. Both lists are pinned exactly, so a new audio
+`_BASELINE`, by the nodes of `prefs.media`. Both lists are pinned exactly, so a new audio
 pref has to be declared here on purpose.
 
 The two lists are the ones page-11 names, in
@@ -22,6 +22,7 @@ import pytest
 
 from invisible_core import prefs as prefs_module
 from invisible_core._fpforge import generate_profile
+from invisible_core._fpforge.declare import fixed
 from invisible_core.prefs import compose_session_prefs
 
 pytestmark = pytest.mark.unit
@@ -29,10 +30,12 @@ pytestmark = pytest.mark.unit
 NOISE = "zoom.stealth.audio.fp_noise"
 #: The audio entries declared in `_BASELINE`: the noise switch, and only it.
 IN_THE_BASELINE = {NOISE}
-#: The audio entries written outside `_BASELINE`, by `_apply_audio`, from the profile.
+#: The audio entries written outside `_BASELINE`, by the nodes of `prefs.media`, from the profile.
 OUTSIDE_THE_BASELINE = {
     "zoom.stealth.audio.sample_rate",
     "zoom.stealth.audio.output_latency_ms",
+    "zoom.stealth.audio.start_delay_min_ms",
+    "zoom.stealth.audio.start_delay_max_ms",
     "zoom.stealth.audio.max_channel_count",
 }
 SEEDS = (1, 2, 3, 42, 777, 123456)
@@ -47,7 +50,7 @@ def violations(prefs: dict) -> list[str]:
     out = []
     if prefs.get(NOISE) is not False:
         out.append(f"{NOISE} is {prefs.get(NOISE, 'missing')!r}, expected False. The audio "
-                   f"noise is off by default; fix _BASELINE of prefs.py.")
+                   f"noise is off by default; fix _BASELINE of prefs.")
     audio = {k for k in prefs if k.startswith("zoom.stealth.audio.")}
     outside = audio - set(prefs_module._BASELINE)
     if outside != OUTSIDE_THE_BASELINE:
@@ -98,11 +101,6 @@ def test_the_composition_goes_red_when_the_baseline_turns_the_noise_on(monkeypat
 
 
 def test_the_composition_goes_red_when_the_audio_section_writes_another_pref(monkeypatch):
-    real = prefs_module._apply_audio
-
-    def more(prefs, profile):
-        real(prefs, profile)
-        prefs["zoom.stealth.audio.extra"] = 1
-
-    monkeypatch.setattr(prefs_module, "_apply_audio", more)
+    extra = fixed("zoom.stealth.audio.extra", 1, source="a node this test adds")
+    monkeypatch.setattr(prefs_module, "NODES", prefs_module.NODES + (extra,))
     assert any("written outside _BASELINE" in v for v in violations(emitted(1)))

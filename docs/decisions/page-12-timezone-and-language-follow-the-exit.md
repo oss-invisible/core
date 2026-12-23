@@ -13,7 +13,7 @@
 
 **Why.** Timezone and language must come from the same network exit as the session. A call that retail makes and the product does not is a difference the network can observe.
 
-**Files.** `src/invisible_core/_geo.py` (`prepare_session_geo`, `session_geo_of`), `src/invisible_core/_locale.py`, `src/invisible_core/config.py`, `src/invisible_core/prefs.py` (`_apply_locale`, `juggler.timezone.override`), `src/invisible_core/juggler/instance.py`, `firefox_antidetect_patch: fingerprint/locale-time/session-declaration/FEATURE.md`, `firefox_antidetect_patch: fingerprint/locale-time/timezone/FEATURE.md`, `firefox_antidetect_patch: fingerprint/locale-time/language/FEATURE.md`.
+**Files.** `src/invisible_core/_geo.py` (`prepare_session_geo`, `session_geo_of`), `src/invisible_core/_locale.py`, `src/invisible_core/config.py`, `src/invisible_core/prefs/__init__.py` (`_apply_locale`, `juggler.timezone.override`), `src/invisible_core/juggler/instance.py`, `firefox_antidetect_patch: fingerprint/locale-time/session-declaration/FEATURE.md`, `firefox_antidetect_patch: fingerprint/locale-time/timezone/FEATURE.md`, `firefox_antidetect_patch: fingerprint/locale-time/language/FEATURE.md`.
 
 **Don't.**
 - Use the timezone or the language of the host, set the `TZ` variable, change the IP behind a proxy, or leave a context with a proxy of its own the zone or the language of the launch. *Question:* Is the timezone or language of the host used, `TZ` set, the IP changed behind a proxy, or a context with a proxy of its own left the zone or language of the launch (grep result)?

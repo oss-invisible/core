@@ -98,14 +98,21 @@ def _prefs(profile, platform):
 AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
 
 
+#: The output latency of every seed before it was drawn from the seed.
+LATENCY_BEFORE_ITS_DRAW = 20
+
+
 def gpu_pref_as_three(prefs):
-    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`), and
-    with the `force_srgb` pref the core wrote until the engine declared the output colour profile."""
+    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`),
+    with the `force_srgb` pref the core wrote until the engine declared the output colour profile, with the output latency
+    before it was drawn and without the two bounds of the start delay, which did not exist."""
     from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
     prefs = dict(prefs)
     prefs["gfx.color_management.force_srgb"] = True
     gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
     prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
+    prefs["zoom.stealth.audio.output_latency_ms"] = LATENCY_BEFORE_ITS_DRAW
+    del prefs["zoom.stealth.audio.start_delay_min_ms"], prefs["zoom.stealth.audio.start_delay_max_ms"]
     return prefs
 
 

@@ -37,7 +37,9 @@ FF159_WIN11 = [
 
 
 def _dumps(name: str, sources: List[str], body: Dict[str, Any]) -> bytes:
-    doc = {"_generated": {"generator": f"{GENERATOR_FILE}:{name}", "captures": sources, "edit": "never by hand"}}
+    items = b"".join((cf.capture_dir(s) / cf.ITEMS_NAME).read_bytes() for s in sources)
+    doc = {"_meta": {"source": ", ".join(f"captures/{s}" for s in sources), "sha256": cf.sha256_bytes(items),
+                     "script": GENERATOR_FILE, "edit": "never by hand"}}
     doc.update(body)
     return (json.dumps(doc, indent=2, ensure_ascii=True) + "\n").encode("ascii")
 
