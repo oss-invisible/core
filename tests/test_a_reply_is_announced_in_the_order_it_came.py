@@ -1,0 +1,180 @@
+"""An event loop learns the replies in the order the browser wrote them.
+
+The known-bad input, measured by the Puppeteer port on 2026-12-23: two commands answered in the same write are delivered by the
+reader in order, but the two threads waiting in `send` wake in either order (a `waitForFunction` poll ended before the `evaluate`
+sent after it: 185 of 200 rounds on Linux, 200 of 200 on Windows; pyppeteer on the same replies: 0). The order exists only on the
+reader thread, so the caller is told there: `PendingReply.add_done_callback`.
+
+No browser starts here: the two pipes are `os.pipe()` pairs whose browser ends the test holds.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+
+import pytest
+
+from invisible_core.juggler.connection import (Connection, Interrupted, ProtocolError, ReplyTimeout, TargetClosedError)
+from invisible_core.juggler.injected import ContextDestroyed, InjectedScript
+
+
+class _Browser:
+    def __init__(self) -> None:
+        self.to_r, to_w = os.pipe()
+        from_r, self.from_w = os.pipe()
+        self.connection = Connection(to_w, from_r, None)
+        self.gone = False
+        # the browser reads what it is sent: a pipe nobody reads fills after a few KB and the next write blocks
+        self.drain = threading.Thread(target=self._drain, daemon=True)
+        self.drain.start()
+
+    def _drain(self) -> None:
+        while os.read(self.to_r, 65536):
+            pass
+
+    def writes(self, *messages: dict) -> None:
+        """All of them in ONE write, which is how two replies reach the reader together."""
+        os.write(self.from_w, b"".join(json.dumps(m).encode() + b"\0" for m in messages))
+
+    def goes_away(self) -> None:
+        if not self.gone:
+            self.gone = True
+            os.close(self.from_w)
+
+    def release(self) -> None:
+        self.goes_away()
+        self.connection._reader.join(5)
+        self.connection.close(timeout=5)
+        self.drain.join(5)
+        os.close(self.to_r)
+
+
+@pytest.fixture
+def browser():
+    b = _Browser()
+    yield b
+    b.release()
+
+
+class _Heard:
+    """What the callbacks were told: (name, outcome, thread), and an Event set at `expected` calls."""
+
+    def __init__(self, expected: int) -> None:
+        self.calls: list = []
+        self.expected = expected
+        self.all = threading.Event()
+
+    def on(self, name: str):
+        def done(reply):
+            try:
+                outcome = reply.wait(0)[0]
+            except BaseException as failure:  # noqa: BLE001 - the type is the point
+                outcome = failure
+            self.calls.append((name, outcome, threading.current_thread()))
+            if len(self.calls) >= self.expected:
+                self.all.set()
+        return done
+
+    def wait(self) -> list:
+        assert self.all.wait(10), self.calls
+        return self.calls
+
+
+def test_the_callbacks_are_called_in_the_order_of_the_replies_and_on_the_reader(browser):
+    conn = browser.connection
+    rounds = 50
+    heard = _Heard(rounds * 2)
+    for i in range(rounds):
+        first = conn.send_async("A.first")
+        second = conn.send_async("A.second")
+        first.add_done_callback(heard.on("first%d" % i))
+        second.add_done_callback(heard.on("second%d" % i))
+        # answered in the reverse of the order they were written
+        browser.writes({"id": second._msg_id, "result": {}}, {"id": first._msg_id, "result": {}})
+    calls = heard.wait()
+    assert [c[0] for c in calls] == [n for i in range(rounds) for n in ("second%d" % i, "first%d" % i)]
+    assert {c[2] for c in calls} == {conn._reader}
+
+
+def test_a_callback_added_after_the_reply_is_called_at_once_and_once(browser):
+    reply = browser.connection.send_async("A.b")
+    browser.writes({"id": reply._msg_id, "result": {"n": 1}})
+    assert reply.wait(10)[0] == {"n": 1}
+    heard = _Heard(1)
+    reply.add_done_callback(heard.on("late"))
+    assert [(c[0], c[1], c[2]) for c in heard.calls] == [("late", {"n": 1}, threading.current_thread())]
+
+
+def test_a_callback_that_raises_costs_neither_the_next_one_nor_the_reader(browser):
+    conn = browser.connection
+    first = conn.send_async("A.first")
+    second = conn.send_async("A.second")
+
+    def raises(_):
+        raise SystemExit("the caller's mistake")
+
+    heard = _Heard(1)
+    first.add_done_callback(raises)
+    second.add_done_callback(heard.on("second"))
+    browser.writes({"id": first._msg_id, "result": {}}, {"id": second._msg_id, "result": {}})
+    assert heard.wait()[0][1] == {}
+    assert any("the caller's mistake" in e for e in conn.handler_errors), conn.handler_errors
+    after = conn.send_async("A.after")
+    browser.writes({"id": after._msg_id, "result": {}})
+    assert after.wait(10)[0] == {}
+
+
+def test_a_closed_pipe_a_gone_page_an_interruption_and_a_timeout_reach_the_callback(browser):
+    conn = browser.connection
+    conn.end_waits_when("paused", lambda method, params: method == "Page.dialogOpened")
+    heard = _Heard(4)
+    conn.send_async("A.slow").add_done_callback(heard.on("timeout"), timeout=0.05)
+    conn.send_async("A.gone", session="page").add_done_callback(heard.on("gone"), timeout=60)
+    conn.send_async("A.paused", session="paused").add_done_callback(heard.on("interrupted"))
+    conn.send_async("A.open").add_done_callback(heard.on("closed"))
+    browser.writes({"method": "Page.dialogOpened", "params": {}, "sessionId": "paused"},
+                   {"method": "Browser.detachedFromTarget", "params": {"sessionId": "page"}})
+    deadline = threading.Event()
+    while len(heard.calls) < 3 and not deadline.wait(0.01):
+        pass
+    browser.goes_away()
+    outcomes = {name: outcome for name, outcome, _ in heard.wait()}
+    assert isinstance(outcomes["timeout"], ReplyTimeout), outcomes
+    assert isinstance(outcomes["gone"], TargetClosedError), outcomes
+    assert isinstance(outcomes["interrupted"], Interrupted), outcomes
+    assert isinstance(outcomes["closed"], TargetClosedError), outcomes
+    assert not conn._pending and not conn._callbacks and not conn.deadlines()._due
+
+
+@pytest.mark.parametrize("name", ["evaluate_raw_async", "call_raw_async"])
+def test_a_command_of_a_context_answers_as_its_blocking_twin_does(browser, name):
+    injected = InjectedScript(browser.connection, "page")
+    command = injected.evaluate_raw_async if name == "evaluate_raw_async" else (
+        lambda context, source: injected.call_raw_async(context, source, []))
+    heard: list = []
+    done = threading.Event()
+
+    def answered(reply: dict) -> object:
+        pending = command("c1", "1")
+        with pytest.raises(RuntimeError):
+            pending.result()
+
+        def read(p):
+            try:
+                heard.append(p.result())
+            except Exception as failure:  # noqa: BLE001 - the type is the point
+                heard.append(failure)
+            done.set()
+
+        done.clear()
+        pending.add_done_callback(read, timeout=60)
+        browser.writes(dict(reply, id=pending._reply._msg_id))
+        assert done.wait(10)
+        return heard[-1]
+
+    assert answered({"result": {"result": {"value": 1}}}) == {"value": 1}
+    gone = answered({"error": {"message": "Failed to find execution context with id = c1"}})
+    assert isinstance(gone, ContextDestroyed), gone
+    other = answered({"error": {"message": "no such method"}})
+    assert type(other) is ProtocolError, other
