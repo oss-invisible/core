@@ -46,7 +46,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "c71e2c3848a890da73e5f8b32c4d7fb00974bdf239df2b0e17cef9d840b35b4d",
+        "prefs": "07236acd9b990974bd03250f53d64ff2e00062bdd3946fba168f424b2f31994e",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -118,7 +118,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "4ae89b9e26ab161f0d844727edd0768a25be11088fb3cd6943144a0d47b23a42",
+        "prefs on Linux": "ad1f91959e715f9b55e34899e5337d0a9014b5698d940dda6df71ff108f14990",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
@@ -126,32 +126,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "bb7dc95bb924ff7fbbc55df60ab8af353d1e70b6e8d5ea0ef960fd9264d3773b",
-        "profile": "973c36de30f11dd35348da01b2cf34c70d5042a3f89b338c56b1023a9953f443",
+        "prefs": "ecc43e6c71e5d2858f3a09e903c5c9dafad58e17e974296b43a428ceec590b5b",
+        "profile": "aff40200796bfd4e4702a7db4c3029360f653e023d7fdc5f760a6c16b25b2c30",
     },
     "screen": {
-        "prefs": "9aa60fce4dba54c5c8220a7ff3f6bf95686a1b097146136dbc30b5531378acc7",
-        "profile": "227e58b0085e8f809848c593c94a8dc131b061a1c89afa612aac5ff29027f4ef",
+        "prefs": "32724ab796e9c6dfa405b4f8e1ff4d8943e4a76a456f3e8e56c5d563b679ec4e",
+        "profile": "1dd407db28ff43fe9050f216d1b7607e9cd6d99dbb8d49b23b02da4ba8b741d6",
     },
     "gpu.device": {
-        "prefs": "1f51dac3dfd85f8f3a12badf4aa287561cd8d7a5f7ee51f3461c4ac668117f46",
-        "profile": "27ac131ebe5974d62f6321cc8719b8488008159696ba966304775ce234874328",
+        "prefs": "ed11d30d4500ca0ee741306ccbbfef99a48e2c332ee9ae0ce16fb4c58eb039a2",
+        "profile": "068233e187ea4f30f19f4865532b21cb0b06f7e1252b29454f439d95ed5a4e4d",
     },
     "screen.taskbar_px": {
-        "prefs": "24defeba9d835b4aa48ed000ca037941c172b62adbdd9283c7e40e6d75cbac77",
-        "profile": "a25d8daea9dffc8e67fb7067306b431b60ae6ddce4e5001f79bf08b9eb96b28f",
+        "prefs": "6e08c3a997f554ada28aac72bf7ef3e607035ee661fd01090ddd4053970e1574",
+        "profile": "58b00b91117750d405bcb1a3cd1b8c446b5f3e85edbbcecb35ae7e30d1c29b03",
     },
     "codec": {
-        "prefs": "1edd2a7c5777f46be57aac4e7e6161ef614f724bfc4b25c588440c8a0678d4ba",
-        "profile": "2e4379735280bf1d3c322c360d1855c456525e3663c36aba20a8c31a471f7218",
+        "prefs": "b14dcb1836553a6fe47a78851dcff65a43499fa1015d4e9362712fcf34018094",
+        "profile": "0b1faa265640901e646aeda785b066e87de99e1233fbf8e5bdb512fb399b6348",
     },
     "hardware.concurrency": {
-        "prefs": "761f2906115f916c29f2f1aa77f1c253a050b7dff97d6d630305cfe12d2bdbc4",
-        "profile": "1d9c229559d1ffe18b7369f9cd75ea34f58669483ef66e0dbd5321d045acca03",
+        "prefs": "fa77fe18a359c7bc66f8b1a271533793f40c8fe1286523ad685e21c660960334",
+        "profile": "c8f27100ba70dfe230efe33d9ad88e3576291a8b2b8a1939f8418315d7fe331c",
     },
     "font": {
-        "prefs": "84cd83907c9becc0fb23aad2da32354f9b19596c4858bdea4dfadf0243b4016e",
-        "profile": "c2c5e41d75e7cd3249dc2382b0cecc4f2d1841aa41ac472be23b90345023269f",
+        "prefs": "3b1d9b2767e04cd32612ea80da5e2aed6d18ccef2f21556d4e31119595870806",
+        "profile": "3be93a7b16e5288eace4c09dea0c06411ea09d94ab3e43a98daa457a0efb1387",
     },
 }
 
@@ -333,6 +333,8 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
         assert len(flags) == 1, (seed, flags)
         profile["hardware.accessibility_overrides"] = flags.pop()
         profile["desktop.srgb_output"] = True  # the field went with the pref it wrote; every seed had True
+        profile["audio.output_latency_ms"] = judge.LATENCY_BEFORE_ITS_DRAW
+        del profile["audio.start_delay_min_ms"], profile["audio.start_delay_max_ms"]
         return dict(out, profile=profile)
 
     monkeypatch.setattr(judge, "values", as_before)

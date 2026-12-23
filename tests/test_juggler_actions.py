@@ -215,6 +215,9 @@ class _Recorder:
                 return answer
         return "done"
 
+    def border_widths(self, frame, element):
+        return (0.0, 0.0)
+
     def query_selector(self, frame, selector, strict=False):
         return "element"
 
