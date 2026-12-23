@@ -11,7 +11,7 @@
 
 **Why.** The voice list of `speechSynthesis` changes with the language, so a fixed English list is wrong in every other locale. Codecs are a surface a page reads. On Windows, audio noise would be a sign of tampering for a studied detection system. Without the noise the audio value is independent of the host and equal to that of a real Firefox.
 
-**Files.** `src/invisible_core/prefs.py` (`_apply_voices`, `_apply_codecs`, `_apply_branding`, `_apply_audio`), `src/invisible_core/_fpforge/profile.py` (`voices_for`, `branding_archive`), `firefox_antidetect_patch: fingerprint/audio/noise/FEATURE.md`, `firefox_antidetect_patch: fingerprint/audio/context-values/FEATURE.md`, `firefox_antidetect_patch: fingerprint/media/speech-voices/FEATURE.md`, `firefox_antidetect_patch: fingerprint/media/decode-declaration/FEATURE.md`, `firefox_antidetect_patch: fingerprint/js-surface/branding/FEATURE.md`.
+**Files.** `src/invisible_core/prefs/media.py` (`NODES`: codecs and audio), `src/invisible_core/prefs/__init__.py` (`_apply_voices`, `_apply_branding`), `src/invisible_core/_fpforge/profile.py` (`voices_for`, `branding_archive`), `firefox_antidetect_patch: fingerprint/audio/noise/FEATURE.md`, `firefox_antidetect_patch: fingerprint/audio/context-values/FEATURE.md`, `firefox_antidetect_patch: fingerprint/media/speech-voices/FEATURE.md`, `firefox_antidetect_patch: fingerprint/media/decode-declaration/FEATURE.md`, `firefox_antidetect_patch: fingerprint/js-surface/branding/FEATURE.md`.
 
 **Don't.**
 - Use the engine's defaults for the codecs, or keep the voice list in the baseline. *Question:* Are the engine's defaults used for codecs, or the voice list kept in the baseline (grep result)?

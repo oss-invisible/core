@@ -7,7 +7,7 @@
 The report gives, week by week, the shares of GPU vendors and of GPU families (the primary GPU) among the users of
 Firefox release on every system. It crosses nothing, and it groups the values under 1% as "Other". `fetch` keeps the
 figures of one week, with the sha256 of the whole report, in sources/mozilla-hardware-report.json; the tables are
-written from that file and from the devices of _fpforge/data/win_gfx_devices.json, with nothing else.
+written from that file and from the devices of data/machine/win_gfx_devices.json, with nothing else.
 
 Once a snapshot is kept, `fetch` only checks it: it exits with an error if the report or the week is not the kept one,
 and leaves the file as it is when they are. `--update` keeps a new snapshot.
@@ -58,7 +58,7 @@ from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
+DATA = ROOT / "src" / "invisible_core" / "data" / "machine"
 EXTRACT = Path(__file__).resolve().parent / "sources" / "mozilla-hardware-report.json"
 REPORT = "https://analysis-output.telemetry.mozilla.org/public-data-report/hardware/hwsurvey-weekly.json"
 SCRIPT = "scripts/tables/mozilla_hardware.py"

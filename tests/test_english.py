@@ -131,7 +131,7 @@ def test_the_self_exemption_is_one_exact_path_and_not_a_prefix():
                                 english.CORPUS_CONFIG)
     assert not silent, "the module must not accuse its own corpus"
 
-    sibling = english._SELF.replace("english.py", "prefs.py")
+    sibling = english._SELF.replace("english.py", "config.py")
     loud, _ = english.inspect(sibling, english._ITA, english.CORPUS_CONFIG)
     assert loud, (
         "%s is exempt too, so the exemption is acting as a prefix and the whole "

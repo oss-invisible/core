@@ -6,7 +6,7 @@ directly - a CDP server, the Selenium and Puppeteer adapters - got pages from
 `instance.Page`, whose hands were built with no layout: every persona typed on
 the US keyboard whatever its language, and a Russian persona never pressed the
 switch to English before a Latin letter. Now the core declares the keyboards
-once, with the language and country (`prefs._apply_locale`), and `launch`
+once, with the language and country (`prefs.session`), and `launch`
 takes them out of the prefs like the seed and gives them to every page.
 """
 from __future__ import annotations
@@ -21,7 +21,8 @@ from invisible_core.juggler import instance as module
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.instance import launch
 from invisible_core.juggler.keyboard import KEYBOARD_LAYOUT_PREF
-from invisible_core.prefs import _apply_locale
+from invisible_core import generate_profile
+from invisible_core.prefs import translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
 
@@ -43,21 +44,26 @@ class _Conn(EventListeners):
         pass
 
 
+def _locale_prefs(locale):
+    """The language prefs a session composes for `locale`."""
+    full = translate_profile_to_prefs(generate_profile(42), locale=locale, timezone="Europe/Rome")
+    return {key: full[key] for key in (KEYBOARD_LAYOUT_PREF, "intl.accept_languages", "intl.locale.requested",
+                                       "privacy.spoof_english", "juggler.locale.override")}
+
+
 @pytest.fixture
 def russian_browser(tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     conn = _Conn()
     monkeypatch.setattr(module.connection, "launch", lambda *a, **kw: conn)
-    prefs = {}
-    _apply_locale(prefs, SessionLocale(("ru-RU", "ru", "en-US", "en"), "RU"))
+    prefs = _locale_prefs(SessionLocale(("ru-RU", "ru", "en-US", "en"), "RU"))
     browser = launch("x", prefs=prefs, env={}, exit=None)
     yield browser, conn
     browser.close()
 
 
 def test_the_core_declares_the_keyboards_with_the_language_and_country():
-    prefs = {}
-    _apply_locale(prefs, SessionLocale(("de", "en-US", "en"), "CH"))
+    prefs = _locale_prefs(SessionLocale(("de", "en-US", "en"), "CH"))
     assert prefs[KEYBOARD_LAYOUT_PREF] == "0807:00000807;100c:0000100C"
 
 

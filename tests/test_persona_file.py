@@ -115,6 +115,25 @@ def test_the_five_are_one_list_and_every_pref_of_the_message_belongs_to_one_of_t
                             "gpu.renderer", "gpu.vendor"}
 
 
+def test_the_prefs_marked_live_are_the_ones_decided_one_by_one():
+    """The mark is on the node that computes the pref. The list is the owner's (20/12), no name more and none less."""
+    from invisible_core.prefs import NODES
+    assert {node.name: node.live for node in NODES if getattr(node, "live", "")} == {
+        "juggler.timezone.override": "timezone",
+        "juggler.locale.override": "languages",
+        "intl.accept_languages": "languages",
+        "intl.locale.requested": "firefox_language",
+        "zoom.stealth.hw_concurrency": "processors",
+        "zoom.stealth.fpp.hw_seed": "canvas_noise_seed",
+        "zoom.stealth.media.enumeration_ms": "media_devices_delay_ms",
+        "zoom.stealth.storage.quota_mb": "storage_quota_mb",
+        "ui.prefersReducedMotion": "reduced_motion",
+        "ui.prefersReducedTransparency": "reduced_transparency",
+        "zoom.stealth.voices.list": "voices",
+        "zoom.stealth.webgl.persona": "gpu",
+    }
+
+
 def test_the_file_a_launch_writes_holds_every_declared_value(tmp_path):
     values = _values()
     path = write_persona(tmp_path, values)

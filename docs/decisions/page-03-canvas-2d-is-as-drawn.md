@@ -9,7 +9,7 @@
 
 **Why.** On a real Firefox the 2D canvas does not change between two reads, so any noise on it is a visible difference. A public test draws random 1x1 pixels and reads them back. Accelerated 2D drawing follows the host's GPU, so the declaration cannot be left to the host. A per-run text offset would break `measureText` on split strings.
 
-**Files.** `src/invisible_core/prefs.py` (`gfx.canvas.accelerated`), `firefox_antidetect_patch: fingerprint/canvas/as-drawn/FEATURE.md`, `firefox_antidetect_patch: fingerprint/canvas/noise-projection/FEATURE.md`, `firefox_antidetect_patch: fingerprint/canvas/text-metrics/FEATURE.md`, `firefox_antidetect_patch: fingerprint/fonts/metrics/FEATURE.md`.
+**Files.** `src/invisible_core/prefs/__init__.py` (`gfx.canvas.accelerated`), `firefox_antidetect_patch: fingerprint/canvas/as-drawn/FEATURE.md`, `firefox_antidetect_patch: fingerprint/canvas/noise-projection/FEATURE.md`, `firefox_antidetect_patch: fingerprint/canvas/text-metrics/FEATURE.md`, `firefox_antidetect_patch: fingerprint/fonts/metrics/FEATURE.md`.
 
 **Don't.**
 - Add noise, colour thresholds or acceleration to the 2D canvas. *Question:* Is noise, a colour threshold or acceleration added to the 2D canvas (grep result)?

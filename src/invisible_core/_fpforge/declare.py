@@ -17,6 +17,9 @@ generator with the field and the domain in the message (`generate._typed`, `gene
 may name has one (`tests/test_a_value_outside_its_domain_is_refused.py`). A field of a tuple has the domain of each
 element. `check=` is for what a domain cannot say: a record's `check` reads the whole record.
 
+A pref is declared apart, by `pref(name, parents, fn)` or `fixed(name, value, source=...)`, in the modules of
+`invisible_core.prefs`, which compose the prefs from them.
+
 The declarations are the registry: the order of the computation, the keys a pin may name, the construction of the
 profile and the judge's list of fields come from them. `pref=False` declares a field no pref reads; it is not pinned.
 """
@@ -150,6 +153,51 @@ def constant(value: T, *, source: str, pref: bool = True, check: Optional[Check]
 def the_seed() -> Any:  # noqa: ANN401
     """The field that holds the seed of the profile."""
     return field(metadata={_KEY: Declared("seed", pref=False)})
+
+
+# ── a pref: a node that is not a field ─────────────────────────────────────
+
+def _unchanged(value: T) -> T:
+    return value
+
+
+@dataclass(frozen=True)
+class Pref:
+    """A pref of the browser: `fn` of the values of the fields `parents`, in that order, and of nothing else."""
+    name: str
+    parents: Tuple[str, ...]
+    fn: Callable[..., Any]
+    source: str = ""
+    #: "linux" or "win32" for a pref only one engine reads; None for both.
+    on: Optional[str] = None
+    #: The field of the persona file that changes this pref while the browser runs; "" for a pref that holds from the
+    #: next start. `persona_file` reads the list of the prefs that change from here and nowhere else.
+    live: str = ""
+
+
+def pref(name: str, parents: Sequence[str], fn: Callable[..., Any] = _unchanged, *, on: Optional[str] = None,
+         live: str = "") -> Pref:
+    """The pref `name`, computed from the fields `parents`; with one parent and no `fn`, the field itself."""
+    return Pref(name, tuple(parents), fn, on=on, live=live)
+
+
+def fixed(name: str, value: Any, *, source: str, on: Optional[str] = None) -> Pref:  # noqa: ANN401
+    """A pref with one truth, `value`, from `source`."""
+    return Pref(name, (), lambda: value, source, on)
+
+
+@dataclass(frozen=True)
+class PrefBlock:
+    """Prefs whose names are in the value of their parents: `fn` of those values gives {name: value}. Every name starts
+    with one of `names`, and none is the name of a node or of a pref of the baseline."""
+    parents: Tuple[str, ...]
+    fn: Callable[..., Mapping[str, Any]]
+    names: Tuple[str, ...]
+
+
+def pref_block(parents: Sequence[str], fn: Callable[..., Mapping[str, Any]], *, names: Sequence[str]) -> PrefBlock:
+    """The prefs `fn` names under the prefixes `names`, computed from the fields `parents`."""
+    return PrefBlock(tuple(parents), fn, tuple(names))
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 
 from invisible_core import _webgl_personas, prefs
+from invisible_core._fpforge import generate_profile
 
 pytestmark = pytest.mark.unit
 
@@ -63,8 +64,9 @@ FIREFOX_ORDER = (
 
 
 def _lists():
-    yield "prefs WebGL 1", prefs._WEBGL1_EXTENSIONS
-    yield "prefs WebGL 2", prefs._WEBGL2_EXTENSIONS
+    declared = prefs.translate_profile_to_prefs(generate_profile(42), timezone="America/New_York")
+    yield "prefs WebGL 1", declared["zoom.stealth.webgl.extensions"]
+    yield "prefs WebGL 2", declared["zoom.stealth.webgl2.extensions"]
     yield "persona WebGL 1", _webgl_personas._EXT1
     yield "persona WebGL 2", _webgl_personas._EXT2
 
@@ -72,6 +74,7 @@ def _lists():
 @pytest.mark.parametrize("name, value", list(_lists()))
 def test_the_list_is_in_firefox_s_order(name, value):
     names = [n for n in value.split(",") if n]
+    assert names, name
     assert all(n in FIREFOX_ORDER for n in names), [n for n in names if n not in FIREFOX_ORDER]
     positions = [FIREFOX_ORDER.index(n) for n in names]
     assert positions == sorted(positions), name

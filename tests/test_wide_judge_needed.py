@@ -79,7 +79,7 @@ def _decide(tmp_path, changed, event="pull_request"):
     return done.returncode, _read(tmp_path / "out.txt").strip(), _read(tmp_path / "summary.md")
 
 
-@pytest.mark.parametrize("changed", [["src/invisible_core/prefs.py"], ["src/invisible_core/_fpforge/data/threads.json"],
+@pytest.mark.parametrize("changed", [["src/invisible_core/prefs.py"], ["src/invisible_core/data/machine/threads.json"],
                                      ["pyproject.toml"], ["tests/_every_value_of_a_seed.py"],
                                      ["tests/_no_impossible_value.py"],
                                      ["tests/test_every_value_of_a_seed_is_held.py"], [".github/workflows/ci.yml"],

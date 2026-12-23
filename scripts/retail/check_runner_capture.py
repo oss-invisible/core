@@ -49,6 +49,16 @@ def _differing_keys(committed: bytes, regenerated: bytes) -> List[str]:
     return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
 
 
+def _with_the_committed_hash(committed: bytes, regenerated: bytes) -> bytes:
+    """The regenerated table with the committed `_meta.sha256` in place of its own: the hash names the captures the
+    generator read, so it is another one for another capture that writes the same values."""
+    try:
+        old, new = (json.loads(b)["_meta"]["sha256"] for b in (committed, regenerated))
+    except (ValueError, TypeError, KeyError):
+        return regenerated
+    return regenerated.replace(new.encode("ascii"), old.encode("ascii"))
+
+
 def check(capture_dir: Path, registry: Path = REGISTRY) -> List[Dict[str, Any]]:
     """One result per generated entry of the registry, in registry order."""
     capture_dir = Path(capture_dir)
@@ -76,6 +86,7 @@ def check(capture_dir: Path, registry: Path = REGISTRY) -> List[Dict[str, Any]]:
                 result.update(status="error", detail=f"unexpected {type(exc).__name__} in the generator: {exc}")
             else:
                 committed = (cf.REPO / entry["output"]).read_bytes()
+                regenerated = _with_the_committed_hash(committed, regenerated)
                 if regenerated == committed:
                     result.update(status="regenerates", detail="byte for byte")
                 else:

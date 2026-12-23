@@ -32,7 +32,7 @@ import invisible_core
 
 pytestmark = pytest.mark.unit
 
-POOL = Path(invisible_core.__file__).parent / "_fpforge" / "data" / "webgl_gpu_pool.json"
+POOL = Path(invisible_core.__file__).parent / "data" / "machine" / "webgl_gpu_pool.json"
 PARAMS = ("zoom.stealth.webgl.int_params", "zoom.stealth.webgl.int2_params",
           "zoom.stealth.webgl.float_params")
 

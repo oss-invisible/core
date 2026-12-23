@@ -255,7 +255,7 @@ def test_declared_from_the_profile_on_every_host(monkeypatch, platform):
 
 
 def _devices(renderer):
-    """The devices the profile draws for a renderer, with their weights (`_fpforge/data/gpu_devices.json`)."""
+    """The devices the profile draws for a renderer, with their weights (`data/machine/gpu_devices.json`)."""
     from invisible_core._fpforge.generate import TABLES
     return TABLES["gpu_devices"].rows([renderer])
 

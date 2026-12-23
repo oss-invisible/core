@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from ._retail import table as _retail_table
+from .data import RETAIL as _RETAIL, read as _read_data
 from ._version import CORE_REVISION, __version__ as PKG_VERSION
 from .seal import active_seal, normalize_arch
 from .window_frame import (  # noqa: F401  (re-exported: the frame functions live in window_frame.py)
@@ -50,7 +50,7 @@ BINARY_BASENAME: str = f"firefox-{FIREFOX_UPSTREAM_VERSION}-stealth"
 # answers, generated from a dated capture (data/retail/navigator.json, see
 # docs/retail-captures.md); the only thing this module adds is the version, which is
 # the sealed engine's, never the capture's.
-_NAVIGATOR = _retail_table("navigator")
+_NAVIGATOR = _read_data("navigator", _RETAIL)
 
 # Spoofed User-Agent. Firefox puts only MAJOR.MINOR in the UA (a real 150.0.1
 # build reports "Firefox/150.0"), so the truncation is part of the form.
@@ -59,7 +59,7 @@ USER_AGENT: str = _NAVIGATOR["user_agent_template"].format(version=UA_VERSION)
 
 # The other halves of the same claim. They live here, beside the
 # User-Agent they have to agree with, because they used to be written out
-# twice: once in prefs._NAVIGATOR_OVERRIDES and once in the sampler's
+# twice: once in prefs.navigator and once in the sampler's
 # _LOCKED, with nothing tying the two together. USER_AGENT was already
 # centralised; these were not, so they were the ones that could drift.
 #
@@ -87,6 +87,9 @@ WEBDRIVER: bool = False
 # three places - the generator, nsScreen.cpp and nsGlobalWindowOuter.cpp -
 # with nothing tying them together.
 TASKBAR_PX: int = 48
+
+# The MSAA sample count of a WebGL context, 4 on both platforms (page-10): Firefox's default for ANGLE.
+MSAA_SAMPLES: int = 4
 
 # --- The browser chrome above the page, Firefox 159 -------------------------
 #
@@ -154,7 +157,7 @@ def _frame(scale: float) -> WindowFrame:
 
 
 #: The display scales the persona pool SAMPLES today
-#: (_fpforge/data/screens.json): a subset of what is accepted, kept until a
+#: (data/machine/screens.json): a subset of what is accepted, kept until a
 #: sourced frequency exists for the other scales of WINDOWS_SCALES. It limits
 #: what is drawn, never what is accepted.
 FRAME_SCALES: tuple = (1.0, 1.25, 1.5, 2.0)

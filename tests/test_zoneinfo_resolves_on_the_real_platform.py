@@ -33,5 +33,5 @@ def test_a_win32_persona_set_on_linux_still_lists_the_zones():
     r = _fresh(
         "import sys, invisible_core.prefs as p\n"
         "sys.platform = 'win32'\n"
-        "assert 'Europe/Rome' in p._iana_zones()\n")
+        "assert 'Europe/Rome' in p.session._iana_zones()\n")
     assert r.returncode == 0, r.stderr

@@ -31,7 +31,7 @@ import re
 import pytest
 
 from _engine_source import EngineSource
-from invisible_core import _retail
+from invisible_core import data as core_data
 from invisible_core._webgl_personas import _gpu_pool
 
 pytestmark = pytest.mark.unit
@@ -44,8 +44,8 @@ _SOURCE = EngineSource.pinned()
 #: 2026-10-31: the lists are the generated table's, written once
 #: (data/retail/webgl_extensions.json, R23 of captures/pinned.json), in the order
 #: the 159 engine's WebGLExtensionID returns them.
-OFFICIAL_159_INTEL_WEBGL = _retail.table("webgl_extensions")["webgl1"]
-OFFICIAL_159_INTEL_WEBGL2 = _retail.table("webgl_extensions")["webgl2"]
+OFFICIAL_159_INTEL_WEBGL = core_data.document("webgl_extensions", core_data.RETAIL)["webgl1"]
+OFFICIAL_159_INTEL_WEBGL2 = core_data.document("webgl_extensions", core_data.RETAIL)["webgl2"]
 #: The 159 additions, every one of which a 159 identity must report.
 NEW_IN_159_WEBGL = ["EXT_clip_control", "EXT_polygon_offset_clamp", "EXT_texture_mirror_clamp_to_edge"]
 NEW_IN_159_WEBGL2 = NEW_IN_159_WEBGL + ["EXT_texture_norm16"]

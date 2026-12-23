@@ -22,7 +22,7 @@ from invisible_core._fpforge.generate import TABLES
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
+DATA = ROOT / "src" / "invisible_core" / "data" / "machine"
 SCRIPTS = ROOT / "scripts" / "tables"
 
 
@@ -107,5 +107,5 @@ def test_the_sources_and_the_tables_have_lf_line_ends_in_every_checkout():
         assert b"\r\n" not in path.read_bytes(), path.name
     rules = [line.split() for line in (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.startswith("#")]
-    for folder in ("src/invisible_core/_fpforge/data/**", "scripts/tables/sources/**"):
+    for folder in ("src/invisible_core/data/machine/**", "scripts/tables/sources/**"):
         assert [folder, "-text"] in rules, folder

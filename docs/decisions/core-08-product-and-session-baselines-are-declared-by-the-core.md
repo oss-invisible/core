@@ -13,7 +13,7 @@
 
 **Why.** Terms of Use, data reporting and Safe Browsing are decisions of the product, not of the engine, and they show on the first window. This is the permanent baseline of a user who is already set up, and retail uses the same service. A forced close does not show the Safe Mode dialog, an automated browser does not read as hidden, and uploads and the page keep working. The start-up cost of the acceptance is realistic.
 
-**Files.** `src/invisible_core/prefs.py`, `src/invisible_core/launch.py`, `firefox_antidetect_patch: tools/tests/test_first_run_is_the_cores.py`, `firefox_antidetect_patch: stillborn/api-keys/src/toolkit/components/urlformatter/StealthApiKeys.sys.mjs`.
+**Files.** `src/invisible_core/prefs/__init__.py`, `src/invisible_core/launch.py`, `firefox_antidetect_patch: tools/tests/test_first_run_is_the_cores.py`, `firefox_antidetect_patch: stillborn/api-keys/src/toolkit/components/urlformatter/StealthApiKeys.sys.mjs`.
 
 **Don't.**
 - Touch these prefs in `hooks.patch`, skip the acceptance to lower the start-up CPU, leave the key empty, or turn Safe Browsing off. *Question:* Does any `hooks.patch` touch these prefs, skip the acceptance, leave the key empty or turn Safe Browsing off (grep result, series test)?
