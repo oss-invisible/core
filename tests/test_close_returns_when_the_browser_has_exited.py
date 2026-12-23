@@ -605,10 +605,10 @@ def _family(monkeypatch, commands, parents, *, final=True):
 
 
 def _gone_but_for(tree, monkeypatch, pids):
-    """One look of `wait_browser_gone` (a deadline already past) at a tree whose members are `pids`."""
+    """One look of `wait_browser_gone` (a deadline of 0.0 is already past on the monotonic clock) at a tree whose members are `pids`."""
     tree.group, tree.job = False, None
     monkeypatch.setattr(tree, "members", lambda: [SimpleNamespace(pid=pid) for pid in pids])
-    return tree.wait_browser_gone(time.monotonic() - 1)
+    return tree.wait_browser_gone(0.0)
 
 
 @pytest.mark.unit
