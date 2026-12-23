@@ -10,6 +10,7 @@ through small wrappers, so a test that patches a name of the user's module still
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
@@ -161,17 +162,22 @@ def record_check(root: Path) -> None:
             pass
 
 
+#: What a lock call raises when another process holds the lock. Any other error says that a lock cannot be taken here at all.
+_HELD_ERRNOS = frozenset((errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK))
+
+
 @contextmanager
 def machine_lock(root: Path, wait_s: float):
-    """Held while the source is asked and the asset downloaded: one process at a time, the others wait and then read what it left. Best effort by design - a
-    root that cannot be written, or a holder that does not let go within `wait_s`, means going on without it, not failing the launch."""
+    """Held while the source is asked and the asset downloaded: one process at a time, the others wait and then read what it left. Best effort by design - it
+    never fails the launch. What it gives: True, the lock is taken; False, another process still held it after `wait_s`; None, a lock cannot be taken here (a root
+    that cannot be written, a filesystem with no locks), found at once. A caller that must not download beside another stops only on False."""
     handle = None
     try:
         root.mkdir(parents=True, exist_ok=True)
         handle = open(root / LOCK_NAME, "a+b")
     except OSError:
         handle = None
-    locked = False
+    locked: Optional[bool] = None
     if handle is not None:
         deadline = time.monotonic() + wait_s
         while True:
@@ -185,12 +191,15 @@ def machine_lock(root: Path, wait_s: float):
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 locked = True
                 break
-            except OSError:
+            except OSError as exc:
+                if exc.errno not in _HELD_ERRNOS:
+                    break
+                locked = False
                 if time.monotonic() >= deadline:
                     break
                 time.sleep(0.05)
     try:
-        yield
+        yield locked
     finally:
         if handle is not None:
             try:

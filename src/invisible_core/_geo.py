@@ -29,15 +29,12 @@ import base64
 import copy
 import functools
 import ipaddress
-import os
 import queue
 import re
 import socket
-import ssl
 import sys
 import threading
 import time
-import types
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 from urllib.parse import quote, urlsplit
 # At import, as in prefs.py: zoneinfo resolves its search path from the real
@@ -51,14 +48,14 @@ import urllib3.connectionpool
 import urllib3.contrib.socks
 import urllib3.exceptions
 import urllib3.util.connection
-import urllib3.util.ssl_
 
-from . import _udp_exit, environment
+from . import _trust, _udp_exit
 from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
 from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
 from ._locale import SessionLocale, _decide
 from ._proxy import ProxyEndpoint, Road, parse_proxy, road_of
+from ._trust import Trust as _SharedTrust
 
 
 class GeoTimezoneError(RuntimeError):
@@ -599,57 +596,7 @@ _V4_SOURCE = ("0.0.0.0", 0)
 _V6_SOURCE = ("::", 0)
 
 
-# ⛔ THE FILE OF CERTIFICATE AUTHORITIES A MEASURE TRUSTS IS READ ONCE PER MEASURE, BEFORE THE CLOCK OF ANY PROBE STARTS, and every probe of the
-# measure verifies against that one context (:class:`_SharedTrust`). ``urllib3`` makes a TLS context and reads the whole bundle into it (the
-# ``certifi`` file, about 140 authorities) for EVERY connection: a measure makes about ten TLS connections to the echoes at once, so the
-# first measure of a process (the first use of TLS in it: nothing is warm) had every probe wait for ten reads of the file taking turns under
-# the GIL (measured: 10 contexts at once 0.53 s, each one held up to 0.53 s, on a PC; a runner with two processors goes past the 1.5 s that
-# is half of the slice of a probe, and a probe that waited that long is ``unmeasured``). The context is the one ``urllib3`` makes for
-# ``verify=<bundle>``, with the arguments it gives (``create_urllib3_context`` of the default protocol and a required certificate) and the
-# bundle ``requests`` itself picks for the pool (``cert_verify``): the same options, ciphers, versions and protocols, so the ClientHello that
-# reaches the proxy and the echo is the one it was (a retail Firefox does not read a file for each connection either).
-class _SharedTrust:
-    """One TLS context that trusts the bundle ``requests`` hands every pool of a measure (``REQUESTS_CA_BUNDLE``, ``CURL_CA_BUNDLE`` or its own
-    file), made once by :meth:`of_requests`. :meth:`apply` hands it to the pool of a request (the TLS to the destination) and
-    :attr:`context` to the proxy manager of an HTTPS proxy (the TLS to the proxy): the pool then reads no file."""
-
-    def __init__(self, bundle: str, context: "ssl.SSLContext") -> None:
-        self.bundle = bundle
-        self.context = context
-
-    @classmethod
-    def of_requests(cls) -> "Optional[_SharedTrust]":
-        """The context of the bundle ``requests`` is about to use for a ``verify=True`` request, or ``None`` when that trust is not one
-        readable file (a directory, a path that is not there): the requests then keep what they do on their own."""
-        try:
-            with requests.Session() as session:
-                verify = session.merge_environment_settings("https://echo.invalid/", {}, None, None, None)["verify"]
-            pool = types.SimpleNamespace()   # what ``cert_verify`` writes the trust of a pool on
-            requests.adapters.HTTPAdapter().cert_verify(pool, "https://echo.invalid/", verify, None)
-            bundle = getattr(pool, "ca_certs", None)   # a directory of authorities is set as ``ca_cert_dir``, not here
-            if not isinstance(bundle, str) or not os.path.isfile(bundle):
-                return None
-            # The arguments with which ``urllib3.connection._ssl_wrap_socket_and_match_hostname`` makes the context of a connection that was
-            # given none, then what ``ssl_wrap_socket`` does with ``ca_certs``.
-            context = urllib3.util.ssl_.create_urllib3_context(
-                ssl_version=urllib3.util.ssl_.resolve_ssl_version(None), ssl_minimum_version=None, ssl_maximum_version=None,
-                cert_reqs=urllib3.util.ssl_.resolve_cert_reqs("CERT_REQUIRED"))
-            context.load_verify_locations(cafile=bundle)
-        except (OSError, ssl.SSLError, ValueError, TypeError):
-            return None
-        return cls(bundle, context)
-
-    def apply(self, pool: Any) -> None:
-        """Make ``pool`` (an ``HTTPSConnectionPool`` whose trust ``cert_verify`` just wrote) verify with the shared context: only when its
-        trust is the bundle of this one; any other pool is left as it is."""
-        conn_kw = getattr(pool, "conn_kw", None)
-        if conn_kw is None or getattr(pool, "ca_certs", None) != self.bundle or getattr(pool, "ca_cert_dir", None):
-            return
-        pool.ca_certs = None   # ``ssl_wrap_socket`` reads the file again for a context that is given a ``ca_certs``
-        conn_kw["ssl_context"] = self.context
-
-
-class _BoundAdapter(requests.adapters.HTTPAdapter):
+class _BoundAdapter(_trust.Adapter):
     """An adapter whose pool opens every socket bound to ``source_address`` (when given), and whose tunnels through an HTTP or HTTPS proxy
     wait for the reply to the ``CONNECT`` under the time left of the question (``until``, see :class:`_Bounds`).
 
@@ -665,13 +612,7 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
         self._source_address = source_address
         self._until = until
         self._addresses = addresses
-        self._trust = trust
-        super().__init__(**kwargs)
-
-    def cert_verify(self, conn, url, verify, cert):
-        super().cert_verify(conn, url, verify, cert)
-        if self._trust is not None:
-            self._trust.apply(conn)
+        super().__init__(trust, **kwargs)
 
     def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
         if self._source_address is not None:
@@ -684,10 +625,6 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
         return _proxy_authorization(*requests.utils.get_auth_from_url(proxy))
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
-        if self._trust is not None:
-            # urllib3 reads ``proxy_ssl_context`` only to open TLS to the proxy itself (urllib3/connection.py:834-836, 875-876 and 943-955, 2.8.0): for an
-            # HTTP proxy the context is kept and never used, so the proxy is not told apart by its scheme here, and the TLS to an HTTPS proxy reads no file either
-            proxy_kwargs.setdefault("proxy_ssl_context", self._trust.context)
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
         if self._until is not None:   # the adapter is made only for a road spoken to by HTTP CONNECT (``Road.http_connect``), whose proxy this is
             manager.pool_classes_by_scheme = {"http": functools.partial(_TimedHTTPPool, until=self._until, addresses=self._addresses),
@@ -1027,7 +964,7 @@ class _SocksHTTPSPool(_TimedPool, urllib3.contrib.socks.SOCKSHTTPSConnectionPool
     ConnectionCls = _SocksHTTPSConnection
 
 
-class _SocksAdapter(requests.adapters.HTTPAdapter):
+class _SocksAdapter(_trust.Adapter):
     """An adapter whose requests through a SOCKS proxy are connected as Firefox connects (:class:`_SocksBackup`) under the time left of the
     question (``until``, see :class:`_Bounds`). Made only for a road that is not spoken to by HTTP ``CONNECT``."""
 
@@ -1035,13 +972,7 @@ class _SocksAdapter(requests.adapters.HTTPAdapter):
                  **kwargs: Any) -> None:
         self._until = until
         self._addresses = addresses
-        self._trust = trust
-        super().__init__(**kwargs)
-
-    def cert_verify(self, conn, url, verify, cert):
-        super().cert_verify(conn, url, verify, cert)
-        if self._trust is not None:
-            self._trust.apply(conn)
+        super().__init__(trust, **kwargs)
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
@@ -1090,7 +1021,7 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
         # roads spoken to by HTTP CONNECT): connected as Firefox connects (:class:`_SocksBackup`).
         return _get_through_socks(url, proxies, timeout)
     if proxies or family == socket.AF_UNSPEC:
-        return requests.get(url, proxies=proxies, timeout=timeout)
+        return _trust.get(url, trust=getattr(timeout, "trust", None), proxies=proxies, timeout=timeout)
     source = _V6_SOURCE if family == socket.AF_INET6 else _V4_SOURCE
     with requests.Session() as session:
         adapter = _BoundAdapter(source, trust=getattr(timeout, "trust", None))
@@ -1159,7 +1090,7 @@ def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Ro
     if getattr(timeout, "until", None) is not None:
         resp = _get_through_socks(url, proxies, timeout, allow_redirects=False)     # a SOCKS road: connected as Firefox connects
     else:
-        resp = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=False)
+        resp = _trust.get(url, trust=getattr(timeout, "trust", None), proxies=proxies, timeout=timeout, allow_redirects=False)
     return _TunnelStatus(resp.status_code)
 
 
@@ -1179,8 +1110,7 @@ def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: 
         sock = _udp_exit.connect_in_turn(addresses, lambda address: socket.create_connection((address, endpoint.port), timeout=connect_timeout))
     try:
         if tls_to_proxy:
-            bundle = os.environ.get(environment.CA_BUNDLE) or requests.certs.where()
-            sock = ssl.create_default_context(cafile=bundle).wrap_socket(sock, server_hostname=endpoint.host)
+            sock = _trust.socket_context().wrap_socket(sock, server_hostname=endpoint.host)
         # The reply to the CONNECT is waited for under the time left of the question (`_wait_for_the_connect_reply`); the status line of the
         # origin, after it, under the read half.
         left = _wait_for_the_connect_reply(getattr(timeout, "until", None))
@@ -2007,7 +1937,8 @@ class _Egress(NamedTuple):
 
 def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
                     *, may_discover: bool = True,
-                    discovery_failure: Optional[BaseException] = None) -> Optional[_Egress]:
+                    discovery_failure: Optional[BaseException] = None,
+                    zone: "Optional[Tuple[str, str]]" = None) -> Optional[_Egress]:
     """The egress address and country, for ``locale="auto"``; None when the
     egress address or its country cannot be known.
 
@@ -2023,8 +1954,9 @@ def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
 
     Two things are NOT the same failure. No address (discovery failed, or there
     is nothing to discover from) and an address the database has no country for
-    return None and say so on stderr; the decision then takes en-US, as a
-    session with no country has no other language to declare. A geoip database
+    return None and say so on stderr, naming the fallback the decision then
+    takes: the language of the country of ``zone`` (the declared timezone and its
+    country), and en-US where there is none. A geoip database
     that cannot be obtained or read RAISES :class:`GeoTimezoneError`
     (``geoip_unavailable``, ``geoip_unreadable``) with the remedy the timezone
     gives: the exit is known, so a language declared without the database would
@@ -2051,24 +1983,25 @@ def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
                 raise found.seen_error
             ip = found.seen
     except Exception as exc:  # noqa: BLE001
-        _warn_locale_fallback(proxy, f"{type(exc).__name__}: {exc}")
+        _warn_locale_fallback(proxy, f"{type(exc).__name__}: {exc}", zone)
         return None
     if ip is None:
         why = (f"{type(discovery_failure).__name__}: {discovery_failure}"
                if discovery_failure is not None
                else "no egress IP was resolved")
-        _warn_locale_fallback(proxy, why)
+        _warn_locale_fallback(proxy, why, zone)
         return None
     # The address is known: from here on a failure is the DATABASE's, and it
     # refuses like the timezone (`_geoip_database`, `_geo_record`), never en-US.
     country = ip_to_country(ip, _geoip_database(ip, _proxy_is_set(proxy)))
     if country is None:
-        _warn_locale_fallback(proxy, f"the geo DB has no country for {ip}")
+        _warn_locale_fallback(proxy, f"the geo DB has no country for {ip}", zone)
         return None
     return _Egress(ip, country)
 
 
-def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
+def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str,
+                          zone: "Optional[Tuple[str, str]]" = None) -> None:
     """Say that the locale was NOT resolved, on stderr, every time.
 
     Only for a session with no country to declare a language from: no egress
@@ -2076,10 +2009,11 @@ def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
     that cannot be obtained or read is not this case: it refuses the launch
     (:func:`_egress_country`).
 
-    The OUTCOME is en-US, and the timezone is resolved from the SAME egress IP,
-    so with an explicit timezone this can pair a non-US timezone with a US
-    language - recoverable by passing `locale=` explicitly. That is why the
-    signal is loud and never silent.
+    ``zone`` is the declared timezone and its country: the session then takes the
+    language of that country. Without it (no declared zone yet, or a zone that
+    is in no country, like UTC) the outcome is en-US. Either way the language is
+    not measured from the exit, and `locale=` sets it explicitly: that is why
+    the signal is loud and never silent.
     """
     import sys
 
@@ -2090,11 +2024,11 @@ def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
     # the middle it left the warning's own advice glued to the last endpoint line,
     # where neither a reader nor a log grep expects to find it.
     detail = "\n".join("    " + line for line in why.split("\n"))
+    outcome = (f"using the language of {zone[1]}, the country of the timezone {zone[0]}" if zone
+               else "falling back to en-US")
     print(
         f"invisible-core: could not resolve the session locale {where}; "
-        f"falling back to en-US. The timezone is still resolved from the egress "
-        f"IP, so this session may pair a non-US timezone with a US language - "
-        f"pass locale=\"xx-XX\" to set it explicitly.\n"
+        f"{outcome} - pass locale=\"xx-XX\" to set it explicitly.\n"
         f"{detail}",
         file=sys.stderr,
     )
@@ -2283,7 +2217,7 @@ def session_geo_of(
                           where.latitude if where else None,
                           where.longitude if where else None,
                           _decide(locale, egress_ip=egress_ip, proxy=proxy,
-                                  may_discover=False, discovery_failure=egress_err),
+                                  may_discover=False, discovery_failure=egress_err, timezone=tz),
                           where.accuracy if where else None)
     ip: Optional[str] = egress_ip
     try:
@@ -2299,5 +2233,5 @@ def session_geo_of(
     return SessionGeo(zone, exit,
                       where.latitude if where else None,
                       where.longitude if where else None,
-                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False),
+                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False, timezone=zone),
                       where.accuracy if where else None)

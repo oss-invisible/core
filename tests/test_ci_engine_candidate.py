@@ -20,6 +20,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -96,7 +97,7 @@ def world(tmp_path, monkeypatch):
         return github.git_code
 
     monkeypatch.setattr(module, "_git", git)
-    monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, module, sleep=lambda seconds: None)
     pointer = tmp_path / "ci" / "engine-candidate.json"
     pointer.parent.mkdir()
     pointer.write_text(json.dumps({
@@ -112,7 +113,8 @@ def world(tmp_path, monkeypatch):
 
 
 def resolve(world, capsys, system="linux", wrapper="e77/candidate-2", event="pull_request", ref_type="", out=None):
-    argv = ["resolve", "--os", system, "--event", event, "--ref-type", ref_type, "--wrapper-branch", wrapper, "--core-ref", ROUND_REF, "--pointer", str(world.pointer)]
+    argv = ["resolve", "--os", system, "--event", event, "--ref-type", ref_type, "--wrapper-branch", wrapper, "--core-ref", ROUND_REF, "--pointer", str(world.pointer),
+            "--line-file", str(world.tmp / "ci" / "wrapper-line"), "--seal", str(world.tmp / "seal.json")]
     if out is not None:
         argv += ["--out", str(out)]
     code = world.module.main(argv)
@@ -173,6 +175,30 @@ def test_a_round_whose_wrapper_is_main_that_finds_the_pointer_is_red(world, caps
 
 def test_a_round_of_a_line_without_a_pointer_is_red(world, capsys):
     world.pointer.unlink()
+    code, stdout, err = resolve(world, capsys)
+    assert stdout == ""
+    assert_red(code, err, "ci/engine-candidate.json", "this round tries the wrapper branch e77/candidate-2 but has no ci/engine-candidate.json",
+               "run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40`")
+
+
+def line_and_seal(world, line, engine=77):
+    (world.tmp / "ci" / "wrapper-line").write_text("# the wrapper line\n" + line + "\n", encoding="utf-8")
+    (world.tmp / "seal.json").write_text(json.dumps({"tag": "firefox-%d" % engine}), encoding="utf-8")
+
+
+def test_a_line_of_the_published_engine_without_a_pointer_runs_on_the_published_engine(world, capsys):
+    world.pointer.unlink()
+    line_and_seal(world, "release/77.x")
+    code, stdout, err = resolve(world, capsys, wrapper="r77/a-fix")
+    assert code == 0, err
+    assert stdout == "mode=published\n"
+    assert world.calls == [] and world.git_calls == [], "a round on the published engine asks GitHub and git for nothing"
+
+
+@pytest.mark.parametrize("line", ["release/78.x", "e77/candidate-2", "release/77.x.old"], ids=["the next engine", "a candidate line", "another name"])
+def test_a_line_that_is_not_of_the_published_engine_still_needs_the_pointer(world, capsys, line):
+    world.pointer.unlink()
+    line_and_seal(world, line)
     code, stdout, err = resolve(world, capsys)
     assert stdout == ""
     assert_red(code, err, "ci/engine-candidate.json", "this round tries the wrapper branch e77/candidate-2 but has no ci/engine-candidate.json",

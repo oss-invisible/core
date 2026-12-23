@@ -25,10 +25,9 @@ import shutil
 import tempfile
 from pathlib import Path
 
-import requests
 
 from . import _cached_asset as _asset
-from . import environment
+from . import _trust, environment
 from .constants import (
     GEOIP_ASSET,
     GEOIP_MMDB_NAME,
@@ -130,7 +129,7 @@ def _latest_geoip_tag_api() -> str:
     token = _github_token()
     if token:
         headers["Authorization"] = f"token {token}"
-    r = requests.get(
+    r = _trust.get(
         f"https://api.github.com/repos/{GEOIP_REPO}/releases/latest",
         headers=headers, timeout=15,
     )
@@ -155,7 +154,7 @@ def _resolve_latest_geoip_tag() -> str | None:
     # pinned a date the world had moved past. If you add a name to this block,
     # check that it is imported; nothing here will tell you.
     try:
-        r = requests.head(_geoip_latest_url(), allow_redirects=False, timeout=10)
+        r = _trust.head(_geoip_latest_url(), allow_redirects=False, timeout=10)
         loc = r.headers.get("Location") or r.headers.get("location") or ""
         m = re.search(r"/releases/download/([^/]+)/", loc)
         if m:

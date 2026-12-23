@@ -332,6 +332,9 @@ async def main():
     real_iter, real_environ = psutil.process_iter, psutil.Process.environ
     psutil.process_iter = lambda *x, **k: (scans.append("process_iter"), real_iter(*x, **k))[1]
     psutil.Process.environ = lambda self: (scans.append("environ"), real_environ(self))[1]
+    from invisible_core import process as engine_process
+    real_every = engine_process._every_process
+    engine_process._every_process = lambda: (scans.append("every_process"), real_every())[1]
 
     beat = asyncio.create_task(heartbeat())
     while ticks[0] < TICKS:               # the heartbeat itself works on a free loop: the counts below start from there
@@ -353,6 +356,7 @@ async def main():
     for (owner, name), original in replaced.items():
         setattr(owner, name, original)
     psutil.process_iter, psutil.Process.environ = real_iter, real_environ
+    engine_process._every_process = real_every
 
     wait_for(lambda: closed_down(a))
     pa = pids_of(a)[0]
@@ -611,6 +615,7 @@ class _NoSearch:
         import psutil
 
         self.calls = []
+        monkeypatch.setattr(P, "_every_process", lambda: (self.calls.append("every_process"), iter(()))[1])
         monkeypatch.setattr(psutil, "process_iter",
                             lambda *a, **k: (self.calls.append("process_iter"), iter(()))[1])
         monkeypatch.setattr(psutil.Process, "environ",
@@ -621,6 +626,12 @@ class _NoSearch:
 #: tree holds: where the interpreter is a venv's launcher (Windows), `sys.executable` is a process that starts the real interpreter as
 #: its child, so the tree of a `Popen` of it holds two processes, and both are the test's own.
 _SAY_MY_PID = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+
+
+def _one_process_engine():
+    """A stand-in engine that is ONE process, for a test that says what the tree of it holds: the base interpreter, never `sys.executable`, which in a venv on
+    Windows is a launcher that starts the real one as its child some tens of milliseconds later, so the tree holds one process or two by when it is read."""
+    return subprocess.Popen([sys._base_executable, "-c", "import time; time.sleep(60)"])
 
 
 def _spawn_saying_its_pid():
@@ -658,7 +669,7 @@ def test_a_token_no_launch_registered_is_still_searched_for(monkeypatch):
     seen = []
     import psutil
 
-    monkeypatch.setattr(psutil, "process_iter", lambda *a, **k: (seen.append(1), iter(()))[1])
+    monkeypatch.setattr(psutil, "pids", lambda: (seen.append(1), [])[1])
     assert P.find_processes(P.SessionToken.mint()) == []
     assert seen == [1]
 
@@ -698,7 +709,7 @@ def test_the_tree_of_an_engine_is_its_descendants_listed_in_one_pass():
 @pytest.mark.unit
 def test_an_engine_that_has_been_reaped_does_not_name_a_process_that_reuses_its_pid():
     """The tree holds process objects with their creation time, so a pid the system reused is not the one that was listed."""
-    engine = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    engine = _one_process_engine()
     tree = P.EngineTree(engine.pid)
     engine.kill()
     engine.wait()
@@ -717,7 +728,7 @@ def test_an_engine_that_has_ended_is_not_a_member_while_the_system_still_lists_i
     holds its handle (`engine`), so its pid cannot be given to another process meanwhile."""
     import psutil
 
-    engine = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    engine = _one_process_engine()
     try:
         tree = P.EngineTree(engine.pid)
         seen = psutil.Process(engine.pid)

@@ -38,6 +38,9 @@ one test in it; without a title every test of the file counts).
         shallow checkout is completed first): `candidate` never judges a row whose fix the tested commit does not contain. OWNER/REPO is the
         GitHub repository of the `origin` remote of --root, never the job's; --repo is read only for a --root with no such remote. The OK
         line says how many rows were judged and how many name a fix of another repository (those are not judged), or why none was judged.
+        A new row (not in M) appended after the last row of M is red unless the end is its place (after the rows of its test file, else after
+        those of the file that precedes it in alphabetical order): scripts/registry_row.py writes it there. Only where --root has that
+        script: a repository opts in by having it, and the OK line says for which repository the places are checked and for which not.
         Against M a row may change its `fix`, and nothing else, when M's is not an ancestor of origin/main and the new one is, and, when
         M's commit can be read (or fetched from origin), both carry the same change (`git patch-id --stable`); the registry only grows
         against M (a row of M is in R with every field equal; the one
@@ -175,6 +178,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -366,6 +370,35 @@ def load_registry(path: str, label: str | None = None) -> tuple[list[dict] | Non
 def _oses(row: dict) -> list[str]:
     value = row.get("os")
     return list(value) if isinstance(value, list) and value else list(OSES)
+
+
+# ---------------------------------------------------------------- the place of a new row
+
+
+def _file_of(row: dict) -> str:
+    return str(row.get("test", "")).split("::")[0]
+
+
+def place(rows: list[dict], new: dict) -> int:
+    """The index where a new row goes: after the last row of the same test file; with none, after the last row of the file that precedes it in
+    alphabetical order; with none, first. Two PRs that add rows for different files then change different places of the registry, so the second
+    one to merge has no conflict (scripts/registry_row.py writes a row there)."""
+    name = _file_of(new)
+    same = [i for i, r in enumerate(rows) if _file_of(r) == name]
+    if same:
+        return same[-1] + 1
+    before = {_file_of(r) for r in rows if _file_of(r) < name}
+    if not before:
+        return 0
+    return [i for i, r in enumerate(rows) if _file_of(r) == max(before)][-1] + 1
+
+
+def misplaced_at_end(rows: list[dict], old_tests: set) -> list[str]:
+    """The ids of the new rows (not in main) appended after the last row of main whose place is elsewhere."""
+    start = len(rows)
+    while start and rows[start - 1].get("test") not in old_tests:
+        start -= 1
+    return [str(r.get("test")) for r in rows[start:] if place(rows[:start], r) != start]
 
 
 # ---------------------------------------------------------------- collection
@@ -611,6 +644,12 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                 problems.extend(old_problems)
             else:
                 notes.append("%d row(s) of main kept" % len(old_rows))
+                placed = (root / "scripts" / "registry_row.py").is_file()
+                notes.append("places of new rows %s for %s" % ("checked" if placed else "NOT checked (--root has no scripts/registry_row.py)",
+                                                               repo or root.name))
+                for test in misplaced_at_end(rows, {r.get("test") for r in old_rows}) if placed else []:
+                    problems.append(_line("%s row (%s)" % (registry, test), "a new row appended at the end of the registry: two PRs that do it conflict",
+                                          "write it in the place of its test file: python -I scripts/registry_row.py %s - --move '%s' --write" % (registry, test)))
                 for old in old_rows:
                     test = old.get("test")
                     if not isinstance(test, str):
@@ -1026,9 +1065,32 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
 PROVE_TIMEOUT = 600  # seconds for the one test on the parent
 
 
+#: Waits before each new try of a fetch that the network did not answer, 110 s in all (the waits of scripts/ci_git_network.py, which this file cannot
+#: import: a workflow reads the checker of main as a file of its own).
+FETCH_WAITS_S = (5, 15, 30, 60)
+#: What git says when it did not reach origin. A commit origin does not serve is none of these: it is asked once.
+_NETWORK_AWAY = re.compile(r"could not resolve host|unable to access|connection (?:timed out|reset|refused)|early eof|rpc failed|"
+                           r"remote end hung up|operation too slow|returned error: 5\d\d", re.I)
+
+
+def _asking_again(once) -> subprocess.CompletedProcess:
+    """`once()`, a fetch, asked again while the network does not answer."""
+    got = once()
+    for wait in FETCH_WAITS_S:
+        if got.returncode == 0 or not _NETWORK_AWAY.search(got.stderr or ""):
+            break
+        print("git fetch did not reach origin: again in %d s" % wait, file=sys.stderr, flush=True)
+        time.sleep(wait)
+        got = once()
+    return got
+
+
 def _git_out(gitdir: Path | str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=300)
+    def once():
+        return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=300)
+
+    return _asking_again(once) if args[0] == "fetch" else once()
 
 
 def _resolve_parent(root: Path, sha: str) -> tuple[str | None, str]:
@@ -1519,7 +1581,10 @@ def _fix_is_absent(run, root: Path, fix: str, series: str) -> tuple[bool, str]:
     fix, or when that cannot be decided (a commit the clone lacks is fetched; a shallow clone is deepened, since its history proves an
     ancestry and never its absence)."""
     def git(*args: str) -> subprocess.CompletedProcess:
-        return _call(run, ["git", "-C", str(root), *args])
+        def once():
+            return _call(run, ["git", "-C", str(root), *args])
+
+        return _asking_again(once) if args[0] == "fetch" else once()
 
     def shallow() -> bool:
         return git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
