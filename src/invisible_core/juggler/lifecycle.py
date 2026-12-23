@@ -839,6 +839,24 @@ class Lifecycle:
                 self._cv.wait(deadline.slice(0.05))
             return self.main_frame
 
+    def document_opened(self, frame_id: str) -> None:
+        """The document of `frame_id` was opened again by `document.open()`, with no navigation and no event of the engine for it.
+
+        The states of the frame start again at "commit", the requests of the old content are forgotten (the frame's own
+        document request stays), and the quiet of networkidle starts here, as at a commit. Playwright's server does the same
+        on the marker its `setContent` logs between `open()` and `write()` (`_onClearLifecycle`); the client of this class
+        calls it on that marker and then waits for the state it wants."""
+        with self._cv:
+            f = self._frame(frame_id)
+            if f is None:
+                return
+            self._forget_requests({f.id}, keep_navigation=f.navigation)
+            f.states = {"commit"}
+            self._last_activity = self._last_crowded = time.monotonic()
+            self._tell("documentOpened", f.id, f.url)
+            self._settle()
+            self._cv.notify_all()
+
     def wait_for_state(self, frame_id: str, state: str, *,
                         navigation: Optional[str] = None,
                         timeout: Optional[float] = 30.0,
