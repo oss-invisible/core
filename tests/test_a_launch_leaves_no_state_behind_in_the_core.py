@@ -10,9 +10,9 @@ The launch is the wrapper's, end to end and hermetic: the seal, the engine's own
 ``write_user_js``, the keyboard, ``instance.launch`` against a fake browser on OS pipes, and a context given a proxy.
 What may change is what ``EXCEPTIONS`` of the static test names, and nothing else.
 
-What is judged is what the core OWNS: the fill of an ``lru_cache`` counts when the cached function is defined in ``invisible_core``. A cache of the standard
-library or of a third party that a core module imports by name (``urllib.parse.urlsplit``) is not a memory of the core: a launch fills it through ``requests``
-itself, and whether its size moves depends on what ran before in the same process.
+What is judged is what the core OWNS. A cache of the standard library or of a third party that a core module imports by name (``urllib.parse.urlsplit``) is not
+a memory of the core: a launch fills it through ``requests`` itself, and whether its size moves depends on what ran before in the same process. A cache the
+core makes, over its own function or a library's, is the core's.
 """
 from __future__ import annotations
 
@@ -51,15 +51,19 @@ def _excused():
     return {("invisible_core." + key.split(":")[0], key.split(":")[1]) for key in EXCEPTIONS}
 
 
-def _defined_in_the_core(function):
-    module = getattr(getattr(function, "__wrapped__", function), "__module__", None) or ""
-    return module == "invisible_core" or module.startswith("invisible_core.")
+def _owned_by_the_core(cached):
+    """False only for a cache that a library keeps itself under its own name (``urllib.parse.urlsplit``). A cache the core makes over a function of a
+    library carries that library's ``__module__``, and is the core's."""
+    module = getattr(cached, "__module__", None) or ""
+    if module == "invisible_core" or module.startswith("invisible_core."):
+        return True
+    return getattr(sys.modules.get(module), getattr(cached, "__name__", ""), None) is not cached
 
 
 def _state_of(value):
     """What to compare of a value: its identity, and its size when it holds things; a cache's fill for a cached function."""
     info = getattr(value, "cache_info", None)
-    if callable(info) and _defined_in_the_core(value):
+    if callable(info) and _owned_by_the_core(value):
         try:
             return (id(value), info().currsize)
         except Exception:  # noqa: BLE001
@@ -220,3 +224,10 @@ def test_the_snapshot_does_not_judge_a_cache_of_the_standard_library(monkeypatch
     module.urlsplit("http://stand-in.invalid/")
     assert module.urlsplit.cache_info().currsize == filled + 1
     assert _snapshot()[(module.__name__, "urlsplit")] == before[(module.__name__, "urlsplit")]
+
+
+def test_the_snapshot_sees_a_cache_the_core_makes_over_a_library_function(monkeypatch):
+    module = _a_module_of_the_core(monkeypatch, "import functools, urllib.parse\nmemo = functools.lru_cache(maxsize=None)(urllib.parse.quote)\n")
+    before = _snapshot()
+    module.memo("a b")
+    assert _snapshot()[(module.__name__, "memo")] != before[(module.__name__, "memo")]
