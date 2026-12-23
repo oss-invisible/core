@@ -13,6 +13,8 @@ from invisible_core._locale import _COUNTRY_FIREFOX_BUILDS, _language_list, deci
 
 from _exit_support import an_exit, fake_measure_exit
 
+pytestmark = pytest.mark.unit
+
 SOCKS = {"server": "socks5://127.0.0.1:1"}
 IP = "203.0.113.7"
 
