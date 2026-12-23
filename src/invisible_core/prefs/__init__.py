@@ -49,12 +49,14 @@ from . import desktop, fonts, gpu, media, privacy, screen
 # ──────────────────────────────────────────────────────────────────────
 
 def _declared(nodes: Iterable[Union[Pref, PrefBlock]]) -> Tuple[Union[Pref, PrefBlock], ...]:
-    """`nodes`, checked: every name once, and every parent a field of the profile."""
+    """`nodes`, checked: every name once, every parent a field of the profile, and every block with its prefixes."""
     fields = {f.key for f in registry(Profile).fields}
     out = tuple(nodes)
     seen = set()
     for node in out:
         label = "a block of prefs" if isinstance(node, PrefBlock) else f"pref {node.name!r}"
+        if isinstance(node, PrefBlock) and not (node.names and all(node.names)):
+            raise ValueError(f"{label}: it names no prefix for the prefs it writes")
         if isinstance(node, Pref):
             if node.name in seen:
                 raise ValueError(f"{label} is declared twice")
@@ -65,11 +67,23 @@ def _declared(nodes: Iterable[Union[Pref, PrefBlock]]) -> Tuple[Union[Pref, Pref
     return out
 
 
-def compose(nodes: Iterable[Union[Pref, PrefBlock]], profile: Profile) -> Dict[str, Any]:
+def _apart(nodes: Iterable[Union[Pref, PrefBlock]], baseline: Iterable[str]) -> None:
+    """A pref has one home: a name that is both a node and a key of the baseline is refused."""
+    both = sorted({node.name for node in nodes if isinstance(node, Pref)} & set(baseline))
+    if both:
+        raise ValueError(f"these prefs are declared by a node and by the baseline: {both}")
+
+
+def compose(nodes: Iterable[Union[Pref, PrefBlock]], profile: Profile,
+            taken: Iterable[str] = ()) -> Dict[str, Any]:
     """{name: value} of `nodes` for `profile`: each function receives the values of its parents and nothing else.
 
-    A node `on` another engine is left out, and so is a pref whose value is None. A name that two nodes write is refused.
+    A node `on` another engine is left out, and so is a pref whose value is None. A name that two nodes write is refused,
+    and so is a name a block writes outside its prefixes, or one that is a node's or in `taken` (whatever the engine
+    and the value of that node, so that no profile is the first to find out).
     """
+    nodes = tuple(nodes)
+    declared = {node.name for node in nodes if isinstance(node, Pref)} | set(taken)
     out: Dict[str, Any] = {}
     for node in nodes:
         if isinstance(node, Pref) and node.on is not None and not sys.platform.startswith(node.on):
@@ -77,6 +91,11 @@ def compose(nodes: Iterable[Union[Pref, PrefBlock]], profile: Profile) -> Dict[s
         value = node.fn(*(attrgetter(parent)(profile) for parent in node.parents))
         written = value if isinstance(node, PrefBlock) else {node.name: value}
         for name, one in written.items():
+            if isinstance(node, PrefBlock):
+                if name in declared:
+                    raise ValueError(f"pref {name!r} is written twice: a block writes it and it has a home already")
+                if not name.startswith(node.names):
+                    raise ValueError(f"a block writes {name!r} outside its prefixes {node.names}")
             if name in out:
                 raise ValueError(f"pref {name!r} is written twice")
             if one is not None:
@@ -809,6 +828,8 @@ _BASELINE: Dict[str, Any] = {
     **_NAVIGATOR_OVERRIDES,
 }
 
+_apart(NODES, _BASELINE)
+
 
 # The language table and its application moved to `_locale.py` in 36.x, with
 # the one decision that applies it (`decide_session_locale`): a table that
@@ -1052,7 +1073,7 @@ def translate_profile_to_prefs(
     """
     prefs: Dict[str, Any] = dict(_BASELINE)
 
-    prefs.update(compose(NODES, profile))
+    prefs.update(compose(NODES, profile, taken=_BASELINE))
     _apply_branding(prefs, profile)
     session_locale = SessionLocale.of(locale)
     _apply_locale(prefs, session_locale)

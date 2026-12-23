@@ -58,7 +58,7 @@ NODES = (
     pref("ui.hourCycle", ("desktop.hour_cycle",), int),
     pref("ui.selectTextfieldsOnKeyFocus", ("desktop.select_on_focus",), int),
     # Both colour schemes, for every persona: a page asks for a scheme per element (`color-scheme: dark`).
-    pref_block(("desktop.palette",), _palette_prefs),
+    pref_block(("desktop.palette",), _palette_prefs, names=("ui.",)),
     pref("widget.non-native-theme.use-theme-accent", ("desktop.theme_accent",), bool),
     # requestAnimationFrame's cadence: a positive rate runs the software vsync instead of the host's display.
     pref("layout.frame_rate", ("screen.refresh_hz",), int),

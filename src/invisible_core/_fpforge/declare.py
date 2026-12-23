@@ -184,14 +184,16 @@ def fixed(name: str, value: Any, *, source: str, on: Optional[str] = None) -> Pr
 
 @dataclass(frozen=True)
 class PrefBlock:
-    """Prefs whose names are in the value of their parents: `fn` of those values gives {name: value}."""
+    """Prefs whose names are in the value of their parents: `fn` of those values gives {name: value}. Every name starts
+    with one of `names`, and none is the name of a node or of a pref of the baseline."""
     parents: Tuple[str, ...]
     fn: Callable[..., Mapping[str, Any]]
+    names: Tuple[str, ...]
 
 
-def pref_block(parents: Sequence[str], fn: Callable[..., Mapping[str, Any]]) -> PrefBlock:
-    """The prefs `fn` names, computed from the fields `parents`."""
-    return PrefBlock(tuple(parents), fn)
+def pref_block(parents: Sequence[str], fn: Callable[..., Mapping[str, Any]], *, names: Sequence[str]) -> PrefBlock:
+    """The prefs `fn` names under the prefixes `names`, computed from the fields `parents`."""
+    return PrefBlock(tuple(parents), fn, tuple(names))
 
 
 @dataclass(frozen=True)

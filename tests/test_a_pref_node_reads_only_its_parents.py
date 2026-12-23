@@ -38,15 +38,39 @@ def test_a_function_receives_its_parents_in_order_and_nothing_else():
 
 def test_a_block_reads_its_parents_and_its_parents_are_checked():
     profile = SimpleNamespace(one=SimpleNamespace(a="k"))
-    assert prefs.compose((pref_block(("one.a",), lambda a: {a: 1, a + ".dark": 2}),), profile) == {"k": 1, "k.dark": 2}
+    assert prefs.compose((pref_block(("one.a",), lambda a: {a: 1, a + ".dark": 2}, names=("k",)),), profile) == {"k": 1, "k.dark": 2}
     with pytest.raises(ValueError, match="'audio.rate' is not a field"):
-        prefs._declared((pref_block(("audio.rate",), lambda rate: {}),))
+        prefs._declared((pref_block(("audio.rate",), lambda rate: {}, names=("k",)),))
 
 
 def test_a_name_that_a_block_writes_again_is_refused():
-    nodes = (fixed("a.name", 1, source="a test"), pref_block((), lambda: {"a.name": 2}))
+    nodes = (fixed("a.name", 1, source="a test"), pref_block((), lambda: {"a.name": 2}, names=("a.",)))
     with pytest.raises(ValueError, match="written twice"):
         prefs.compose(nodes, SimpleNamespace())
+
+
+@pytest.mark.parametrize("value", [None, 1])
+def test_a_block_cannot_write_the_name_of_a_node_that_this_engine_does_not_write(monkeypatch, value):
+    other = "linux" if value == 1 else None
+    nodes = (pref_block((), lambda: {"a.name": 2}, names=("a.",)), fixed("a.name", value, source="a test", on=other))
+    monkeypatch.setattr(prefs.sys, "platform", "win32")
+    with pytest.raises(ValueError, match="written twice"):
+        prefs.compose(nodes, SimpleNamespace())
+
+
+def test_a_block_writes_only_under_its_prefixes_and_not_a_name_of_the_baseline():
+    with pytest.raises(ValueError, match="outside its prefixes"):
+        prefs.compose((pref_block((), lambda: {"b.name": 1}, names=("a.",)),), SimpleNamespace())
+    with pytest.raises(ValueError, match="written twice"):
+        prefs.compose((pref_block((), lambda: {"a.name": 1}, names=("a.",)),), SimpleNamespace(), taken={"a.name": 0})
+    with pytest.raises(ValueError, match="names no prefix"):
+        prefs._declared((pref_block((), lambda: {}, names=()),))
+
+
+def test_no_pref_has_a_node_and_a_key_of_the_baseline():
+    prefs._apart(prefs.NODES, prefs._BASELINE)
+    with pytest.raises(ValueError, match="by a node and by the baseline"):
+        prefs._apart((fixed("a.name", 1, source="a test"),), {"a.name": 1})
 
 
 @pytest.mark.parametrize("platform, written", [("linux", {"x": 1, "l": 2}), ("win32", {"x": 1, "w": 3})])

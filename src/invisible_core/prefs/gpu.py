@@ -82,7 +82,7 @@ def _feature_status(renderer: str, label: str) -> str:
 
 
 NODES = (
-    pref_block(("gpu.renderer", "gpu.vendor"), _persona_prefs),
+    pref_block(("gpu.renderer", "gpu.vendor"), _persona_prefs, names=("webgl.", "zoom.stealth.webgl")),
     pref("zoom.stealth.gfx.feature_status", ("gpu.renderer", "gpu.device"), _feature_status),
     # Windows only: on Linux the compositor is already software (llvmpipe goes to software WebRender through
     # gfx.webrender.reject-software-driver, true on GTK), so no pref there.
