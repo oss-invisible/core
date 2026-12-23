@@ -400,7 +400,11 @@ class Actions:
                     # the quad is measured first and the scroll happens only if
                     # it lands outside - then the loop recomputes, because the
                     # geometry has just changed underneath.
-                    point = self._center_point(f, element, position, deadline)
+                    # ⛔ A CALLABLE `position` CHOOSES THE POINT ON THE ELEMENT THIS LOOP HAS WAITED FOR AND SCROLLED IN. Choosing it
+                    # before the loop would find nothing on an element that appears late or lies outside the viewport, and the
+                    # action would go to the exact centre. Until then the element is measured, and scrolled, by its centre.
+                    chosen = None if callable(position) else position
+                    point = self._center_point(f, element, chosen, deadline)
                     # ⛔ A FRAME'S ELEMENT IS ASKED OF THE ENGINE EVEN WHEN ITS POINT IS INSIDE THE MAIN VIEWPORT. The point is in
                     # the main frame's space, where an element that a scrolled frame has pushed out of ITS OWN viewport, or a
                     # frame that its parent has scrolled out of view, still has coordinates inside the main viewport; the
@@ -410,12 +414,12 @@ class Actions:
                     if point is not None and (f != self.lifecycle.main_frame or not self._in_viewport(point)):
                         # The point asked for, when there is one: the engine
                         # brings that rect of the element into view.
-                        rect = ({"x": float(position["x"]), "y": float(position["y"]),
+                        rect = ({"x": float(chosen["x"]), "y": float(chosen["y"]),
                                  "width": 0, "height": 0}
-                                if isinstance(position, dict) and "x" in position
-                                and "y" in position else None)
+                                if isinstance(chosen, dict) and "x" in chosen
+                                and "y" in chosen else None)
                         self.inj.scroll_into_view(f, element, rect)
-                        moved = self._center_point(f, element, position, deadline)
+                        moved = self._center_point(f, element, chosen, deadline)
                         if moved is not None and moved != point:
                             reason = ("the element was outside the viewport; "
                                       "scrolled it in and starting over")
@@ -456,6 +460,12 @@ class Actions:
                                 raise WrongHitTarget(verdict)
                         return None
                     else:
+                        if callable(position):
+                            chosen = position(f, element)
+                            point = self._center_point(f, element, chosen, deadline)
+                            if point is None:
+                                reason = "the element lost its quad while the point was chosen"
+                                continue
                         acting = True
                         return run(f, element, point)
             except ContextDestroyed:
@@ -1205,10 +1215,12 @@ class Actions:
         """`drag_and_drop`, in four beats.
 
         ⛔ `source_position` AND `target_position` ARE OFFSETS FROM THE TOP-LEFT of
-        each end, the `position` every pointer action takes: the caller's, or the
-        point a hand would land on. They are read when each end is resolved, so a
-        target that moved after the press is dropped on at the same offset in its
-        new box. Without them both ends are the exact centre of the element.
+        each end, the `position` every pointer action takes. They are read when
+        each end is resolved, so a target that moved after the press is dropped on
+        at the same offset in its new box. Without them both ends are the exact
+        centre of the element. Either may be a callable `(frame_id, element) ->
+        offset or None`, asked once the end is actionable and in view: that is how
+        a client lands each end where a hand would (None is the centre).
 
         ⛔ THE FIRST `mousemove` AFTER THE `mousedown` IS NOT SKIPPED.
         Gecko gives birth to a drag from a movement with the button held

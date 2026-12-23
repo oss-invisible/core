@@ -99,3 +99,57 @@ def test_a_trial_resolves_both_ends_and_sends_no_event():
                     source_position={"x": 7, "y": 9}, target_position={"x": 61, "y": 13})
     assert [m for m, _ in c.sent if m == "Page.dispatchMouseEvent"] == []
     assert [p["objectId"] for m, p in c.sent if m == "Page.getContentQuads"] == ["#source", "#target"]
+
+
+class _Appears(_Injected):
+    """The target is not there for the first two turns of the loop."""
+
+    def __init__(self):
+        self.asked = 0
+
+    def query_selector(self, frame, selector, strict=False):
+        if selector == "#target":
+            self.asked += 1
+            if self.asked < 3:
+                return None
+        return selector
+
+
+def test_a_chooser_is_asked_for_the_point_once_the_end_is_there():
+    c = _Fake()
+    a = Actions(c, "S", _Lifecycle(), _Appears(), acts=PageActs(1))
+    asked = []
+
+    def aim(frame, element):
+        asked.append((frame, element))
+        return {"x": 5, "y": 6}
+
+    a.drag_and_drop("#source", "#target", source_position=aim, target_position=aim)
+    assert asked == [("F", "#source"), ("F", "#target")]
+    assert _buttons(c) == [("mousedown", 15.0, 26.0), ("mouseup", 305.0, 206.0)]
+
+
+def test_a_chooser_is_asked_only_after_the_end_is_scrolled_into_view():
+    c = _Fake()
+    c.boxes["#target"] = (300.0, 2000.0, 80.0, 60.0)
+
+    class _Scrolls(_Injected):
+        def scroll_into_view(self, frame, element, rect=None):
+            c.boxes[element] = (300.0, 200.0, 80.0, 60.0)
+
+    a = Actions(c, "S", _Lifecycle(), _Scrolls(), acts=PageActs(1))
+    seen = []
+
+    def aim(frame, element):
+        seen.append(c.boxes[element])
+        return {"x": 5, "y": 6}
+
+    a.drag_and_drop("#source", "#target", target_position=aim)
+    assert seen == [(300.0, 200.0, 80.0, 60.0)]
+    assert _buttons(c)[-1] == ("mouseup", 305.0, 206.0)
+
+
+def test_a_chooser_that_names_no_point_gets_the_centre():
+    a, c = _actions()
+    a.drag_and_drop("#source", "#target", target_position=lambda frame, element: None)
+    assert _buttons(c)[-1] == ("mouseup", 340.0, 230.0)
