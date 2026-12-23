@@ -35,7 +35,8 @@ def prefs_of(seed, **kwargs):
     {}, {"viewport": VIEWPORT}, {"pin": {"screen.dpr": 1.5}},
     {"locale": "ru-RU", "timezone": "Asia/Tokyo", "virtual_display": True, "humanize": False},
     {"extra_prefs": {"zoom.stealth.fpp.hw_seed": 7, "zoom.stealth.screen.width": 1111}},
-], ids=("seed", "viewport", "pin", "session", "extra"))
+    {"udp_stun_servers": ["192.0.2.1:3478"]},
+], ids=("seed", "viewport", "pin", "session", "extra", "stun"))
 def test_the_key_names_the_machine_and_leaves_the_prefs_whole(seed, kwargs):
     prefs = prefs_of(seed, **kwargs)
     rest, machine = take_machine(prefs)
