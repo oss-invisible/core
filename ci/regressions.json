@@ -1309,6 +1309,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_ci_tests_not_weakened.py::test_ci_runs_the_check_on_a_pull_request_with_the_judge_of_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nothing on a pull request refused a change that weakens a test that exists (a skip, an xfail, a removed assertion): only the reading of the diff did",
+  "fix": "oss-invisible/core@88b089239aa911daa5d443752909649409800fd3",
+  "pr": "oss-invisible/core#502",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_core_trusts_the_authorities_of_the_system.py::test_a_download_trusts_the_authorities_of_the_system",
   "os": [
    "linux",
@@ -2560,17 +2571,6 @@
   "defect": "a Linux session whose home cannot be written stopped at the Profile Missing window",
   "fix": "oss-invisible/core@7fc436015605314d3d3420130c66abd1bbcc8fb3",
   "pr": "oss-invisible/core#500",
-  "added": "2026-12-23"
- },
- {
-  "test": "tests/test_ci_tests_not_weakened.py::test_ci_runs_the_check_on_a_pull_request_with_the_judge_of_main",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "nothing on a pull request refused a change that weakens a test that exists (a skip, an xfail, a removed assertion): only the reading of the diff did",
-  "fix": "oss-invisible/core@88b089239aa911daa5d443752909649409800fd3",
-  "pr": "oss-invisible/core#502",
   "added": "2026-12-23"
  }
 ]
