@@ -198,6 +198,40 @@ def test_a_navigation_from_BEFORE_ours_that_commits_after_it_replaced_ours():
     assert 'interrupted by another navigation to "http://p/"' in str(e.value), e.value
 
 
+def test_a_document_opened_again_starts_its_states_and_requests_over():
+    c, v = lifecycle()
+    told = []
+    events(v,
+           ("Page.frameAttached", {"frameId": "F1"}),
+           ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "A",
+                                         "url": "http://a/", "name": ""}),
+           ("Page.eventFired", {"frameId": "F1", "name": "load"}),
+           ("Network.requestWillBeSent", {"requestId": "old", "frameId": "F1"}))
+    v.announce = lambda what, frame_id, url, **detail: told.append((what, frame_id))
+    v.document_opened("F1")
+    assert v.frames["F1"].states == {"commit"}
+    assert told == [("documentOpened", "F1")]
+    with pytest.raises(TimeoutError):
+        v.wait_for_state("F1", "load", timeout=0.05)
+    # The request of the old content is forgotten: networkidle comes after the new load and a quiet counted from the open.
+    began = time.monotonic()
+    events(v, ("Page.eventFired", {"frameId": "F1", "name": "load"}))
+    v.wait_for_state("F1", "networkidle", timeout=10)
+    assert time.monotonic() - began < 5
+
+
+def test_a_document_opened_in_a_frame_that_left_says_nothing():
+    c, v = lifecycle()
+    told = []
+    events(v,
+           ("Page.frameAttached", {"frameId": "F1"}),
+           ("Page.frameAttached", {"frameId": "F2", "parentFrameId": "F1"}),
+           ("Page.frameDetached", {"frameId": "F2"}))
+    v.announce = lambda what, frame_id, url, **detail: told.append(what)
+    v.document_opened("F2")
+    assert told == [] and "F2" not in v.frames
+
+
 def test_sameDocumentNavigation_does_NOT_reset_the_states():
     """It's the same document: a history push does not reload the page,
     and treating it as a navigation makes you wait for a load that never
