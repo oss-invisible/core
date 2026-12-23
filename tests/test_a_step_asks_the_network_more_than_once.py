@@ -18,6 +18,9 @@ from pathlib import Path
 
 import pytest
 
+from _module_time import own_time
+
+
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,7 +109,8 @@ NOT_SERVED = (128, "fatal: remote error: upload-pack: not our ref 0000")
 def checker(monkeypatch):
     module = importlib.import_module("ci_regressions")
     waits = []
-    monkeypatch.setattr(module.time, "sleep", waits.append)
+    if hasattr(module, "time"):  # a checker that asks a fetch once imports no clock, and then the assertions below are what fails
+        own_time(monkeypatch, module, sleep=waits.append)
     return module, waits
 
 
