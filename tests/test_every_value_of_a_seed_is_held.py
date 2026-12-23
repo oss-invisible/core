@@ -162,7 +162,7 @@ HELD = {
 #: of CI. These, the ones below and `MAIN_WIDE` were one sha256 over all the seeds: they were written again from one
 #: computation of the sha256 of every seed that gave, for each surface, both the digest held before and the one held now.
 HELD_WIDE = {
-    "prefs": "b8e8b35af088cc73acef703f83042f771c0ee143489790ac61b4206f900de051",
+    "prefs": "cd0a28424bcfe68ae2168ef9b707f102cdd7a8119e888a0378a761c1c866bbac",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -181,6 +181,9 @@ HELD_WIDE = {
     "hardware.cpu_family": "cc977bb4d6e82ccab2f5c74234432db84ef8f40c7cd6dc5084047eeda19c6071",
     "hardware.concurrency": "e3f332e02167fc97d6a36b9662a570869b8d1f1aad3b91a9ed9965962d3a55c3",
     "hardware.storage_quota_mb": "1ee1ffb1a15a09d885d66b5ebe2ef450e5e98e842803a4e3759f6368a13ad2c8",
+    "hardware.disk_capacity_kib": "8fbcaf7c51af8ba52b4487ec0e5660317fecc9d0bb7237ac8bc45b10c2526c99",
+    "hardware.disk_reserved_mib": "9cf96c7ea962e580e4573b3040517afd1ec517dd3d96e3b38d058f85f1f87745",
+    "hardware.disk_size_gb": "8c43d87997bc55a213c0b614f7791cf70fd207ba2bfd34abaf5ff60d723c85e3",
     "hardware.max_touch_points": "b6538a393ef74feb290bda8eb5154c628f0763b295ad6bd33d60206313744dc6",
     "hardware.voices": "51f6f09f9cb26d382a0b19722195f302da3f8b2a83b62da0b462a73557b6df4c",
     "hardware.fake_media_devices": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
@@ -233,7 +236,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "8ab72418144658dfcc8849712f67af103464921be65d9de968ad4e96b83a667f",
+    "prefs on Linux": "8d3e38f79586713f6ae73c7d2a2d99cb50a78afe30339c8b18707ec66461476f",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "18d217ddb2b792cc2c99602be7be00431e9b048d278c2655a3f106cf11867f2d",
              "win32": "c09fbd7006d8415c416c7ba8aa236d5fcc92ef760ec00b18cc8ffee99f3bf581"},

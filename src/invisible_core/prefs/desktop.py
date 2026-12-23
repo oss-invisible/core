@@ -38,10 +38,10 @@ _QUOTA_CAP_MB = read("storage_quota", RETAIL)["quota_mb"]
 
 
 def _declared_volume_kib(quota_mb: int, volume_kib: int) -> int:
-    """The volume the engine starts its limits from. A quota under the cap is what a smaller disk gives: Firefox
-    answers a tenth of the volume (half is the storage limit, a fifth of it one site's). At the cap it is the
-    machine's own volume."""
-    return volume_kib if quota_mb >= _QUOTA_CAP_MB else quota_mb * 10 * 1024
+    """The volume the engine starts its limits from. At the cap it is the machine's own volume. Another quota is what
+    a disk of ten times its size gives: Firefox answers a tenth of the volume (half is the storage limit, a fifth of
+    it one site's), and never more than the cap."""
+    return volume_kib if quota_mb == _QUOTA_CAP_MB else quota_mb * 10 * 1024
 
 
 def quota_of_volume_kib(volume_kib: int) -> int:
