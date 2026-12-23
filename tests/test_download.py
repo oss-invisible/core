@@ -546,6 +546,12 @@ class _FakeResponse:
             yield c
 
 
+def test_the_fake_clock_is_read_by_the_download_and_by_nothing_else(monkeypatch):
+    fake_download_clock(monkeypatch, [0, 10**9])
+    time.monotonic()  # any other reader in the process
+    assert [download.time.monotonic(), download.time.monotonic()] == [0.0, 10.0**9]
+
+
 def test_a_trickling_download_is_refused_when_it_passes_the_deadline(
         tmp_path, monkeypatch):
     monkeypatch.setattr(download, "_github_token", lambda: None)
