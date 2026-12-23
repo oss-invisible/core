@@ -59,6 +59,12 @@ the core writes that as a declaration. `compose_session_prefs(profile, preload_n
 and a second process for a Mozilla site beside it): the core writes `browser.newtab.preload` false. `None`, the default, writes nothing and
 leaves the retail's behaviour; `True` writes the retail's value; a `browser.newtab.preload` in `extra_prefs` wins over the option.
 
+## The page size a client asks for
+
+`viewport` (`get_default_stealth_prefs`, `build_launch_plan`, `generate_profile`) is the page size, `{"width": int, "height": int}` in CSS pixels, that the
+caller will ask its client for (`new_context(viewport=...)`). The screen is then drawn among the ones whose content area holds it, so the page never says it
+is larger than its screen. `None`, the default, draws the screen from the seed alone.
+
 ## Which libraries the engine uses
 
 `invisible_libraries` (`build_launch_plan`, `get_default_stealth_prefs`, `compose_session_prefs`) tells the engine

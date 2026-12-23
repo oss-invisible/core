@@ -21,6 +21,7 @@ import pytest
 
 from _retail_scripts import ROOT, load_window_geometry
 from _window_geometry_steps import stencil_read, stencil_step
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -39,7 +40,7 @@ CHROME = {"devicePixelRatio": 1.25, "browser": {"x": 0, "y": 85, "width": 1900, 
 @pytest.fixture(autouse=True)
 def faithful_and_instant(monkeypatch):
     monkeypatch.setattr(measure, "wait_stable", lambda read, ready=lambda v: True, **kw: (lambda value: (value, bool(ready(value))))(read()))
-    monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, measure, sleep=lambda seconds: None)
 
 
 # ---------------------------------------------------------------------------- the page

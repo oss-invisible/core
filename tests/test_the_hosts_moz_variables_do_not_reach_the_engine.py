@@ -21,7 +21,7 @@ from invisible_core.launch import build_launch_env
 pytestmark = pytest.mark.unit
 
 #: The declared lists, spelled here too: the test states the contract, the registry must agree with it.
-SET_BY_THE_CORE = ("MOZ_ENABLE_WAYLAND", "MOZ_CRASHREPORTER_DISABLE")
+SET_BY_THE_CORE = ("MOZ_ENABLE_WAYLAND", "MOZ_CRASHREPORTER_DISABLE", "MOZ_LOCAL_APP_DATA")
 #: The one the core writes only when the session declares a Windows version (`windows_version_declared`), over the caller's,
 #: and removes when none is declared.
 SET_WITH_A_VERSION = ("MOZ_GFX_SPOOF_WINDOWS_VERSION",)

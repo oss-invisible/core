@@ -25,6 +25,7 @@ from _window_geometry_steps import edge_probe_step, evidence as evidence_of
 from test_the_window_geometry_judge_compares_with_the_core_table import evaluate, two_launches
 from test_the_window_geometry_rollup_is_real_input_while_a_popup_is_open_recorded_by_the_page import (ANCHOR, BOX, EDGE_IN, RECTS, RollupBrowser)
 from test_the_window_geometry_round_11_waits_for_the_size_mode_and_keeps_evidence_of_a_popup_that_did_not_open import PARTS, Evidence
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -46,7 +47,7 @@ def faithful_and_instant(monkeypatch):
 
     monkeypatch.setattr(measure, "wait_stable", stub)
     slept = []
-    monkeypatch.setattr(measure.time, "sleep", slept.append)
+    own_time(monkeypatch, measure, sleep=slept.append)
     monkeypatch.setattr(measure, "client_area_animation", lambda: {"ok": True, "enabled": True, "double_click_ms": 500})
     return slept
 

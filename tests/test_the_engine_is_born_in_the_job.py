@@ -255,6 +255,9 @@ def test_the_engine_and_every_late_child_are_born_in_its_launchs_job(shape, monk
     monkeypatch.setattr(psutil.Process, "environ",
                         lambda self: (scans.append("environ"),
                                       real_environ(self))[1])
+    real_every = P._every_process
+    monkeypatch.setattr(P, "_every_process",
+                        lambda: (scans.append("every_process"), real_every())[1])
 
     spawned = connection._spawn_windows(
         sys.executable, ["-c", _ENGINE, shape], dict(os.environ))

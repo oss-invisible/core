@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from _retail_scripts import ROOT, load_window_geometry
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -52,7 +53,7 @@ def faithful_and_instant(monkeypatch):
         return value, bool(ready(value))
 
     monkeypatch.setattr(measure, "wait_stable", stub)
-    monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, measure, sleep=lambda seconds: None)
     # this file is about the eleven cases on rollup.html; the five with the select in a frame of another site are in
     # test_the_window_geometry_rollup_select_in_a_frame_of_another_site_is_recorded_by_both_documents.py
     monkeypatch.setattr(rollup_record, "CASES", rollup_record.PAGE_CASES)

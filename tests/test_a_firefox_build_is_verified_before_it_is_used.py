@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 
 from _retail_scripts import ROOT, load
+from _module_time import own_time
 
 pytestmark = pytest.mark.integration
 
@@ -379,7 +380,7 @@ def test_a_failed_download_exits_non_zero_naming_the_url(monkeypatch, tmp_path, 
     def refuse(url, timeout=None):
         raise OSError("404 Not Found")
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
-    monkeypatch.setattr(fb.time, "sleep", lambda _s: None)
+    own_time(monkeypatch, fb, sleep=lambda _s: None)
     code = fb.main(["fetch", "--version", VERSION, "--work", str(tmp_path / "work"), "--platform", "linux-x86_64"])
     out = capsys.readouterr()
     assert code != 0 and out.out == ""

@@ -17,6 +17,7 @@ import pytest
 
 from _exit_support import an_exit, fake_measure_exit, only_seen_echoes, seen_of
 from invisible_core import _geo, decide_session_locale
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -34,7 +35,7 @@ class _Clock:
 @pytest.fixture
 def clock(monkeypatch):
     c = _Clock()
-    monkeypatch.setattr(_geo.time, "monotonic", c)
+    own_time(monkeypatch, _geo, monotonic=c)
     return c
 
 

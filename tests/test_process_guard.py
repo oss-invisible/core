@@ -25,6 +25,8 @@ Two findings came out of measuring rather than reasoning, and both are here:
 """
 from __future__ import annotations
 
+import copy
+import os
 import subprocess
 import time
 import sys
@@ -196,7 +198,7 @@ def test_bind_does_not_wait_out_the_whole_deadline_once_the_tree_is_stable():
 
 
 def test_the_scan_never_asks_psutil_for_ppid_across_every_process(monkeypatch):
-    """`ppid` in the process_iter attrs cost ten seconds on every Windows launch.
+    """`ppid` asked for every process cost ten seconds on every Windows launch.
 
     psutil answers ppid on Windows out of `ppid_map()`, which enumerates EVERY
     process on the machine, and process_iter asks once per P. Measured with
@@ -209,7 +211,6 @@ def test_the_scan_never_asks_psutil_for_ppid_across_every_process(monkeypatch):
     Asserted on the CALL rather than on elapsed time - a timing assertion here
     would be flaky on a loaded runner and would say nothing about the cause.
     """
-    seen_attrs = []
     ppid_calls = []
 
     class _Proc:
@@ -229,20 +230,55 @@ def test_the_scan_never_asks_psutil_for_ppid_across_every_process(monkeypatch):
     procs = [_Proc(1, 0, None), _Proc(2, 1, token.value), _Proc(3, 2, token.value)]
     procs += [_Proc(n, 1, None) for n in range(4, 40)]
 
-    def fake_iter(attrs=None):
-        seen_attrs.append(tuple(attrs or ()))
-        return iter(procs)
-
-    monkeypatch.setattr(P.psutil, "process_iter", fake_iter)
+    monkeypatch.setattr(P, "_every_process", lambda: iter(procs))
 
     found = P.find_processes(token)
 
     assert [p.pid for p in found] == [3, 2], (
         "deepest child first: the one whose parent is also in the set comes out "
         f"in front, got {[p.pid for p in found]}")
-    assert "ppid" not in seen_attrs[0], (
-        "ppid is back in the process_iter attrs, which asks psutil for the "
-        "parent of every process on the machine")
     assert set(ppid_calls) <= {2, 3}, (
         "the parent was read for a process that did not carry the token: "
         f"{sorted(set(ppid_calls))}")
+
+
+_PARENT = ("import subprocess, sys, time; "
+           "k = subprocess.Popen([sys.executable, '-c', 'import os, time; print(os.getpid(), flush=True); time.sleep(60)'], stdout=subprocess.PIPE, text=True); "
+           "print(k.stdout.readline().strip(), flush=True); time.sleep(60)")
+
+
+def _remember_a_finished_process_under(monkeypatch, pid):
+    """psutil's memory as a long-lived interpreter has it once the system gives a number again: under `pid`, the object of a process
+    that has ended (same number, another creation time)."""
+    psutil = P.psutil
+    old = copy.copy(psutil.Process())
+    old._pid = pid
+    old._proc = psutil._psplatform.Process(pid)
+    old._create_time = 1.0
+    old._ident = (pid, 1.0)
+    old._gone = old._pid_reused = False
+    monkeypatch.setitem(psutil._pmap, pid, old)
+
+
+def test_a_living_process_under_the_number_of_a_finished_one_is_found_every_time_and_ended(monkeypatch):
+    token = P.SessionToken.mint()
+    parent = subprocess.Popen([sys.executable, "-c", _PARENT], stdout=subprocess.PIPE, text=True, env=token.stamp(os.environ))
+    ours = {parent.pid}
+    try:
+        ours.add(int(parent.stdout.readline()))
+        for pid in ours:
+            _remember_a_finished_process_under(monkeypatch, pid)
+        for listing in range(3):
+            found = {p.pid for p in P.find_processes(token)}
+            assert ours <= found, "listing %d left out a living process: %s of %s" % (listing, sorted(found), sorted(ours))
+        assert P.reap_session(token) >= len(ours)
+        parent.wait()
+        assert P.wait_until_gone(token, 10), "a process was counted and not ended"
+    finally:
+        monkeypatch.undo()
+        for proc in P.find_processes(token):
+            proc.kill()
+        if parent.poll() is None:
+            parent.kill()
+            parent.wait()
+        parent.stdout.close()

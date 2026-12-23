@@ -281,7 +281,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: uv, from its own installer (Windows)
         if: runner.os == 'Windows'
@@ -531,7 +531,7 @@ jobs:
             # A seal from the patch series: the sealed commit is the Mozilla tag with
             # the series applied, on no remote. Rebuild it the way the engine's CI did.
             git init -q series
-            git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
+            python scripts/ci_git_network.py git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
             git -C series checkout -q FETCH_HEAD
             python series/tools/engine.py materialize --into engine
             # A series with closed directories (a CLOSED.json in a folder, tools/closed.py of the series) builds the sealed commit only with their files, which
@@ -555,7 +555,7 @@ jobs:
           cd engine
           git remote add origin https://github.com/oss-invisible/firefox_antidetect_patch
           git sparse-checkout set --no-cone /scripts/ /python/mozbuild/
-          git fetch -q --depth 1 --filter=blob:none origin "${{ steps.seal.outputs.source }}"
+          python ../scripts/ci_git_network.py git fetch -q --depth 1 --filter=blob:none origin "${{ steps.seal.outputs.source }}"
           git checkout -q FETCH_HEAD
           cd ..
           fi
@@ -601,7 +601,7 @@ jobs:
             *[!A-Za-z0-9._/-]*) echo "ci/engine-line names '$ref', which is not a ref"; exit 1 ;;
           esac
           git init -q series-line
-          git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "$ref" || {
+          python scripts/ci_git_network.py git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "$ref" || {
             echo "ci/engine-line names '$ref' and the patch series has no such ref: change the line to the branch of the engine line of the release"
             exit 1; }
           git -C series-line checkout -q FETCH_HEAD
@@ -926,11 +926,19 @@ jobs:
   # touches the package (src/), its build, the judge or this job. scripts/wide_judge_needed.py decides, with its reason in the step summary
   # (tested by tests/test_wide_judge_needed.py); an event it does not know is red. Anywhere else the job says so and is green, so `gate`
   # requires `success` and a skip is never a pass. One leg, on Linux: the hand, read whole, has a digest for each system (the last bit of its
-  # floats is the libm's), and every other surface is the same on Linux and Windows. The step summary gives the seconds it took and the
-  # processors it had: 200,000 seeds took 6 to 9 minutes on 16 processors.
-  wide-judge:
+  # floats is the libm's), and every other surface is the same on Linux and Windows. The seeds are cut in intervals: `wide-judge-piece`
+  # judges a fifth of them on each runner (in one job these steps took 56 minutes) and `wide-judge`, the one verdict, is red unless the
+  # pieces cover every seed once. A piece that fails leaves `wide-judge` skipped, which `gate` counts as red.
+  wide-judge-piece:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        judge:
+          - {name: wide, command: tests/_every_value_of_a_seed.py wide-piece wide}
+          - {name: wide-as-before, command: tests/_every_value_of_a_seed.py wide-piece wide-as-before}
+        piece: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -947,20 +955,58 @@ jobs:
           python-version: "3.12"
       - if: steps.decide.outputs.run == 'true'
         run: python -m pip install -e ".[dev]"
+      - name: a fifth of the 200,000 seeds
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          start=$SECONDS
+          python ${{ matrix.judge.command }} ${{ matrix.piece }} 5 wide-judge-piece.json
+          echo "${{ matrix.judge.name }} ${{ matrix.piece }} took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.decide.outputs.run == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: wide-judge-${{ matrix.judge.name }}--${{ matrix.piece }}
+          path: wide-judge-piece.json
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  wide-judge:
+    needs: wide-judge-piece
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: python3 scripts/wide_judge_needed.py
+      - if: steps.decide.outputs.run == 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - if: steps.decide.outputs.run == 'true'
+        run: python -m pip install -e ".[dev]"
+      - if: steps.decide.outputs.run == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          pattern: wide-judge-wide--*
+          path: pieces/wide
+      - if: steps.decide.outputs.run == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          pattern: wide-judge-wide-as-before--*
+          path: pieces/wide-as-before
       - name: every value of 200,000 seeds, against HELD_WIDE
         if: steps.decide.outputs.run == 'true'
-        shell: bash
-        run: |
-          start=$SECONDS
-          python tests/_every_value_of_a_seed.py wide
-          echo "the wide judge took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python tests/_every_value_of_a_seed.py wide-verdict wide pieces/wide
       - name: the prefs of 200,000 seeds with the GPU pref put back as three, against the digests of before
         if: steps.decide.outputs.run == 'true'
-        shell: bash
-        run: |
-          start=$SECONDS
-          python tests/_every_value_of_a_seed.py wide-as-before
-          echo "the wide judge as before took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python tests/_every_value_of_a_seed.py wide-verdict wide-as-before pieces/wide-as-before
 
   # RULE ci-14: A NEW ROW OF ci/regressions.json IS PROVED RED ON OLD BY GITHUB, NOT BY A PERSON. For every row this branch adds against main (a test id that main's
   # registry does not have), the job checks out the parent of the row's `fix` commit, runs only that row's test there (the test file from the head, over the old
@@ -1076,7 +1122,7 @@ jobs:
   gate:
     needs: [noreply-identity, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge]
+            engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -1101,6 +1147,7 @@ jobs:
           echo "wrapper-job-needed: ${{ needs.wrapper-job-needed.result }}"
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
+          echo "wide-judge-piece: ${{ needs.wide-judge-piece.result }}"
           echo "wide-judge: ${{ needs.wide-judge.result }}"
           test "${{ needs.noreply-identity.result }}" = "success"
           test "${{ needs.tests.result }}" = "success"
@@ -1116,6 +1163,7 @@ jobs:
           test "${{ needs.engine-born-in-the-job.result }}" = "success"
           test "${{ needs.headless-display.result }}" = "success"
           # Never skipped: where nothing can move a value of a seed, the job says so and is green.
+          test "${{ needs.wide-judge-piece.result }}" = "success"
           test "${{ needs.wide-judge.result }}" = "success"
           # The decision itself must have been made: without it the job below would
           # read as "not needed" and a skip would pass.

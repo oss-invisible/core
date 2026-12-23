@@ -89,7 +89,7 @@ jobs:
             VERSION=$(python -c "import importlib.util as u;s=u.spec_from_file_location('_v','src/invisible_core/_version.py');m=u.module_from_spec(s);s.loader.exec_module(m);print(m.__version__)")
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          CODE=$(curl -s -o /dev/null -w '%{http_code}'                  "https://pypi.org/pypi/invisible-core/$VERSION/json")
+          CODE=$(curl --retry 5 --retry-all-errors -s -o /dev/null -w '%{http_code}'                  "https://pypi.org/pypi/invisible-core/$VERSION/json")
           case "$CODE" in
             200) echo "present=yes" >> "$GITHUB_OUTPUT"
                  echo "::notice::invisible-core $VERSION is already on the index. Nothing to publish; this is a no-op, not a failure." ;;
@@ -115,6 +115,15 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
+      - name: the tag names the version being built
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          HAVE=$(python -c "import importlib.util as u;s=u.spec_from_file_location('_v','src/invisible_core/_version.py');m=u.module_from_spec(s);s.loader.exec_module(m);print(m.__version__)")
+          if [ "${GITHUB_REF_NAME#v}" != "$HAVE" ]; then
+            echo "tag $GITHUB_REF_NAME does not name the version of the tree ($HAVE)" >&2
+            exit 1
+          fi
       - run: python -m pip install --upgrade pip build hatchling
       - name: the package's own runtime dependencies
         # Both steps below run repo scripts that import invisible_core, and
@@ -206,68 +215,21 @@ jobs:
           --repository ${{ (github.event_name == 'workflow_dispatch' && inputs.repository) || 'pypi' }}
           ${{ (github.event_name == 'workflow_dispatch' && inputs.first_release) && '--first-release' || '' }}
       - name: commit the ledger entry
-        # `publish` wrote PUBLISHED.json after a successful upload. If that never
-        # lands on the branch, the next release sees an empty or stale ledger and
-        # the gate has no memory of this one.
-        #
-        # The direct push to main CANNOT succeed while main requires status
-        # checks. Measured 2026-08-05 on all three repos: every publish run ended
-        # `upload: failure` with `GH006: Protected branch update failed`, on a
-        # release that had already shipped. It is not a misconfiguration - the
-        # required contexts are correct and the matrix produces them. It is
-        # inherent: a required check cannot have passed on a commit that does not
-        # exist yet, and since 2026-08-13 `enforce_admins` is TRUE, so not even a
-        # maintainer push has a bypass. So the push is TRIED, and when it is
-        # declined the entry goes to a branch and a pull request instead of
-        # nowhere. Losing the entry is the expensive outcome: it refuses the NEXT
-        # release for a reason that has nothing to do with it.
-        #
-        # Green when the entry is preserved, red only when it is LOST. That
-        # sentence was here before the code did it, and the gap cost four runs.
-        #
-        # THE FALLBACK HAD NEVER RUN ONCE - repaired 2026-08-14. Two defects, and
-        # the first hid the second:
-        #
-        #   1. `git push -f origin "HEAD:$LEDGER_BRANCH"` cannot work from the
-        #      detached HEAD a tag build checks out. The destination branch does
-        #      not exist yet and the source is a commit object, so git cannot tell
-        #      whether it is being asked for a branch or a tag and refuses:
-        #      "The destination you provided is not a full refname". Under
-        #      `bash -e` that aborts the step immediately, so the pull request
-        #      below was never even attempted and neither `::error::` was ever
-        #      printed. That is why no `ledger/*` branch and no pull request has
-        #      ever existed on any of the three repos. Reproduced in a throwaway
-        #      repo before the fix: `HEAD:ledger/1.0.0` exits 1, the fully
-        #      qualified form exits 0 and creates the branch.
-        #   2. Creating the pull request needs "Allow GitHub Actions to create and
-        #      approve pull requests" ON THE REPOSITORY, which is off here
-        #      (`can_approve_pull_request_reviews: false`, all three, measured the
-        #      same day). The job's own `pull-requests: write` is necessary and
-        #      not sufficient. So the pull request is now BEST EFFORT: once the
-        #      branch push lands, the entry is safe and the run does not go red
-        #      over a convenience that a repository setting can withdraw.
+        id: ledger
         run: |
-          if git diff --quiet -- PUBLISHED.json; then
-            echo "no ledger change to commit"
-            exit 0
-          fi
-          VERSION=$(python -c "import json;print(json.load(open('PUBLISHED.json'))['released'][-1]['version'])")
           git config user.name "feder-cr"
           git config user.email "85809106+feder-cr@users.noreply.github.com"
-          git add PUBLISHED.json
-          # `record` also realigns the CHANGELOG heading for this version to the
-          # upload date the index reports, and a file rewritten on the runner's
-          # disk that nobody stages is a change that never happened: the whole
-          # point is that the date stops being written by hand. Conditional
-          # because not every project using this gate ships a changelog - this
-          # one does not - and `git add` on a missing path fails the step under
-          # `bash -e`. Same shape as the `if [ -f CHANGELOG.md ]` in the release
-          # notes step below.
-          if [ -f CHANGELOG.md ]; then
-            git add CHANGELOG.md
-          fi
-          git commit -m "record $VERSION as published"
-          BRANCH="${{ github.event.repository.default_branch }}"
+          python scripts/release_line.py ledger --default "${{ github.event.repository.default_branch }}"
+      # The entry goes to the line the tag was cut from, or to the default branch (scripts/release_line.py, which also
+      # makes the commit and refuses one that touches more than the record). main requires status checks, which a commit
+      # that does not exist yet cannot have passed: the declined push leaves the entry on a branch of its own, with a pull
+      # request when the repository lets the token open one. Green when the entry is preserved, red only when it is lost.
+      - name: push the ledger entry
+        if: steps.ledger.outputs.branch != ''
+        env:
+          BRANCH: ${{ steps.ledger.outputs.branch }}
+          VERSION: ${{ steps.ledger.outputs.version }}
+        run: |
           if git push origin "HEAD:refs/heads/$BRANCH"; then
             echo "::notice::ledger entry for $VERSION committed to $BRANCH"
             exit 0
