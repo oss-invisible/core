@@ -16,7 +16,8 @@ def test_write_user_js_float_is_quoted(tmp_path):
     # user.js fails to parse from that line on. Regression: device-pixel-ratio
     # 1.25 was emitted as a bare `1.25` -> "prefs parse error: unexpected char".
     out = write_user_js(tmp_path / "p", {"zoom.stealth.screen.dpr": 1.25})
-    assert out.read_text(encoding="utf-8").strip() == 'user_pref("zoom.stealth.screen.dpr", "1.25");'
+    assert out.read_text(encoding="utf-8") == ('user_pref("zoom.stealth.screen.dpr", "1.25");\n'
+                                               'user_pref("zoom.stealth.securitystate.generated_at", 0);\n')
 
 
 def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):

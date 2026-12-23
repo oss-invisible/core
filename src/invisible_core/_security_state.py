@@ -82,6 +82,7 @@ from ._security_state_generate import (
     engine_id_of,
     generate,
     place_in_profile,
+    _stamp_of as _date_of,
 )
 from .constants import (
     CRLITE_COLLECTION_ID,
@@ -92,6 +93,7 @@ from .constants import (
     ONECRL_FILE_NAME,
     SECURITY_STATE_BUCKET,
     SECURITY_STATE_DIR_NAME,
+    SECURITY_STATE_GENERATED_AT_PREF,
     SECURITY_STATE_LATEST_URL,
     SECURITY_STATE_RESULT_NAME,
 )
@@ -738,14 +740,31 @@ def place_security_state(profile_dir: "str | os.PathLike[str]", *, engine: "Opti
     nothing ready, or nothing to copy (a ready directory with no data), the profile is not touched. A copy that fails is removed whole and said once: half a `cert_storage` is worse
     than none. `now` is the clock of the decision; None is the real clock, and only here."""
     moment = _now() if now is None else now
+    return _place(profile_dir, engine, engine_argv, moment) is not None
+
+
+def place_and_date(profile_dir: "str | os.PathLike[str]", *, engine: "Optional[str | os.PathLike[str]]" = None, engine_argv: Optional[Sequence[str]] = None,
+                   now: Optional[datetime] = None) -> Dict[str, int]:
+    """`place_security_state`, answering the pref of the profile that dates the state (`SECURITY_STATE_GENERATED_AT_PREF`), in seconds since the epoch: the moment the
+    copied generation was made; for a ready directory the user gave, the moment of the launch; 0 when nothing was copied, or the generation records no date that can be read."""
+    moment = _now() if now is None else now
+    ready = _place(profile_dir, engine, engine_argv, moment)
+    made = None
+    if ready is not None:
+        made = moment if os.environ.get(environment.SECURITY_STATE) else _date_of(ready.updated_utc)
+    return {SECURITY_STATE_GENERATED_AT_PREF: 0 if made is None else int(made.timestamp())}
+
+
+def _place(profile_dir: "str | os.PathLike[str]", engine: "Optional[str | os.PathLike[str]]", engine_argv: Optional[Sequence[str]], moment: datetime) -> Optional[Ready]:
+    """The copy of `place_security_state`; the state that was copied, None when nothing was."""
     ready = ensure_security_state(engine=engine, engine_argv=engine_argv, now=moment)
     if ready is None:
-        return False
+        return None
     try:
         copied = place_in_profile(ready.path, Path(profile_dir))
     except Exception as exc:
         shutil.rmtree(Path(profile_dir) / SECURITY_STATE_DIR_NAME, ignore_errors=True)
         _warn_once("the security state could not be copied into the profile (%s); the browser starts like a retail one with a new profile" % (exc,))
-        return False
+        return None
     _age_warn_once(ready, moment)
-    return copied
+    return ready if copied else None
