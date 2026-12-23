@@ -284,6 +284,9 @@ CRLITE_FILE_NAME: str = "crlite.json"
 SECURITY_STATE_GENERATE_PREF: str = "zoom.stealth.securitystate.generate"
 ONECRL_PREF: str = "zoom.stealth.onecrl.file"
 CRLITE_PREF: str = "zoom.stealth.crlite.file"
+#: Seconds since the epoch of the generation a launch copied into the profile (the moment of the launch for a ready directory the user gave; 0 = nothing was copied).
+#: Written on every launch by `launch.write_user_js`; the engine keeps the state as ours for seven days from it, then refreshes it with Mozilla's own code.
+SECURITY_STATE_GENERATED_AT_PREF: str = "zoom.stealth.securitystate.generated_at"
 #: What the generate mode leaves in the work profile: cert_storage's directory (copied as is into every profile) and the engine's report.
 SECURITY_STATE_DIR_NAME: str = "security_state"
 SECURITY_STATE_RESULT_NAME: str = "securitystate-result.json"

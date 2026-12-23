@@ -160,6 +160,21 @@ class SessionToken:
 
 # ── the search: the only place psutil is used ─────────────────────────────
 
+def _every_process() -> Iterable[Any]:
+    """A new ``psutil.Process`` for every number the system lists now: the one way this module walks the machine.
+
+    ⛔ NEVER `psutil.process_iter`: it remembers a process for as long as this interpreter lives, and when the system
+    gives a finished process's number to a new one, the listing that follows the discovery leaves the new, living
+    process out (psutil 7.2.2: listings of 4, 3 and 4 processes in a row). `terminate()` on the remembered object
+    raises `NoSuchProcess`, so a process that was found was not ended either.
+    """
+    for pid in psutil.pids():
+        try:
+            yield psutil.Process(pid)
+        except Exception:        # gone between the listing and here, or not ours to ask about
+            continue
+
+
 def find_processes(token: SessionToken) -> List[Any]:
     """Every live process carrying ``token``, deepest child first.
 
@@ -174,9 +189,9 @@ def find_processes(token: SessionToken) -> List[Any]:
     members = registered_members(token)
     if members is not None:
         return members
-    # NO `ppid` in the attrs, and this is not a micro-optimisation. On Windows
+    # NO `ppid` for every process, and this is not a micro-optimisation. On Windows
     # psutil answers ppid out of `ppid_map()`, which enumerates EVERY process on
-    # the machine, and `process_iter(["pid", "ppid"])` asks once per process:
+    # the machine, and asking it once per process:
     # 354 processes x 26ms = 9.2 seconds per pass, measured with cProfile on
     # 2026-08-01. `LifetimeGuard.bind` runs this in a loop bounded by wait=10.0
     # and its own docstring says the loop "costs about a second on launch" - it
@@ -185,7 +200,7 @@ def find_processes(token: SessionToken) -> List[Any]:
     #
     # The parent is only needed for the handful that MATCHED, so it is read
     # there: a browser tree is tens of processes, not hundreds.
-    found = [p for p in psutil.process_iter(["pid"]) if token.matches(p)]
+    found = [p for p in _every_process() if token.matches(p)]
     pids = {p.pid for p in found}
 
     def _parent(proc: Any) -> Any:
@@ -645,6 +660,17 @@ class EngineJob:
         except Exception:
             return None
 
+    def adopt_suspended_process(self, process_handle: Any) -> tuple:
+        """`adopt_and_resume` for a `subprocess.Popen` created with `CREATE_SUSPENDED`, which keeps the process handle
+        and has closed the thread's: the whole process is resumed (`NtResumeProcess`)."""
+        import ctypes
+        from ctypes import wintypes
+
+        resume = ctypes.WinDLL("ntdll").NtResumeProcess
+        resume.argtypes = [wintypes.HANDLE]
+        resume.restype = ctypes.c_long
+        return self._adopt(process_handle, lambda: resume(process_handle) >= 0)
+
     def adopt_and_resume(self, process_handle: Any, thread_handle: Any) -> tuple:
         """Put a process created SUSPENDED into the job, then let it run.
 
@@ -665,15 +691,21 @@ class EngineJob:
         resumes is a hung launch, a worse outcome than an unguarded one. A
         resume that fails raises, and the caller ends the process.
         """
-        import ctypes
+        from ctypes import wintypes
+
+        k = self._kernel32
+        k.ResumeThread.argtypes = [wintypes.HANDLE]
+        k.ResumeThread.restype = wintypes.DWORD
+        return self._adopt(process_handle, lambda: k.ResumeThread(thread_handle) != 0xFFFFFFFF)
+
+    def _adopt(self, process_handle: Any, resume: Any) -> tuple:
+        """The assignment, then `resume()` (False is a process that stayed suspended)."""
         import warnings
         from ctypes import wintypes
 
         k = self._kernel32
         k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
         k.AssignProcessToJobObject.restype = wintypes.BOOL
-        k.ResumeThread.argtypes = [wintypes.HANDLE]
-        k.ResumeThread.restype = wintypes.DWORD
         assigned = bool(k.AssignProcessToJobObject(self.handle, process_handle))
         if assigned:
             error = 0
@@ -682,13 +714,13 @@ class EngineJob:
         else:
             import ctypes
             error = ctypes.get_last_error()
-        if k.ResumeThread(thread_handle) == 0xFFFFFFFF:
+        if not resume():
             raise OSError("the suspended process could not be resumed")
         if not assigned:
             warnings.warn(
                 "the engine could not be put in the job object (error %d): it "
                 "runs, but it will not die with this process" % error,
-                RuntimeWarning, stacklevel=3)
+                RuntimeWarning, stacklevel=4)
         return assigned, error
 
     def active(self) -> int:
@@ -831,9 +863,9 @@ def _pids_in_group_by_psutil(pgid: int) -> Optional[List[int]]:
     if psutil is None:
         return None
     found: List[int] = []
-    for proc in psutil.process_iter(["pid", "status"]):
+    for proc in _every_process():
         try:
-            if proc.info["status"] != psutil.STATUS_ZOMBIE and os.getpgid(proc.pid) == pgid:
+            if proc.status() != psutil.STATUS_ZOMBIE and os.getpgid(proc.pid) == pgid:
                 found.append(proc.pid)
         except Exception:
             continue
@@ -1077,7 +1109,7 @@ class EngineTree:
         if psutil is None or not self._group_alive():
             return []
         found = []
-        for proc in psutil.process_iter(["pid"]):
+        for proc in _every_process():
             try:
                 if os.getpgid(proc.pid) == self.pid and alive(proc):
                     found.append(proc)

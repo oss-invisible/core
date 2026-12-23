@@ -5,6 +5,13 @@ module takes them, and is the command that takes them wider or says what moved:
     python tests/_every_value_of_a_seed.py wide-as-before       the same, with the GPU pref put back as the three prefs of before, against the digests of before
     python tests/_every_value_of_a_seed.py against <checkout>   how many seeds differ from that checkout's, and in what
 
+The 200,000 seeds are taken in intervals of 10,000, so several machines can share them: the digest of a surface over the
+200,000 is the sha256 of the sha256 of each interval, in order. The wide judge of CI runs one piece on each machine and
+one verdict over what the pieces wrote, red if the intervals are not every seed once:
+
+    python tests/_every_value_of_a_seed.py wide-piece <wide|wide-as-before> <piece> <pieces> <out.json>
+    python tests/_every_value_of_a_seed.py wide-verdict <wide|wide-as-before> <folder of the pieces' files>
+
 It calls only what the rest of the package and its clients call (`generate_profile`, `translate_profile_to_prefs`,
 `persona_cookies`, `network_to_declare`, `declared_position`, the hand as `Actions` builds it), so the generator can be
 rebuilt under it (`generate_profile` here is the generator's loop: the package's refuses some of the pins below). And
@@ -240,22 +247,91 @@ def digests(seeds, pins="no pin", jobs=1):
 
 # ── the command ────────────────────────────────────────────────────────────
 
-def wide():
-    from test_every_value_of_a_seed_is_held import HELD_WIDE
-    got, held = digests(_seeds(200_000), jobs=None), on_this_system(HELD_WIDE)
-    for surface, digest in got.items():
-        print("%-15s %s  %s" % (surface, digest, "as held" if held.get(surface) == digest else "MOVED"))
-    return got == held
+WIDE_SEEDS = 200_000
+INTERVAL = 10_000
+INTERVALS = WIDE_SEEDS // INTERVAL
+MODES = ("wide", "wide-as-before")
 
 
-def wide_as_before():
-    """The 200,000 seeds with the GPU pref put back as three and the generic-family table and the font manifest put back: the two surfaces of the prefs are the digests of before the GPU pref, so no seed gives a page another GPU."""
-    from test_every_value_of_a_seed_is_held import BEFORE_THE_GPU_PREF_WIDE
-    os.environ[AS_THREE] = "1"
-    got, held = digests(_seeds(200_000), jobs=None), on_this_system(BEFORE_THE_GPU_PREF_WIDE)
-    for surface, digest in held.items():
-        print("%-15s %s  %s" % (surface, got[surface], "as before" if got[surface] == digest else "MOVED"))
+def piece_of(piece, pieces):
+    """The intervals of piece `piece` (from 0) of `pieces`: contiguous, and each interval in one piece."""
+    if not 0 <= piece < pieces:
+        raise SystemExit("there is no piece %d of %d" % (piece, pieces))
+    return range(INTERVALS * piece // pieces, INTERVALS * (piece + 1) // pieces)
+
+
+def interval_seeds(seeds, index):
+    return seeds[index * INTERVAL:(index + 1) * INTERVAL]
+
+
+def write_record(out, judged, intervals):
+    """What a piece writes: what it judged and {interval: entry}."""
+    Path(out).write_text(json.dumps({"judged": judged, "intervals": intervals}), encoding="ascii")
+
+
+def covered(folder, judged):
+    """[the entry of every interval, in order] from the files under `folder`. Red unless each of the 200,000 seeds was
+    judged exactly once: every interval from 0 is in one file, no other one is, and each says it hashed its seeds."""
+    seen = {}
+    for path in sorted(Path(folder).rglob("*.json")):
+        record = json.loads(path.read_text(encoding="ascii"))
+        if record["judged"] != judged:
+            raise SystemExit("%s judged %s, not %s" % (path, record["judged"], judged))
+        for index, entry in record["intervals"].items():
+            if int(index) in seen:
+                raise SystemExit("the seeds of interval %s were judged twice" % index)
+            seen[int(index)] = entry
+    missing = sorted(set(range(INTERVALS)) - seen.keys())
+    if missing or len(seen) != INTERVALS:
+        raise SystemExit("not the %d intervals of %d seeds: missing %s, unknown %s"
+                         % (INTERVALS, WIDE_SEEDS, missing, sorted(seen.keys() - set(range(INTERVALS)))))
+    short = [index for index in range(INTERVALS) if seen[index]["seeds"] != INTERVAL]
+    if short:
+        raise SystemExit("intervals %s did not judge their %d seeds" % (short, INTERVAL))
+    return [seen[index] for index in range(INTERVALS)]
+
+
+def joined(entries):
+    """{surface: the sha256 of the sha256 of each interval, in order}."""
+    surfaces = entries[0]["digests"].keys()
+    if any(entry["digests"].keys() != surfaces for entry in entries):
+        raise SystemExit("the intervals do not have the same surfaces")
+    return {surface: hashlib.sha256(b"".join(bytes.fromhex(entry["digests"][surface]) for entry in entries)).hexdigest()
+            for surface in surfaces}
+
+
+def wide_intervals(mode, indexes, jobs=None):
+    """{interval: {"seeds": how many were hashed, "digests": {surface: sha256}}}; `wide-as-before` puts the GPU pref, the generic-family table and the font manifest back."""
+    if mode not in MODES:
+        raise SystemExit("%r is none of %s" % (mode, ", ".join(MODES)))
+    if mode == "wide-as-before":
+        os.environ[AS_THREE] = "1"
+    seeds = _seeds(WIDE_SEEDS)
+    out = {}
+    for index in indexes:
+        shas = _each(interval_seeds(seeds, index), "no pin", jobs)
+        out[index] = {"seeds": min(len(v) for v in shas.values()) // 32,
+                      "digests": {surface: hashlib.sha256(v).hexdigest() for surface, v in shas.items()}}
+    return out
+
+
+def wide_compare(mode, got):
+    """True where the digests of the 200,000 seeds are the held ones; prints each surface."""
+    import test_every_value_of_a_seed_is_held as held_by
+    if mode == "wide":
+        held = on_this_system(held_by.HELD_WIDE)
+        for surface, digest in got.items():
+            print("%-15s %s  %s" % (surface, digest, "as held" if held.get(surface) == digest else "MOVED"))
+        return got == held
+    held = on_this_system(held_by.BEFORE_THE_GPU_PREF_WIDE)
+    for surface in held:
+        print("%-15s %s  %s" % (surface, got[surface], "as before" if got[surface] == held[surface] else "MOVED"))
     return all(got[surface] == digest for surface, digest in held.items())
+
+
+def wide_whole(mode):
+    entries = wide_intervals(mode, range(INTERVALS))
+    return wide_compare(mode, joined([entries[index] for index in range(INTERVALS)]))
 
 
 def each():
@@ -308,10 +384,14 @@ def _flat(value, at=""):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["wide"]:
-        raise SystemExit(not wide())
-    if sys.argv[1:] == ["wide-as-before"]:
-        raise SystemExit(not wide_as_before())
+    if sys.argv[1:] in [[mode] for mode in MODES]:
+        raise SystemExit(not wide_whole(sys.argv[1]))
+    if sys.argv[1:2] == ["wide-piece"] and len(sys.argv) == 6:
+        mode, piece, pieces, out = sys.argv[2:]
+        write_record(out, mode, wide_intervals(mode, piece_of(int(piece), int(pieces))))
+        raise SystemExit(0)
+    if sys.argv[1:2] == ["wide-verdict"] and len(sys.argv) == 4:
+        raise SystemExit(not wide_compare(sys.argv[2], joined(covered(sys.argv[3], sys.argv[2]))))
     if sys.argv[1:2] == ["against"] and len(sys.argv) == 3:
         raise SystemExit(not against(sys.argv[2]))
     raise SystemExit(__doc__)
