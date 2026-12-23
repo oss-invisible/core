@@ -144,3 +144,24 @@ def test_a_change_the_record_commit_would_leave_behind_stops_it(tmp_path, monkey
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     assert rl.main(["ledger", "--default", "main"]) == 1
     assert "may touch" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("row, published, code", [
+    ({"pr": "oss-invisible/x#0"}, [], 1),
+    ({"pr": "oss-invisible/x#5", "replaced": {"pr": "oss-invisible/x#0"}}, [], 1),
+    ({"pr": "oss-invisible/x#10"}, [], 0),
+    ({"pr": "oss-invisible/x#0"}, ["77.66.0"], 0),
+])
+def test_no_tag_is_cut_while_a_row_of_the_register_has_no_number(tmp_path, monkeypatch, capsys, row, published, code):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.setattr(rl, "tree_version", lambda: "77.66.0")
+    monkeypatch.setattr(rl, "git", lambda *args, **kw: "")
+    monkeypatch.setattr(rl, "wrapper_pin", lambda: "77.66.0")
+    (tmp_path / "ci").mkdir()
+    (tmp_path / "ci" / "regressions.json").write_text(json.dumps([{"test": "tests/test_x.py::test_x", **row}]), encoding="utf-8")
+    (tmp_path / "PUBLISHED.json").write_text(json.dumps({"released": [{"version": v} for v in published]}), encoding="utf-8")
+    assert rl.main(["decide", "--branch", "release/77.x", "--sha", "a" * 40]) == code
+    out = capsys.readouterr().out
+    assert ("tag=v77.66.0" in out) == (code == 0 and not published), out
+    assert ("`#0`" in out) == (code == 1), out

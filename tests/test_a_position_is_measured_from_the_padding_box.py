@@ -39,7 +39,7 @@ class _Injected:
     def query_selector(self, frame, selector, strict=False):
         return selector
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         return {"ok": True}
 
     def check_hit_target(self, frame, element, point):
