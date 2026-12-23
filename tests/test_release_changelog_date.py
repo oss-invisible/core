@@ -288,33 +288,36 @@ def test_record_aligns_the_changelog_after_writing_the_ledger():
 
 def test_the_publish_workflow_stages_the_changelog_it_realigned():
     """Half a remedy is a silent no-op: `record` rewrites the file on the runner
-    and the step that commits used to stage PUBLISHED.json alone, so the new date
-    lived exactly as long as the job did.
+    and a commit that stages PUBLISHED.json alone lets the new date live exactly
+    as long as the job does. The commit is made by scripts/release_line.py, which
+    publish.yml calls.
 
     Skipped outside a checkout - .github/ is not in the sdist.
 
-    Comments are STRIPPED before the scan. They were not at first, and the
-    known-bad bench caught it: replacing the real `if [ -f CHANGELOG.md ]` with
-    `if true` left this test green, because the comment above it mentions the
-    same line and the assertion was reading the explanation rather than the
-    code. That is the defect this project records most often, found here by
-    mutating rather than by rereading.
+    Comments are STRIPPED before the scan, so the assertion reads the code and
+    never the explanation.
     """
     from pathlib import Path
 
-    wf = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "publish.yml"
+    root = Path(__file__).resolve().parents[1]
+    wf = root / ".github" / "workflows" / "publish.yml"
     if not wf.is_file():
         pytest.skip("not a source checkout - .github/ is not shipped")
-    text = "\n".join(line for line in wf.read_text(encoding="utf-8").splitlines()
-                     if not line.lstrip().startswith("#"))
-    ledger_step = text[text.index("git add PUBLISHED.json"):]
-    ledger_step = ledger_step[:ledger_step.index("git commit -m")]
-    assert "git add CHANGELOG.md" in ledger_step, (
+
+    def code(path):
+        return "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
+                         if not line.lstrip().startswith("#"))
+
+    assert "release_line.py ledger" in code(wf), "publish.yml does not record through the script"
+    script = code(root / "scripts" / "release_line.py")
+    ledger_step = script[script.index("def cmd_ledger("):]
+    ledger_step = ledger_step[:ledger_step.index('git("commit"')]
+    assert 'git("add", "--", CHANGELOG)' in ledger_step, (
         "the ledger commit stages PUBLISHED.json and not the changelog `record` "
         "just realigned")
-    assert "if [ -f CHANGELOG.md ]; then" in ledger_step, (
-        "the staging is unconditional; `git add` on a missing path fails the step "
-        "under `bash -e`, and this project has no changelog of its own")
+    assert "if Path(CHANGELOG).is_file():" in ledger_step, (
+        "the staging is unconditional; `git add` on a missing path fails the step, "
+        "and this project has no changelog of its own")
 
 
 # --- record waits for the index ([B348]) ------------------------------------

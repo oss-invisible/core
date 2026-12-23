@@ -575,6 +575,17 @@
   "added": "2026-12-15"
  },
  {
+  "test": "tests/test_the_udp_verdict_is_final_before_the_proxy_is_declared.py::test_an_exit_told_later_ends_the_measurement_in_the_round_of_its_answer",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an exit with one address family the UDP measurement waited for a later round and sent more STUN requests through the proxy",
+  "fix": "oss-invisible/core@39112ad825e0823017da9fbc80c7ff9c4d0adbf3",
+  "pr": "oss-invisible/core#479",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_that_names_what_is_false[an-archive-with-another-sha256]",
   "os": [
    "linux",
@@ -1265,6 +1276,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_the_core_trusts_the_authorities_of_the_system.py::test_a_download_trusts_the_authorities_of_the_system",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy whose authority only the system store holds, the measure of the exit and every download failed, where the browser works",
+  "fix": "oss-invisible/core@f2f20e058f10de68e53fc5c302cd54b192759710",
+  "pr": "oss-invisible/core#480",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_hook_policy.py::test_the_pre_push_of_this_repository_runs_no_test_and_no_check_that_github_runs",
   "os": [
    "linux",
@@ -1923,6 +1945,17 @@
   "fix": "oss-invisible/core@01c349562fc8bf0d0385e6244e33824f0b0662a3",
   "pr": "oss-invisible/core#456",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_whoever_uses_the_core_alone_has_the_viewport_choose_the_screen",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a caller of the core alone had no way to ask for a page bigger than the screen of its seed gives: the viewport did not choose the screen",
+  "fix": "oss-invisible/core@fd8e2dee425f7933127ab6e3dc570a24c3722e74",
+  "pr": "oss-invisible/core#481",
+  "added": "2026-12-22"
  },
  {
   "test": "tests/test_the_viewport_a_client_asks_for_chooses_the_screen.py::test_the_screen_of_a_seed_holds_the_viewport_the_client_asks_for[1366-600]",
