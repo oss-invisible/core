@@ -40,7 +40,7 @@ class _Injected:
     def query_selector(self, frame, selector, strict=False):
         return selector
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         return {"ok": True}
 
     def check_hit_target(self, frame, element, point):
@@ -101,7 +101,8 @@ def test_a_trial_resolves_both_ends_and_sends_no_event():
     a.drag_and_drop("#source", "#target", trial=True,
                     source_position={"x": 7, "y": 9}, target_position={"x": 61, "y": 13})
     assert [m for m, _ in c.sent if m == "Page.dispatchMouseEvent"] == []
-    assert [p["objectId"] for m, p in c.sent if m == "Page.getContentQuads"] == ["#source", "#target"]
+    assert [p["objectId"] for m, p in c.sent if m == "Page.getContentQuads"] == [
+        "#source", "#source", "#target", "#target"]
 
 
 class _Appears(_Injected):

@@ -17,7 +17,7 @@ import machine_digest  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
-HELD = "5d6052c93db6792459fb29354d913ffe2a80c34f2e67ddcda30ab68aca748b23"
+HELD = "51ee9a78369001cb1ae825db3d4c7c3a7b5e052805b26ba37ab5a370cb6afd5e"
 
 
 def test_the_digest_is_the_one_held_here():

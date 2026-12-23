@@ -30,6 +30,11 @@ No drawn value moved: with no pin only the surfaces `font.manifest`, `prefs` and
 `profile`. The bridge tests below put the table and the old manifest (`_font_manifest_before.list`) back and find the digests of
 before.
 
+The output latency of the audio device is drawn from the seed (22, 32 or 42 ms, where it was 20 for every seed), and the profile declares the two
+bounds of the start delay (`audio.start_delay_min_ms`, `_max_ms`, the same for every seed). The surfaces that moved for it are `prefs`, `prefs on
+Linux`, `audio.output_latency_ms`, the two new fields and the `profile` of the sets with a pin; the tests of before put the latency back at 20 and
+take the two bounds out, and find the digests of before.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -47,7 +52,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "eb8fe12e4d1526bf9e282e9e21b6f86db8c1801d0532b93e3c3aa0cd0c6336a0",
+        "prefs": "d1425f416fd83a0463ae9bdafe49949cfbbcbc61d783e8867f61042be3e81c18",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -76,7 +81,9 @@ HELD = {
         "hardware.inverted_colors": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "hardware.accessibility_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "audio.sample_rate": "fcac6aacbf869e12ce3ed558f9e7bdd83098ffe740fcb255adb23e7bbf50121c",
-        "audio.output_latency_ms": "f76f0724e9eb15a77bc94437d6b667b72127fcc024c28e357a8b950147602a99",
+        "audio.output_latency_ms": "bb4600c3ee9a60101068923089da284438ef4ac9383165b6be950af807a2e68f",
+        "audio.start_delay_min_ms": "3c2d7c4352a91194282eb1e4acee807d76cb171db4315c84814a282ea3fadc96",
+        "audio.start_delay_max_ms": "2cb7d92677dd20a4210efc759d345e4811b4671b7de3f49e0b44150921dc3f24",
         "audio.max_channel_count": "b7d6c9a414c5c4eae188ad5ab59b23cd66c5fb44fe1fa22d7f506f0bfccd04c3",
         "codec.av1_enabled": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "codec.webm_encoder_enabled": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
@@ -107,7 +114,6 @@ HELD = {
         "desktop.document_colors": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "desktop.select_styling": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "desktop.word_select_eats_space": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
-        "desktop.srgb_output": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "desktop.os_client_certs": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "desktop.theme_accent": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "desktop.hour_cycle": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
@@ -117,7 +123,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "5c8d4d5a82ee60d240a0fd8ae5e1054c798b3d52835f176d6c1b34daa91ab681",
+        "prefs on Linux": "95b6f8589e96cd89836b57c6d37764c8c7d89ed1aceb905437b0ac685f7d60ab",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
@@ -125,32 +131,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "41e2986a6af7c6ff8a6d63885ca3cfafc871097e645209324b28537460fbcce0",
-        "profile": "489cf1c125cc6930650dda86b2c9930242e89d6fd04b1c2705633abb078c1d1a",
+        "prefs": "aee8b2958a6e59e0bbb71948110bb414344427d62a4574e560ce126147f06d1d",
+        "profile": "e918aeace5ce82fbb996a72958d58e5abd10db6943406897fb8c1566b5ccc23c",
     },
     "screen": {
-        "prefs": "d02808184e257a75f1625f6bc09cb649573b872052b6ee2a76da885e85e7c872",
-        "profile": "3a246f001c55802db80bcf9f91f797bcdaddfe136040891ace60667d7d62f79c",
+        "prefs": "8eb7134998778f24eb401a8e22627db8add04f02aee35f495b41303d1a2cc764",
+        "profile": "04ddab62d550af1377c11a1087b3d5434bde5b8b881806cb94969c218c5263f1",
     },
     "gpu.device": {
-        "prefs": "a6a843685a8dd2e2965ce017babb3b91b63de0df825e6f865c1c29629ca070a8",
-        "profile": "f06c4c0d82a74f523547186cf5bef3f85d87e98d7cd77b12140704c6bd6e310d",
+        "prefs": "8683d898c2d70538614f85ba4161b11d8cd2f808a88b035ba65a1bf9ed0c15bd",
+        "profile": "e01067b2c90426a530c739e310ba1f0f8c07124a59b682062586343809b04b49",
     },
     "screen.taskbar_px": {
-        "prefs": "682b188494e78f547ed08467771fbdb93d33a53d2568147da15cc68f2c3b46b8",
-        "profile": "fb4dff999631b5d81a79c4a27fd1bf5b940cc91e6a12a36ea611816aad46a6bd",
+        "prefs": "d647adc15c8fc5072a6b7d7f447f43d475b0fc3a6f5fc0776352ebe65e586900",
+        "profile": "2275279f9fa6900d78d251cabcc808cd89395e53495627920a06bf0db87805e0",
     },
     "codec": {
-        "prefs": "98c8740a72828f38b756e2c45addad0d3433796610ffe7df36143b071ce3acf0",
-        "profile": "73b5f911f462d8f88c3217369b9dfa257265fa657efad4c81b53c46f451ac7ec",
+        "prefs": "307d8a870b5b6e1854b1ccb1a6997cde95a65a02334f53f164871e081cff92f3",
+        "profile": "b6e3db6f7e90516445630460822fc79c83a401adaeb4d07683f9a9ac7a337336",
     },
     "hardware.concurrency": {
-        "prefs": "fa9e7d35feb67b5898caea1893f29c46742535916c68f37496a72379ac9dcaad",
-        "profile": "4bd14ee7725b2f3e8d5021d945895a280624ecdb82c76ac29592f4ad289123d1",
+        "prefs": "dfe1aa11b248b7978c21f6f5d16bb80638db1ba11073b8dcf5aae10d39f8a443",
+        "profile": "938ce97db73f3a813aa2effed4754c5e50e3625788715630ec5262a430d1c085",
     },
     "font": {
-        "prefs": "155f3982b90a11d248c65a9b7357aa54b62ccd4a93a9e2e00edc82245602a4e3",
-        "profile": "ba93eccf5d85f563d178acc07a2bdf76049cbdabc66a1f066571f7ee04d5c8d1",
+        "prefs": "0329f3998c38daf9e580f2fcb046f02987e50553a3a24122c3fabcead0a3a703",
+        "profile": "21f2f7e75deced7a6f347dfb02712c9c760501291d94f157fcabcbd720efe3f5",
     },
 }
 
@@ -159,7 +165,7 @@ HELD = {
 #: of CI. These, the ones below and `MAIN_WIDE` were one sha256 over all the seeds: they were written again from one
 #: computation of the sha256 of every seed that gave, for each surface, both the digest held before and the one held now.
 HELD_WIDE = {
-    "prefs": "b8e8b35af088cc73acef703f83042f771c0ee143489790ac61b4206f900de051",
+    "prefs": "5ddde16bf2650e5597fc5e5925be36f4d4b50fceb08b81d78f87e8e83236c4b6",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -219,7 +225,6 @@ HELD_WIDE = {
     "desktop.document_colors": "b6538a393ef74feb290bda8eb5154c628f0763b295ad6bd33d60206313744dc6",
     "desktop.select_styling": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
     "desktop.word_select_eats_space": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
-    "desktop.srgb_output": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
     "desktop.os_client_certs": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "desktop.theme_accent": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "desktop.hour_cycle": "b6538a393ef74feb290bda8eb5154c628f0763b295ad6bd33d60206313744dc6",
@@ -229,7 +234,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "8ab72418144658dfcc8849712f67af103464921be65d9de968ad4e96b83a667f",
+    "prefs on Linux": "869d1fd2d341d86ce919c656361ec517c15fa793c42b618a4efca1b475f149ab",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "18d217ddb2b792cc2c99602be7be00431e9b048d278c2655a3f106cf11867f2d",
              "win32": "c09fbd7006d8415c416c7ba8aa236d5fcc92ef760ec00b18cc8ffee99f3bf581"},
@@ -334,6 +339,9 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
         profile["hardware.accessibility_overrides"] = flags.pop()
         profile["hardware.generics"] = judge.GENERICS
         profile["font.manifest"] = judge.MANIFEST_BEFORE
+        profile["desktop.srgb_output"] = True  # the field went with the pref it wrote; every seed had True
+        profile["audio.output_latency_ms"] = judge.LATENCY_BEFORE_ITS_DRAW
+        del profile["audio.start_delay_min_ms"], profile["audio.start_delay_max_ms"]
         return dict(out, profile=profile)
 
     monkeypatch.setattr(judge, "values", as_before)

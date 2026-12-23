@@ -20,9 +20,8 @@ click was written when a sleeping client thread woke up, a loaded runner woke it
 after the press, when Gecko's transient user activation had run out (the file picker of `<input type=file>` never opened). A command
 written early waits in the engine, which does not sleep on a loaded host's schedule; one written late can only be late.
 
-What the client still holds: an UNTAGGED command (`insertText`: its schema declares no `stroke` and no `at`, so the engine cannot hold
-it) goes at its instant; a PACED command (the pointer's `Pacer` owns its clock and drops the events that are late on purpose) was already
-waited for by its caller; and the call returns at the planned end of the gesture (`finish(until_ms)`, a click's last gap).
+What the client still holds: a PACED command (the pointer's `Pacer` owns its clock and drops the events that are late on purpose) was
+already waited for by its caller; and the call returns at the planned end of the gesture (`finish(until_ms)`, a click's last gap).
 
 The keyboard, the pointer and the wheel all send through here; a second copy of the schedule is the defect this replaced.
 """
@@ -77,25 +76,19 @@ class Stroke:
         if left > 0.0:
             self._wait(left)
 
-    def send(self, method: str, params: dict, at_ms: float, *, tagged: bool = True, paced: bool = False,
+    def send(self, method: str, params: dict, at_ms: float, *, paced: bool = False,
              on_result: Optional[Callable[[Any], None]] = None) -> None:
         """Send `method` for `at_ms` from the start of the stroke and return without its reply.
 
-        A `tagged` command carries `stroke` and `at` and is written at once, or EARLY_MS before its instant when that is still ahead:
-        the engine holds it until `at_ms` (StrokeBirth), so the client sleeps only for the part of the instant further than EARLY_MS,
-        and not at all when none is left. `tagged` False leaves the command as it is: a command whose schema does not declare `stroke`
-        and `at` (the closed world of the protocol rejects an undeclared field) cannot be held by the engine, so it is written AT its
-        instant, after a sleep on the client's clock. `paced` True means the caller already waited for the instant (the pointer's
+        The command carries `stroke` and `at` and is written at once, or EARLY_MS before its instant when that is still ahead: the
+        engine holds it until `at_ms` (StrokeBirth), so the client sleeps only for the part of the instant further than EARLY_MS,
+        and not at all when none is left. `paced` True means the caller already waited for the instant (the pointer's
         `Pacer` owns its clock and may drop or delay an event on purpose), and none is waited for here. `on_result` receives the reply
         when the stroke ends."""
-        if not paced:
-            if not tagged:
-                self.hold_until(at_ms)
-            elif at_ms - EARLY_MS > self.elapsed_ms():
-                self.hold_until(at_ms - EARLY_MS)
-        if tagged:
-            params["stroke"] = self.id
-            params["at"] = float(at_ms)
+        if not paced and at_ms - EARLY_MS > self.elapsed_ms():
+            self.hold_until(at_ms - EARLY_MS)
+        params["stroke"] = self.id
+        params["at"] = float(at_ms)
         send_async = getattr(self._c, "send_async", None)
         try:
             if send_async is not None:

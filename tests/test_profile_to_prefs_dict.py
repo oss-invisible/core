@@ -21,9 +21,10 @@ _FAMILY = {d["label"]: d["family"] for d in _webgl_personas._gfx_devices()[INTEL
 # 9673616: the same 71 keys for every seed measured (300 seeds). Written out here, not read from the code under test.
 BASE_KEYS = frozenset("""
 accessibility_overrides app_code_name app_version audio_max_channel_count audio_output_latency_ms audio_sample_rate
+audio_start_delay_max_ms audio_start_delay_min_ms
 av1_enabled branding browsing_history dark_theme desktop_document_colors desktop_drag_threshold desktop_hour_cycle
 desktop_os_client_certs desktop_overlay_scrollbars desktop_palette desktop_scroll_to_click desktop_scrollbar_size
-desktop_scrollbar_style desktop_select_on_focus desktop_select_styling desktop_srgb_output desktop_text_scale
+desktop_scrollbar_style desktop_select_on_focus desktop_select_styling desktop_text_scale
 desktop_theme_accent desktop_word_select_eats_space dpr fake_media_devices font_alpha_ladder font_cleartype_contrast
 font_cleartype_gamma font_cleartype_level font_cleartype_pixel_structure font_cleartype_rendering_mode
 font_dialog_family font_freetype_contrast font_freetype_gamma font_manifest font_monospace_size
@@ -62,6 +63,8 @@ def _expected(p):
         "media_enumeration_ms": p.hardware.media_enumeration_ms,
         "audio_sample_rate": p.audio.sample_rate,
         "audio_output_latency_ms": p.audio.output_latency_ms,
+        "audio_start_delay_min_ms": p.audio.start_delay_min_ms,
+        "audio_start_delay_max_ms": p.audio.start_delay_max_ms,
         "audio_max_channel_count": p.audio.max_channel_count,
         "av1_enabled": p.codec.av1_enabled,
         "mediasource_mp4": p.codec.mediasource_mp4,

@@ -72,7 +72,6 @@ NODES = (
     pref("browser.display.document_color_use", ("desktop.document_colors",), int),
     pref("dom.forms.select.customstyling", ("desktop.select_styling",), bool),
     pref("layout.word_select.eat_space_to_next_word", ("desktop.word_select_eats_space",), bool),
-    pref("gfx.color_management.force_srgb", ("desktop.srgb_output",), bool),
     pref("security.osclientcerts.autoload", ("desktop.os_client_certs",), bool),
     # LookAndFeel integers that are constants of the Windows code and that the GTK build would answer from the host's
     # theme. All ints (nsXPLookAndFeel reads them with GetInt).

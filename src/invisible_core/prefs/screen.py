@@ -48,6 +48,10 @@ NODES = (
     pref("zoom.stealth.screen.popup_ui", _PANEL, lambda w, h, dpr: _frame_at(dpr, w, h).popup_ui),
     # The client origin of a popup for an out-of-process frame before its first matrix (retail 159.0).
     pref("zoom.stealth.screen.popup_client_top", _PANEL, lambda w, h, dpr: _frame_at(dpr, w, h).popup_client_top),
+    # No window is sized below these, real or declared: the host's own minimum
+    # is at the host's scale.
+    pref("zoom.stealth.screen.min_track_width", _PANEL, lambda w, h, dpr: _frame_at(dpr, w, h).min_track_width),
+    pref("zoom.stealth.screen.min_track_height", _PANEL, lambda w, h, dpr: _frame_at(dpr, w, h).min_track_height),
     # The screen and its work area in device pixels: the whole width, and the height minus the taskbar at the scale.
     pref("zoom.stealth.screen.device_width", ("screen.width",)),
     pref("zoom.stealth.screen.device_height", ("screen.height",)),

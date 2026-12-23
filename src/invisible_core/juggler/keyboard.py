@@ -646,7 +646,7 @@ class Keyboard:
             self.up("AltGraph")
 
     def _born(self, params: dict) -> dict:
-        """A key event's parameters with its latency, when the session has
+        """A key event's (or an inserted text's) parameters with its latency, when the session has
         one: the engine creates the event, waits that long and hands it
         over, so the page's handler runs after the event's birth as it does
         for a real keyboard ([B299]).
@@ -876,12 +876,8 @@ class Keyboard:
     def insert_text(self, text: str) -> None:
         """The text goes in without key events. This is what is needed for
         a character that is not on the layout."""
-        # No `stroke` and no `at`: the command does not declare them, and the protocol rejects what it does not declare. Inside a
-        # stroke it is still written AT its instant (the client sleeps for it, where a tagged command goes up to EARLY_MS earlier), and its
-        # reply is collected with the others. The engine keeps it in the page's one
-        # order of input commands, so it never overtakes a key still waiting for its birth.
-        # ⛔ KNOWN LIMIT: an input event with no key (this one) is born at its delivery, not at the plan's instant: after a stall it
-        # carries the delivery's time, where a key of the same stroke carries the plan's.
+        # Born as a key is: it carries the latency of the session and the instant of its stroke, so its composition events are
+        # created with the keys of the plan and not at their delivery, and the engine holds it in the page's one order of input.
         with self._stroking():
             self._at = self._mark = max(self._mark, self._at)
-            self._stroke.send("Page.insertText", {"text": text}, self._at, tagged=False)
+            self._stroke.send("Page.insertText", self._born({"text": text}), self._at)

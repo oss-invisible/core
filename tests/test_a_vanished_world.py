@@ -145,7 +145,7 @@ class _Resolver:
     def query_selector(self, frame, selector, strict=False):
         return "element"
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         if self.refuse_states:
             self.refuse_states -= 1
             raise ContextDestroyed("Execution context was destroyed")

@@ -34,6 +34,8 @@ IN_THE_BASELINE = {NOISE}
 OUTSIDE_THE_BASELINE = {
     "zoom.stealth.audio.sample_rate",
     "zoom.stealth.audio.output_latency_ms",
+    "zoom.stealth.audio.start_delay_min_ms",
+    "zoom.stealth.audio.start_delay_max_ms",
     "zoom.stealth.audio.max_channel_count",
 }
 SEEDS = (1, 2, 3, 42, 777, 123456)

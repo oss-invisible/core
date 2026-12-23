@@ -109,6 +109,12 @@ class Frame:
         #: the aborted navigations, with their text, for whoever was
         #: waiting on them
         self.aborted: dict = {}
+        #: HTTPS-First's fall back to http (`Lifecycle._successor`): the count
+        #: of `asked` when each navigation started, the successor the engine
+        #: named on an abort (Firefox 78), and the successor a wait moved on to.
+        self._asked_when: dict = {}
+        self._named: dict = {}
+        self.fallback: dict = {}
         #: Where in the connection's event stream (`EventListeners.delivered`)
         #: each navigation was first reported started, and every document the
         #: frame has committed, in order, as (place, navigation, url). Kept
@@ -201,6 +207,9 @@ class Lifecycle:
         # navigationId for a main document and its redirects). `goto` checks
         # its commit against it (`_check_landed`). Bounded: the oldest go.
         self._went = {}
+        # Every hop of each navigation's document request and how it ended, for `_successor`. Bounded as `_went`.
+        self._hops = {}
+        self._hop_of: dict = {}
         self._last_activity = time.monotonic()
         #: The last moment more than two requests were in flight, which is
         #: where networkidle2's quiet is measured from.
@@ -424,6 +433,7 @@ class Lifecycle:
                 return None
             f.navigation = p["navigationId"]
             f._started.setdefault(f.navigation, self.c.delivered)
+            f._asked_when.setdefault(f.navigation, f.asked)
             # ⛔ THIS is where the correctness of the whole file lives: the
             # states of the previous document do NOT count for this one.
             f.states = set()
@@ -488,6 +498,9 @@ class Lifecycle:
             if f is None:
                 return None
             f.aborted[p["navigationId"]] = p.get("errorText", "aborted")
+            named = p.get("httpsFirstFallbackNavigationId")
+            if named:
+                f._named[p["navigationId"]] = named
             return f
 
         if method == "Page.sameDocumentNavigation":
@@ -535,6 +548,7 @@ class Lifecycle:
             nav = p.get("navigationId")
             if nav:
                 self._record_went(nav, p.get("url"))
+                self._record_hop(nav, p)
             frame_id = p.get("frameId")
             replaced = p.get("redirectedFrom")
             if replaced:
@@ -550,7 +564,14 @@ class Lifecycle:
             self._last_activity = time.monotonic()
             if len(self._open) > 2:
                 self._last_crowded = self._last_activity
+        elif method == "Network.responseReceived":
+            hop = self._hop_of.get(p.get("requestId"))
+            if hop is not None:
+                hop["status"] = p.get("status")
         elif method in ("Network.requestFinished", "Network.requestFailed"):
+            hop = self._hop_of.get(p.get("requestId"))
+            if hop is not None and method == "Network.requestFailed":
+                hop["failed"] = True
             if len(self._open) > 2:
                 self._last_crowded = time.monotonic()
             # An end for a request not held is nothing: a response without its request does arrive for real (a load
@@ -732,6 +753,9 @@ class Lifecycle:
                                          replaced=replaced, children=children)
             if replaced == "follow":
                 return landed
+            f = self.frames.get(frame_id)
+            if f is not None:
+                navigation = f.fallback.get(navigation, navigation)
         return navigation
 
     def wait_for_navigation_start(self, frame_id: str, previous: Optional[str],
@@ -892,18 +916,26 @@ class Lifecycle:
                         # in its place; `outcome` finds it once it commits.
                         pass
                     elif navigation and navigation in f.aborted:
+                        successor, undecided = self._successor(f, navigation)
+                        if successor is not None:
+                            f.fallback[navigation] = successor
+                            navigation = successor
+                            continue
                         # Stopped by a navigation the caller asked for after
                         # this one (`asked`, the frame's count when this one
                         # was sent): upstream Playwright calls that
                         # interrupted, naming the new address, and not an
                         # error page (`second_goto_probe.py upstream`).
-                        if asked is not None and f.asked > asked:
+                        if undecided:
+                            pass
+                        elif asked is not None and f.asked > asked:
                             raise NavigationInterrupted(
                                 'Navigation %s is interrupted by another '
                                 'navigation to "%s"'
                                 % ('to "%s"' % url if url else navigation,
                                    f.asked_url), navigation)
-                        raise NavigationError(f.aborted[navigation], navigation)
+                        if not undecided:
+                            raise NavigationError(f.aborted[navigation], navigation)
                     if navigation is not None:
                         decided = f.outcome(navigation, after)
                         if (decided is not None and decided[0] != navigation
@@ -1053,6 +1085,8 @@ class Lifecycle:
                                          timeout=timeout, after=after, url=url,
                                          began=began, replaced=replaced,
                                          children=children, asked=asked)
+            # HTTPS-First's fall back: the navigation that went on to the http address is the one this command made.
+            nav = self.frames[fid].fallback.get(nav, nav)
             if landed == nav:
                 self._check_landed(fid, nav, url)
         return {"navigationId": nav, "landed": landed,
@@ -1108,6 +1142,62 @@ class Lifecycle:
         self._went[navigation_id] = url
         while len(self._went) > _WENT_KEPT:
             del self._went[next(iter(self._went))]
+
+    def _record_hop(self, navigation_id: str, p: dict) -> None:
+        """One hop of a navigation's document request. Under `_cv`."""
+        hop = {"url": p.get("url") or "", "first": not p.get("redirectedFrom"),
+               "status": None, "failed": False, "rid": p.get("requestId")}
+        self._hops.setdefault(navigation_id, []).append(hop)
+        self._hop_of[hop["rid"]] = hop
+        while len(self._hops) > _WENT_KEPT:
+            for old in self._hops.pop(next(iter(self._hops))):
+                self._hop_of.pop(old["rid"], None)
+
+    def _successor(self, f: Frame, navigation: str):
+        """Whether the aborted `navigation` is HTTPS-First's upgrade, which
+        the browser gave up to load the http address: `(successor, False)` if
+        so, `(None, True)` while an event that decides it has not arrived, and
+        `(None, False)` if not, so the abort stands.
+
+        Firefox 78 names the successor on the abort event
+        (`httpsFirstFallbackNavigationId`), a fact of the engine. Firefox 77
+        does not, and all of these must hold: the abort is NS_BINDING_ABORTED
+        and `navigation` never committed; the caller has asked for no other
+        address since it started; the frame has a later navigation whose first
+        request is an http URL U; and `navigation` requested https + the rest
+        of U, and that request failed (cancelled included: the engine cancels
+        it when http answers first) or was answered 400 or more.
+
+        ⛔ One false positive is left, and accepted: a page's script that goes
+        to U itself while the https request for it is failing. The wait then
+        follows it, to the very page the caller asked for.
+        """
+        named = f._named.get(navigation)
+        if named:
+            return named, False
+        later = f.navigation
+        no = (None, False)
+        if (f.aborted.get(navigation) != "NS_BINDING_ABORTED"
+                or later is None or later == navigation
+                or f._asked_when.get(navigation) != f.asked
+                or any(c[1] == navigation for c in f._commits)):
+            return no
+        # Once the later navigation has ended, a missing event will not come.
+        over = later in f.aborted or any(c[1] == later for c in f._commits)
+        first = next((h for h in self._hops.get(later, ()) if h["first"]), None)
+        if first is None:
+            return (None, True) if not over else no
+        url = first["url"].split("#", 1)[0]
+        if not url.startswith("http://"):
+            return no
+        upgraded = "https://" + url[len("http://"):]
+        hops = [h for h in self._hops.get(navigation, ())
+                if h["url"].split("#", 1)[0] == upgraded]
+        if any(h["failed"] or (h["status"] or 0) >= 400 for h in hops):
+            return later, False
+        if hops and hops[-1]["status"] is None and not over:
+            return None, True
+        return no
 
     # ── inspection ──────────────────────────────────────────────────────────
     def frame_tree(self) -> dict:
