@@ -1448,7 +1448,7 @@
   ],
   "defect": "the probes of the exit sent a proxy a CONNECT and a SOCKS5 greeting that the browser does not send",
   "fix": "oss-invisible/core@d5ca2eed89e9de732809893ef862410df4b45b1a",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#504",
   "added": "2026-12-22"
  },
  {
