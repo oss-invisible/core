@@ -187,7 +187,7 @@ RENEW_AFTER_S = 24 * 3600
 #: Older than this the launch waits for the renewal (the engine ignores a CRLite filter at ten days).
 RENEW_IN_LINE_AFTER_S = 5 * 24 * 3600
 #: How long a launch that waits gives the changes feed to answer: the bound the GeoIP check of a launch has.
-RENEW_ANSWER_S = 15.0
+RENEW_ANSWER_S = 5.0
 #: The most a launch that waits spends on a renewal, the answer of the feed included.
 RENEW_TOTAL_S = 60.0
 #: After a renewal that failed, no launch of the machine starts or waits for another one for this long.
@@ -653,7 +653,8 @@ def _renew_if_old(root: Path, eng: _Engine, ready: Ready, now: datetime) -> Read
             return _placeable(root, eng) or ready
         waited = RENEW_TOTAL_S
     _record_failure(root, now)
-    _say_renewal_once("the security state is not renewed after %d seconds; this launch starts with the one in the cache" % waited)
+    _say_renewal_once("the security state is not renewed after %d seconds; this launch starts with the one in the cache. To avoid the wait, run `invisible-playwright fetch` "
+                      "(for a container, when its image is built) or set %s to a ready directory." % (waited, environment.SECURITY_STATE))
     return ready
 
 
