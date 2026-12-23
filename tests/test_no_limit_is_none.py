@@ -15,6 +15,7 @@ import pytest
 from invisible_core.juggler import PageActs, deadline as deadline_module
 from invisible_core.juggler.actions import Actions, ElementNotActionable
 from invisible_core.juggler.deadline import Deadline
+from _module_time import own_time
 
 
 class _Clock:
@@ -30,7 +31,7 @@ class _Clock:
 @pytest.fixture
 def jumping_clock(monkeypatch):
     clock = _Clock()
-    monkeypatch.setattr(deadline_module.time, "monotonic", clock.monotonic)
+    own_time(monkeypatch, deadline_module, monotonic=clock.monotonic)
     return clock
 
 
@@ -61,7 +62,7 @@ def test_what_is_left_never_exceeds_the_budget(monkeypatch, now):
     1005.36...). It turned a test on the actions' deadline red on Windows
     3.11, where the clock moves in steps of about 15 ms. The known-bad inputs
     are those clock values; the clock does not move between the two reads."""
-    monkeypatch.setattr(deadline_module.time, "monotonic", lambda: now)
+    own_time(monkeypatch, deadline_module, monotonic=lambda: now)
     d = Deadline(20.0)
     assert d.left() == 20.0, d.left()
     assert d.slice(30.0) == 20.0
@@ -96,7 +97,7 @@ def _actions(injected):
 
 @pytest.mark.unit
 def test_wait_for_selector_without_a_limit_outlasts_any_number(jumping_clock, monkeypatch):
-    monkeypatch.setattr("invisible_core.juggler.actions.time.sleep", lambda s: None)
+    own_time(monkeypatch, "invisible_core.juggler.actions", sleep=lambda s: None)
     injected = _Injected()
     assert _actions(injected).wait_for_selector("#late", state="attached",
                                                 timeout=None) == "node"
@@ -105,7 +106,7 @@ def test_wait_for_selector_without_a_limit_outlasts_any_number(jumping_clock, mo
 
 @pytest.mark.unit
 def test_wait_for_selector_with_a_limit_still_gives_up(jumping_clock, monkeypatch):
-    monkeypatch.setattr("invisible_core.juggler.actions.time.sleep", lambda s: None)
+    own_time(monkeypatch, "invisible_core.juggler.actions", sleep=lambda s: None)
     with pytest.raises(ElementNotActionable):
         _actions(_Injected()).wait_for_selector("#late", state="attached",
                                                 timeout=30.0)
@@ -147,7 +148,7 @@ def test_a_deadline_has_passed_the_moment_no_time_is_left(monkeypatch):
     """Windows' monotonic clock moves in steps of about 15 ms: a read at the
     very moment of the deadline is `left() == 0`, and must be `passed()` too,
     or a wait with no time left believes it has some."""
-    monkeypatch.setattr(deadline_module.time, "monotonic", lambda: 100.0)
+    own_time(monkeypatch, deadline_module, monotonic=lambda: 100.0)
     d = Deadline(0.0)
     assert d.left() == 0.0
     assert d.passed()

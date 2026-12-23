@@ -53,19 +53,42 @@ def sweep(seeds, jobs=1):
         return [found for chunk in pool.map(_chunk, cuts) for found in chunk]
 
 
-def wide():
-    seeds = judge._seeds(200_000)
-    found = sweep(seeds, jobs=None)
+def wide_intervals(indexes, jobs=None):
+    """{interval: {"seeds": how many were judged, "found": [[seed, the invariant's name, the value as text]]}}."""
+    seeds = judge._seeds(judge.WIDE_SEEDS)
+    out = {}
+    for index in indexes:
+        these = judge.interval_seeds(seeds, index)
+        out[index] = {"seeds": len(these),
+                      "found": [[seed, name, "%s" % (value,)] for seed, name, value in sweep(these, jobs)]}
+    return out
+
+
+def report(entries):
+    """Prints every invariant over the entries of the intervals; True where no seed breaks one."""
+    found = [each for entry in entries for each in entry["found"]]
     seeds_of = collections.Counter(name for _, name, _ in found)
     for i in INVARIANTS:
         print("%-12s %s" % ("%d seeds" % seeds_of[i.name] if seeds_of[i.name] else "holds", i.what))
     for seed, name, value in found[:20]:
         print("    seed %d, %s: %s" % (seed, name, value))
-    print("%d seeds, %d with an impossible value" % (len(seeds), len({seed for seed, _, _ in found})))
+    print("%d seeds, %d with an impossible value"
+          % (sum(entry["seeds"] for entry in entries), len({seed for seed, _, _ in found})))
     return not found
+
+
+def wide():
+    entries = wide_intervals(range(judge.INTERVALS))
+    return report([entries[index] for index in range(judge.INTERVALS)])
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["wide"]:
         raise SystemExit(not wide())
+    if sys.argv[1:2] == ["wide-piece"] and len(sys.argv) == 5:
+        piece, pieces, out = sys.argv[2:]
+        judge.write_record(out, "invariants", wide_intervals(judge.piece_of(int(piece), int(pieces))))
+        raise SystemExit(0)
+    if sys.argv[1:2] == ["wide-verdict"] and len(sys.argv) == 3:
+        raise SystemExit(not report(judge.covered(sys.argv[2], "invariants")))
     raise SystemExit(__doc__)
