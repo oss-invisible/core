@@ -178,6 +178,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -1064,9 +1065,32 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
 PROVE_TIMEOUT = 600  # seconds for the one test on the parent
 
 
+#: Waits before each new try of a fetch that the network did not answer, 110 s in all (the waits of scripts/ci_git_network.py, which this file cannot
+#: import: a workflow reads the checker of main as a file of its own).
+FETCH_WAITS_S = (5, 15, 30, 60)
+#: What git says when it did not reach origin. A commit origin does not serve is none of these: it is asked once.
+_NETWORK_AWAY = re.compile(r"could not resolve host|unable to access|connection (?:timed out|reset|refused)|early eof|rpc failed|"
+                           r"remote end hung up|operation too slow|returned error: 5\d\d", re.I)
+
+
+def _asking_again(once) -> subprocess.CompletedProcess:
+    """`once()`, a fetch, asked again while the network does not answer."""
+    got = once()
+    for wait in FETCH_WAITS_S:
+        if got.returncode == 0 or not _NETWORK_AWAY.search(got.stderr or ""):
+            break
+        print("git fetch did not reach origin: again in %d s" % wait, file=sys.stderr, flush=True)
+        time.sleep(wait)
+        got = once()
+    return got
+
+
 def _git_out(gitdir: Path | str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=300)
+    def once():
+        return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=300)
+
+    return _asking_again(once) if args[0] == "fetch" else once()
 
 
 def _resolve_parent(root: Path, sha: str) -> tuple[str | None, str]:
@@ -1557,7 +1581,10 @@ def _fix_is_absent(run, root: Path, fix: str, series: str) -> tuple[bool, str]:
     fix, or when that cannot be decided (a commit the clone lacks is fetched; a shallow clone is deepened, since its history proves an
     ancestry and never its absence)."""
     def git(*args: str) -> subprocess.CompletedProcess:
-        return _call(run, ["git", "-C", str(root), *args])
+        def once():
+            return _call(run, ["git", "-C", str(root), *args])
+
+        return _asking_again(once) if args[0] == "fetch" else once()
 
     def shallow() -> bool:
         return git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"

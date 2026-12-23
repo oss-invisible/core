@@ -784,17 +784,6 @@
   "added": "2026-12-10"
  },
  {
-  "test": "tests/test_a_drag_lands_where_it_is_told.py::test_each_end_is_pressed_and_released_at_its_offset",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a drag pressed and released on the exact centre of its two elements, a point a hand does not hit twice, and the offsets a client gave for either end were dropped without a word",
-  "fix": "oss-invisible/core@3c0dfadcf0dc2df1c2a4dcf89b6c073b610540a6",
-  "pr": "oss-invisible/core#490",
-  "added": "2026-12-23"
- },
- {
   "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
   "os": [
    "linux",
@@ -903,6 +892,17 @@
   "fix": "oss-invisible/core@b29faec8b7e3781b96b07297d5d1206ff828c514",
   "pr": "oss-invisible/core#408",
   "added": "2026-12-14"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_goto_follows_the_fall_back_to_http",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED while the page opened: the engine falls back to http with a new navigation that closes the first, and the client followed only the first",
+  "fix": "oss-invisible/core@c1ee6e5be8f833ba4756f243c3958edeb9c069f8",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone.py::test_an_address_with_no_country_takes_the_country_of_the_zone",
@@ -1507,28 +1507,6 @@
   "added": "2026-12-19"
  },
  {
-  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_click_presses_inside_the_border",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a pointer action's position was added to the corner of the border box, so on an element with a border it landed on the border where Playwright lands inside it",
-  "fix": "oss-invisible/core@b3aff3c080241420b731e0df8a7973b3d720a257",
-  "pr": "oss-invisible/core#490",
-  "added": "2026-12-23"
- },
- {
-  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_link_on_two_lines_is_measured_from_the_box_of_both",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a position on a link that wraps over two lines was measured from the box of its first line, so the click landed elsewhere than with Playwright",
-  "fix": "oss-invisible/core@7b137497764987f7df6035e538e9a89234fd70a2",
-  "pr": "oss-invisible/core#490",
-  "added": "2026-12-23"
- },
- {
   "test": "tests/test_profile_to_prefs_dict.py::test_to_prefs_dict_has_the_keys_of_the_base_but_the_ones_the_profile_has_no_field_for",
   "os": [
    "linux",
@@ -1560,6 +1538,17 @@
   "fix": "oss-invisible/core@c7c073e908cc8baede09a7a3869be7fb0c885692",
   "pr": "oss-invisible/core#442",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_covered_page_is_brought_to_front_before_it_is_waited_on.py::test_a_hidden_page_is_brought_to_the_front_and_checked_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an action on a page covered by another tab waited for animation frames of a hidden page, seconds each, and with many covered pages that animate ran out its whole timeout",
+  "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_profile_to_prefs_dict.py::test_screen_avail_h_is_the_height_the_engine_is_given_at_a_scale_other_than_1",
@@ -2353,72 +2342,72 @@
   "pr": "oss-invisible/core#466",
   "added": "2026-12-21"
  },
-  {
-    "test": "tests/test_regressions_fix_ancestry.py::test_a_row_whose_fix_the_commit_judged_does_not_contain_is_red",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "a row whose fix is a commit of a trial branch was skipped by every candidate, in silence",
-    "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
-    "pr": "oss-invisible/core#467",
-    "added": "2026-12-21"
-  },
-  {
-    "test": "tests/test_regressions_fix_ancestry.py::test_a_row_of_main_may_trade_a_fix_that_main_lacks_for_one_that_it_holds",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "a row of main could not replace a fix that main does not contain with the commit that is on main",
-    "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
-    "pr": "oss-invisible/core#467",
-    "added": "2026-12-21"
-  },
-  {
-    "test": "tests/test_regressions_fix_ancestry.py::test_the_repository_judged_is_the_one_of_root_origin_never_the_jobs",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "a job that ran the registry of another repository judged its rows of the job's repository on the wrong history",
-    "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
-    "pr": "oss-invisible/core#467",
-    "added": "2026-12-22"
-  },
-  {
-    "test": "tests/test_regressions_fix_ancestry.py::test_a_new_fix_that_carries_another_change_than_the_old_one_is_red",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "a row of main could trade its fix for any commit of main, also one that does not carry the fix",
-    "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
-    "pr": "oss-invisible/core#467",
-    "added": "2026-12-22"
-  },
-  {
-    "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_a_line_that_ended_is_red_in_every_round_that_can_reach_the_queue",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "ci/wrapper-line named a branch deleted when the line was merged into the wrapper's main: the round of the pull request was green, because it tried the branch its body declared, and the merge queue, which has no body, was the first red (run 50992338883)",
-    "fix": "oss-invisible/core@e3633932fe4824a42c3ae492537e66c44eac3fe6",
-    "pr": "oss-invisible/core#469",
-    "added": "2026-12-22"
-  },
-  {
-    "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg",
-    "os": [
-      "linux",
-      "windows"
-    ],
-    "defect": "the job that runs the wrapper's unit suite on this core kept one process after the wrapper's own legs moved to four workers: 26 minutes on Windows with a limit of 30, so a slower runner was cut with a fifth of the suite still to run and the round was red with no failing test (run 50995512958)",
-    "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
-    "pr": "oss-invisible/core#469",
-    "added": "2026-12-22"
-  },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_row_whose_fix_the_commit_judged_does_not_contain_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row whose fix is a commit of a trial branch was skipped by every candidate, in silence",
+  "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_row_of_main_may_trade_a_fix_that_main_lacks_for_one_that_it_holds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row of main could not replace a fix that main does not contain with the commit that is on main",
+  "fix": "oss-invisible/core@498c0b7354734e4c53d04de7bbe1db78dab4bf04",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_the_repository_judged_is_the_one_of_root_origin_never_the_jobs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a job that ran the registry of another repository judged its rows of the job's repository on the wrong history",
+  "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_regressions_fix_ancestry.py::test_a_new_fix_that_carries_another_change_than_the_old_one_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row of main could trade its fix for any commit of main, also one that does not carry the fix",
+  "fix": "oss-invisible/core@9dcf5deb9f20a829895bc10275f11f8ae5ccc6e1",
+  "pr": "oss-invisible/core#467",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_a_line_that_ended_is_red_in_every_round_that_can_reach_the_queue",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "ci/wrapper-line named a branch deleted when the line was merged into the wrapper's main: the round of the pull request was green, because it tried the branch its body declared, and the merge queue, which has no body, was the first red (run 50992338883)",
+  "fix": "oss-invisible/core@e3633932fe4824a42c3ae492537e66c44eac3fe6",
+  "pr": "oss-invisible/core#469",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the job that runs the wrapper's unit suite on this core kept one process after the wrapper's own legs moved to four workers: 26 minutes on Windows with a limit of 30, so a slower runner was cut with a fifth of the suite still to run and the round was red with no failing test (run 50995512958)",
+  "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
+  "pr": "oss-invisible/core#469",
+  "added": "2026-12-22"
+ },
  {
   "test": "tests/test_regressions_fix_ancestry.py::test_a_shallow_checkout_that_another_process_completed_meanwhile_is_judged",
   "os": [
@@ -2453,6 +2442,28 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_no_step_reads_a_script_from_the_web_with_one_try",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Windows step piped the uv installer from the web into the shell with one try, so one dropped connection turned a whole run red",
+  "fix": "oss-invisible/core@2df1c521bf764b5c403425caf846475bb4518187",
+  "pr": "oss-invisible/core#493",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_a_fetch_of_the_checker_is_asked_again_only_when_origin_was_not_reached",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the registry checker asked a git fetch once, so one dropped connection or one failed name lookup turned a whole run red",
+  "fix": "oss-invisible/core@2df1c521bf764b5c403425caf846475bb4518187",
+  "pr": "oss-invisible/core#493",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
   "os": [
    "linux",
@@ -2472,6 +2483,39 @@
   "defect": "the test of the measure through two proxies judged that they did not wait for each other by a bound of 2.7 s on two answers of 1.5 s, and a Windows runner took 2.84 s with the requests in parallel (run 51197663510)",
   "fix": "oss-invisible/core@92d189b0fdc8b163eb5353bee061c2553d0592da",
   "pr": "oss-invisible/core#473",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_drag_lands_where_it_is_told.py::test_each_end_is_pressed_and_released_at_its_offset",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a drag pressed and released on the exact centre of its two elements, a point a hand does not hit twice, and the offsets a client gave for either end were dropped without a word",
+  "fix": "oss-invisible/core@3c0dfadcf0dc2df1c2a4dcf89b6c073b610540a6",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_click_presses_inside_the_border",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pointer action's position was added to the corner of the border box, so on an element with a border it landed on the border where Playwright lands inside it",
+  "fix": "oss-invisible/core@b3aff3c080241420b731e0df8a7973b3d720a257",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_link_on_two_lines_is_measured_from_the_box_of_both",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a position on a link that wraps over two lines was measured from the box of its first line, so the click landed elsewhere than with Playwright",
+  "fix": "oss-invisible/core@7b137497764987f7df6035e538e9a89234fd70a2",
+  "pr": "oss-invisible/core#490",
   "added": "2026-12-23"
  },
  {

@@ -94,9 +94,11 @@ DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
     "screen_panel": (P + "screen.width", P + "screen.height", P + "screen.avail_device_width",
                      P + "screen.avail_device_height", "layout.css.devPixelsPerPx"),
     "dpr": ("layout.css.devPixelsPerPx", P + "screen.frame_border", P + "screen.popup_ui",
-            P + "screen.popup_client_top"),
+            P + "screen.popup_client_top", P + "screen.min_track_width",
+            P + "screen.min_track_height"),
     "cores": (P + "hw_concurrency",),
     "render_noise": (P + "fpp.hw_seed",),
+    "audio_latency": (P + "audio.output_latency_ms",),
 }
 
 #: dimension -> a prefix: every pref under it is a function of the dimension's own prefs, checked as one group.

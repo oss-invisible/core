@@ -30,6 +30,7 @@ from math import floor
 REG_BORDER_WIDTH_TWIPS: int = -15
 REG_PADDED_BORDER_WIDTH_TWIPS: int = -60
 REG_CAPTION_HEIGHT_TWIPS: int = -330
+REG_CAPTION_WIDTH_TWIPS: int = -330
 
 #: Registry twips to pixels at the 96 dpi base: win32kfull!GetTWIPSMetricById
 #: (RVA 0xcef8c, win32kfull 10.0.26100.9974), negative v -> (720 - dpi * v) / 1440.
@@ -44,6 +45,8 @@ def _twips_to_px(twips: int, dpi: int = BASE_DPI) -> int:
 BORDER_WIDTH_PX96: int = _twips_to_px(REG_BORDER_WIDTH_TWIPS)
 PADDED_BORDER_WIDTH_PX96: int = _twips_to_px(REG_PADDED_BORDER_WIDTH_TWIPS)
 CAPTION_HEIGHT_PX96: int = _twips_to_px(REG_CAPTION_HEIGHT_TWIPS)
+#: CaptionWidth, the width of a title bar button, 22 device px at 96 dpi.
+CAPTION_WIDTH_PX96: int = _twips_to_px(REG_CAPTION_WIDTH_TWIPS)
 
 #: SM_CXFRAME = EngMulDiv(BorderWidth, dpi, 96) + 3: the literal +3 of
 #: win32kfull!_ScaleSystemMetricForDPIWithoutCache, idx 0x0e / 0x0f, at
@@ -71,6 +74,18 @@ CAPTION_FONT_PT: int = 9
 SEGOE_UI_UNITS_PER_EM: int = 2048
 SEGOE_UI_WIN_ASCENT: int = 2210
 SEGOE_UI_WIN_DESCENT: int = 514
+#: The advance widths of a..z and A..Z added up, in font units (the same
+#: segoeui.ttf, hmtx): what GDI's GetCharDimensions averages.
+SEGOE_UI_ALPHABET_UNITS: int = 58880
+
+# The minimum size of a window with a caption (SM_CXMINTRACK / SM_CYMINTRACK):
+# win32kfull!_ScaleSystemMetricForDPIWithoutCache 10.0.26100.9974, sha256
+# 0bac0db1c1e79880770bfcce4379799855f2fca47f04c042203a1823aad6700c, function
+# RVA 0x2096cc, index 0x10 (branch 0x20979d) and 0x11 (branch 0x209a34).
+#: The smallest title bar button, the "8" of idx 0x10.
+CAPTION_BUTTON_MIN_PX: int = 8
+#: The literal + 4 of idx 0x10.
+MIN_TRACK_EXTRA_PX: int = 4
 
 
 def muldiv(a: int, b: int, c: int) -> int:
@@ -114,6 +129,31 @@ def caption(dpi: int) -> int:
     sm_cysize = max(muldiv(CAPTION_HEIGHT_PX96, dpi, BASE_DPI),
                     caption_font_height(dpi) + CAPTION_FONT_EXTRA_PX)
     return sm_cysize + CAPTION_EXTRA_PX
+
+
+def caption_font_average_width(dpi: int) -> int:
+    """The average character width of the caption font, as GDI's
+    GetCharDimensions computes it: the alphabet's width in pixels, over 26,
+    plus one, over two. 7 / 8 / 10 / 12 / 13 at 96 / 120 / 144 / 168 / 192 dpi."""
+    ppem = muldiv(CAPTION_FONT_PT, dpi, 72)
+    alphabet = muldiv(SEGOE_UI_ALPHABET_UNITS, ppem, SEGOE_UI_UNITS_PER_EM)
+    return (alphabet // 26 + 1) // 2
+
+
+def min_track_width(dpi: int) -> int:
+    """SM_CXMINTRACK(dpi), the narrowest window Windows lets a caption window
+    be: on each side the border and two average characters, three title bar
+    buttons, a square the height of the caption's content and four pixels.
+    136 / 166 / 198 / 232 / 258 at 96 / 120 / 144 / 168 / 192 dpi."""
+    button = max(muldiv(CAPTION_WIDTH_PX96, dpi, BASE_DPI), CAPTION_BUTTON_MIN_PX)
+    side = border(dpi) + 2 * caption_font_average_width(dpi)
+    return 2 * side + 3 * button + (caption(dpi) - CAPTION_EXTRA_PX) + MIN_TRACK_EXTRA_PX
+
+
+def min_track_height(dpi: int) -> int:
+    """SM_CYMINTRACK(dpi): the two borders and the caption. 39 / 47 / 56 / 64 /
+    71."""
+    return 2 * border(dpi) + caption(dpi)
 
 
 def popup_client_top(dpi: int) -> int:
