@@ -177,6 +177,13 @@ class ProcessOutput:
         except (OSError, ValueError):
             pass
         finally:
+            # ⛔ THE STREAM IS CLOSED BY THE THREAD THAT READS IT, once it has stopped reading: nobody else owns it (it was
+            # left open, one pipe per launch), and on Windows a close from another thread waits for the read in flight.
+            # Before `_eof`, so whoever waited for the end of the output finds the pipe released.
+            try:
+                self._stream.close()
+            except OSError:
+                pass
             with self._cv:
                 self._eof = True
                 self._cv.notify_all()
