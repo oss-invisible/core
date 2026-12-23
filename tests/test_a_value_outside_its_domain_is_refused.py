@@ -127,17 +127,24 @@ def test_a_screen_the_panel_offers_is_accepted():
 
 def test_a_domain_holds_what_it_says_and_nothing_else():
     one_of, between, matching = declare.one_of, declare.between, declare.matching
-    assert one_of(1, 2).holds(2) and not one_of(1, 2).holds(3)
-    assert not one_of(1, 2).holds(True) and not one_of(True, False).holds(1), "for Python True is 1: for the engine it is not"
-    assert one_of(1.0, 1.25).holds(1) and one_of("a").holds("a") and not one_of("a").holds("A")
-    assert between(1, 3).holds(1) and between(1, 3).holds(3) and not between(1, 3).holds(3.5) and not between(1, 3).holds(0)
-    assert not between(0, 1).holds(True) and not between(1, 3).holds("2")
-    assert between(0, 255).holds((0, 128, 255)) and not between(0, 255).holds((0, 256))
-    assert matching(r"\d+").holds("12") and not matching(r"\d+").holds("12\n") and not matching(r"\d+").holds(12)
-    assert matching(r"a.b").holds("a\nb"), "a newline is any character"
-    for bad in (lambda: one_of(), lambda: between(3, 1)):
+    assert one_of(1, 2, source="t").holds(2) and not one_of(1, 2, source="t").holds(3)
+    assert not one_of(1, 2, source="t").holds(True) and not one_of(True, False, source="t").holds(1), "for Python True is 1: for the engine it is not"
+    assert one_of(1.0, 1.25, source="t").holds(1) and one_of("a", source="t").holds("a") and not one_of("a", source="t").holds("A")
+    assert between(1, 3, source="t").holds(1) and between(1, 3, source="t").holds(3) and not between(1, 3, source="t").holds(3.5) and not between(1, 3, source="t").holds(0)
+    assert not between(0, 1, source="t").holds(True) and not between(1, 3, source="t").holds("2")
+    assert between(0, 255, source="t").holds((0, 128, 255)) and not between(0, 255, source="t").holds((0, 256))
+    assert matching(r"\d+", source="t").holds("12") and not matching(r"\d+", source="t").holds("12\n") and not matching(r"\d+", source="t").holds(12)
+    assert matching(r"a.b", source="t").holds("a\nb"), "a newline is any character"
+    for bad in (lambda: one_of(source="t"), lambda: between(3, 1, source="t"), lambda: between(1, 3, source=" ")):
         with pytest.raises(ValueError):
             bad()
+    with pytest.raises(TypeError):
+        between(1, 3)
+
+
+def test_every_domain_of_a_field_says_where_its_limits_are_from():
+    unsourced = [f.key for f in REGISTRY.fields if f.declared.domain and not f.declared.domain.source.strip()]
+    assert not unsourced, unsourced
 
 
 # ── a table or a constant that is outside the domain of its field does not load ──
@@ -175,7 +182,7 @@ def test_a_row_of_a_table_outside_the_domain_of_its_field_does_not_load():
     class Bounded:
         seed: int = the_seed()
         kind: str = drawn("kinds", pref=False)
-        threads: int = drawn("threads", parents=("kind",), domain=declare.between(2, 12))
+        threads: int = drawn("threads", parents=("kind",), domain=declare.between(2, 12, source="this test"))
 
     with pytest.raises(ValueError, match=r"threads: 16 is not between 2 and 12"):
         check_tables(registry(Bounded), _toy())
@@ -188,7 +195,7 @@ def test_a_constant_outside_the_domain_of_its_field_does_not_load():
     @dataclass(frozen=True, kw_only=True)
     class Fixed:
         seed: int = the_seed()
-        depth: int = constant(32, source="this test", domain=declare.one_of(24, 30))
+        depth: int = constant(32, source="this test", domain=declare.one_of(24, 30, source="this test"))
 
     with pytest.raises(ValueError, match=r"constant depth: 32 is not one of 24, 30"):
         check_tables(registry(Fixed), {})
@@ -200,7 +207,7 @@ def test_a_derived_value_outside_the_domain_of_its_field_is_refused():
         seed: int = the_seed()
         kind: str = drawn("kinds", pref=False)
         twice: int = derived(lambda kind: 2 * len(kind) + 20, parents=("kind",), source="this test",
-                             domain=declare.between(0, 10))
+                             domain=declare.between(0, 10, source="this test"))
 
     from invisible_core._fpforge.generate import compute
     with pytest.raises(ValueError, match=r"derived twice: 22 is not between 0 and 10"):
