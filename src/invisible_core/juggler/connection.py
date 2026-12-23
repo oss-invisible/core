@@ -803,7 +803,7 @@ class Connection(EventListeners):
         and each client its `Browser.enable`.
         """
         try:
-            return self.send(method, params, timeout=self._startup.left())
+            return self.send(method, params, timeout=30)
         except ReplyTimeout as exc:
             raise ReplyTimeout(
                 "Timeout %dms exceeded while the browser was starting%s: %s"
