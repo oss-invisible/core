@@ -1276,6 +1276,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_the_core_trusts_the_authorities_of_the_system.py::test_a_download_trusts_the_authorities_of_the_system",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy whose authority only the system store holds, the measure of the exit and every download failed, where the browser works",
+  "fix": "oss-invisible/core@f2f20e058f10de68e53fc5c302cd54b192759710",
+  "pr": "oss-invisible/core#480",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_hook_policy.py::test_the_pre_push_of_this_repository_runs_no_test_and_no_check_that_github_runs",
   "os": [
    "linux",

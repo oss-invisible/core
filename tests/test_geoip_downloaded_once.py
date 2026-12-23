@@ -53,7 +53,7 @@ class _World:
         self.delay = delay
         self.fail_downloads = fail_downloads
         self._lock = threading.Lock()
-        monkeypatch.setattr(dl.requests, "head", self._head)
+        monkeypatch.setattr(dl._trust, "head", self._head)
         monkeypatch.setattr(dl, "_download_file", self._download)
 
     def _head(self, *a, **k):
@@ -194,7 +194,7 @@ _CHILD = textwrap.dedent("""
         with zipfile.ZipFile(dst, "w") as z:
             z.writestr(dl.GEOIP_MMDB_NAME, tiny_mmdb())
 
-    dl.requests.head = head
+    dl._trust.head = head
     dl._download_file = download
     dl.release_asset_urls = lambda owner, repo, t, name, direct: [direct]
     deadline = time.monotonic() + 120
