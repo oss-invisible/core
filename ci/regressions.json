@@ -894,6 +894,17 @@
   "added": "2026-12-14"
  },
  {
+  "test": "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone.py::test_an_address_with_no_country_takes_the_country_of_the_zone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an exit whose address had no country spoke en-US whatever timezone the session declared",
+  "fix": "oss-invisible/core@6989356b8d9249b7128656173b9e7854ece7d320",
+  "pr": "oss-invisible/core#486",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_a_context_whose_exit_cannot_be_seen_is_refused_with_the_cause_and_is_not_given_the_launchs",
   "os": [
    "linux",
