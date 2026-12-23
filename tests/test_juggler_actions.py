@@ -316,7 +316,7 @@ def test_a_click_in_a_frame_asks_for_the_whole_element_not_for_a_point_in_main_f
     scrolled = []
     rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append((frame, rect))
     rec.frame_origin = lambda frame: {"x": 0, "y": 0}
-    a.click("#x", frame_id="child-frame", timeout=1.0, trial=True)
+    a.click("#x", frame_id="child-frame", trial=True)
     assert scrolled == [("child-frame", None)], scrolled
 
 
@@ -328,7 +328,7 @@ def test_a_click_in_the_main_frame_asks_the_engine_to_bring_its_point_in_view_ev
     a, rec = _recording_actions()
     scrolled = []
     rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append((frame, rect))
-    a.click("#x", timeout=1.0, trial=True)
+    a.click("#x", trial=True)
     assert scrolled == [("main", {"x": 10.0, "y": 5.0, "width": 0, "height": 0})], scrolled
 
 
@@ -336,5 +336,5 @@ def test_a_position_is_the_point_the_engine_is_asked_to_bring_in_view():
     a, rec = _recording_actions()
     scrolled = []
     rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append(rect)
-    a.click("#x", position={"x": 3, "y": 4}, timeout=1.0, trial=True)
+    a.click("#x", position={"x": 3, "y": 4}, trial=True)
     assert scrolled == [{"x": 3.0, "y": 4.0, "width": 0, "height": 0}], scrolled

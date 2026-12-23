@@ -1123,12 +1123,6 @@
  },
  {
   "file": "tests/test_juggler_actions.py",
-  "function": "test_a_click_in_the_main_frame_still_scrolls_only_outside_the_viewport",
-  "kind": "timeout",
-  "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
- },
- {
-  "file": "tests/test_juggler_actions.py",
   "function": "test_a_picked_value_is_committed_by_the_engine",
   "kind": "timeout",
   "why": "a short fixed time limit that the test depends on, to be rewritten on the event (backlog)"
