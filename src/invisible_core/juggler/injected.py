@@ -211,6 +211,12 @@ class InjectedScript:
         self.session = session
         #: (frameId, worldName) -> executionContextId
         self.contexts: dict = {}
+        #: ⛔ THE ONE GUARD of `contexts`, `_handle` and `_gone`: the reader
+        #: thread writes them as the engine speaks while the threads that run
+        #: commands read them and drop what died. Every write and every walk is
+        #: made under it, and nothing that waits on the engine is: the reader
+        #: would stop behind it, and the reply would never be read.
+        #:
         #: Notified when a context is born: a wait for a frame's world sleeps
         #: on it until the event that makes the world, not in turns.
         self._contexts_changed = threading.Condition()
@@ -279,8 +285,8 @@ class InjectedScript:
                 self._gone.popitem(last=False)
             for key in [k for k in self.contexts if k[0] == frame_id]:
                 self.contexts.pop(key, None)
+            self._handle.pop(frame_id, None)
             self._contexts_changed.notify_all()
-        self._handle.pop(frame_id, None)
 
     def _on_event(self, method: str, p: dict) -> None:
         if method == "Runtime.executionContextCreated":
@@ -297,8 +303,9 @@ class InjectedScript:
             self._on_frame_detached(p.get("frameId"))
         elif method == "Runtime.executionContextDestroyed":
             dead = p["executionContextId"]
-            for k in [k for k, v in self.contexts.items() if v == dead]:
-                self.contexts.pop(k, None)
+            with self._contexts_changed:
+                for k in [k for k, v in self.contexts.items() if v == dead]:
+                    self.contexts.pop(k, None)
             # ⛔ NOTHING IS DISCARDED HERE ANY MORE, and that is the fix rather
             # than an omission. This used to drop a frame's handle when the
             # frame's utility world had just left `contexts`, which is right
@@ -321,7 +328,8 @@ class InjectedScript:
             # until firefox-53, so the dead ids stayed here until a creation
             # overwrote them and the worlds of frames that did not come back
             # stayed for good.
-            self.contexts.clear()
+            with self._contexts_changed:
+                self.contexts.clear()
 
     # ── the world ───────────────────────────────────────────────────────────
     def install(self) -> None:
@@ -402,10 +410,18 @@ class InjectedScript:
                 "navigation (%s, context %s)" % (method, context)) from exc
 
     def _forget_context(self, context: Any) -> None:
-        for k in [k for k, v in self.contexts.items() if v == context]:
-            self.contexts.pop(k, None)
-        for f in [f for f, (c, _) in self._handle.items() if c == context]:
-            self._handle.pop(f, None)
+        # The walk and the pops in one hold: a world announced under the same
+        # key in between would be popped in place of the dead one, and a wait
+        # for it would never end.
+        with self._contexts_changed:
+            for k in [k for k, v in self.contexts.items() if v == context]:
+                self.contexts.pop(k, None)
+            for f in [f for f, (c, _) in self._handle.items() if c == context]:
+                self._handle.pop(f, None)
+
+    def _worlds_seen(self, frame_id: str) -> list:
+        with self._contexts_changed:
+            return sorted(n for f, n in self.contexts if f == frame_id)
 
     def in_current_world(self, attempt, *, timeout: Optional[float]) -> Any:
         """Run `attempt(deadline)`, and again in the frame's CURRENT world if
@@ -443,7 +459,7 @@ class InjectedScript:
     def context_id(self, frame_id: str, *, timeout: Optional[float] = 10.0) -> str:
         context = self._world(frame_id, UTILITY_WORLD, Deadline(timeout))
         if context is None:
-            worlds = sorted(n for f, n in self.contexts if f == frame_id)
+            worlds = self._worlds_seen(frame_id)
             raise TimeoutError(
                 "the utility world (%s) has not been born for frame "
                 "%s in %.0fs. Worlds seen for that frame: %s. Did "
@@ -542,10 +558,9 @@ class InjectedScript:
                   else {"value": a} for a in arguments]
 
         def attempt(deadline):
-            script = self.handle(frame_id)
             # The context the script was built in, not one read again: the
             # objectId means something only there.
-            context = self._handle[frame_id][0]
+            context, script = self._script(frame_id)
             return self._result(self._send_in(
                 "Runtime.callFunction",
                 {"executionContextId": context,
@@ -561,7 +576,13 @@ class InjectedScript:
         return r.get("value") if by_value else r.get("objectId")
 
     def handle(self, frame_id: str) -> str:
-        """The frame's InjectedScript, built once per world it lives in.
+        """The objectId of the frame's InjectedScript (`_script`)."""
+        return self._script(frame_id)[1]
+
+    def _script(self, frame_id: str) -> tuple:
+        """`(context, objectId)` of the frame's InjectedScript, built once per
+        world it lives in. The two come together: read apart, the other thread
+        can drop the entry in between.
 
         ⛔ "Built only once" was the old sentence and it was the bug. Once per
         FRAME is wrong: the script is an object inside one execution context,
@@ -575,10 +596,11 @@ class InjectedScript:
         event had removed it when it went stale; a restore is exactly where
         that trust is misplaced.
         """
-        current = self.contexts.get((frame_id, UTILITY_WORLD))
-        cached = self._handle.get(frame_id)
+        with self._contexts_changed:
+            current = self.contexts.get((frame_id, UTILITY_WORLD))
+            cached = self._handle.get(frame_id)
         if cached is not None and current is not None and cached[0] == current:
-            return cached[1]
+            return cached
         options = {
             # ⛔ `isUnderTest` FALSE, always. If true, the InjectedScript
             # plants `window.builtins` and `window.__injectedScript` on
@@ -615,8 +637,9 @@ class InjectedScript:
             raise EvaluationError(
                 "the InjectedScript did not return an object: "
                 "is the source the right one?")
-        self._handle[frame_id] = (context, oid)
-        return oid
+        with self._contexts_changed:
+            self._handle[frame_id] = (context, oid)
+        return context, oid
 
     # ── the little needed on top ────────────────────────────────────────────
     def query_selector(self, frame_id: str, selector: str,
@@ -1073,9 +1096,10 @@ class InjectedScript:
         assumed to be in the main frame, which is wrong the moment a form sits
         in an iframe.
         """
-        for (frame_id, _world), value in list(self.contexts.items()):
-            if value == context_id:
-                return frame_id
+        with self._contexts_changed:
+            for (frame_id, _world), value in self.contexts.items():
+                if value == context_id:
+                    return frame_id
         return None
 
     def json_value_in(self, frame_id: str, world: str, element: str):
@@ -1163,8 +1187,7 @@ class InjectedScript:
             raise TimeoutError(
                 "the caller's world never appeared for frame %s - did "
                 "you call install()? Worlds seen: %s"
-                % (frame_id, sorted(n for f, n in self.contexts
-                                    if f == frame_id)))
+                % (frame_id, self._worlds_seen(frame_id)))
         return context
 
     def evaluate_raw(self, context_id: str, expression: str, *,
