@@ -1496,6 +1496,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_probes_speak_to_a_proxy_as_the_browser_does.py::test_the_connect_of_the_probe_on_443_is_the_one_of_the_browser",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the probes of the exit sent a proxy a CONNECT and a SOCKS5 greeting that the browser does not send",
+  "fix": "oss-invisible/core@d5ca2eed89e9de732809893ef862410df4b45b1a",
+  "pr": "oss-invisible/core#504",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_a_proxy_that_refuses_some_addresses_of_a_family_of_the_exit_has_the_road_of_the_names.py::test_behind_a_proxy_that_tunnels_two_ipv4_literals_and_refuses_the_others_the_road_is_the_names",
   "os": [
    "linux",
