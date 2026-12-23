@@ -784,6 +784,17 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_a_drag_lands_where_it_is_told.py::test_each_end_is_pressed_and_released_at_its_offset",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a drag pressed and released on the exact centre of its two elements, a point a hand does not hit twice, and the offsets a client gave for either end were dropped without a word",
+  "fix": "oss-invisible/core@3c0dfadcf0dc2df1c2a4dcf89b6c073b610540a6",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
   "os": [
    "linux",
@@ -1494,6 +1505,28 @@
   "fix": "oss-invisible/core@7429141acf47fd4521f8f6da9c53603eca187f5d",
   "pr": "oss-invisible/core#437",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_click_presses_inside_the_border",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pointer action's position was added to the corner of the border box, so on an element with a border it landed on the border where Playwright lands inside it",
+  "fix": "oss-invisible/core@b3aff3c080241420b731e0df8a7973b3d720a257",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_link_on_two_lines_is_measured_from_the_box_of_both",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a position on a link that wraps over two lines was measured from the box of its first line, so the click landed elsewhere than with Playwright",
+  "fix": "oss-invisible/core@7b137497764987f7df6035e538e9a89234fd70a2",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_profile_to_prefs_dict.py::test_to_prefs_dict_has_the_keys_of_the_base_but_the_ones_the_profile_has_no_field_for",
