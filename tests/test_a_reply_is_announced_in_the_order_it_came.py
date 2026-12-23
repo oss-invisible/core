@@ -19,6 +19,13 @@ from invisible_core.juggler.connection import (Connection, Interrupted, Protocol
 from invisible_core.juggler.injected import ContextDestroyed, InjectedScript
 
 
+#: A bound that is armed and never passes here: what the test reads is that the end of the wait takes it away
+NEVER = threading.TIMEOUT_MAX
+
+#: a hang is a failure with the stack of the test, never an outcome
+pytestmark = pytest.mark.timeout(60)
+
+
 class _Browser:
     def __init__(self) -> None:
         self.to_r, to_w = os.pipe()
@@ -44,9 +51,9 @@ class _Browser:
 
     def release(self) -> None:
         self.goes_away()
-        self.connection._reader.join(5)
-        self.connection.close(timeout=5)
-        self.drain.join(5)
+        self.connection._reader.join()
+        self.connection.close()
+        self.drain.join()
         os.close(self.to_r)
 
 
@@ -77,7 +84,7 @@ class _Heard:
         return done
 
     def wait(self) -> list:
-        assert self.all.wait(10), self.calls
+        assert self.all.wait(), self.calls
         return self.calls
 
 
@@ -100,7 +107,7 @@ def test_the_callbacks_are_called_in_the_order_of_the_replies_and_on_the_reader(
 def test_a_callback_added_after_the_reply_is_called_at_once_and_once(browser):
     reply = browser.connection.send_async("A.b")
     browser.writes({"id": reply._msg_id, "result": {"n": 1}})
-    assert reply.wait(10)[0] == {"n": 1}
+    assert reply.wait()[0] == {"n": 1}
     heard = _Heard(1)
     reply.add_done_callback(heard.on("late"))
     assert [(c[0], c[1], c[2]) for c in heard.calls] == [("late", {"n": 1}, threading.current_thread())]
@@ -122,24 +129,22 @@ def test_a_callback_that_raises_costs_neither_the_next_one_nor_the_reader(browse
     assert any("the caller's mistake" in e for e in conn.handler_errors), conn.handler_errors
     after = conn.send_async("A.after")
     browser.writes({"id": after._msg_id, "result": {}})
-    assert after.wait(10)[0] == {}
+    assert after.wait()[0] == {}
 
 
 def test_a_closed_pipe_a_gone_page_an_interruption_and_a_timeout_reach_the_callback(browser):
     conn = browser.connection
     conn.end_waits_when("paused", lambda method, params: method == "Page.dialogOpened")
-    heard = _Heard(4)
-    conn.send_async("A.slow").add_done_callback(heard.on("timeout"), timeout=0.05)
-    conn.send_async("A.gone", session="page").add_done_callback(heard.on("gone"), timeout=60)
+    heard, closed = _Heard(3), _Heard(1)
+    conn.send_async("A.slow").add_done_callback(heard.on("timeout"), timeout=0)
+    conn.send_async("A.gone", session="page").add_done_callback(heard.on("gone"), timeout=NEVER)
     conn.send_async("A.paused", session="paused").add_done_callback(heard.on("interrupted"))
-    conn.send_async("A.open").add_done_callback(heard.on("closed"))
+    conn.send_async("A.open").add_done_callback(closed.on("closed"))
     browser.writes({"method": "Page.dialogOpened", "params": {}, "sessionId": "paused"},
                    {"method": "Browser.detachedFromTarget", "params": {"sessionId": "page"}})
-    deadline = threading.Event()
-    while len(heard.calls) < 3 and not deadline.wait(0.01):
-        pass
+    first = list(heard.wait())                          # these three end while the pipe is open
     browser.goes_away()
-    outcomes = {name: outcome for name, outcome, _ in heard.wait()}
+    outcomes = {name: outcome for name, outcome, _ in first + closed.wait()}
     assert isinstance(outcomes["timeout"], ReplyTimeout), outcomes
     assert isinstance(outcomes["gone"], TargetClosedError), outcomes
     assert isinstance(outcomes["interrupted"], Interrupted), outcomes
@@ -168,9 +173,9 @@ def test_a_command_of_a_context_answers_as_its_blocking_twin_does(browser, name)
             done.set()
 
         done.clear()
-        pending.add_done_callback(read, timeout=60)
+        pending.add_done_callback(read, timeout=NEVER)
         browser.writes(dict(reply, id=pending._reply._msg_id))
-        assert done.wait(10)
+        assert done.wait()
         return heard[-1]
 
     assert answered({"result": {"result": {"value": 1}}}) == {"value": 1}
@@ -194,7 +199,7 @@ def test_a_reply_read_before_send_returns_is_announced_in_its_place(browser):
         return written
 
     conn._write = write_and_be_answered
-    conn.send_async("A.second", on_done=heard.on("second"), timeout=60)
+    conn.send_async("A.second", on_done=heard.on("second"), timeout=NEVER)
     assert [c[0] for c in heard.calls] == ["second", "first"]
     assert {c[2] for c in heard.calls} == {conn._reader}
     assert not conn._callbacks and not conn.deadlines()._due
@@ -209,7 +214,7 @@ def test_a_command_that_does_not_leave_raises_and_its_callback_is_not_called(bro
 
     conn._write = broken
     with pytest.raises(OSError):
-        conn.send_async("A.broken", on_done=heard.on("broken"), timeout=60)
+        conn.send_async("A.broken", on_done=heard.on("broken"), timeout=NEVER)
     assert not heard.calls and not conn._pending and not conn._callbacks and not conn.deadlines()._due
 
 
@@ -223,7 +228,7 @@ def test_a_command_of_a_context_takes_its_callback_with_the_command(browser):
     def write_and_be_answered(msg):
         written = write(msg)
         browser.writes({"id": msg["id"], "result": {"result": {"value": 1}}})
-        assert done.wait(10)
+        assert done.wait()
         return written
 
     def read(remote):
@@ -231,5 +236,5 @@ def test_a_command_of_a_context_takes_its_callback_with_the_command(browser):
         done.set()
 
     conn._write = write_and_be_answered
-    injected.evaluate_raw_async("c1", "1", on_done=read, timeout=60)
+    injected.evaluate_raw_async("c1", "1", on_done=read, timeout=NEVER)
     assert heard == [{"value": 1}]
