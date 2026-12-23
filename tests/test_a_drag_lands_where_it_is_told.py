@@ -156,3 +156,20 @@ def test_a_chooser_that_names_no_point_gets_the_centre():
     a, c = _actions()
     a.drag_and_drop("#source", "#target", target_position=lambda frame, element: None)
     assert _buttons(c)[-1] == ("mouseup", 340.0, 230.0)
+
+
+def test_a_source_that_appears_late_is_pressed_where_the_chooser_says():
+    class _Late(_Injected):
+        asked = 0
+
+        def query_selector(self, frame, selector, strict=False):
+            if selector == "#source":
+                self.asked += 1
+                if self.asked < 3:
+                    return None
+            return selector
+
+    c = _Fake()
+    a = Actions(c, "S", _Lifecycle(), _Late(), acts=PageActs(1))
+    a.drag_and_drop("#source", "#target", source_position=lambda frame, element: {"x": 5, "y": 6})
+    assert _buttons(c)[0] == ("mousedown", 15.0, 26.0)
