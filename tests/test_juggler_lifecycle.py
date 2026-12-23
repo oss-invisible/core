@@ -212,12 +212,10 @@ def test_a_document_opened_again_starts_its_states_and_requests_over():
     assert v.frames["F1"].states == {"commit"}
     assert told == [("documentOpened", "F1")]
     with pytest.raises(TimeoutError):
-        v.wait_for_state("F1", "load", timeout=0.05)
+        v.wait_for_state("F1", "load", timeout=IDLE_QUIET / 2)
     # The request of the old content is forgotten: networkidle comes after the new load and a quiet counted from the open.
-    began = time.monotonic()
     events(v, ("Page.eventFired", {"frameId": "F1", "name": "load"}))
-    v.wait_for_state("F1", "networkidle", timeout=10)
-    assert time.monotonic() - began < 5
+    v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 4)
 
 
 def test_a_document_opened_in_a_frame_that_left_says_nothing():
