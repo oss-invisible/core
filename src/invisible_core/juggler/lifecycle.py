@@ -46,7 +46,7 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
-from .connection import Interrupted, TargetClosedError
+from .connection import Interrupted, ProtocolError, TargetClosedError
 from .deadline import Deadline
 from .favicon import FaviconRequests
 
@@ -847,7 +847,8 @@ class Lifecycle:
                         began: Optional[int] = None,
                         replaced: str = "raise",
                         children: bool = False,
-                        asked: Optional[int] = None) -> Optional[str]:
+                        asked: Optional[int] = None,
+                        deadline: Optional[Deadline] = None) -> Optional[str]:
         """Wait until `frame_id` reaches `state`, and answer with the
         navigation of the document it was reached on. Given a `navigation`,
         only once its document has committed, and from then on on whichever
@@ -867,7 +868,50 @@ class Lifecycle:
         `began`: the count of events that ended this page's waits, read
         before the command whose outcome this waits for (a `NavigationMark`
         carries it); an event after it ends the wait with `Interrupted`.
-        Not given, it is read now."""
+        Not given, it is read now.
+
+        `deadline`: the caller's own, when the wait is one step of a longer
+        call (`goto`). It bounds the one question asked after a navigation
+        that was stopped (`_raise_if_page_closed`); not given, the wait's
+        own does."""
+        deadline = deadline or Deadline(timeout)
+        try:
+            return self._wait_for_state(
+                frame_id, state, navigation, timeout, after, url, began,
+                replaced, children, asked)
+        except NavigationInterrupted:
+            raise
+        except NavigationError as stopped:
+            if str(stopped) == "NS_BINDING_ABORTED":
+                self._raise_if_page_closed(frame_id, deadline)
+            raise
+
+    def _raise_if_page_closed(self, frame_id: str,
+                              deadline: Deadline) -> None:
+        """Raise TargetClosedError if the navigation was stopped because its
+        page was closing, which is what Playwright answers then.
+
+        The engine reports the abort first and `Browser.detachedFromTarget`
+        right after it, so the abort alone does not say which of the two this
+        is. A command that the page's own process has to answer does: a page
+        that is there refuses the unknown object, and one that is going never
+        answers it, so the detach ends it (`Connection._end_session`).
+
+        It waits for what is left of `deadline`, and when that runs out the
+        caller keeps the abort, not a new timeout. A deadline of None, a call
+        with no limit, leaves this wait with no limit of its own too."""
+        try:
+            self.c.send("Page.describeNode",
+                        {"frameId": frame_id, "objectId": "none"},
+                        session=self.session, timeout=deadline.left())
+        except (ProtocolError, Interrupted):
+            pass
+
+    def _wait_for_state(self, frame_id: str, state: str,
+                        navigation: Optional[str], timeout: Optional[float],
+                        after: Optional[int], url: Optional[str],
+                        began: Optional[int], replaced: str, children: bool,
+                        asked: Optional[int]) -> Optional[str]:
         if state not in STATES:
             raise ValueError("unknown state: %r (the states are %s)"
                               % (state, ", ".join(STATES)))
@@ -1052,7 +1096,8 @@ class Lifecycle:
             landed = self.wait_for_state(fid, until, navigation=nav,
                                          timeout=timeout, after=after, url=url,
                                          began=began, replaced=replaced,
-                                         children=children, asked=asked)
+                                         children=children, asked=asked,
+                                         deadline=deadline)
             if landed == nav:
                 self._check_landed(fid, nav, url)
         return {"navigationId": nav, "landed": landed,
