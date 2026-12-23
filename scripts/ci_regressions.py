@@ -40,7 +40,7 @@ one test in it; without a title every test of the file counts).
         line says how many rows were judged and how many name a fix of another repository (those are not judged), or why none was judged.
         A new row (not in M) appended after the last row of M is red unless the end is its place (after the rows of its test file, else after
         those of the file that precedes it in alphabetical order): scripts/registry_row.py writes it there. Only where --root has that
-        script: a repository opts in by having it.
+        script: a repository opts in by having it, and the OK line says for which repository the places are checked and for which not.
         Against M a row may change its `fix`, and nothing else, when M's is not an ancestor of origin/main and the new one is, and, when
         M's commit can be read (or fetched from origin), both carry the same change (`git patch-id --stable`); the registry only grows
         against M (a row of M is in R with every field equal; the one
@@ -644,6 +644,8 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
             else:
                 notes.append("%d row(s) of main kept" % len(old_rows))
                 placed = (root / "scripts" / "registry_row.py").is_file()
+                notes.append("places of new rows %s for %s" % ("checked" if placed else "NOT checked (--root has no scripts/registry_row.py)",
+                                                               repo or root.name))
                 for test in misplaced_at_end(rows, {r.get("test") for r in old_rows}) if placed else []:
                     problems.append(_line("%s row (%s)" % (registry, test), "a new row appended at the end of the registry: two PRs that do it conflict",
                                           "write it in the place of its test file: python -I scripts/registry_row.py %s - --move '%s' --write" % (registry, test)))

@@ -173,13 +173,18 @@ def test_a_new_row_at_the_end_is_red_and_in_the_place_of_its_file_is_green(tree,
     q = "tests/test_z.py::test_q"
     code, out = run_check(tree, capsys, [row(X), row(q), row(P)], main=[row(X), row(q)])
     assert code == 0, "a repository without the tool is not held to the places: " + out
+    assert "places of new rows NOT checked (--root has no scripts/registry_row.py) for %s" % tree.name in out, out
     (tree / "scripts").mkdir()
     (tree / "scripts" / "registry_row.py").write_text("", encoding="utf-8")
     code, out = run_check(tree, capsys, [row(X), row(q), row(P)], main=[row(X), row(q)])
     assert code == 1
     red(out, "a new row appended at the end of the registry", "--move '%s' --write" % P)
     code, out = run_check(tree, capsys, [row(X), row(P), row(q)], main=[row(X), row(q)])
-    assert code == 0, out
+    assert code == 0 and "places of new rows checked for %s" % tree.name in out, out
+
+
+def test_this_repository_has_the_tool_that_turns_the_places_on():
+    assert (ROOT / "scripts" / "registry_row.py").is_file(), "without it the check of the places is off"
 
 
 def test_a_new_row_whose_place_is_the_end_is_green_there(tree, capsys):
