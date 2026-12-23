@@ -1349,7 +1349,7 @@
   ],
   "defect": "the judge of the wrapper unit suite re-read the wrapper's main after the suite had run, so a main fetched in between gave the suite and its judge two different mains",
   "fix": "oss-invisible/core@00cca345954a10d0b33f7ad734511ee015bd0ed7",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
  },
  {
@@ -2687,7 +2687,7 @@
   ],
   "defect": "a PYTEST_ADDOPTS of the caller reached the pytest started by the registry judge, so the outcome it read depended on who had called it",
   "fix": "oss-invisible/core@70b4e6cbb43105da64142f0060ea3b7b548f2018",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
  },
  {
@@ -2698,7 +2698,7 @@
   ],
   "defect": "a PYTEST_ADDOPTS of the caller reached the pytest started by the registry judge, so the outcome it read depended on who had called it",
   "fix": "oss-invisible/core@70b4e6cbb43105da64142f0060ea3b7b548f2018",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
  },
  {
@@ -2709,7 +2709,7 @@
   ],
   "defect": "a PYTEST_ADDOPTS of the caller reached the run of a test on main's code, so the outcome it read depended on who had called it",
   "fix": "oss-invisible/core@096d1c1a1c596221e4f8c2b7ec8511f329b7235b",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
  },
  {
@@ -2720,7 +2720,7 @@
   ],
   "defect": "a PYTEST_ADDOPTS of the caller reached the forced run of a race on the head, so a fix that holds could be judged as one that does not",
   "fix": "oss-invisible/core@9fca8211c4abc82dbe765d100c992aa1860ee525",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
  }
 ]
