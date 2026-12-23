@@ -377,6 +377,17 @@
   "added": "2026-12-11"
  },
  {
+  "test": "tests/test_regressions_node.py::test_a_node_test_of_a_module_outside_juggler_is_proved_on_the_module_of_the_parent",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tree a series node test was proved in held only the juggler folders of the parent, so a test that imports a module elsewhere in the source tree (under security/) stopped on the missing file and the row could not be proved",
+  "fix": "oss-invisible/core@f53d59f7f4b7e7c2d26900500a5923ce1b029ba7",
+  "pr": "oss-invisible/core#494",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_every_xvfb_run_keeps_its_server_when_the_last_client_leaves.py::test_every_xvfb_run_of_the_workflows_has_noreset_in_its_server_arguments",
   "os": [
    "linux",
