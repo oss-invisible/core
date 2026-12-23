@@ -44,11 +44,11 @@ SERIES_COMMIT = "063dde5e829e465bd3fccb2857b399d130c6b7d4"
 SERIES_RUN_71 = 46313359597
 SERIES_COMMIT_71 = "6f09ecfbd218413d0bae815aab37cdc3a57fce8e"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
-# What THIS tree's ci/wrapper-proof.json and _version.py hold: on the release branch, the wrapper release that pins this core and the final
-# candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
+# What THIS tree's ci/wrapper-proof.json holds, and the core version it proves: on the release branch, the wrapper release that pins this core
+# and the final candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
 THIS_TREE_WRAPPER = "7791342bf9a8006fb813cf624dd8374c3c96ee14"
 THIS_TREE_RUN = 50908772307
-THIS_TREE_VERSION = "77.91.0"
+THIS_PROOF_VERSION = "77.91.0"
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
 CORE_RELEASED_AT_70_83_0 = """
@@ -176,8 +176,16 @@ def test_the_proof_file_of_this_tree_is_well_formed_and_names_the_wrapper_that_p
     mod = _load_script()
     assert mod.read_wrapper_proof(ROOT / "ci" / "wrapper-proof.json") == THIS_TREE_WRAPPER
     assert mod.read_proof(ROOT / "ci" / "wrapper-proof.json") == {"wrapper_commit": THIS_TREE_WRAPPER, "series_run": THIS_TREE_RUN}
-    # this tree's _version.py is the number the wrapper release pins.
-    assert mod.tree_version(ROOT) == THIS_TREE_VERSION
+    # Two cases, and no third. THE PROOF IS OF THE VERSION OF THE TREE: _version.py is the number the wrapper release pins. THE VERSION OF THE TREE
+    # IS NOT PUBLISHED YET (a line is open, the release pull request has not rewritten the proof): the proof is of the last published version.
+    # A release itself takes neither on trust: `check-wrapper-proof` refuses a wrapper that does not pin the version of the tag.
+    tree = mod.tree_version(ROOT)
+    if tree != THIS_PROOF_VERSION:
+        published = json.loads((ROOT / "PUBLISHED.json").read_text(encoding="utf-8"))
+        assert tree not in [e["version"] for e in published["released"]], (
+            f"{tree} is published and the proof is still of {THIS_PROOF_VERSION}")
+        assert mod.previous_release(published, tree) == "v" + THIS_PROOF_VERSION, (
+            f"the tree is {tree}, not published: the proof is of the last published version, not of {THIS_PROOF_VERSION}")
 
 
 @pytest.mark.parametrize("content", [
@@ -391,6 +399,7 @@ def _core_repo(tmp_path: Path, at_tag: list, at_main: list) -> Path:
     _git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-am", "main")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     shutil.copy(SCRIPT, script)
+    shutil.copy(SCRIPT.with_name("ci_git_network.py"), (script).with_name("ci_git_network.py"))
     (repo / "PUBLISHED.json").write_text(json.dumps(_published(CORE_RELEASED_AT_70_83_0)), encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "release branch")
@@ -534,6 +543,7 @@ def _wrapper_with_origin(tmp_path: Path, version: str, released: list, judge: st
     top = tmp_path / "core"
     (top / "scripts").mkdir(parents=True)
     shutil.copy(SCRIPT, top / "scripts" / "wrapper_on_this_core.py")
+    shutil.copy(SCRIPT.with_name("ci_git_network.py"), (top / "scripts" / "wrapper_on_this_core.py").with_name("ci_git_network.py"))
     wrapper = top / "wrapper"
     _git(top, "init", "-q")
     _git(top, "clone", "-q", "--no-tags", origin.as_posix(), "wrapper")
@@ -947,6 +957,7 @@ def _series_step(tmp_path: Path, proof: dict, run: dict, artifacts: dict, plan_z
     (core / "ci").mkdir()
     (core / "src" / "invisible_core").mkdir(parents=True)
     shutil.copy(SCRIPT, core / "scripts" / "wrapper_on_this_core.py")
+    shutil.copy(SCRIPT.with_name("ci_git_network.py"), (core / "scripts" / "wrapper_on_this_core.py").with_name("ci_git_network.py"))
     shutil.copy(VERIFY_SERIES_RUN, core / "scripts" / "verify_series_run.sh")
     (core / "ci" / "wrapper-proof.json").write_text(json.dumps(proof), encoding="utf-8")
     (core / "src" / "invisible_core" / "seal.json").write_text(json.dumps(seal), encoding="utf-8")

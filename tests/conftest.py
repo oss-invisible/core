@@ -28,8 +28,14 @@ from __future__ import annotations
 
 import os
 import pathlib
+import ssl
 
 import pytest
+
+# A test that names the platform ``win32`` on another system makes ``ssl`` take the Windows path of ``load_default_certs``, which asks for
+# ``ssl.enum_certificates``: only Python on Windows has it. A Windows with an empty store is what such a test can stand for.
+if not hasattr(ssl, "enum_certificates"):
+    ssl.enum_certificates = lambda store_name: []
 
 # A test reaches the network, the engine or a display only when it is marked
 # e2e, and a default test that tries is refused before the call happens

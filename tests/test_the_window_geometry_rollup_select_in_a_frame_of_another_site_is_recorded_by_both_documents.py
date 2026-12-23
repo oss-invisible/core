@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from _retail_scripts import ROOT, load_window_geometry
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -55,7 +56,7 @@ def faithful_and_instant(monkeypatch):
         return value, bool(ready(value))
 
     monkeypatch.setattr(measure, "wait_stable", stub)
-    monkeypatch.setattr(measure.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, measure, sleep=lambda seconds: None)
 
 
 # ---------------------------------------------------------------------------- the pages

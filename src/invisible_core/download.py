@@ -17,7 +17,7 @@ from pathlib import Path
 import platformdirs
 import requests
 
-from . import environment
+from . import _trust, environment
 from ._owned_dirs import LOCK_NAME, hold_dir, release_owned_dir, sweep_locked
 
 # The four GEOIP_* names went with the geoip half on 2026-07-27 and stayed
@@ -137,7 +137,7 @@ def release_asset_urls(owner: str, repo: str, tag: str, asset_name: str,
     """
     api = f"https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}"
     try:
-        r = requests.get(api, headers={"Accept": "application/vnd.github+json"},
+        r = _trust.get(api, headers={"Accept": "application/vnd.github+json"},
                          timeout=30)
         r.raise_for_status()
         assets = r.json().get("assets", [])
@@ -170,7 +170,7 @@ def _resolve_asset_urls(tag: str, asset_name: str) -> list[str]:
     # that this one is on the path at all: it runs BEFORE `ensure_binary`'s try
     # block, so a gateway error here never reached the 404 message either.
     def _ask():
-        r = requests.get(api, headers={"Authorization": f"token {token}"}, timeout=30)
+        r = _trust.get(api, headers={"Authorization": f"token {token}"}, timeout=30)
         r.raise_for_status()
         return r
 
@@ -474,7 +474,7 @@ def _download_once(url: str, dst: Path, chunk_size: int = 1 << 16, progress=None
             headers["Authorization"] = f"token {token}"
     limit = _download_deadline()
     started = time.monotonic()
-    with requests.get(url, stream=True, timeout=60, headers=headers) as r:
+    with _trust.get(url, stream=True, timeout=60, headers=headers) as r:
         r.raise_for_status()
         total = int(r.headers.get("Content-Length") or 0)
         done = 0

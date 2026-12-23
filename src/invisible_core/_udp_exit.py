@@ -416,13 +416,14 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
     It ends by a refusal, the control connection closing, the end of the schedule (``budget`` seconds after it began:
     :data:`END`, nICEr's, unless a test gives a shorter one with its own ``schedule``), or the answers: ``wanted`` says which
     families the exit has (``None`` from it: not known yet, keep going), and the exchange is complete when every family a
-    server was asked for has answered (at once), or when every family the exit has has answered and the next transmission of the
-    schedule is due. Without ``wanted`` the first answer completes it. An end with at least one answer is ``mapped``, whatever was
+    server was asked for has answered (at once), or when every family the exit has has answered and the transmission that follows
+    the round of those answers is due. Without ``wanted`` the first answer completes it. An end with at least one answer is ``mapped``, whatever was
     missing: what is missing is the verdict's to judge.
 
     HOW LONG A FAMILY THE EXIT DOES NOT HAVE IS WAITED FOR (a server of that family was asked and has not answered, and the exit
     lacks it). The transmissions are at 0, 0.1, 0.3, 0.7, 1.5, 3.1 and 6.3 s from the start (:data:`SCHEDULE`), so the wait is
-    until the NEXT transmission of the schedule, measured from the start of the exchange and not from the answer: an exit
+    until the transmission that follows the round in which the last family the exit has answered, measured from the start of the
+    exchange and not from the answer, however late the exit is told: an exit
     that answers to the first transmission is complete at 0.1 s (the wait is under 100 ms), one that answers after the first
     retransmission at 0.3 s (under 200 ms), after the second at 0.7 s (under 400 ms), and so on up to under 3.2 s after the
     sixth; after the seventh transmission there is no next one and it is complete at once. When every family asked for answers
@@ -432,13 +433,14 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
     clock = _Budget(END if budget is None else budget)
     requested = frozenset(_family(host) for host, _port in servers)
     answers: Dict[int, str] = {}
+    answered_in: Dict[int, int] = {}          # family -> the transmissions made when its answer came
     ctl: Optional[socket.socket] = None
     udp: Optional[socket.socket] = None
 
-    def complete(elapsed: float, sent: int) -> bool:
+    def complete(elapsed: float) -> bool:
         """Nothing more can be learned: every family a server was asked for has answered (at once), or every family the exit has
-        has answered and the next transmission of the schedule is due, which is ``schedule[sent]`` counted from the start of the
-        exchange: under 100 ms after the start when the answers came to the first transmission, under 200 ms after the
+        has answered and the transmission that follows the round of those answers is due, ``schedule[after]`` counted from the start
+        of the exchange and not from the moment the exit was told: under 100 ms after the start when the answers came to the first transmission, under 200 ms after the
         retransmission at 0.1 s, under 400 ms after the one at 0.3 s, and so on; with every transmission made there is no next
         one and the answers complete it at once. That is how long a family the exit lacks is waited for, and the time the answer
         of a family it has to the same round has to come in. Without ``wanted`` the first answer completes."""
@@ -449,7 +451,8 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
         need = wanted()
         if need is None or not (need & requested) <= answers.keys():
             return False
-        return sent >= len(schedule) or elapsed >= schedule[sent]
+        after = max(answered_in[family] for family in (need & requested) or answers)
+        return after >= len(schedule) or elapsed >= schedule[after]
 
     def ended(outcome: str) -> UdpProbe:
         return _mapped(answers) if answers else UdpProbe(outcome)
@@ -474,7 +477,7 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
         sent = 0
         while True:
             elapsed = _monotonic() - clock.start
-            if complete(elapsed, sent):
+            if complete(elapsed):
                 return _mapped(answers)
             left = clock.left()
             if left <= 0:
@@ -498,7 +501,9 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
                     continue   # (Windows reports an ICMP port-unreachable of an earlier send as a reset)
                 address = _parse_reply(datagram, transaction_ids)
                 if address is not None:
-                    answers.setdefault(_family(address), address)
+                    family = _family(address)
+                    answers.setdefault(family, address)
+                    answered_in.setdefault(family, sent)
                     continue
             if ctl in ready:
                 # The control connection is readable: the proxy closed it (the association dies with it), or said

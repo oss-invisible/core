@@ -10,7 +10,7 @@ download in flight.
 "In use" is the download's lock on `<tree>/.owner.lock`, never its pid: a cache
 shared by processes of different PID namespaces cannot see their pids, and a
 sweep that asked the pid removed a download in flight (the same defect as the
-session directories, wrapper issue #635). The known-bad half matters as much as
+session directories). The known-bad half matters as much as
 the sweep: a live download's tree, this process's own and a tree with no lock
 file must all survive.
 """
