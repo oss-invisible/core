@@ -31,9 +31,10 @@ or more, counted from the moment it was made. A ready directory the user gave ha
 
 RENEWAL. The age is that of the generation a launch is about to place (`generated_utc`). Up to RENEW_AFTER_S (24 hours) nothing is asked. Older, a daemon thread runs the same work as
 `update_security_state` and the launch does not wait: what it makes enters the cache by a rename and serves the next launch. Older than RENEW_IN_LINE_AFTER_S (5 days) the launch waits
-for it, so that a program that only ever runs for a few seconds is renewed too: it waits at most RENEW_ANSWER_S for the changes feed to answer and then, once it has, for the whole
-renewal; a renewal that fails leaves the launch going on with what there is, and says so. With nothing newer on the server, a generation older than 24 hours is generated again from the
-data the server just confirmed current. One renewal at a time in a process and, by the lock, on a machine: whoever does not get the lock downloads nothing.
+for it, so that a program that only ever runs for a few seconds is renewed too: it waits at most RENEW_ANSWER_S for the changes feed to answer and at most RENEW_TOTAL_S in all, and
+then starts with what there is while the thread goes on. A renewal that fails, or that a launch stopped waiting for, is remembered in the process and in the root (FAILURE_NAME): for
+RENEW_RETRY_S no launch of the machine starts or waits for another, and it is said once per process. With nothing newer on the server, a generation older than 24 hours is generated again from the
+data the server just confirmed current. One renewal at a time in a process and, by the lock, on a machine: while another process holds the lock nothing is downloaded. Where no lock can be taken (a root that cannot be written, a filesystem with no locks) the work goes on without one.
 
 THE ROADS:
   * `update_security_state` is what `invisible-playwright fetch` calls, because the user asked: it reads the changes feed (one request, a few hundred bytes) EVERY time, and
@@ -61,10 +62,11 @@ import sys
 import hashlib
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 
 from . import _cached_asset as _asset
 from . import _intermediates as _im
@@ -186,6 +188,12 @@ RENEW_AFTER_S = 24 * 3600
 RENEW_IN_LINE_AFTER_S = 5 * 24 * 3600
 #: How long a launch that waits gives the changes feed to answer: the bound the GeoIP check of a launch has.
 RENEW_ANSWER_S = 15.0
+#: The most a launch that waits spends on a renewal, the answer of the feed included.
+RENEW_TOTAL_S = 60.0
+#: After a renewal that failed, no launch of the machine starts or waits for another one for this long.
+RENEW_RETRY_S = 3600
+#: In the root: when the last renewal of the machine failed. Removed by the next update that succeeds.
+FAILURE_NAME = "renewal-failed.json"
 #: A staging directory older than this was left by a process that ended inside a renewal.
 STAGING_STALE_S = 3600
 
@@ -193,6 +201,56 @@ _RENEWAL_LOCK = threading.Lock()
 _RENEWAL: "Optional[Tuple[threading.Thread, threading.Event]]" = None
 _GENERATING = threading.Lock()
 _EXITING = threading.Event()
+_FAILED_UTC: "Optional[str]" = None
+_RENEWAL_SAID = False
+
+
+class _LockHeld(RuntimeError):
+    """Another process holds the lock of the security state: nothing failed, it is doing the work."""
+
+
+def _record_failure(root: Path, now: datetime) -> None:
+    """Remembers a renewal that failed, in this process and, best effort, for the other processes of the machine."""
+    global _FAILED_UTC
+    _FAILED_UTC = _utc(now)
+    path = root / FAILURE_NAME
+    tmp = path.with_name(path.name + ".%d.tmp" % os.getpid())
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps({"failed_utc": _FAILED_UTC}), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
+def _forget_failure(root: Path) -> None:
+    global _FAILED_UTC
+    _FAILED_UTC = None
+    try:
+        (root / FAILURE_NAME).unlink()
+    except OSError:
+        pass
+
+
+def _failed_lately(root: Path, now: datetime) -> bool:
+    if not _older_than(_FAILED_UTC, now, RENEW_RETRY_S):
+        return True
+    try:
+        stamp = json.loads((root / FAILURE_NAME).read_bytes().decode("utf-8"))["failed_utc"]
+        return not _older_than(stamp, now, RENEW_RETRY_S)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _say_renewal_once(message: str) -> None:
+    global _RENEWAL_SAID
+    if _RENEWAL_SAID:
+        return
+    _RENEWAL_SAID = True
+    print("invisible_core: " + message, file=sys.stderr, flush=True)
 
 
 @atexit.register
@@ -399,12 +457,18 @@ def _inputs_in(directory: Path) -> Inputs:
     return Inputs(directory / INTERMEDIATES_FILE_NAME, directory / ONECRL_FILE_NAME, directory / CRLITE_FILE_NAME)
 
 
-def _generate_into(out_dir: Path, data_dir: Path, eng: _Engine, now: datetime) -> None:
-    argv, eid = eng.resolved()
+@contextmanager
+def _generating() -> Iterator[None]:
+    """Held from the start of a generation until it is in place in the cache: the exit of the program waits for both (`_finish_generating`)."""
     with _GENERATING:
         if _EXITING.is_set():
             raise GenerationError("the program is ending")
-        generate(argv, _inputs_in(data_dir), eid, out_dir, generated_utc=_utc(now))
+        yield
+
+
+def _generate_into(out_dir: Path, data_dir: Path, eng: _Engine, now: datetime) -> None:
+    argv, eid = eng.resolved()
+    generate(argv, _inputs_in(data_dir), eid, out_dir, generated_utc=_utc(now))
 
 
 def _ensure_generated(version: Path, eng: _Engine, now: datetime) -> Path:
@@ -421,8 +485,9 @@ def _ensure_generated(version: Path, eng: _Engine, now: datetime) -> Path:
     if not _generated_ok(destination):
         staging = _asset.new_staging(_root(), STAGING_PREFIX)
         try:
-            _generate_into(staging, version, eng, now)
-            _asset.put_in_place(staging, destination, _generated_ok)
+            with _generating():
+                _generate_into(staging, version, eng, now)
+                _asset.put_in_place(staging, destination, _generated_ok)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
     if not _generated_ok(destination):
@@ -464,10 +529,11 @@ def _build_version(root: Path, previous: Optional[_Version], feed: Dict[str, int
             # The data is a version the cache already holds (the feed was ahead of the collection's own timestamp): nothing new, only perhaps this engine's generation.
             _ensure_generated(destination, eng, now)
             return destination
-        _generate_into(staging / _generated_name(eng.id), staging, eng, now)
-        collections = dict(zip(COLLECTIONS, stamps))
-        (staging / MANIFEST_NAME).write_bytes(_im._compact({"format": 1, "version": name, "updated_utc": utc, "collections": collections}))
-        _asset.put_in_place(staging, destination, _is_complete)
+        with _generating():
+            _generate_into(staging / _generated_name(eng.id), staging, eng, now)
+            collections = dict(zip(COLLECTIONS, stamps))
+            (staging / MANIFEST_NAME).write_bytes(_im._compact({"format": 1, "version": name, "updated_utc": utc, "collections": collections}))
+            _asset.put_in_place(staging, destination, _is_complete)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     if not _is_complete(destination):
@@ -488,7 +554,7 @@ def update_security_state(*, engine: "Optional[str | os.PathLike[str]]" = None, 
 
     Called by `invisible-playwright fetch`, so it asks the changes feed EVERY time and downloads only what is newer; with nothing newer the feed has just confirmed the cached
     data current, so it generates for the engine when the newest version has no generation for it, or one older than 24 hours, from that data and with no other request. One process of the
-    machine at a time: without the machine lock nothing is downloaded. `STEALTHFOX_SECURITY_STATE` set -> nothing is asked: `(that directory,
+    machine at a time: while another one holds the machine lock nothing is downloaded. `STEALTHFOX_SECURITY_STATE` set -> nothing is asked: `(that directory,
     False)`. `now` is the clock of the fetch (what the version's `updated_utc` says); None is the real clock, and only here. Never raises: no network, or anything that does
     not add up, leaves the cache as it was, says so in one line on stderr and returns what is ready."""
     override = os.environ.get(environment.SECURITY_STATE)
@@ -505,14 +571,16 @@ def update_security_state(*, engine: "Optional[str | os.PathLike[str]]" = None, 
 
 def _update(root: Path, eng: _Engine, now: datetime, attempts: int, *, only_when_old: bool = False,
             answered: Optional[threading.Event] = None) -> Tuple[Optional[Path], bool]:
-    """The work of `update_security_state` and of a renewal, under the machine lock; without the lock nothing is downloaded. `only_when_old` (a renewal) does nothing when what
+    """The work of `update_security_state` and of a renewal, under the machine lock; while another process holds it nothing is downloaded (where no lock can be
+    taken at all, the work goes on without one). `only_when_old` (a renewal) does nothing when what
     another process left while this one waited is 24 hours old or less. `answered` is set when the changes feed has answered."""
     with _asset.machine_lock(root, _asset.LOCK_WAIT_S) as locked:
-        if not locked:
-            raise SecurityStateError("another process holds the lock of the security state")
+        if locked is False:
+            raise _LockHeld("another process holds the lock of the security state")
         if only_when_old:
             have = _placeable(root, eng)
             if have is not None and not _older_than(have.updated_utc, now, RENEW_AFTER_S):
+                _forget_failure(root)
                 return have.path, False
         _drop_stale_staging(root)
         feed = _latest(attempts)
@@ -520,8 +588,11 @@ def _update(root: Path, eng: _Engine, now: datetime, attempts: int, *, only_when
             answered.set()
         newest = _newest(root)
         if newest is not None and all(feed[c] <= newest.stamps[i] for i, c in enumerate(COLLECTIONS)):
-            return _ensure_generated(newest.path, eng, now), False
+            generated = _ensure_generated(newest.path, eng, now)
+            _forget_failure(root)
+            return generated, False
         built = _build_version(root, newest, feed, now, eng, attempts)
+        _forget_failure(root)
         return _generation(built, eng.id), built != getattr(newest, "path", None)
 
 
@@ -535,7 +606,8 @@ def _drop_stale_staging(root: Path) -> None:
             pass
 
 
-def _not_updated(root: Path, eng: Optional[_Engine], exc: Exception) -> Optional[Path]:
+def _not_updated(root: Path, eng: Optional[_Engine], exc: Exception, say: Callable[[str], None] = lambda line: print(
+        "invisible_core: " + line, file=sys.stderr, flush=True)) -> Optional[Path]:
     """Says in one line that the state could not be updated; the ready directory that stays, or None."""
     kept = None
     try:
@@ -543,9 +615,8 @@ def _not_updated(root: Path, eng: Optional[_Engine], exc: Exception) -> Optional
         kept = ready.path if ready is not None else None
     except Exception:
         kept = None
-    print("invisible_core: could not update the security state (%s); %s" % (
-        exc, "the one in the cache stays" if kept is not None else "there is none in the cache, and the browser starts without it"),
-        file=sys.stderr, flush=True)
+    say("could not update the security state (%s); %s" % (
+        exc, "the one in the cache stays" if kept is not None else "there is none in the cache, and the browser starts without it"))
     return kept
 
 
@@ -553,7 +624,9 @@ def _renewal(root: Path, eng: _Engine, now: datetime, answered: threading.Event)
     try:
         _update(root, eng, now, 1, only_when_old=True, answered=answered)
     except Exception as exc:
-        _not_updated(root, eng, exc)
+        if not isinstance(exc, _LockHeld):
+            _record_failure(root, now)
+        _not_updated(root, eng, exc, _say_renewal_once)
     finally:
         answered.set()
 
@@ -561,7 +634,7 @@ def _renewal(root: Path, eng: _Engine, now: datetime, answered: threading.Event)
 def _renew_if_old(root: Path, eng: _Engine, ready: Ready, now: datetime) -> Ready:
     """What a launch places, after the renewal its age asks for (see RENEWAL at the top): `ready` itself unless the launch waited and a newer one is in the cache."""
     global _RENEWAL
-    if not _older_than(ready.updated_utc, now, RENEW_AFTER_S):
+    if not _older_than(ready.updated_utc, now, RENEW_AFTER_S) or _failed_lately(root, now):
         return ready
     with _RENEWAL_LOCK:
         if _RENEWAL is None or not _RENEWAL[0].is_alive():
@@ -572,11 +645,16 @@ def _renew_if_old(root: Path, eng: _Engine, ready: Ready, now: datetime) -> Read
         thread, answered = _RENEWAL
     if not _older_than(ready.updated_utc, now, RENEW_IN_LINE_AFTER_S):
         return ready
-    if not answered.wait(RENEW_ANSWER_S):
-        print("invisible_core: the security state is not renewed after %d seconds; this launch starts with the one in the cache" % RENEW_ANSWER_S, file=sys.stderr, flush=True)
-        return ready
-    thread.join()
-    return _placeable(root, eng) or ready
+    started = time.monotonic()
+    waited = RENEW_ANSWER_S
+    if answered.wait(RENEW_ANSWER_S):
+        thread.join(max(0.0, RENEW_TOTAL_S - (time.monotonic() - started)))
+        if not thread.is_alive():
+            return _placeable(root, eng) or ready
+        waited = RENEW_TOTAL_S
+    _record_failure(root, now)
+    _say_renewal_once("the security state is not renewed after %d seconds; this launch starts with the one in the cache" % waited)
+    return ready
 
 
 # --- the launch -----------------------------------------------------------------------------------------------------------------------------------------

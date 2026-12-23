@@ -16,11 +16,13 @@ launch places the newest generation whole, whatever its age and the build that m
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
 import sys
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -52,6 +54,9 @@ from test_revocations_are_built_as_firefox_reads_them import BASE, crlite as crl
 from test_the_intermediates_are_declared import Mozilla as Intermediates
 
 FAKE = Path(__file__).with_name("_fake_security_state_engine.py")
+#: A renewal runs in a thread: a test that waits for one that never ends is ended by the timeout, not by a bound of its own.
+pytestmark = pytest.mark.timeout(300)
+
 #: The function the launch calls, as it is in the package: the conftest of the suite stubs it for every test that is not about it.
 REAL_ENSURE = ss.ensure_security_state
 REAL_ENGINE_FOR = ss._engine_for
@@ -140,6 +145,8 @@ def cache(tmp_path, monkeypatch) -> Path:
     monkeypatch.setattr(download, "_SLEEP", lambda seconds: None)   # the retries ask again at once
     monkeypatch.setattr(download, "_note", lambda message: None)
     monkeypatch.setattr(ss, "_RENEWAL", None, raising=False)
+    monkeypatch.setattr(ss, "_FAILED_UTC", None, raising=False)
+    monkeypatch.setattr(ss, "_RENEWAL_SAID", False, raising=False)
     yield cache_dir
     renewal_done()
 
@@ -178,7 +185,7 @@ def engine(cache, monkeypatch) -> Engine:
 def renewal_done() -> None:
     """Waits for the renewal thread of the last launch, when there was one."""
     if getattr(ss, "_RENEWAL", None) is not None:
-        ss._RENEWAL[0].join(60)
+        ss._RENEWAL[0].join()
         assert not ss._RENEWAL[0].is_alive(), "the renewal did not end"
 
 
@@ -202,6 +209,12 @@ def snapshot(base: Path) -> dict:
     for p in sorted(base.rglob("*")):
         out[p.relative_to(base).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None
     return out
+
+
+def with_the_failure_of(before: dict, now: datetime) -> dict:
+    """What the cache is after a launch at `now` whose renewal failed: as it was, and the record of that failure."""
+    record = json.dumps({"failed_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ")}).encode()
+    return {**before, "security-state/renewal-failed.json": hashlib.sha256(record).hexdigest()}
 
 
 def state_files(directory: Path) -> dict:
@@ -508,7 +521,8 @@ def test_a_launch_with_stale_data_copies_everything_the_crlite_filter_and_the_de
     assert state_files(tmp_path / "p") == cached
     err = capsys.readouterr().err
     assert "ignores the CRLite filter" in err and "invisible-playwright fetch" in err and "%d days ago" % age.days in err
-    assert snapshot(cache) == before and service.calls == [SECURITY_STATE_LATEST_URL], "the cache is as it was and the feed was tried once"
+    assert snapshot(cache) == with_the_failure_of(before, T0 + age), "the cache is as it was, the failure remembered"
+    assert service.calls == [SECURITY_STATE_LATEST_URL], "the feed was tried once"
 
 
 @pytest.mark.integration
@@ -541,7 +555,8 @@ def test_an_engine_that_changed_places_the_previous_generation_whole_and_says_so
     assert ss.place_security_state(tmp_path / "p", now=T0 + age) is True
     assert state_files(tmp_path / "p") == state_files(first)
     assert engine.runs == [BUILD_A], "no generation was run"
-    assert set(service.calls) == {SECURITY_STATE_LATEST_URL} and snapshot(cache) == before
+    assert service.calls == [SECURITY_STATE_LATEST_URL], "the first launch tried the feed; the second remembered that it failed"
+    assert snapshot(cache) == with_the_failure_of(before, T0 + age)
     err = capsys.readouterr().err
     assert err.count("security state was generated %d days ago" % age.days) == 1 and "ignores the CRLite filter" in err
     assert "another engine build" in err and "invisible-playwright fetch" in err and err.count("warning") == 1, "one warning per process"
@@ -559,8 +574,7 @@ def test_an_engine_that_changed_places_the_previous_generation_when_the_cached_d
     ready = REAL_ENSURE(now=T0 + TEN_DAYS - ONE_SECOND)
     assert ready is not None and ready.path == first
     assert engine.runs == [BUILD_A], "no generation was run"
-    assert set(service.calls) == {SECURITY_STATE_LATEST_URL}
-    capsys.readouterr()
+    assert service.calls == [SECURITY_STATE_LATEST_URL]
     assert ss.place_security_state(tmp_path / "p", now=T0 + TEN_DAYS - ONE_SECOND) is True
     assert state_files(tmp_path / "p") == state_files(first)
     assert said_beside_the_renewal(capsys.readouterr().err) == ""
@@ -583,13 +597,13 @@ def test_an_engine_that_changed_places_the_previous_generation_whole_when_the_da
     assert state_files(tmp_path / "p") == cached
     assert engine.runs == [BUILD_A], "the engine was not run"
     assert service.calls == [SECURITY_STATE_LATEST_URL], "the feed was tried once"
-    assert snapshot(cache) == before
+    assert snapshot(cache) == with_the_failure_of(before, T0 + ELEVEN_DAYS)
 
 
 @pytest.mark.integration
 def test_the_same_engine_with_data_eleven_days_old_places_the_crlite_filter_and_the_deltas(cache, service, engine, tmp_path, capsys):
     """(b) lib.rs:464-481: it is the engine that ignores a CRLite filter installed ten days ago or more; the core does not strip it from the profile. With the
-    same engine and data eleven days old the profile gets `crlite.filter` and every delta, and the warning says the engine ignores the filter until its first sync."""
+    same engine and data eleven days old the profile gets `crlite.filter` and every delta, and the warning says the engine ignores the filter."""
     ready, _ = ss.update_security_state(now=T0)
     cached = state_files(ready)
     assert "crlite.filter" in cached and "20261112-0-default.filter.delta" in cached
@@ -1039,7 +1053,7 @@ def gated(monkeypatch, service) -> threading.Event:
     gate = threading.Event()
 
     def get(url):
-        assert gate.wait(60), "the test never opened the server"
+        gate.wait()
         return service(url)
 
     monkeypatch.setattr(im, "_get", get)
@@ -1056,13 +1070,15 @@ def test_a_launch_with_a_generation_of_a_day_or_less_asks_nothing(cache, service
 
 
 @pytest.mark.integration
-def test_a_launch_with_a_generation_of_25_hours_does_not_wait_and_the_next_one_has_the_renewed_state(cache, service, engine, monkeypatch):
+def test_a_launch_with_a_generation_of_25_hours_does_not_wait_and_the_next_one_has_the_renewed_state(cache, service, engine, monkeypatch, capsys):
     """The known-bad is a launch that asks nothing: the state ages for ever and from ten days the engine ignores its filter."""
     first, _ = ss.update_security_state(now=T0)
     service.calls.clear()
     gate = gated(monkeypatch, service)
     later = T0 + 25 * HOUR
+    capsys.readouterr()
     assert REAL_ENSURE(now=later).path == first, "the launch does not wait for the renewal"
+    assert capsys.readouterr().err == "", "a launch that waits says that the server did not answer"
     gate.set()
     renewal_done()
     assert service.calls == [SECURITY_STATE_LATEST_URL], "nothing newer: the feed is the only request"
@@ -1095,7 +1111,7 @@ def test_a_launch_with_a_generation_of_six_days_waits_and_places_the_renewed_sta
 
 
 @pytest.mark.integration
-def test_ten_launches_together_renew_once(cache, service, engine, monkeypatch):
+def test_ten_launches_together_renew_once(cache, service, engine, monkeypatch, capsys):
     first, _ = ss.update_security_state(now=T0)
     service.calls.clear()
     gate = gated(monkeypatch, service)
@@ -1104,7 +1120,8 @@ def test_ten_launches_together_renew_once(cache, service, engine, monkeypatch):
     for t in launches:
         t.start()
     for t in launches:
-        t.join(60)
+        t.join()
+    assert capsys.readouterr().err == "", "none of them waited"
     gate.set()
     renewal_done()
     assert [r.path for r in got] == [first] * 10
@@ -1188,3 +1205,128 @@ def test_a_program_that_is_ending_starts_no_engine(cache, service, engine, monke
     renewal_done()
     assert engine.runs == [BUILD_A]
     assert REAL_ENSURE(now=T0 + HOUR).path == first
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("newer", [False, True], ids=["a new generation", "a new version"])
+def test_the_lock_the_exit_waits_for_is_held_until_the_generation_is_in_place(cache, service, engine, monkeypatch, newer):
+    """A program that ends between the generation and the rename would lose what it has just waited for."""
+    ss.update_security_state(now=T0)
+    if newer:
+        service.add_delta("d2", 3)
+        service.crlite_ts += 1
+    real = asset.put_in_place
+    held: list = []
+
+    def watched(staging, dst, complete):
+        held.append(ss._GENERATING.locked())
+        real(staging, dst, complete)
+
+    monkeypatch.setattr(asset, "put_in_place", watched)
+    ss.update_security_state(now=T0 + 25 * HOUR)
+    assert held == [True]
+
+
+def _another_process(monkeypatch) -> None:
+    """What a second process of the machine starts with: the same cache, nothing in memory."""
+    monkeypatch.setattr(ss, "_RENEWAL", None)
+    monkeypatch.setattr(ss, "_FAILED_UTC", None)
+    monkeypatch.setattr(ss, "_RENEWAL_SAID", False)
+    monkeypatch.setattr(ss, "_SLOT", asset.FlightSlot())
+
+
+@pytest.mark.integration
+def test_after_a_silent_server_no_launch_of_the_machine_waits_again_for_an_hour(cache, service, engine, monkeypatch, capsys):
+    first, _ = ss.update_security_state(now=T0)
+    gate = gated(monkeypatch, service)
+    monkeypatch.setattr(ss, "RENEW_ANSWER_S", 0.2)
+    later = T0 + timedelta(days=6)
+    capsys.readouterr()
+    assert REAL_ENSURE(now=later).path == first
+    assert "is not renewed after" in capsys.readouterr().err, "the first launch waited up to the bound"
+    thread = ss._RENEWAL[0]
+    waited: list = []
+    monkeypatch.setattr(ss, "_RENEWAL", (thread, SimpleNamespace(wait=lambda limit: waited.append(limit) or False)))
+    assert REAL_ENSURE(now=later + timedelta(minutes=59)).path == first
+    assert waited == [] and capsys.readouterr().err == "", "the second launch starts at once"
+    assert REAL_ENSURE(now=later + HOUR + ONE_SECOND).path == first
+    assert waited == [0.2], "after an hour a launch waits again"
+    assert capsys.readouterr().err == "", "said once in a process"
+    _another_process(monkeypatch)
+    assert REAL_ENSURE(now=later + HOUR + timedelta(minutes=30)).path == first
+    assert ss._RENEWAL is None and capsys.readouterr().err == "", "a second process starts at once and starts no renewal"
+    gate.set()
+    thread.join()
+
+
+@pytest.mark.integration
+def test_a_renewal_that_failed_is_not_tried_again_for_an_hour_and_is_forgotten_by_one_that_succeeds(cache, service, engine, monkeypatch, capsys):
+    first, _ = ss.update_security_state(now=T0)
+    later = T0 + timedelta(days=6)
+    service.offline = True
+    REAL_ENSURE(now=later)
+    renewal_done()
+    assert (root_of(cache) / ss.FAILURE_NAME).is_file()
+    _another_process(monkeypatch)
+    service.calls.clear()
+    assert REAL_ENSURE(now=later + timedelta(minutes=59)).path == first
+    assert ss._RENEWAL is None and service.calls == []
+    service.offline = False
+    renewed = REAL_ENSURE(now=later + HOUR + ONE_SECOND)
+    renewal_done()
+    assert renewed.path != first
+    assert not (root_of(cache) / ss.FAILURE_NAME).exists()
+
+
+@pytest.mark.integration
+def test_a_download_that_is_slow_holds_a_launch_only_for_the_total_bound(cache, service, engine, monkeypatch, capsys):
+    first, _ = ss.update_security_state(now=T0)
+    service.add_delta("d2", 3)
+    service.crlite_ts += 1
+    gate = threading.Event()
+
+    def get(url):
+        if url != SECURITY_STATE_LATEST_URL:
+            gate.wait()
+        return service(url)
+
+    monkeypatch.setattr(im, "_get", get)
+    monkeypatch.setattr(ss, "RENEW_TOTAL_S", 0.2)
+    later = T0 + timedelta(days=6)
+    capsys.readouterr()
+    assert REAL_ENSURE(now=later).path == first
+    assert ss._RENEWAL[0].is_alive(), "the launch went on while the download was still going"
+    assert "is not renewed after" in capsys.readouterr().err
+    gate.set()
+    renewal_done()
+    assert REAL_ENSURE(now=later).path == ready_of(cache, "1000-1100-1201"), "the thread finished by itself"
+    assert not (root_of(cache) / ss.FAILURE_NAME).exists()
+
+
+def _no_locks_here(monkeypatch, cache, how: str) -> None:
+    if how == "the filesystem has no locks":
+        def refuse(*args):
+            raise OSError(errno.ENOLCK, "no locks available")
+        if os.name == "nt":
+            import msvcrt
+            monkeypatch.setattr(msvcrt, "locking", refuse)
+        else:
+            import fcntl
+            monkeypatch.setattr(fcntl, "flock", refuse)
+    else:
+        (root_of(cache) / asset.LOCK_NAME).mkdir(parents=True)
+
+    def slept(seconds):
+        raise AssertionError("the lock was waited for")
+
+    monkeypatch.setattr(asset, "time", SimpleNamespace(monotonic=time.monotonic, time=time.time, sleep=slept))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("how", ["the filesystem has no locks", "the lock file cannot be opened"])
+def test_where_no_lock_can_be_taken_the_fetch_downloads_at_once(cache, service, engine, monkeypatch, how):
+    _no_locks_here(monkeypatch, cache, how)
+    with asset.machine_lock(root_of(cache), asset.LOCK_WAIT_S) as locked:
+        assert locked is None
+    path, changed = ss.update_security_state(now=T0)
+    assert changed and path == ready_of(cache, "1000-1100-1200")

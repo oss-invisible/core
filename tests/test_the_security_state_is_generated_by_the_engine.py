@@ -481,10 +481,11 @@ def test_just_under_ten_days_is_not_a_warning():
 
 
 @pytest.mark.unit
-def test_ten_days_exactly_is_a_warning_that_says_the_engine_ignores_the_crlite_filter_until_its_first_sync():
+def test_ten_days_exactly_is_a_warning_that_says_the_engine_ignores_the_crlite_filter():
     """cert_storage/src/lib.rs:464-481: the engine ignores a CRLite filter installed ten days ago or more and falls back to OCSP."""
     text = gen.age_warning(_updated(CRLITE_MAX_AGE_S), NOW)
     assert text and "10 days ago" in text and "ignores the CRLite filter" in text and "invisible-playwright fetch" in text
+    assert "first sync" not in text, "nothing in this engine syncs the collections"
     assert "another engine build" not in text
     assert "10 days ago" in gen.age_warning(_updated(CRLITE_MAX_AGE_S + 1), NOW)
     assert "15 days ago" in gen.age_warning(_updated(15 * 86400 + 5), NOW)
