@@ -15,6 +15,9 @@ against --head), and is red when:
   - an assertion is gone and the same one is there with only a number changed (a threshold widened, an expected value replaced).
 An assertion is an `assert` (each operand of its `and` counts), a call of `raises` or `warns`, or a method whose name starts with `assert`.
 
+WHAT IT CANNOT CALL RED it lists, green or red, under the title `assertions changed, for the judge`: every assertion that is gone or
+replaced, by test, with the file and the line before and after (another expected value, `==` turned into `>=`, `assert True` in its place).
+
 A TEST THAT WAS WRONG (against its source: retail, stock Firefox, the formula) is corrected with the label `test-corrected-from-source`,
 read from the event payload, with the source written in the card of the pull request. Only the pm sets the label, and the pm is the one who
 merges. No file in the branch can exempt a change, because nothing here reads one. A label put on after the run is read on the next push.
@@ -27,6 +30,7 @@ from __future__ import annotations
 import argparse
 import ast
 import collections
+import difflib
 import json
 import subprocess
 import sys
@@ -36,6 +40,7 @@ LABEL = "test-corrected-from-source"
 MARKS = {"skip", "skipif", "xfail", "flaky"}  # pytest.mark.<name>
 CALLS = {"pytest.skip", "pytest.xfail", "pytest.importorskip", "self.skipTest"}
 UNITTEST = {"unittest.skip", "unittest.skipIf", "unittest.skipUnless", "unittest.expectedFailure"}
+TITLE = "assertions changed, for the judge"
 RULE = "a test is not weakened to make it pass (.claude/rules/test.md)"
 
 
@@ -59,17 +64,47 @@ def _dotted(node: ast.AST) -> str:
     return ".".join([node.id, *reversed(parts)]) if isinstance(node, ast.Name) else ""
 
 
-def facts(node: ast.AST) -> tuple[collections.Counter, int]:
-    """(the assertions under `node`, as source text; how many skip or xfail markers and calls it holds). A variable called `skip` is none."""
-    asserts, skips = collections.Counter(), 0
+def written(node: ast.AST) -> list[tuple[int, int, str, str]]:
+    """The assertions under `node` in the order of the source: (line, column, the assertion, the line as it is shown to a reader)."""
+    found = []
     for n in ast.walk(node):
         if isinstance(n, ast.Assert):
             parts = n.test.values if isinstance(n.test, ast.BoolOp) and isinstance(n.test.op, ast.And) else [n.test]
-            asserts.update(ast.unparse(x) for x in parts)
+            found += [(x.lineno, x.col_offset, ast.unparse(x), "assert " + ast.unparse(x)) for x in parts]
         elif isinstance(n, ast.Call):
             name = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
             if name in ("raises", "warns") or (name.startswith("assert") and isinstance(n.func, ast.Attribute)):
-                asserts[ast.unparse(n)] += 1
+                found.append((n.lineno, n.col_offset, ast.unparse(n), ast.unparse(n)))
+    return sorted(found)
+
+
+def changed(old_path: str, new_path: str, old: ast.AST | None, new: ast.AST | None) -> list[str]:
+    """The assertions of `old` that are gone or replaced in `new`, test by test (a test that only moved in its file shows nothing)."""
+    def by_test(tree):
+        if tree is None:
+            return {}
+        groups = {name: written(node) for name, node in tests_of(tree).items()}
+        inside = {a for group in groups.values() for a in group}
+        groups[""] = [a for a in written(tree) if a not in inside]
+        return groups
+    had, has = by_test(old), by_test(new)
+    lines = []
+    for name in sorted(had):
+        before, after = had[name], has.get(name, [])
+        matcher = difflib.SequenceMatcher(None, [a[2] for a in before], [a[2] for a in after], autojunk=False)
+        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+            if tag not in ("replace", "delete"):
+                continue
+            lines += ["  before %s:%d  %s" % (old_path, a[0], a[3]) for a in before[i1:i2]]
+            lines += ["  after  %s:%d  %s" % (new_path, a[0], a[3]) for a in after[j1:j2]] or ["  after  %s  (removed)" % new_path]
+    return lines
+
+
+def facts(node: ast.AST) -> tuple[collections.Counter, int]:
+    """(the assertions under `node`, as source text; how many skip or xfail markers and calls it holds). A variable called `skip` is none."""
+    asserts, skips = collections.Counter(a[2] for a in written(node)), 0
+    for n in ast.walk(node):
+        if isinstance(n, ast.Call):
             skips += _dotted(n.func) in CALLS
         if isinstance(n, ast.ImportFrom) and n.module in ("pytest", "unittest"):
             skips += sum(a.name.startswith("skip") or a.name in ("xfail", "importorskip", "expectedFailure") for a in n.names)
@@ -126,8 +161,8 @@ def _read(root: str, sha: str, path: str) -> ast.Module:
         raise CannotJudge("%s at %s does not parse: %s" % (path, sha[:12], exc)) from None
 
 
-def judge(root: str, base: str, head: str) -> list[str]:
-    """What the change weakens, one line each; empty when nothing."""
+def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
+    """What the change weakens, one line each; empty when nothing. `rewritten` receives the assertions gone or replaced, for the judge."""
     base = _git(root, "merge-base", base, head).strip()
     listed = _git(root, "diff", "--name-status", "-M", base, head, "--", "tests").splitlines()
     old_all, new_all = collections.Counter(), collections.Counter()
@@ -144,6 +179,7 @@ def judge(root: str, base: str, head: str) -> list[str]:
             everything.update(facts(trees[side])[0])
         if status == "A" and new.rsplit("/", 1)[-1] == "conftest.py" and "new" in trees:
             trees["old"] = ast.Module(body=[], type_ignores=[])  # a new conftest.py reaches the tests that are there
+        rewritten += changed(old, new, trees.get("old"), trees.get("new"))
         if len(trees) < 2:
             # A new file weakens nothing by itself; a deleted one is in the totals.
             gone = gone or bool(tests_of(trees.get("old")))
@@ -200,10 +236,13 @@ def main(argv: list[str] | None = None) -> int:
         labels = json.loads(text)
         if not (labels is None or isinstance(labels, list)):
             raise CannotJudge("the label list is not a list: %r" % text)
-        found = judge(args.root, args.base, args.head)
+        rewritten: list[str] = []
+        found = judge(args.root, args.base, args.head, rewritten)
     except (CannotJudge, ValueError) as exc:
         print("FAIL the check could not be made: %s" % exc)
         return 2
+    print(TITLE)
+    print("\n".join(rewritten) or "  none")
     if not found:
         print("ok: no test that exists is weakened by this change")
         return 0

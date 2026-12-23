@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -153,3 +154,30 @@ def test_ci_runs_the_check_on_a_pull_request_with_the_judge_of_main():
     assert "git show origin/main:scripts/ci_tests_not_weakened.py" in script
     assert '--base "$BASE_SHA" --head "$HEAD_SHA"' in script
     assert step[0]["env"]["LABELS"] == "${{ toJSON(github.event.pull_request.labels.*.name) }}"
+
+
+def test_a_replaced_assertion_that_is_not_red_is_listed_with_both_lines(tmp_path, capsys):
+    code, out = run(tmp_path, capsys, {"tests/test_old.py": OLD.replace('len("abc") == 3', 'len("abc") >= 3')})
+    assert code == 0, out
+    assert ("assertions changed, for the judge\n"
+            "  before tests/test_old.py:3  assert len('abc') == 3\n"
+            "  after  tests/test_old.py:3  assert len('abc') >= 3\n") in out, out
+
+
+def test_tests_that_only_change_place_list_nothing(tmp_path, capsys):
+    one, two = OLD.split("\n\n\n")
+    code, out = run(tmp_path, capsys, {"tests/test_old.py": two + "\n\n" + one + "\n"})
+    assert code == 0 and "assertions changed, for the judge\n  none\n" in out, (code, out)
+
+
+def test_the_step_warns_that_the_check_is_off_while_main_has_no_judge(tmp_path):
+    steps = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]["regressions-prove"]["steps"]
+    script = next(s["run"] for s in steps if s.get("name") == "a pull request does not weaken a test that exists")
+    repo, base, head = repository(tmp_path, {})
+    git(repo, "update-ref", "refs/remotes/origin/main", base)
+    bash = next((c for c in (shutil.which("bash"), r"C:\Program Files\Git\bin\bash.exe") if c and Path(c).exists()), None)
+    assert bash, "the job runs its step with bash: this test needs it"
+    env = {**os.environ, "EVENT": "pull_request", "BASE_SHA": base, "HEAD_SHA": head, "LABELS": "[]", "RUNNER_TEMP": tmp_path.as_posix()}
+    done = subprocess.run([bash, "-eo", "pipefail", "-c", script], cwd=repo, env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith("::warning::the check is off: main's judge has no script"), done.stdout
