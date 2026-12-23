@@ -91,7 +91,7 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
-    return gpu_pref_as_three(prefs) if os.environ.get(AS_THREE) else prefs
+    return with_the_fonts_of_before(gpu_pref_as_three(prefs)) if os.environ.get(AS_THREE) else prefs
 
 
 #: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref: `wide-as-before` sets it, and the processes of the pool inherit it.
@@ -117,6 +117,44 @@ def gpu_pref_as_three(prefs):
     prefs["zoom.stealth.audio.output_latency_ms"] = LATENCY_BEFORE_ITS_DRAW
     del prefs["zoom.stealth.audio.start_delay_min_ms"], prefs["zoom.stealth.audio.start_delay_max_ms"]
     return prefs
+
+
+#: The generic-family table the core declared until the 78, as the pref `zoom.stealth.fonts.generics` and the profile field `hardware.generics`: the
+#: CSS generics now come from the Windows font prefs of the engine's all.js. Kept here only to find the digests of before again: it was the same for
+#: every seed.
+GENERICS = chr(10).join([
+    "-moz-default||Arial",
+    "cursive||Comic Sans MS",
+    "serif|x-math|Cambria Math",
+    "sans-serif|ja|Yu Gothic UI",
+    "serif|ja|Yu Gothic UI",
+    "monospace|ja|Yu Gothic UI",
+    "sans-serif|ko|Malgun Gothic",
+    "serif|ko|Malgun Gothic",
+    "monospace|ko|Malgun Gothic",
+    "sans-serif|zh-CN|Microsoft YaHei UI",
+    "serif|zh-CN|Microsoft YaHei UI",
+    "monospace|zh-CN|Microsoft YaHei UI",
+    "sans-serif|zh-TW|Microsoft JhengHei UI",
+    "serif|zh-TW|Microsoft JhengHei UI",
+    "monospace|zh-TW|Microsoft JhengHei UI",
+    "sans-serif|zh-HK|Microsoft JhengHei UI",
+    "serif|zh-HK|Microsoft JhengHei UI",
+    "monospace|zh-HK|Microsoft JhengHei UI",
+    "serif||Times New Roman",
+    "sans-serif||Arial",
+    "monospace||Consolas",
+])
+
+
+#: The font manifest the core declared until the 78, when it listed the fonts of an older Windows: the same for every seed. Kept only to find the
+#: digests of before again.
+MANIFEST_BEFORE = (HERE / "_font_manifest_before.list").read_bytes().decode("utf-8")
+
+
+def with_the_fonts_of_before(prefs):
+    """The prefs with the generic-family table and the font manifest of before put back."""
+    return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS, "zoom.stealth.fonts.manifest": MANIFEST_BEFORE})
 
 
 def _hand(seed):
@@ -275,7 +313,7 @@ def joined(entries):
 
 
 def wide_intervals(mode, indexes, jobs=None):
-    """{interval: {"seeds": how many were hashed, "digests": {surface: sha256}}}; `wide-as-before` puts the GPU pref back."""
+    """{interval: {"seeds": how many were hashed, "digests": {surface: sha256}}}; `wide-as-before` puts the GPU pref, the generic-family table and the font manifest back."""
     if mode not in MODES:
         raise SystemExit("%r is none of %s" % (mode, ", ".join(MODES)))
     if mode == "wide-as-before":

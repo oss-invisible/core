@@ -24,6 +24,12 @@ Linux` of every set and of the 200,000 seeds of `HELD_WIDE`, taken again from th
 flag `hardware.accessibility_overrides` is four fields, `reduced_motion`, `reduced_transparency`, `inverted_colors` and
 `accessibility_theme` (the `profile` of the sets with a pin; no pref moved for it).
 
+The fonts of the 78 moved every seed once, in what is the same for every seed: the core declares no generic-family table (the CSS
+generics come from the Windows font prefs of the engine) and the font manifest is the list of the Windows fonts the engine ships.
+No drawn value moved: with no pin only the surfaces `font.manifest`, `prefs` and `prefs on Linux` moved, and with a pin `prefs` and
+`profile`. The bridge tests below put the table and the old manifest (`_font_manifest_before.list`) back and find the digests of
+before.
+
 The output latency of the audio device is drawn from the seed (22, 32 or 42 ms, where it was 20 for every seed), and the profile declares the two
 bounds of the start delay (`audio.start_delay_min_ms`, `_max_ms`, the same for every seed). The surfaces that moved for it are `prefs`, `prefs on
 Linux`, `audio.output_latency_ms`, the two new fields and the `profile` of the sets with a pin; the tests of before put the latency back at 20 and
@@ -74,7 +80,6 @@ HELD = {
         "hardware.reduced_transparency": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "hardware.inverted_colors": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "hardware.accessibility_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
-        "hardware.generics": "0e7008cc3afd2df227a2fa2336cf1adff8fa03d90f8033f3e7e7c659b5969688",
         "audio.sample_rate": "fcac6aacbf869e12ce3ed558f9e7bdd83098ffe740fcb255adb23e7bbf50121c",
         "audio.output_latency_ms": "bb4600c3ee9a60101068923089da284438ef4ac9383165b6be950af807a2e68f",
         "audio.start_delay_min_ms": "3c2d7c4352a91194282eb1e4acee807d76cb171db4315c84814a282ea3fadc96",
@@ -90,7 +95,7 @@ HELD = {
         "font.ui_size": "99579d04b268ab80e69b74b02c8b2a8ef390809d58f016dedadc50b0455f082a",
         "font.dialog_family": "1a54fa23f1ee9324c1ca7283fe27931f8446bfb4658c61a2f0616e9e447f4558",
         "font.monospace_size": "f83326e47e6c2b4641a38044266303925c326cadc6bab50785948c0aa23fe16b",
-        "font.manifest": "96ac97452402709789313fb0342cc2565c7911c97cc9af87a5ec552cd535e90b",
+        "font.manifest": "ccf61316f30507444408c75ff8887957bca082b61a507c8d724c588ef5078a86",
         "font.cleartype_gamma": "0252f3a9ad2dd2dbc32328495fd0d533c8093151c053517a24a407c2c869e31a",
         "font.cleartype_contrast": "cc9ad5bb37739267b91537021d92beb3e154af050cc37871830b0b5b2d098df0",
         "font.alpha_ladder": "b0aa9c50410c68f050ca27c28b9a58da073d251ae4e59e874b65221915570e06",
@@ -188,7 +193,6 @@ HELD_WIDE = {
     "hardware.reduced_transparency": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "hardware.inverted_colors": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "hardware.accessibility_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
-    "hardware.generics": "ae6b4a60232ec94607e26286572b6f3a58aaaa920ae423fecb905d2a7a779f80",
     "audio.sample_rate": "cfc98d2823b90f6f3b21ae27f1772577de8820434223ed1573193d3e9138d4ac",
     "audio.output_latency_ms": "fc9f7a74d9cea7d2dbe6a200bd029f9ac503bba2fbdc5e33b32a1c5a73feaf84",
     "audio.start_delay_min_ms": "6099ea82b5ba8f9815d1e6b8000c3abb7c7c8ef05819ebc16e3a513d525e2d71",
@@ -295,11 +299,12 @@ def test_the_wide_digests_of_main_are_fixed_by_hand():
 @pytest.mark.parametrize("pins", judge.PINS)
 def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name(pins, monkeypatch):
     """The three prefs `zoom.stealth.webgl.renderer`, `.vendor` and `.int_params` became ONE, `zoom.stealth.webgl.persona`. With the one put back as the
-    three, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU, and no other pref moved."""
+    three, and the generic-family table and font manifest of before put back, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU,
+    and no other pref moved."""
     real = judge._prefs
 
     def as_before(profile, platform):
-        return judge.gpu_pref_as_three(real(profile, platform))
+        return judge.with_the_fonts_of_before(judge.gpu_pref_as_three(real(profile, platform)))
 
     monkeypatch.setattr(judge, "_prefs", as_before)
     got = judge.digests(judge.SEEDS, pins)
@@ -325,7 +330,7 @@ FOUR_FIELDS = ("hardware.reduced_motion", "hardware.reduced_transparency", "hard
 def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibility_fields_but_for_their_names(pins, monkeypatch):
     """The `profile` surface of a set with a pin is every field of the profile of each seed. With the four accessibility fields folded back into the
     one flag they were (all four are the same value for every seed of the gate, which this asserts), the digest is the one of K5: only those
-    keys moved, no seed has another value of any other field."""
+    keys moved, no seed has another value of any other field. The generic-family table and the font manifest of before are put back the same way."""
     real = judge.values
 
     def as_before(seed, pins="no pin"):
@@ -334,6 +339,8 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
         flags = {profile.pop(name) for name in FOUR_FIELDS}
         assert len(flags) == 1, (seed, flags)
         profile["hardware.accessibility_overrides"] = flags.pop()
+        profile["hardware.generics"] = judge.GENERICS
+        profile["font.manifest"] = judge.MANIFEST_BEFORE
         profile["desktop.srgb_output"] = True  # the field went with the pref it wrote; every seed had True
         profile["audio.output_latency_ms"] = judge.LATENCY_BEFORE_ITS_DRAW
         del profile["audio.start_delay_min_ms"], profile["audio.start_delay_max_ms"]

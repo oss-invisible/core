@@ -190,7 +190,7 @@
   "added": "2026-12-01"
  },
  {
-  "test": "tests/test_the_generic_families_and_the_ui_font_are_windows_fonts.py::test_the_default_family_is_arial_on_every_host",
+  "test": "tests/test_the_generic_families_and_the_ui_font_are_windows_fonts.py::test_the_core_names_no_family_for_a_css_generic_or_the_default",
   "os": [
    "linux",
    "windows"
@@ -198,7 +198,12 @@
   "defect": "the declared generics table had no -moz-default row, so the default family was the host's on Linux while Windows Firefox answers Arial (GetDefaultFontForPlatform, gfxDWriteFontList.cpp:1017-1022)",
   "fix": "oss-invisible/core@af20a78b59ccbd4d30817674e1881ed7dff7f32e",
   "pr": "oss-invisible/core#370",
-  "added": "2026-12-01"
+  "added": "2026-12-01",
+  "replaced": {
+   "old": "tests/test_the_generic_families_and_the_ui_font_are_windows_fonts.py::test_the_default_family_is_arial_on_every_host",
+   "why": "the generics table is gone: the engine answers as Windows (gtest StealthFcDeclaredFamilies.DefaultFontIsArialAsOnWindows) and the core names no family",
+   "pr": "oss-invisible/core#482"
+  }
  },
  {
   "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_compose_writes_the_core_s_toolkit_variables_over_the_hosts",
