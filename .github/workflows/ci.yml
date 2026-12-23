@@ -1118,6 +1118,29 @@ jobs:
             git show "origin/main:scripts/$f" > "$d/$f"
           done
           python "$d/ci_red_on_main.py" --root . --base "$BASE_SHA" --head "$HEAD_SHA" --junit "$d/red-on-main.xml"
+      # A TEST THAT EXISTS IS NOT WEAKENED (.claude/rules/test.md). scripts/ci_tests_not_weakened.py reads from git the test files the pull request
+      # changes. The judge is read from origin/main: while main has none (the pull request that creates it) the step says so and accepts. The only way
+      # out is the label `test-corrected-from-source`, which only the pm sets.
+      - name: a pull request does not weaken a test that exists
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "a $EVENT run has no labels of its own: its pull request was judged by this step"
+            exit 0
+          fi
+          d="$RUNNER_TEMP/notweak"
+          mkdir -p "$d"
+          if ! git show origin/main:scripts/ci_tests_not_weakened.py > "$d/ci_tests_not_weakened.py" 2>/dev/null; then
+            echo "main has no scripts/ci_tests_not_weakened.py yet: this pull request creates the check"
+            exit 0
+          fi
+          python "$d/ci_tests_not_weakened.py" --root . --base "$BASE_SHA" --head "$HEAD_SHA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
         with:
