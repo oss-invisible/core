@@ -116,6 +116,28 @@ def test_a_wait_that_begins_after_the_detach_does_not_sleep():
     assert str(gone.value) == "Frame was detached"
 
 
+def test_a_frame_that_goes_to_another_site_under_its_goto_is_not_detached():
+    """An iframe that leaves for another site changes process: the new one announces the frame again, same id, and
+    re-sends the navigation. Nothing says `frameDetached`, and the goto ends on the new document."""
+    connection = _Navigation("F2")
+    lifecycle = tree(connection)
+
+    def move():
+        for method, params in (
+                ("Page.frameAttached", {"frameId": "F2", "parentFrameId": "F1"}),
+                ("Page.navigationStarted", {"frameId": "F2", "navigationId": "N1"}),
+                ("Page.navigationCommitted", {"frameId": "F2", "navigationId": "N1", "url": URL}),
+                ("Page.eventFired", {"frameId": "F2", "name": "load"})):
+            connection.dispatch_event(method, params, S)
+
+    lifecycle._cv = sleep = _OneSleep(lifecycle._cv, move)
+
+    lifecycle.goto(URL, frame_id="F2", timeout=None)
+
+    assert sleep.slept, "the goto answered before its frame moved"
+    assert lifecycle.frames["F2"].url == URL
+
+
 class _Scripts(EventListeners):
     """Answers every build of the injected script, and keeps its source."""
 
