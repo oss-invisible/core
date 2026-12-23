@@ -264,9 +264,11 @@ class Actions:
             readable from a single event. The landing feature was inert on
             this transport and nothing failed.
 
-        ⛔ Measured from the TOP-LEFT of the quad, not from the centre. The
-        quad is in main-frame coordinates like everything else on this path,
-        so the offset is added to its minimum x and y rather than to the mean.
+        ⛔ Measured from the TOP-LEFT of the PADDING box, as Playwright's server
+        does (`_offsetPoint`): the quad is the border box, so the left and top
+        border widths are added. The quad is in main-frame coordinates like
+        everything else on this path, so the offset is added to its minimum x
+        and y rather than to the mean.
         """
         # ⛔ BOUNDED BY THE ACTION'S DEADLINE, OR BY NOTHING. Until 41.38.0
         # every one of these reads had a 10 s bound of its own, which neither
@@ -285,8 +287,9 @@ class Actions:
         q = quads[0]
         points = [q["p1"], q["p2"], q["p3"], q["p4"]]
         if isinstance(position, dict) and "x" in position and "y" in position:
-            return (min(p["x"] for p in points) + float(position["x"]),
-                    min(p["y"] for p in points) + float(position["y"]))
+            left, top = self.inj.border_widths(frame_id, element)
+            return (min(p["x"] for p in points) + left + float(position["x"]),
+                    min(p["y"] for p in points) + top + float(position["y"]))
         return (_floats.exact_sum(p["x"] for p in points) / 4.0,
                 _floats.exact_sum(p["y"] for p in points) / 4.0)
 
@@ -414,10 +417,11 @@ class Actions:
                     if point is not None and (f != self.lifecycle.main_frame or not self._in_viewport(point)):
                         # The point asked for, when there is one: the engine
                         # brings that rect of the element into view.
-                        rect = ({"x": float(chosen["x"]), "y": float(chosen["y"]),
-                                 "width": 0, "height": 0}
-                                if isinstance(chosen, dict) and "x" in chosen
-                                and "y" in chosen else None)
+                        rect = None
+                        if isinstance(chosen, dict) and "x" in chosen and "y" in chosen:
+                            left, top = self.inj.border_widths(f, element)
+                            rect = {"x": left + float(chosen["x"]), "y": top + float(chosen["y"]),
+                                    "width": 0, "height": 0}
                         self.inj.scroll_into_view(f, element, rect)
                         moved = self._center_point(f, element, chosen, deadline)
                         if moved is not None and moved != point:

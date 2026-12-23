@@ -46,6 +46,9 @@ class _Injected:
     def check_hit_target(self, frame, element, point):
         return "done"
 
+    def border_widths(self, frame, element):
+        return 0.0, 0.0
+
     def dispose(self, frame, element):
         pass
 
