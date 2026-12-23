@@ -88,7 +88,7 @@ def test_the_removed_list_names_no_pref_the_baseline_sets():
     assert not malformed, "names in the 'Removed here' list that do not look like prefs: %s" % malformed
     # The baseline: the dict of prefs.py and the prefs the nodes declare.
     constants = {node.name for node in prefs.NODES if isinstance(node, Pref) and not node.parents}
-    constants |= set(prefs.compose(prefs.NODES, generate_profile(42)))
+    constants |= set(prefs.compose(prefs.NODES, generate_profile(42), asked=prefs.session.asked("en-US", "America/New_York")))
     set_by_baseline = sorted(n for n in names if n in prefs._BASELINE or n in constants)
     assert not set_by_baseline, (
         "the 'Removed here' list in prefs.py names prefs the baseline sets: %s. The list must name only prefs the baseline leaves to "

@@ -204,7 +204,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         # profile sees the prefs: it names no pref of the browser (`persona_file.PERSONA_PREF`).
         browser_prefs, declared = take_persona(browser_prefs)
         # The persona's keyboards, out of the prefs like the seed: declared by
-        # `prefs._apply_locale`; from the language alone when a caller wrote
+        # `prefs.session`; from the language alone when a caller wrote
         # its prefs without it.
         from .keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
         layout = browser_prefs.pop(KEYBOARD_LAYOUT_PREF, None) or profiles_pref(

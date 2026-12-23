@@ -5,8 +5,10 @@ them; a page reads CSS pixels, the panel divided by the scale it lives as Window
 """
 from __future__ import annotations
 
+from typing import Dict
+
 from .._fpforge.declare import pref
-from .._fpforge.profile import _above_the_taskbar, _css_pixels, _frame_at
+from .._fpforge.profile import Profile, _above_the_taskbar, _css_pixels, _frame_at
 from ..constants import declared_maximized_ui
 
 _PANEL = ("screen.width", "screen.height", "screen.dpr")
@@ -16,6 +18,22 @@ def _maximized_ui(width: int, height: int, dpr: float, taskbar_px: int) -> int:
     """The chrome height of a maximized window: the density rule's value (ui_normal or ui_compact) for the work area."""
     avail = _css_pixels(_above_the_taskbar(height, taskbar_px, dpr), dpr)
     return declared_maximized_ui(_frame_at(dpr, width, height), avail)
+
+
+def context_geometry(profile: Profile) -> Dict[str, Dict[str, int]]:
+    """The screen and viewport a browser context declares for this persona, in
+    CSS pixels: ``{"viewport": {...}, "screen": {...}}``.
+
+    The one derivation, read by every client for its default context. Until
+    37.33.0 invisible_playwright, invisible_selenium and invisible_puppeteer
+    each computed it from ``profile.screen`` with the same three lines - and
+    all three took the PANEL's device pixels for CSS, which is
+    ScreenProfile.css_width's story.
+    """
+    width, height = profile.screen.viewport
+    return {"viewport": {"width": width, "height": height},
+            "screen": {"width": profile.screen.css_width,
+                       "height": profile.screen.css_height}}
 
 
 NODES = (

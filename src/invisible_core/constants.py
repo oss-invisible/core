@@ -59,7 +59,7 @@ USER_AGENT: str = _NAVIGATOR["user_agent_template"].format(version=UA_VERSION)
 
 # The other halves of the same claim. They live here, beside the
 # User-Agent they have to agree with, because they used to be written out
-# twice: once in prefs._NAVIGATOR_OVERRIDES and once in the sampler's
+# twice: once in prefs.navigator and once in the sampler's
 # _LOCKED, with nothing tying the two together. USER_AGENT was already
 # centralised; these were not, so they were the ones that could drift.
 #

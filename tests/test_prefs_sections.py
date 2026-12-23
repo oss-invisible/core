@@ -77,12 +77,11 @@ def test_a_gpu_with_no_persona_is_refused(profile):
 
 
 def _locale_prefs(tag):
-    """`_apply_locale` takes the DECISION since 36.x, never a raw tag."""
+    """The prefs of a session in the language `tag` decides."""
     from invisible_core._locale import decide_session_locale
 
-    prefs = {}
-    P._apply_locale(prefs, decide_session_locale(tag))
-    return prefs
+    return P.translate_profile_to_prefs(generate_profile(42), locale=decide_session_locale(tag),
+                                        timezone="America/New_York")
 
 
 def test_the_locale_defaults_to_en_US_and_normalises_underscores():
@@ -158,18 +157,20 @@ def test_the_primary_tag_of_the_list_is_what_every_tag_shaped_pref_says():
         assert prefs["intl.locale.requested"] == first, tag
 
 
+def _zone_pref(zone):
+    """The zone pref a whole session writes for `zone`."""
+    return P.translate_profile_to_prefs(generate_profile(42), timezone=zone)["juggler.timezone.override"]
+
+
 def test_no_timezone_is_refused_and_never_written_empty():
     """Until 49.46.0 this was `test_no_timezone_writes_no_timezone_pref`: an
     empty zone left the pref ABSENT, and an absent override is the host's zone.
     The owner's rule of 2026-10-17 (28-valori-dell-host.md A16) makes the zone
     always declared, so an empty one is refused; what still holds from the old
     test is that "" is never written as a value."""
-    prefs = {}
     with pytest.raises(ValueError):
-        P._apply_timezone(prefs, "")
-    assert "juggler.timezone.override" not in prefs
-    P._apply_timezone(prefs, " Europe/Rome ")
-    assert prefs["juggler.timezone.override"] == "Europe/Rome"
+        P.session.asked("en-US", "")
+    assert _zone_pref(" Europe/Rome ") == "Europe/Rome"
 
 
 @pytest.mark.parametrize("zone, hint", [
@@ -184,14 +185,11 @@ def test_a_zone_the_engine_cannot_open_is_refused(zone, hint):
     (js/src/vm/DateTime.cpp). The known-bad inputs are a wrong case, a name
     that is no zone, and an offset Intl accepts but ICU does not open by name;
     before this, all three were written as the session's zone."""
-    prefs = {}
     with pytest.raises(ValueError, match="not an IANA zone") as err:
-        P._apply_timezone(prefs, zone)
-    assert "juggler.timezone.override" not in prefs
+        _zone_pref(zone)
     if hint:
         assert repr(hint) in str(err.value), "the right spelling is not offered"
-    P._apply_timezone(prefs, "America/Phoenix")
-    assert prefs["juggler.timezone.override"] == "America/Phoenix"
+    assert _zone_pref("America/Phoenix") == "America/Phoenix"
 
 
 def test_the_theme_moves_the_os_flag_and_not_the_palette(profile):

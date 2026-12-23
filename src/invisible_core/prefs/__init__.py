@@ -13,44 +13,56 @@ The translation is split into:
     debugger detach, …) plus Windows-canonical
     constants that don't depend on the Profile (system colors palette,
     WebGL extensions whitelist, speech voices, navigator identity).
-  * ``NODES`` - the prefs that read the Profile, each declared with the fields
-    it reads (``screen``, ``media``, ``desktop``, ``privacy``, ``fonts``).
-  * ``translate_profile_to_prefs`` - composes the nodes over the baseline and
-    overlays the rest of the Profile plus the user-supplied ``locale`` and
-    ``timezone``.
+  * ``NODES`` - the prefs declared with what they read (``screen``, ``desktop``,
+    ``privacy``, ``fonts``, ``media``, ``gpu``, ``navigator``, ``session``).
+  * ``translate_profile_to_prefs`` - composes the nodes over the baseline, for
+    the Profile and the user-supplied ``locale`` and ``timezone``, then the
+    caller's overlay.
 """
 from __future__ import annotations
 
+import dataclasses
 import sys
-# At import, not inside _iana_zones: zoneinfo reads the stdlib's build data for
-# its search path (sysconfig TZPATH) the first time it is imported, keyed by
-# sys.platform. Imported lazily, it read it under whatever platform a caller had
-# set by then - a test persona of win32 on a Linux runner asked sysconfig for
-# win32's build data and raised ModuleNotFoundError.
-import zoneinfo
 from operator import attrgetter
 from typing import Any, Dict, Iterable, NamedTuple, Optional, Sequence, Tuple, Union
 
-from ..constants import APPVERSION_OVERRIDE, OSCPU_OVERRIDE, PLATFORM_OVERRIDE, USER_AGENT
 from .._fpforge import Profile
 from .._fpforge.declare import Pref, PrefBlock, registry
-from .._fpforge.profile import branding_archive, voices_for
 from .._locale import SessionLocale
 from .._proxy import configure_proxy
-from .._udp_exit import server_text, stun_servers
-from . import desktop, fonts, gpu, media, privacy, screen
+from . import desktop, fonts, gpu, media, navigator, privacy, screen, session
+from .screen import context_geometry
+from .session import (
+    DEFAULT_INVISIBLE_LIBRARIES,
+    DEFAULT_SHOW_CURSOR,
+    DISPLAY_CORE_OWNED_PREF,
+    EXIT_STUN_SERVERS_PREF,
+    HUMANIZE_MAX_SECONDS,
+    HUMANIZE_STEP_MS,
+    IGNORE_OS_DEACTIVATION,
+    INVISIBLE_LIBRARIES_PREF,
+    OCCLUSION_TRACKING,
+    Asked,
+    exit_stun_servers_pref,
+    humanize_max_seconds,
+    humanize_prefs,
+    invisible_libraries_prefs,
+    show_cursor_prefs,
+)
 
 
 # ──────────────────────────────────────────────────────────────────────
 #  The declared prefs
 #
-#  A pref is a node: its name, the fields of the profile it is made of, and the function of their values
-#  (`declare.pref`, `declare.fixed`). The modules of this package hold the declarations, and nothing else.
+#  A pref is a node: its name, what it is made of (fields of the profile, or `asked.<field>` of the launch),
+#  and the function of their values (`declare.pref`, `declare.fixed`). The modules of this package hold the
+#  declarations; this one holds the composition and its order.
 # ──────────────────────────────────────────────────────────────────────
 
 def _declared(nodes: Iterable[Union[Pref, PrefBlock]]) -> Tuple[Union[Pref, PrefBlock], ...]:
-    """`nodes`, checked: every name once, every parent a field of the profile, and every block with its prefixes."""
-    fields = {f.key for f in registry(Profile).fields}
+    """`nodes`, checked: every name once, every parent a field of the profile or of the launch, and every block with
+    its prefixes."""
+    fields = {f.key for f in registry(Profile).fields} | {"asked." + f.name for f in dataclasses.fields(Asked)}
     out = tuple(nodes)
     seen = set()
     for node in out:
@@ -75,8 +87,8 @@ def _apart(nodes: Iterable[Union[Pref, PrefBlock]], baseline: Iterable[str]) -> 
 
 
 def compose(nodes: Iterable[Union[Pref, PrefBlock]], profile: Profile,
-            taken: Iterable[str] = ()) -> Dict[str, Any]:
-    """{name: value} of `nodes` for `profile`: each function receives the values of its parents and nothing else.
+            taken: Iterable[str] = (), asked: Optional[Asked] = None) -> Dict[str, Any]:
+    """{name: value} of `nodes` for `profile` and `asked`: each function receives the values of its parents and nothing else.
 
     A node `on` another engine is left out, and so is a pref whose value is None. A name that two nodes write is refused,
     and so is a name a block writes outside its prefixes, or one that is a node's or in `taken` (whatever the engine
@@ -88,7 +100,8 @@ def compose(nodes: Iterable[Union[Pref, PrefBlock]], profile: Profile,
     for node in nodes:
         if isinstance(node, Pref) and node.on is not None and not sys.platform.startswith(node.on):
             continue
-        value = node.fn(*(attrgetter(parent)(profile) for parent in node.parents))
+        value = node.fn(*(attrgetter(parent[len("asked."):])(asked) if parent.startswith("asked.")
+                          else attrgetter(parent)(profile) for parent in node.parents))
         written = value if isinstance(node, PrefBlock) else {node.name: value}
         for name, one in written.items():
             if isinstance(node, PrefBlock):
@@ -103,32 +116,8 @@ def compose(nodes: Iterable[Union[Pref, PrefBlock]], profile: Profile,
     return out
 
 
-NODES = _declared(screen.NODES + desktop.NODES + privacy.NODES + fonts.NODES + media.NODES + gpu.NODES)
-
-
-# ──────────────────────────────────────────────────────────────────────
-#  Navigator identity - locked to Firefox 150 Windows so the binary
-#  reports the same UA / platform / oscpu regardless of the host OS.
-# ──────────────────────────────────────────────────────────────────────
-
-_NAVIGATOR_OVERRIDES: Dict[str, str] = {
-    # Derived from FIREFOX_UPSTREAM_VERSION (see constants.USER_AGENT): the
-    # previous literal said "Firefox/150.0.1", a patch-versioned form that no
-    # real Firefox emits.
-    "general.useragent.override": USER_AGENT,
-    "general.platform.override":   PLATFORM_OVERRIDE,
-    "general.oscpu.override":      OSCPU_OVERRIDE,
-    # general.buildID.override removed 2026-04-28: the previous value
-    # "20181001000000" was a 2018 buildID stuck on a 2026-built Firefox 150
-    # binary (real BuildID=20260426192818 from application.ini). The 7.5-yr
-    # discrepancy is the kind of internal-consistency check Google reCAPTCHA
-    # can use to flag bot/spoofed browsers. Deleting the override lets
-    # Firefox emit its compiled-in buildID, which auto-tracks the binary.
-    # A/B knockout 2026-04-28 (n=30): F2 delete +0.083 RC vs BASE; n=100
-    # confirm: +0.021; overnight isolated: +0.155 single-variant. Variable
-    # signal, but the underlying data error is unambiguous.
-    "general.appversion.override": APPVERSION_OVERRIDE,
-}
+NODES = _declared(screen.NODES + desktop.NODES + privacy.NODES + fonts.NODES + media.NODES + gpu.NODES
+                  + navigator.NODES + session.NODES)
 
 
 # The system colour palette lives in `_fpforge.palette`, the default of the
@@ -825,199 +814,9 @@ _BASELINE: Dict[str, Any] = {
     "zoom.stealth.audio.fp_noise":                        False,
 
     # Navigator identity (locked to Windows Firefox 150).
-    **_NAVIGATOR_OVERRIDES,
 }
 
 _apart(NODES, _BASELINE)
-
-
-# The language table and its application moved to `_locale.py` in 36.x, with
-# the one decision that applies it (`decide_session_locale`): a table that
-# lives beside its only caller cannot be applied a second time somewhere
-# else, which is what had happened to it.
-
-
-# ---------------------------------------------------------------------------
-#  One section of the prefs dict per function.
-#
-#  These were 203 lines inside `translate_profile_to_prefs`, which is the whole
-#  product's output in one place: every spoof this project ships leaves through
-#  that dict. The comments are the valuable part of this file - each block below
-#  keeps the one it came with, word for word.
-#
-#  They MUTATE `prefs` in a fixed order rather than returning dicts that get
-#  merged. Two sections read what an earlier one wrote (the platform workarounds
-#  use `setdefault`, and the caller overlay must be able to delete anything),
-#  so the order is load-bearing and mutation says so; independent pure functions
-#  merged by a caller would look interchangeable and would not be.
-#
-#  Verified by recording the full output first: 400 profiles across four
-#  locales, four timezones, three overlay shapes and both virtual_display
-#  values, hashed before and after. Identical.
-# ---------------------------------------------------------------------------
-
-
-def context_geometry(profile: Profile) -> Dict[str, Dict[str, int]]:
-    """The screen and viewport a browser context declares for this persona, in
-    CSS pixels: ``{"viewport": {...}, "screen": {...}}``.
-
-    The one derivation, read by every client for its default context. Until
-    37.33.0 invisible_playwright, invisible_selenium and invisible_puppeteer
-    each computed it from ``profile.screen`` with the same three lines - and
-    all three took the PANEL's device pixels for CSS, which is
-    ScreenProfile.css_width's story.
-    """
-    width, height = profile.screen.viewport
-    return {"viewport": {"width": width, "height": height},
-            "screen": {"width": profile.screen.css_width,
-                       "height": profile.screen.css_height}}
-
-
-def _apply_branding(prefs: Dict[str, Any], profile: Profile) -> None:
-    """The branding a page reads (Profile.branding): where its files are.
-
-    Read by the engine where chrome://branding/content/ and
-    resource://usercontext-content/branding/ resolve
-    (netwerk/protocol/res/StealthBranding.h), and required by its declaration
-    gate: with the engine on and this missing, the browser refuses to launch
-    rather than serve the build's own brand. The value is the zip archive the
-    files are in, wherever this package is installed: the engine serves it as
-    jar:, the channel class the retail serves its branding with, and grants its
-    content processes read access to exactly that file, so every way of
-    launching - the three clients and a caller writing these prefs itself -
-    declares the same thing and gets the same branding.
-    """
-    prefs["zoom.stealth.branding.archive"] = branding_archive(profile.branding).as_uri()
-
-
-def _apply_voices(prefs: Dict[str, Any], profile: Profile,
-                  session_locale: SessionLocale) -> None:
-    """The speechSynthesis voices, for the session's language (B315).
-
-    A machine that browses in a language has that language's voices: an it-IT
-    session declaring only American ones contradicts itself in one
-    `speechSynthesis.getVoices()`. The table is `_fpforge.profile.VOICES_BY_LANGUAGE`;
-    an explicit `hardware.voices` pin wins over it. Never empty: the engine's
-    declaration gate refuses an empty list rather than ask the OS registry.
-    """
-    prefs["zoom.stealth.voices.list"] = (
-        profile.hardware.voices or voices_for(session_locale.languages[0]))
-
-
-def _apply_locale(prefs: Dict[str, Any], locale: SessionLocale) -> None:
-    # ⛔ ONE DECISION, TWO SHAPES, AND EACH PREF READS THE SHAPE IT TAKES. A
-    # pref shaped like ONE tag gets `primary`, the first entry of the list; a
-    # pref shaped like a list gets the whole list. Neither is derived from the
-    # tag the caller asked for. Until 36.x the tag-shaped ones were written
-    # from that tag, and an Australian egress showed what that does: the
-    # country maps to "en-AU", Firefox's table (keyed by language, there is no
-    # en-AU build) maps that to "en-US, en", and the session declared en-AU
-    # here while navigator.language said en-US.
-    prefs["intl.accept_languages"]     = locale.accept_languages
-    # The input profiles Windows installs with this language in this country
-    # (German in Switzerland types on the Swiss keyboard; Russian has English
-    # US too), in Windows' own form: one declaration, read by every client's
-    # keyboard.
-    from ..juggler.keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
-    prefs[KEYBOARD_LAYOUT_PREF] = profiles_pref(list(locale.languages), locale.region)
-    # ⛔ NO SECOND COPY OF THE WIRE HEADER. Firefox derives Accept-Language
-    # from intl.accept_languages (and from a context's language override) in
-    # nsHttpHandler, with the q-values of rust_prepare_accept_languages. Until
-    # the firefox-36 engine this file also declared the header by hand in
-    # zoom.stealth.http.accept_language, for a Juggler rewrite that is gone.
-    # `general.useragent.locale` was written here too: Firefox has not read
-    # it since the requested locale moved to intl.locale.requested, and the
-    # pinned engine names it only to translate a distribution.ini
-    # (tests/test_pref_types.py).
-    prefs["intl.locale.requested"]     = locale.firefox_language or locale.primary
-    prefs["privacy.spoof_english"]     = 0
-    # juggler.locale.override seeds the BrowsingContext LanguageOverride FIELD in
-    # the parent process (BrowsingContext::Attach), whose DidSet drives BOTH
-    # navigator.languages (the full list) AND the realm Intl default locale (the
-    # primary tag it extracts) - so Intl.DateTimeFormat / NumberFormat /
-    # toLocaleString follow the locale, not just the Accept-Language header. Seed
-    # it with the full Accept-Language list; the C++ DidSet takes the primary tag
-    # for Intl. Mirrors juggler.timezone.override; the SOLE source of truth.
-    #
-    # A sentence here used to promise this keeps navigator.languages at 'the
-    # desktop-default 2 elements'. THAT IS WRONG. It was written when
-    # accept_languages() still returned 2 tags for every non-English locale,
-    # which was itself the defect corrected on 2026-08-19. Firefox DERIVES
-    # navigator.languages from this list, so the count is whatever the list
-    # holds, and looking like retail means matching the list, not a number.
-    #
-    # Measured 2026-08-19 against a signed retail 151.0 (judge151-frozen, the
-    # updater frozen) handed the same intl.accept_languages, same page served
-    # from 127.0.0.1, and read on the product path (a context WITH locale=):
-    #   retail it-IT  navigator.languages  it-IT, it, en-US, en   -> FOUR
-    #   ours   it-IT  navigator.languages  identical
-    #   retail it-IT  Accept-Language      it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7
-    #   ours   it-IT  Accept-Language      identical
-    #
-    # en-US is the single locale where 2 and 4 coincide (the table has no 'en'
-    # row to append), which is why an en-US-only control kept the old sentence
-    # looking true for as long as it did.
-    prefs["juggler.locale.override"]   = locale.accept_languages
-
-
-def _iana_zones() -> frozenset:
-    return frozenset(zoneinfo.available_timezones())
-
-
-def _apply_timezone(prefs: Dict[str, Any], timezone: Optional[str]) -> None:
-    """The session's zone, which every session declares.
-
-    ⛔ A MISSING ZONE IS REFUSED, NOT SKIPPED. Until 49.46.0 an empty one wrote
-    nothing, and the engine then answered `Intl` and `Date` from the host's
-    operating system - the default of `get_default_stealth_prefs` and of this
-    function, so a caller who passed nothing got the machine's zone with a
-    persona declaring everything else. The owner's rule of 2026-10-17
-    (28-valori-dell-host.md A16): the zone, the language and the position come
-    from the EXIT, with a proxy or without one, never from the operating
-    system. `prepare_session_geo` is where "auto" becomes a zone; this
-    function only writes one.
-    """
-    zone = (timezone or "").strip()
-    if not zone or zone.lower() == "auto":
-        raise ValueError(
-            "the session's timezone is missing (%r): every session declares "
-            "one, and an undeclared zone is the host's. Pass the zone that "
-            "prepare_session_geo(timezone, proxy, locale).timezone decided "
-            "from the exit, or an IANA name such as America/New_York"
-            % (timezone,))
-    # ⛔ AND A ZONE THE ENGINE CANNOT OPEN IS REFUSED TOO, because there it
-    # becomes the host's. SpiderMonkey resolves a realm override that ICU does
-    # not know to the MACHINE's zone, in silence (js/src/vm/DateTime.cpp,
-    # DateTimeInfo::timeZone), and ICU's lookup is exact: "america/phoenix"
-    # names no zone. An explicit zone reached this line unchecked until the
-    # firefox-50 pin (prepare_session_geo returns it as given); one from
-    # the exit was already checked in _geo.ip_to_timezone. Same spelling test
-    # here, the IANA database's own names, and the caller gets the right one.
-    if zone not in _iana_zones():
-        spelled = {z.lower(): z for z in _iana_zones()}.get(zone.lower())
-        raise ValueError(
-            "the session's timezone %r is not an IANA zone%s: the engine cannot "
-            "open it, and a zone it cannot open is the host's"
-            % (zone, " (did you mean %r?)" % spelled if spelled else ""))
-    # juggler.timezone.override is the SOLE source of the session's zone: from
-    # the firefox-50 engine one reader (intl/locale/StealthSessionPrefs.h)
-    # gives it to every realm, worker and worklet whose context declares no
-    # zone of its own, and to document.lastModified and EXSLT's date; the
-    # launch writes no TZ. The old zoom.stealth.timezone pref was declared in
-    # the yaml but read by NO code - dropped here on 2026-06-10 (see
-    # 20-our-patches.md section 8).
-    prefs["juggler.timezone.override"] = zone
-
-
-def _apply_render_seed(prefs: Dict[str, Any], profile: Profile) -> None:
-    # The seed of the canvas and WebGL readback noise, which the C++ reads from
-    # zoom.stealth.fpp.hw_seed: one of a calibrated clean list, drawn as a field of
-    # the profile (WebGLProfile.render_noise_seed). ONE seed, for the noise of the
-    # canvas, of WebGL AND of the audio (StealthAudioNoise reads the same pref): a
-    # change of it, which a person may make while the session runs (the persona
-    # file's `canvas_noise_seed`, `persona_file.FIELDS`), moves the three together;
-    # there is no pref of the audio's own.
-    prefs["zoom.stealth.fpp.hw_seed"] = profile.webgl.render_noise_seed
 
 
 def _apply_caller_overlay(prefs: Dict[str, Any],
@@ -1060,7 +859,7 @@ def translate_profile_to_prefs(
                          the one ``prepare_session_geo(...).timezone``
                          decided from the exit, or one the caller chose.
                          REQUIRED: a missing zone is refused, never left to
-                         the host (see ``_apply_timezone``).
+                         the host (see ``session.asked``).
         extra_prefs:     Optional overlay applied LAST.
         virtual_display: Accepted so that callers need not change; it writes
                          no ``security.sandbox.*`` pref. The hidden desktop
@@ -1073,13 +872,7 @@ def translate_profile_to_prefs(
     """
     prefs: Dict[str, Any] = dict(_BASELINE)
 
-    prefs.update(compose(NODES, profile, taken=_BASELINE))
-    _apply_branding(prefs, profile)
-    session_locale = SessionLocale.of(locale)
-    _apply_locale(prefs, session_locale)
-    _apply_voices(prefs, profile, session_locale)
-    _apply_timezone(prefs, timezone)
-    _apply_render_seed(prefs, profile)
+    prefs.update(compose(NODES, profile, taken=_BASELINE, asked=session.asked(locale, timezone)))
     _apply_caller_overlay(prefs, extra_prefs)
 
     return prefs
@@ -1121,10 +914,6 @@ def translate_profile_to_prefs(
 # before, and swapping either silently changes what a caller's extra_prefs can
 # reach.
 
-#: Cap on a binary-drawn mouse path when `humanize=True`, in seconds.
-HUMANIZE_MAX_SECONDS = 1.5
-
-
 class ComposedPrefs(NamedTuple):
     """The prefs, and the proxy the engine still has to be told about.
 
@@ -1137,158 +926,6 @@ class ComposedPrefs(NamedTuple):
     """
     prefs: Dict[str, Any]
     playwright_proxy: Optional[Dict[str, str]]
-
-
-def humanize_max_seconds(humanize: Any) -> float:
-    """The motion cap implied by a `humanize=` value, for any value.
-
-    Anything unusable falls back to the default rather than raising or being
-    written through. `get_default_stealth_prefs` used to do `float(humanize)`
-    bare: `humanize="fast"` raised ValueError out of a pref builder, and
-    `humanize=-1` wrote `stealthfox.humanize.maxTime = "-1.0"` into the profile.
-    The wrapper's own copy of this function had been robust since 0.4.0; this is
-    that behaviour, in the one place both now read.
-    """
-    if humanize is True:
-        return HUMANIZE_MAX_SECONDS
-    try:
-        value = float(humanize)
-    except (TypeError, ValueError):
-        return HUMANIZE_MAX_SECONDS
-    return value if value > 0 else HUMANIZE_MAX_SECONDS
-
-
-#: Milliseconds between two consecutive `mousemove`s, the MEAN of a gaussian (a
-#: fixed step was itself a tell, and the engine already blurs it).
-#:
-#: The value is not a matter of taste: it is what the wrapper's Python generator
-#: - the DEFAULT path, and therefore the reference - actually produces. Measured
-#: 2026-08-24 on the same move, reading the `dt`s from the page: mean 31.9 ms,
-#: median 31.5, minimum 16, and only 5% below 16.7 ms.
-#:
-#: The binary's own engine, which is the FALLBACK when the Python generator is
-#: missing, ran instead on the compiled default of 10 ms and gave a mean of
-#: 14.2 ms with a minimum of 2 ms: **79 dt out of 115 tighter than a real 60 Hz
-#: can deliver**, because Firefox coalesces mousemoves at the refresh rate. Two
-#: paths for the same thing behaving differently, and the faster one was the one
-#: no hardware can produce.
-#:
-#: An INTEGER of necessity: Juggler reads it with `getIntPref`, and a pref of the
-#: wrong type arrives under the right name and is never read.
-HUMANIZE_STEP_MS = 32
-
-
-def humanize_prefs(humanize: Any) -> Dict[str, Any]:
-    """The `stealthfox.*` prefs implied by a `humanize=` value.
-
-    Falsy turns the binary's own path expansion OFF and writes no cap, which is
-    what a caller drawing its own trajectories needs: with both generators live
-    the browser expands a path between each pair of the caller's waypoints.
-    """
-    if not humanize:
-        return {"stealthfox.humanize": False}
-    return {
-        "stealthfox.humanize": True,
-        "stealthfox.humanize.maxTime": str(humanize_max_seconds(humanize)),
-        # Declared here rather than left to the engine's compiled default: it
-        # was the only one of the three `stealthfox.humanize*` siblings the core
-        # did not name, so the binary decided it on its own.
-        "stealthfox.humanize.stepMs": HUMANIZE_STEP_MS,
-    }
-
-
-#: Whether the pointer overlay is drawn when the caller does not say.
-#:
-#: ⛔ ONE LITERAL, AND IT USED TO BE SEVEN. The value lived in six Python
-#: signatures - `config`, `launch`, the launcher, both API front doors and the
-#: session - plus the engine's own `getBoolPref` fallback, and nothing compared
-#: them: flipping the switch meant finding all six, and a missed one would give
-#: the sync API a different default from the async one with every test still
-#: green. The signatures now default to None, meaning "the caller did not say",
-#: and this is the only place that decides what that means.
-#:
-#: ⛔ THE ENGINE'S FALLBACK IS NOT A SECOND SOURCE. `StealthCursor.js` reads
-#: `getBoolPref(PREF_ENABLED, false)`, which answers the different question
-#: "nobody declared it at all" - a profile this package did not write. Since
-#: the pref is now always emitted, that branch is never the one taken here.
-#:
-#: Owner decision 2026-08-28: ON by default. What it trades is recorded below
-#: rather than deleted, because the trade did not stop being true.
-DEFAULT_SHOW_CURSOR = True
-
-#: Whether a window that another one fully covers is treated as occluded,
-#: its pages `hidden` and inactive. False on both engines: an automated
-#: browser must never be treated as backgrounded (what a page then reads is
-#: listed where the prefs are emitted, in the occlusion block).
-OCCLUSION_TRACKING = False
-
-#: Whether a window keeps its activation when the SYSTEM takes it - another
-#: application, another session's window on the same display - and gives it
-#: up only to this session's own windows. True: the focus a page reads follows
-#: the session, not the desktop (B149; read by the engine from firefox-42 on).
-IGNORE_OS_DEACTIVATION = True
-
-
-def show_cursor_prefs(show_cursor: Any) -> Dict[str, Any]:
-    """The `stealthfox.*` prefs implied by a `show_cursor=` value.
-
-    ⛔ IT IS A DEMO SWITCH, NOT A STEALTH ONE, and the default does not change
-    that: the overlay draws in the browser's own chrome document, which the
-    page cannot reach, so a site learns nothing either way. What it changes is
-    what a PERSON watching the monitor sees - a pointer gliding across a window
-    with nobody touching the mouse reads as "this is a bot" to anyone glancing
-    at the screen. That was the argument for shipping it off, it is still the
-    argument, and the owner decided on 2026-08-28 to ship it ON anyway, the way
-    other hardened Firefox builds do. A caller who wants the old behaviour passes
-    `show_cursor=False` and gets it.
-
-    ⛔ AND IT IS DECLARED HERE, like every other engine switch, so the browser
-    reads and never decides. The pref is written into the profile before the
-    browser starts, so it is in force from the first window rather than from
-    the second launch.
-    """
-    return {"stealthfox.showcursor": bool(show_cursor)}
-
-
-#: Whether the engine uses the libraries this project rebuilt, when the caller does not say. The engine reads the pref
-#: below; in this release nothing a page reads depends on it (only the engine's own gtest does).
-DEFAULT_INVISIBLE_LIBRARIES = True
-
-#: The one pref that carries the choice, declared here and nowhere else.
-INVISIBLE_LIBRARIES_PREF = "zoom.stealth.libraries.enabled"
-
-
-def invisible_libraries_prefs(invisible_libraries: Any) -> Dict[str, Any]:
-    """The pref implied by an ``invisible_libraries=`` value: always written, true unless the caller says False.
-
-    Only a bool is accepted. ``0``, ``"false"`` or ``None`` would be written as the truth of a different question, so
-    each is refused here, at the launch entry point, naming the parameter.
-    """
-    if not isinstance(invisible_libraries, bool):
-        raise TypeError("invisible_libraries must be a bool (True or False), not %s"
-                        % type(invisible_libraries).__name__)
-    return {INVISIBLE_LIBRARIES_PREF: invisible_libraries}
-
-
-#: Whether the display the engine runs on is the core's own: the hidden display the core starts for headless=True (the
-#: Linux Xvfb, the Windows private desktop). No host input exists on it, so the engine reads this pref to know that and,
-#: on such a display, does not read the host pointer. The core states a fact here, not a preference: it is always
-#: written, and it is plain assignment, so a caller's `extra_prefs` cannot override it.
-DISPLAY_CORE_OWNED_PREF = "zoom.stealth.display.core_owned"
-
-#: The STUN servers the engine asks for its STUN observation of the exit (``StealthExitStun.cpp``): ``ip:port`` entries
-#: separated by commas, an IPv6 literal between brackets (``[2606:4700:49::]:3478``); the engine uses the IPv6 literals and
-#: ignores the IPv4 ones, and an empty list is no binding. The core writes it at every launch from the SAME list as its UDP
-#: measurement of the exit (:func:`exit_stun_servers_pref`), so there is ONE list and ONE place that turns it into text.
-EXIT_STUN_SERVERS_PREF = "stealthfox.network.exit_stun_servers"
-
-
-def exit_stun_servers_pref(udp_stun_servers: Optional[Sequence[str]] = None) -> str:
-    """The value of :data:`EXIT_STUN_SERVERS_PREF` for ``udp_stun_servers``: the list the UDP measurement asks
-    (:func:`invisible_core._udp_exit.stun_servers`: ``None`` is :data:`invisible_core._udp_exit.DEFAULT_STUN_SERVERS`, a name,
-    an unbracketed IPv6 literal, a bad port or an empty list is a ``ValueError`` naming ``udp_stun_servers``), each server in
-    its text form, joined with commas. The one place that computes it."""
-    return ",".join(server_text(server) for server in stun_servers(udp_stun_servers))
 
 
 def compose_session_prefs(

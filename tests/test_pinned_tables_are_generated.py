@@ -341,7 +341,7 @@ def test_the_tables_load_in_the_shape_the_core_reads():
     nav = core_data.document("navigator", core_data.RETAIL)
     assert constants.USER_AGENT == nav["user_agent_template"].format(version=constants.UA_VERSION)
     assert constants.PLATFORM_OVERRIDE == nav["platform"] and constants.OSCPU_OVERRIDE == nav["oscpu"]
-    assert prefs._NAVIGATOR_OVERRIDES["general.appversion.override"] == nav["app_version"] == constants.APPVERSION_OVERRIDE
+    assert {n.name: n.fn() for n in prefs.navigator.NODES}["general.appversion.override"] == nav["app_version"] == constants.APPVERSION_OVERRIDE
     assert prefs.media._WIN_WEBGPU_FEATURES.split(chr(10)) == core_data.document("webgpu", core_data.RETAIL)["features"]
     assert len(prefs.media._WIN_WEBGPU_LIMITS.split(chr(10))) == 35
     assert prefs.media._WIN_ENCODE_SUPPORT.split(chr(10)) == core_data.document("media_encode", core_data.RETAIL)["encode_support"]

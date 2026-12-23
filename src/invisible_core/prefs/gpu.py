@@ -94,4 +94,7 @@ NODES = (
     # one for every session. The profile's `webgl.msaa_samples` is this constant too, and is not a pin.
     fixed("webgl.msaa-samples", MSAA_SAMPLES, source="constants.MSAA_SAMPLES"),
     fixed("webgl.msaa-force", MSAA_SAMPLES > 0, source="constants.MSAA_SAMPLES"),
+    # The seed of the noise of the canvas, WebGL and audio readbacks (one of a calibrated clean list): one seed, so a
+    # change of it moves the three together.
+    pref("zoom.stealth.fpp.hw_seed", ("webgl.render_noise_seed",)),
 )

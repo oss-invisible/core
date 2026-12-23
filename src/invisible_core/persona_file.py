@@ -606,8 +606,8 @@ def machine_profile(values: PersonaValues):
 
 def live_prefs(values: PersonaValues) -> Dict[str, Any]:
     """The prefs of ``LIVE_PREFS`` for these values, from the composition the launch uses (``translate_profile_to_prefs``) and nothing after
-    it: the zone through ``_apply_timezone`` (refuses a name that is not an IANA zone), the language lists and the language of Firefox through
-    ``_apply_locale`` (the session's locale carries both), and the machine's values through the profile they pin (each pref is written by
+    it: the zone through ``prefs.session.asked`` (refuses a name that is not an IANA zone), the language lists and the language of Firefox through
+    ``prefs.session`` (the session's locale carries both), and the machine's values through the profile they pin (each pref is written by
     ``prefs`` from its own field). The voices follow the file only when it wrote them: a change of language never gives the pref a new
     value of its own (``diff`` sends the prefs of the fields that changed)."""
     from ._locale import SessionLocale

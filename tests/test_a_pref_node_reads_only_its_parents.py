@@ -89,3 +89,10 @@ def test_a_node_of_one_engine_is_written_on_that_engine_only(monkeypatch, platfo
 
 def test_a_pref_whose_value_is_none_is_not_written():
     assert prefs.compose((fixed("x", None, source="a test"), fixed("y", "", source="a test")), SimpleNamespace()) == {"y": ""}
+
+
+def test_a_parent_of_the_launch_is_read_from_what_was_asked_and_is_checked():
+    nodes = (pref("x", ("asked.zone",)),)
+    assert prefs.compose(nodes, SimpleNamespace(), asked=prefs.Asked(None, "Europe/Rome")) == {"x": "Europe/Rome"}
+    with pytest.raises(ValueError, match="'asked.city' is not a field"):
+        prefs._declared((pref("x", ("asked.city",)),))
