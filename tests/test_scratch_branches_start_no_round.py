@@ -1,4 +1,4 @@
-"""A branch that is never merged (probe/**, proof/**, study/**) starts no round on its pushes, and no pull request from
+"""A branch that is never merged (probe/**, proof/**, study/**, caccia/**, hunt/**) starts no round on its pushes, and no pull request from
 one goes without a round."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-SCRATCH = ("probe", "proof", "study")
+SCRATCH = ("probe", "proof", "study", "caccia", "hunt")
 
 
 def _text(name: str) -> str:
