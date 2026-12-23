@@ -1181,10 +1181,10 @@ def test_a_fix_that_does_not_hold_under_the_forced_order_is_red(racy, capsys):
 
 @pytest.mark.parametrize("mark", ["skip", "xfail"])
 def test_a_plugin_that_takes_the_test_off_on_the_head_proves_nothing(racy, capsys, mark):
-    fix = _race(racy, FIXED)
+    fix = _race(racy, "def deliver(q):\n    return list(q)\n\n\ndef result(q):\n    return q[1:] == [\"ack\"]\n")  # does not hold
     put(racy, "tests/forced/takes_off.py",
         "import pytest\nimport race\n\n\ndef pytest_collection_modifyitems(items):\n"
-        "    if race.result([\"ack\", \"other\"]):\n        for item in items:\n"
+        "    if not race.result([\"a\", \"b\", \"ack\"]):\n        for item in items:\n"
         "            item.add_marker(pytest.mark.%s)\n    else:\n        race.deliver = lambda q: list(reversed(q))\n" % mark)
     commit(racy, "a plugin that takes the test off where the fix is")
     code, out = run_prove(racy, capsys, [_race_row(fix, "tests/forced/takes_off.py")])
