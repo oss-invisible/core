@@ -2266,6 +2266,17 @@
   "added": "2026-12-21"
  },
  {
+  "test": "tests/test_process_guard.py::test_a_living_process_under_the_number_of_a_finished_one_is_found_every_time_and_ended",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a living process under the number of a finished one could be skipped by the scan and left running",
+  "fix": "oss-invisible/core@25f4599e62063ce8effec0de9dc06a77ff976e62",
+  "pr": "oss-invisible/core#489",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_the_probes_of_a_measure_verify_with_one_tls_context_read_once.py::test_a_measure_behind_an_https_proxy_reads_the_bundle_of_authorities_once",
   "os": [
    "linux",

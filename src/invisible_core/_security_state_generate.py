@@ -29,7 +29,7 @@ CRLite hashes); a report that differs in one thing refuses the whole generation,
 imported an older list, or loaded other filters than the ones declared, exits 0 as well.
 
 NOTHING IS LEFT BEHIND, whatever happens: the work profile is deleted, and no process of the engine's tree is alive when `generate` returns or raises. The tree is the one the
-core ends everywhere else: the engine is stamped with a session token (`process.SessionToken`) and what carries it is listed and ended by `process.reap_session` (the
+core ends everywhere else: it is made with the engine (`process.EngineTree`: a job on Windows, a process group on POSIX), registered under the engine's session token and ended by `process.reap_session` (the
 sender of the shutdown pings that outlives the browser, a child of a hung engine). The result is copied into `out_dir` only when it is whole; the caller renames `out_dir` into its
 cache in one step, so a reader sees a complete generation or none.
 
@@ -73,7 +73,7 @@ from .constants import (
     SECURITY_STATE_RESULT_NAME,
 )
 from .launch import _pref_literal
-from .process import SessionToken, find_processes, reap_session, wait_until_gone
+from .process import EngineJob, EngineTree, SessionToken, find_processes, reap_session, register_tree, wait_until_gone
 from .seal import EngineMismatch, read_engine_identity
 
 __all__ = ["GENERATE_TIMEOUT_S", "GenerationError", "EngineId", "Expected", "Inputs", "engine_id_of", "default_argv", "generate", "validate_result", "place_in_profile", "age_warning", "is_stale"]
@@ -289,6 +289,33 @@ def default_argv(binary: "str | os.PathLike[str]") -> List[str]:
     return [str(binary), "-headless", "-no-remote"]
 
 
+def _start(argv: Sequence[str], env: dict, token: SessionToken) -> "tuple[subprocess.Popen[bytes], EngineTree]":
+    """Starts the engine as every launch of the core does: its tree (a job of its own on Windows, a process group of its own on POSIX) is made with it and registered under `token`,
+    so it is listed and ended from the launch, and the machine is never searched for it."""
+    windows = sys.platform == "win32"
+    job = EngineJob.create()
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if windows else 0
+    if job is not None:
+        flags |= 0x4  # CREATE_SUSPENDED: the engine is in its job before it runs an instruction
+    try:
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, creationflags=flags, start_new_session=not windows)
+    except OSError as e:
+        if job is not None:
+            job.close()
+        raise GenerationError("cannot start the engine %r: %s" % (argv[0], e)) from e
+    if job is not None:
+        try:
+            job.adopt_suspended_process(int(proc._handle))  # type: ignore[attr-defined]
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            job.close()
+            raise
+    tree = EngineTree(proc.pid, job, group=not windows, poll=proc.poll)
+    register_tree(token, tree)
+    return proc, tree
+
+
 def _run(argv: Sequence[str], work: Path, profile: Path, timeout_s: float) -> None:
     """Runs the engine's launch line `argv` (without the profile) plus `-profile <profile>` (a directory of `work`); returns when it exited 0 and its tree is gone, raises `GenerationError` otherwise (its tree gone as well)."""
     token = SessionToken.mint()
@@ -302,22 +329,22 @@ def _run(argv: Sequence[str], work: Path, profile: Path, timeout_s: float) -> No
         env[variable] = str(directory)
     env = token.stamp(env)
     argv = list(argv) + ["-profile", str(profile)]
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
     failure: Optional[str] = None
     proc: Optional["subprocess.Popen[bytes]"] = None
+    tree: Optional[EngineTree] = None
     try:
-        try:
-            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, creationflags=flags)
-        except OSError as e:
-            raise GenerationError("cannot start the engine %r: %s" % (argv[0], e)) from e
+        proc, tree = _start(argv, env, token)
         code = _wait_for_exit(proc, timeout_s)
         if code is None:
             failure = "the engine did not finish within %s s; its tree was ended" % (timeout_s,)
         elif code != 0:
             failure = _engine_said(code, profile)
     finally:
-        if proc is not None:
-            _end_the_tree(proc, token)
+        if proc is not None and tree is not None:
+            try:
+                _end_the_tree(proc, token)
+            finally:
+                tree.release()
     if failure is not None:
         raise GenerationError(failure)
 
