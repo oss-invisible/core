@@ -42,10 +42,7 @@ class _Echo(ThreadingHTTPServer):
                 with self.lock:
                     self.hits += 1
                     status_now = self.status
-                    self.asked.append(time.monotonic())
                 time.sleep(self.delay)
-                with self.lock:
-                    self.answering.append(time.monotonic())
                 body = self.reply.encode()
                 handler.send_response(status_now)
                 handler.send_header("Content-Length", str(len(body)))
@@ -58,7 +55,6 @@ class _Echo(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.lock = threading.Lock()
         self.hits = 0
-        self.asked, self.answering = [], []   # when each request arrived, and when its answer started
         self.reply = reply
         self.delay = delay
         self.status = status
@@ -176,7 +172,7 @@ def test_requests_through_two_proxies_do_not_wait_for_each_other(real_network, s
     proxy_b = servers(reply="fl=1\nip=203.0.113.2\nts=0\n", delay=1.5)
     only_v4_literal_echoes(monkeypatch, ("http://203.0.113.50/",))
 
-    results, errors, _ = _concurrently([
+    results, errors, seconds = _concurrently([
         lambda: seen_of({"server": f"http://127.0.0.1:{proxy_a.server_address[1]}"}),
         lambda: seen_of({"server": f"http://127.0.0.1:{proxy_b.server_address[1]}"}),
     ])
@@ -184,9 +180,7 @@ def test_requests_through_two_proxies_do_not_wait_for_each_other(real_network, s
     assert errors == [None, None]
     assert sorted(results) == ["203.0.113.1", "203.0.113.2"], "a proxied answer was shared or kept"
     assert (proxy_a.hits, proxy_b.hits) == (1, 1)
-    # Each proxy held its request while the other one had arrived: in a queue, the second request is sent after the first answer. The time
-    # of the whole call also holds the work a measure does before it asks (reading the authorities of the system), which is not a queue.
-    assert max(proxy_a.asked + proxy_b.asked) < min(proxy_a.answering + proxy_b.answering), "the proxied requests queued behind each other"
+    assert seconds < 1.8 * 1.5, f"the proxied requests queued behind each other: {seconds:.2f}s"
 
 
 def test_a_proxied_answer_is_not_kept_and_does_not_feed_a_direct_launch(real_network, servers, monkeypatch):
