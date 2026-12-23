@@ -1540,6 +1540,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_covered_page_is_brought_to_front_before_it_is_waited_on.py::test_the_page_is_brought_to_the_front_before_the_first_check",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an action on a page covered by another tab waited for animation frames of a hidden page, seconds each, and with many covered pages that animate ran out its whole timeout",
+  "fix": "oss-invisible/core@b31f8ba035d5781fe4beca205a7b64d74b000a59",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_profile_to_prefs_dict.py::test_screen_avail_h_is_the_height_the_engine_is_given_at_a_scale_other_than_1",
   "os": [
    "linux",

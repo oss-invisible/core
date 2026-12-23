@@ -386,7 +386,16 @@ class Actions:
                 if not element:
                     reason = "the selector finds nothing"
                 elif states and not force:
-                    result = self.inj.element_states(f, element, states)
+                    # A page covered by a tab opened after it is hidden, and `stable` waits for two animation frames that a hidden page
+                    # draws from the inactive refresh driver: one driver a tick, one second doubling at each full round
+                    # (`nsRefreshDriver.cpp`), so with many covered pages that animate the wait outlasted the whole timeout, while the
+                    # engine only brought the tab forward with the first input event, after this wait. So the tab is chosen first, as a
+                    # user chooses it before moving the mouse, and only when the page says it is hidden: a page in front gets no command,
+                    # and another page driven at the same time keeps its focus. A page that stays hidden waits as before.
+                    result = self.inj.element_states(f, element, states, unless_hidden=True)
+                    if result.get("hidden"):
+                        self.c.post("Page.bringToFront", {}, session=self.session)
+                        result = self.inj.element_states(f, element, states)
                     if not result.get("ok"):
                         reason = "missing %s" % result.get("missing",
                                                             "a state")
