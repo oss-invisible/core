@@ -256,6 +256,17 @@
   "added": "2026-12-02"
  },
  {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_local_application_data_of_the_engine_is_an_empty_folder_of_the_core",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with a home the launch cannot write and no XDG_CACHE_HOME, the engine could not create its folder under ~/.cache, opened a dialog nobody closes and the launch ended at its timeout",
+  "fix": "oss-invisible/core@686c6413d837b99d2d9f9fcbb9b451fd580c627f",
+  "pr": "oss-invisible/core#475",
+  "added": "2026-12-22"
+ },
+ {
   "test": "tests/test_prefs_sections.py::test_a_persona_declares_the_windows_look_and_feel_integer",
   "os": [
    "linux",
