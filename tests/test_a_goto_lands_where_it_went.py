@@ -25,7 +25,7 @@ import threading
 
 import pytest
 
-from invisible_core.juggler.connection import EventListeners
+from invisible_core.juggler.connection import EventListeners, ProtocolError
 from invisible_core.juggler.lifecycle import LandedElsewhere, Lifecycle, NavigationError
 
 pytestmark = pytest.mark.unit
@@ -53,6 +53,8 @@ class _Engine(EventListeners):
             self.dispatch_event(method, params, S)
 
     def send(self, method, params=None, session=None, timeout=None):
+        if method == "Page.describeNode":     # asked after an abort: a page that is there refuses the unknown object
+            raise ProtocolError("no such object")
         assert method == "Page.navigate", method
         threading.Timer(0.05, self.emit, (self.after,)).start()
         return {"navigationId": OURS}
