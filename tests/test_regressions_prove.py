@@ -121,6 +121,18 @@ def test_a_test_that_fails_on_the_parent_of_its_fix_is_green(toy, capsys):
     assert cases(Path(repo).parent / "prove.xml") == {"tests/test_toy.py::test_the_value_is_two": []}
 
 
+@pytest.mark.parametrize("addopts", ["-rs", "-k no_such_test"])
+def test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest(toy, capsys, monkeypatch, addopts):
+    """-rs replaces the default report letters (no FAILED line in the tail) and -k deselects the test: both would change the verdict."""
+    repo, c = toy
+    monkeypatch.setenv("PYTEST_ADDOPTS", addopts)
+    collected = reg._run_collect(["tests/test_toy.py"], sys.executable, repo)
+    assert "tests/test_toy.py::test_the_value_is_two" in collected.stdout
+    code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_two", c["fix"])])
+    assert code == 0, out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "FAILED tests/test_toy.py::test_the_value_is_two" in out
+
+
 NO_IMPORT_PROOF = "not a proof: the old code fails to import, it does not show the defect; test a boundary that exists on the old code"
 
 

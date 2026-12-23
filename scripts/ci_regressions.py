@@ -414,10 +414,17 @@ def _matches_collected(test: str, collected: set[str]) -> bool:
     return test in collected or ("[" not in test and any(c.startswith(test + "[") for c in collected))
 
 
+def _inner_env() -> dict[str, str]:
+    """The environment of every pytest this judge starts: the caller's PYTEST_ADDOPTS is left out, it would change what the run selects and prints."""
+    env = dict(os.environ)
+    env.pop("PYTEST_ADDOPTS", None)
+    return env
+
+
 def _run_collect(args: list[str], python: str, cwd: Path) -> subprocess.CompletedProcess | None:
     cmd = [python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(cwd), *args]
     try:
-        return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+        return subprocess.run(cmd, cwd=str(cwd), env=_inner_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     except OSError:
         return None
 
@@ -1254,7 +1261,7 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
             dest = tree / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / rel, dest)
-        env = dict(os.environ)
+        env = _inner_env()
         if (tree / "src").is_dir():
             env["PYTHONPATH"] = str(tree / "src")  # the parent's code is what the test imports; a repository without src/ has no such path
         else:
