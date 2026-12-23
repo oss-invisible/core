@@ -62,6 +62,9 @@ class _Connection:
         # How many mouse events the engine has dispatched.
         self.dispatched = 0
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params=None, session=None, timeout=None):
         # ⛔ CLOSED WORLD, like the engine's `checkScheme`: a field the
         # protocol mirror does not declare, at any depth, is a rejected

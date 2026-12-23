@@ -35,8 +35,15 @@ class _Injected:
         pass
 
 
+class _Connection:
+    def post(self, method, params=None, session=None):
+        pass
+
+
 def _actions(ok):
     actions = Actions.__new__(Actions)
+    actions.session = "S"
+    actions.c = _Connection()
     actions.lifecycle = _Lifecycle()
     actions.inj = _Injected(ok)
     return actions

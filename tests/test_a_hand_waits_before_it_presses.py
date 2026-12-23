@@ -54,6 +54,9 @@ class _Fake:
         self.clock = clock
         self.sent = []
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params, **kw):
         self.sent.append((self.clock[0], params.get("type")))
         return {}

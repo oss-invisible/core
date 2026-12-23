@@ -25,6 +25,9 @@ class _Fake:
     def __init__(self):
         self.sent = []
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params, **kw):
         self.sent.append((method, dict(params)))
         return {}

@@ -47,6 +47,9 @@ def test_typing_does_NOT_send_keypress():
         def __init__(self):
             self.types = []
 
+        def post(self, method, params=None, session=None):
+            pass
+
         def send(self, method, params, **kw):
             self.types.append(params.get("type"))
             return {}
@@ -63,6 +66,9 @@ class _Fake:
 
     def __init__(self):
         self.events = []
+
+    def post(self, method, params=None, session=None):
+        pass
 
     def send(self, method, params, **kw):
         self.events.append(params)
@@ -194,6 +200,9 @@ class _Recorder:
         self.disposed = []
 
     # the connection
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params=None, session=None, timeout=None):
         self.sent.append((method, dict(params or {})))
         if method == "Page.getContentQuads":

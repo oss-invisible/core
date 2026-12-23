@@ -47,6 +47,9 @@ class _Engine(EventListeners):
                             {"executionContextId": context,
                              "auxData": {"frameId": F, "name": UTILITY_WORLD}}, S)
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params=None, session=None, timeout=None):
         params = params or {}
         if method == "Runtime.evaluate":

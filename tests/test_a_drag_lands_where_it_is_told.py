@@ -23,6 +23,9 @@ class _Fake:
         self.sent = []
         self.boxes = dict(BOXES)
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params, **kw):
         self.sent.append((method, dict(params)))
         if method == "Page.getContentQuads":

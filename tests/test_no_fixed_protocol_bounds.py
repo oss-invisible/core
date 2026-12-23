@@ -51,6 +51,9 @@ class _Connection:
     def __init__(self):
         self.timeouts = []
 
+    def post(self, method, params=None, session=None):
+        pass
+
     def send(self, method, params=None, session=None, timeout=30.0):
         self.timeouts.append(timeout)
         return {"quads": [{"p1": {"x": 0, "y": 0}, "p2": {"x": 10, "y": 0},
