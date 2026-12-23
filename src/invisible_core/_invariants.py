@@ -209,9 +209,14 @@ def _history(profile, prefs):
 def _quota(profile, prefs):
     quota, volume = profile.hardware.storage_quota_mb, prefs.get(P + "storage.disk_capacity_kib")
     if type(quota) is not int or not 10 <= quota <= _QUOTA_CAP_MB:
-        return "a quota of %r MB, at least 10 and at most %d" % (quota, _QUOTA_CAP_MB)
+        # 10 MB: the least Firefox gives one site, std::max<int64_t>(x, 10 MB) in GetGroupLimitForLimit
+        # (dom/quota/ActorsParent.cpp:8389).
+        return ("a quota of %r MB, at least 10, the least Firefox gives one site (GetGroupLimitForLimit), and at most %d"
+                % (quota, _QUOTA_CAP_MB))
     if type(volume) is not int or min(volume // 10240, _QUOTA_CAP_MB) != quota:
-        return "a quota of %d MB on a volume of %r KiB" % (quota, volume)
+        return ("a quota of %d MB (hardware.storage_quota_mb) on a volume of %r KiB (hardware.disk_capacity_kib): Firefox "
+                "gives one site a tenth of the volume, at most %d MB, so below that the volume is ten times the quota"
+                % (quota, volume, _QUOTA_CAP_MB))
 
 
 INVARIANTS = (

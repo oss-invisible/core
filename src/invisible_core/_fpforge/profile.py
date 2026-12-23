@@ -989,9 +989,13 @@ class ScreenProfile:
         area's full width, and its height minus the UI above the content."""
         return _content_area(self.width, self.height, self.dpr, self.taskbar_px)
 
-def _volume_kib(size_gb: int, reserved_mib: int) -> int:
-    """The KiB of the system volume of a GPT disk of `size_gb`: partitions aligned to 1 MiB after the first MiB, and a
-    volume one 4096-byte sector under its partition."""
+def _volume_kib(quota_mb: int, size_gb: int, reserved_mib: int) -> int:
+    """The KiB of the system volume. At the cap of the quota it is that of a GPT disk of `size_gb`: partitions aligned to
+    1 MiB after the first MiB, and a volume one 4096-byte sector under its partition. Another quota is the one a volume
+    of ten times its size gives: Firefox answers a tenth of the volume (half is the storage limit, a fifth of it one
+    site's)."""
+    if quota_mb != STORAGE_QUOTA_MB:
+        return quota_mb * 10 * 1024
     disk = (97696368 + 1953504 * (size_gb - 50)) * 512
     partition_mib = (disk - 33 * 512) // (1 << 20) - 1 - reserved_mib
     return partition_mib * 1024 - 4
@@ -1014,7 +1018,7 @@ class HardwareProfile:
     disk_reserved_mib: int = drawn("disk_reserved", pref=False, domain=between(616, 1376, source="the partitions of disk_reserved.json"))
     #: The size of the volume that holds the profile, in KiB: what Firefox asks Windows for, and starts every storage
     #: limit from (GetTemporaryStorageLimit, dom/quota/ActorsParent.cpp).
-    disk_capacity_kib: int = derived(_volume_kib, parents=("hardware.disk_size_gb", "hardware.disk_reserved_mib"),
+    disk_capacity_kib: int = derived(_volume_kib, parents=("hardware.storage_quota_mb", "hardware.disk_size_gb", "hardware.disk_reserved_mib"),
                                      source="the sectors of a disk of that size (IDEMA LBA1-03), less the partitions "
                                             "beside the volume and one 4096-byte sector", domain=_INT32)
     #: navigator.maxTouchPoints: a desktop Windows machine reports 0, and no share of touchscreens is measured.

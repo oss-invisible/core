@@ -37,13 +37,6 @@ def _palette_prefs(palette: str) -> Dict[str, str]:
 _QUOTA_CAP_MB = read("storage_quota", RETAIL)["quota_mb"]
 
 
-def _declared_volume_kib(quota_mb: int, volume_kib: int) -> int:
-    """The volume the engine starts its limits from. At the cap it is the machine's own volume. Another quota is what
-    a disk of ten times its size gives: Firefox answers a tenth of the volume (half is the storage limit, a fifth of
-    it one site's), and never more than the cap."""
-    return volume_kib if quota_mb == _QUOTA_CAP_MB else quota_mb * 10 * 1024
-
-
 def quota_of_volume_kib(volume_kib: int) -> int:
     """The quota, in MB, a volume of that size gives."""
     return min(int(volume_kib) // 10240, _QUOTA_CAP_MB)
@@ -52,7 +45,7 @@ def quota_of_volume_kib(volume_kib: int) -> int:
 NODES = (
     pref("zoom.stealth.hw_concurrency", ("hardware.concurrency",), live="processors"),
     pref("zoom.stealth.storage.disk_capacity_kib", ("hardware.storage_quota_mb", "hardware.disk_capacity_kib"),
-         _declared_volume_kib, live="storage_quota_mb"),
+         lambda _quota_mb, volume_kib: volume_kib, live="storage_quota_mb"),
     # Touch is one declaration for three surfaces: maxTouchPoints, the Touch interfaces and `any-pointer: coarse`.
     pref("zoom.stealth.max_touch_points", ("hardware.max_touch_points",)),
     # 1 = on, 0 = off, never 2: at 2 the engine asks the host (dom/events/TouchEvent.cpp).

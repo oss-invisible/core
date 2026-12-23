@@ -720,6 +720,22 @@ def test_the_storage_quota_is_a_value_firefox_can_actually_report():
 
 
 @pytest.mark.unit
+def test_the_quota_and_the_volume_of_a_pin_are_one_machine():
+    """10 MB is the least Firefox gives one site (GetGroupLimitForLimit, dom/quota/ActorsParent.cpp), and it gives a
+    tenth of the volume: two pins that say two machines are refused, one pin gives the other."""
+    quota, volume = "hardware.storage_quota_mb", "hardware.disk_capacity_kib"
+    with pytest.raises(ValueError, match="at least 10"):
+        generate_profile(42, pin={quota: 9})
+    assert generate_profile(42, pin={quota: 10}).hardware.disk_capacity_kib == 10 * 10 * 1024
+    with pytest.raises(ValueError, match="(?s)6553.*104857600"):
+        generate_profile(42, pin={quota: 6553, volume: 104857600})
+    assert generate_profile(42, pin={quota: 6553, volume: 6553 * 10240}).hardware.disk_capacity_kib == 6553 * 10240
+    assert generate_profile(42, pin={volume: 6553 * 10240}).hardware.storage_quota_mb == 6553
+    large = generate_profile(42, pin={volume: 2 * 104857600}).hardware
+    assert (large.storage_quota_mb, large.disk_capacity_kib) == (10240, 2 * 104857600)
+
+
+@pytest.mark.unit
 def test_each_seed_has_the_volume_of_a_disk_that_is_sold():
     """The volume Firefox starts its limits from: the partition of a disk of one of the sizes of
     `disk_sizes.json`, one 4096-byte sector under a whole number of MiB (persisted() pages read half of it)."""
