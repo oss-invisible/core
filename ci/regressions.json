@@ -1386,6 +1386,28 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_juggler_lifecycle.py::test_goto_follows_the_fall_back_to_http",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED while the page opened: the engine falls back to http with a new navigation that closes the first, and the client followed only the first",
+  "fix": "oss-invisible/core@c1ee6e5be8f833ba4756f243c3958edeb9c069f8",
+  "pr": "oss-invisible/core#499",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_the_fall_back_is_found_past_a_navigation_of_the_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED, or resolved on a navigation of the page, when the page navigated while goto waited: the client looked only at the frame's last navigation, asked before the fall back had started, and did not require the given-up load to have been upgraded",
+  "fix": "oss-invisible/core@9b7b4e04f4697e5e87056bdb54deb595cf02575f",
+  "pr": "oss-invisible/core#499",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
   "os": [
    "linux",
