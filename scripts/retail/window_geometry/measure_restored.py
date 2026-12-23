@@ -125,26 +125,26 @@ class Run:
         self.client, self.hwnd = client, hwnd
 
     def read(self):
-        page = self.client.execute_script("return window.wrappedJSObject.__snap();", context="content")
+        page = self.client.execute_script("return (window.wrappedJSObject || window).__snap();", context="content")
         chrome = self.client.execute_script(CHROME, context="chrome")
         return {"page": page, "chrome": chrome, "native": native(self.hwnd)}
 
     def step(self, action=None):
-        self.client.execute_script("window.wrappedJSObject.__events.length = 0;", context="content")
+        self.client.execute_script("(window.wrappedJSObject || window).__events.length = 0;", context="content")
         before = native(self.hwnd)
         if action:
             action()
         # settled: the same readings and no new event for 1.5 s
         last, since, end = None, time.monotonic(), time.monotonic() + 30
         while time.monotonic() < end:
-            now = json.dumps([self.read(), self.client.execute_script("return window.wrappedJSObject.__events.length;", context="content")])
+            now = json.dumps([self.read(), self.client.execute_script("return (window.wrappedJSObject || window).__events.length;", context="content")])
             if now != last:
                 last, since = now, time.monotonic()
             elif time.monotonic() - since >= 1.5:
                 break
             time.sleep(0.2)
         out = self.read()
-        out["events"] = self.client.execute_script("return JSON.parse(JSON.stringify(window.wrappedJSObject.__events));", context="content")
+        out["events"] = self.client.execute_script("return JSON.parse(JSON.stringify((window.wrappedJSObject || window).__events));", context="content")
         out["native_before"] = before
         return out
 
