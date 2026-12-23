@@ -1256,26 +1256,36 @@ class InjectedScript:
             timeout=timeout))
 
     def evaluate_raw_async(self, context_id: str, expression: str, *,
-                           by_value: bool = False) -> "PendingRemote":
+                           by_value: bool = False, on_done=None,
+                           timeout: Optional[float] = None) -> "PendingRemote":
         """`evaluate_raw` written now and answered later (`PendingRemote`), for a caller that must learn the replies in the
-        order they came (an event loop: `add_done_callback`)."""
+        order they came (an event loop: ``on_done``, as `Connection.send_async` takes it, called with the `PendingRemote`)."""
         return self._send_in_async(
             "Runtime.evaluate",
             {"executionContextId": context_id, "expression": expression,
-             "returnByValue": by_value})
+             "returnByValue": by_value}, on_done, timeout)
 
     def call_raw_async(self, context_id: str, declaration: str, args: list, *,
-                       by_value: bool = False) -> "PendingRemote":
+                       by_value: bool = False, on_done=None,
+                       timeout: Optional[float] = None) -> "PendingRemote":
         """`call_raw` written now and answered later (`PendingRemote`), as `evaluate_raw_async`."""
         return self._send_in_async(
             "Runtime.callFunction",
             {"executionContextId": context_id,
              "functionDeclaration": declaration, "args": args,
-             "returnByValue": by_value})
+             "returnByValue": by_value}, on_done, timeout)
 
-    def _send_in_async(self, method: str, params: dict) -> "PendingRemote":
-        return PendingRemote(self, self.c.send_async(method, params, session=self.session),
-                             params.get("executionContextId"))
+    def _send_in_async(self, method: str, params: dict, on_done, timeout: Optional[float]) -> "PendingRemote":
+        remote = PendingRemote(self, None, params.get("executionContextId"))
+        if on_done is None:
+            remote._reply = self.c.send_async(method, params, session=self.session)
+        else:
+            # ⛔ THE REPLY CAN BE IN BEFORE `send_async` RETURNS: the callback is what gives `remote` its reply first
+            def answered(reply) -> None:
+                remote._reply = reply
+                on_done(remote)
+            remote._reply = self.c.send_async(method, params, session=self.session, on_done=answered, timeout=timeout)
+        return remote
 
     def properties(self, context_id: str, object_id: str) -> list:
         """The enumerable properties of an object, own and inherited, each as

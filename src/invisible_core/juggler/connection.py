@@ -537,7 +537,8 @@ class PendingReply:
         raises what `send` raises.
 
         ⛔ ``fn`` RUNS ON THE READER THREAD, in the order the replies came: the one place where that order exists (a thread per
-        caller woken by an Event loses it). So it must never block, and never call `send` (the reader would wait for itself):
+        caller woken by an Event loses it). That order holds for the callbacks in place when the reply is read, so a caller that
+        needs it passes ``fn`` to `send_async` (``on_done``), not here. So it must never block, and never call `send` (the reader would wait for itself):
         hand the news to the thread or loop that wants it (`loop.call_soon_threadsafe`). What it raises is recorded in
         `handler_errors` and stops neither the reader nor the other callbacks. A timeout calls it from the connection's clock
         (`DeadlineClock`), and a callback added after the wait ended is called at once, on the caller's thread."""
@@ -826,14 +827,20 @@ class Connection(EventListeners):
         return self.send_async(method, params, session).wait(timeout)
 
     def send_async(self, method: str, params: Optional[dict] = None,
-                   session: Optional[str] = None) -> "PendingReply":
+                   session: Optional[str] = None, on_done: Optional[Callable[["PendingReply"], None]] = None,
+                   timeout: Optional[float] = None) -> "PendingReply":
         """Write a command and return at once, with the handle its reply is waited on later (`PendingReply.wait`).
 
         ⛔ FOR A CALLER THAT SCHEDULES ON ITS OWN CLOCK (`_stroke.Stroke`): a command that must leave at an instant of its own plan
         cannot wait for the reply of the one before it, because under load the engine answers late and everything behind the late
         reply slips with it. `send` is this and the wait, in that order, and behaves exactly as it did; the wait of a handle that is
         never waited on is simply not made (its pending entry is dropped with the reply, `_deliver`). A failure to write is raised
-        here, as in `send`; a closed pipe, an engine error or an interruption is raised by `wait`."""
+        here, as in `send`; a closed pipe, an engine error or an interruption is raised by `wait`.
+
+        ``on_done`` is `PendingReply.add_done_callback` (with ``timeout``), put in place BEFORE the command is written: only so is
+        it called in the order the replies came. Added after the write, the reply of the last command written can be read before
+        its callback is there, and that callback is then called after those of replies that came later. A failure to write is
+        raised here and ``on_done`` is not called."""
         if self._closed:
             raise self._closed_error()
         with self._lock:
@@ -859,6 +866,11 @@ class Connection(EventListeners):
             if session and session in self._ended_sessions:
                 raise TargetClosedError(TARGET_GONE)
             self._pending[msg_id] = (ready, box, session)
+            reply = PendingReply(self, method, msg_id, ready, box)
+            if on_done is not None:
+                self._callbacks[msg_id] = [(on_done, reply)]
+        if on_done is not None and timeout is not None:
+            self.deadlines().set(("reply", msg_id), timeout, lambda: self._expire(msg_id, timeout))
         msg: dict = {"id": msg_id, "method": method, "params": params or {}}
         if session:
             msg["sessionId"] = session
@@ -866,15 +878,23 @@ class Connection(EventListeners):
             written = self._write(msg)
         except BaseException:
             # A write that fails for another reason than a closed pipe leaves nothing pending either.
-            with self._lock:
-                self._pending.pop(msg_id, None)
+            self._forget(msg_id)
             raise
         if not written:
             # `close` ran between the check above and the write, or the browser closed its end.
-            with self._lock:
-                self._pending.pop(msg_id, None)
+            if not self._forget(msg_id) and on_done is not None:
+                return reply                    # `close` has already told ``on_done``: one outcome, told once
             raise self._closed_error()
-        return PendingReply(self, method, msg_id, ready, box)
+        return reply
+
+    def _forget(self, msg_id: int) -> bool:
+        """Drop what waits for `msg_id`, a command that did not leave. False if its callback has already been taken."""
+        with self._lock:
+            self._pending.pop(msg_id, None)
+            callbacks = self._callbacks.pop(msg_id, None)
+        if callbacks and self._deadlines is not None:
+            self._deadlines.cancel(("reply", msg_id))
+        return callbacks is not None
 
     def startup_send(self, method: str, params: Optional[dict] = None) -> Any:
         """A command that belongs to starting the browser: bounded by what is

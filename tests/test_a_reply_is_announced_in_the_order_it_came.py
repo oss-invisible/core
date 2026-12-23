@@ -178,3 +178,58 @@ def test_a_command_of_a_context_answers_as_its_blocking_twin_does(browser, name)
     assert isinstance(gone, ContextDestroyed), gone
     other = answered({"error": {"message": "no such method"}})
     assert type(other) is ProtocolError, other
+
+
+def test_a_reply_read_before_send_returns_is_announced_in_its_place(browser):
+    """The reply of the last command written can be read before the writing thread has come back from the write."""
+    conn = browser.connection
+    heard = _Heard(2)
+    first = conn.send_async("A.first", on_done=heard.on("first"))
+    write = conn._write
+
+    def write_and_be_answered(msg):
+        written = write(msg)
+        browser.writes({"id": msg["id"], "result": {}}, {"id": first._msg_id, "result": {}})
+        heard.wait()
+        return written
+
+    conn._write = write_and_be_answered
+    conn.send_async("A.second", on_done=heard.on("second"), timeout=60)
+    assert [c[0] for c in heard.calls] == ["second", "first"]
+    assert {c[2] for c in heard.calls} == {conn._reader}
+    assert not conn._callbacks and not conn.deadlines()._due
+
+
+def test_a_command_that_does_not_leave_raises_and_its_callback_is_not_called(browser):
+    conn = browser.connection
+    heard = _Heard(1)
+
+    def broken(msg):
+        raise OSError("no pipe")
+
+    conn._write = broken
+    with pytest.raises(OSError):
+        conn.send_async("A.broken", on_done=heard.on("broken"), timeout=60)
+    assert not heard.calls and not conn._pending and not conn._callbacks and not conn.deadlines()._due
+
+
+def test_a_command_of_a_context_takes_its_callback_with_the_command(browser):
+    injected = InjectedScript(browser.connection, "page")
+    conn = browser.connection
+    heard: list = []
+    done = threading.Event()
+    write = conn._write
+
+    def write_and_be_answered(msg):
+        written = write(msg)
+        browser.writes({"id": msg["id"], "result": {"result": {"value": 1}}})
+        assert done.wait(10)
+        return written
+
+    def read(remote):
+        heard.append(remote.result())
+        done.set()
+
+    conn._write = write_and_be_answered
+    injected.evaluate_raw_async("c1", "1", on_done=read, timeout=60)
+    assert heard == [{"value": 1}]
