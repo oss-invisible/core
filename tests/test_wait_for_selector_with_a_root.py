@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pytest
 
+from _module_time import own_time
 from invisible_core.juggler import PageActs
 from invisible_core.juggler.actions import Actions, ElementNotActionable
 from invisible_core.juggler.connection import EventListeners
@@ -163,8 +164,7 @@ class _Injected:
 
 @pytest.fixture(autouse=True)
 def _no_sleep(monkeypatch):
-    monkeypatch.setattr("invisible_core.juggler.actions.time.sleep",
-                        lambda s: None)
+    own_time(monkeypatch, "invisible_core.juggler.actions", sleep=lambda s: None)
 
 
 def _actions(injected):
