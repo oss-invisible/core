@@ -298,7 +298,7 @@ jobs:
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_repair_through_the_installer_e2e.py -m e2e \
-            -o addopts="" -v -rs | tee repair-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs | tee repair-report.txt
       # Both directions or nothing: a run where one of them skipped is the
       # half that used to be broken going unasked.
       - name: Refuse a run in which the two directions did not both run
@@ -345,7 +345,7 @@ jobs:
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_the_wheel_carries_the_retail_tables_e2e.py -m e2e \
-            -o addopts="" -v -rs | tee wheel-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs | tee wheel-report.txt
       # Both cases or nothing: a run in which one of them skipped is the half that went unasked.
       - name: Refuse a run in which the two cases did not both run
         shell: bash
@@ -389,7 +389,7 @@ jobs:
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_the_engine_is_born_in_the_job.py -m e2e \
-            -o addopts="" -v -rs | tee job-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs | tee job-report.txt
       # The seven stand-in cases (two shapes of engine, two launches in one
       # process, a killed client, and the three of a client already inside a
       # job) or nothing: a run in which they skipped checked nothing.
@@ -433,7 +433,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest tests/test_headless.py -m e2e -o addopts="" -p no:rerunfailures -v -rs | tee headless-report.txt
+          python -m pytest tests/test_headless.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -p no:rerunfailures -v -rs | tee headless-report.txt
       # The six cases or nothing: a run in which one of them skipped checked nothing.
       - name: Refuse a run in which the real-Xvfb cases did not all run
         shell: bash
@@ -1134,7 +1134,7 @@ jobs:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           if [ "$EVENT" != "pull_request" ]; then
-            echo "a $EVENT run has no labels of its own: its pull request was judged by this step"
+            echo "a $EVENT run (a push to main, or a merge_group) has no labels of its own: its pull request was judged by this step"
             exit 0
           fi
           d="$RUNNER_TEMP/notweak"
