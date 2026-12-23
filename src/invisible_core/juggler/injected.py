@@ -1025,7 +1025,9 @@ class InjectedScript:
         second.
 
         `getHTML` serialises only what is INSIDE the element, so the root
-        element's own tags come from a shallow clone of it; a document with no
+        element's own tags come from a shallow copy of it in an inert document,
+        which has no custom element registry (a clone in the page's document
+        runs the page's constructor, and the page counts it); a document with no
         shadow root is its `outerHTML`, which is upstream's answer byte for
         byte.
 
@@ -1050,7 +1052,10 @@ class InjectedScript:
             "  const top = document.documentElement;"
             "  if (!top) return doctype;"
             "  if (!roots.length) return doctype + top.outerHTML;"
-            "  const shell = top.cloneNode(false).outerHTML"
+            "  const inert = document.contentType === 'text/html'"
+            "    ? document.implementation.createHTMLDocument('')"
+            "    : document.implementation.createDocument(null, null, null);"
+            "  const shell = inert.importNode(top, false).outerHTML"
             "    .replace(/\\/>$/, '></' + top.nodeName + '>');"
             "  const end = shell.lastIndexOf('</');"
             "  return doctype + shell.slice(0, end) + top.getHTML("

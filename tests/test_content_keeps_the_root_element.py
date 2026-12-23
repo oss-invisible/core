@@ -21,11 +21,13 @@ const shadow = '<head></head><body><p>x</p><div id="h"><template shadowrootmode=
 const root = {
   nodeName: 'HTML',
   get outerHTML() { return '<html lang="it">' + inner + '</html>'; },
-  cloneNode: () => ({ outerHTML: '<html lang="it"></html>' }),
+  cloneNode: () => { throw new Error("a clone in the page's document runs the page's constructor"); },
   getHTML: () => shadow,
 };
 const host = { shadowRoot: WITH_SHADOW ? { querySelectorAll: () => [] } : null };
-globalThis.document = { doctype: {}, documentElement: root, querySelectorAll: () => [host] };
+const inert = { importNode: () => ({ outerHTML: '<html lang="it"></html>' }) };
+globalThis.document = { doctype: {}, documentElement: root, querySelectorAll: () => [host],
+  contentType: 'text/html', implementation: { createHTMLDocument: () => inert } };
 globalThis.XMLSerializer = class { serializeToString() { return '<!DOCTYPE html>'; } };
 console.log(JSON.stringify(eval(SCRIPT)));
 """
