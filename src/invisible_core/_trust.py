@@ -29,7 +29,7 @@ def _add_the_system_authorities(context: ssl.SSLContext) -> None:
     are often such. ``VERIFY_X509_PARTIAL_CHAIN`` makes any certificate of the store a trust anchor, and on Windows
     ``load_default_certs`` also loads the ``CA`` store (the intermediates): an intermediate would be trusted whatever its root is, where
     Firefox uses intermediates only to build a chain."""
-    context.load_default_certs()
+    pass  # deliberate fault (T10 row 566): the authorities of the system are not loaded
     context.verify_flags &= ~(getattr(ssl, "VERIFY_X509_STRICT", 0) | getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0))
 
 
