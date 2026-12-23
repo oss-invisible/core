@@ -29,6 +29,9 @@ _REAL_HTTP_GET = getattr(_geo, "_http_get", None)   # before the autouse fixture
 
 DELAY = 1.0
 EXIT = "203.0.113.7"
+#: The time limits of a measure that a proxy holds back, so that the proxies alone decide when an answer goes back. They bound a hang: a request that is
+#: never met ends with the read timeout of the measure.
+PATIENT = {"timeout": 120, "budget": 120}
 
 
 class _Echo(ThreadingHTTPServer):
@@ -36,12 +39,17 @@ class _Echo(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, reply=EXIT, delay=DELAY, status=200):
+    def __init__(self, reply=EXIT, delay=DELAY, status=200, together=None):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(handler):  # noqa: N802
                 with self.lock:
                     self.hits += 1
                     status_now = self.status
+                if together is not None:
+                    try:
+                        together.wait()
+                    except threading.BrokenBarrierError:
+                        status_now = 503
                 time.sleep(self.delay)
                 body = self.reply.encode()
                 handler.send_response(status_now)
@@ -164,23 +172,30 @@ def test_a_failure_is_not_kept_and_every_waiter_gets_it(real_network, servers, m
     assert echo.hits == 2
 
 
+def meeting():
+    """The place where the two proxies of the test below meet. A function, so that its proof of red holds the barrier too."""
+    return threading.Barrier(2)
+
+
 def test_requests_through_two_proxies_do_not_wait_for_each_other(real_network, servers, monkeypatch):
     # A plain-HTTP echo URL through an HTTP proxy is an absolute-URI GET sent to the proxy, so the fake echo server IS the proxy.
     # CHANGED (was a name no resolver knows): behind a proxy the echoes are literals (engine 74 names the address in the CONNECT), a
     # documentation address that only the proxy can answer, in the form of the trace.
-    proxy_a = servers(reply="fl=1\nip=203.0.113.1\nts=0\n", delay=1.5)
-    proxy_b = servers(reply="fl=1\nip=203.0.113.2\nts=0\n", delay=1.5)
+    # Neither proxy answers before the request to the other one has arrived: requests that queue behind each other get no answer at all, whatever
+    # the speed of the machine (the clock is not read: a Windows runner spends tenths of a second on each measure reading its certificate store).
+    both = meeting()
+    proxy_a = servers(reply="fl=1\nip=203.0.113.1\nts=0\n", delay=0.0, together=both)
+    proxy_b = servers(reply="fl=1\nip=203.0.113.2\nts=0\n", delay=0.0, together=both)
     only_v4_literal_echoes(monkeypatch, ("http://203.0.113.50/",))
 
-    results, errors, seconds = _concurrently([
-        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_a.server_address[1]}"}),
-        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_b.server_address[1]}"}),
+    results, errors, _ = _concurrently([
+        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_a.server_address[1]}"}, **PATIENT),
+        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_b.server_address[1]}"}, **PATIENT),
     ])
 
-    assert errors == [None, None]
+    assert errors == [None, None], "the proxied requests queued behind each other"
     assert sorted(results) == ["203.0.113.1", "203.0.113.2"], "a proxied answer was shared or kept"
     assert (proxy_a.hits, proxy_b.hits) == (1, 1)
-    assert seconds < 1.8 * 1.5, f"the proxied requests queued behind each other: {seconds:.2f}s"
 
 
 def test_a_proxied_answer_is_not_kept_and_does_not_feed_a_direct_launch(real_network, servers, monkeypatch):
