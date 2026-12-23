@@ -52,17 +52,17 @@ def test_the_caller_overlay_can_delete_a_pref_entirely(profile):
 
 def test_the_pipeline_runs_the_overlay_last():
     """Read off the source, because the property is the ORDER and the order is
-    only visible as a sequence of calls."""
+    only visible in the statements: nothing runs between the overlay and the
+    return."""
     import ast
     import inspect
+    import textwrap
 
-    src = inspect.getsource(P.translate_profile_to_prefs)
-    tree = ast.parse(src.lstrip())
-    calls = [n.func.id for n in ast.walk(tree)
-             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-             and n.func.id.startswith("_apply_")]
-    assert calls[-1] == "_apply_caller_overlay", (
-        f"the caller overlay is not last; the pipeline ends with {calls[-1]!r}, "
+    src = textwrap.dedent(inspect.getsource(P.translate_profile_to_prefs))
+    body = ast.parse(src).body[0].body
+    before, last = (ast.unparse(statement) for statement in body[-2:])
+    assert (before, last) == ("_apply_caller_overlay(prefs, extra_prefs)", "return prefs"), (
+        f"the caller overlay is not last; the pipeline ends with {before!r} then {last!r}, "
         f"so a user override can be silently overwritten by whatever follows it")
 
 
