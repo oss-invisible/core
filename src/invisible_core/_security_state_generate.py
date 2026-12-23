@@ -29,7 +29,7 @@ CRLite hashes); a report that differs in one thing refuses the whole generation,
 imported an older list, or loaded other filters than the ones declared, exits 0 as well.
 
 NOTHING IS LEFT BEHIND, whatever happens: the work profile is deleted, and no process of the engine's tree is alive when `generate` returns or raises. The tree is the one the
-core ends everywhere else: the engine is stamped with a session token (`process.SessionToken`) and what carries it is listed and ended by `process.reap_session` (the
+core ends everywhere else: it is made with the engine (`process.EngineTree`: a job on Windows, a process group on POSIX), registered under the engine's session token and ended by `process.reap_session` (the
 sender of the shutdown pings that outlives the browser, a child of a hung engine). The result is copied into `out_dir` only when it is whole; the caller renames `out_dir` into its
 cache in one step, so a reader sees a complete generation or none.
 
@@ -37,8 +37,8 @@ EVERY PROFILE GETS A COPY (`place_in_profile`), never a link, on Linux and on Wi
 let one session write into the cache and into every other session's profile.
 
 THE TEN-DAY RULE, in ONE place (`is_stale`). cert_storage keeps `last_crlite_update`, the time of the last write of a filter or a delta (`note_crlite_update_time` stores
-now(): cert_storage/src/lib.rs:446), and the engine ignores a CRLite filter installed ten days ago or more (lib.rs:464-481: it falls back to OCSP until its first sync brings a newer
-one). A generation of ours is dated by the moment WE run the engine, so the core runs it only on data it has just downloaded, or that the changes feed has just confirmed current, in
+now(): cert_storage/src/lib.rs:446), and the engine ignores a CRLite filter installed ten days ago or more (lib.rs:464-481: it falls back to OCSP, and nothing in the browser brings a
+newer one). A generation of ours is dated by the moment WE run the engine, so the core runs it only on data it has just downloaded, or that the changes feed has just confirmed current, in
 the same call (`_security_state`); it never runs on cached data because the engine build changed. What a profile gets is always a WHOLE copy (`place_in_profile`): the filter and
 the deltas are not left out when the data is old, as a retail Firefox keeps its own profile data and does not remove it (lib.rs:222-231: an update reuses the data of the profile).
 The rule decides only what the warning says (`age_warning`), and the age is the age of the GENERATION (`generated_utc` of its result file, else the `updated_utc` of its data): that is the time the engine stamps. FRESH is `now < updated_utc + CRLITE_MAX_AGE_S`; STALE is `now - updated_utc >= CRLITE_MAX_AGE_S`, so exactly ten days IS
@@ -73,7 +73,7 @@ from .constants import (
     SECURITY_STATE_RESULT_NAME,
 )
 from .launch import _pref_literal
-from .process import SessionToken, find_processes, reap_session, wait_until_gone
+from .process import EngineJob, EngineTree, SessionToken, find_processes, reap_session, register_tree, wait_until_gone
 from .seal import EngineMismatch, read_engine_identity
 
 __all__ = ["GENERATE_TIMEOUT_S", "GenerationError", "EngineId", "Expected", "Inputs", "engine_id_of", "default_argv", "generate", "validate_result", "place_in_profile", "age_warning", "is_stale"]
@@ -289,6 +289,33 @@ def default_argv(binary: "str | os.PathLike[str]") -> List[str]:
     return [str(binary), "-headless", "-no-remote"]
 
 
+def _start(argv: Sequence[str], env: dict, token: SessionToken) -> "tuple[subprocess.Popen[bytes], EngineTree]":
+    """Starts the engine as every launch of the core does: its tree (a job of its own on Windows, a process group of its own on POSIX) is made with it and registered under `token`,
+    so it is listed and ended from the launch, and the machine is never searched for it."""
+    windows = sys.platform == "win32"
+    job = EngineJob.create()
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if windows else 0
+    if job is not None:
+        flags |= 0x4  # CREATE_SUSPENDED: the engine is in its job before it runs an instruction
+    try:
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, creationflags=flags, start_new_session=not windows)
+    except OSError as e:
+        if job is not None:
+            job.close()
+        raise GenerationError("cannot start the engine %r: %s" % (argv[0], e)) from e
+    if job is not None:
+        try:
+            job.adopt_suspended_process(int(proc._handle))  # type: ignore[attr-defined]
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            job.close()
+            raise
+    tree = EngineTree(proc.pid, job, group=not windows, poll=proc.poll)
+    register_tree(token, tree)
+    return proc, tree
+
+
 def _run(argv: Sequence[str], work: Path, profile: Path, timeout_s: float) -> None:
     """Runs the engine's launch line `argv` (without the profile) plus `-profile <profile>` (a directory of `work`); returns when it exited 0 and its tree is gone, raises `GenerationError` otherwise (its tree gone as well)."""
     token = SessionToken.mint()
@@ -302,22 +329,22 @@ def _run(argv: Sequence[str], work: Path, profile: Path, timeout_s: float) -> No
         env[variable] = str(directory)
     env = token.stamp(env)
     argv = list(argv) + ["-profile", str(profile)]
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
     failure: Optional[str] = None
     proc: Optional["subprocess.Popen[bytes]"] = None
+    tree: Optional[EngineTree] = None
     try:
-        try:
-            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, creationflags=flags)
-        except OSError as e:
-            raise GenerationError("cannot start the engine %r: %s" % (argv[0], e)) from e
+        proc, tree = _start(argv, env, token)
         code = _wait_for_exit(proc, timeout_s)
         if code is None:
             failure = "the engine did not finish within %s s; its tree was ended" % (timeout_s,)
         elif code != 0:
             failure = _engine_said(code, profile)
     finally:
-        if proc is not None:
-            _end_the_tree(proc, token)
+        if proc is not None and tree is not None:
+            try:
+                _end_the_tree(proc, token)
+            finally:
+                tree.release()
     if failure is not None:
         raise GenerationError(failure)
 
@@ -438,7 +465,7 @@ def age_warning(updated_utc: Any, now: datetime, *, made_by_another_build: bool 
 
     `updated_utc` is the moment the placed generation was made (the time the engine stamps on its filters, lib.rs:446), or the date of its data when the generation records none.
     There is something to say only when that is stale (`is_stale`: ten days or more, exactly ten days included, or a date that cannot be read): the engine ignores a CRLite filter
-    that old until its first sync (lib.rs:464-481). The text gives the age in days, that, `invisible-playwright fetch`, and says "another engine build" when `made_by_another_build`.
+    that old (lib.rs:464-481). The text gives the age in days, that, `invisible-playwright fetch`, and says "another engine build" when `made_by_another_build`.
     A younger generation, whichever build made it, gets no warning. Nothing is left out of the profile. `now` is given, never read from the clock."""
     if not is_stale(updated_utc, now):
         return None
@@ -448,7 +475,7 @@ def age_warning(updated_utc: Any, now: datetime, *, made_by_another_build: bool 
         text = "warning: the security state says no usable generation date (%r), so its age is unknown" % (updated_utc,)
     else:
         text = "warning: the security state was generated %d days ago (%s)" % (_age_s(stamp, now) // 86400, stamp.strftime("%Y-%m-%dT%H:%M:%SZ"))
-    text += "; from %d days on the engine ignores the CRLite filter until its first sync" % (days,)
+    text += "; from %d days on the engine ignores the CRLite filter" % (days,)
     if made_by_another_build:
         text += "; it was generated by another engine build"
     return text + "; run `invisible-playwright fetch` to update it"
