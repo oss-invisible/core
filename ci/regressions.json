@@ -2308,5 +2308,27 @@
   "fix": "oss-invisible/core@2fd7679738b7dbcdc0675e01ce3419443fd19264",
   "pr": "oss-invisible/core#474",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_the_text_rendering_mode_that_does_not_match_retail_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin of font.cleartype_rendering_mode 5 (NATURAL_SYMMETRIC) was accepted, a text rendering mode that does not match retail Firefox",
+  "fix": "oss-invisible/core@594e446166d3075f774b25a6823f73fa79e3f3d2",
+  "pr": "oss-invisible/core#495",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_value_outside_its_domain_is_refused.py::test_a_value_the_engine_would_cut_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pin the engine cuts (processors above 128, ClearType contrast above 100, FreeType gamma above 400 or contrast above 100) was accepted and declared, and no page ever read it",
+  "fix": "oss-invisible/core@69602bcb6d298f29e4ee2e3fa948b427e84aab78",
+  "pr": "oss-invisible/core#495",
+  "added": "2026-12-23"
  }
 ]
