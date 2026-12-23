@@ -2332,6 +2332,39 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_prefs.py::test_webgpu_is_in_a_service_worker_as_on_windows",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Linux a service worker had no navigator.gpu, where Firefox on Windows has it",
+  "fix": "oss-invisible/core@4e6b752d84f3af3037590aa1d3a6c1cd51080d99",
+  "pr": "oss-invisible/core#503",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_prefs.py::test_the_middle_button_is_the_one_of_windows",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Linux a middle click pasted the host's selection into the page, jumped on a scrollbar and did not autoscroll",
+  "fix": "oss-invisible/core@3b1a03f24aa6629a43e85b23ea80f9c937786356",
+  "pr": "oss-invisible/core#503",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_prefs.py::test_a_preference_a_page_reads_has_the_value_of_the_windows_build",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Linux, preferences whose default differs from the Windows build were read by a page through behaviour (middle click, scrollbars, fullscreen transition, font names, parser yielding)",
+  "fix": "oss-invisible/core@65f72f8463a19c2b7342d7495d9407416bd63016",
+  "pr": "oss-invisible/core#503",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_launch.py::test_build_launch_plan_writes_userjs_env_and_argv",
   "os": [
    "linux",

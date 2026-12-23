@@ -24,6 +24,10 @@ Linux` of every set and of the 200,000 seeds of `HELD_WIDE`, taken again from th
 flag `hardware.accessibility_overrides` is four fields, `reduced_motion`, `reduced_transparency`, `inverted_colors` and
 `accessibility_theme` (the `profile` of the sets with a pin; no pref moved for it).
 
+The prefs moved once more for the prefs of the Windows build (F127, F128, F176): the same value for every one of the seeds, so all of
+them move and none becomes another machine. Only the surfaces `prefs` and `prefs on Linux` moved, and a test takes the new names out
+and finds the digests of before.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -41,7 +45,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "88d302bd8dc75bf0b794ab190d49c8015a56aec5e22bf0499d1882662eb8d156",
+        "prefs": "f9789634910decc989898581cc1a1d377182d59d37f61ad965f3f8b9e5b3e2eb",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -112,7 +116,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "fa94d438d6170c652407eb38c310685df86dd68f529a25608fd305a4b280f684",
+        "prefs on Linux": "417800ee3d6b94b2b3a1b6918adf311125912c3dae27ced8ea68ad64fdce0130",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
@@ -120,31 +124,31 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "67a55ab93deabdb9ccf8cb1350c37c946a56451c32a129211fd8b91f115346ab",
+        "prefs": "9d1fbf2ab0fce63241a9999c07c26d081d4112f243d4de2b09e99895db676262",
         "profile": "101264e61e55bd0a19db82cbeac1ebc193a33cc81e0da2c327e288b25464758d",
     },
     "screen": {
-        "prefs": "6ab1887606123c902a8253d6cd72141130967ae8fe1dfc801fbebc73d43e3559",
+        "prefs": "2a746d736a5ee731c9be379b7906fea3688534d7ea372ef31398c741eb35af4f",
         "profile": "61299763ef1f32ec86a78d84c0bf0305240f939b76ba88d1999e7ddf0926cfa2",
     },
     "gpu.device": {
-        "prefs": "f9247619f6bd37355563a2764f7fb730c19e6cb89847a212fc09bb214cde1c91",
+        "prefs": "f7ec3c097b66f3a7d6895e5589359e672be69e08edeb5a0ff781f0a535647d2e",
         "profile": "6c072b34f503c7e573e309551cd7fdc4e6d12121b5aba3b417a95456b129509a",
     },
     "screen.taskbar_px": {
-        "prefs": "ee1bb26978c08be8ad1073a4dca3c8a1fb1673301f057bc9cb747ba26c387667",
+        "prefs": "78394132a69d45671cf45775b8de6735577b3e385f54ecd0c6a2f8ecd6500273",
         "profile": "196e19c3e3118190d00fe43fa659b28deee48a84c18fe58dc153b5415dc61f09",
     },
     "codec": {
-        "prefs": "6eb1cf49c228d8562de988a1e204183473670d50313893a0483faa1390176f4f",
+        "prefs": "517d526d5aec80457f5ba0e8c08a653099790a82ea5308e3cd4f9024e4ea7fb3",
         "profile": "ef1106d930cac53a147bdc46d83bdf50d2da5ed7042435f7a1937db3ea6d9a96",
     },
     "hardware.concurrency": {
-        "prefs": "34a3c32b3b15c80efc0549ab6c33bce49b2969f192189f74d0474268e8f6fee0",
+        "prefs": "204166061ce0e959843a2a7cde99d3931511905966c6d19b48c79fcf7fedd0b4",
         "profile": "0891ae402493d56f8383245108fd670b0d15a773b4f9f6e94190a53fa1e36ec7",
     },
     "font": {
-        "prefs": "28d54d8bf24e41115eda17ac3b4981844fa2e23d45b829d0f350f3de89c3643b",
+        "prefs": "e5e51b8416f97b69a0320d9e6e3da654c955c2e4e0a41db7e236249530d2e4dc",
         "profile": "4b05d1b9644c446ca6735cdca22ed1ce7c0ae3c732336b3ee69ababa83b022d5",
     },
 }
@@ -154,7 +158,7 @@ HELD = {
 #: of CI. These, the ones below and `MAIN_WIDE` were one sha256 over all the seeds: they were written again from one
 #: computation of the sha256 of every seed that gave, for each surface, both the digest held before and the one held now.
 HELD_WIDE = {
-    "prefs": "b8e8b35af088cc73acef703f83042f771c0ee143489790ac61b4206f900de051",
+    "prefs": "86b27670647098637a469458fb490a418bb0ad137d5026104b421a54cbd7f6b7",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -225,7 +229,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "8ab72418144658dfcc8849712f67af103464921be65d9de968ad4e96b83a667f",
+    "prefs on Linux": "3adbb30e1be7f58bf63dbcc6b8dd0324417513780db96a9fab59586b8df3afeb",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "18d217ddb2b792cc2c99602be7be00431e9b048d278c2655a3f106cf11867f2d",
              "win32": "c09fbd7006d8415c416c7ba8aa236d5fcc92ef760ec00b18cc8ffee99f3bf581"},
@@ -253,6 +257,19 @@ BEFORE_THE_GPU_PREF = {
     "codec": {"prefs": "d41e1c4abb4c22082c8cc91a32f64ceb986a0aae7d75402f2e81f6c6ffd9329c"},
     "hardware.concurrency": {"prefs": "c59878b821a515dc5e2ef2e098a52a02e837c758e35c57f3bb6099dbce5686d0"},
     "font": {"prefs": "14266631e48d62c1f214c5363401b0723fca4c05b53b9ced7ae4b2a2eec257da"},
+}
+
+
+#: The `prefs` digests of each set as they were before the prefs of the Windows build (`judge.WINDOWS_BUILD_PREFS`: F127, F128, F176).
+BEFORE_THE_WINDOWS_BUILD_PREFS = {
+    "no pin": {"prefs": "88d302bd8dc75bf0b794ab190d49c8015a56aec5e22bf0499d1882662eb8d156", "prefs on Linux": "fa94d438d6170c652407eb38c310685df86dd68f529a25608fd305a4b280f684"},
+    "gpu.renderer": {"prefs": "67a55ab93deabdb9ccf8cb1350c37c946a56451c32a129211fd8b91f115346ab"},
+    "screen": {"prefs": "6ab1887606123c902a8253d6cd72141130967ae8fe1dfc801fbebc73d43e3559"},
+    "gpu.device": {"prefs": "f9247619f6bd37355563a2764f7fb730c19e6cb89847a212fc09bb214cde1c91"},
+    "screen.taskbar_px": {"prefs": "ee1bb26978c08be8ad1073a4dca3c8a1fb1673301f057bc9cb747ba26c387667"},
+    "codec": {"prefs": "6eb1cf49c228d8562de988a1e204183473670d50313893a0483faa1390176f4f"},
+    "hardware.concurrency": {"prefs": "34a3c32b3b15c80efc0549ab6c33bce49b2969f192189f74d0474268e8f6fee0"},
+    "font": {"prefs": "28d54d8bf24e41115eda17ac3b4981844fa2e23d45b829d0f350f3de89c3643b"},
 }
 
 
@@ -288,15 +305,31 @@ def test_the_wide_digests_of_main_are_fixed_by_hand():
 @pytest.mark.parametrize("pins", judge.PINS)
 def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name(pins, monkeypatch):
     """The three prefs `zoom.stealth.webgl.renderer`, `.vendor` and `.int_params` became ONE, `zoom.stealth.webgl.persona`. With the one put back as the
-    three, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU, and no other pref moved."""
+    three, and without the prefs added since, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU, and no
+    other pref moved."""
     real = judge._prefs
 
     def as_before(profile, platform):
-        return judge.gpu_pref_as_three(real(profile, platform))
+        return judge.gpu_pref_as_three(judge.without_the_windows_build_prefs(real(profile, platform)))
 
     monkeypatch.setattr(judge, "_prefs", as_before)
     got = judge.digests(judge.SEEDS, pins)
     held = judge.on_this_system(BEFORE_THE_GPU_PREF[pins])
+    assert {surface: got[surface] for surface in held} == held
+
+
+@pytest.mark.parametrize("pins", judge.PINS)
+def test_without_the_prefs_of_the_windows_build_the_prefs_are_the_ones_of_before(pins, monkeypatch):
+    """F127, F128 and F176 add prefs with one value for every seed: without them the prefs of every seed of the gate are the bytes of before, so
+    no seed became another machine."""
+    real = judge._prefs
+
+    def as_before(profile, platform):
+        return judge.without_the_windows_build_prefs(real(profile, platform))
+
+    monkeypatch.setattr(judge, "_prefs", as_before)
+    got = judge.digests(judge.SEEDS, pins)
+    held = judge.on_this_system(BEFORE_THE_WINDOWS_BUILD_PREFS[pins])
     assert {surface: got[surface] for surface in held} == held
 
 
