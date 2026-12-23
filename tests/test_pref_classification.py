@@ -114,6 +114,27 @@ def test_a_classified_pref_that_no_longer_varies_is_red(monkeypatch, pref):
     assert [p for p in problems if p.startswith(pref + " ") and "no longer varies" in p], problems
 
 
+@pytest.mark.parametrize("group, pref", [
+    ("audio", "zoom.stealth.audio.sample_rate"),
+    ("codecs", "media.mp4.enabled"),
+    ("dark_theme", "ui.systemUsesDarkTheme"),
+])
+def test_a_pref_of_a_constant_group_that_starts_to_vary_is_red(monkeypatch, group, pref):
+    pc = _pc()
+    assert pref in pc.CONSTANTS[group]
+    _alter(monkeypatch, lambda profile, prefs: prefs.__setitem__(pref, profile.screen.width % 3))
+    problems = pc.classification_problems(pc.sample(SMALL))
+    assert [p for p in problems if p.startswith("%s of the constant group %s varies across seeds" % (pref, group))], problems
+
+
+def test_a_pref_of_a_constant_group_that_no_seed_emits_is_red(monkeypatch):
+    pc = _pc()
+    pref = "zoom.stealth.audio.max_channel_count"
+    _alter(monkeypatch, lambda profile, prefs: prefs.pop(pref))
+    problems = pc.classification_problems(pc.sample(SMALL))
+    assert [p for p in problems if p.startswith(pref + " of the constant group audio is emitted by no seed")], problems
+
+
 def test_the_webgl_prefs_are_a_function_of_the_renderer(monkeypatch):
     pc = _pc()
     name = "zoom.stealth.webgl.int2_params"        # a pref under the prefix that is not the dimension's own (the GPU pref is)
@@ -128,6 +149,9 @@ def test_the_declaration_is_consistent():
     assert not set(pc.DERIVED) & {k for keys in pc.DIMENSIONS.values() for k in keys}
     assert not set(pc.EXCLUDED) & (set(pc.DERIVED) | {k for keys in pc.DIMENSIONS.values() for k in keys})
     assert not set(pc.DIMENSIONS) & set(pc.PROFILE_DIMENSIONS)
+    constants = {k for keys in pc.CONSTANTS.values() for k in keys}
+    assert not constants & (set(pc.EXCLUDED) | set(pc.DERIVED) | {k for keys in pc.DIMENSIONS.values() for k in keys})
+    assert not set(pc.CONSTANTS) & (set(pc.DIMENSIONS) | set(pc.PROFILE_DIMENSIONS))
     assert all(d.dimension in pc.DIMENSIONS or d.dimension in pc.PROFILE_DIMENSIONS for d in pc.DERIVED.values())
     assert set(pc.DIMENSION_PREFIXES) <= set(pc.DIMENSIONS)
     assert all(pc.EXCLUDED[k] for k in pc.EXCLUDED) and all(d.reason for d in pc.DERIVED.values())
