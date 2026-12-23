@@ -24,6 +24,7 @@ Two halves, by what each needs:
 from __future__ import annotations
 
 import os
+import struct
 import subprocess
 import sys
 import textwrap
@@ -68,6 +69,82 @@ class _Kernel32:
         self.calls.append(("resume", thread))
         self.last_error = self._resume_error
         return self._resume
+
+
+class _Ending:
+    """A job with one process, as Windows ends it: the job stops counting and listing the process when it is told to end,
+    and the process object is signalled later, when the test says so (`finish`)."""
+
+    PID, HANDLE, TIMEOUT = 4321, 77, 258
+
+    def __init__(self):
+        self.listed, self.signalled, self.closed, self.waited_on = [self.PID], False, [], []
+
+        class _Fn:
+            def __init__(self, fn):
+                self._fn = fn
+                self.argtypes = self.restype = None
+
+            def __call__(self, *a):
+                return self._fn(*a)
+
+        self.QueryInformationJobObject = _Fn(self._query)
+        self.TerminateJobObject = _Fn(lambda job, code: self.listed.clear() or True)
+        self.OpenProcess = _Fn(lambda access, inherit, pid: self.HANDLE if pid in self.listed else 0)
+        self.WaitForSingleObject = _Fn(self._wait)
+        self.CloseHandle = _Fn(lambda handle: self.closed.append(getattr(handle, "value", handle)) or True)
+
+    def _query(self, job, kind, buffer, size, length):
+        if kind == P.EngineJob._BASIC_PROCESS_ID_LIST:
+            struct.pack_into("II", buffer, 0, len(self.listed), len(self.listed))
+            for i, pid in enumerate(self.listed):
+                struct.pack_into("@N", buffer, 8 + i * struct.calcsize("@N"), pid)
+        else:
+            buffer._obj.ActiveProcesses = len(self.listed)
+        return True
+
+    def _wait(self, handle, milliseconds):
+        self.waited_on.append(handle)
+        return 0 if self.signalled else self.TIMEOUT
+
+    def finish(self):
+        self.signalled = True
+
+
+@pytest.mark.unit
+def test_a_job_that_counts_no_process_is_not_empty_until_their_objects_are_signalled():
+    k = _Ending()
+    job = P.EngineJob(handle=11, kernel32=k)
+    job.terminate()
+    assert job.active() == 0 and job.pids() == []
+    assert job.wait_empty(time.monotonic()) is False, "the count of the job was taken for the end of its process"
+    k.finish()
+    assert job.wait_empty(time.monotonic()) is True
+    job.close()
+    assert sorted(k.closed) == [11, k.HANDLE], "a handle stayed open: %s" % k.closed
+
+
+@pytest.mark.unit
+def test_the_release_of_a_tree_waits_for_the_process_the_job_no_longer_lists():
+    k = _Ending()
+    job = P.EngineJob(handle=11, kernel32=k)
+    tree = P.EngineTree(k.PID, job)
+    job.terminate()
+    k.finish()
+    tree.release()
+    assert k.HANDLE in k.waited_on, "the launch was released without waiting for the process"
+
+
+@pytest.mark.unit
+def test_the_browser_is_not_gone_while_a_process_that_left_the_job_has_not_ended():
+    k = _Ending()
+    job = P.EngineJob(handle=11, kernel32=k)
+    tree = P.EngineTree(k.PID, job)
+    tree.remember()                  # what a close does before it tells the browser
+    k.listed.clear()                 # it leaves by itself
+    assert tree.wait_browser_gone(time.monotonic()) is False
+    k.finish()
+    assert tree.wait_browser_gone(time.monotonic()) is True
 
 
 @pytest.mark.unit

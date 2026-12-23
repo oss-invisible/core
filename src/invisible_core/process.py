@@ -629,6 +629,9 @@ class EngineJob:
         # Windows only; a stand-in kernel32 (the unit tests, on every system) brings its own.
         self._last_error = last_error
         self._lock = threading.Lock()
+        #: pid -> a handle to a process of the tree, opened while the job listed it (`hold`), kept until the job is closed.
+        #: A pid with an open handle is not given to another process.
+        self._held: Dict[int, Any] = {}
 
     @classmethod
     def create(cls, platform: str | None = None) -> Optional["EngineJob"]:
@@ -752,13 +755,59 @@ class EngineJob:
                 return 0
             return int(info.ActiveProcesses)
 
+    def hold(self) -> None:
+        """Opens a handle to every process the job lists now and that is not held yet.
+
+        ⛔ THE JOB'S COUNT SAYS A PROCESS HAS LEFT THE JOB, NOT THAT IT HAS ENDED. A process leaves the count and the list
+        before its object is signalled: after `TerminateJobObject` and a count of 0, 108 of 400 processes were not
+        signalled yet, up to 20 ms (277 of 400, up to 65 ms, with 200 MB each), with their files still open. The process
+        object is the authority, and only a handle opened while the job lists the process can be waited on afterwards."""
+        from ctypes import wintypes
+
+        pids = self.pids()
+        k = self._kernel32
+        with self._lock:
+            new = [pid for pid in pids if pid not in self._held]
+            if not new:
+                return
+            k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            k.OpenProcess.restype = wintypes.HANDLE
+            for pid in new:
+                handle = k.OpenProcess(0x00100000, False, int(pid))      # SYNCHRONIZE
+                if handle:
+                    self._held[pid] = handle
+
+    def held(self) -> List[int]:
+        """The pids of the processes a handle is held on."""
+        with self._lock:
+            return list(self._held)
+
+    def wait_ended(self, pids: List[int], deadline: float) -> bool:
+        """True once every one of `pids` that is held has ended (its object is signalled), False at `deadline`."""
+        from ctypes import wintypes
+
+        k = self._kernel32
+        with self._lock:
+            handles = [self._held[pid] for pid in pids if pid in self._held]
+        if handles:
+            k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+            k.WaitForSingleObject.restype = wintypes.DWORD
+        for handle in handles:
+            left = max(0, int((deadline - time.monotonic()) * 1000))
+            if k.WaitForSingleObject(handle, left) != 0:                 # WAIT_OBJECT_0
+                return False
+        return True
+
     def wait_empty(self, deadline: float) -> bool:
-        """True once no process of the tree is alive, False at `deadline` (a `time.monotonic()` value)."""
-        while self.active():
+        """True once no process of the tree is alive, False at `deadline` (a `time.monotonic()` value): the job's count
+        is 0 and every process it was seen to list has ended (`hold`)."""
+        while True:
+            self.hold()
+            if not self.active():
+                return self.wait_ended(self.held(), deadline)
             if time.monotonic() >= deadline:
                 return False
             time.sleep(0.02)
-        return True
 
     def pids(self) -> List[int]:
         """The pids of the tree, from the job itself: nothing of the machine is read.
@@ -795,6 +844,7 @@ class EngineJob:
         """Ends every process of the tree at once; the job stays open until `close`."""
         import ctypes
 
+        self.hold()                      # before they are told to end: afterwards the job no longer lists them
         k = self._kernel32
         k.TerminateJobObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]
         with self._lock:
@@ -802,12 +852,14 @@ class EngineJob:
                 k.TerminateJobObject(self.handle, 1)
 
     def close(self) -> None:
-        """Close the handle, once: the kernel ends whatever is left of the tree."""
+        """Close the handles, once: the kernel ends whatever is left of the tree."""
+        from ctypes import c_void_p
+
         with self._lock:
             handle, self.handle = self.handle, None
-            if handle:
-                from ctypes import c_void_p
-                self._kernel32.CloseHandle(c_void_p(handle))
+            held, self._held = list(self._held.values()), {}
+            for one in held + ([handle] if handle else []):
+                self._kernel32.CloseHandle(c_void_p(one))
 
 
 # ── the tree of one launch, listed from the launch ─────────────────────────
@@ -1044,6 +1096,8 @@ class EngineTree:
         is everything there is."""
         if self.job is None and not self.group:
             self.members()
+        elif self.job is not None and self.job.handle:
+            self.job.hold()              # what has left the job by the end of a wait can still be waited for
 
     # ── the group ───────────────────────────────────────────────────────────
     def _group_alive(self) -> bool:
@@ -1138,11 +1192,14 @@ class EngineTree:
                 else:
                     pids = self._group_pids()
             elif job is not None and job.handle:
+                job.hold()
                 pids = job.pids()
             else:
                 pids = [proc.pid for proc in self.members()]
             if pids is None or all(self._survives(pid) for pid in pids):
-                return True
+                if self.group or job is None or not job.handle:
+                    return True
+                return job.wait_ended([pid for pid in job.held() if pid not in pids], deadline)
             if time.monotonic() >= deadline:
                 return False
             time.sleep(0.01)
@@ -1253,7 +1310,7 @@ class EngineTree:
                 self._list()                # what survives is known by its pid afterwards
             if job.active():
                 job.terminate()
-                job.wait_empty(time.monotonic() + JOB_END_WAIT)
+            job.wait_empty(time.monotonic() + JOB_END_WAIT)
             job.close()
         self.closed = True
 
