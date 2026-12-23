@@ -32,6 +32,8 @@ NODES = (
     *(pref(f"ui.font.{element}.size", ("font.ui_size",)) for element in _UI_FONT_ELEMENTS),
     *(pref(f"font.size.monospace.{lang}", ("font.monospace_size",)) for lang in _MONOSPACE_LANG_GROUPS),
     fixed("font.minimum-size.th", 10, source="Firefox all.js, XP_WIN block; the Unix block says 13"),
+    # The default generic of text with no family of its own under lang="hi": the only font.default.* all.js gives two values.
+    fixed("font.default.x-devanagari", "sans-serif", source="Firefox all.js, XP_WIN block; the Unix block says serif"),
     # The glyph-edge coverage ladder of the declared ClearType gamma and contrast. An empty string disables the snap.
     pref("zoom.stealth.text.coverage_ladder", ("font.alpha_ladder",), _ladder),
     # Families, per-face vertical metrics, aliases and per-script fallbacks, in place of the binary's own copy.
