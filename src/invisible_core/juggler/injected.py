@@ -831,7 +831,7 @@ class InjectedScript:
             {"objectId": element}, float(point[0]), float(point[1]))
 
     def element_states(self, frame_id: str, element: str,
-                       states: list) -> dict:
+                       states: list, unless_hidden: bool = False) -> dict:
         """Asks the injected script whether the element is actionable.
 
         Returns `{"ok": True}` or `{"ok": False, "missing": "<state>"}`.
@@ -840,15 +840,22 @@ class InjectedScript:
         the function is `async` and the value must be awaited: without
         `await` you would get a Promise and every element would come out
         actionable.
+
+        With `unless_hidden`, a `stable` asked of a hidden document answers
+        `{"ok": False, "hidden": True}` at once, without waiting for frames
+        that a hidden document draws late.
         """
         return self.call(
             frame_id,
-            "async (injected, el, states) => {"
+            "async (injected, el, states, unlessHidden) => {"
+            "  if (unlessHidden && states.includes('stable')"
+            "      && el.ownerDocument.hidden)"
+            "    return { ok: false, hidden: true };"
             "  const r = await injected.checkElementStates(el, states);"
             "  if (r === undefined) return { ok: true };"
             "  if (typeof r === 'string') return { ok: false, missing: r };"
             "  return { ok: false, missing: r.missingState }; }",
-            {"objectId": element}, states)
+            {"objectId": element}, states, bool(unless_hidden))
 
     def read(self, frame_id: str, element: str, what: str, *args) -> Any:
         """One of `_READS` on an element handle."""

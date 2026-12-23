@@ -41,13 +41,16 @@ import os
 import re
 import secrets
 import select
+import socket
+import struct
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Set as AbstractSet
 from typing import Optional
 
-from . import environment
+from . import _linux_deps, environment
 from ._owned_dirs import LOCK_NAME, owned_dir, release_owned_dir, sweep_owned_dirs
 
 
@@ -127,19 +130,6 @@ def _write_xauthority(path: str, cookie: bytes) -> None:
 #: small or busy CI runner can be many times slower than that.
 _READY_TIMEOUT = 30.0
 
-#: How long the Xvfb stays up after its last client has gone (``-terminate``).
-#: The browser is the client, so the display ends with it, and the browser
-#: already ends with whoever drives it: Juggler closes it when its pipe
-#: reaches end of file. ``stop()`` is the ordinary end; this is the end when
-#: ``stop()`` never runs, because the owner died of SIGKILL or of a SIGTERM
-#: Python does not handle (``timeout``, ``docker stop``, a cancelled CI job).
-#: Until this existed that Xvfb lived forever, with its display number taken:
-#: measured, both signals left the server running and every browser process
-#: gone. The delay is cancelled by any client that connects, so a client that
-#: comes and goes BEFORE the browser (a refused one included, measured) does
-#: not take the display away from the browser that is still starting.
-_TERMINATE_DELAY = 10
-
 
 def _read_proc(path: str) -> str:
     try:
@@ -182,6 +172,19 @@ def _x_displays_listening() -> set:
     return busy
 
 
+#: How much of what Xvfb wrote on stderr goes into the error: the end of it,
+#: which is where it says why it gave up.
+_STDERR_TAIL = 2000
+
+
+def _why(log) -> str:
+    """What the server wrote on stderr, as the end of an error message."""
+    log.seek(0, os.SEEK_END)
+    log.seek(max(0, log.tell() - _STDERR_TAIL))
+    said = log.read().decode("utf-8", errors="replace").strip()
+    return f"; it wrote on stderr:\n{said}" if said else "; it wrote nothing on stderr"
+
+
 class _XvfbExited(RuntimeError):
     """The Xvfb started on a number exited before it was listening: the
     number was taken, by something the filters could not see. Another number
@@ -205,6 +208,46 @@ def _read_ready_line(fd: int, timeout: float) -> str | None:
     return buf.decode("ascii", errors="replace").strip()
 
 
+def _recv_exactly(sock: socket.socket, size: int) -> bytes:
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("the server closed the connection")
+        data += chunk
+    return data
+
+
+def _hold_display(number: str, cookie: bytes, timeout: float) -> socket.socket:
+    """Open an X11 connection to ``:number`` with ``cookie`` and return it.
+
+    The session keeps it open as long as it lives: see ``-terminate`` in
+    ``_spawn``. The server counts a client once the setup is done, so the
+    whole reply is read. No event is ever selected on it.
+    """
+    def padded(b: bytes) -> bytes:
+        return b + b"\0" * (-len(b) % 4)
+
+    request = (struct.pack("<BxHHHHxx", ord("l"), 11, 0,
+                           len(_COOKIE_NAME), len(cookie))
+               + padded(_COOKIE_NAME) + padded(cookie))
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(timeout)
+        # The leading NUL names the abstract socket, the one Xvfb listens on.
+        sock.connect("\0/tmp/.X11-unix/X" + number)
+        sock.sendall(request)
+        head = _recv_exactly(sock, 8)
+        body = _recv_exactly(sock, 4 * struct.unpack_from("<H", head, 6)[0])
+        if head[0] != 1:
+            reason = body[:head[1]].decode("utf-8", errors="replace").strip()
+            raise ConnectionError(f"the server refused it: {reason}")
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
 class _LinuxVirtualDisplay:
     """Standalone Xvfb instance owned by this InvisiblePlaywright session."""
 
@@ -214,12 +257,14 @@ class _LinuxVirtualDisplay:
         self._display: Optional[str] = None
         self._auth_dir: Optional[str] = None
         self._auth_file: Optional[str] = None
+        self._cookie = b""
+        self._hold: Optional[socket.socket] = None
 
     def start(self) -> None:
         if not _binary_on_path("Xvfb"):
             raise RuntimeError(
                 "invisible_playwright headless=True requires Xvfb. "
-                "Install it: sudo apt install xvfb"
+                + _linux_deps.install_advice(_linux_deps.read_os_release())
             )
         # ⛔ ACCESS CONTROL STAYS ON. The server used to run with ``-ac``: any
         # process in this network namespace, of any user, could connect to
@@ -234,7 +279,8 @@ class _LinuxVirtualDisplay:
         sweep_owned_dirs((XAUTH_PREFIX,))
         self._auth_dir = owned_dir(XAUTH_PREFIX)
         self._auth_file = os.path.join(self._auth_dir, "Xauthority")
-        _write_xauthority(self._auth_file, secrets.token_bytes(16))
+        self._cookie = secrets.token_bytes(16)
+        _write_xauthority(self._auth_file, self._cookie)
         try:
             self._start_server()
         except BaseException:
@@ -298,16 +344,25 @@ class _LinuxVirtualDisplay:
         ``start``). Until 37.33.0 it was ``-ac``, so with TCP gone the abstract
         socket was still open, without credentials, to every local process.
 
-        And the server ends with its last client (``-terminate``, see
-        ``_TERMINATE_DELAY``), which is the browser: a session whose owner is
-        killed no longer leaves an Xvfb behind. The browser opens the display
-        before anything else of its own does (``XRE_mainStartup``; the
-        ``glxtest`` probe is fired later), so the probe leaving never empties
-        the server while the browser is up. A ``start_new_session`` child is
-        not in the owner's process group, so without this nothing else would
-        ever stop it.
+        And the server ends with its last client (``-terminate``), so a
+        session whose owner is killed leaves no Xvfb behind. Without it
+        nothing would ever stop it: a ``start_new_session`` child is not in
+        the owner's process group. The first client is this process, which
+        connects as soon as the server is ready and keeps the connection for
+        the whole session (``_hold_display``): a client that comes and goes
+        before the browser connects cannot end the display. When the owner
+        dies, however it dies, the kernel closes the connection, the browser
+        ends at end of file on its pipe, and the last client is gone.
+
+        ``-terminate`` takes no argument here: its optional delay exists only
+        from xorg-server 21.1, and an older server exits on it with
+        "Unrecognized option".
         """
         read_end, write_end = os.pipe()
+        # What the server says goes to a file with no name, not to a pipe: it
+        # writes for as long as it lives, and a pipe nobody reads fills and
+        # blocks it.
+        log = tempfile.TemporaryFile()
         try:
             self._proc = subprocess.Popen(
                 [
@@ -319,15 +374,16 @@ class _LinuxVirtualDisplay:
                     "-nolisten", "unix",
                     "-nolisten", "tcp",
                     "-auth", self._auth_file,
-                    "-terminate", str(_TERMINATE_DELAY),
+                    "-terminate",
                 ],
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stderr=log,
                 start_new_session=True,
                 pass_fds=(write_end,),
             )
         except BaseException:
             os.close(read_end)
+            log.close()
             raise
         finally:
             # Ours must be closed, or end of file never comes: only the
@@ -335,23 +391,43 @@ class _LinuxVirtualDisplay:
             os.close(write_end)
         try:
             line = _read_ready_line(read_end, _READY_TIMEOUT)
+            if line is None:
+                try:
+                    status = self._proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    status = None
+                self._reap()
+                raise _XvfbExited(
+                    f"Xvfb {display} exited with status {status} before it "
+                    f"was listening{_why(log)}")
+            if not line.isdigit():
+                self._reap()
+                raise RuntimeError(
+                    f"Xvfb {display} reported {line!r} on -displayfd{_why(log)}")
+            try:
+                self._hold = _hold_display(line, self._cookie, _READY_TIMEOUT)
+            except OSError as e:
+                self._reap()
+                raise RuntimeError(
+                    f"Xvfb {display} was listening and the session could not "
+                    f"connect to it: {e}{_why(log)}") from None
         except TimeoutError:
             self._reap()
             raise RuntimeError(
                 f"Xvfb {display} neither reported ready nor exited in "
-                f"{_READY_TIMEOUT:g}s") from None
+                f"{_READY_TIMEOUT:g}s{_why(log)}") from None
         except BaseException:
             self._reap()            # an interrupt must not leave it running
             raise
         finally:
             os.close(read_end)
-        if line is None:
-            self._reap()
-            raise _XvfbExited(f"Xvfb {display} exited before it was listening")
-        if not line.isdigit():
-            self._reap()
-            raise RuntimeError(f"Xvfb {display} reported {line!r} on -displayfd")
+            log.close()
         return f":{line}"
+
+    def _release(self) -> None:
+        if self._hold is not None:
+            self._hold.close()
+            self._hold = None
 
     def _reap(self) -> None:
         """Kill our Xvfb if it still runs, and wait for it: a child nobody
@@ -417,6 +493,7 @@ class _LinuxVirtualDisplay:
                 self._proc.kill()
                 self._proc.wait(timeout=2)
         self._proc = None
+        self._release()
         self._display = None
         self._remove_auth()
 

@@ -54,6 +54,9 @@ _NAVIGATOR = _retail_table("navigator")
 
 # Spoofed User-Agent. Firefox puts only MAJOR.MINOR in the UA (a real 150.0.1
 # build reports "Firefox/150.0"), so the truncation is part of the form.
+# LIMIT: the probes of a proxy (`_geo._connect_head`) send this string too, so a
+# session that changes `general.useragent.override` through `extra_prefs` has
+# probes with the declared user agent and a browser with the other one.
 UA_VERSION: str = ".".join(FIREFOX_UPSTREAM_VERSION.split(".")[:2])
 USER_AGENT: str = _NAVIGATOR["user_agent_template"].format(version=UA_VERSION)
 

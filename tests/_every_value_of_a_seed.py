@@ -91,10 +91,27 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
-    return gpu_pref_as_three(prefs) if os.environ.get(AS_THREE) else prefs
+    return gpu_pref_as_three(without_the_windows_build_prefs(prefs)) if os.environ.get(AS_THREE) else prefs
 
 
-#: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref: `wide-as-before` sets it, and the processes of the pool inherit it.
+#: The prefs added after the GPU pref so that a Linux build behaves as the Windows one (F127, F128, F176): the same value for every seed.
+WINDOWS_BUILD_PREFS = (
+    "middlemouse.paste", "middlemouse.scrollbarPosition", "general.autoScroll", "clipboard.autocopy", "middlemouse.openNewWindow",
+    "layout.scrollbars.click_and_hold_track.continue_to_end", "slider.snapMultiplier",
+    "full-screen-api.transition-duration.enter", "full-screen-api.transition-duration.leave", "gfx.font_loader.delay",
+    "content.sink.pending_event_mode", "dom.webgpu.service-workers.enabled",
+)
+
+
+def without_the_windows_build_prefs(prefs):
+    """The prefs without `WINDOWS_BUILD_PREFS`, each of which has to be there: a name that is not puts nothing back."""
+    prefs = dict(prefs)
+    for name in WINDOWS_BUILD_PREFS:
+        del prefs[name]
+    return prefs
+
+
+#: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref, without the prefs added since: `wide-as-before` sets it, and the processes of the pool inherit it.
 AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
 
 
