@@ -2418,5 +2418,16 @@
   "fix": "oss-invisible/core@92d189b0fdc8b163eb5353bee061c2553d0592da",
   "pr": "oss-invisible/core#473",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_launch_with_a_generation_of_25_hours_does_not_wait_and_the_next_one_has_the_renewed_state",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the certificate state of a profile (intermediates, OneCRL, CRLite) was renewed only by `fetch`: a machine that did not run it again kept one generation for ever, and from ten days on the engine ignores the CRLite filter",
+  "fix": "oss-invisible/core@64c55b5f91e28073635a6a12d6d69acaa4931ff6",
+  "pr": "oss-invisible/core#491",
+  "added": "2026-12-23"
  }
 ]
