@@ -38,6 +38,7 @@ the product returns. A test that reads ``datagrams`` (or any other record) after
 """
 from __future__ import annotations
 
+import select
 import socket
 import struct
 import threading
@@ -225,7 +226,6 @@ class UdpGateway:
     def _handle(self, c: socket.socket) -> None:
         handed = False   # the relay of an association closes itself, after it has read what the client sent (see ``_associate``)
         try:
-            c.settimeout(30)
             if not self._greet(c):
                 return
             _ver, cmd, _rsv, atyp = _recv_exact(c, 4)
@@ -252,7 +252,7 @@ class UdpGateway:
 
     # --- the UDP side ---
     def _forward_when_released(self, out: socket.socket, payload: bytes, to: Tuple[str, int]) -> None:
-        self.hold.wait(60)
+        self.hold.wait()
         try:
             out.sendto(payload, to)
         except OSError:
@@ -284,6 +284,7 @@ class UdpGateway:
             return False
 
         closing = threading.Event()   # the control connection ended: what the client sent before is read, then the relay closes
+        wake_reader, wake_writer = socket.socketpair()   # written when ``closing`` is set, so the reader wakes on that event
 
         def inbound() -> None:
             try:
@@ -292,14 +293,17 @@ class UdpGateway:
                 closing.wait()   # whatever ended the reading, the sockets live as long as the control connection
                 relay.close()
                 out.close()
+                wake_reader.close()
+                wake_writer.close()
                 self._control_open = False
 
         def _read_the_relay() -> None:
-            relay.settimeout(0.05)   # a read that times out is an EMPTY buffer: with ``closing`` set, everything the client sent has been read
+            relay.setblocking(False)   # a read that would block is an EMPTY buffer: with ``closing`` set, everything the client sent has been read
             while True:
+                select.select([relay, wake_reader], [], [])
                 try:
                     d, peer = relay.recvfrom(65536)
-                except socket.timeout:
+                except BlockingIOError:
                     if closing.is_set():
                         return
                     continue
@@ -374,5 +378,6 @@ class UdpGateway:
             # A client that sends its datagrams and closes at once (the measurement answers on the first reply and closes the control
             # connection) has its datagrams in the buffer of the relay, and the thread that reads them may not have run yet: the relay
             # is closed by that thread after it has read them all, never before (it reads what the client sent while the control was open).
+            wake_writer.send(b"x")   # before ``set``: the reader closes this pair only after it sees ``closing``
             closing.set()
         return True
