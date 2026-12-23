@@ -9,6 +9,10 @@ The launch is the wrapper's, end to end and hermetic: the seal, the engine's own
 ``prepare_session_geo`` (direct, and behind a SOCKS5 proxy with a UDP relay on loopback), the fingerprint, the prefs,
 ``write_user_js``, the keyboard, ``instance.launch`` against a fake browser on OS pipes, and a context given a proxy.
 What may change is what ``EXCEPTIONS`` of the static test names, and nothing else.
+
+What is judged is what the core OWNS. A cache of the standard library or of a third party that a core module imports by name (``urllib.parse.urlsplit``) is not
+a memory of the core: a launch fills it through ``requests`` itself, and whether its size moves depends on what ran before in the same process. A cache the
+core makes, over its own function or a library's, is the core's.
 """
 from __future__ import annotations
 
@@ -17,6 +21,7 @@ import importlib
 import pkgutil
 import sys
 import types
+import urllib.parse
 
 import pytest
 
@@ -46,10 +51,19 @@ def _excused():
     return {("invisible_core." + key.split(":")[0], key.split(":")[1]) for key in EXCEPTIONS}
 
 
+def _owned_by_the_core(cached):
+    """False only for a cache that a library keeps itself under its own name (``urllib.parse.urlsplit``). A cache the core makes over a function of a
+    library carries that library's ``__module__``, and is the core's."""
+    module = getattr(cached, "__module__", None) or ""
+    if module == "invisible_core" or module.startswith("invisible_core."):
+        return True
+    return getattr(sys.modules.get(module), getattr(cached, "__name__", ""), None) is not cached
+
+
 def _state_of(value):
     """What to compare of a value: its identity, and its size when it holds things; a cache's fill for a cached function."""
     info = getattr(value, "cache_info", None)
-    if callable(info):
+    if callable(info) and _owned_by_the_core(value):
         try:
             return (id(value), info().currsize)
         except Exception:  # noqa: BLE001
@@ -185,3 +199,35 @@ def test_two_launches_without_a_proxy_ask_for_the_exit_twice(monkeypatch, tmp_pa
     # a direct session asks one echo per family; it is the IPv4 one that is counted (the first that answers), once per launch
     asked_v4 = [url for url in asked if url in _geo._NAME_ECHOES["v4"]]
     assert len(asked_v4) == 2, "the second launch did not ask: the exit was kept between two launches: %r" % asked
+
+
+def _a_module_of_the_core(monkeypatch, source):
+    """A module that stands in for one of the core, for the snapshot to read."""
+    module = types.ModuleType("invisible_core._stand_in_of_a_test")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    exec(source, module.__dict__)
+    return module
+
+
+def test_the_snapshot_sees_a_cache_of_the_core_that_fills(monkeypatch):
+    module = _a_module_of_the_core(monkeypatch, "import functools\n@functools.lru_cache(maxsize=None)\ndef memo(x):\n    return x\n")
+    before = _snapshot()
+    module.memo(1)
+    assert _snapshot()[(module.__name__, "memo")] != before[(module.__name__, "memo")]
+
+
+def test_the_snapshot_does_not_judge_a_cache_of_the_standard_library(monkeypatch):
+    module = _a_module_of_the_core(monkeypatch, "from urllib.parse import urlsplit\n")
+    urllib.parse.clear_cache()
+    before = _snapshot()
+    filled = module.urlsplit.cache_info().currsize
+    module.urlsplit("http://stand-in.invalid/")
+    assert module.urlsplit.cache_info().currsize == filled + 1
+    assert _snapshot()[(module.__name__, "urlsplit")] == before[(module.__name__, "urlsplit")]
+
+
+def test_the_snapshot_sees_a_cache_the_core_makes_over_a_library_function(monkeypatch):
+    module = _a_module_of_the_core(monkeypatch, "import functools, urllib.parse\nmemo = functools.lru_cache(maxsize=None)(urllib.parse.quote)\n")
+    before = _snapshot()
+    module.memo("a b")
+    assert _snapshot()[(module.__name__, "memo")] != before[(module.__name__, "memo")]
