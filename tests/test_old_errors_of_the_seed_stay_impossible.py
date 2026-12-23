@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from invisible_core._fpforge.generate import generate_profile
+from invisible_core._fpforge.generate import REGISTRY, generate_profile
 from invisible_core import translate_profile_to_prefs
 
 DATA = Path(__file__).resolve().parents[1] / "src" / "invisible_core" / "_fpforge" / "data"
@@ -29,16 +29,19 @@ def test_no_seed_draws_a_direct3d_10_card():
     assert not drawn & retired
     assert not {d["label"] for devices in gfx["by_renderer"].values() for d in devices} & retired
     for renderer in gfx["by_renderer"]:
-        assert "Direct3D11" in renderer, renderer
+        # the retired cards read "Direct3D11 vs_4_0" or "vs_4_1": the shader model tells them apart
+        assert "Direct3D11 vs_5_0 ps_5_0" in renderer, renderer
 
 
 def test_no_seed_turns_the_speech_synthesis_of_firefox_off():
+    assert not [f.key for f in REGISTRY.fields if "speech" in f.key]
     for seed in SEEDS:
         assert translate_profile_to_prefs(generate_profile(seed), timezone="Europe/Rome").get("media.webspeech.synth.enabled", True) is True, seed
 
 
 def test_the_screen_of_a_seed_does_not_follow_its_card():
     renderers = list(_load("win_gfx_devices.json")["by_renderer"])
+    assert len(renderers) > 1
     for seed in SEEDS[:40]:
         screens = set()
         for renderer in renderers:
