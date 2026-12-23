@@ -309,9 +309,32 @@ def test_a_click_in_a_frame_asks_the_engine_to_scroll_even_when_the_point_is_ins
     assert scrolled and scrolled[0][0] == "child-frame", scrolled
 
 
-def test_a_click_in_the_main_frame_still_scrolls_only_outside_the_viewport():
+def test_a_click_in_a_frame_asks_for_the_whole_element_not_for_a_point_in_main_frame_pixels():
+    """The quad is in the main frame's pixels and the engine reads the rect in the element's frame: under a scaled iframe the two
+    differ, and the engine can judge another point, say "in view" and let the click run out of time."""
     a, rec = _recording_actions()
     scrolled = []
-    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append((frame, element))
-    a.click("#x", timeout=1.0, trial=True)         # the recorder's quad is inside its 1280x800 viewport
-    assert scrolled == []
+    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append((frame, rect))
+    rec.frame_origin = lambda frame: {"x": 0, "y": 0}
+    a.click("#x", frame_id="child-frame", timeout=1.0, trial=True)
+    assert scrolled == [("child-frame", None)], scrolled
+
+
+def test_a_click_in_the_main_frame_asks_the_engine_to_bring_its_point_in_view_every_time():
+    """A container that scrolls (overflow auto, scroll, hidden) can hide an element whose point is inside the viewport: the check of
+    the point against the viewport alone never scrolled it and the click ran out of time. The engine's command is "only if needed"
+    (Playwright's `_performPointerAction` calls it before every click), so it is asked for the main frame too, with the point as a
+    rect of size 0 of the element's box: here the centre of the recorder's 20x10 quad."""
+    a, rec = _recording_actions()
+    scrolled = []
+    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append((frame, rect))
+    a.click("#x", timeout=1.0, trial=True)
+    assert scrolled == [("main", {"x": 10.0, "y": 5.0, "width": 0, "height": 0})], scrolled
+
+
+def test_a_position_is_the_point_the_engine_is_asked_to_bring_in_view():
+    a, rec = _recording_actions()
+    scrolled = []
+    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append(rect)
+    a.click("#x", position={"x": 3, "y": 4}, timeout=1.0, trial=True)
+    assert scrolled == [{"x": 3.0, "y": 4.0, "width": 0, "height": 0}], scrolled
