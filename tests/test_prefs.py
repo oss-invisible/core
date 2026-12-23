@@ -707,15 +707,32 @@ def test_the_storage_quota_is_a_value_firefox_can_actually_report():
     # broken translation is still the wrong number on the wire.
     for seed in (1, 42, 1234, 99999):
         prefs = translate_profile_to_prefs(generate_profile(seed), timezone="America/New_York")
-        mb = prefs["zoom.stealth.storage.quota_mb"]
-        assert mb == cap["quota_mb"], seed
-        assert mb * 1024 * 1024 == cap["quota_bytes"], seed
+        # the engine gets the volume, and Firefox answers a tenth of it, at most the cap
+        volume = prefs["zoom.stealth.storage.disk_capacity_kib"]
+        assert min(volume * 1024 // 10, cap["quota_bytes"]) == cap["quota_bytes"], seed
+        assert "zoom.stealth.storage.quota_mb" not in prefs
 
     # Still a field and still pinnable: on a genuinely small disk the real rule
     # is disk/10, and that persona has to remain expressible.
     pinned = translate_profile_to_prefs(
         generate_profile(42, pin={"hardware.storage_quota_mb": 6553}), timezone="America/New_York")
-    assert pinned["zoom.stealth.storage.quota_mb"] == 6553
+    assert pinned["zoom.stealth.storage.disk_capacity_kib"] == 6553 * 10 * 1024
+
+
+@pytest.mark.unit
+def test_each_seed_has_the_volume_of_a_disk_that_is_sold():
+    """The volume Firefox starts its limits from: the partition of a disk of one of the sizes of
+    `disk_sizes.json`, one 4096-byte sector under a whole number of MiB (persisted() pages read half of it)."""
+    volumes = set()
+    for seed in range(50):
+        hardware = generate_profile(seed).hardware
+        kib = translate_profile_to_prefs(generate_profile(seed), timezone="America/New_York")[
+            "zoom.stealth.storage.disk_capacity_kib"]
+        disk = (97696368 + 1953504 * (hardware.disk_size_gb - 50)) * 512
+        assert (kib + 4) % 1024 == 0, seed
+        assert 0 < disk - kib * 1024 < 1400 << 20, seed
+        volumes.add(kib)
+    assert len(volumes) > 40
 
 
 @pytest.mark.unit

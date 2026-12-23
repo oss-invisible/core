@@ -1,0 +1,13 @@
+{
+ "_meta": {
+  "source": "Steam Hardware & Software Survey, November 2026, Total Hard Drive Space, https://store.steampowered.com/hwsurvey/",
+  "sha256 of the page": "25e23712f77342e89c5648f33d173ef790540fabe784847434d62dd2e29af15a"
+ },
+ "percent": {
+  "100 GB to 249 GB": 5.36,
+  "250 GB to 499 GB": 18.09,
+  "500 GB to 749 GB": 2.41,
+  "750 GB to 999 GB": 25.16,
+  "Above 1 TB": 48.78
+ }
+}

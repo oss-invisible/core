@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Dict
 
 from .._fpforge.declare import fixed, pref, pref_block
+from ..data import RETAIL, read
 
 # PointerCapabilities (ServoTypes.h): Coarse 1, Fine 2, Hover 4. The primary pointer of a touch laptop is still the
 # mouse, so only the union gains Coarse.
@@ -32,9 +33,26 @@ def _palette_prefs(palette: str) -> Dict[str, str]:
     return out
 
 
+#: The quota Firefox gives at most, in MB: the 10 GiB group cap (storage_quota.json).
+_QUOTA_CAP_MB = read("storage_quota", RETAIL)["quota_mb"]
+
+
+def _declared_volume_kib(quota_mb: int, volume_kib: int) -> int:
+    """The volume the engine starts its limits from. A quota under the cap is what a smaller disk gives: Firefox
+    answers a tenth of the volume (half is the storage limit, a fifth of it one site's). At the cap it is the
+    machine's own volume."""
+    return volume_kib if quota_mb >= _QUOTA_CAP_MB else quota_mb * 10 * 1024
+
+
+def quota_of_volume_kib(volume_kib: int) -> int:
+    """The quota, in MB, a volume of that size gives."""
+    return min(int(volume_kib) // 10240, _QUOTA_CAP_MB)
+
+
 NODES = (
     pref("zoom.stealth.hw_concurrency", ("hardware.concurrency",), live="processors"),
-    pref("zoom.stealth.storage.quota_mb", ("hardware.storage_quota_mb",), live="storage_quota_mb"),
+    pref("zoom.stealth.storage.disk_capacity_kib", ("hardware.storage_quota_mb", "hardware.disk_capacity_kib"),
+         _declared_volume_kib, live="storage_quota_mb"),
     # Touch is one declaration for three surfaces: maxTouchPoints, the Touch interfaces and `any-pointer: coarse`.
     pref("zoom.stealth.max_touch_points", ("hardware.max_touch_points",)),
     # 1 = on, 0 = off, never 2: at 2 the engine asks the host (dom/events/TouchEvent.cpp).

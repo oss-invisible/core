@@ -1,0 +1,31 @@
+{
+ "_meta": {
+  "source": "the total drive space of sources/steam-hardware-survey-disk.json, each class given to the disk sizes that read inside it",
+  "sha256": "2e4f8618c81a0a19fc9c14a071e615fcb866a24faf43beb135efb8ccc62f915f",
+  "script": "scripts/tables/disk_volume.py"
+ },
+ "kind": "one",
+ "parents": [],
+ "rows": [
+  {
+   "value": 256,
+   "weight": 0.053707
+  },
+  {
+   "value": 512,
+   "weight": 0.205411
+  },
+  {
+   "value": 1000,
+   "weight": 0.126052
+  },
+  {
+   "value": 1024,
+   "weight": 0.126052
+  },
+  {
+   "value": 2000,
+   "weight": 0.488778
+  }
+ ]
+}

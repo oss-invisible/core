@@ -108,7 +108,7 @@ def test_the_five_are_one_list_and_every_pref_of_the_message_belongs_to_one_of_t
     # the engine's closed list (`interfaccia.md`, `PersonaLive.js`): exactly these twelve names, written once more where the engine reads them
     assert set(LIVE_PREFS) == {
         "juggler.timezone.override", "juggler.locale.override", "intl.locale.requested", "intl.accept_languages",
-        "zoom.stealth.hw_concurrency", "zoom.stealth.fpp.hw_seed", "zoom.stealth.media.enumeration_ms", "zoom.stealth.storage.quota_mb",
+        "zoom.stealth.hw_concurrency", "zoom.stealth.fpp.hw_seed", "zoom.stealth.media.enumeration_ms", "zoom.stealth.storage.disk_capacity_kib",
         "ui.prefersReducedMotion", "ui.prefersReducedTransparency", "zoom.stealth.voices.list", "zoom.stealth.webgl.persona"}
     assert MACHINE_PINS == {"hardware.concurrency", "webgl.render_noise_seed", "hardware.media_enumeration_ms",
                             "hardware.storage_quota_mb", "hardware.voices", "hardware.reduced_motion", "hardware.reduced_transparency",
@@ -126,7 +126,7 @@ def test_the_prefs_marked_live_are_the_ones_decided_one_by_one():
         "zoom.stealth.hw_concurrency": "processors",
         "zoom.stealth.fpp.hw_seed": "canvas_noise_seed",
         "zoom.stealth.media.enumeration_ms": "media_devices_delay_ms",
-        "zoom.stealth.storage.quota_mb": "storage_quota_mb",
+        "zoom.stealth.storage.disk_capacity_kib": "storage_quota_mb",
         "ui.prefersReducedMotion": "reduced_motion",
         "ui.prefersReducedTransparency": "reduced_transparency",
         "zoom.stealth.voices.list": "voices",
@@ -284,7 +284,7 @@ HAND_WRITTEN_MACHINES = [
     ("zoom.stealth.fpp.hw_seed", 123456789, {}),
     ("zoom.stealth.media.enumeration_ms", 0, {}),
     ("zoom.stealth.media.enumeration_ms", 12345, {}),
-    ("zoom.stealth.storage.quota_mb", 10 ** 9, {}),
+    ("zoom.stealth.storage.disk_capacity_kib", 9 * 10240, {}),
     ("zoom.stealth.voices.list", "no voices of a language", {"hardware.voices": VOICES}),
     ("zoom.stealth.webgl.persona", "renderer=a\nvendor=b\nint_params=c", {}),
 ]

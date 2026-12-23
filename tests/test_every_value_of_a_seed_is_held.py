@@ -24,6 +24,11 @@ Linux` of every set and of the 200,000 seeds of `HELD_WIDE`, taken again from th
 flag `hardware.accessibility_overrides` is four fields, `reduced_motion`, `reduced_transparency`, `inverted_colors` and
 `accessibility_theme` (the `profile` of the sets with a pin; no pref moved for it).
 
+The disk moved the prefs and the profile of EVERY seed, by name and by fields: the pref `zoom.stealth.storage.quota_mb` is now the
+volume of the profile (`zoom.stealth.storage.disk_capacity_kib`), and the profile has three new fields (`hardware.disk_size_gb`,
+`disk_reserved_mib`, `disk_capacity_kib`), drawn with no parent in streams of their own. The bridges put the quota back from the
+volume, and take the three fields out, and find the digests of before, so no other value of any seed moved.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -41,7 +46,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "88d302bd8dc75bf0b794ab190d49c8015a56aec5e22bf0499d1882662eb8d156",
+        "prefs": "a6936aa191c0485351ad3e09658c2411c4fc06ae84f7194992a66d652394709e",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -60,6 +65,9 @@ HELD = {
         "hardware.cpu_family": "c57f6a3825eecb0c00e01106f89fc0f92c6278dc7212931cfb71f898182fd968",
         "hardware.concurrency": "911411e7a9fb2953b5591a87ff8ad26364eeb7eb1284e2549f4826b4c3f1ce85",
         "hardware.storage_quota_mb": "e9a077dc3c5ad7619a566691e37250e6c1b44fe0b7013799b2870731ec2c096c",
+        "hardware.disk_size_gb": "f6a7f54cc793a6fe5755edbbedf806de7c8fab7c934beed58401bafeac18c9c2",
+        "hardware.disk_reserved_mib": "6b820d7622ba554d017e95955dc5784822dcc71959a63ff8eeb92676161cdde1",
+        "hardware.disk_capacity_kib": "472e869e46b2b345105b259c3fedbcf79ab911d2e720a1540c11ffdeaca17452",
         "hardware.max_touch_points": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "hardware.voices": "e4254b85b91934a487db572876a3b63d3b7c855b5911f5a81d418b0e4b2f27c4",
         "hardware.fake_media_devices": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
@@ -112,7 +120,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "fa94d438d6170c652407eb38c310685df86dd68f529a25608fd305a4b280f684",
+        "prefs on Linux": "83200415017d3eb75f4550df735b3a543c825adcca413a0b906a6da1f1b47e61",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
                  "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
@@ -120,32 +128,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "67a55ab93deabdb9ccf8cb1350c37c946a56451c32a129211fd8b91f115346ab",
-        "profile": "101264e61e55bd0a19db82cbeac1ebc193a33cc81e0da2c327e288b25464758d",
+        "prefs": "0d4cd8f8eac9d5cebbae1c76812947adf0e2c3dddb75a4ac21ef6c7043383ec2",
+        "profile": "ee923de49ef5f7f8f767244780317fd84159ba76c6f1426bf7be57da7f54417a",
     },
     "screen": {
-        "prefs": "6ab1887606123c902a8253d6cd72141130967ae8fe1dfc801fbebc73d43e3559",
-        "profile": "61299763ef1f32ec86a78d84c0bf0305240f939b76ba88d1999e7ddf0926cfa2",
+        "prefs": "ef3e1a51a36eba09123ea6df792152643535b2d577144b272eed87eff660f6bb",
+        "profile": "0063177c40d97f46721cf490e13330661c335b09b2f4cd9fdfe7620f22f3a023",
     },
     "gpu.device": {
-        "prefs": "f9247619f6bd37355563a2764f7fb730c19e6cb89847a212fc09bb214cde1c91",
-        "profile": "6c072b34f503c7e573e309551cd7fdc4e6d12121b5aba3b417a95456b129509a",
+        "prefs": "57a83d80a21cbce46caa8119230647372afa9d611032aaa29ff4982f3fba7369",
+        "profile": "de8c1de6f5c8cf328eb91050c2fce0882315355cbe3be3cca73183c3175beb9e",
     },
     "screen.taskbar_px": {
-        "prefs": "ee1bb26978c08be8ad1073a4dca3c8a1fb1673301f057bc9cb747ba26c387667",
-        "profile": "196e19c3e3118190d00fe43fa659b28deee48a84c18fe58dc153b5415dc61f09",
+        "prefs": "ea172f60d9f4e0f48fd30451f88acf1ca3539d433ba2d05617f72aa2f1665d17",
+        "profile": "e798c27c3e36651603911ac95d0bb61398d6da1d2304ee0b13b538ab48c2b2f1",
     },
     "codec": {
-        "prefs": "6eb1cf49c228d8562de988a1e204183473670d50313893a0483faa1390176f4f",
-        "profile": "ef1106d930cac53a147bdc46d83bdf50d2da5ed7042435f7a1937db3ea6d9a96",
+        "prefs": "46b76ccfb8c7bfc79dd39b32f71bdc6811b8a06167ed8d317aaeb2954af0f7ee",
+        "profile": "4ba3c91ad803695564ac39dbf431900eed93afb5ed522903ac8376e389ef22dd",
     },
     "hardware.concurrency": {
-        "prefs": "34a3c32b3b15c80efc0549ab6c33bce49b2969f192189f74d0474268e8f6fee0",
-        "profile": "0891ae402493d56f8383245108fd670b0d15a773b4f9f6e94190a53fa1e36ec7",
+        "prefs": "4a66939bf827869477f4d62b4bf6f14cb38917257a6852d0c740110f75a2fb24",
+        "profile": "01f0a15b7facfbd832595012bc9aef723f6aeb08458b99d1b76327ed2334833a",
     },
     "font": {
-        "prefs": "28d54d8bf24e41115eda17ac3b4981844fa2e23d45b829d0f350f3de89c3643b",
-        "profile": "4b05d1b9644c446ca6735cdca22ed1ce7c0ae3c732336b3ee69ababa83b022d5",
+        "prefs": "6613f747df06abfeedfd38f179c8c7c985914b615bd85f6177deeb39f6b01b26",
+        "profile": "a4fa41db91f403e7973f4b7674b38b1c96d5e6775137e3cd07c42b618429e955",
     },
 }
 
@@ -292,13 +300,16 @@ def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name
     real = judge._prefs
 
     def as_before(profile, platform):
-        return judge.gpu_pref_as_three(real(profile, platform))
+        return judge.prefs_of_before(real(profile, platform))
 
     monkeypatch.setattr(judge, "_prefs", as_before)
     got = judge.digests(judge.SEEDS, pins)
     held = judge.on_this_system(BEFORE_THE_GPU_PREF[pins])
     assert {surface: got[surface] for surface in held} == held
 
+
+#: The fields of the machine's disk, which the profile did not have before.
+DISK_FIELDS = ("hardware.disk_size_gb", "hardware.disk_reserved_mib", "hardware.disk_capacity_kib")
 
 #: The `profile` digests of the sets with a pin as they were on main of the 77 before the persona file (K5, 96865cb5): the profile held ONE flag
 #: `hardware.accessibility_overrides`, and the file of the persona has it as four fields.
@@ -327,6 +338,8 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
         flags = {profile.pop(name) for name in FOUR_FIELDS}
         assert len(flags) == 1, (seed, flags)
         profile["hardware.accessibility_overrides"] = flags.pop()
+        for name in DISK_FIELDS:
+            del profile[name]
         return dict(out, profile=profile)
 
     monkeypatch.setattr(judge, "values", as_before)

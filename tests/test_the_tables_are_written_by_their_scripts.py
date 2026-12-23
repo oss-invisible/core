@@ -39,7 +39,8 @@ def _same(written: Path, kept: Path) -> None:
 
 @pytest.mark.parametrize("script, tables", [("mozilla_hardware", ("gpu_personas", "gpu_devices", "screens")),
                                             ("processor_threads", ("cpu_families", "threads")),
-                                            ("windows_version", ("windows_versions",))])
+                                            ("windows_version", ("windows_versions",)),
+                                            ("disk_volume", ("disk_sizes", "disk_reserved"))])
 def test_a_table_is_what_its_script_writes(tmp_path, script, tables):
     """Known-bad: a weight of gpu_devices.json changed by hand, or the processors file changed without threads.json
     and cpu_families.json."""
@@ -58,7 +59,8 @@ def _sum_of_python_3_11(values, start=0):
 
 @pytest.mark.parametrize("script, tables", [("mozilla_hardware", ("gpu_personas", "gpu_devices", "screens")),
                                             ("processor_threads", ("cpu_families", "threads")),
-                                            ("windows_version", ("windows_versions",))])
+                                            ("windows_version", ("windows_versions",)),
+                                            ("disk_volume", ("disk_sizes", "disk_reserved"))])
 def test_a_table_is_the_same_bytes_on_every_python(tmp_path, script, tables):
     """A sum of floats is not the same on every Python: 3.12 compensates it and 3.11 does not. A script computes with
     exact fractions, so the sum it is given changes nothing. Known-bad: the shares of the report added as floats,
