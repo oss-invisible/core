@@ -906,6 +906,25 @@ class Lifecycle:
         except NavigationInterrupted:
             raise
         except NavigationError as stopped:
+            if str(stopped) != "NS_BINDING_ABORTED":
+                raise
+            self._raise_if_page_closed(frame_id, deadline)
+            # HTTPS-First's abort can be read before its fall back has started. The parent sends both in one function
+            # (`DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup`), the page's process receives them in order, and the
+            # question above left after the abort was read, so its answer comes after the fall back's
+            # `navigationStarted`. So `_successor` is asked once more, and no time is waited.
+            with self._cv:
+                f = self.frames.get(frame_id)
+                if (f is None or stopped.navigation is None
+                        or self._successor(f, stopped.navigation) == (None, False)):
+                    raise
+        try:
+            return self._wait_for_state(
+                frame_id, state, navigation, deadline.left(), after, url,
+                began, replaced, children, asked)
+        except NavigationInterrupted:
+            raise
+        except NavigationError as stopped:
             if str(stopped) == "NS_BINDING_ABORTED":
                 self._raise_if_page_closed(frame_id, deadline)
             raise
@@ -1208,40 +1227,53 @@ class Lifecycle:
         (`httpsFirstFallbackNavigationId`), a fact of the engine. Firefox 77
         does not, and all of these must hold: the abort is NS_BINDING_ABORTED
         and `navigation` never committed; the caller has asked for no other
-        address since it started; the frame has a later navigation whose first
-        request is an http URL U; and `navigation` requested https + the rest
-        of U, and that request failed (cancelled included: the engine cancels
-        it when http answers first) or was answered 400 or more.
+        address since it started; `navigation` was upgraded, that is its last
+        two hops are http://X and then https://X (the upgrade is an internal
+        redirect of the channel, `NS_ShouldSecureUpgrade`, so the hop before
+        it is always the http one); that https request failed (cancelled
+        included: the engine cancels it when http answers first) or was
+        answered 400 or more; and, of the navigations started after it, in the
+        order they started, one has X as the first request: the first such is
+        the successor. A navigation of the page to another address is passed
+        over.
 
-        ⛔ One false positive is left, and accepted: a page's script that goes
-        to U itself while the https request for it is failing. The wait then
-        follows it, to the very page the caller asked for.
+        ⛔ One false positive is left, and accepted: a `goto` of http://X
+        while the page's script goes to http://X too. The wait may then follow
+        the page's navigation, to the very page the caller asked for.
         """
         named = f._named.get(navigation)
         if named:
             return named, False
-        later = f.navigation
         no = (None, False)
         if (f.aborted.get(navigation) != "NS_BINDING_ABORTED"
-                or later is None or later == navigation
+                or navigation not in f._started
                 or f._asked_when.get(navigation) != f.asked
                 or any(c[1] == navigation for c in f._commits)):
             return no
-        # Once the later navigation has ended, a missing event will not come.
-        over = later in f.aborted or any(c[1] == later for c in f._commits)
-        first = next((h for h in self._hops.get(later, ()) if h["first"]), None)
-        if first is None:
-            return (None, True) if not over else no
-        url = first["url"].split("#", 1)[0]
-        if not url.startswith("http://"):
+        hops = self._hops.get(navigation, ())
+        if len(hops) < 2:
             return no
-        upgraded = "https://" + url[len("http://"):]
-        hops = [h for h in self._hops.get(navigation, ())
-                if h["url"].split("#", 1)[0] == upgraded]
-        if any(h["failed"] or (h["status"] or 0) >= 400 for h in hops):
-            return later, False
-        if hops and hops[-1]["status"] is None and not over:
-            return None, True
+        url = hops[-2]["url"].split("#", 1)[0]
+        upgraded = hops[-1]
+        if (not url.startswith("http://")
+                or upgraded["url"].split("#", 1)[0] != "https://" + url[len("http://"):]):
+            return no
+        order = list(f._started)
+        for later in order[order.index(navigation) + 1:]:
+            # Once a later navigation has ended, a missing event will not come.
+            over = later in f.aborted or any(c[1] == later for c in f._commits)
+            first = next((h for h in self._hops.get(later, ()) if h["first"]), None)
+            if first is None:
+                if not over:
+                    return None, True
+                continue
+            if first["url"].split("#", 1)[0] != url:
+                continue
+            if upgraded["failed"] or (upgraded["status"] or 0) >= 400:
+                return later, False
+            if upgraded["status"] is None and not over:
+                return None, True
+            return no
         return no
 
     # ── inspection ──────────────────────────────────────────────────────────
