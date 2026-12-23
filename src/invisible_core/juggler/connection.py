@@ -493,6 +493,11 @@ class EventListeners:
 
 #: `sys.platform == "win32"`, a name of its own so that a test can stand on either side.
 _IS_WINDOWS = sys.platform == "win32"
+#: The longest profile folder, in UTF-16 units of its full path, that Firefox on Windows starts with. With one more
+#: it exits with code 1 about two seconds in and prints nothing that says why. Measured on 2026-12-23, halving the
+#: length until both sides held 3 times out of 3: retail Firefox 159.0 and this engine (firefox-77) give the same
+#: number on Windows builds 20348 and 26100, headed, with ASCII paths (oss-invisible/playwright run 51393131038).
+_WINDOWS_PROFILE_PATH_LIMIT = 208
 #: How long a write that failed with EINVAL on Windows waits for the proof that the engine is gone (seconds).
 _GONE_WAIT = 1.0
 
@@ -1586,6 +1591,17 @@ def _checked_first_command(proxy_command: Any) -> Tuple[str, Dict[str, Any]]:
 LAUNCH_EVENT = "invisible_core.engine.launch"
 
 
+def _refuse_a_profile_firefox_cannot_start_with(profile_dir: str) -> None:
+    """On Windows, a ``ValueError`` BEFORE any process exists for a profile folder whose full path is past the limit."""
+    if not _IS_WINDOWS:
+        return
+    path = os.path.abspath(profile_dir)
+    length = len(path.encode("utf-16-le", "surrogatepass")) // 2
+    if length > _WINDOWS_PROFILE_PATH_LIMIT:
+        raise ValueError("Firefox on Windows does not start with a profile folder whose path is longer than %d "
+                         "characters; this one is %d: %s" % (_WINDOWS_PROFILE_PATH_LIMIT, length, path))
+
+
 def launch(executable: str, profile_dir: str, *, headless: bool = True,
           argv_extra: Optional[list] = None, env: Optional[dict] = None,
           ready_timeout: Optional[float] = 60.0,
@@ -1630,6 +1646,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     this command itself, with the same 10 s and the same message.
     """
     first_method, first_params = _checked_first_command(proxy_command)
+    _refuse_a_profile_firefox_cannot_start_with(profile_dir)
     deadline = Deadline(ready_timeout)
     argv = ["-no-remote"]
     if headless:

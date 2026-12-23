@@ -2669,13 +2669,13 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_the_browsers_output_pipe_is_closed_when_it_ends.py::test_the_read_end_is_closed_after_the_output_ends",
+  "test": "tests/test_a_profile_path_firefox_cannot_start_with.py::test_a_path_past_the_limit_is_refused_before_any_process",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "the pipe of the browser's output was never closed: one descriptor stayed open in the launching process for every launch",
-  "fix": "oss-invisible/core@44781c1518199d44428f0a8f14d5683acee28c2f",
+  "defect": "on Windows a profile folder whose full path is longer than 208 characters made Firefox exit with code 1 two seconds into the launch, with no reason said",
+  "fix": "oss-invisible/core@3ff71c97d7784e7bfe4b2f3846b705cd557fcaea",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-23"
  }
