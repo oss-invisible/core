@@ -1335,6 +1335,35 @@ class Actions:
         self._click_at_point((x, y), button=button, clicks=clicks,
                              delay_ms=delay_ms)
 
+    def hand_plan(self):
+        """The `plan` of `wheel` drawn with this session's own hand, for a client with no stroke generator of its own.
+
+        None without a hand (`motion`) or when the viewport cannot be read: the notches then wait for each other. The pointer
+        creeps along the curves of `motion`; the same call draws the same curves whatever the number of notches.
+        """
+        if self.motion is None or self.pointer_persona is None:
+            return None
+        bounds = self._viewport()
+        if None in bounds:
+            return None
+        from ._behaviour import plan_scroll, steps_from_waypoints
+        origin = self.position
+        turn = self.acts.next("scroll")
+
+        def plan(ticks: int, series: int):
+            nonce = 2 * turn + series
+            drawn = [0]
+
+            def render(start, end, *, kind, lead_ms, bounds=bounds, target_w=None):
+                drawn[0] += 1
+                raw = self.motion.path(start[0], start[1], end[0], end[1], index=1_000_000 + 100 * nonce + drawn[0])
+                return steps_from_waypoints(raw, kind=kind, lead_ms=lead_ms, bounds=bounds)
+
+            return plan_scroll(self.session_seed, self.pointer_persona, origin, bounds, ticks=ticks, nonce=nonce,
+                               render=render)
+
+        return plan
+
     def wheel(self, dx: float, dy: float, *, plan=None, budget_s: float = 0.0,
               now=None, sleep=None) -> int:
         """`mouse.wheel`: the notches of a mouse wheel that cover (dx, dy) CSS px, from where the pointer IS. Returns how many.
@@ -1372,7 +1401,7 @@ class Actions:
             # The wait before the first notch is pressed as the rest will be: by the length of the burst a retail page's
             # notch would make of it, the only count there is before the reply.
             guess = plan(_notches(d, NOTCH_PX), number)
-            total = sum(max(0.0, s.delay_ms) for s in guess) / 1000.0
+            total = _floats.exact_sum(max(0.0, s.delay_ms) for s in guess) / 1000.0
             squeeze = share / total if share and total > share else 1.0
             wait(next(s for s in guess if s.kind == "wheel").delay_ms / 1000.0 * squeeze)
             count = _notches(d, self._notch(*notch))

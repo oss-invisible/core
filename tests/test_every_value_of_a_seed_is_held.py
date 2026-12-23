@@ -125,7 +125,7 @@ HELD = {
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
         "prefs on Linux": "ad1f91959e715f9b55e34899e5337d0a9014b5698d940dda6df71ff108f14990",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
-        "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
+        "hand": {"linux": "ee6100326616063edf7eacd5d2daff1e3679aa78d10fa3b90f26c4da27b25d9f",
                  "win32": "c38a779e6cffeba0144711884348782909f9db97f88fbd3b426fa01116386398"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
@@ -238,8 +238,8 @@ HELD_WIDE = {
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
     "prefs on Linux": "72c79870fe5a6a42096ff4457dc3237c77f5c5576cf6c507cd1c0df36427b674",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
-    "hand": {"linux": "18d217ddb2b792cc2c99602be7be00431e9b048d278c2655a3f106cf11867f2d",
-             "win32": "c09fbd7006d8415c416c7ba8aa236d5fcc92ef760ec00b18cc8ffee99f3bf581"},
+    "hand": {"linux": "f498569b94eee86a918af5b58e6fe0c91a010ff8d221eac2ab30e057d619cbe5",
+             "win32": "fd7bd810979a466f7b1d37f3dab05f9f19d1aaebe3d37a242543abbff57d49fb"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
@@ -272,14 +272,14 @@ BEFORE_THE_GPU_PREF = {
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows.
 MAIN = {
-    "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
+    "hand": {"linux": "ee6100326616063edf7eacd5d2daff1e3679aa78d10fa3b90f26c4da27b25d9f",
              "win32": "c38a779e6cffeba0144711884348782909f9db97f88fbd3b426fa01116386398"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
-    "hand": {"linux": "18d217ddb2b792cc2c99602be7be00431e9b048d278c2655a3f106cf11867f2d",
-             "win32": "c09fbd7006d8415c416c7ba8aa236d5fcc92ef760ec00b18cc8ffee99f3bf581"},
+    "hand": {"linux": "f498569b94eee86a918af5b58e6fe0c91a010ff8d221eac2ab30e057d619cbe5",
+             "win32": "fd7bd810979a466f7b1d37f3dab05f9f19d1aaebe3d37a242543abbff57d49fb"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
