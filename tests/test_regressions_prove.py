@@ -126,6 +126,7 @@ def test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest(toy, capsys
     """-rs replaces the default report letters (no FAILED line in the tail) and -k deselects the test: both would change the verdict."""
     repo, c = toy
     monkeypatch.setenv("PYTEST_ADDOPTS", addopts)
+    monkeypatch.setenv("PYTHONPATH", str(repo / "src"))  # the toy package, as a repository under test has its own importable
     collected = reg._run_collect(["tests/test_toy.py"], sys.executable, repo)
     assert "tests/test_toy.py::test_the_value_is_two" in collected.stdout
     code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_two", c["fix"])])
