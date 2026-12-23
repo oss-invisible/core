@@ -22,10 +22,11 @@ def test_two_requests_made_one_after_the_other_are_red(real_network, servers, mo
     one_at_a_time = threading.Lock()
     seen_of = egress.seen_of
 
-    def queued(proxy):
+    def queued(proxy, **limits):
         with one_at_a_time:
-            return seen_of(proxy)
+            return seen_of(proxy, **limits)
 
     monkeypatch.setattr(egress, "seen_of", queued)
+    monkeypatch.setattr(egress, "GUARD", 2)   # the first request waits this long for one that cannot come
     with pytest.raises(AssertionError, match="queued behind each other"):
         egress.test_requests_through_two_proxies_do_not_wait_for_each_other(real_network, servers, monkeypatch)

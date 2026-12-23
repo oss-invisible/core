@@ -31,6 +31,8 @@ DELAY = 1.0
 EXIT = "203.0.113.7"
 #: How long a proxy holds its answer for the request to the other one: a guard against a hang, never a bound that judges.
 GUARD = 30
+#: The time limits of a measure whose requests must outlast the guard, so that the proxies alone decide when an answer goes back.
+PATIENT = {"timeout": 120, "budget": 120}
 
 
 class _Echo(ThreadingHTTPServer):
@@ -183,8 +185,8 @@ def test_requests_through_two_proxies_do_not_wait_for_each_other(real_network, s
     only_v4_literal_echoes(monkeypatch, ("http://203.0.113.50/",))
 
     results, errors, _ = _concurrently([
-        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_a.server_address[1]}"}),
-        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_b.server_address[1]}"}),
+        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_a.server_address[1]}"}, **PATIENT),
+        lambda: seen_of({"server": f"http://127.0.0.1:{proxy_b.server_address[1]}"}, **PATIENT),
     ])
 
     assert errors == [None, None], "the proxied requests queued behind each other"
