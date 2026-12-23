@@ -98,3 +98,18 @@ NODES = (
     # change of it moves the three together.
     pref("zoom.stealth.fpp.hw_seed", ("webgl.render_noise_seed",)),
 )
+
+_SHADER = "ANGLE on Windows emits ESSL, on every host (page-08)"
+_CANVAS = "official Firefox 159 for Windows, measured 2026-11-01; the noise is on WebGL only (core-16)"
+_WEBGPU = "a Windows Firefox exposes navigator.gpu; Firefox leaves it off on Linux (core-15)"
+
+BASELINE = (
+    # A host whose GL context is not GLES would emit desktop GLSL from the same translator, which ANGLE never does.
+    fixed("zoom.stealth.webgl.shader_output_language", "essl", source=_SHADER),
+    # Canvas 2D on the CPU: accelerated, the bytes follow the host's GPU. A pixel whose 3x3 neighbourhood is a blend of two
+    # colours within `edge_tolerance` levels is left alone; the engine refuses a launch without it.
+    fixed("gfx.canvas.accelerated", False, source=_CANVAS),
+    fixed("zoom.stealth.canvas.substitute_pixels", True, source=_CANVAS),
+    fixed("zoom.stealth.canvas.edge_tolerance", 4, source=_CANVAS),
+    fixed("dom.webgpu.enabled", True, source=_WEBGPU),
+)

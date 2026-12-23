@@ -52,3 +52,12 @@ NODES = (
     # Whether the ClearType parameters apply at all, in place of SystemParametersInfo.
     pref("zoom.stealth.text.system_quality", ("font.system_text_quality",)),
 )
+
+_FREETYPE = "FC_HINT_SLIGHT, the outline DirectWrite's natural symmetric mode keeps (core-16)"
+
+BASELINE = (
+    # Read only by the FreeType engine, and declared so that /etc/fonts does not decide how the bundled faces are drawn
+    # (a page reads those bytes from a canvas). The namespace is `text`, not `font`: no font is configured by a pref.
+    fixed("zoom.stealth.text.freetype_hintstyle", 1, source=_FREETYPE),
+    fixed("zoom.stealth.text.freetype_antialias", 1, source=_FREETYPE),
+)

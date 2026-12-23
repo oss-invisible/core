@@ -86,7 +86,8 @@ def test_an_import_of_the_generator_goes_down_the_layers_only():
 
 def test_prefs_reads_the_profile_and_not_the_layers_under_it():
     modules = sorted((PACKAGE.parent / "prefs").glob("*.py"))
-    assert [m.stem for m in modules] == ["__init__", "desktop", "fonts", "gpu", "media", "navigator", "privacy", "screen", "session"]
+    assert [m.stem for m in modules] == ["__init__", "desktop", "fonts", "gpu", "media", "navigator", "network",
+                                          "privacy", "product", "screen", "session"]
     for module in modules:
         source = module.read_text(encoding="utf-8")
         inside = {n for n in imports_of(source, "prefs." + module.stem) if n.split(".")[0] == "_fpforge"}
