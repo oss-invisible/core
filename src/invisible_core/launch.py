@@ -82,8 +82,8 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     # HERE: this is the one writer, so every launch of the core and of the wrapper passes through it exactly once, and the directory has one author. It is COPIED
     # into the profile (`<profile>/security_state/`, generated once by the engine and kept in the cache), never linked: the engine rewrites those files in place, and a
     # link would write into the cache and into every other profile. NO PREF carries it: the engine finds the directory where cert_storage always looks. A warm cache
-    # is answered with no request, no engine and no thread, whatever its age or the build that generated it (a newer state is looked for only by `fetch`,
-    # `_security_state.update_security_state`, and an engine the cache has no generation for gets the newest generation there is, whole); a cold cache generates in line;
+    # is answered with no request while its generation is 24 hours old or less; older, it is renewed (`_security_state`, RENEWAL); an engine the cache has no
+    # generation for gets the newest generation there is, whole; a cold cache generates in line;
     # with nothing ever generated, nothing to copy and no network there is NO directory, one warning is said once, and
     # the browser starts like a retail one with a new profile (`_security_state.place_security_state`). `engine` is the binary this launch will run, when the caller
     # chose it; `engine_argv` is its launch line without the profile (None: the invisible one, `[engine, -headless, -no-remote]`).

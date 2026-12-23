@@ -264,9 +264,11 @@ class Actions:
             readable from a single event. The landing feature was inert on
             this transport and nothing failed.
 
-        ⛔ Measured from the TOP-LEFT of the quad, not from the centre. The
-        quad is in main-frame coordinates like everything else on this path,
-        so the offset is added to its minimum x and y rather than to the mean.
+        ⛔ Measured from the TOP-LEFT of the PADDING box, as Playwright's server
+        does (`_offsetPoint`): the quad is the border box, so the left and top
+        border widths are added. The quad is in main-frame coordinates like
+        everything else on this path, so the offset is added to its minimum x
+        and y rather than to the mean.
         """
         # ⛔ BOUNDED BY THE ACTION'S DEADLINE, OR BY NOTHING. Until 41.38.0
         # every one of these reads had a 10 s bound of its own, which neither
@@ -282,16 +284,20 @@ class Actions:
         quads = r.get("quads") or []
         if not quads:
             return None, None
-        q = quads[0]
-        points = [q["p1"], q["p2"], q["p3"], q["p4"]]
-        if isinstance(position, dict) and "x" in position and "y" in position:
-            point = (min(p["x"] for p in points) + float(position["x"]),
-                     min(p["y"] for p in points) + float(position["y"]))
-        else:
-            point = (_floats.exact_sum(p["x"] for p in points) / 4.0,
-                     _floats.exact_sum(p["y"] for p in points) / 4.0)
         # The box of the node is the union of its quads (a link on two lines has two).
         corners = [each[k] for each in quads for k in ("p1", "p2", "p3", "p4")]
+        if isinstance(position, dict) and "x" in position and "y" in position:
+            # ⛔ THE BOX OF EVERY QUAD: an inline element on more than one line
+            # has one quad per line, and Playwright measures from the box that
+            # holds them all, not from the first line.
+            left, top = self.inj.border_widths(frame_id, element)
+            point = (min(p["x"] for p in corners) + left + float(position["x"]),
+                     min(p["y"] for p in corners) + top + float(position["y"]))
+        else:
+            q = quads[0]
+            points = [q["p1"], q["p2"], q["p3"], q["p4"]]
+            point = (_floats.exact_sum(p["x"] for p in points) / 4.0,
+                     _floats.exact_sum(p["y"] for p in points) / 4.0)
         return point, (point[0] - min(p["x"] for p in corners),
                        point[1] - min(p["y"] for p in corners))
 
@@ -452,6 +458,12 @@ class Actions:
                                 raise WrongHitTarget(verdict)
                         return None
                     else:
+                        if callable(position):
+                            chosen = position(f, element)
+                            point = self._center_point(f, element, chosen, deadline)
+                            if point is None:
+                                reason = "the element lost its quad while the point was chosen"
+                                continue
                         acting = True
                         return run(f, element, point)
             except ContextDestroyed:
@@ -1208,8 +1220,17 @@ class Actions:
     def drag_and_drop(self, source: str, target: str, *,
                       timeout: Optional[float] = 30.0,
                       frame_id: Optional[str] = None,
+                      source_position=None, target_position=None,
                       **opts):
         """`drag_and_drop`, in four beats.
+
+        ⛔ `source_position` AND `target_position` ARE OFFSETS FROM THE TOP-LEFT of
+        each end, the `position` every pointer action takes. They are read when
+        each end is resolved, so a target that moved after the press is dropped on
+        at the same offset in its new box. Without them both ends are the exact
+        centre of the element. Either may be a callable `(frame_id, element) ->
+        offset or None`, asked once the end is actionable and in view: that is how
+        a client lands each end where a hand would (None is the centre).
 
         ⛔ THE FIRST `mousemove` AFTER THE `mousedown` IS NOT SKIPPED.
         Gecko gives birth to a drag from a movement with the button held
@@ -1235,12 +1256,12 @@ class Actions:
             # the target first would measure it on a page the press is about to
             # change - the same reason the real path resolves them separately.
             self._retry(source, lambda f, el, p: p, timeout=timeout,
-                        frame_id=frame_id, **opts)
+                        frame_id=frame_id, position=source_position, **opts)
             self._retry(target, lambda f, el, p: p, timeout=timeout,
-                        frame_id=frame_id, **opts)
+                        frame_id=frame_id, position=target_position, **opts)
             return None
         start = self._retry(source, lambda f, el, p: p, timeout=timeout,
-                            frame_id=frame_id, **opts)
+                            frame_id=frame_id, position=source_position, **opts)
         # The approach is a path too: the cursor was somewhere before this call,
         # and arriving at the source in one event is the same tell as crossing
         # the page in one.
@@ -1255,7 +1276,7 @@ class Actions:
             return point
         try:
             return self._retry(target, run, timeout=timeout, frame_id=frame_id,
-                               **opts)
+                               position=target_position, **opts)
         except BaseException:
             # ⛔ A button left down poisons EVERY subsequent action: the
             # `buttons` field of every event after would say "pressed".

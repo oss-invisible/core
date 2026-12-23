@@ -2451,5 +2451,49 @@
   "fix": "oss-invisible/core@69602bcb6d298f29e4ee2e3fa948b427e84aab78",
   "pr": "oss-invisible/core#495",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_drag_lands_where_it_is_told.py::test_each_end_is_pressed_and_released_at_its_offset",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a drag pressed and released on the exact centre of its two elements, a point a hand does not hit twice, and the offsets a client gave for either end were dropped without a word",
+  "fix": "oss-invisible/core@3c0dfadcf0dc2df1c2a4dcf89b6c073b610540a6",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_click_presses_inside_the_border",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pointer action's position was added to the corner of the border box, so on an element with a border it landed on the border where Playwright lands inside it",
+  "fix": "oss-invisible/core@b3aff3c080241420b731e0df8a7973b3d720a257",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_position_is_measured_from_the_padding_box.py::test_a_link_on_two_lines_is_measured_from_the_box_of_both",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a position on a link that wraps over two lines was measured from the box of its first line, so the click landed elsewhere than with Playwright",
+  "fix": "oss-invisible/core@7b137497764987f7df6035e538e9a89234fd70a2",
+  "pr": "oss-invisible/core#490",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_launch_with_a_generation_of_25_hours_does_not_wait_and_the_next_one_has_the_renewed_state",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the certificate state of a profile (intermediates, OneCRL, CRLite) was renewed only by `fetch`: a machine that did not run it again kept one generation for ever, and from ten days on the engine ignores the CRLite filter",
+  "fix": "oss-invisible/core@64c55b5f91e28073635a6a12d6d69acaa4931ff6",
+  "pr": "oss-invisible/core#491",
+  "added": "2026-12-23"
  }
 ]
