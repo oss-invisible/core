@@ -27,6 +27,14 @@
       "twin": "check-allows-declared-first-release"
     },
     {
+      "id": "publish-gate-tag-names-the-version",
+      "source": "publish.yml:gate",
+      "check": "the tag names the version being built",
+      "kind": "negative",
+      "covers": "a tag, pushed or dispatched, whose number is not the version of the tree it is on",
+      "twin": "check-allows-moved-version"
+    },
+    {
       "id": "check-allows-declared-first-release",
       "source": "release.py",
       "check": "cmd_check: if not ledger['released'] -> return EXIT_OK",

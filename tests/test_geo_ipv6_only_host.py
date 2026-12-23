@@ -333,6 +333,6 @@ def test_a_request_through_a_proxy_is_not_bound_to_a_family(monkeypatch):
         got.update(kw)
         return _Resp("203.0.113.7")
 
-    monkeypatch.setattr(_geo.requests, "get", fake_requests_get)
+    monkeypatch.setattr(_geo._trust, "get", fake_requests_get)
     _REAL_HTTP_GET("https://echo.invalid/", proxies={"https": "http://gw.example:8080"}, timeout=(1, 1))
     assert got["proxies"] == {"https": "http://gw.example:8080"}

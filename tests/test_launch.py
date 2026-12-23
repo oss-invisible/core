@@ -41,7 +41,7 @@ def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
     monkeypatch.setattr(_geo, "prepare_session_geo", fake_geo)
     # the profile the plan reads holds the Windows version it declares (a row of the table `windows_versions`)
     monkeypatch.setattr(_fp, "generate_profile",
-                        lambda seed, pin=None: types.SimpleNamespace(windows_version="10.0.26300.9711"))
+                        lambda seed, pin=None, viewport=None: types.SimpleNamespace(windows_version="10.0.26300.9711"))
     # include a float pref to exercise the serialization end to end
     monkeypatch.setattr(_prefs, "translate_profile_to_prefs",
                         lambda fp, **kw: {"zoom.stealth.screen.dpr": 1.25})

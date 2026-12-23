@@ -56,8 +56,10 @@ WEBRTC_NETWORK = "STEALTHFOX_WEBRTC_NETWORK"
 #: "off" leaves the system timer resolution alone (`juggler._pacing`).
 CURSOR_TIMER = "INVPW_CURSOR_TIMER"
 #: The certificates trusted for a proxy spoken to over TLS when the core writes the `CONNECT` itself
-#: (`_geo._connect_to_port_80`): the same variable `requests` reads for every other request through that proxy.
+#: (`_trust.socket_context`): the same variable `requests` reads for every other request through that proxy.
 CA_BUNDLE = "REQUESTS_CA_BUNDLE"
+#: The other name `requests` reads for the same choice (`_trust.chosen_bundle`).
+CURL_CA_BUNDLE = "CURL_CA_BUNDLE"
 
 # --- handoffs: what the library sets for a process it starts ----------------
 
@@ -79,7 +81,7 @@ DESKTOP = "INVPW_DESKTOP"
 SETTINGS = (ENGINE_DIR, CACHE_DIR, DOWNLOAD_DEADLINE, GITHUB_TOKEN_OWN,
             GITHUB_TOKEN, SEAL_FILE, CORE_PIN, CORE_AUTOFIX,
             CORE_AUTOFIX_TIMEOUT, UV, GEOIP_MMDB, SECURITY_STATE, FONT_MANIFEST,
-            WEBRTC_NETWORK, CURSOR_TIMER, CA_BUNDLE)
+            WEBRTC_NETWORK, CURSOR_TIMER, CA_BUNDLE, CURL_CA_BUNDLE)
 HANDOFFS = (CORE_AUTOFIX_ATTEMPTED, WINDOWS_VERSION, EXIT_HAS_NO_IPV4, SESSION_TOKEN, DESKTOP)
 #: Everything the library reads from the environment.
 READ = SETTINGS + HANDOFFS
@@ -101,7 +103,7 @@ READ = SETTINGS + HANDOFFS
 #: (`_engine_env.DISPLAY_BACKEND`, `_engine_env.NO_CRASH_REPORTER`, and `MOZ_GFX_SPOOF_WINDOWS_VERSION`, the Windows
 #: version of the session in the form the engine's graphics blocklist reads, born with `WINDOWS_VERSION` from one value
 #: in `launch.build_launch_env`; with no version declared it is removed, so a host's value never reaches the engine).
-MOZ_SET_BY_THE_CORE = ("MOZ_ENABLE_WAYLAND", "MOZ_CRASHREPORTER_DISABLE", "MOZ_GFX_SPOOF_WINDOWS_VERSION")
+MOZ_SET_BY_THE_CORE = ("MOZ_ENABLE_WAYLAND", "MOZ_CRASHREPORTER_DISABLE", "MOZ_LOCAL_APP_DATA", "MOZ_GFX_SPOOF_WINDOWS_VERSION")
 #: Diagnostics no page reads: the engine's log (`xpcom/base/Logging.cpp`;
 #: `MOZ_LOG_MODULES` is its deprecated name for `MOZ_LOG`), the folder some of
 #: its tests write to, and `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS`, which only opens the
