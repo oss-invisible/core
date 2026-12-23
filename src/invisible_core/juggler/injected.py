@@ -1017,6 +1017,23 @@ class InjectedScript:
             "    {serializableShadowRoots: true, shadowRoots: roots});"
             "})()")
 
+    def border_widths(self, frame_id: str, element: str) -> tuple:
+        """The element's left and top border in whole css pixels, `(0, 0)` for a node that has no style.
+
+        What `position` is measured from: Playwright's offsets start at the padding box (`getElementBorderWidth`, the same
+        `parseInt` of the computed widths), while the quads are the border box.
+        """
+        widths = self.call(
+            frame_id,
+            "(injected, node) => {"
+            "  const view = node.nodeType === 1 && node.ownerDocument && node.ownerDocument.defaultView;"
+            "  if (!view) return [0, 0];"
+            "  const style = view.getComputedStyle(node);"
+            "  return [parseInt(style.borderLeftWidth || '', 10) || 0,"
+            "          parseInt(style.borderTopWidth || '', 10) || 0]; }",
+            {"objectId": element})
+        return float(widths[0]), float(widths[1])
+
     def bounding_box(self, frame_id: str, element: str):
         """`bounding_box`: x, y, width, height from the quads, or None.
 
