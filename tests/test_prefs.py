@@ -160,6 +160,17 @@ def test_webgpu_is_in_a_service_worker_as_on_windows():
     assert prefs["dom.webgpu.service-workers.enabled"] is True
 
 
+@pytest.mark.unit
+def test_the_middle_button_is_the_one_of_windows():
+    """The Linux build pastes the host's selection on a middle click and does not
+    autoscroll; a page reads both. Windows: all.js `middlemouse.*` false,
+    firefox.js `general.autoScroll` true."""
+    prefs = translate_profile_to_prefs(generate_profile(7), timezone="Europe/Rome")
+    assert prefs["middlemouse.paste"] is False
+    assert prefs["middlemouse.scrollbarPosition"] is False
+    assert prefs["general.autoScroll"] is True
+
+
 def test_a_launch_never_registers_its_binary_to_start_at_login():
     """157's first run writes a Windows Run key for the binary unless the
     first-run decision is already recorded; every launch here is a first run,
