@@ -1342,6 +1342,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_main_fetched_while_the_suite_runs_is_not_the_one_the_judge_reads",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the judge of the wrapper unit suite re-read the wrapper's main after the suite had run, so a main fetched in between gave the suite and its judge two different mains",
+  "fix": "oss-invisible/core@00cca345954a10d0b33f7ad734511ee015bd0ed7",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_ci_runs_once_per_commit.py::test_every_workflow_cancels_on_pull_requests_and_nowhere_else",
   "os": [
    "linux",
@@ -1448,7 +1459,7 @@
   ],
   "defect": "a goto in flight when its page closed raised the abort of the navigation, which the engine reports just before it reports the page as detached, instead of the closed-page error",
   "fix": "oss-invisible/core@fff7ff3b80ef50f0392be3b47573fccd7a5a12ce",
-  "pr": "oss-invisible/core#507",
+  "pr": "oss-invisible/core#492",
   "added": "2026-12-23"
  },
  {
@@ -1741,7 +1752,7 @@
   ],
   "defect": "an action on a page covered by another tab waited for animation frames of a hidden page, seconds each, and with many covered pages that animate ran out its whole timeout",
   "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
-  "pr": "oss-invisible/core#507",
+  "pr": "oss-invisible/core#498",
   "added": "2026-12-23"
  },
  {
@@ -1776,6 +1787,61 @@
   "fix": "oss-invisible/core@895372b0ecb996b6e9709c1c4503483b5c215502",
   "pr": "oss-invisible/core#444",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_a_job_that_counts_no_process_is_not_empty_until_their_objects_are_signalled",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
+  "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_the_release_of_a_tree_waits_for_the_process_the_job_no_longer_lists",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
+  "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_the_browser_is_not_gone_while_a_process_that_left_the_job_has_not_ended",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
+  "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_a_pid_that_passed_to_a_process_outside_the_job_is_not_waited_for",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pid listed by the job and reused before it was opened would be held and waited for at the close",
+  "fix": "oss-invisible/core@0227c552afd87794ec9960466e62667718060594",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_the_handle_of_a_process_that_has_ended_is_closed_at_the_next_hold",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the handle of every ended process would stay open as a kernel object until the browser closed",
+  "fix": "oss-invisible/core@0227c552afd87794ec9960466e62667718060594",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_the_proxy_commands_carry_the_road_of_the_exit.py::test_the_road_carries_the_ipv6_address_of_the_exit_or_none",
@@ -2522,7 +2588,7 @@
   ],
   "defect": "a command in flight on a page that closed under it (window.close() inside the click being dispatched) got no reply and ended 5 s later with an error about the page not handling the event, instead of the closed-page error at once",
   "fix": "oss-invisible/core@170a03429e24d9141eeeb1ddebbf7802fc711a2b",
-  "pr": "oss-invisible/core#507",
+  "pr": "oss-invisible/core#492",
   "added": "2026-12-23"
  },
  {
@@ -2691,58 +2757,69 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_the_engine_is_born_in_the_job.py::test_a_job_that_counts_no_process_is_not_empty_until_their_objects_are_signalled",
+  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[report]",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
-  "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
-  "pr": "oss-invisible/core#0",
+  "defect": "a PYTEST_ADDOPTS of the caller reached the pytest started by the registry judge, so the outcome it read depended on who had called it",
+  "fix": "oss-invisible/core@70b4e6cbb43105da64142f0060ea3b7b548f2018",
+  "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_the_engine_is_born_in_the_job.py::test_the_release_of_a_tree_waits_for_the_process_the_job_no_longer_lists",
+  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[selection]",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
-  "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
-  "pr": "oss-invisible/core#0",
+  "defect": "a PYTEST_ADDOPTS of the caller reached the pytest started by the registry judge, so the outcome it read depended on who had called it",
+  "fix": "oss-invisible/core@70b4e6cbb43105da64142f0060ea3b7b548f2018",
+  "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_the_engine_is_born_in_the_job.py::test_the_browser_is_not_gone_while_a_process_that_left_the_job_has_not_ended",
+  "test": "tests/test_ci_red_on_main.py::test_the_callers_pytest_addopts_does_not_reach_the_run_on_main",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
-  "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
-  "pr": "oss-invisible/core#0",
+  "defect": "a PYTEST_ADDOPTS of the caller reached the run of a test on main's code, so the outcome it read depended on who had called it",
+  "fix": "oss-invisible/core@096d1c1a1c596221e4f8c2b7ec8511f329b7235b",
+  "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_the_engine_is_born_in_the_job.py::test_a_pid_that_passed_to_a_process_outside_the_job_is_not_waited_for",
+  "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_forced_run_on_the_head",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "a pid listed by the job and reused before it was opened would be held and waited for at the close",
-  "fix": "oss-invisible/core@0227c552afd87794ec9960466e62667718060594",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-24"
+  "defect": "a PYTEST_ADDOPTS of the caller reached the forced run of a race on the head, so a fix that holds could be judged as one that does not",
+  "fix": "oss-invisible/core@9fca8211c4abc82dbe765d100c992aa1860ee525",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
  },
  {
-  "test": "tests/test_the_engine_is_born_in_the_job.py::test_the_handle_of_a_process_that_has_ended_is_closed_at_the_next_hold",
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_core_ci_runs_the_wrappers_unit_suite_on_this_core",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "the handle of every ended process would stay open as a kernel object until the browser closed",
-  "fix": "oss-invisible/core@0227c552afd87794ec9960466e62667718060594",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-24"
+  "defect": "the job that runs the wrapper's unit suite on this core passed the selection on the command line, which Windows refuses past 32767 characters (Argument list too long)",
+  "fix": "oss-invisible/core@8b103a8a516ee9dc65e07a1c5e02af4c4bc0f7b4",
+  "pr": "oss-invisible/core#514",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_reply_is_announced_in_the_order_it_came.py::test_the_callbacks_are_called_in_the_order_of_the_replies_and_on_the_reader",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a reply could only be waited for, one thread each, so calls in flight together ended at the client in the order its threads woke, not in the order the browser answered",
+  "fix": "oss-invisible/core@4754d16411c94958038626ff12c578e1ea8fa311",
+  "pr": "oss-invisible/core#513",
+  "added": "2026-12-23"
  }
 ]
