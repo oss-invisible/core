@@ -16,6 +16,10 @@ that differs between two seeds is exactly one of:
 
 ``PROFILE_DIMENSIONS`` are dimensions that are not prefs: a value of the profile that the prefs show only in part.
 
+``CONSTANTS`` are groups of prefs a page reads together that the core declares with one value for every seed, until
+they are measured: a client that visits the persona space covers them with any seed. A pref of a group that starts
+to vary is red, and moves to a dimension.
+
 ``classification_problems`` holds the rule and ``tests/test_pref_classification.py`` runs it over ``SAMPLE_SEEDS``:
 
   * a pref that varies and is classified nowhere is a problem, named, so a pref a later change adds cannot vary
@@ -47,7 +51,7 @@ from ._fpforge.profile import Profile
 from .constants import declared_maximized_ui
 
 __all__ = [
-    "DERIVED", "DIMENSIONS", "DIMENSION_PREFIXES", "EXCLUDED", "PROFILE_DIMENSIONS", "SAMPLE_LOCALE", "SAMPLE_SEEDS",
+    "CONSTANTS", "DERIVED", "DIMENSIONS", "DIMENSION_PREFIXES", "EXCLUDED", "PROFILE_DIMENSIONS", "SAMPLE_LOCALE", "SAMPLE_SEEDS",
     "SAMPLE_ZONE", "Classification", "Derivation", "ProfileDimension", "SeedSample", "classification_problems",
     "classify", "dimension_key", "sample",
 ]
@@ -97,6 +101,14 @@ DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
             P + "screen.popup_client_top"),
     "cores": (P + "hw_concurrency",),
     "render_noise": (P + "fpp.hw_seed",),
+}
+
+#: group -> the prefs that are read together and have one value for every seed.
+CONSTANTS: Mapping[str, Tuple[str, ...]] = {
+    "audio": (P + "audio.sample_rate", P + "audio.output_latency_ms", P + "audio.max_channel_count"),
+    "codecs": ("media.av1.enabled", "media.encoder.webm.enabled", "media.mp4.enabled", "media.webm.enabled",
+               P + "media.decode_support"),
+    "dark_theme": ("ui.systemUsesDarkTheme", "layout.css.prefers-color-scheme.content-override"),
 }
 
 #: dimension -> a prefix: every pref under it is a function of the dimension's own prefs, checked as one group.
@@ -212,6 +224,14 @@ def classification_problems(samples: Sequence[SeedSample]) -> List[str]:
             if pref not in varying:
                 problems.append("%s of the dimension %s no longer varies across the sample: remove it from the dimension"
                                 % (pref, dim))
+    for group, keys in CONSTANTS.items():
+        for pref in keys:
+            if pref not in values:
+                problems.append("%s of the constant group %s is emitted by no seed: remove it from CONSTANTS"
+                                % (pref, group))
+            elif pref in varying:
+                problems.append("%s of the constant group %s varies across seeds: move it from CONSTANTS to a dimension"
+                                % (pref, group))
     for pref in EXCLUDED:
         if pref not in varying:
             problems.append("%s is excluded and no longer varies across the sample: remove it from EXCLUDED" % pref)
