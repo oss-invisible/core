@@ -130,7 +130,7 @@ jobs:
           if [ -n "$RELEASE" ]; then
             VERSION="$(python scripts/wrapper_on_this_core.py proof-version --event "$EVENT" --ref-type "$REF_TYPE" --ref-name "$REF_NAME")"
             BASE="$(python scripts/wrapper_on_this_core.py previous-release --published PUBLISHED.json --version "$VERSION")"
-            git rev-parse --verify -q "refs/tags/$BASE^{commit}" > /dev/null || git fetch --no-tags origin "refs/tags/$BASE:refs/tags/$BASE"
+            git rev-parse --verify -q "refs/tags/$BASE^{commit}" > /dev/null || python scripts/ci_git_network.py git fetch --no-tags origin "refs/tags/$BASE:refs/tags/$BASE"
           fi
           if ! git rev-parse --verify -q "$BASE^{commit}" > /dev/null; then
             echo "cannot read $BASE: it is not known what the base has" >&2
