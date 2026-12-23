@@ -894,6 +894,17 @@
   "added": "2026-12-14"
  },
  {
+  "test": "tests/test_juggler_lifecycle.py::test_goto_follows_the_fall_back_to_http",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED while the page opened: the engine falls back to http with a new navigation that closes the first, and the client followed only the first",
+  "fix": "oss-invisible/core@c1ee6e5be8f833ba4756f243c3958edeb9c069f8",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_an_exit_with_no_country_speaks_the_language_of_the_declared_zone.py::test_an_address_with_no_country_takes_the_country_of_the_zone",
   "os": [
    "linux",
