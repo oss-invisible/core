@@ -2610,5 +2610,16 @@
   "fix": "oss-invisible/core@7fc436015605314d3d3420130c66abd1bbcc8fb3",
   "pr": "oss-invisible/core#500",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_rollouts_of_mozilla_are_the_browsers_state_at_birth.py::test_a_session_is_born_with_the_pref_of_the_rollout",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A new profile left network.http.happy_eyeballs_enabled and network.http.dictionaries.enable at their compiled values until Mozilla's rollouts, which reach every release user, arrived seconds after the launch",
+  "fix": "oss-invisible/core@e5f9b8f8987ec88c6832251f8df074c261b1858c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
  }
 ]
