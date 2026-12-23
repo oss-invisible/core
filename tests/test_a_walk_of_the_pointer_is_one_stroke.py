@@ -74,8 +74,8 @@ def test_a_failed_reply_is_raised_at_the_end_and_no_point_is_lost(monkeypatch):
 
 
 def test_a_wheel_notch_of_the_walk_is_in_the_stroke_at_its_instant(monkeypatch):
-    plan = [Ev(20.0, 100.0, 50.0), Ev(40.0, 100.0, 50.0, "wheel", 0.0, 100.0), Ev(60.0, 110.0, 50.0),
-            Ev(80.0, 110.0, 50.0, "wheel", 0.0, 120.0)]
+    plan = [Ev(20.0, 100.0, 50.0), Ev(40.0, 100.0, 50.0, "wheel", 0, 1), Ev(60.0, 110.0, 50.0),
+            Ev(80.0, 110.0, 50.0, "wheel", 0, -1)]
     a, engine, clock = _actions(monkeypatch, late={1: 2600.0})
     a.position = (90.0, 50.0)
     assert a.walk(plan) == 4
@@ -84,7 +84,7 @@ def test_a_wheel_notch_of_the_walk_is_in_the_stroke_at_its_instant(monkeypatch):
                                      "Page.dispatchMouseEvent", "Page.dispatchWheelEvent"]
     assert [p["at"] for _m, p in sent] == [20.0, 40.0, 60.0, 80.0]
     assert len({p["stroke"] for _m, p in sent}) == 1
-    assert [p["deltaY"] for m, p in sent if m == "Page.dispatchWheelEvent"] == [100.0, 120.0]
+    assert [p["notchY"] for m, p in sent if m == "Page.dispatchWheelEvent"] == [1, -1]
     assert [k for k, _t in engine.log] == ["send"] * 4 + ["wait"] * 4
 
 

@@ -1156,7 +1156,6 @@ def plan_scroll(
     viewport: Point,
     *,
     ticks: int,
-    tick_dy: float = 100.0,
     nonce: int = 0,
     render: Renderer,
 ) -> List[Step]:
@@ -1168,9 +1167,11 @@ def plan_scroll(
     A wheel event stream with a byte-identical pointer position throughout is
     a hand that is not attached to the mouse.
 
-    Returns a single interleaved timeline: ``kind == "wheel"`` steps carry the
-    scroll delta in ``dy`` and repeat the current pointer position, everything
-    else is a pointer move.
+    Returns a single interleaved timeline: a ``kind == "wheel"`` step is one notch
+    (its axis and direction are the caller's, `Actions.wheel`) and repeats the
+    current pointer position, everything else is a pointer move. The steps of
+    ``ticks`` notches begin with those of one notch: the caller sends the first
+    before it knows how many follow.
 
     [lit] a notched wheel produces discrete detents, so ticks are discrete and
     the inter-tick gap is short. [judg] 55-115 ms between detents while
@@ -1183,8 +1184,11 @@ def plan_scroll(
     for i in range(max(ticks, 0)):
         gap = r.uniform(55.0, 115.0) if i else r.uniform(90.0, 260.0)
         steps.append(Step(x=pos[0], y=pos[1], delay_ms=gap,
-                          kind=_WHEEL_KIND,
-                          dy=tick_dy * r.uniform(0.85, 1.15)))
+                          kind=_WHEEL_KIND))
+        # The place of the draw of the notch's size, which a mouse does not
+        # have: taken and dropped, so the creep, the gaps and every later plan
+        # of the hand are the ones the seed already had.
+        r.uniform(0.0, 1.0)
         # [judg] the pointer creeps on roughly half the detents.
         if r.random() < 0.5:
             amp = persona.tremor_px * r.uniform(1.0, 4.0)
