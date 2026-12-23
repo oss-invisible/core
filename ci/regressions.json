@@ -1796,7 +1796,7 @@
   ],
   "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
   "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#515",
   "added": "2026-12-23"
  },
  {
@@ -1807,7 +1807,7 @@
   ],
   "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
   "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#515",
   "added": "2026-12-23"
  },
  {
@@ -1818,7 +1818,7 @@
   ],
   "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
   "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#515",
   "added": "2026-12-23"
  },
  {
@@ -1829,7 +1829,7 @@
   ],
   "defect": "a pid listed by the job and reused before it was opened would be held and waited for at the close",
   "fix": "oss-invisible/core@0227c552afd87794ec9960466e62667718060594",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#515",
   "added": "2026-12-24"
  },
  {
@@ -1840,7 +1840,7 @@
   ],
   "defect": "the handle of every ended process would stay open as a kernel object until the browser closed",
   "fix": "oss-invisible/core@0227c552afd87794ec9960466e62667718060594",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#515",
   "added": "2026-12-24"
  },
  {
