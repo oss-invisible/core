@@ -374,6 +374,47 @@ def fit_timeline(evs: List[Ev], budget_s: float) -> List[Ev]:
     return out
 
 
+#: A wheel spinning free: the closest two notches come when a series is pressed into a budget.
+MIN_NOTCH_GAP_MS = 12.0
+
+
+def fit_notches(evs: List[Ev], budget_s: float) -> List[Ev]:
+    """The timeline of a wheel series, after its first notch at 0, inside ``budget_s`` (0: no budget).
+
+    Longer than the budget, the gaps between notches are pressed in proportion, none below :data:`MIN_NOTCH_GAP_MS`: the
+    series takes the budget, or that gap times its notches when the budget is shorter. The pointer's events keep their
+    place between the two notches around them. Never fewer notches: each is a distance the caller asked for."""
+    if not evs:
+        return []
+    marks = [0.0] + [ev.t_ms for ev in evs if ev.is_wheel]
+    gaps = [b - a for a, b in zip(marks, marks[1:])]
+
+    def pressed(scale: float) -> List[float]:
+        return [max(MIN_NOTCH_GAP_MS, g * scale) for g in gaps]
+
+    scale, budget_ms = 1.0, budget_s * 1000.0
+    if budget_s > 0 and sum(pressed(1.0)) + evs[-1].t_ms - marks[-1] > budget_ms:
+        low, high = 0.0, 1.0
+        for _ in range(30):
+            mid = (low + high) / 2.0
+            if sum(pressed(mid)) + (evs[-1].t_ms - marks[-1]) * mid > budget_ms:
+                high = mid
+            else:
+                low = mid
+        scale = low
+    new = [0.0]
+    for gap in pressed(scale):
+        new.append(new[-1] + gap)
+    i = 0  # the last notch behind the event
+    for ev in evs:
+        if i < len(gaps):
+            ev.t_ms = new[i] + (ev.t_ms - marks[i]) * (new[i + 1] - new[i]) / (gaps[i] or 1.0)
+            i += ev.is_wheel
+        else:
+            ev.t_ms = new[i] + (ev.t_ms - marks[i]) * scale
+    return fit_timeline(evs, 0.0)
+
+
 def drive(evs: Iterable[Ev], emit_move: Any, *, emit_wheel: Any = None,
           emit_last: bool = True, now: Any = None, sleep: Any = None,
           origin: Optional[Tuple[float, float]] = None, timed: bool = False) -> int:
@@ -431,6 +472,7 @@ __all__ = [
     "TIMER_ENV",
     "clamp_to_viewport",
     "drive",
+    "fit_notches",
     "fit_timeline",
     "fine_timer",
 ]

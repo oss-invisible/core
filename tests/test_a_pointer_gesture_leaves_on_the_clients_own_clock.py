@@ -133,14 +133,13 @@ def test_an_error_reply_to_a_middle_point_is_raised_after_the_path_is_drawn(monk
     assert len(moves) > 3 and (moves[-1][1]["x"], moves[-1][1]["y"]) == (420.0, 300.0), "the path stopped at the failure"
 
 
-def test_a_wheel_notch_is_a_stroke_of_its_own(monkeypatch):
+def test_a_wheel_notch_without_a_hand_is_a_command_of_its_own(monkeypatch):
     a, engine, clock = _actions(monkeypatch)
     a.wheel(0, 120)
     a.wheel(0, -120)
     wheels = [p for _t, m, p in engine.sent if m == "Page.dispatchWheelEvent"]
-    assert [p["deltaY"] for p in wheels] == [120, -120]
-    assert [p["at"] for p in wheels] == [0.0, 0.0]
-    assert wheels[0]["stroke"] != wheels[1]["stroke"]
+    assert [p["notchY"] for p in wheels] == [1, -1]
+    assert not any("at" in p or "stroke" in p for p in wheels)
 
 
 def test_an_error_reply_to_a_wheel_notch_is_the_calls(monkeypatch):

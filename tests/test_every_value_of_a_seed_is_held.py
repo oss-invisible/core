@@ -126,7 +126,7 @@ HELD = {
         "prefs on Linux": "ad1f91959e715f9b55e34899e5337d0a9014b5698d940dda6df71ff108f14990",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
-                 "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
+                 "win32": "c38a779e6cffeba0144711884348782909f9db97f88fbd3b426fa01116386398"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -267,11 +267,13 @@ BEFORE_THE_GPU_PREF = {
 }
 
 
+#: In 78 the hand moved once, by the wheel: a notch of `plan_scroll` has no size (`dy` was 100 px times a drawn
+#: factor; a mouse has no such thing). Every other byte of the hand is the one of before.
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows.
 MAIN = {
     "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
-             "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
+             "win32": "c38a779e6cffeba0144711884348782909f9db97f88fbd3b426fa01116386398"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }

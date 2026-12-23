@@ -102,6 +102,16 @@ def _normalize_options(options) -> list:
     return out
 
 
+#: What a notch is worth where the page did not say (a page of the browser's own has no content process to answer):
+#: 3 lines of 17 CSS px at the system's scroll speed, the `deltaY` of a retail page.
+NOTCH_PX = 102
+
+
+def _notches(distance: float, worth: int) -> int:
+    """How many notches of `worth` CSS px cover `distance`: at least one."""
+    return max(1, int(abs(distance) / (worth or NOTCH_PX) + 0.5))
+
+
 class Actions:
     #: The session's typing hand, or None when humanising is off. A class
     #: default so that a bench which builds this object without `__init__`
@@ -1200,7 +1210,8 @@ class Actions:
              emit_last: bool = True, now=None, sleep=None) -> int:
         """Walk a timeline of the pointer as ONE stroke. Returns the number of events delivered.
 
-        ⛔ A PATH IS A STROKE, WHOEVER DREW IT. `events` are the `_pacing.Ev` of a plan (a move, or a wheel notch with its `dx`, `dy`),
+        ⛔ A PATH IS A STROKE, WHOEVER DREW IT. `events` are the `_pacing.Ev` of a plan (a move, or a wheel notch with its
+        direction, -1, 0 or 1, in `dx` and `dy`),
         each with its planned instant `t_ms` from the start of the walk. The `Pacer` holds the clock and decides which events go and
         which are dropped; each event that goes leaves at its instant carrying `stroke` and `at`, and no reply is waited for between two
         of them: a slow reply of the engine is never a pause in the path. The replies are collected when the walk ends, and the first
@@ -1222,7 +1233,7 @@ class Actions:
                 self._mouse_event("mousemove", (x, y), buttons=buttons, modifiers=modifiers, at_ms=base + t_ms, paced=True)
 
             def wheel(dx, dy, t_ms):
-                self.wheel(dx, dy, at_ms=base + t_ms, paced=True)
+                stroke.send("Page.dispatchWheelEvent", self._notch_params(dx, dy), base + t_ms, paced=True)
             return _pacing.drive(evs, move, emit_wheel=wheel, emit_last=emit_last, now=now, sleep=sleep,
                                  origin=self.position if origin is None else origin, timed=True)
 
@@ -1324,17 +1335,75 @@ class Actions:
         self._click_at_point((x, y), button=button, clicks=clicks,
                              delay_ms=delay_ms)
 
-    def wheel(self, dx: float, dy: float, *, at_ms: Optional[float] = None, paced: bool = False) -> None:
-        """`mouse.wheel`, from where the pointer IS - not from 0,0, and born
-        a few ms before the page sees it, as the mouse is ([B301]). A notch of a walk (`walk`) carries its own instant (`at_ms`) and
-        the pacer has already waited for it (`paced`); a lone one is a stroke of its own."""
+    def wheel(self, dx: float, dy: float, *, plan=None, budget_s: float = 0.0,
+              now=None, sleep=None) -> int:
+        """`mouse.wheel`: the notches of a mouse wheel that cover (dx, dy) CSS px, from where the pointer IS. Returns how many.
+
+        ⛔ THE ENGINE'S EVENT IS ONE NOTCH. A wheel turns in notches, one axis at a time, and what a notch is worth in pixels
+        is the page's: the line of the box under the pointer. So the first notch goes out, its reply says what it is worth, and
+        the rest are max(1, round(|d| / worth)) - 1. Two axes are two series, the vertical one first; (0, 0) sends nothing.
+
+        `plan(ticks, series)` draws the hand on the mouse: the `_behaviour.Step`s of a burst of `ticks` notches (`plan_scroll`),
+        the same prefix whatever `ticks` is, `series` numbering the axis. The series then keeps the plan's rhythm and its
+        creeping pointer, and is pressed into `budget_s` seconds when longer (`_pacing.fit_notches`): never fewer notches.
+        Without a plan (no hand) each notch waits for the reply of the one before. `now` and `sleep` are a test's clock.
+
+        ⛔ EVERY CLIENT SCROLLS THROUGH HERE (the Playwright wrapper, the Selenium and puppeteer ones): a second copy of the
+        series is the defect this replaced."""
+        clock = now if now is not None else time.perf_counter
+        wait = sleep if sleep is not None else time.sleep
+        start = clock()
+        left = abs(dx) + abs(dy)
+        sent = 0
+        series = [(d, turn) for d, turn in ((dy, (0, 1)), (dx, (1, 0))) if d]
+        for number, (d, (x_axis, y_axis)) in enumerate(series):
+            sign = 1 if d > 0 else -1
+            notch = (x_axis * sign, y_axis * sign)
+            if plan is None:
+                count = _notches(d, self._notch(*notch))
+                for _ in range(count - 1):
+                    self._notch(*notch)
+                sent += count
+                continue
+            # This axis's share of what is left of the budget; 0 means no budget.
+            share = max(0.001, (budget_s - (clock() - start)) * abs(d) / left) if budget_s else 0.0
+            left -= abs(d)
+            began = clock()
+            # The wait before the first notch is pressed as the rest will be: by the length of the burst a retail page's
+            # notch would make of it, the only count there is before the reply.
+            guess = plan(_notches(d, NOTCH_PX), number)
+            total = sum(max(0.0, s.delay_ms) for s in guess) / 1000.0
+            squeeze = share / total if share and total > share else 1.0
+            wait(next(s for s in guess if s.kind == "wheel").delay_ms / 1000.0 * squeeze)
+            count = _notches(d, self._notch(*notch))
+            steps = plan(count, number)
+            first = next(i for i, s in enumerate(steps) if s.kind == "wheel")
+            evs, at = [], 0.0
+            for s in steps[first + 1:]:
+                at += max(0.0, s.delay_ms)
+                if s.kind == "wheel":
+                    evs.append(_pacing.Ev(at, s.x, s.y, "wheel", *notch))
+                elif s.kind != "wait":
+                    evs.append(_pacing.Ev(at, s.x, s.y))
+            if share:
+                share = max(0.001, share - (clock() - began))
+            self.walk(_pacing.fit_notches(evs, share), now=now, sleep=sleep)
+            sent += count
+        return sent
+
+    def _notch_params(self, notch_x: int, notch_y: int) -> dict:
+        """One notch of the wheel where the pointer is, born a few ms before the page sees it, as the mouse is ([B301])."""
         from ._behaviour import born
-        params = born({"x": self.position[0], "y": self.position[1],
-                       "deltaX": dx, "deltaY": dy, "deltaZ": 0,
-                       "modifiers": self.keyboard.modifier_mask()},
-                      self.input_latency, self.acts)
-        with self._stroking() as stroke:
-            stroke.send("Page.dispatchWheelEvent", params, 0.0 if at_ms is None else at_ms, paced=paced)
+        return born({"x": self.position[0], "y": self.position[1],
+                     "notchX": int(notch_x), "notchY": int(notch_y),
+                     "modifiers": self.keyboard.modifier_mask()},
+                    self.input_latency, self.acts)
+
+    def _notch(self, notch_x: int, notch_y: int) -> int:
+        """Send one notch and return what it is worth in CSS px where the pointer is (0: the page did not say)."""
+        reply = self.c.send("Page.dispatchWheelEvent", self._notch_params(notch_x, notch_y),
+                            session=self.session, timeout=None)
+        return (reply or {}).get("pixels", 0)
 
     def _click_at_point(self, point, *, button: int = 0,
                         clicks: int = 1, modifiers: int = 0,
