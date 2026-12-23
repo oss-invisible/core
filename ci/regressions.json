@@ -1342,6 +1342,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_main_fetched_while_the_suite_runs_is_not_the_one_the_judge_reads",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the judge of the wrapper unit suite re-read the wrapper's main after the suite had run, so a main fetched in between gave the suite and its judge two different mains",
+  "fix": "oss-invisible/core@ab8a9816f0b065640b83850389a2a6c7d7ddfbe6",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_ci_runs_once_per_commit.py::test_every_workflow_cancels_on_pull_requests_and_nowhere_else",
   "os": [
    "linux",
