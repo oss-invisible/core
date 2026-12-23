@@ -9,9 +9,6 @@ injected script with "data-testid".
 """
 from __future__ import annotations
 
-import threading
-import time
-
 import pytest
 
 from invisible_core.juggler.connection import EventListeners
@@ -31,15 +28,43 @@ class _Navigation(EventListeners):
     def __init__(self, frame):
         super().__init__()
         self.frame = frame
-        self.started = threading.Event()
 
-    def send(self, method, params=None, session=None, timeout=30):
+    def send(self, method, params=None, session=None, timeout=None):
         if method == "Page.navigate":
             self.dispatch_event("Page.navigationStarted",
                                 {"frameId": self.frame, "navigationId": "N1"}, S)
-            self.started.set()
             return {"navigationId": "N1"}
         return {}
+
+
+class _OneSleep:
+    """The lifecycle's condition, with what happens while the waiter sleeps played by the test: no clock and no thread.
+
+    `meanwhile` runs when the wait goes to sleep and has to wake it; a sleep that nothing wakes fails the test."""
+
+    def __init__(self, condition, meanwhile):
+        self.condition, self.meanwhile = condition, meanwhile
+        self.slept = self.woken = False
+
+    def wait(self, timeout=None):
+        assert not self.slept, "the wait went back to sleep for a frame that is gone"
+        self.slept, self.woken = True, False
+        self.meanwhile()
+        assert self.woken, "the wait is asleep and nothing woke it"
+        return True
+
+    def notify_all(self):
+        self.woken = True
+        self.condition.notify_all()
+
+    def __enter__(self):
+        return self.condition.__enter__()
+
+    def __exit__(self, *exc):
+        return self.condition.__exit__(*exc)
+
+    def __getattr__(self, name):
+        return getattr(self.condition, name)
 
 
 def tree(connection):
@@ -49,34 +74,31 @@ def tree(connection):
     return lifecycle
 
 
+def detach(connection):
+    connection.dispatch_event("Page.frameDetached", {"frameId": "F2"}, S)
+
+
 @pytest.mark.parametrize("until", ["load", "networkidle"])
 def test_a_goto_that_runs_out_of_time_answers_as_playwright_does(until):
     lifecycle = tree(_Navigation("F1"))
 
+    # A budget of nothing: the deadline has passed by the first look, whatever the load of the machine.
     with pytest.raises(TimeoutError) as late:
-        lifecycle.goto(URL, until=until, timeout=0.3)
+        lifecycle.goto(URL, until=until, timeout=0)
 
-    assert str(late.value) == "Timeout 300ms exceeded."
+    assert str(late.value) == "Timeout 0ms exceeded."
     assert late.value.log == [LOG % (URL, until)]
 
 
 def test_a_goto_ends_when_its_frame_is_detached():
     connection = _Navigation("F2")
     lifecycle = tree(connection)
+    lifecycle._cv = sleep = _OneSleep(lifecycle._cv, lambda: detach(connection))
 
-    def remove():
-        connection.started.wait(5.0)
-        connection.dispatch_event("Page.frameDetached", {"frameId": "F2"}, S)
+    with pytest.raises(FrameDetached) as gone:
+        lifecycle.goto(URL, frame_id="F2", timeout=None)
 
-    remover = threading.Thread(target=remove)
-    remover.start()
-    began = time.monotonic()
-    with pytest.raises(Exception) as gone:
-        lifecycle.goto(URL, frame_id="F2", timeout=30.0)
-    remover.join(5.0)
-
-    assert time.monotonic() - began < 5.0
-    assert isinstance(gone.value, FrameDetached), repr(gone.value)
+    assert sleep.slept, "the goto ended before its frame was detached"
     assert str(gone.value) == "Frame was detached"
     assert gone.value.log == [LOG % (URL, "load")]
 
@@ -84,13 +106,13 @@ def test_a_goto_ends_when_its_frame_is_detached():
 def test_a_wait_that_begins_after_the_detach_does_not_sleep():
     connection = _Navigation("F2")
     lifecycle = tree(connection)
-    connection.dispatch_event("Page.frameDetached", {"frameId": "F2"}, S)
+    detach(connection)
+    lifecycle._cv = sleep = _OneSleep(lifecycle._cv, lambda: None)
 
-    began = time.monotonic()
     with pytest.raises(FrameDetached) as gone:
-        lifecycle.wait_for_state("F2", "load", timeout=10.0)
+        lifecycle.wait_for_state("F2", "load", timeout=None)
 
-    assert time.monotonic() - began < 5.0
+    assert not sleep.slept
     assert str(gone.value) == "Frame was detached"
 
 
