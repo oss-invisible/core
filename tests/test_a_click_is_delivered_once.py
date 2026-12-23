@@ -141,7 +141,7 @@ class _Injected:
     def query_selector(self, frame, selector, strict=False):
         return "element" if self.page.visible else None
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         if self.page.visible:
             return {"ok": True}
         return {"ok": False, "missing": "visible"}
