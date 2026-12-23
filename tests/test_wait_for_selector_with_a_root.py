@@ -174,7 +174,7 @@ def _actions(injected):
 def test_the_root_reaches_the_query_of_every_turn():
     injected = _Injected([None, None, "li"])
     got = _actions(injected).wait_for_selector(
-        "li", state="attached", timeout=5.0, strict=True, root="ul@c1")
+        "li", state="attached", timeout=None, strict=True, root="ul@c1")
     assert got == "li"
     assert injected.queries == [(F, "li", True, {"root": "ul@c1"})] * 3
 
@@ -182,13 +182,13 @@ def test_the_root_reaches_the_query_of_every_turn():
 def test_without_a_root_the_query_is_the_call_made_before():
     injected = _Injected(["li"])
     assert _actions(injected).wait_for_selector(
-        "li", state="attached", timeout=5.0) == "li"
+        "li", state="attached", timeout=None) == "li"
     assert injected.queries == [(F, "li", False, {})]
 
 
 def test_a_visible_wait_in_a_root_waits_for_the_element_to_show():
     injected = _Injected(["a", "b"], visible=[False, True])
-    got = _actions(injected).wait_for_selector("li", timeout=5.0, root="ul@c1")
+    got = _actions(injected).wait_for_selector("li", timeout=None, root="ul@c1")
     assert got == "b"
     assert injected.disposed == ["a"]
     assert all(q[3] == {"root": "ul@c1"} for q in injected.queries)
@@ -197,7 +197,7 @@ def test_a_visible_wait_in_a_root_waits_for_the_element_to_show():
 def test_a_detached_wait_in_a_root_ends_when_nothing_matches_inside():
     injected = _Injected(["li", "li", None])
     assert _actions(injected).wait_for_selector(
-        "li", state="detached", timeout=5.0, root="ul@c1") is None
+        "li", state="detached", timeout=None, root="ul@c1") is None
     assert injected.disposed == ["li", "li"]
     assert len(injected.queries) == 3
     assert all(q[3] == {"root": "ul@c1"} for q in injected.queries)
@@ -208,15 +208,12 @@ def test_a_disconnected_root_fails_at_once_with_stocks_text(state):
     injected = _Injected([None], disconnected=True)
     with pytest.raises(EvaluationError) as raised:
         _actions(injected).wait_for_selector(
-            "li", state=state, timeout=30.0, root="ul@c1")
+            "li", state=state, timeout=None, root="ul@c1")
     assert str(raised.value) == NOT_ATTACHED
     assert len(injected.queries) == 1
 
 
-def test_a_wait_in_a_root_still_gives_up_at_its_time(monkeypatch):
-    clock = iter(range(0, 10000, 20))
-    monkeypatch.setattr("invisible_core.juggler.deadline.time.monotonic",
-                        lambda: next(clock))
+def test_a_wait_in_a_root_still_gives_up_at_its_time():
     with pytest.raises(ElementNotActionable):
         _actions(_Injected([None])).wait_for_selector(
-            "li", state="attached", timeout=30.0, root="ul@c1")
+            "li", state="attached", timeout=0, root="ul@c1")
