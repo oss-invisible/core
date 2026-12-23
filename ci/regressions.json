@@ -2638,5 +2638,16 @@
     "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
     "pr": "oss-invisible/core#469",
     "added": "2026-12-22"
-  }
+  },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_the_fall_back_is_found_past_a_navigation_of_the_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED, or resolved on a navigation of the page, when the page navigated while goto waited: the client looked only at the frame's last navigation, asked before the fall back had started, and did not require the given-up load to have been upgraded",
+  "fix": "oss-invisible/core@9b7b4e04f4697e5e87056bdb54deb595cf02575f",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ }
 ]
