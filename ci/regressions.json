@@ -1738,6 +1738,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_regressions_registry.py::test_a_new_row_at_the_end_is_red_and_in_the_place_of_its_file_is_green",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every pull request added its registry row at the end of the same file, so the second one merged always conflicted and ran the whole round again",
+  "fix": "oss-invisible/core@ffaec472bae4d2de35c34e7946982a44bc3da1fe",
+  "pr": "oss-invisible/core#483",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_declares_v4_none_on_a_road_without_a_udp_that_leaves_by_the_exit",
   "os": [
    "linux",
@@ -2352,6 +2363,17 @@
   "fix": "oss-invisible/core@2fd7679738b7dbcdc0675e01ce3419443fd19264",
   "pr": "oss-invisible/core#474",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_no_step_sends_git_to_the_network_by_itself",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a workflow step sent git or curl to the network once, so one dropped connection or one failed name lookup turned a whole run red",
+  "fix": "oss-invisible/core@25c437ddbdc973988b958914bf202e6b3d78cf83",
+  "pr": "oss-invisible/core#483",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_no_test_replaces_a_function_of_the_time_module.py::test_no_file_of_the_tests_replaces_a_function_of_the_time_module",
