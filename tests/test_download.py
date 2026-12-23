@@ -583,7 +583,7 @@ def test_another_threads_clock_read_takes_no_reading_of_the_download(
     the download sees the next one: "1 of 3 bytes" for "2 of 3"."""
     monkeypatch.setattr(download, "_github_token", lambda: None)
     monkeypatch.setattr(
-        download.requests, "get",
+        download._trust, "get",
         lambda *a, **k: _ResponseReadElsewhere([b"a", b"b", b"c"], total=3))
     fake_download_clock(monkeypatch, [0, 5, 25])
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")

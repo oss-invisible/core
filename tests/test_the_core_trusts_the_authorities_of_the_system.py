@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import socket
 import ssl
+import sys
 
 import pytest
 import requests
@@ -102,3 +103,22 @@ def test_an_intermediate_of_the_system_store_is_not_an_anchor(lab, monkeypatch):
     trust = _trust.Trust.of_requests()
     assert trust is not None
     assert not trust.context.verify_flags & partial and not _trust.socket_context().verify_flags & partial
+
+
+def test_the_trust_holds_the_certificates_of_the_real_store(monkeypatch):
+    """No double: what the system of the machine that runs this gives ``load_default_certs`` is trusted. On Windows those are the certificates
+    of its stores, and ``certifi`` does not hold all of them; elsewhere OpenSSL may list none before it uses them."""
+    from invisible_core import _trust
+
+    for variable in ("REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR"):
+        monkeypatch.delenv(variable, raising=False)
+    system = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    system.load_default_certs()
+    of_the_system = set(system.get_ca_certs(binary_form=True))
+    if sys.platform == "win32":
+        certifi_only = ssl.create_default_context(cafile=requests.certs.where())
+        assert of_the_system - set(certifi_only.get_ca_certs(binary_form=True)), "this Windows holds nothing that certifi lacks"
+    trust = _trust.Trust.of_requests()
+    assert trust is not None
+    for context in (trust.context, _trust.socket_context()):
+        assert not of_the_system - set(context.get_ca_certs(binary_form=True))
