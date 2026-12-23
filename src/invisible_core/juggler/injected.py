@@ -253,6 +253,9 @@ class InjectedScript:
         #: engine now draws them unique per session (juggler Runtime.js
         #: `generateId`), which is what makes this comparison an answer.
         self._handle: dict = {}
+        #: The attribute `get_by_test_id` reads, which the InjectedScript names in
+        #: the selectors it prints (`set_test_id_attribute`). Under `_contexts_changed`.
+        self._test_id_attribute = "data-testid"
         #: The caller's own init scripts, in the order they were added. Kept
         #: here because this object is the one that owns the engine's init
         #: script list - see `_push_scripts`.
@@ -382,6 +385,17 @@ class InjectedScript:
             if source in self._init_scripts:
                 self._init_scripts.remove(source)
                 self._push_scripts()
+
+    def set_test_id_attribute(self, name: str) -> None:
+        """The client's `selectors.set_test_id_attribute`: scripts built from now on carry `name`.
+
+        The built ones are forgotten, so the next call builds its own again. Nothing is sent and nothing
+        of it is in the page: the script lives in the utility world."""
+        with self._contexts_changed:
+            if name == self._test_id_attribute:
+                return
+            self._test_id_attribute = name
+            self._handle = {}
 
     def _send_in(self, method: str, params: dict, *,
                  timeout: Optional[float]) -> Any:
@@ -599,6 +613,7 @@ class InjectedScript:
         with self._contexts_changed:
             current = self.contexts.get((frame_id, UTILITY_WORLD))
             cached = self._handle.get(frame_id)
+            test_id_attribute = self._test_id_attribute
         if cached is not None and current is not None and cached[0] == current:
             return cached
         options = {
@@ -609,7 +624,7 @@ class InjectedScript:
             # it back on from here would restore it.
             "isUnderTest": False,
             "sdkLanguage": "python",
-            "testIdAttributeName": "data-testid",
+            "testIdAttributeName": test_id_attribute,
             "stableRafCount": 1,
             "browserName": "firefox",
             "shouldPrependErrorPrefix": False,
@@ -638,7 +653,9 @@ class InjectedScript:
                 "the InjectedScript did not return an object: "
                 "is the source the right one?")
         with self._contexts_changed:
-            self._handle[frame_id] = (context, oid)
+            # A name set while this one was built: the next call builds again.
+            if test_id_attribute == self._test_id_attribute:
+                self._handle[frame_id] = (context, oid)
         return context, oid
 
     # ── the little needed on top ────────────────────────────────────────────

@@ -49,6 +49,7 @@ from typing import NamedTuple, Optional
 from .connection import Interrupted, ProtocolError, TargetClosedError
 from .deadline import Deadline
 from .favicon import FaviconRequests
+from .injected import FrameDetached
 
 #: How much silence the network needs before it counts as "still". It is
 #: Playwright's value: shorter, and a pause between two requests would read
@@ -95,6 +96,17 @@ class NavigationMark(NamedTuple):
     navigation: Optional[str]
     same_document: int
     interruptions: int = 0
+
+
+def _millis(seconds: float):
+    """A timeout in the milliseconds the caller gave it in: 5000, not 5000.0."""
+    ms = round(seconds * 1000, 6)
+    return int(ms) if ms == int(ms) else ms
+
+
+def _navigating(url: str, until: Optional[str]) -> str:
+    """The line of Playwright's call log for a navigation."""
+    return '  - navigating to "%s", waiting until "%s"' % (url, until or "commit")
 
 
 class Frame:
@@ -589,6 +601,9 @@ class Lifecycle:
         for k in gone:
             self.frames.pop(k, None)
             self._left_frames.add(k)
+        if gone:
+            # A wait on a frame that left ends on this, and `_on_event` wakes nobody for a detach.
+            self._cv.notify_all()
         for k in gone:
             self._tell("frameDetached", k)
 
@@ -924,6 +939,8 @@ class Lifecycle:
                 began = self._interruptions
             while True:
                 f = self.frames.get(frame_id)
+                if f is None and frame_id in self._left_frames:
+                    raise FrameDetached("Frame was detached")
                 decided = None
                 if f is not None:
                     if (navigation and navigation in f.aborted
@@ -1029,6 +1046,9 @@ class Lifecycle:
         navigation has started, `navigate.sys.mjs`), which a client offers and
         Playwright does not. A same-document navigation is still waited for:
         it has no document to wait on, and the engine reports it at once.
+
+        A deadline that runs out and a frame that leaves are answered in
+        Playwright's words, with its call log as the error's `log`.
         """
         if until is not None and until not in STATES:
             raise ValueError("unknown state: %r (the states are %s)"
@@ -1037,6 +1057,22 @@ class Lifecycle:
         if fid is None:
             raise RuntimeError("no frame: the page has not announced its "
                                 "main frame yet")
+        try:
+            return self._goto(url, fid, until, timeout, referer, replaced,
+                              children)
+        except TimeoutError as late:
+            if timeout is None:
+                raise
+            error = TimeoutError("Timeout %sms exceeded." % _millis(timeout))
+            error.log = [_navigating(url, until)]
+            raise error from late
+        except FrameDetached as gone:
+            gone.log = [_navigating(url, until)]
+            raise
+
+    def _goto(self, url: str, fid: str, until: Optional[str],
+              timeout: Optional[float], referer: Optional[str], replaced: str,
+              children: bool) -> dict:
         params = {"frameId": fid, "url": url}
         if referer:
             params["referer"] = referer
@@ -1047,8 +1083,7 @@ class Lifecycle:
         with self._cv:
             f = self._frame(fid)
             if f is None:
-                raise RuntimeError("Frame was detached: %s is not attached to the "
-                                   "page" % fid)
+                raise FrameDetached("Frame was detached")
             before = f.same_document
             began = self._interruptions
             f.asked += 1
@@ -1077,8 +1112,7 @@ class Lifecycle:
                 while True:
                     f = self._frame(fid)
                     if f is None:
-                        raise RuntimeError("Frame was detached during the "
-                                           "same-document navigation to %s" % url)
+                        raise FrameDetached("Frame was detached")
                     if f.same_document != before:
                         break
                     self._check_alive("the same-document navigation to %s" % url,
