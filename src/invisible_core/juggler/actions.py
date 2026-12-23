@@ -1401,7 +1401,7 @@ class Actions:
             # The wait before the first notch is pressed as the rest will be: by the length of the burst a retail page's
             # notch would make of it, the only count there is before the reply.
             guess = plan(_notches(d, NOTCH_PX), number)
-            total = sum(max(0.0, s.delay_ms) for s in guess) / 1000.0
+            total = _floats.exact_sum(max(0.0, s.delay_ms) for s in guess) / 1000.0
             squeeze = share / total if share and total > share else 1.0
             wait(next(s for s in guess if s.kind == "wheel").delay_ms / 1000.0 * squeeze)
             count = _notches(d, self._notch(*notch))
