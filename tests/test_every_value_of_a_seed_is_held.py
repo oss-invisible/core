@@ -160,7 +160,7 @@ HELD = {
 #: of CI. These, the ones below and `MAIN_WIDE` were one sha256 over all the seeds: they were written again from one
 #: computation of the sha256 of every seed that gave, for each surface, both the digest held before and the one held now.
 HELD_WIDE = {
-    "prefs": "5ddde16bf2650e5597fc5e5925be36f4d4b50fceb08b81d78f87e8e83236c4b6",
+    "prefs": "4794e28a3822a356089121d9725d1cb5f31ba4b969674e21a3de5e83808c8f8d",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -190,7 +190,9 @@ HELD_WIDE = {
     "hardware.accessibility_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "hardware.generics": "ae6b4a60232ec94607e26286572b6f3a58aaaa920ae423fecb905d2a7a779f80",
     "audio.sample_rate": "cfc98d2823b90f6f3b21ae27f1772577de8820434223ed1573193d3e9138d4ac",
-    "audio.output_latency_ms": "2be1aed2aeaabf386d98b911efddd0c18ee9e6a3988bba2771acc05c8ac6a3c6",
+    "audio.output_latency_ms": "fc9f7a74d9cea7d2dbe6a200bd029f9ac503bba2fbdc5e33b32a1c5a73feaf84",
+    "audio.start_delay_min_ms": "6099ea82b5ba8f9815d1e6b8000c3abb7c7c8ef05819ebc16e3a513d525e2d71",
+    "audio.start_delay_max_ms": "2a6c0976c4c34ee369724e2a47c78f3234c634ecee654c3a64ab70f981d950c4",
     "audio.max_channel_count": "567906323e5631e85be7c0cdf3e295163bbca8a942334941ab46d4d80581f000",
     "codec.av1_enabled": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
     "codec.webm_encoder_enabled": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
@@ -230,7 +232,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "869d1fd2d341d86ce919c656361ec517c15fa793c42b618a4efca1b475f149ab",
+    "prefs on Linux": "72c79870fe5a6a42096ff4457dc3237c77f5c5576cf6c507cd1c0df36427b674",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "18d217ddb2b792cc2c99602be7be00431e9b048d278c2655a3f106cf11867f2d",
              "win32": "c09fbd7006d8415c416c7ba8aa236d5fcc92ef760ec00b18cc8ffee99f3bf581"},
