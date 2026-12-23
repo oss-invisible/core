@@ -399,6 +399,7 @@ def _core_repo(tmp_path: Path, at_tag: list, at_main: list) -> Path:
     _git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-am", "main")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     shutil.copy(SCRIPT, script)
+    shutil.copy(SCRIPT.with_name("ci_git_network.py"), (script).with_name("ci_git_network.py"))
     (repo / "PUBLISHED.json").write_text(json.dumps(_published(CORE_RELEASED_AT_70_83_0)), encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "release branch")
@@ -542,6 +543,7 @@ def _wrapper_with_origin(tmp_path: Path, version: str, released: list, judge: st
     top = tmp_path / "core"
     (top / "scripts").mkdir(parents=True)
     shutil.copy(SCRIPT, top / "scripts" / "wrapper_on_this_core.py")
+    shutil.copy(SCRIPT.with_name("ci_git_network.py"), (top / "scripts" / "wrapper_on_this_core.py").with_name("ci_git_network.py"))
     wrapper = top / "wrapper"
     _git(top, "init", "-q")
     _git(top, "clone", "-q", "--no-tags", origin.as_posix(), "wrapper")
@@ -955,6 +957,7 @@ def _series_step(tmp_path: Path, proof: dict, run: dict, artifacts: dict, plan_z
     (core / "ci").mkdir()
     (core / "src" / "invisible_core").mkdir(parents=True)
     shutil.copy(SCRIPT, core / "scripts" / "wrapper_on_this_core.py")
+    shutil.copy(SCRIPT.with_name("ci_git_network.py"), (core / "scripts" / "wrapper_on_this_core.py").with_name("ci_git_network.py"))
     shutil.copy(VERIFY_SERIES_RUN, core / "scripts" / "verify_series_run.sh")
     (core / "ci" / "wrapper-proof.json").write_text(json.dumps(proof), encoding="utf-8")
     (core / "src" / "invisible_core" / "seal.json").write_text(json.dumps(seal), encoding="utf-8")
