@@ -198,8 +198,18 @@ jobs:
       - name: 11. the release page it would create
         shell: bash
         run: |
-          awk -v v="$VERSION" '$0 ~ ("^## \\[" v "\\]") { p = 1; next } p && /^## \[/ { exit } p { print }' CHANGELOG.md > /tmp/notes.md
-          echo "would: gh release create v$VERSION --title v$VERSION, with $(wc -l < /tmp/notes.md) lines of notes:"
+          # The same cases publish.yml has: the core keeps no CHANGELOG.md, so the notes are generated.
+          set -euo pipefail
+          if [ -f CHANGELOG.md ]; then
+            awk -v v="$VERSION" '$0 ~ ("^## \\[" v "\\]") { p = 1; next } p && /^## \[/ { exit } p { print }' CHANGELOG.md > /tmp/notes.md
+          else
+            : > /tmp/notes.md
+          fi
+          PKG=$(printf '%s' "${{ github.event.repository.name }}" | tr '_' '-')
+          if [ -z "$(tr -d '[:space:]' < /tmp/notes.md)" ]; then
+            printf '%s\n' "$PKG $VERSION is on PyPI." "" "Artifacts and checksums: https://pypi.org/project/$PKG/$VERSION/" > /tmp/notes.md
+          fi
+          echo "would: gh release create v$VERSION --title v$VERSION, with these notes:"
           head -n 20 /tmp/notes.md
 
       - name: 12. what a rehearsal cannot show
