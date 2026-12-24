@@ -57,19 +57,20 @@ from .session import (
 # ──────────────────────────────────────────────────────────────────────
 
 def _declared(nodes: Iterable[Union[Pref, PrefBlock]]) -> Tuple[Union[Pref, PrefBlock], ...]:
-    """`nodes`, checked: every name once, every parent a field of the profile or of the launch, and every block with
+    """`nodes`, checked: every name once per engine (two nodes may share a name only `on` different ones), every parent a field of the profile or of the launch, and every block with
     its prefixes."""
     fields = {f.key for f in registry(Profile).fields} | {"asked." + f.name for f in dataclasses.fields(Asked)}
     out = tuple(nodes)
-    seen = set()
+    seen: Dict[str, set] = {}  # name: the engines of the nodes seen so far; None is both
     for node in out:
         label = "a block of prefs" if isinstance(node, PrefBlock) else f"pref {node.name!r}"
         if isinstance(node, PrefBlock) and not (node.names and all(node.names)):
             raise ValueError(f"{label}: it names no prefix for the prefs it writes")
         if isinstance(node, Pref):
-            if node.name in seen:
+            engines = seen.setdefault(node.name, set())
+            if engines and (node.on is None or None in engines or node.on in engines):
                 raise ValueError(f"{label} is declared twice")
-            seen.add(node.name)
+            engines.add(node.on)
         for parent in node.parents:
             if parent not in fields:
                 raise ValueError(f"{label}: its parent {parent!r} is not a field of the profile")

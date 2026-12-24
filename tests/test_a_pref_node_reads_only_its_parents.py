@@ -21,6 +21,15 @@ def test_a_name_declared_twice_is_refused():
         prefs._declared(nodes)
 
 
+def test_one_name_has_one_node_on_each_engine_and_never_two_on_one():
+    both = (fixed("a.name", 1, source="a test", on="linux"), fixed("a.name", 2, source="a test", on="win32"))
+    assert prefs._declared(both) == both
+    for first, second in (("win32", "win32"), ("win32", None), (None, "linux")):
+        with pytest.raises(ValueError, match="declared twice"):
+            prefs._declared((fixed("a.name", 1, source="a test", on=first),
+                             fixed("a.name", 2, source="a test", on=second)))
+
+
 def test_a_parent_that_is_not_a_field_of_the_profile_is_refused():
     with pytest.raises(ValueError, match="'audio.rate' is not a field"):
         prefs._declared((pref("a.name", ("audio.rate",)),))
