@@ -3108,6 +3108,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_juggler_lifecycle.py::test_the_commit_of_a_document_whose_request_failed_is_the_error_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto of a page with a corrupted gzip body timed out where stock Playwright raises NS_ERROR_INVALID_CONTENT_ENCODING: Firefox commits the empty document before it reports such a stop, and the client ignored the failed document request",
+  "fix": "oss-invisible/core@e47cfe8702c90ad9547db87994ab26528cbd9d4d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_prefs.py::test_the_http_cache_is_sized_as_on_a_pc_with_room_and_not_by_the_host",
   "os": [
    "linux",

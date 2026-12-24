@@ -122,6 +122,10 @@ class Frame:
         #: the aborted navigations, with their text, for whoever was
         #: waiting on them
         self.aborted: dict = {}
+        #: navigations whose document request failed before their commit, with
+        #: the error (`_apply`): Firefox commits the empty document before it
+        #: reports such a stop.
+        self.failed_document: dict = {}
         #: HTTPS-First's fall back to http (`Lifecycle._successor`): the count
         #: of `asked` when each navigation started, the successor the engine
         #: named on an abort (Firefox 78), and the successor a wait moved on to.
@@ -489,6 +493,11 @@ class Lifecycle:
             if nav is not None:
                 f.navigation = nav
                 f._commits.append((self.c.delivered, nav, f.url))
+                # The document request of this navigation failed (below):
+                # Firefox commits the empty document before it reports such a
+                # stop, so this commit aborts the navigation.
+                if nav in f.failed_document:
+                    f.aborted.setdefault(nav, f.failed_document.pop(nav))
                 # A new document's states start HERE. Cleared at the start
                 # only, an event of the document being left that arrived
                 # between our start and our commit - its `load`, when our
@@ -515,6 +524,8 @@ class Lifecycle:
             if f is None:
                 return None
             f.aborted[p["navigationId"]] = p.get("errorText", "aborted")
+            # The engine's abort decides, with its own text and fall back.
+            f.failed_document.pop(p["navigationId"], None)
             named = p.get("httpsFirstFallbackNavigationId")
             if named:
                 f._named[p["navigationId"]] = named
@@ -594,9 +605,26 @@ class Lifecycle:
             # An end for a request not held is nothing: a response without its request does arrive for real (a load
             # that started before we hooked in), an end can come twice, and a request may already have been forgotten
             # with its document. It can neither close another request nor make the count negative.
-            self._open.pop(p.get("requestId"), None)
+            ended = self._open.pop(p.get("requestId"), None)
+            if ended is not None and method == "Network.requestFailed":
+                self._remember_failed_document(*ended, p.get("errorCode"))
             self._last_activity = time.monotonic()
         return None
+
+    def _remember_failed_document(self, frame_id: Optional[str], navigation: Optional[str],
+                                  error: Optional[str]) -> None:
+        """Keep the error of a document request that failed before its navigation committed.
+
+        ⛔ AS PLAYWRIGHT'S OWN SERVER (frames.ts `_requestFailed`): a failed request of the pending document abandons
+        the navigation. Firefox commits the empty document before it reports such a stop (a corrupted gzip body), so
+        the engine sends no `navigationAborted` and `goto` timed out. Nothing is decided here: an HTTPS-First
+        navigation that falls back fails its request too, and the engine's abort, which follows, names the successor.
+        `NS_BINDING_ABORTED` is a cut request, which the engine ends itself."""
+        f = self.frames.get(frame_id or self.main_frame)
+        if f is None or not navigation or not error or error == "NS_BINDING_ABORTED":
+            return
+        if not any(committed == navigation for _, committed, _ in f._commits):
+            f.failed_document[navigation] = error
 
     def _forget_requests(self, frame_ids, keep_navigation=None) -> None:
         """Drop the requests of these frames, except the one of `keep_navigation` (the new document's own request,
