@@ -435,7 +435,10 @@ def test_the_font_manifest_travels_with_the_profile():
     manifest = generate_profile(42).font.manifest
     assert manifest.count("\nF|") >= 60, "famiglie assenti dal manifest"
     #: 55: the 17 localized names of the bundled fonts and 38 of the FontSubstitutes of the reference registry, sDirectWriteSubs and
-    #: the optical sizes. kFontSubstitutes of StandardFonts-win10.inc is not
+    #: the optical sizes. The same Firefox 159 retail (BuildID 20261022150525, Windows 11 26200) answers the seven
+    #: optical-size names (Segoe UI Variable Display/Small, five Sitka sizes) when a page asks for them before their
+    #: family, and draws the fallback only after the family was asked for; the engine answers them always (2a769b85).
+    #: kFontSubstitutes of StandardFonts-win10.inc is not
     #: one of the sources: gfxDWriteFontList applies it only under
     #: resistFingerprinting (RFPTarget::UseHardcodedFontSubstitutes).
     assert manifest.count("\nA|") == 55, "the alias table is not the one of retail"

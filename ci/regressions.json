@@ -917,7 +917,7 @@
   ],
   "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED while the page opened: the engine falls back to http with a new navigation that closes the first, and the client followed only the first",
   "fix": "oss-invisible/core@c1ee6e5be8f833ba4756f243c3958edeb9c069f8",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-23"
  },
  {
@@ -1091,7 +1091,7 @@
   "replaced": {
    "old": "tests/test_the_exit_stun_servers_are_the_list_the_core_measures_with.py::test_the_direct_launch_writes_the_same_list_into_the_user_js",
    "why": "the engine asks no STUN server for the exit, so the core writes it no list: the test that pinned the pref holds its absence",
-   "pr": "oss-invisible/core#0"
+   "pr": "oss-invisible/core#527"
   }
  },
  {
@@ -1381,7 +1381,7 @@
   ],
   "defect": "a goto in flight when its page closed raised the abort of the navigation, which the engine reports just before it reports the page as detached, instead of the closed-page error",
   "fix": "oss-invisible/core@fff7ff3b80ef50f0392be3b47573fccd7a5a12ce",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-23"
  },
  {
@@ -1579,7 +1579,7 @@
   ],
   "defect": "an action on a page covered by another tab waited for animation frames of a hidden page, seconds each, and with many covered pages that animate ran out its whole timeout",
   "fix": "oss-invisible/core@63179f4375a639d2d3403fcab413692f6f83e50b",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-23"
  },
  {
@@ -1667,7 +1667,7 @@
   ],
   "defect": "F336: Linux jobs installed their packages from a mirror outside the run's repository",
   "fix": "oss-invisible/core@e65ed692b485c01359d6a71aa80e7e9e556b25ef",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -2327,7 +2327,7 @@
   ],
   "defect": "a command in flight on a page that closed under it (window.close() inside the click being dispatched) got no reply and ended 5 s later with an error about the page not handling the event, instead of the closed-page error at once",
   "fix": "oss-invisible/core@170a03429e24d9141eeeb1ddebbf7802fc711a2b",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-23"
  },
  {
@@ -2624,7 +2624,7 @@
   ],
   "defect": "A new profile left network.http.happy_eyeballs_enabled and network.http.dictionaries.enable at their compiled values until Mozilla's rollouts, which reach every release user, arrived seconds after the launch",
   "fix": "oss-invisible/core@e5f9b8f8987ec88c6832251f8df074c261b1858c",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-23"
  },
  {
@@ -3016,7 +3016,7 @@
   ],
   "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
   "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-23"
  },
  {
@@ -3027,7 +3027,7 @@
   ],
   "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
   "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-23"
  },
  {
@@ -3038,7 +3038,7 @@
   ],
   "defect": "a persona whose graphics card does not decode AV1 (a GTX 980) declared AV1 hardware decoding, so decodingInfo answered powerEfficient true",
   "fix": "oss-invisible/core@6ee54375743dcc0892a85c17d49d13708de1ce5e",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3049,7 +3049,7 @@
   ],
   "defect": "the declared time zone was the name of the GeoIP record, such as America/Detroit, which no Windows PC shows",
   "fix": "oss-invisible/core@069f7823fb67666df2309e4582f533420ce2d96b",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-23"
  },
  {
@@ -3060,7 +3060,7 @@
   ],
   "defect": "a timezone given by the caller that no Windows PC shows, such as America/Detroit, was declared as given",
   "fix": "oss-invisible/core@0f2d1953bfba7056dfdb93e9ac41cf320c9c8840",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3071,7 +3071,7 @@
   ],
   "defect": "with timezone auto, an exit in a zone no Windows PC has a name for made the launch fail on that name",
   "fix": "oss-invisible/core@629ce049d343f7cfd54cc918fa894187102bc947",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3082,7 +3082,7 @@
   ],
   "defect": "each tab and gesture drew its hand persona and motion style of its own, so one session moved with several hands",
   "fix": "oss-invisible/core@33651ad6487c58e94b5daffb09ba69f54ce5e5e2",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3093,7 +3093,7 @@
   ],
   "defect": "The localized CJK family names (and every other family name) were missing at the first read and appeared about a second later: a retail Firefox in use answers them all at once",
   "fix": "oss-invisible/core@40b96da58e538311debb7db4faa3f94dee89482b",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3104,7 +3104,7 @@
   ],
   "defect": "a wait with replaced=\"follow\" answered NS_BINDING_ABORTED when the page's replacing navigation had not been told yet: the engine says a stop before the page's process says what stopped it",
   "fix": "oss-invisible/core@9bce0b8464a1e66539274507678a97fdacada68b",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3115,7 +3115,7 @@
   ],
   "defect": "goto of a page with a corrupted gzip body timed out where stock Playwright raises NS_ERROR_INVALID_CONTENT_ENCODING: Firefox commits the empty document before it reports such a stop, and the client ignored the failed document request",
   "fix": "oss-invisible/core@e47cfe8702c90ad9547db87994ab26528cbd9d4d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3126,7 +3126,7 @@
   ],
   "defect": "Firefox sized its HTTP cache from the free disk and the RAM of the host, which a page reads through what is still cached",
   "fix": "oss-invisible/core@5f921e96388fb45deef19e0955e3ef62d953713e",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3137,7 +3137,7 @@
   ],
   "defect": "a second action on the control the pointer was already on moved it to a new point first, which a hand does not do",
   "fix": "oss-invisible/core@a30638d268ff3a37fe6485df09110d0e681cfc62",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3148,7 +3148,7 @@
   ],
   "defect": "adopting a window whose script had opened a prompt asked the page for its worlds, which it cannot answer until the prompt is closed",
   "fix": "oss-invisible/core@e47fa9f86e80627933abd23e8eaf518336162276",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3159,7 +3159,7 @@
   ],
   "defect": "the version and the series run of ci/wrapper-proof.json were judged on a pull request only when its head branch was release/*, where release_proof.py refuses to run: on the release pull request of core 77.92.0 (core#526) a wrong proof would have been seen only on the tag, and a tag is not deleted",
   "fix": "oss-invisible/core@bf01f6056d822dd0ec10cbd7ac31d4d31e2ecf28",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3170,7 +3170,7 @@
   ],
   "defect": "the release proof chose the previous release of the declared commit by taking the highest published version below its number: the commit of the proof of core 77.92.0 still said 77.65.2, already published, so the suite list of 77.65.0 was used",
   "fix": "oss-invisible/core@5e2085cfee183fb0b269f97b2565a51489361005",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3203,7 +3203,7 @@
   ],
   "defect": "hover() on the pixel of the last mouse move sent no move the page could get (the engine drops a move that stays on its pixel, and a resting hand sent none): after a navigation the element under the pointer got no mouseover",
   "fix": "oss-invisible/core@3a714acbdbef59f99c34482aa18b27856b06bd9e",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {
@@ -3214,7 +3214,7 @@
   ],
   "defect": "hover() on the pixel of the last mouse move did not move at all when no point beside it was on the element (one or two pixels, or almost all covered), so the move never landed",
   "fix": "oss-invisible/core@e20d3a81ff27a3d9eb31d445348528fcabcf94a4",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  },
  {

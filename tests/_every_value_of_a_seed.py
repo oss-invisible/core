@@ -245,6 +245,15 @@ def prefs_with_the_manifest_of_before_the_localized_names(prefs):
     return dict(prefs, **{name: manifest_before_the_localized_names(prefs[name])})
 
 
+def with_the_ladder_of_before(prefs_of):
+    """`prefs_of` with the coverage ladder Windows had before 400ad180 put back: the one of the declared ClearType, which
+    the Linux engine still takes; on Windows each byte keeps its value now."""
+    def prefs(profile, platform):
+        ladder = ",".join(str(int(v)) for v in profile.font.alpha_ladder)
+        return dict(prefs_of(profile, platform), **{"zoom.stealth.text.coverage_ladder": ladder})
+    return prefs
+
+
 def manifest_before_the_finale(manifest):
     """The font manifest as it was before two changes of the fonts, both the same for every seed: Candara Light said
     weight 400 (c6a4230a declares the 300 DirectWrite gives it), and the seven optical-size aliases retail does not
