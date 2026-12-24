@@ -219,10 +219,10 @@ def test_the_states_of_the_document_we_asked_for_survive_the_next_navigation_sta
            ("Page.eventFired", {"frameId": "F1", "name": "load"}),
            ("Page.navigationStarted", {"frameId": "F1", "navigationId": "B"}))
     for state in ("commit", "domcontentloaded", "load"):
-        v.wait_for_state("F1", state, navigation="A", timeout=0.3)
+        v.wait_for_state("F1", state, navigation="A", timeout=0)
     # B started and has not committed: a wait for B does not read A's states
     with pytest.raises(TimeoutError):
-        v.wait_for_state("F1", "commit", navigation="B", timeout=0.3)
+        v.wait_for_state("F1", "commit", navigation="B", timeout=0)
     events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "B", "url": "http://b/", "name": ""}))
     assert v.frames["F1"].states == {"commit"}, "A's states survived B's commit"
 
@@ -237,9 +237,9 @@ def test_an_action_waits_for_the_commit_of_the_navigation_it_started_not_of_the_
     since = v.mark("F1")
     events(v, ("Page.navigationStarted", {"frameId": "F1", "navigationId": "B"}))
     with pytest.raises(TimeoutError):
-        v.wait_for_action_signals("F1", since, timeout=0.3)
+        v.wait_for_action_signals("F1", since, timeout=0)
     events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "B", "url": "http://a/b"}))
-    v.wait_for_action_signals("F1", since, timeout=1.0)
+    v.wait_for_action_signals("F1", since, timeout=0)
 
 
 def test_sameDocumentNavigation_does_NOT_reset_the_states():
