@@ -12,7 +12,7 @@ from pathlib import Path
 from invisible_core._fpforge.generate import REGISTRY, generate_profile
 from invisible_core import translate_profile_to_prefs
 
-DATA = Path(__file__).resolve().parents[1] / "src" / "invisible_core" / "_fpforge" / "data"
+DATA = Path(__file__).resolve().parents[1] / "src" / "invisible_core" / "data" / "machine"
 SEEDS = range(200)
 
 
