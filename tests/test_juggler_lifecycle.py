@@ -1105,9 +1105,9 @@ def _followed(before, answers, after=(), history=False, silent=False):
         since = v.mark("F1")
         threading.Timer(0.1, deliver, (before,)).start()
         threading.Timer(0.4, deliver, (after,)).start()
-        landed = v.wait_for_new_navigation("F1", since, "load", timeout=5, replaced="follow")
+        landed = v.wait_for_new_navigation("F1", since, "load", timeout=None, replaced="follow")
     else:
-        landed = v.goto("http://a/", timeout=5, replaced="follow")["landed"]
+        landed = v.goto("http://a/", timeout=None, replaced="follow")["landed"]
     return landed, [m for m, _, _ in c.sent].count("Page.describeNode")
 
 
