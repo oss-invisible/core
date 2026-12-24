@@ -257,8 +257,8 @@ STORAGE_QUOTA_MB = read("storage_quota", RETAIL)["quota_mb"]
 #  The font manifest, verbatim.
 #
 #  GENERATED - produced by scripts/gen_bundle_font_manifest.py in the Firefox
-#  tree from the 120 bundled font files, and pasted here. Do not hand-edit: the
-#  numbers are read out of each face's OS/2, hhea and head tables, so a value
+#  tree from the 143 bundled font files, and pasted here. Do not hand-edit: the
+#  numbers are read out of each face's OS/2, hhea and head tables (the weight of a static face is DirectWrite's), so a value
 #  typed here would describe a font that does not exist.
 #
 #  A raw string on purpose: the alias comment carries two backslashes
@@ -510,12 +510,12 @@ F|Candara
 f|Candara.ttf|0|400|400|100|100|normal|Candara|2048|1950|550|0|950|1308|-133|20|530|102
 f|Candarab.ttf|0|700|700|100|100|normal|Candara-Bold|2048|1950|550|0|950|1308|-133|20|530|102
 f|Candarai.ttf|0|400|400|100|100|italic|Candara-Italic|2048|1950|550|0|961|1308|-133|20|530|102
-f|Candaral.ttf|0|400|400|100|100|normal|Candara-Light|2048|1950|550|0|950|1303|-75|50|450|50
-f|Candarali.ttf|0|400|400|100|100|italic|Candara-LightItalic|2048|1950|550|0|961|1303|-75|50|455|50
+f|Candaral.ttf|0|300|300|100|100|normal|Candara-Light|2048|1950|550|0|950|1303|-75|50|450|50
+f|Candarali.ttf|0|300|300|100|100|italic|Candara-LightItalic|2048|1950|550|0|961|1303|-75|50|455|50
 f|Candaraz.ttf|0|700|700|100|100|italic|Candara-BoldItalic|2048|1950|550|0|961|1308|-133|20|530|102
 F|Candara Light
-f|Candaral.ttf|0|400|400|100|100|normal|Candara-Light|2048|1950|550|0|950|1303|-75|50|450|50
-f|Candarali.ttf|0|400|400|100|100|italic|Candara-LightItalic|2048|1950|550|0|961|1303|-75|50|455|50
+f|Candaral.ttf|0|300|300|100|100|normal|Candara-Light|2048|1950|550|0|950|1303|-75|50|450|50
+f|Candarali.ttf|0|300|300|100|100|italic|Candara-LightItalic|2048|1950|550|0|961|1303|-75|50|455|50
 F|Comic Sans MS
 f|comic.ttf|0|400|400|100|100|normal|ComicSansMS|2048|2257|597|0|1105|1554|-272|175|630|175
 f|comicbd.ttf|0|700|700|100|100|normal|ComicSansMS-Bold|2048|2257|597|0|1105|1554|-272|175|630|175
