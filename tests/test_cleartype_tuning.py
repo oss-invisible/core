@@ -51,4 +51,4 @@ def test_baseline_protection_is_on_with_only_its_canvas_target():
     prefs = _prefs()
     assert prefs["privacy.baselineFingerprintingProtection"] is True
     assert prefs["privacy.baselineFingerprintingProtection.overrides"] == (
-        "-ScreenAvailToResolution,-MaxTouchPointsCollapse")
+        "-ScreenAvailToResolution,-MaxTouchPointsCollapse,+DeviceSensors")  # +DeviceSensors: no motion event of the host

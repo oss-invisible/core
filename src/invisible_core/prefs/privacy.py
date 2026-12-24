@@ -25,7 +25,10 @@ BASELINE = (
     fixed("privacy.fingerprintingProtection.pbmode", False, source=_PROTECTION),
     fixed("privacy.fingerprintingProtection.remoteOverrides.enabled", False, source=_PROTECTION),
     fixed("privacy.baselineFingerprintingProtection", True, source=_PROTECTION),
-    fixed("privacy.baselineFingerprintingProtection.overrides", "-ScreenAvailToResolution,-MaxTouchPointsCollapse", source=_PROTECTION),
+    # DeviceSensors on: the declared PC has no motion sensor, and Firefox's own gate (nsDeviceSensors.cpp,
+    # IsSensorAllowedByPref) then registers no sensor and delivers no event, with DeviceMotionEvent and the ondevice*
+    # attributes left where retail has them (the device.sensors.* prefs would remove the interfaces).
+    fixed("privacy.baselineFingerprintingProtection.overrides", "-ScreenAvailToResolution,-MaxTouchPointsCollapse,+DeviceSensors", source=_PROTECTION),
     # The only exception to parity: without a key every download would POST the `no-google-safebrowsing-api-key` sentinel to
     # Google, which no retail emits. It comes out when the build carries the key file.
     fixed("browser.safebrowsing.downloads.remote.enabled", False, source=_SAFEBROWSING),
