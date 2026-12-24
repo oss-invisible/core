@@ -180,6 +180,48 @@ def with_the_windows_version(env: Mapping[str, str], declared_version: Optional[
     return result
 
 
+#: Every name the start of the engine adds to its own environment after a second thread lives, with the value it has from the
+#: start instead. A new name makes glibc (before 2.41) move `environ` while another thread walks it, and the browser dies in
+#: `getenv` (the `getenv` calls inside libc, as `iconv_open`'s, do not take the lock of mozglue's interposer); a name that is
+#: already there is replaced in place. Each value is the one the engine reads as "not set", or the one Firefox itself always
+#: writes; the reader that decides it, in the engine's source, is next to it. No page reads any of them.
+AT_START = {
+    # Empty is absent for their readers.
+    "MOZ_APP_SILENT_START": "",  # nsAppStartup.cpp: `strcmp(value, "") != 0`
+    "SELECTABLE_PROFILE_RESET_PATH": "",  # CmdLineAndEnvUtils.cpp GetFileFromEnv: `!*arg` is no file
+    "SELECTABLE_PROFILE_RESET_STORE_ID": "",  # nsToolkitProfileService.cpp: an empty string either way, and writes "" itself
+    "STEALTHFOX_PINGSENDER_ROUTE": "",  # StealthPingsenderRoute.sys.mjs: `if (!raw)`
+    "XRE_PROFILE_LOCAL_PATH": "",  # GetFileFromEnv
+    "XRE_START_OFFLINE": "",  # nsAppRunner.cpp: EnvHasValue
+    "XUL_APP_FILE": "",  # nsBrowserApp.cpp: `!appDataFile || !*appDataFile`
+    "XRE_BINARY_PATH": "",  # no reader
+    "XRE_RESTARTED_BY_PROFILE_MANAGER": "",  # nsToolkitProfileService.cpp: EnvHasValue
+    "MOZ_LAUNCHED_CHILD": "",  # nsAppRunner.cpp: EnvHasValue
+    "MOZ_CRASHREPORTER_EVENTS_DIRECTORY": "",  # read only by the crash reporter, which never starts; written before any reader
+    "MOZ_CRASHREPORTER_DATA_DIRECTORY": "",
+    "MOZ_CRASHREPORTER_PING_DIRECTORY": "",
+    # The one reader that tells empty from absent: nsAppStartup.cpp:953 `if (xreProfilePath)`, TrackStartupCrashBegin, which then does not count a
+    # startup crash of a profile whose lock was taken over. Safe mode is off for every session (`max_resumed_crashes` -1).
+    "XRE_PROFILE_PATH": "",
+    # The value Firefox writes.
+    "NO_AT_BRIDGE": "1",  # nsAppRunner.cpp, written on every start
+    "__GL_ALLOW_FXAA_USAGE": "0",  # gfxPlatformGtk.cpp, written on every start
+    "mesa_glthread": "false",  # gfxPlatformGtk.cpp InitMesaThreading: glthread is off on X11 with EGL, which every session is
+}
+
+
+def at_start(headless: bool) -> Dict[str, str]:
+    """What the process about to start carries so that its startup adds no name to `environ` (`AT_START`), on Linux; nothing
+    elsewhere (Windows has no `environ` that moves under a reader). `MOZ_HEADLESS` only with `-headless`, when Firefox writes
+    it itself: its readers ask whether the name is there (gfxPlatform.cpp IsHeadless), so an empty one would mean headless."""
+    if not sys.platform.startswith("linux"):
+        return {}
+    out = dict(AT_START)
+    if headless:
+        out["MOZ_HEADLESS"] = "1"
+    return out
+
+
 def _takes_a_file(folder: str) -> bool:
     """Whether a file can really be written under `folder`, which is made if it is not there."""
     try:

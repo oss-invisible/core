@@ -1667,6 +1667,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
 
     full_env = _engine_env.compose(os.environ if env is None else env, locale, windows_version)
     full_env.update(_engine_env.a_cache_it_can_write(full_env))
+    full_env.update(_engine_env.at_start(headless))
     spawn = _spawn_windows if sys.platform == "win32" else _spawn_posix
     try:
         to_browser, from_browser, p = spawn(executable, argv, full_env)

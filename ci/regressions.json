@@ -3293,5 +3293,27 @@
   "fix": "oss-invisible/core@f7421e9b6f7a8cb5a85449733ed1b034dd4adc07",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_startup_of_the_engine_adds_no_name_to_its_environment.py::test_the_process_is_born_with_every_name_its_startup_writes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Linux the startup of the engine added new names to environ while its threads ran, and the browser could die in getenv at launch (glibc before 2.41 moves the table)",
+  "fix": "oss-invisible/core@0fafc707994b791b30284beb96ac1715a817b797",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_startup_of_the_engine_adds_no_name_to_its_environment.py::test_the_value_of_the_caller_or_the_host_never_wins",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a name of the engine's startup carried by the caller or the host reached the engine in place of the value the core declares",
+  "fix": "oss-invisible/core@0fafc707994b791b30284beb96ac1715a817b797",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
  }
 ]

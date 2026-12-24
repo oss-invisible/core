@@ -323,6 +323,7 @@ def _run(argv: Sequence[str], work: Path, profile: Path, timeout_s: float) -> No
     # `MOZ_CRASHREPORTER_DISABLE=1` (a crash must not open a dialog nobody reads) and the display backend written on every launch. No locale is declared: a generation shows no
     # page. Then the per-user directories, inside `work` on every platform, so that nothing is written outside it. Stamped with the token, which the engine's children inherit.
     env = _engine_env.compose(dict(os.environ))
+    env.update(_engine_env.at_start("-headless" in argv))
     for variable, name in HOME_DIRECTORIES:
         directory = work / name
         directory.mkdir(exist_ok=True)
