@@ -14,13 +14,15 @@ import pytest
 
 from invisible_core import config, persona_file
 from invisible_core._fpforge import generate_profile
-from invisible_core._fpforge.profile import VOICES_BY_LANGUAGE
+from invisible_core._fpforge.profile import VOICES, VOICES_BY_LANGUAGE
 from invisible_core.prefs import translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
 
 SEEDS = (0, 2, 42, 970411, 2 ** 31 - 1)
 VIEWPORT = {"width": 1280, "height": 720}
+#: Two lists of one voice each, no language's: rows of the measured list.
+ONE_VOICE, ANOTHER_VOICE = VOICES.split(",")[:2]
 
 
 def prefs_of(seed, **kwargs):
@@ -54,11 +56,11 @@ def test_only_the_prefs_of_the_language_and_the_zone_change_with_them(language):
         assert {name for name in one if one[name] != other.get(name)} <= persona_file.SESSION_LOCALE_PREFS
 
 
-@pytest.mark.parametrize("pin", [None, {"hardware.voices": "Microsoft Zira - English (United States)|en-US|0|1"}], ids=("language", "pin"))
+@pytest.mark.parametrize("pin", [None, {"hardware.voices": ONE_VOICE}], ids=("language", "pin"))
 def test_voices_that_are_neither_a_languages_nor_the_pins_are_refused(pin):
     prefs = prefs_of(42, pin=pin, locale="it-IT", timezone="Europe/Rome")
     assert persona_file.take_machine(prefs)[1][0] == 42
-    prefs["zoom.stealth.voices.list"] = "Microsoft David - English (United States)|en-US|0|1"
+    prefs["zoom.stealth.voices.list"] = ANOTHER_VOICE
     with pytest.raises(persona_file.PersonaFileError, match="compose the prefs again"):
         persona_file.take_machine(prefs)
 
