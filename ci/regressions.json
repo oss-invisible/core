@@ -1382,7 +1382,7 @@
   ],
   "defect": "page.content() lost the <html> element of the document and its attributes: it gave only what is inside it",
   "fix": "oss-invisible/core@776bb11deb3befc97cb09dae0ddd52c28ad3e3f5",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#516",
   "added": "2026-12-23"
  },
  {
@@ -1393,7 +1393,7 @@
   ],
   "defect": "page.content() lost the <html> element of the document and its attributes: it gave only what is inside it",
   "fix": "oss-invisible/core@776bb11deb3befc97cb09dae0ddd52c28ad3e3f5",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#516",
   "added": "2026-12-23"
  },
  {
@@ -1741,7 +1741,7 @@
   ],
   "defect": "on Windows a profile folder whose full path is longer than 208 characters made Firefox exit with code 1 two seconds into the launch, with no reason said",
   "fix": "oss-invisible/core@3ff71c97d7784e7bfe4b2f3846b705cd557fcaea",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#516",
   "added": "2026-12-23"
  },
  {
@@ -2005,7 +2005,7 @@
   ],
   "defect": "the pipe of the browser's output was never closed: one descriptor stayed open in the launching process for every launch",
   "fix": "oss-invisible/core@44781c1518199d44428f0a8f14d5683acee28c2f",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#516",
   "added": "2026-12-23"
  },
  {
