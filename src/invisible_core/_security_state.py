@@ -32,8 +32,9 @@ or more, counted from the moment it was made. A ready directory the user gave ha
 RENEWAL. The age is that of the generation a launch is about to place (`generated_utc`). Up to RENEW_AFTER_S (24 hours) nothing is asked. Older, a daemon thread runs the same work as
 `update_security_state` and the launch does not wait: what it makes enters the cache by a rename and serves the next launch. Older than RENEW_IN_LINE_AFTER_S (5 days) the launch waits
 for it, so that a program that only ever runs for a few seconds is renewed too: it waits at most RENEW_ANSWER_S for the changes feed to answer and at most RENEW_TOTAL_S in all, and
-then starts with what there is while the thread goes on. A renewal that fails, or that a launch stopped waiting for, is remembered in the process and in the root (FAILURE_NAME): for
-RENEW_RETRY_S no launch of the machine starts or waits for another, and it is said once per process. With nothing newer on the server, a generation older than 24 hours is generated again from the
+then starts with what there is while the thread goes on. A renewal that fails, or that a launch stopped waiting for, is remembered in the root (FAILURE_NAME): for
+RENEW_RETRY_S no launch of the machine starts or waits for another, and it is said once per process. Where the cache cannot be written (an image mounted read-only) a renewal could keep
+nothing, not even its failure: none is started, nobody is asked and no launch waits. With nothing newer on the server, a generation older than 24 hours is generated again from the
 data the server just confirmed current. One renewal at a time in a process and, by the lock, on a machine: while another process holds the lock nothing is downloaded. Where no lock can be taken (a root that cannot be written, a filesystem with no locks) the work goes on without one.
 
 THE ROADS:
@@ -255,6 +256,21 @@ def _finish_generating() -> None:
     _EXITING.set()
     if _GENERATING.acquire(timeout=GENERATE_TIMEOUT_S + 10):
         _GENERATING.release()
+
+
+def _can_be_written(root: Path) -> bool:
+    """Whether what a renewal makes can be put in place: it is built beside the root and renamed into it. A directory is made and removed in each
+    of the two, because `os.access` answers yes on Windows for a directory that refuses every write."""
+    for each in (root, root.parent):
+        probe = each / (".write-probe.%d.%d" % (os.getpid(), threading.get_ident()))
+        try:
+            probe.mkdir()
+            probe.rmdir()
+        except FileExistsError:
+            pass
+        except OSError:
+            return False
+    return True
 
 
 def _older_than(updated_utc: Optional[str], now: datetime, limit_s: float) -> bool:
@@ -630,7 +646,7 @@ def _renewal(root: Path, eng: _Engine, now: datetime, answered: threading.Event)
 def _renew_if_old(root: Path, eng: _Engine, ready: Ready, now: datetime) -> Ready:
     """What a launch places, after the renewal its age asks for (see RENEWAL at the top): `ready` itself unless the launch waited and a newer one is in the cache."""
     global _RENEWAL
-    if not _older_than(ready.updated_utc, now, RENEW_AFTER_S) or _failed_lately(root, now):
+    if not _older_than(ready.updated_utc, now, RENEW_AFTER_S) or _failed_lately(root, now) or not _can_be_written(root):
         return ready
     with _RENEWAL_LOCK:
         if _RENEWAL is None or not _RENEWAL[0].is_alive():

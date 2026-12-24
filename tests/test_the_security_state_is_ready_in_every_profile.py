@@ -1198,6 +1198,36 @@ def test_a_server_that_does_not_answer_delays_an_old_launch_only_by_its_bound(ca
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("age", [25 * HOUR, timedelta(days=6)], ids=("25h", "6d"))
+def test_where_the_cache_cannot_be_written_nobody_is_asked_and_no_launch_waits(cache, service, engine, monkeypatch, capsys, age):
+    """An image prepared with `fetch` and mounted read-only: a renewal there can keep neither what it makes nor that it failed, so every launch
+    asked Mozilla again and, from five days on, waited for the answer."""
+    first, _ = ss.update_security_state(now=T0)
+    service.calls.clear()
+    real = ss.Path.mkdir
+
+    def refused(self, *args, **kwargs):
+        if self.name.startswith(".write-probe"):
+            raise PermissionError(13, "read-only", str(self))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(ss.Path, "mkdir", refused)
+    capsys.readouterr()
+    assert REAL_ENSURE(now=T0 + age).path == first
+    assert ss._RENEWAL is None and service.calls == [] and engine.runs == [BUILD_A]
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.integration
+def test_the_look_at_a_cache_that_can_be_written_leaves_nothing_in_it(cache, service, engine):
+    ss.update_security_state(now=T0)
+    root = root_of(cache)
+    before = sorted(p.name for each in (root, root.parent) for p in each.iterdir())
+    assert ss._can_be_written(root) is True and ss._can_be_written(root / "none") is False
+    assert sorted(p.name for each in (root, root.parent) for p in each.iterdir()) == before
+
+
+@pytest.mark.integration
 def test_a_renewal_that_fails_lets_the_launch_start_and_says_so(cache, service, engine, capsys):
     first, _ = ss.update_security_state(now=T0)
     service.offline = True
