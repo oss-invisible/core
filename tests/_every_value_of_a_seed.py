@@ -99,11 +99,16 @@ AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
 
 
 def gpu_pref_as_three(prefs):
-    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`)."""
+    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`), and AV1 put back as every
+    card decoding it in hardware, which the two codec prefs said before they followed the card (data/machine/video_decode.json)."""
     from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
     prefs = dict(prefs)
     gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
     prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
+    support = prefs["zoom.stealth.media.decode_support"]
+    if support.endswith("video/av1|sw"):
+        prefs["zoom.stealth.media.decode_support"] = support[:-len("sw")] + "swhw"
+    prefs["zoom.stealth.media.decoding_info"] = prefs["zoom.stealth.media.decoding_info"].replace("|av01|110", "|av01|111")
     return prefs
 
 

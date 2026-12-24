@@ -1,13 +1,16 @@
 """The prefs of the audio output, the media devices, the codecs and the WebGPU adapter (core-15, page-11).
 
-Every value is retail Windows Firefox's, declared: the host's decoders, audio stack and adapter are not asked.
+Every value is retail Windows Firefox's, declared: the host's decoders, audio stack and adapter are not asked. AV1
+hardware decoding is the declared card's own (data/machine/video_decode.json, from the makers' matrices).
 """
 from __future__ import annotations
 
 from .._fpforge.declare import fixed, pref
 from ..data import RETAIL as _RETAIL, read as _read_data
 
-# Retail Windows 159 decodes these in software and hardware (AAC in software); NEWLINE-separated, because a comma is
+_CARD_DECODES_AV1 = _read_data("video_decode")["av1"]
+
+# Retail Windows 159 decodes these in software and hardware (AAC in software); AV1 is the card's; NEWLINE-separated, because a comma is
 # inside the value of a multi-codec type.
 _WIN_DECODE_SUPPORT = chr(10).join([
     "video/avc|swhw",
@@ -44,9 +47,20 @@ _WIN_WEBGPU_FEATURES = chr(10).join(_WEBGPU["features"])
 _WIN_WEBGPU_LIMITS = chr(10).join(f"{name}={value}" for name, value in _WEBGPU["limits"])
 
 
-def _decode_support(av1_enabled: bool) -> str:
-    """AV1 follows media.av1.enabled: off, every one of retail's decoders declines it, so it is "no"."""
-    return chr(10).join([_WIN_DECODE_SUPPORT, "video/av1|" + ("swhw" if av1_enabled else "no")])
+def _decode_support(av1_enabled: bool, device: str) -> str:
+    """AV1 follows media.av1.enabled: off, every one of retail's decoders declines it, so it is "no". On, it is "sw"
+    on a card with no AV1 decoder, which retail decodes in software."""
+    av1 = "no" if not av1_enabled else "swhw" if _CARD_DECODES_AV1[device] else "sw"
+    return chr(10).join([_WIN_DECODE_SUPPORT, "video/av1|" + av1])
+
+
+def _decoding_info(device: str) -> str:
+    """On a card with no AV1 decoder the AV1 rows are not power efficient: retail answers powerEfficient with the
+    hardware decoder (MediaCapabilities::CreateVideoDecodingInfo), which the card does not have."""
+    if _CARD_DECODES_AV1[device]:
+        return _WIN_DECODING_INFO
+    return chr(10).join(row[:-3] + "110" if row.split("|")[1] == "av01" else row
+                        for row in _WIN_DECODING_INFO.split(chr(10)))
 
 
 NODES = (
@@ -66,9 +80,9 @@ NODES = (
     pref("media.webm.enabled", ("codec.mediasource_webm",)),
     pref("media.mp4.enabled", ("codec.mediasource_mp4",)),
     # The declared answers, consulted by the engine before any decoder is asked.
-    pref("zoom.stealth.media.decode_support", ("codec.av1_enabled",), _decode_support),
+    pref("zoom.stealth.media.decode_support", ("codec.av1_enabled", "gpu.device"), _decode_support),
     fixed("zoom.stealth.media.encode_support", _WIN_ENCODE_SUPPORT, source="data/retail/media_encode.json"),
-    fixed("zoom.stealth.media.decoding_info", _WIN_DECODING_INFO, source="retail Windows Firefox, run headed"),
+    pref("zoom.stealth.media.decoding_info", ("gpu.device",), _decoding_info),
     # GTK builds drop the hardware bit of VP8 after the declared answer unless this is on; Windows has no such step.
     fixed("media.navigator.mediadatadecoder_vp8_hardware_enabled", True,
           source="MediaDataCodec.cpp, AdjustWebrtcDecodeSupportVP8"),

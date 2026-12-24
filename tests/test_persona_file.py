@@ -1139,14 +1139,16 @@ def test_the_pref_holds_the_three_values_of_the_persona_of_the_pool_for_every_pe
 
 
 #: What a GPU of the pool decides besides the composite, and that holds from the NEXT start: the blocklist outcome of the graphics features of the
-#: real device behind the renderer (`gpu.device`). It is the list of `elenco-vivi.md` («gpu.device con lo stato delle funzioni grafiche»).
-GPU_PREFS_FROM_THE_NEXT_START = frozenset({"zoom.stealth.gfx.feature_status"})
+#: real device behind the renderer (`gpu.device`) and what its video engine decodes (data/machine/video_decode.json). It is the list of
+#: `elenco-vivi.md` («gpu.device con lo stato delle funzioni grafiche»).
+GPU_PREFS_FROM_THE_NEXT_START = frozenset({"zoom.stealth.gfx.feature_status", "zoom.stealth.media.decode_support",
+                                           "zoom.stealth.media.decoding_info"})
 
 
 def test_two_gpus_of_the_pool_differ_in_the_prefs_a_running_browser_reads_only_in_the_composite():
     """The composite (`zoom.stealth.webgl.persona`: renderer, vendor, integer parameters) is ALL the GPU a page reads while the browser runs: the
     same machine given any two GPUs of the pool is composed with prefs that differ in it and, from the next start, in the outcome of the
-    graphics features of the device. Any other pref that moves with the GPU (the float and shader parameters, the extension lists, WebGL 2,
+    graphics features and the video decoding of the device. Any other pref that moves with the GPU (the float and shader parameters, the extension lists, WebGL 2,
     the samples) would be a second truth a change of the composite leaves behind, and the change would be seen as two GPUs by a page."""
     base = generate_profile(SEED)
     pool = _webgl_personas._gpu_pool()

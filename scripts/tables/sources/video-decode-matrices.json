@@ -1,0 +1,135 @@
+{
+ "_meta": {
+  "kept on": "2026-12-24",
+  "script": "scripts/tables/video_decode.py",
+  "documents": {
+   "https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new": "ab3b66ce2930fff3443494ccda2055cdcd8da2096bf47db6224346521babc895",
+   "https://raw.githubusercontent.com/intel/media-driver/master/README.md": "b81721b5cf88791d252f87b9c21e8dfb1db73737d21b0076c06c6c290ded2121",
+   "https://www.amd.com/en/products/specifications/graphics.html": "2220fe5065f60c33a78891c77e2f8117e77337901edfb1d247652ed7677c695f",
+   "https://raw.githubusercontent.com/torvalds/linux/master/drivers/gpu/drm/amd/amdgpu/vi.c": "634bb3e4360ff309bfb4b5a4da0262830625dc9931dfc0b9830d7e92bfcaec15",
+   "https://raw.githubusercontent.com/torvalds/linux/master/drivers/gpu/drm/amd/amdgpu/soc15.c": "b7b0ff9f6508ba7fd95f636a1d8bec449d67ba596ab165195ebbcf9fbf8c3204"
+  }
+ },
+ "devices": {
+  "adliris_7085": {
+   "url": "https://raw.githubusercontent.com/intel/media-driver/master/README.md",
+   "row": "AV1 8bit, TGLx",
+   "cell": "D",
+   "av1": true
+  },
+  "arl_6629": {
+   "url": "https://raw.githubusercontent.com/intel/media-driver/master/README.md",
+   "row": "AV1 8bit, MTLx",
+   "cell": "D/E D/E",
+   "av1": true
+  },
+  "gtx1650_62101": {
+   "url": "https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new",
+   "row": "GeForce GTX 1650 (all variants)",
+   "cell": "AV1 8 bit NO",
+   "av1": false
+  },
+  "gtx980_58278": {
+   "url": "https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new",
+   "row": "GeForce GTX 960 Ti / 970 / 980",
+   "cell": "AV1 8 bit NO",
+   "av1": false
+  },
+  "icl_2145": {
+   "url": "https://raw.githubusercontent.com/intel/media-driver/master/README.md",
+   "row": "AV1 8bit, ICL",
+   "cell": "",
+   "av1": false
+  },
+  "irisxe_7085": {
+   "url": "https://raw.githubusercontent.com/intel/media-driver/master/README.md",
+   "row": "AV1 8bit, TGLx",
+   "cell": "D",
+   "av1": true
+  },
+  "renoir_21925": {
+   "url": "https://raw.githubusercontent.com/torvalds/linux/master/drivers/gpu/drm/amd/amdgpu/soc15.c",
+   "row": "rn_video_codecs_decode_array of soc15.c",
+   "cell": "no AV1 entry",
+   "av1": false
+  },
+  "rpl770_7092": {
+   "url": "https://raw.githubusercontent.com/intel/media-driver/master/README.md",
+   "row": "AV1 8bit, TGLx",
+   "cell": "D",
+   "av1": true
+  },
+  "rtx3060_62101": {
+   "url": "https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new",
+   "row": "GeForce RTX 3060",
+   "cell": "AV1 8 bit YES",
+   "av1": true
+  },
+  "rtx4060_62101": {
+   "url": "https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new",
+   "row": "GeForce RTX 4060",
+   "cell": "AV1 8 bit YES",
+   "av1": true
+  },
+  "rtx5060_62101": {
+   "url": "https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new",
+   "row": "GeForce RTX 5060",
+   "cell": "AV1 8 bit YES",
+   "av1": true
+  },
+  "rtx5060ti_62101": {
+   "url": "https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new",
+   "row": "GeForce RTX 5060 Ti",
+   "cell": "AV1 8 bit YES",
+   "av1": true
+  },
+  "rtx5070_62101": {
+   "url": "https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new",
+   "row": "GeForce RTX 5070",
+   "cell": "AV1 8 bit YES",
+   "av1": true
+  },
+  "rtx5080l_61742": {
+   "url": "https://developer.nvidia.com/video-encode-and-decode-gpu-support-matrix-new",
+   "row": "GeForce RTX 5080 Laptop",
+   "cell": "AV1 8 bit YES",
+   "av1": true
+  },
+  "rx580_21925": {
+   "url": "https://raw.githubusercontent.com/torvalds/linux/master/drivers/gpu/drm/amd/amdgpu/vi.c",
+   "row": "cz_video_codecs_decode_array of vi.c; Radeon RX 580: av1Decode not listed",
+   "cell": "no AV1 entry",
+   "av1": false
+  },
+  "rx6600_32015": {
+   "url": "https://www.amd.com/en/products/specifications/graphics.html",
+   "row": "AMD Radeon RX 6600",
+   "cell": "av1Decode yes",
+   "av1": true
+  },
+  "rx7600_32015": {
+   "url": "https://www.amd.com/en/products/specifications/graphics.html",
+   "row": "AMD Radeon RX 7600",
+   "cell": "av1Decode yes",
+   "av1": true
+  },
+  "uhd620_2145": {
+   "url": "https://raw.githubusercontent.com/intel/media-driver/master/README.md",
+   "row": "AV1 8bit, KBLx",
+   "cell": "",
+   "av1": false
+  },
+  "uhd630_2145": {
+   "url": "https://raw.githubusercontent.com/intel/media-driver/master/README.md",
+   "row": "AV1 8bit, KBLx",
+   "cell": "",
+   "av1": false
+  },
+  "uhd770_7092": {
+   "url": "https://raw.githubusercontent.com/intel/media-driver/master/README.md",
+   "row": "AV1 8bit, TGLx",
+   "cell": "D",
+   "av1": true
+  }
+ }
+}
