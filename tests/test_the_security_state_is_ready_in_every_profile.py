@@ -867,7 +867,7 @@ def test_a_state_the_user_gave_is_copied_as_it_is_and_nothing_is_asked(cache, se
 
 @pytest.mark.unit
 def test_a_state_the_user_gave_with_no_data_copies_nothing(cache, service, engine, tmp_path, monkeypatch):
-    """The state of CI (`ci/security-state`): a result and no `security_state/`; a launch copies nothing and does not fail."""
+    """A result and no `security_state/`: a launch copies nothing and does not fail."""
     given = tmp_path / "given"
     given.mkdir()
     (given / SECURITY_STATE_RESULT_NAME).write_text("{}")
