@@ -70,6 +70,8 @@ class ActionMissed(RuntimeError):
 #: (`_retryPointerAction`): None is the engine's "only if needed" scroll of the point, then the element scrolled to the end, the centre
 #: and the start of its boxes, and over again. The engine moves only the axis that is out of view, so a point that is in view but under
 #: an overlay scrollbar, or a sticky header, stays where it is however many times it is asked.
+#: The element's scroll is `scrollIntoView`, so the page gets no wheel events from it, as from the engine's scroll of the point. A
+#: change that makes scrolling go through the wheel has to take this path through the wheel too.
 _RETRY_ALIGNMENTS = (None, "end", "center", "start")
 
 
