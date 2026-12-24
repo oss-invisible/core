@@ -1480,7 +1480,7 @@
    "windows"
   ],
   "defect": "the check of the published seals read only the first 100 releases of the engine, so with more an engine that exists read as deleted",
-  "fix": "oss-invisible/core@2c0c8686cd3d8d158d35f1119c11bd15ec0eb97b",
+  "fix": "oss-invisible/core@46100ad9ad159a2100c4b20d4e6a67712d10664b",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
  },
