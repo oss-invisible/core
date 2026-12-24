@@ -3216,5 +3216,16 @@
   "fix": "oss-invisible/core@e20d3a81ff27a3d9eb31d445348528fcabcf94a4",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_a_following_goto_answers_with_the_error_when_the_error_page_has_started",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto with replaced=\"follow\" followed the navigation that took the frame after any abort, not only a stop: when the browser's error page had started before the waiter woke, a load that failed with NS_ERROR_OFFLINE ran into its timeout instead of raising that error",
+  "fix": "oss-invisible/core@2fe9301bc6be339a8bb7d88a53b60162d109b1de",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
  }
 ]

@@ -1326,3 +1326,48 @@ def test_the_mark_of_a_page_that_does_not_answer_after_a_stop_times_out():
     c.send = send
     with pytest.raises(TimeoutError, match="did not answer"):
         v.mark_after_a_stop("F1", None)
+
+
+# ── a goto that follows a replacing navigation ──────────────────────────────
+# `replaced="follow"` follows only a stop: a load that failed is its error, even
+# when the browser's error page has already started when the waiter wakes.
+
+def _follow(sequence):
+    """A `goto` of http://a/ that follows, the whole `sequence` told before it
+    looks again (the lock is held while the events are delivered)."""
+    c, v = _loaded_page({"Page.navigate": {"navigationId": "N1"}})
+    real_send = c.send
+
+    def at_once():
+        with v._cv:
+            events(v, *sequence)
+
+    def send(method, *args, **kwargs):
+        out = real_send(method, *args, **kwargs)
+        if method == "Page.navigate":
+            threading.Timer(0.1, at_once).start()
+        return out
+    c.send = send
+    return v.goto("http://a/", replaced="follow")
+
+
+def test_a_following_goto_answers_with_the_error_when_the_error_page_has_started():
+    with pytest.raises(NavigationError) as failed:
+        _follow([_nav("Started", "N1"),
+                 _nav("Aborted", "N1", errorText="NS_ERROR_OFFLINE"),
+                 _nav("Started", "N2")])
+    assert str(failed.value) == "NS_ERROR_OFFLINE"
+
+
+def test_a_following_goto_still_follows_a_stop():
+    result = _follow([_nav("Started", "N1"), _nav("Started", "N2"), _abort("N1")]
+                     + _lands(url="http://b/"))
+    assert result["landed"] == "N2"
+
+
+def test_a_following_goto_takes_the_fall_back_the_engine_names_on_a_connection_error():
+    result = _follow([_nav("Started", "N1"), _nav("Started", "N2"),
+                      _nav("Aborted", "N1", errorText="NS_ERROR_CONNECTION_REFUSED",
+                           httpsFirstFallbackNavigationId="N2")]
+                     + _lands())
+    assert result["navigationId"] == "N2" == result["landed"]
