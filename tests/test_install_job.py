@@ -7,7 +7,12 @@ every workflow the corpus carries, so the two cannot disagree in silence.
 """
 from __future__ import annotations
 
+import io
+import json
 import pathlib
+import textwrap
+import urllib.parse
+import urllib.request
 
 import pytest
 
@@ -205,3 +210,23 @@ def test_the_inline_deadline_is_still_accepted_and_a_step_with_neither_is_still_
     assert install_job.problems(install_job._workflow(install_job._GOOD_ON)) == []
     assert install_job.problems(install_job._workflow(install_job._GOOD_ON, bounded=False), _tree(tmp_path, _BOUNDED_SCRIPT))
     assert any("no deadline" in p for p in install_job.problems(install_job._workflow(install_job._GOOD_ON, bounded=False)))
+
+
+def test_the_published_seals_are_checked_against_every_release_of_the_engine(monkeypatch):
+    """The API gives at most 100 releases a page: with more, an engine that exists read as deleted."""
+    text = (_ROOT / ".github" / "workflows" / "user-install.yml").read_text(encoding="utf-8")
+    step = text.split("- name: every published seal points at an engine that still exists", 1)[1]
+    body = textwrap.dedent(step.split("python - <<'PY'\n", 1)[1].split("index = json.load(", 1)[0])
+    tags = ["firefox-%d" % n for n in range(1, 121)]
+
+    def urlopen(req, timeout):
+        query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(req.full_url).query))
+        first = (int(query.get("page", 1)) - 1) * int(query["per_page"])
+        return io.BytesIO(json.dumps([{"tag_name": t} for t in tags[first:first + int(query["per_page"])]]).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("GH_TOKEN", "token-of-the-run")
+    seen = {}
+    exec(compile(body, "user-install.yml", "exec"), seen)
+    assert seen["live"] == set(tags)
+

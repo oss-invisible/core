@@ -141,8 +141,14 @@ jobs:
               with urllib.request.urlopen(req, timeout=60) as r:
                   return json.load(r)
 
-          live = {r["tag_name"] for r in
-                  gh(f"https://api.github.com/repos/{REPO}/releases?per_page=100")}
+          # Every page: the API gives at most 100 releases a page.
+          live, page = set(), 1
+          while True:
+              got = gh(f"https://api.github.com/repos/{REPO}/releases?per_page=100&page={page}")
+              live |= {r["tag_name"] for r in got}
+              if len(got) < 100:
+                  break
+              page += 1
           print("live engine releases:", sorted(live))
           if not live:
               sys.exit("::error::no engine releases found at all - refusing to "
