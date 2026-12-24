@@ -3227,5 +3227,38 @@
   "fix": "oss-invisible/core@2fe9301bc6be339a8bb7d88a53b60162d109b1de",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_scripts_read_a_command_in_utf8.py::test_no_script_reads_a_command_in_the_encoding_of_the_machine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the scripts of the CI opened commands with text=True and no encoding: on a Windows runner the answer of gh with commit messages that name fonts in other alphabets was decoded as cp1252 and the step died with a UnicodeDecodeError",
+  "fix": "oss-invisible/core@c3678eaea5b807149c11d93fa64114c99e47c341",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_ci_scripts_read_a_command_in_utf8.py::test_gh_is_read_as_utf8_by_a_machine_that_is_not",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the scripts of the CI opened commands with text=True and no encoding: on a Windows runner the answer of gh with commit messages that name fonts in other alphabets was decoded as cp1252 and the step died with a UnicodeDecodeError",
+  "fix": "oss-invisible/core@c3678eaea5b807149c11d93fa64114c99e47c341",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrapper_job_has_the_retail_firefox_before_the_wrappers_tests",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the job that runs the wrapper's tests on this core did not fetch the official retail Firefox: on Windows the three tests that compare with it failed with a missing reference",
+  "fix": "oss-invisible/core@c3678eaea5b807149c11d93fa64114c99e47c341",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
  }
 ]
