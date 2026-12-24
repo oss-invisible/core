@@ -446,9 +446,13 @@ class Lifecycle:
             f.navigation = p["navigationId"]
             f._started.setdefault(f.navigation, self.c.delivered)
             f._asked_when.setdefault(f.navigation, f.asked)
-            # ⛔ THIS is where the correctness of the whole file lives: the
-            # states of the previous document do NOT count for this one.
-            f.states = set()
+            # ⛔ The states stay: they are the COMMITTED document's, and the
+            # commit is what replaces them (Playwright's `_onClearLifecycle`).
+            # Cleared here too, a `location.replace` started by `load` erased
+            # `domcontentloaded` in the millisecond the engine delivered it,
+            # before the goto waiting for it had read it (F295). A wait anchored
+            # on a navigation does not read the old document's states:
+            # `Frame.outcome` wants its own commit first.
             return f
 
         if method == "Page.navigationCommitted":
@@ -822,7 +826,7 @@ class Lifecycle:
                 if self._link_clicks == 0:
                     if (f is None or f.navigation == since.navigation
                             or f.same_document != since.same_document
-                            or "commit" in f.states
+                            or (f._commits and f._commits[-1][1] == f.navigation)
                             or f.navigation in f.aborted):
                         return
                 self._check_alive("the navigation started by an action on frame %s"
