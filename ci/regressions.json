@@ -1463,6 +1463,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_install_job.py::test_the_published_seals_are_checked_against_every_release_of_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the check of the published seals read only the first 100 releases of the engine, so with more an engine that exists read as deleted",
+  "fix": "oss-invisible/core@c3398d41bf2a316cc12d185782c74f01ffeb3c85",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_juggler_lifecycle.py::test_goto_follows_the_fall_back_to_http",
   "os": [
    "linux",
