@@ -965,7 +965,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: oss-invisible/playwright/.github/workflows/official-suite.yml@f211fb4acd96a579319812cbab63f142a3a40a5b # f318, becomes the commit of release/77.x that merges it
+    uses: oss-invisible/playwright/.github/workflows/official-suite.yml@72709b0d8714c22b5def4d4e3b26028265d7d251 # f318, the commit of release/77.x that merged it
     with:
       wrapper_sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
       wrapper_base: release/77.x
