@@ -883,6 +883,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_headless.py::test_the_error_of_a_server_that_did_not_start_carries_what_it_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a virtual display that did not start raised an error without what the X server had written, so a user could not tell why the launch failed",
+  "fix": "oss-invisible/core@c2aa80281652bd07eecb3282d81a2876de5a9969",
+  "pr": "oss-invisible/core#500",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_dns_prefetch_of_the_channel_runs_behind_a_proxy.py::test_the_launch_does_not_turn_the_dns_prefetch_off",
   "os": [
    "linux",
