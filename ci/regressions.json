@@ -2626,5 +2626,16 @@
   "fix": "oss-invisible/core@e5f9b8f8987ec88c6832251f8df074c261b1858c",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_the_http_document_is_the_fall_back_whenever_the_abort_and_the_https_end_are_told",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto of an http address HTTPS-First upgraded failed as interrupted, or with NS_BINDING_ABORTED, when the http document committed before the abort of the upgraded load or the end of its https request was told",
+  "fix": "oss-invisible/core@59b6c4d1d0e558cd8611dc0c716d0e4a01820158",
+  "pr": "oss-invisible/core#521",
+  "added": "2026-12-24"
  }
 ]
