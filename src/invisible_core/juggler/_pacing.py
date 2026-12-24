@@ -336,6 +336,8 @@ def fit_timeline(evs: List[Ev], budget_s: float) -> List[Ev]:
       more events per second, without limit. The last event of the timeline
       and every wheel notch survive regardless - the first is where the
       movement has to end, the second carries a delta that would be lost.
+      A move closer than the floor BEFORE either of them is the one that goes:
+      kept, the pacer would hold the notch back and the series would end late.
     """
     if not evs:
         return []
@@ -361,7 +363,7 @@ def fit_timeline(evs: List[Ev], budget_s: float) -> List[Ev]:
         )
         if not keep:
             continue
-        if is_last and out and not ev.is_wheel and not out[-1].is_wheel                 and ev.t_ms - last_t < MIN_EVENT_INTERVAL_MS:
+        if (is_last or ev.is_wheel) and out and not out[-1].is_wheel and ev.t_ms - last_t < MIN_EVENT_INTERVAL_MS:
             # The destination must be dispatched, so its PREDECESSOR goes
             # instead. Keeping both unconditionally is what let this function
             # emit a gap under its own floor - measured at 1.83 ms, 547 Hz,
@@ -392,12 +394,17 @@ def fit_notches(evs: List[Ev], budget_s: float) -> List[Ev]:
     def pressed(scale: float) -> List[float]:
         return [max(MIN_NOTCH_GAP_MS, g * scale) for g in gaps]
 
+    after = evs[-1].t_ms - marks[-1]  # the move behind the last notch: the pacer holds it for the floor
+
+    def tail(scale: float) -> float:
+        return max(MIN_EVENT_INTERVAL_MS, after * scale) if after > 0 else 0.0
+
     scale, budget_ms = 1.0, budget_s * 1000.0
-    if budget_s > 0 and sum(pressed(1.0)) + evs[-1].t_ms - marks[-1] > budget_ms:
+    if budget_s > 0 and sum(pressed(1.0)) + tail(1.0) > budget_ms:
         low, high = 0.0, 1.0
         for _ in range(30):
             mid = (low + high) / 2.0
-            if sum(pressed(mid)) + (evs[-1].t_ms - marks[-1]) * mid > budget_ms:
+            if sum(pressed(mid)) + tail(mid) > budget_ms:
                 high = mid
             else:
                 low = mid
@@ -412,6 +419,8 @@ def fit_notches(evs: List[Ev], budget_s: float) -> List[Ev]:
             i += ev.is_wheel
         else:
             ev.t_ms = new[i] + (ev.t_ms - marks[i]) * scale
+    if after > 0:
+        evs[-1].t_ms = new[-1] + tail(scale)
     return fit_timeline(evs, 0.0)
 
 

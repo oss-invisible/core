@@ -70,7 +70,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "597c8b08f022a534444cfe7497b968b5899a5cf25341ea96d5aecf140768b219",
+        "prefs": "201e44627ac5f4355f17b3aa0881ecd6a88fc8808c8c984dedfd8d3cb7e8f158",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -144,39 +144,39 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "753a0731184844a902b72f56782ce20d89f8bf62c21f6b24b8e55741984c2b6f",
+        "prefs on Linux": "93fe6dd85b4f65141946187abf15e475e0b5ecbb1a46535f2e705de2ec71714d",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "f6b636935b205e162aca093cd8d50c81eaaa4e3e39173fa90da7feb4afccb7e5",
-                 "win32": "918f5d019624c5c5da63aa22e28ab218bebd54794417274b33c35aa7810f0ae0"},
+                 "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "3e22182d83c32381d5f1121131c52529b883c5835378dfb666c6849941252e7a",
+        "prefs": "b0bbea51fc718b7ca928f564790f6a7340f12f75ef8ca5099c3f22d1186ea11e",
         "profile": "a0d005eace605bd812475834b2f6c4e7da62e827ba46e5382d3cdb4319b31678",
     },
     "screen": {
-        "prefs": "bbaa3e1becf9170fb89998ddfc2d784844f0146aedf71550782497e6ef2d8156",
+        "prefs": "d2df3e5327e34465aed428f278b5c878e4719b0b3e2310daeb75c57164cdf550",
         "profile": "c2689c4e3f1339f83af382f63b7c9b82713f868120ecc2b85267bad5a76bcbc7",
     },
     "gpu.device": {
-        "prefs": "29ba52d74f622d5e402a547a58f1b90187fa2a34bc07bff5bc4388edca35cdc1",
+        "prefs": "462a6e636191665776a77f523fa8cb308b91c74dc2614320830725ac2aa81f43",
         "profile": "71816903353948d84f0cd08b9a3875633ce9a4f2caef64eac31419b9bea9f525",
     },
     "screen.taskbar_px": {
-        "prefs": "5f8651cd5529a8017003e8fb0f83f6640db5776a62fec2ae390ac82c0856dca1",
+        "prefs": "97a4d54f61dfc583d2aa28fe9fcc3013278c7f6e5a79eb211daff5661811bc61",
         "profile": "26908e6d3b17493e4f4e1d4c219603047975a6fecbc4e51990c7d2b25843b37f",
     },
     "codec": {
-        "prefs": "1ec726db94229e8db88efa325b7bd15288ba6aad9ab95c002cc1ed8f9f6e7f21",
+        "prefs": "054c486b4d25094e8e8abbfdafab47a5e3c9631f24c60fed67b8eb03bb658193",
         "profile": "d3527d7b0e1bc02307b9ce82c4a59d60f9073abf10788afd293f16e9f3ab16b5",
     },
     "hardware.concurrency": {
-        "prefs": "cf5482b3a81e3eeff640ec0ec0b9b774be1f7ec998551ce5678ad8c617fa55a5",
+        "prefs": "b09e1d916f035b359fac6f9bc86993404f883fe4ea1a20ab4502146c1e5386a1",
         "profile": "ee93cedf53cdba1414cfd99b7f38368b02f43e420a9661ce6590b2333db976fa",
     },
     "font": {
-        "prefs": "cfa8c82b717f2fceb5d21fb93f63e3148ca741fe898d1e2af018bdb78f5bf097",
+        "prefs": "308abed955b8f418ce2b33a766be3c7985133732fafca0c74532c328d515a53e",
         "profile": "fcce2631d8e33a9df53d5b118b96eef144f7eb34f232ea7d32e060ce6e3ede72",
     },
 }
@@ -311,7 +311,7 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 #: hand's were taken again for F331.
 MAIN = {
     "hand": {"linux": "f6b636935b205e162aca093cd8d50c81eaaa4e3e39173fa90da7feb4afccb7e5",
-             "win32": "918f5d019624c5c5da63aa22e28ab218bebd54794417274b33c35aa7810f0ae0"},
+             "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }

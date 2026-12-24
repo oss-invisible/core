@@ -188,6 +188,14 @@ def test_a_preference_a_page_reads_has_the_value_of_the_windows_build(name, wind
     assert prefs[name] == windows and type(prefs[name]) is type(windows)
 
 
+def test_the_http_cache_is_sized_as_on_a_pc_with_room_and_not_by_the_host():
+    """Firefox sizes the cache from the free disk and the RAM of the host (netwerk/cache2: SmartCacheSize, MemoryCacheCapacity)."""
+    prefs = translate_profile_to_prefs(generate_profile(7), timezone="Europe/Rome")
+    assert prefs["browser.cache.disk.smart_size.enabled"] is False
+    assert prefs["browser.cache.disk.capacity"] == 1048576
+    assert prefs["browser.cache.memory.capacity"] == 32768
+
+
 def test_a_launch_never_registers_its_binary_to_start_at_login():
     """157's first run writes a Windows Run key for the binary unless the
     first-run decision is already recorded; every launch here is a first run,

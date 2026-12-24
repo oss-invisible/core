@@ -3095,5 +3095,16 @@
   "fix": "oss-invisible/core@9bce0b8464a1e66539274507678a97fdacada68b",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_prefs.py::test_the_http_cache_is_sized_as_on_a_pc_with_room_and_not_by_the_host",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Firefox sized its HTTP cache from the free disk and the RAM of the host, which a page reads through what is still cached",
+  "fix": "oss-invisible/core@5f921e96388fb45deef19e0955e3ef62d953713e",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]

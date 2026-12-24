@@ -97,6 +97,7 @@ NODES = (
 
 _MIDDLE = "the Windows default of all.js and firefox.js; the Linux build keeps the X11 habit"
 _XP_WIN = "the XP_WIN default of StaticPrefList.yaml, all.js and firefox.js"
+_CACHE = "netwerk/cache2 CacheFileIOManager.cpp SmartCacheSize and CacheObserver.cpp MemoryCacheCapacity on a PC with room"
 
 BASELINE = (
     # The middle button as on Windows. The Linux build defaults to the X11 habit (modules/libpref/init/all.js
@@ -117,4 +118,11 @@ BASELINE = (
     fixed("full-screen-api.transition-duration.enter", "200 200", source=_XP_WIN),
     fixed("full-screen-api.transition-duration.leave", "200 200", source=_XP_WIN),
     fixed("content.sink.pending_event_mode", 1, source=_XP_WIN),
+    # The HTTP cache, which Firefox sizes from the host's free disk and RAM and a page reads through what is still cached
+    # (timing of a resource loaded before): the values of a PC with 40 GiB free or more and 8 GiB of RAM or more.
+    # netwerk/cache2/CacheFileIOManager.cpp:4483-4526 SmartCacheSize gives the cap kMaxCacheSizeKB (:67, 1 GiB) above
+    # 25 GB free; CacheObserver.cpp:99-137 MemoryCacheCapacity gives 32 MiB from 8 GiB of RAM.
+    fixed("browser.cache.disk.smart_size.enabled", False, source=_CACHE),
+    fixed("browser.cache.disk.capacity", 1048576, source=_CACHE),
+    fixed("browser.cache.memory.capacity", 32768, source=_CACHE),
 )
