@@ -1,5 +1,6 @@
 """The same page on the engine INVPW_BINARY_PATH names, three seeds; printed."""
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,7 +31,7 @@ class Handler(BaseHTTPRequestHandler):
 server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 for seed in (42, 1234, 7):
-    with InvisiblePlaywright(seed=seed, headless=True) as browser:
+    with InvisiblePlaywright(seed=seed, headless=True, binary_path=os.environ["INVPW_BINARY_PATH"]) as browser:
         page = browser.new_context().new_page()
         page.goto("http://127.0.0.1:%d/index.html" % server.server_address[1])
         page.wait_for_function("document.title === 'done'", timeout=60000)
