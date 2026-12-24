@@ -906,6 +906,47 @@ jobs:
 
   # The job lives in wrapper-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here, and so does the choice
   # of the wrapper commit: the legs check out the one `wrapper-job-needed` resolved.
+  # THE OFFICIAL SUITE OF THE WRAPPER, WITH THIS CORE. Twice a change of the core turned every branch of the wrapper red (#517, #518) while this round was green:
+  # the suite runs on the wrapper only. The jobs and the judge are the wrapper's own (its official-suite.yml, called with our commit), never a copy. A passed verdict
+  # the wrapper already has for this core and this wrapper commit (from a run of its own on a push or a dispatch) is not run a second time.
+  official-seen:
+    name: official-seen
+    needs: wrapper-job-needed
+    if: needs.wrapper-job-needed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      seen: ${{ steps.seen.outputs.seen }}
+    steps:
+      - id: seen
+        name: is there already a passed verdict of the wrapper's suite for this core and this wrapper commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          WRAPPER: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
+        run: |
+          set -euo pipefail
+          seen=false
+          # Only runs of the wrapper's own commits, never a pull_request: a pull request from a fork could upload an artifact of this name.
+          for run in $(gh api "repos/oss-invisible/playwright/actions/artifacts?name=official-passed-$CORE&per_page=50" \
+              --jq ".artifacts[] | select(.expired|not) | select(.workflow_run.head_sha == \"$WRAPPER\") | select(.workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id"); do
+            event=$(gh api "repos/oss-invisible/playwright/actions/runs/$run" --jq .event)
+            if [ "$event" = push ] || [ "$event" = workflow_dispatch ]; then seen=true; echo "passed already in run $run of oss-invisible/playwright ($event)"; break; fi
+          done
+          echo "seen=$seen" | tee -a "$GITHUB_OUTPUT"
+
+  # A workflow of the wrapper that is not there makes the whole run fail to start, so `gate` never reports: it cannot be skipped into a green.
+  official:
+    needs: [wrapper-job-needed, official-seen]
+    if: needs.official-seen.outputs.seen == 'false'
+    permissions:
+      contents: read
+      actions: read
+    uses: oss-invisible/playwright/.github/workflows/official-suite.yml@8279e4b8b819866ff4f6572838803650e74c0b26 # f318, becomes the commit of release/77.x that merges it
+    with:
+      wrapper_sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
+      core_under_test: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+
   wrapper-on-this-core:
     needs: [wrapper-job-needed]
     if: needs.wrapper-job-needed.outputs.run == 'true'
@@ -1159,7 +1200,8 @@ jobs:
   gate:
     needs: [noreply-identity, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge]
+            engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core,
+            official-seen, official, wide-judge-piece, wide-judge]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -1184,6 +1226,8 @@ jobs:
           echo "wrapper-job-needed: ${{ needs.wrapper-job-needed.result }}"
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
+          echo "official-seen: ${{ needs.official-seen.result }} (already passed: ${{ needs.official-seen.outputs.seen }})"
+          echo "official: ${{ needs.official.result }}"
           echo "wide-judge-piece: ${{ needs.wide-judge-piece.result }}"
           echo "wide-judge: ${{ needs.wide-judge.result }}"
           test "${{ needs.noreply-identity.result }}" = "success"
@@ -1213,7 +1257,15 @@ jobs:
           if [ "$WRAPPER_JOB_REQUIRED" = "true" ]; then
             test "${{ needs.wrapper-on-this-core.result }}" = "success"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "success"
+            test "${{ needs.official-seen.result }}" = "success"
+            if [ "${{ needs.official-seen.outputs.seen }}" = "true" ]; then
+              test "${{ needs.official.result }}" = "skipped"
+            else
+              test "${{ needs.official.result }}" = "success"
+            fi
           else
             test "${{ needs.wrapper-on-this-core.result }}" = "skipped"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "skipped"
+            test "${{ needs.official-seen.result }}" = "skipped"
+            test "${{ needs.official.result }}" = "skipped"
           fi
