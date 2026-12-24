@@ -3337,5 +3337,60 @@
   "fix": "oss-invisible/core@3f88c3e6b8a6349fc76493c6a661ea842d9706e9",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_vanished_world.py::test_the_action_loop_starts_over_when_the_page_takes_the_node_away_before_the_scroll[detached]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click on an element the page replaced between its quad and the scroll ended with the engine's sentence (Node is detached from document) instead of starting over: the scroll is asked of the engine on every turn, and its two refusals for a node that is gone were nobody's",
+  "fix": "oss-invisible/core@20102a1c84844a53e2e742ea49377743e8fbf723",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_vanished_world.py::test_an_action_that_does_not_wait_for_a_still_element_acts_on_one_that_never_stops",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "select_text on an element that never stops moving started over for ever: the box read after the scroll was compared with the one before it for every action, also one that does not ask for a still element",
+  "fix": "oss-invisible/core@20102a1c84844a53e2e742ea49377743e8fbf723",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_vanished_world.py::test_a_turn_that_starts_over_from_its_middle_still_ends_in_time",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a turn of the action loop that started over from its middle never looked at the deadline, so the action's timeout did not end it",
+  "fix": "oss-invisible/core@20102a1c84844a53e2e742ea49377743e8fbf723",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_prefs_name_the_machine_they_declare.py::test_the_key_names_the_machine_and_leaves_the_prefs_whole[italian-42]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the server refused the prefs get_default_stealth_prefs composes for Italian: the machine was composed again in English and the voices, which follow the language, were compared",
+  "fix": "oss-invisible/core@dc3efb5e65124b0178da2f6b3846d2ae33515602",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_where_the_cache_cannot_be_written_nobody_is_asked_and_no_launch_waits[6d]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with a cache that cannot be written every launch older than a day asked Mozilla for the security state again, and from five days on waited for the answer",
+  "fix": "oss-invisible/core@57034399dc6bacd0995edc7b3a982f4db39a82ed",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
  }
 ]
