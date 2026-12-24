@@ -102,7 +102,10 @@ def test_a_subscriber_that_raises_does_not_cost_the_others_their_event():
 
 # ── the states, and the defect that matters ─────────────────────────────────
 
-def test_navigationStarted_resets_the_states():
+def test_the_states_are_reset_by_the_commit_not_by_navigationStarted():
+    """The states belong to the committed document. Playwright clears them at the commit and not at the request (server/frames.ts at 654e165b:
+    `_onClearLifecycle` is called on commit, line 276; `frameRequestedNavigation`, lines 228-242, clears nothing).
+    """
     c, v = lifecycle()
     events(v,
            ("Page.frameAttached", {"frameId": "F1"}),
@@ -110,7 +113,9 @@ def test_navigationStarted_resets_the_states():
                                          "url": "http://a/", "name": ""}),
            ("Page.eventFired", {"frameId": "F1", "name": "load"}),
            ("Page.navigationStarted", {"frameId": "F1", "navigationId": "B"}))
-    assert v.frames["F1"].states == set(), "A's states survived into B"
+    assert v.frames["F1"].states == {"commit", "load", "domcontentloaded"}, "A is still the document in the frame"
+    events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "B", "url": "http://b/", "name": ""}))
+    assert v.frames["F1"].states == {"commit"}, "A's states survived B's commit"
 
 
 def test_THE_STATES_OF_ONE_NAVIGATION_DO_NOT_COUNT_FOR_ANOTHER():
@@ -196,6 +201,45 @@ def test_a_navigation_from_BEFORE_ours_that_commits_after_it_replaced_ours():
         v.wait_for_state("F1", "load", navigation="A", timeout=5)
     assert time.monotonic() - started < 1, "it waited instead of saying so"
     assert 'interrupted by another navigation to "http://p/"' in str(e.value), e.value
+
+def test_the_states_of_the_document_we_asked_for_survive_the_next_navigation_starting():
+    """F295, read on the wire: a page that calls `location.replace` from its `load` handler. The engine delivered our
+    document's commit, `DOMContentLoaded`, `load` and the start of the replacement within 0.2 ms, before the goto waiting
+    for them had run. Cleared at the start, `domcontentloaded` was gone and the goto timed out on a page that had reached
+    it (22 of 192, the stock driver 0). The states are the committed document's; the next commit replaces them.
+
+    Known-bad: clear `states` on `navigationStarted`.
+    """
+    c, v = lifecycle()
+    events(v,
+           ("Page.frameAttached", {"frameId": "F1"}),
+           ("Page.navigationStarted", {"frameId": "F1", "navigationId": "A"}),
+           ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "A", "url": "http://a/", "name": ""}),
+           ("Page.eventFired", {"frameId": "F1", "name": "DOMContentLoaded"}),
+           ("Page.eventFired", {"frameId": "F1", "name": "load"}),
+           ("Page.navigationStarted", {"frameId": "F1", "navigationId": "B"}))
+    for state in ("commit", "domcontentloaded", "load"):
+        v.wait_for_state("F1", state, navigation="A", timeout=0.3)
+    # B started and has not committed: a wait for B does not read A's states
+    with pytest.raises(TimeoutError):
+        v.wait_for_state("F1", "commit", navigation="B", timeout=0.3)
+    events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "B", "url": "http://b/", "name": ""}))
+    assert v.frames["F1"].states == {"commit"}, "A's states survived B's commit"
+
+
+def test_an_action_waits_for_the_commit_of_the_navigation_it_started_not_of_the_one_before():
+    """The committed document's `commit` stays while the next navigation is on its way, so an action's wait asks
+    whether the last commit is that navigation's.
+
+    Known-bad: ask only whether `commit` is among the states.
+    """
+    c, v = _committed_page()
+    since = v.mark("F1")
+    events(v, ("Page.navigationStarted", {"frameId": "F1", "navigationId": "B"}))
+    with pytest.raises(TimeoutError):
+        v.wait_for_action_signals("F1", since, timeout=0.3)
+    events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "B", "url": "http://a/b"}))
+    v.wait_for_action_signals("F1", since, timeout=1.0)
 
 
 def test_sameDocumentNavigation_does_NOT_reset_the_states():
@@ -415,10 +459,10 @@ def test_networkidle_is_never_reached_on_a_document_that_has_not_loaded(anchored
     four states, so it implies `load` the way `load` implies
     `domcontentloaded`, and ONE definition says so, for every wait.
 
-    With the requirement written into `goto`'s anchored wait only, a second
-    definition of networkidle existed beside `_reached`, and an unanchored
-    wait during a navigation still read the old page's silence: states
-    cleared by `navigationStarted`, counter at zero, quiet for seconds.
+    While a navigation is on its way, a wait anchored on it waits for its
+    document, and an unanchored one answers for the committed document, which
+    is still the old one. Playwright clears them at the commit and not at the request (server/frames.ts at 654e165b:
+    `_onClearLifecycle` is called on commit, line 276; `frameRequestedNavigation`, lines 228-242, clears nothing).
 
     Known-bad: answer networkidle from the request counter alone again, or
     gate it on `load` for one kind of wait only.
@@ -433,14 +477,20 @@ def test_networkidle_is_never_reached_on_a_document_that_has_not_loaded(anchored
     events(v, ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}))
     nav = {"navigation": "N1"} if anchored else {}
 
-    with pytest.raises(TimeoutError) as e:
-        v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 2, **nav)
-    assert "networkidle" in str(e.value)
+    if anchored:
+        with pytest.raises(TimeoutError) as e:
+            v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 2, **nav)
+        assert "networkidle" in str(e.value)
+    else:
+        v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 2)
+        assert v.frames["F1"].url == "http://old/"
 
     events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "N1",
-                                            "url": "http://new/"}),
-           ("Page.eventFired", {"frameId": "F1", "name": "load"}))
+                                            "url": "http://new/"}))
+    assert v.frames["F1"].states == {"commit"}, "the old document's states survived the commit"
+    events(v, ("Page.eventFired", {"frameId": "F1", "name": "load"}))
     v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 4, **nav)
+    assert "networkidle" in v.frames["F1"].states
 
 
 def test_networkidle_is_born_once_and_announced_without_anyone_waiting():
@@ -488,10 +538,13 @@ def test_networkidle_is_born_once_and_announced_without_anyone_waiting():
     # document); the next document does.
     events(v, ("Network.requestWillBeSent", {"requestId": "R2"}))
     assert "networkidle" in v.frames["F1"].states
+    # The next navigation starting takes nothing away: the states are the committed document's, and Playwright
+    # clears them at the commit (server/frames.ts at 654e165b: line 276, not lines 228-242).
     events(v, ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}))
-    assert "networkidle" not in v.frames["F1"].states
-    assert "networkidle2" not in v.frames["F1"].states
+    assert "networkidle" in v.frames["F1"].states
     assert heard == announced, heard  # born once: nothing announced again
+    events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "N1", "url": "http://b/"}))
+    assert v.frames["F1"].states == {"commit"}, "the previous document's states survived the commit"
 
 
 def test_the_silence_before_a_document_commits_does_not_count_for_it(monkeypatch):
