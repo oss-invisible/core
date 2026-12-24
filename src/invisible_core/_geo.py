@@ -2149,9 +2149,8 @@ def prepare_session_geo(
     ``udp_stun_servers`` is where a SOCKS5 proxy's UDP exit is measured from: a list of ``"ip:port"`` IPv4
     literals and ``"[ipv6]:port"`` IPv6 literals, ``None`` for the public defaults
     (:data:`invisible_core._udp_exit.DEFAULT_STUN_SERVERS`). A name or
-    a bad port raises ``ValueError`` naming the parameter, with or without a proxy. The Python process measures with it, and the
-    launch writes the same list to the pref the engine reads its servers from, ``stealthfox.network.exit_stun_servers``
-    (``prefs``); the browser's environment, argv and pipe never carry it.
+    a bad port raises ``ValueError`` naming the parameter, with or without a proxy. The Python process measures with it; the
+    browser's environment, argv, pipe and prefs never carry it.
 
     ``SessionGeo.exit.udp_verdict`` is always FINAL: this call waits for the UDP exchange, which has no deadline of its own (it ends
     by an answer, a refusal, the control connection closing or the end of nICEr's schedule, 11.1 s:

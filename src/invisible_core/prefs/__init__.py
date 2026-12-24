@@ -35,14 +35,12 @@ from .session import (
     DEFAULT_INVISIBLE_LIBRARIES,
     DEFAULT_SHOW_CURSOR,
     DISPLAY_CORE_OWNED_PREF,
-    EXIT_STUN_SERVERS_PREF,
     HUMANIZE_MAX_SECONDS,
     HUMANIZE_STEP_MS,
     IGNORE_OS_DEACTIVATION,
     INVISIBLE_LIBRARIES_PREF,
     OCCLUSION_TRACKING,
     Asked,
-    exit_stun_servers_pref,
     humanize_max_seconds,
     humanize_prefs,
     invisible_libraries_prefs,
@@ -272,7 +270,6 @@ def compose_session_prefs(
     survive_hard_kill: bool = False,
     preload_newtab: Optional[bool] = None,
     invisible_libraries: bool = DEFAULT_INVISIBLE_LIBRARIES,
-    udp_stun_servers: Optional[Sequence[str]] = None,
 ) -> ComposedPrefs:
     """Every pref a session runs with, in one place.
 
@@ -289,16 +286,9 @@ def compose_session_prefs(
     What each caller still owns is DELIVERY, which is the part that genuinely
     differs: the direct-launch path writes a `user.js`, the Playwright path
     passes a dict to `firefox_user_prefs=`.
-
-    `udp_stun_servers` (`"ip:port"` IPv4 and `"[ipv6]:port"` IPv6 literals; None = the defaults of the UDP measurement) is
-    the list the core measures the exit of a SOCKS5 proxy from, and the same list is written as the pref
-    `stealthfox.network.exit_stun_servers`, which is where the engine asks for its STUN observation of the exit. It is
-    keyword-only and None is the convention of every other `udp_stun_servers` of the core, so a caller that does not name
-    one gets the defaults it already measures with.
     """
     # Refused before anything is composed, so a wrong type never reaches the geo or the profile.
     libraries = invisible_libraries_prefs(invisible_libraries)
-    exit_stun_servers = exit_stun_servers_pref(udp_stun_servers)
     prefs = translate_profile_to_prefs(
         profile,
         locale=locale,
@@ -394,9 +384,6 @@ def compose_session_prefs(
     # assignment, not `setdefault`, and after the caller's overlay: this is a fact about the session, so `extra_prefs`
     # cannot change it.
     prefs[DISPLAY_CORE_OWNED_PREF] = bool(virtual_display)
-    # ALWAYS WRITTEN, plain assignment, like the pref above: the list is a fact of the session, the one the core measures the
-    # exit with, and an `extra_prefs` entry must not make the engine observe the exit from other servers than the core asked.
-    prefs[EXIT_STUN_SERVERS_PREF] = exit_stun_servers
     if survive_hard_kill:
         # A persistent profile can be hard-killed - a manager Stop, or a kill
         # mid-startup on a rapid relaunch. Keep Firefox from counting that as a

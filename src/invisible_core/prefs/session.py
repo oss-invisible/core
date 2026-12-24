@@ -16,7 +16,6 @@ from typing import Any, Dict, Optional, Sequence, Union
 from .._fpforge.declare import fixed, pref, pref_block
 from .._fpforge.profile import branding_archive, voices_for
 from .._locale import SessionLocale
-from .._udp_exit import server_text, stun_servers
 
 
 def _iana_zones() -> frozenset:
@@ -240,17 +239,3 @@ def invisible_libraries_prefs(invisible_libraries: Any) -> Dict[str, Any]:
 #: on such a display, does not read the host pointer. The core states a fact here, not a preference: it is always
 #: written, and it is plain assignment, so a caller's `extra_prefs` cannot override it.
 DISPLAY_CORE_OWNED_PREF = "zoom.stealth.display.core_owned"
-
-#: The STUN servers the engine asks for its STUN observation of the exit (``StealthExitStun.cpp``): ``ip:port`` entries
-#: separated by commas, an IPv6 literal between brackets (``[2606:4700:49::]:3478``); the engine uses the IPv6 literals and
-#: ignores the IPv4 ones, and an empty list is no binding. The core writes it at every launch from the SAME list as its UDP
-#: measurement of the exit (:func:`exit_stun_servers_pref`), so there is ONE list and ONE place that turns it into text.
-EXIT_STUN_SERVERS_PREF = "stealthfox.network.exit_stun_servers"
-
-
-def exit_stun_servers_pref(udp_stun_servers: Optional[Sequence[str]] = None) -> str:
-    """The value of :data:`EXIT_STUN_SERVERS_PREF` for ``udp_stun_servers``: the list the UDP measurement asks
-    (:func:`invisible_core._udp_exit.stun_servers`: ``None`` is :data:`invisible_core._udp_exit.DEFAULT_STUN_SERVERS`, a name,
-    an unbracketed IPv6 literal, a bad port or an empty list is a ``ValueError`` naming ``udp_stun_servers``), each server in
-    its text form, joined with commas. The one place that computes it."""
-    return ",".join(server_text(server) for server in stun_servers(udp_stun_servers))

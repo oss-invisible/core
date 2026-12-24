@@ -81,9 +81,8 @@ is how a hermetic test points the measurement at a fake STUN only the relay can 
 ``prepare_session_geo``, ``build_launch_plan``, ``get_default_stealth_prefs``, ``invisible_core.juggler.launch`` and, in the
 Playwright wrapper, of ``InvisiblePlaywright(...)`` and ``launch_server(...)``, which keep it on the session so the
 launch and every later ``new_context(proxy=...)`` measure with the SAME list. A name, an unbracketed IPv6 literal or a bad
-port raises ``ValueError`` naming ``udp_stun_servers``. The Python process measures with the list, and the launch also
-writes it to the one pref the engine reads it from, ``stealthfox.network.exit_stun_servers`` (``prefs.py``: the engine asks
-its first observation of an exit from those servers); the environment, the argv and the pipe never carry it.
+port raises ``ValueError`` naming ``udp_stun_servers``. The list is the Python process's alone: the environment, the argv,
+the pipe and the prefs of the browser never carry it.
 """
 from __future__ import annotations
 

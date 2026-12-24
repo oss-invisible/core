@@ -492,9 +492,8 @@ def test_a_session_without_a_proxy_says_its_road_is_the_direct_one(monkeypatch):
 
 
 def test_no_stun_address_reaches_the_browser(declared, monkeypatch, tmp_path):
-    """The STUN list reaches the browser in ONE place only: the pref ``stealthfox.network.exit_stun_servers`` of the profile, where the
-    engine asks for its STUN observation of the exit (``StealthPrefList.yaml``; the host IPv6 address is the road's, not this answer's). The pipe commands, the environment
-    and the argv hold none of it, and the profile holds it nowhere else."""
+    """The STUN list is where the Python process measures from, and nothing else: the pipe commands, the environment, the argv and the
+    profile hold none of it (the engine asks no STUN server for the exit)."""
     from invisible_core import prepare_session_geo
     from invisible_core.launch import build_launch_plan
     servers = declared(EXIT)
@@ -508,11 +507,9 @@ def test_no_stun_address_reaches_the_browser(declared, monkeypatch, tmp_path):
     plan = build_launch_plan(1, profile_dir=tmp_path, binary_path="firefox", timezone="Asia/Tokyo", locale="en-US",
                              udp_stun_servers=servers)
     user_js = (tmp_path / "user.js").read_text(encoding="utf-8")
-    pref_lines = [line for line in user_js.splitlines() if "stealthfox.network.exit_stun_servers" in line]
-    assert len(pref_lines) == 1 and all(n in pref_lines[0] for n in needles), pref_lines
-    rest = "\n".join(line for line in user_js.splitlines() if line not in pref_lines)
-    dumped = repr((plan.argv, plan.env)) + rest
-    assert not [n for n in needles if n in dumped], "an address of the STUN list reached the plan outside its one pref"
+    dumped = repr((plan.argv, plan.env)) + user_js
+    assert not [n for n in needles if n in dumped], "an address of the STUN list reached the plan"
+    assert "stun_servers" not in user_js
     assert not [k for k in plan.env if "STUN" in k.upper()]
 
 

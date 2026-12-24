@@ -1090,7 +1090,7 @@
   "added": "2026-12-18"
  },
  {
-  "test": "tests/test_the_exit_stun_servers_are_the_list_the_core_measures_with.py::test_the_direct_launch_writes_the_same_list_into_the_user_js",
+  "test": "tests/test_the_core_writes_no_stun_list_for_the_engine.py::test_a_launch_writes_no_stun_pref_into_the_user_js",
   "os": [
    "linux",
    "windows"
@@ -1098,7 +1098,12 @@
   "defect": "the launch did not write the STUN list of its own measurement as the pref the engine observes the exit with",
   "fix": "oss-invisible/core@cb91dbc5227d4da7c384ef3555507d0975f1bd67",
   "pr": "oss-invisible/core#408",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "tests/test_the_exit_stun_servers_are_the_list_the_core_measures_with.py::test_the_direct_launch_writes_the_same_list_into_the_user_js",
+   "why": "the engine asks no STUN server for the exit, so the core writes it no list: the test that pinned the pref holds its absence",
+   "pr": "oss-invisible/core#0"
+  }
  },
  {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv4",
