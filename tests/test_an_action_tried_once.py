@@ -27,7 +27,7 @@ class _Injected:
         self.ok = ok
         self.turns = 0
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         self.turns += 1
         return {"ok": True} if self.ok else {"ok": False, "missing": "enabled"}
 

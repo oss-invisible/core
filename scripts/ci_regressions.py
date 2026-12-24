@@ -25,6 +25,9 @@ A row carries its proof in one of three ways, and the proof is made by the `regr
     error line, one line): the compiler flag is the guard, the job log of the old code is the proof. `check` requires all three, in any row.
 `red_kind` is `test-on-base`, `defect-run` (history only) or `compile-on-base`.
 
+`forced` (a pytest row only) names a pytest plugin of the repository, `tests/forced/<name>.py`, that forces the order in which the defect
+shows (a race): `prove` runs the test with `-p tests.forced.<name>` on the parent of the fix, where it must fail, and on the head, where it
+must pass. The plugin is copied onto the parent with what it imports from `tests/`, so it may patch only what both commits have.
 `os` and `why_os` and `replaced` are optional; `os` defaults to both, and a list narrower than both needs a non-empty `why_os`.
 A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized `[..]` allowed; the file may be in any folder, such as
 `tools/tests/` or `scripts/ci/`), `tree:<path>::<name>` (pytest in another tree), `gtest:<Suite>.<Name>`, `xpcshell:<path>`,
@@ -126,7 +129,8 @@ one test in it; without a title every test of the file counts).
         into it from the head, with the ES modules it imports by a relative specifier (`from './x.mjs'`, `import './x.mjs'`,
         `import('./x.mjs')`) inside its own folder (widened to its `tests/` folder), transitively, and never a file that the fix commit
         changes other than the test file (a helper the fix adds is red, as for pytest). A `node:` row in the form "series" is proved in the
-        tree that the series runs its node tests in, where `juggler/` is the union of every `<folder>/src/juggler/` (a test may read from
+        tree that the series runs its node tests in, where `juggler/` is the union of every `<folder>/src/juggler/` and every other
+        `<folder>/src/<path>` of the parent is at `<path>`, unless two folders hold it (a test may read from
         disk a file that sits in the `src` of another folder). That tree is built apart from the worktree: `juggler/` of the parent, one
         file per path. A path held by two or more folders is red, whatever the folders, with the path and every folder in the line (the
         tree has one file per path); the head is checked the same way. The test file and its ES modules come from the head, resolved by tree
@@ -178,6 +182,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -186,7 +191,7 @@ import ci_skips  # noqa: E402 - the judge's reader, from this file's own folder
 
 RULE = "ci-14 regression registry"
 OSES = ("linux", "windows")
-KEYS = {"test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "error", "pr", "added", "replaced"}
+KEYS = {"test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "error", "pr", "added", "replaced", "forced"}
 REQUIRED = ("test", "defect", "fix", "pr", "added")
 HISTORY = ("red_on_old", "red_kind")  # a NEW pytest or tree: row carries neither (the parent-worktree proof is its proof); a NEW gtest:/xpcshell: row carries both
 RED_KINDS = ("test-on-base", "defect-run", "compile-on-base")
@@ -198,6 +203,7 @@ _COMPILE = re.compile(r"^compile:[\w=+.-]+:[\w./-]+$")
 _NODE = re.compile(r"^node:[\w./-]+\.m?js(?:#[^\n]+)?\Z")
 _FIX = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 _RUN = re.compile(r"^[\w.-]+/[\w.-]+/actions/runs/\d+(/job/\d+)?$")
+_FORCED = re.compile(r"^tests/forced/[a-z0-9_]+\.py$")
 _PR = re.compile(r"^[\w.-]+/[\w.-]+#\d+$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -330,6 +336,12 @@ def validate_row(row: object, where: str) -> list[str]:
                          "write in 'why_os' why the test cannot run on the other system"))
     if "why_os" in row and not isinstance(row["why_os"], str):
         out.append(_line(where, "field 'why_os' is not a string", "write a one-line reason"))
+    if "forced" in row:
+        if not (isinstance(row["forced"], str) and _FORCED.match(row["forced"])):
+            out.append(_line(where, "field 'forced' is not a plugin file tests/forced/<name>.py (%r)" % (row["forced"],),
+                             "write the path of the pytest plugin that forces the order, under tests/forced/"))
+        if kind_of(test) != "pytest":
+            out.append(_line(where, "field 'forced' on a row that is not a pytest id", "only a pytest row forces an order with a plugin"))
     if "replaced" in row:
         rep = row["replaced"]
         if not (isinstance(rep, dict) and set(rep) == {"old", "why", "pr"}):
@@ -412,10 +424,17 @@ def _matches_collected(test: str, collected: set[str]) -> bool:
     return test in collected or ("[" not in test and any(c.startswith(test + "[") for c in collected))
 
 
+def _inner_env() -> dict[str, str]:
+    """The environment of every pytest this judge starts: the caller's PYTEST_ADDOPTS is left out, it would change what the run selects and prints."""
+    env = dict(os.environ)
+    env.pop("PYTEST_ADDOPTS", None)
+    return env
+
+
 def _run_collect(args: list[str], python: str, cwd: Path) -> subprocess.CompletedProcess | None:
     cmd = [python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(cwd), *args]
     try:
-        return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+        return subprocess.run(cmd, cwd=str(cwd), env=_inner_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     except OSError:
         return None
 
@@ -1064,9 +1083,32 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
 PROVE_TIMEOUT = 600  # seconds for the one test on the parent
 
 
+#: Waits before each new try of a fetch that the network did not answer, 110 s in all (the waits of scripts/ci_git_network.py, which this file cannot
+#: import: a workflow reads the checker of main as a file of its own).
+FETCH_WAITS_S = (5, 15, 30, 60)
+#: What git says when it did not reach origin. A commit origin does not serve is none of these: it is asked once.
+_NETWORK_AWAY = re.compile(r"could not resolve host|unable to access|connection (?:timed out|reset|refused)|early eof|rpc failed|"
+                           r"remote end hung up|operation too slow|returned error: 5\d\d", re.I)
+
+
+def _asking_again(once) -> subprocess.CompletedProcess:
+    """`once()`, a fetch, asked again while the network does not answer."""
+    got = once()
+    for wait in FETCH_WAITS_S:
+        if got.returncode == 0 or not _NETWORK_AWAY.search(got.stderr or ""):
+            break
+        print("git fetch did not reach origin: again in %d s" % wait, file=sys.stderr, flush=True)
+        time.sleep(wait)
+        got = once()
+    return got
+
+
 def _git_out(gitdir: Path | str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=300)
+    def once():
+        return subprocess.run(["git", "-C", str(gitdir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=300)
+
+    return _asking_again(once) if args[0] == "fetch" else once()
 
 
 def _resolve_parent(root: Path, sha: str) -> tuple[str | None, str]:
@@ -1200,6 +1242,32 @@ def _missing_fixture(junit: Path) -> str | None:
     return None
 
 
+def _holds_on_head(test: str, root: Path, python: str, plugin: list[str]) -> tuple[bool, str]:
+    """(the test passes on the head with the forced order, the last lines of pytest). Passing is a test case that ran to the end: a plugin
+    that skips it or marks it xfail on the head exits 0 too, and proves nothing."""
+    env = _inner_env()
+    if (root / "src").is_dir():
+        env["PYTHONPATH"] = str((root / "src").resolve())
+    else:
+        env.pop("PYTHONPATH", None)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", *plugin]
+    with tempfile.TemporaryDirectory(prefix="prove-head-") as tmp:
+        junit = Path(tmp) / "head.xml"
+        try:
+            run = subprocess.run([*cmd, "--junit-xml", str(junit)], cwd=str(root), env=env, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=PROVE_TIMEOUT)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            return False, "the run on the head did not finish (%s)" % exc
+        try:
+            cases = list(ET.parse(junit).getroot().iter("testcase"))
+        except (OSError, ET.ParseError):
+            cases = []
+        ran = bool(cases) and not any(c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped"))
+    tail = " | ".join([ln.strip() for ln in (run.stdout + chr(10) + run.stderr).splitlines() if ln.strip()][-2:])
+    return run.returncode == 0 and ran, tail
+
+
 def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
     """(proved, what happened) for one pytest row whose fix is in this repository: its test runs on the parent of the fix."""
     test = row["test"]
@@ -1211,6 +1279,10 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
     fixed, why = _fix_files(root, parent, sha)
     if fixed is None:
         return False, why
+    forced = row.get("forced")
+    plugin = [] if forced is None else ["-p", forced[:-len(".py")].replace("/", ".")]
+    if forced is not None and not (root / forced).is_file():
+        return False, "the plugin %s of the field 'forced' is not a file of the checkout" % forced
     base = Path(tempfile.mkdtemp(prefix="prove-"))
     tree = base / "tree"
     added = False
@@ -1221,6 +1293,8 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
         added = True
         kept: set[str] = set()
         copy = _files_to_copy(root, test_file, fixed - {test_file}, kept)
+        if forced is not None:
+            copy = sorted(set(copy) | set(_files_to_copy(root, forced, fixed - {test_file, forced}, kept)))
         missing = sorted(rel for rel in kept if not (tree / rel).is_file())
         if missing:
             return False, ("the fix adds test infrastructure the test needs: put the helper in its own commit before the fix (%s)"
@@ -1229,14 +1303,14 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
             dest = tree / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / rel, dest)
-        env = dict(os.environ)
+        env = _inner_env()
         if (tree / "src").is_dir():
             env["PYTHONPATH"] = str(tree / "src")  # the parent's code is what the test imports; a repository without src/ has no such path
         else:
             env.pop("PYTHONPATH", None)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         junit = base / "parent.xml"
-        cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree), "--junit-xml", str(junit)]
+        cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree), "--junit-xml", str(junit), *plugin]
         try:
             run = subprocess.run(cmd, cwd=str(tree), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                  timeout=PROVE_TIMEOUT)
@@ -1249,7 +1323,12 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
         if run.returncode in (1, 2):
             failed, errored = _junit_phases(junit)
             if failed:
-                return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
+                if forced is None:
+                    return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
+                held, why = _holds_on_head(test, root, python, plugin)
+                if not held:
+                    return False, "with %s the test fails on the parent %s and on the head too: %s" % (forced, parent[:12], why)
+                return True, "with %s it fails on the parent %s and passes on the head (as required): %s" % (forced, parent[:12], tail)
             fixture = _missing_fixture(junit) if errored else None
             if fixture:
                 return False, ("the test needs fixture %s, which the parent's conftest does not define: the test cannot prove the defect on the old "
@@ -1327,6 +1406,17 @@ def _juggler_files(top: Path) -> dict[str, list[str]]:
     return out
 
 
+def _other_files(top: Path) -> dict[str, list[str]]:
+    """{tree path: [its `src` folder]} for every file under `<folder>/src/` of `top` outside `juggler/` that one folder alone holds."""
+    out: dict[str, list[str]] = {}
+    for src in _series_src_dirs(top):
+        for here, dirs, names in os.walk(top / src):
+            dirs[:] = [d for d in dirs if d not in (".git", "node_modules") and (Path(here) != top / src or d != "juggler")]
+            for name in names:
+                out.setdefault((Path(here) / name).relative_to(top / src).as_posix(), []).append(src)
+    return {path: held for path, held in out.items() if len(held) == 1}
+
+
 def _double_paths(files: dict[str, list[str]], where: str) -> str | None:
     """The reason when a tree path is held by more than one `src` folder in `where` ("the parent", "the head"), else None."""
     double = {path: srcs for path, srcs in sorted(files.items()) if len(srcs) > 1}
@@ -1340,14 +1430,19 @@ def _node_union(root: Path, tree: Path, union: Path, test_path: str, fixed: set[
     """Make in `union` the tree the series runs its node tests in, from the parent worktree `tree` and the head `root`; None, or why it
     cannot be made. `juggler/` is the union of every `<folder>/src/juggler/` of the parent; the test file and the ES modules it imports
     (tree path `test_path`, scope see `_import_scope`) come from the head, resolved by tree path in the union of the head, and never a file
-    of `fixed` (the series paths of the files the fix commit changes) other than the test file."""
+    of `fixed` (the series paths of the files the fix commit changes) other than the test file.
+
+    The series' other files are part of the tree too (`security/...` beside `juggler/`), and a test may import or read them: every
+    `<folder>/src/<path>` of the parent outside `juggler/` is laid at `<path>`, always in its version of the parent. A path that two
+    folders hold is left out: nothing says which of the two the tree has."""
     parent_files = _juggler_files(tree)
     head_files = _juggler_files(root)
     for files, where in ((parent_files, "the parent of the fix"), (head_files, "the head")):
         why = _double_paths(files, where)
         if why:
             return why
-    for path, (src,) in parent_files.items():
+    others = _other_files(tree)
+    for path, (src,) in [*parent_files.items(), *others.items()]:
         (union / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(tree / src / path, union / path)
     srcs = {s for files in (parent_files, head_files) for held in files.values() for s in held}
@@ -1557,7 +1652,10 @@ def _fix_is_absent(run, root: Path, fix: str, series: str) -> tuple[bool, str]:
     fix, or when that cannot be decided (a commit the clone lacks is fetched; a shallow clone is deepened, since its history proves an
     ancestry and never its absence)."""
     def git(*args: str) -> subprocess.CompletedProcess:
-        return _call(run, ["git", "-C", str(root), *args])
+        def once():
+            return _call(run, ["git", "-C", str(root), *args])
+
+        return _asking_again(once) if args[0] == "fetch" else once()
 
     def shallow() -> bool:
         return git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"

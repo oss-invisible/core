@@ -203,7 +203,7 @@ def run_on_main(root: Path, merge_base: str, head: str, rows: list[tuple[str, st
                 dest = main_tree / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(head_tree / rel, dest)
-        env = dict(os.environ)
+        env = reg._inner_env()
         if (main_tree / "src").is_dir():
             env["PYTHONPATH"] = str(main_tree / "src")  # main's code is what the tests import
         else:

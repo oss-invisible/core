@@ -199,7 +199,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+          curl.exe -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.ps1 -o "$env:RUNNER_TEMP\uv-install.ps1"
+          if ($LASTEXITCODE -ne 0) { throw "the installer of uv did not download" }
+          powershell -ExecutionPolicy ByPass -File "$env:RUNNER_TEMP\uv-install.ps1"
           "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       # ⛔ THE VERSION OF A LEDGER PULL REQUEST IS THE ONE IT ADDS TO PUBLISHED.json, NOT THE ONE THE TREE DECLARES.
@@ -311,7 +313,7 @@ jobs:
           # package this runner does not have on purpose: blocked, so it is
           # never imported. Every test here is e2e, which it would allow anyway.
           python -m pytest tests/test_user_install_e2e.py -m e2e \
-            -o addopts="" -p no:invisible_core.testing.world -v -rs | tee e2e-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -p no:invisible_core.testing.world -v -rs | tee e2e-report.txt
 
       # A run whose tests all SKIPPED is not a pass, and it is the failure this
       # suite is most exposed to: every test here is gated on `-m e2e` and

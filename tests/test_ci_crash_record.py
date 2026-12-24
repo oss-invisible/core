@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -152,6 +153,34 @@ def test_a_core_line_wins_over_own_core():
     assert crash.process_type(HEADER % "/e/firefox -contentproc -childID 4 -isForBrowser tab", own_core=True) == "tab"
     assert crash.process_type(HEADER % "/e/firefox -contentproc -childID 4 -isForBrowser notatype", own_core=True) is None
     assert crash.process_type(HEADER_FULL, own_core=True) == "backgroundtask"
+
+
+def argv_lines(*argv):
+    return "".join("INVPW-ARGV %d %s\n" % (n, json.dumps(a)) for n, a in enumerate(argv))
+
+
+@pytest.mark.parametrize("argv, process", [
+    (("/e/firefox", "-contentproc", "-childID", "4", "-isForBrowser", "tab"), "tab"),
+    (("/e/firefox", "--backgroundtask", "pingsender"), "backgroundtask"),
+    (("/e/firefox", "--profile", "/p"), "parent"),
+    (("/e/firefox", "-contentproc", "notatype"), None),
+])
+def test_the_whole_argv_names_the_process_when_the_core_line_is_cut(argv, process):
+    line = ("/tmp/ab-oracle" + "/" * 100 + "firefox -contentproc")[:79]
+    assert crash.process_type(HEADER % line + argv_lines(*argv)) == process
+    assert crash.process_type(argv_lines(*argv)) == process, "the argv alone says it, with no core line"
+
+
+@pytest.mark.parametrize("lines", ['INVPW-ARGV 1 "/e/firefox"\n', 'INVPW-ARGV 0 "a\\"\n', "INVPW-ARGV-ERROR KeyError: 'AT_RANDOM'\n"])
+def test_an_argv_that_cannot_be_read_leaves_the_core_line(lines):
+    assert crash.argv_of(lines) is None
+    assert crash.process_type(HEADER % "/e/firefox -backgroundtask x" + lines) == "backgroundtask"
+
+
+def test_a_line_of_78_characters_may_be_a_cut_one():
+    line = "/tmp/ab-oracle" + "/" * (78 - len("/tmp/ab-oracle -x")) + " -x"
+    assert len(line) == 78 and crash.process_type(HEADER % line) is None, "gdb drops the trailing space of a cut line"
+    assert crash.process_type(HEADER % line[1:]) == "parent", "77 characters are a whole line"
 
 
 # --- thread, frames, reason ------------------------------------------------------------------------------------------------------------------------------------------

@@ -27,7 +27,6 @@ from __future__ import annotations
 import os
 import socket
 import ssl
-import sys
 import threading
 from pathlib import Path
 from typing import Dict, List, NamedTuple
@@ -390,23 +389,18 @@ def test_a_measure_behind_an_https_proxy_by_name_sends_the_name_as_the_sni_and_c
             exit.seen_error, double.server.describe()))
     heads = [head.decode("ascii").split("\r\n") for head in double.heads]
     echo = lab.echo.port
-    # The CONNECT of the probes on 443 is written by ``http.client._tunnel`` (``urllib3`` carries a copy of it for the versions that its comment names,
-    # with the same bytes): CPython 3.12 writes ``HTTP/1.1`` and a ``Host`` of the destination (``set_tunnel``, ``Lib/http/client.py`` of 3.12.15:960-962,
-    # and ``_tunnel``, :997-1000 with ``_http_vsn_str`` of :843), CPython 3.11 writes ``HTTP/1.0`` and no ``Host`` (``_tunnel`` of 3.11.17, :966-968;
-    # its ``set_tunnel``, :910-927, adds no header). Where it writes the ``Host`` of an IPv6 literal it leaves out its brackets, as it always did.
-    # The twins on port 80 are written by ``_geo._connect_to_port_80``: ``HTTP/1.1`` and a ``Host``, on every version.
-    tunnel_version = "HTTP/1.1" if sys.version_info >= (3, 12) else "HTTP/1.0"
-    tunnel_has_host = sys.version_info >= (3, 12)
-    # (the destination of the CONNECT, the version of its request line, the Host it carries or None)
-    destinations = [(target, tunnel_version, ("%s:%d" % (host, echo)) if tunnel_has_host else None)
-                    for target, host in (("127.0.0.1:%d" % echo, "127.0.0.1"), ("[%s]:%d" % (LITERAL6, echo), LITERAL6),
-                                         ("%s:%d" % (NAME4, echo), NAME4), ("%s:%d" % (NAME6, echo), NAME6))]
-    destinations += [(target, "HTTP/1.1", target) for target in ("127.0.0.1:80", "[%s]:80" % LITERAL6, "%s:80" % NAME4, "%s:80" % NAME6)]
+    # The CONNECT of the probes on 443 and of their twins on port 80 is the browser's, built in one place (``_geo._connect_head``), as
+    # ``nsHttpConnection::MakeConnectString`` writes it: ``HTTP/1.1`` and a ``Host`` of the destination, an IPv6 literal between brackets,
+    # on every version of Python.
+    # (the destination of the CONNECT, the version of its request line, the Host it carries)
+    destinations = [(target, "HTTP/1.1", target)
+                    for port in (echo, 80)
+                    for target in ("127.0.0.1:%d" % port, "[%s]:%d" % (LITERAL6, port), "%s:%d" % (NAME4, port), "%s:%d" % (NAME6, port))]
     assert double.names and set(double.names) == {NAME} and len(double.names) == len(heads), (
         "every TLS connection to the proxy must carry the name %r as its SNI, once for each CONNECT; the SNI seen: %r (%d CONNECT)" % (
             NAME, double.names, len(heads)))
     sent = sorted((head[0], [line for line in head[1:] if line.lower().startswith("host:")]) for head in heads)
-    wanted = sorted(("CONNECT %s %s" % (target, version), ["Host: %s" % host] if host else []) for target, version, host in destinations)
+    wanted = sorted(("CONNECT %s %s" % (target, version), ["Host: %s" % host]) for target, version, host in destinations)
     assert sent == wanted, "the CONNECT and the Host sent to the proxy are not the ones of the probes on 443 and of their twins on 80:\n%s\n%s" % (sent, wanted)
 
 

@@ -1,8 +1,8 @@
 """Translate an internal Profile into the Firefox prefs dict that the
 patched Firefox binary expects.
 
-The output dict keys map 1:1 to ``user.js`` preferences. Playwright passes
-them via ``firefox_user_prefs=``. The patched binary propagates them to all
+The output dict keys map 1:1 to ``user.js`` preferences, which
+``launch.write_user_js`` writes into the profile before the browser starts. The patched binary propagates them to all
 content processes over IPC; C++ patches read the ``zoom.stealth.*``
 namespace.
 
@@ -11,7 +11,7 @@ The translation is split into:
   * ``_BASELINE`` - global stealth policy (RFP off, WebRTC leaks blocked,
     Safe Browsing as in a Firefox but for the remote check of a download,
     debugger detach, …): the ``fixed`` prefs of each module's ``BASELINE``
-    (``network``, ``privacy``, ``media``, ``gpu``, ``fonts``, ``product``).
+    (``network``, ``privacy``, ``media``, ``gpu``, ``fonts``, ``product``, ``desktop``).
   * ``NODES`` - the prefs declared with what they read (``screen``, ``desktop``,
     ``privacy``, ``fonts``, ``media``, ``gpu``, ``navigator``, ``session``).
   * ``translate_profile_to_prefs`` - composes the nodes over the baseline, for
@@ -145,7 +145,7 @@ def _values(nodes: Iterable[Pref]) -> Dict[str, Any]:
 
 
 _BASELINE: Dict[str, Any] = _values(network.BASELINE + privacy.BASELINE + media.BASELINE + gpu.BASELINE + fonts.BASELINE
-                                  + product.BASELINE)
+                                  + product.BASELINE + desktop.BASELINE)
 
 _apart(NODES, _BASELINE)
 
@@ -175,7 +175,7 @@ def translate_profile_to_prefs(
     extra_prefs: Optional[Dict[str, Any]] = None,
     virtual_display: bool = False,
 ) -> Dict[str, Any]:
-    """Return a complete prefs dict ready for Playwright's firefox_user_prefs=.
+    """Return a complete prefs dict ready for user.js (``launch.write_user_js``).
 
     Args:
         profile:         Bayesian-sampled fingerprint (from ``generate_profile``).
@@ -287,8 +287,9 @@ def compose_session_prefs(
     it is not the same as writing it false.
 
     What each caller still owns is DELIVERY, which is the part that genuinely
-    differs: the direct-launch path writes a `user.js`, the Playwright path
-    passes a dict to `firefox_user_prefs=`.
+    differs: the direct-launch path writes a `user.js` with `launch.write_user_js`,
+    the client path hands the dict to the client of invisible-playwright, which
+    writes it with the same function.
 
     `udp_stun_servers` (`"ip:port"` IPv4 and `"[ipv6]:port"` IPv6 literals; None = the defaults of the UDP measurement) is
     the list the core measures the exit of a SOCKS5 proxy from, and the same list is written as the pref
