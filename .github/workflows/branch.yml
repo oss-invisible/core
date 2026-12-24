@@ -21,7 +21,7 @@ name: branch
 # One residual duplicate: a pull request opened while this round runs starts its own round on the same commit.
 on:
   push:
-    branches-ignore: [main, "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**"]
+    branches-ignore: [main, "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**", "caccia/**", "tmp/**", "retail/**", "e78/**"]
 
 permissions:
   contents: read

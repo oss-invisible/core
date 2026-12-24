@@ -1000,7 +1000,13 @@ class Lifecycle:
                         # in its place; `outcome` finds it once it commits.
                         pass
                     elif navigation and navigation in f.aborted:
-                        successor, undecided = self._successor(f, navigation)
+                        # A document that committed and is the fall back decides it, whatever has
+                        # been told of the loads between the two.
+                        decided = f.outcome(navigation, after)
+                        successor, undecided = (self._successor(f, navigation, decided[0])
+                                                if decided else (None, False))
+                        if successor is None:
+                            successor, undecided = self._successor(f, navigation)
                         if successor is not None:
                             f.fallback[navigation] = successor
                             navigation = successor
@@ -1024,6 +1030,12 @@ class Lifecycle:
                         decided = f.outcome(navigation, after)
                         if (decided is not None and decided[0] != navigation
                                 and replaced == "raise"):
+                            # HTTPS-First's http document can commit before the abort of the load it replaces is told: the
+                            # engine holds that cut until the parent's https request ends (`FrameNavigations`, `_carried`).
+                            later = self._successor(f, navigation, landed=decided[0])[0]
+                            if later is not None:
+                                f.fallback[navigation] = navigation = later
+                                continue
                             raise NavigationInterrupted(
                                 'Navigation %s is interrupted by another '
                                 'navigation to "%s"'
@@ -1255,25 +1267,32 @@ class Lifecycle:
             for old in self._hops.pop(next(iter(self._hops))):
                 self._hop_of.pop(old["rid"], None)
 
-    def _successor(self, f: Frame, navigation: str):
+    def _successor(self, f: Frame, navigation: str, landed: Optional[str] = None):
         """Whether the aborted `navigation` is HTTPS-First's upgrade, which
         the browser gave up to load the http address: `(successor, False)` if
         so, `(None, True)` while an event that decides it has not arrived, and
         `(None, False)` if not, so the abort stands.
 
         Firefox 78 names the successor on the abort event
-        (`httpsFirstFallbackNavigationId`), a fact of the engine. Firefox 77
-        does not, and all of these must hold: the abort is NS_BINDING_ABORTED
+        (`httpsFirstFallbackNavigationId`), a fact of the engine. Without that
+        name (Firefox 77, or the abort not told yet) all of these must hold:
+        the abort, if it has arrived, is NS_BINDING_ABORTED
         and `navigation` never committed; the caller has asked for no other
         address since it started; `navigation` was upgraded, that is its last
         two hops are http://X and then https://X (the upgrade is an internal
         redirect of the channel, `NS_ShouldSecureUpgrade`, so the hop before
         it is always the http one); that https request failed (cancelled
-        included: the engine cancels it when http answers first) or was
-        answered 400 or more; and, of the navigations started after it, in the
+        included: the engine cancels it when http answers first), was
+        answered 400 or more, or is still unanswered when the successor's
+        document has committed (http answered first, and the end of the https
+        request can be told after it); and, of the navigations started after it, in the
         order they started, one has X as the first request: the first such is
         the successor. A navigation of the page to another address is passed
         over.
+
+        With `landed`, the document that committed, only that navigation is
+        asked about: the engine's own fall back or the page's own navigation to
+        X, it is the document the caller asked for.
 
         ⛔ One false positive is left, and accepted: a `goto` of http://X
         while the page's script goes to http://X too. The wait may then follow
@@ -1283,7 +1302,7 @@ class Lifecycle:
         if named:
             return named, False
         no = (None, False)
-        if (f.aborted.get(navigation) != "NS_BINDING_ABORTED"
+        if (f.aborted.get(navigation) not in (None, "NS_BINDING_ABORTED")
                 or navigation not in f._started
                 or f._asked_when.get(navigation) != f.asked
                 or any(c[1] == navigation for c in f._commits)):
@@ -1297,9 +1316,11 @@ class Lifecycle:
                 or upgraded["url"].split("#", 1)[0] != "https://" + url[len("http://"):]):
             return no
         order = list(f._started)
-        for later in order[order.index(navigation) + 1:]:
+        ahead = order[order.index(navigation) + 1:]
+        for later in ahead if landed is None else [n for n in ahead if n == landed]:
             # Once a later navigation has ended, a missing event will not come.
-            over = later in f.aborted or any(c[1] == later for c in f._commits)
+            committed = any(c[1] == later for c in f._commits)
+            over = later in f.aborted or committed
             first = next((h for h in self._hops.get(later, ()) if h["first"]), None)
             if first is None:
                 if not over:
@@ -1307,7 +1328,7 @@ class Lifecycle:
                 continue
             if first["url"].split("#", 1)[0] != url:
                 continue
-            if upgraded["failed"] or (upgraded["status"] or 0) >= 400:
+            if upgraded["failed"] or (upgraded["status"] or 0) >= 400 or (committed and upgraded["status"] is None):
                 return later, False
             if upgraded["status"] is None and not over:
                 return None, True
