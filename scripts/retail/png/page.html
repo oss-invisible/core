@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>png</title><script>
+(async () => {
+  const label = location.search.slice(1) || "dpr1";
+  const draw = () => { const c = document.createElement('canvas'); c.width = 120; c.height = 80; const g = c.getContext('2d');
+    g.shadowBlur = 11.5; g.shadowColor = '#408'; g.fillStyle = '#fa3'; g.fillRect(20.5, 15.5, 60, 40); return c; };
+  const hex = async b => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b))).slice(0, 8)
+    .map(x => x.toString(16).padStart(2, '0')).join('');
+  const a = draw(), b = draw();
+  const blob = await new Promise(r => a.toBlob(r));
+  const result = {data: await hex(a.getContext('2d').getImageData(0, 0, 120, 80).data), first: a.toDataURL(), again: a.toDataURL(),
+    twin: b.toDataURL(), blob: await hex(await blob.arrayBuffer()), jpeg: await hex(new TextEncoder().encode(a.toDataURL('image/jpeg')))};
+  window.__result = result;
+  try { await fetch("/result?" + label, {method: "POST", body: JSON.stringify(result)}); } catch (e) { /* in window.__result */ }
+  document.title = "done";
+})();
+</script>

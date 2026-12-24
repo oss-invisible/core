@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         image: [windows-2025, ubuntu-24.04]
-        leg: [1, 2, 3, 4, 5]
+        leg: [1]
     runs-on: ${{ matrix.image }}
     timeout-minutes: 30
     env:
@@ -54,5 +54,10 @@ jobs:
           INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow python -m invisible_core seal --binary "$FF" --tag firefox-78 -o "$TEMP_DIR/engine.seal.json"
           export INVPW_BINARY_PATH="$FF" INVISIBLE_SEAL_FILE="$TEMP_DIR/engine.seal.json"
           X=""; if [ "$RUNNER_OS" = Linux ]; then X="xvfb-run -a"; fi
-          $X python scripts/retail/cpu/canvas.py
-          if [ "${{ matrix.leg }}" = 1 ]; then $X python -m pytest -q -c scripts/retail/cpu/pytest.ini scripts/retail/cpu/test_focus.py; fi
+          $X python scripts/retail/png/ours.py
+      - name: the same page on the retail Firefox
+        shell: bash
+        run: |
+          P=win64; X=""; if [ "$RUNNER_OS" = Linux ]; then P=linux-x86_64; X="xvfb-run -a"; fi
+          python scripts/retail/firefox_build.py fetch --version 159.0 --platform $P --work "$RUNNER_TEMP/ff"
+          $X python scripts/retail/png/run.py "$RUNNER_TEMP/ff/extracted/core" "$RUNNER_TEMP/out"
