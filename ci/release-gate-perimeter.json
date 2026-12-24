@@ -537,6 +537,28 @@
       ]
     },
     {
+      "id": "ci-gate-zone-names-are-the-ones-of-windows-is-green",
+      "source": "ci.yml:gate",
+      "check": "zone-names-are-the-ones-of-windows=success",
+      "kind": "positive",
+      "covers": "job zone-names-are-the-ones-of-windows succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-linux-deps-headless-is-green",
+      "source": "ci.yml:gate",
+      "check": "linux-deps-headless=success",
+      "kind": "positive",
+      "covers": "job linux-deps-headless succeeded (positive)",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
       "id": "ci-gate-tests-is-green",
       "source": "ci.yml:gate",
       "check": "tests=success",

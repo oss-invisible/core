@@ -336,7 +336,7 @@ def test_the_commit_of_a_document_whose_request_failed_is_the_error_page():
     assert not v.frames["F1"].aborted, "nothing is decided before the commit"
     _commit(v)
     with pytest.raises(NavigationError) as e:
-        v.wait_for_state("F1", "load", navigation="A", timeout=5)
+        v.wait_for_state("F1", "load", navigation="A")
     assert "NS_ERROR_INVALID_CONTENT_ENCODING" in str(e.value)
     assert v.frames["F1"].failed_document == {}
 
@@ -352,7 +352,7 @@ def test_the_engines_abort_of_a_failed_document_request_decides_with_its_success
     _document(v, navigation="B", request="R2")
     _commit(v, navigation="B")
     events(v, ("Page.eventFired", {"frameId": "F1", "name": "load"}))
-    v.wait_for_state("F1", "load", navigation="A", timeout=5, replaced="follow")
+    v.wait_for_state("F1", "load", navigation="A", replaced="follow")
     assert "B" not in v.frames["F1"].aborted
 
 
@@ -371,7 +371,7 @@ def test_a_body_cut_after_the_commit_leaves_the_navigation_standing():
     _commit(v)
     _failed(v, error="NS_ERROR_NET_PARTIAL_TRANSFER")
     events(v, ("Page.eventFired", {"frameId": "F1", "name": "load"}))
-    v.wait_for_state("F1", "load", navigation="A", timeout=5)
+    v.wait_for_state("F1", "load", navigation="A")
     assert v.frames["F1"].aborted == {} and v.frames["F1"].failed_document == {}
 
 
@@ -381,7 +381,7 @@ def test_a_cut_document_request_is_left_to_the_engine():
     _failed(v, error="NS_BINDING_ABORTED")
     _commit(v)
     events(v, ("Page.eventFired", {"frameId": "F1", "name": "load"}))
-    v.wait_for_state("F1", "load", navigation="A", timeout=5)
+    v.wait_for_state("F1", "load", navigation="A")
     assert v.frames["F1"].aborted == {}
 
 

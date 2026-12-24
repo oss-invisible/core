@@ -95,6 +95,7 @@ class SeedSample(NamedTuple):
 DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
     "webgl_renderer": (P + "webgl.persona",),
     "gfx_feature_status": (P + "gfx.feature_status",),
+    "av1_decode": (P + "media.decode_support", P + "media.decoding_info"),
     "screen_panel": (P + "screen.width", P + "screen.height", P + "screen.avail_device_width",
                      P + "screen.avail_device_height", "layout.css.devPixelsPerPx"),
     "dpr": ("layout.css.devPixelsPerPx", P + "screen.frame_border", P + "screen.popup_ui",
@@ -109,8 +110,7 @@ DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
 #: group -> the prefs that are read together and have one value for every seed.
 CONSTANTS: Mapping[str, Tuple[str, ...]] = {
     "audio": ("media.cubeb.force_sample_rate", P + "audio.max_channel_count"),
-    "codecs": ("media.av1.enabled", "media.encoder.webm.enabled", "media.mp4.enabled", "media.webm.enabled",
-               P + "media.decode_support"),
+    "codecs": ("media.av1.enabled", "media.encoder.webm.enabled", "media.mp4.enabled", "media.webm.enabled"),
     "dark_theme": ("ui.systemUsesDarkTheme", "layout.css.prefers-color-scheme.content-override"),
 }
 

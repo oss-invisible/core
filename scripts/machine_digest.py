@@ -57,7 +57,6 @@ SESSIONS = {
     "virtual display": {"virtual_display": True},
     "extra prefs": {"extra_prefs": {"layout.frame_rate": None, "zoom.stealth.hw_concurrency": 2}},
     "no invisible libraries": {"invisible_libraries": False},
-    "stun servers": {"udp_stun_servers": ["192.0.2.1:3478", "[2001:db8::1]:3478"]},
 }
 
 

@@ -134,7 +134,7 @@ def av1_of_before(prefs):
     (F136, 6ee54375; data/machine/video_decode.json)."""
     prefs = dict(prefs)
     support = prefs["zoom.stealth.media.decode_support"]
-    if support.endswith("video/av1|sw"):
+    if support.split(chr(10))[-1].split("|") == ["video/av1", "sw"]:
         prefs["zoom.stealth.media.decode_support"] = support[:-len("sw")] + "swhw"
     prefs["zoom.stealth.media.decoding_info"] = prefs["zoom.stealth.media.decoding_info"].replace("|av01|110", "|av01|111")
     return prefs

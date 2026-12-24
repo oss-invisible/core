@@ -29,6 +29,7 @@ from invisible_core.prefs.media import NODES
 pytestmark = pytest.mark.unit
 _SOURCE = EngineSource.pinned()
 GPU_POOL = Path(invisible_core.__file__).parent / "data" / "machine" / "webgl_gpu_pool.json"
+GPU_DEVICES = GPU_POOL.with_name("win_gfx_devices.json")
 
 #: The retail values live once, in the file the core reads (generated from the retail 159
 #: capture by scripts/retail/gen_tables.py): this test holds no copy of them.
@@ -40,8 +41,10 @@ RETAIL_LIMITS = {name: value for name, value in RETAIL["limits"]}
 def prefs_for(renderer):
     codec = SimpleNamespace(av1_enabled=True, webm_encoder_enabled=True,
                             mediasource_webm=True, mediasource_mp4=True)
+    # the media nodes also read the card behind the renderer (the AV1 decoder): the first of the persona's own
+    device = json.loads(GPU_DEVICES.read_text(encoding="utf-8"))["by_renderer"][renderer][0]["label"]
     nodes = [n for n in NODES if all(p.startswith(("codec.", "gpu.")) for p in n.parents)]
-    return compose(nodes, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
+    return compose(nodes, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer, device=device)))
 
 
 def limits(prefs):
