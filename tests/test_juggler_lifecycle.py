@@ -1010,6 +1010,59 @@ def test_the_fall_back_of_a_site_reached_by_a_redirect():
     assert result["navigationId"] == "N2"
 
 
+# The orders the engine does not promise (wrapper run 51489830247, job 159123745487, a site whose https never answers): the
+# http document commits before the abort of the upgraded load, or before the end of its https request, is told.
+
+_MUTE = [_nav("Started", "N1"), *_promoted("N1", https="pending"), _nav("Started", "N2"), _request("R3", "N2", "http://a/")]
+_HTTPS_ENDS = ("Network.requestFailed", {"requestId": "R1s", "errorCode": "NS_BINDING_ABORTED"})
+
+
+@pytest.mark.parametrize("before, after", [
+    (_MUTE + _lands(), [_abort("N1"), _HTTPS_ENDS]),
+    (_MUTE + _lands(), []),
+    (_MUTE + [_abort("N1")] + _lands(), [_HTTPS_ENDS]),
+    (_MUTE + [_abort("N1")], _lands()),
+], ids=["commit-then-abort", "no-abort", "commit-before-the-https-end", "https-never-ends"])
+def test_the_http_document_is_the_fall_back_whenever_the_abort_and_the_https_end_are_told(before, after):
+    result, _ = _goto_in_batches(before, after=after)
+    assert result["navigationId"] == "N2" == result["landed"]
+    assert result["url"] == "http://a/"
+
+
+@pytest.mark.parametrize("why, steps", [
+    ("https answered", [_nav("Started", "N1"), *_promoted("N1", https="pending"),
+                        ("Network.responseReceived", {"requestId": "R1s", "status": 200}),
+                        _nav("Started", "N2"), _request("R3", "N2", "http://a/"), *_lands()]),
+    ("another address", [_nav("Started", "N1"), *_promoted("N1", https="pending"), _nav("Started", "N2"),
+                         _request("R3", "N2", "http://b/"), *_lands(url="http://b/")]),
+    ("never upgraded", [_nav("Started", "N1"), _request("R1", "N1", "http://a/"), _nav("Started", "N2"),
+                        _request("R3", "N2", "http://a/"), *_lands()]),
+])
+def test_a_commit_told_before_the_abort_interrupts_when_it_is_not_the_fall_back(why, steps):
+    with pytest.raises(NavigationError) as failed:
+        _goto_in_batches(steps)
+    assert "is interrupted by another navigation" in str(failed.value), why
+
+
+def test_an_https_goto_is_interrupted_by_the_http_document_committed_before_the_abort():
+    steps = [_nav("Started", "N1"), _request("R1", "N1", "https://a/"), _nav("Started", "N2"),
+             _request("R3", "N2", "http://a/"), *_lands()]
+    with pytest.raises(NavigationError) as failed:
+        _goto_in_batches(steps, url="https://a/")
+    assert "is interrupted by another navigation" in str(failed.value)
+
+
+@pytest.mark.parametrize("after", [[_abort("N1"), _HTTPS_ENDS], []], ids=["commit-then-abort", "no-abort"])
+def test_a_history_command_and_a_click_get_the_http_document_whenever_the_abort_is_told(after):
+    c, v = _loaded_page()
+    since = v.mark("F1")
+    events(v, _MUTE[0])
+    threading.Timer(0.2, events, (v, *_MUTE[1:], *_lands(), *after)).start()
+    assert v.wait_for_new_navigation("F1", since, "load") == "N2"
+    v.wait_for_action_signals("F1", since, 2)
+    assert v.frames["F1"].url == "http://a/"
+
+
 def test_an_abort_with_no_navigation_after_it_is_the_error_after_one_question():
     with pytest.raises(NavigationError) as failed:
         _goto_in_batches([_nav("Started", "N1"), *_promoted("N1"), _abort("N1")])
