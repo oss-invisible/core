@@ -25,7 +25,10 @@ addEventListener('message', e => {
 });
 </script>
 <div id=src draggable=true>drag</div><div id=top_target>drop</div><iframe id=f></iframe><script>
-document.getElementById('f').src = new URLSearchParams(location.search).get('frame');
+// Of the `frame` parameter only the port is taken: the scheme, the host and the path of the frame are these, so the address of this page
+// cannot make the frame run a script or load anything else.
+const asked = new URL(new URLSearchParams(location.search).get('frame'));
+document.getElementById('f').src = 'http://localhost:' + Number(asked.port) + '/drag_frame.html';
 document.getElementById('src').addEventListener('dragstart', e => {
   e.dataTransfer.setData('text/plain', 'x');
   e.dataTransfer.effectAllowed = 'copy';
