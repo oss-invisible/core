@@ -2275,5 +2275,16 @@
     "fix": "oss-invisible/core@30abe3df744b7c12772678eb4dc7f271ea2b90da",
     "pr": "oss-invisible/core#469",
     "added": "2026-12-22"
+  },
+  {
+    "test": "tests/test_regressions_prove.py::test_a_compile_row_reads_a_job_log_with_escape_sequences[a_gh_that_refuses_escapes]",
+    "os": [
+      "linux",
+      "windows"
+    ],
+    "defect": "prove read the log of a build job without --allow-escape-sequences, which the gh of the runners refuses, so no compile: row of the series could be proved and checks / regressions-prove-linux of the candidate was red (job 159097424969)",
+    "fix": "oss-invisible/core@fc42f1575e16c7429c20ebcdff6c36d6af055f2f",
+    "pr": "oss-invisible/core#0",
+    "added": "2026-12-24"
   }
 ]
