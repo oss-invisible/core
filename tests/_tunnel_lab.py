@@ -358,8 +358,15 @@ class _Proxy(socketserver.ThreadingTCPServer):
 
 def _serve_socks5(proxy: _Proxy, sock: socket.socket) -> None:
     _, methods = _read(sock, 2)
-    _read(sock, methods)
-    sock.sendall(b"\x05\x00")                                 # no authentication
+    offered = _read(sock, methods)
+    if 0x02 in offered:                                       # a client with a username offers only the username method, and it is taken
+        sock.sendall(b"\x05\x02")
+        _, length = _read(sock, 2)
+        _read(sock, length)
+        _read(sock, _read(sock, 1)[0])
+        sock.sendall(b"\x01\x00")
+    else:
+        sock.sendall(b"\x05\x00")                             # no authentication
     _, command, _, atyp = _read(sock, 4)
     if atyp == 1:
         host = socket.inet_ntoa(_read(sock, 4))

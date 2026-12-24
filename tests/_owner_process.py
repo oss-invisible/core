@@ -13,9 +13,6 @@ import sys
 
 import psutil
 
-#: The safety net of a wait for a killed process to be gone; a kill is final, so this only lets a hanging test give up.
-NET = 30
-
 _SAY_MY_PID = "import os\nprint(os.getpid(), flush=True)\n"
 
 
@@ -35,10 +32,10 @@ def kill(child, pid):
     try:
         process = psutil.Process(pid)
         process.kill()
-        process.wait(NET)
+        process.wait()
     except psutil.NoSuchProcess:
         pass
-    child.wait(NET)
+    child.wait()
     for stream in (child.stdin, child.stdout):
         if stream:
             stream.close()

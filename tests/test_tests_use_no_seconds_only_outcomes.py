@@ -4,7 +4,7 @@
     time (a start, a pace) is proved without a clock, on the event the product promises.    (.claude/rules/test.md, T27)
 
 This file reads every test file of the core with `ast` (never a comment, never a regex over the text): tests/**/test_*.py, every conftest.py
-under tests/ and any test_*.py under scripts/. Four forms count as a SECOND in a test, and each is one `kind`:
+and every helper module `_*.py` under tests/ (a second moved there is a second of the tests that import it), and any test_*.py under scripts/. Four forms count as a SECOND in a test, and each is one `kind`:
 
   sleep            a call of time.sleep / asyncio.sleep / anyio.sleep / trio.sleep (also through `from time import sleep as s` or `import time as t`)
                    whose argument is not the literal 0. A zero is a yield to the loop, not a duration. A variable argument counts too: nothing
@@ -350,7 +350,7 @@ def scan_source(source: str, filename: str) -> list[Case]:
 
 def files_of_tests(root: Path) -> list[Path]:
     files: set[Path] = set()
-    for folder, patterns in (("tests", ("test_*.py", "conftest.py")), ("scripts", ("test_*.py",))):
+    for folder, patterns in (("tests", ("test_*.py", "conftest.py", "_*.py")), ("scripts", ("test_*.py",))):
         if (root / folder).is_dir():
             for pattern in patterns:
                 files.update(p for p in (root / folder).rglob(pattern) if "__pycache__" not in p.parts)
@@ -535,15 +535,17 @@ def test_a_planted_second_in_a_test_file_a_conftest_and_a_script_test_is_red_wit
         "tests/sub/conftest.py": "\n".join(["import time", "import pytest", "", "@pytest.fixture", "def f():", "    t0 = time.monotonic()",
                                              "    yield", "    assert time.monotonic() - t0 < 1", ""]),
         "scripts/test_tool.py": "def test_y(p):\n    p.go(timeout=5)\n",
-        "tests/_helper.py": "import time\ntime.sleep(9)\n",     # not a test file: not scanned
+        "tests/_helper.py": "import time\ntime.sleep(9)\n",     # a helper of the tests: scanned as they are
+        "scripts/_tool.py": "import time\ntime.sleep(9)\n",      # not a test file: not scanned
     })
     problems = judge(scan_tree(root), [], None)
-    assert len(problems) == 3, problems
+    assert len(problems) == 4, problems
     joined = "\n".join(problems)
     for needle in ("tests/test_planted.py:4 (test_x)", "kind `sleep`", "tests/sub/conftest.py:8 (f)", "kind `elapsed-compare`",
-                   "scripts/test_tool.py:2 (test_y)", "kind `timeout`", "Fix:", 'Rule: T27 "in tests no seconds, only outcomes"'):
+                   "scripts/test_tool.py:2 (test_y)", "kind `timeout`",
+                   "tests/_helper.py:2 (<module>)", "Fix:", 'Rule: T27 "in tests no seconds, only outcomes"'):
         assert needle in joined, needle
-    assert "_helper" not in joined
+    assert "scripts/_tool.py" not in joined
 
 
 def test_a_tree_with_every_case_listed_is_green(tmp_path):

@@ -203,6 +203,40 @@ _READS = {
 }
 
 
+class PendingRemote:
+    """A command aimed at one execution context, written and not yet answered."""
+
+    __slots__ = ("_injected", "_reply", "_context")
+
+    def __init__(self, injected: "InjectedScript", reply: Any, context: str) -> None:
+        self._injected = injected
+        self._reply = reply
+        self._context = context
+
+    def add_done_callback(self, fn, timeout: Optional[float] = None) -> None:
+        """`PendingReply.add_done_callback`, with ``fn(self)``: on the reader thread, never blocking."""
+        self._reply.add_done_callback(lambda _: fn(self), timeout)
+
+    def closed(self) -> bool:
+        """`PendingReply.closed`."""
+        return self._reply.closed()
+
+    def result(self) -> dict:
+        """The RemoteObject, raising what `call_raw` raises. Only once the callback has been called: it does not wait."""
+        if not self._reply.done():
+            raise RuntimeError("%s: no reply yet" % self._reply.method)
+        try:
+            response = self._reply.wait(0)[0]
+        except ReplyTimeout:
+            raise
+        except ProtocolError as exc:
+            gone = self._injected._context_gone(exc, self._reply.method, self._context)
+            if gone is None:
+                raise
+            raise gone from exc
+        return self._injected._result(response)
+
+
 class InjectedScript:
     """One `InjectedScript` per frame, in the utility world."""
 
@@ -211,6 +245,12 @@ class InjectedScript:
         self.session = session
         #: (frameId, worldName) -> executionContextId
         self.contexts: dict = {}
+        #: ⛔ THE ONE GUARD of `contexts`, `_handle` and `_gone`: the reader
+        #: thread writes them as the engine speaks while the threads that run
+        #: commands read them and drop what died. Every write and every walk is
+        #: made under it, and nothing that waits on the engine is: the reader
+        #: would stop behind it, and the reply would never be read.
+        #:
         #: Notified when a context is born: a wait for a frame's world sleeps
         #: on it until the event that makes the world, not in turns.
         self._contexts_changed = threading.Condition()
@@ -279,8 +319,8 @@ class InjectedScript:
                 self._gone.popitem(last=False)
             for key in [k for k in self.contexts if k[0] == frame_id]:
                 self.contexts.pop(key, None)
+            self._handle.pop(frame_id, None)
             self._contexts_changed.notify_all()
-        self._handle.pop(frame_id, None)
 
     def _on_event(self, method: str, p: dict) -> None:
         if method == "Runtime.executionContextCreated":
@@ -297,8 +337,9 @@ class InjectedScript:
             self._on_frame_detached(p.get("frameId"))
         elif method == "Runtime.executionContextDestroyed":
             dead = p["executionContextId"]
-            for k in [k for k, v in self.contexts.items() if v == dead]:
-                self.contexts.pop(k, None)
+            with self._contexts_changed:
+                for k in [k for k, v in self.contexts.items() if v == dead]:
+                    self.contexts.pop(k, None)
             # ⛔ NOTHING IS DISCARDED HERE ANY MORE, and that is the fix rather
             # than an omission. This used to drop a frame's handle when the
             # frame's utility world had just left `contexts`, which is right
@@ -321,7 +362,8 @@ class InjectedScript:
             # until firefox-53, so the dead ids stayed here until a creation
             # overwrote them and the worlds of frames that did not come back
             # stayed for good.
-            self.contexts.clear()
+            with self._contexts_changed:
+                self.contexts.clear()
 
     # ── the world ───────────────────────────────────────────────────────────
     def install(self) -> None:
@@ -393,19 +435,34 @@ class InjectedScript:
         except ReplyTimeout:
             raise
         except ProtocolError as exc:
-            if not any(shape in str(exc) for shape in _CONTEXT_GONE):
+            gone = self._context_gone(exc, method, params.get("executionContextId"))
+            if gone is None:
                 raise
-            context = params.get("executionContextId")
-            self._forget_context(context)
-            raise ContextDestroyed(
-                "Execution context was destroyed, most likely because of a "
-                "navigation (%s, context %s)" % (method, context)) from exc
+            raise gone from exc
+
+    def _context_gone(self, exc: Exception, method: str, context: Any) -> Optional[ContextDestroyed]:
+        """`ContextDestroyed` when `exc` is the engine's answer for a context that has gone, which leaves the registry here;
+        None for any other refusal."""
+        if not any(shape in str(exc) for shape in _CONTEXT_GONE):
+            return None
+        self._forget_context(context)
+        return ContextDestroyed(
+            "Execution context was destroyed, most likely because of a "
+            "navigation (%s, context %s)" % (method, context))
 
     def _forget_context(self, context: Any) -> None:
-        for k in [k for k, v in self.contexts.items() if v == context]:
-            self.contexts.pop(k, None)
-        for f in [f for f, (c, _) in self._handle.items() if c == context]:
-            self._handle.pop(f, None)
+        # The walk and the pops in one hold: a world announced under the same
+        # key in between would be popped in place of the dead one, and a wait
+        # for it would never end.
+        with self._contexts_changed:
+            for k in [k for k, v in self.contexts.items() if v == context]:
+                self.contexts.pop(k, None)
+            for f in [f for f, (c, _) in self._handle.items() if c == context]:
+                self._handle.pop(f, None)
+
+    def _worlds_seen(self, frame_id: str) -> list:
+        with self._contexts_changed:
+            return sorted(n for f, n in self.contexts if f == frame_id)
 
     def in_current_world(self, attempt, *, timeout: Optional[float]) -> Any:
         """Run `attempt(deadline)`, and again in the frame's CURRENT world if
@@ -443,7 +500,7 @@ class InjectedScript:
     def context_id(self, frame_id: str, *, timeout: Optional[float] = 10.0) -> str:
         context = self._world(frame_id, UTILITY_WORLD, Deadline(timeout))
         if context is None:
-            worlds = sorted(n for f, n in self.contexts if f == frame_id)
+            worlds = self._worlds_seen(frame_id)
             raise TimeoutError(
                 "the utility world (%s) has not been born for frame "
                 "%s in %.0fs. Worlds seen for that frame: %s. Did "
@@ -542,10 +599,9 @@ class InjectedScript:
                   else {"value": a} for a in arguments]
 
         def attempt(deadline):
-            script = self.handle(frame_id)
             # The context the script was built in, not one read again: the
             # objectId means something only there.
-            context = self._handle[frame_id][0]
+            context, script = self._script(frame_id)
             return self._result(self._send_in(
                 "Runtime.callFunction",
                 {"executionContextId": context,
@@ -561,7 +617,13 @@ class InjectedScript:
         return r.get("value") if by_value else r.get("objectId")
 
     def handle(self, frame_id: str) -> str:
-        """The frame's InjectedScript, built once per world it lives in.
+        """The objectId of the frame's InjectedScript (`_script`)."""
+        return self._script(frame_id)[1]
+
+    def _script(self, frame_id: str) -> tuple:
+        """`(context, objectId)` of the frame's InjectedScript, built once per
+        world it lives in. The two come together: read apart, the other thread
+        can drop the entry in between.
 
         ⛔ "Built only once" was the old sentence and it was the bug. Once per
         FRAME is wrong: the script is an object inside one execution context,
@@ -575,10 +637,11 @@ class InjectedScript:
         event had removed it when it went stale; a restore is exactly where
         that trust is misplaced.
         """
-        current = self.contexts.get((frame_id, UTILITY_WORLD))
-        cached = self._handle.get(frame_id)
+        with self._contexts_changed:
+            current = self.contexts.get((frame_id, UTILITY_WORLD))
+            cached = self._handle.get(frame_id)
         if cached is not None and current is not None and cached[0] == current:
-            return cached[1]
+            return cached
         options = {
             # ⛔ `isUnderTest` FALSE, always. If true, the InjectedScript
             # plants `window.builtins` and `window.__injectedScript` on
@@ -615,8 +678,9 @@ class InjectedScript:
             raise EvaluationError(
                 "the InjectedScript did not return an object: "
                 "is the source the right one?")
-        self._handle[frame_id] = (context, oid)
-        return oid
+        with self._contexts_changed:
+            self._handle[frame_id] = (context, oid)
+        return context, oid
 
     # ── the little needed on top ────────────────────────────────────────────
     def query_selector(self, frame_id: str, selector: str,
@@ -1010,6 +1074,13 @@ class InjectedScript:
         and the closed root's text is present in the first and absent in the
         second.
 
+        `getHTML` serialises only what is INSIDE the element, so the root
+        element's own tags come from a shallow copy of it in an inert document,
+        which has no custom element registry (a clone in the page's document
+        runs the page's constructor, and the page counts it); a document with no
+        shadow root is its `outerHTML`, which is upstream's answer byte for
+        byte.
+
         ⛔ NO FALLBACK. If `getHTML` is missing the call raises, and that is
         correct: this package pins its own engine through the seal, so a
         missing `getHTML` means the engine is not the one we pinned, and
@@ -1028,9 +1099,18 @@ class InjectedScript:
             "  walk(document);"
             "  const doctype = document.doctype"
             "    ? new XMLSerializer().serializeToString(document.doctype) : '';"
-            "  if (!document.documentElement) return doctype;"
-            "  return doctype + document.documentElement.getHTML("
-            "    {serializableShadowRoots: true, shadowRoots: roots});"
+            "  const top = document.documentElement;"
+            "  if (!top) return doctype;"
+            "  if (!roots.length) return doctype + top.outerHTML;"
+            "  const inert = document.contentType === 'text/html'"
+            "    ? document.implementation.createHTMLDocument('')"
+            "    : document.implementation.createDocument(null, null, null);"
+            "  const shell = inert.importNode(top, false).outerHTML"
+            "    .replace(/\\/>$/, '></' + top.nodeName + '>');"
+            "  const end = shell.lastIndexOf('</');"
+            "  return doctype + shell.slice(0, end) + top.getHTML("
+            "    {serializableShadowRoots: true, shadowRoots: roots})"
+            "    + shell.slice(end);"
             "})()")
 
     def border_widths(self, frame_id: str, element: str) -> tuple:
@@ -1082,9 +1162,10 @@ class InjectedScript:
         assumed to be in the main frame, which is wrong the moment a form sits
         in an iframe.
         """
-        for (frame_id, _world), value in list(self.contexts.items()):
-            if value == context_id:
-                return frame_id
+        with self._contexts_changed:
+            for (frame_id, _world), value in self.contexts.items():
+                if value == context_id:
+                    return frame_id
         return None
 
     def json_value_in(self, frame_id: str, world: str, element: str):
@@ -1172,8 +1253,7 @@ class InjectedScript:
             raise TimeoutError(
                 "the caller's world never appeared for frame %s - did "
                 "you call install()? Worlds seen: %s"
-                % (frame_id, sorted(n for f, n in self.contexts
-                                    if f == frame_id)))
+                % (frame_id, self._worlds_seen(frame_id)))
         return context
 
     def evaluate_raw(self, context_id: str, expression: str, *,
@@ -1203,6 +1283,38 @@ class InjectedScript:
              "functionDeclaration": declaration, "args": args,
              "returnByValue": by_value},
             timeout=timeout))
+
+    def evaluate_raw_async(self, context_id: str, expression: str, *,
+                           by_value: bool = False, on_done=None,
+                           timeout: Optional[float] = None) -> "PendingRemote":
+        """`evaluate_raw` written now and answered later (`PendingRemote`), for a caller that must learn the replies in the
+        order they came (an event loop: ``on_done``, as `Connection.send_async` takes it, called with the `PendingRemote`)."""
+        return self._send_in_async(
+            "Runtime.evaluate",
+            {"executionContextId": context_id, "expression": expression,
+             "returnByValue": by_value}, on_done, timeout)
+
+    def call_raw_async(self, context_id: str, declaration: str, args: list, *,
+                       by_value: bool = False, on_done=None,
+                       timeout: Optional[float] = None) -> "PendingRemote":
+        """`call_raw` written now and answered later (`PendingRemote`), as `evaluate_raw_async`."""
+        return self._send_in_async(
+            "Runtime.callFunction",
+            {"executionContextId": context_id,
+             "functionDeclaration": declaration, "args": args,
+             "returnByValue": by_value}, on_done, timeout)
+
+    def _send_in_async(self, method: str, params: dict, on_done, timeout: Optional[float]) -> "PendingRemote":
+        remote = PendingRemote(self, None, params.get("executionContextId"))
+        if on_done is None:
+            remote._reply = self.c.send_async(method, params, session=self.session)
+        else:
+            # ⛔ THE REPLY CAN BE IN BEFORE `send_async` RETURNS: the callback is what gives `remote` its reply first
+            def answered(reply) -> None:
+                remote._reply = reply
+                on_done(remote)
+            remote._reply = self.c.send_async(method, params, session=self.session, on_done=answered, timeout=timeout)
+        return remote
 
     def properties(self, context_id: str, object_id: str) -> list:
         """The enumerable properties of an object, own and inherited, each as

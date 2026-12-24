@@ -51,7 +51,7 @@ socket and nowhere else: not logged, not in the environment, not on a command li
 
 How it asks, and why
 --------------------
-TCP connect to the proxy, the greeting (method 0x02 offered with the credentials when there are any), UDP ASSOCIATE
+TCP connect to the proxy, the greeting (one method, 0x02 with a username and 0x00 without, as Firefox), UDP ASSOCIATE
 (CMD 0x03, DST 0.0.0.0:0), then a STUN Binding request (RFC 5389/8489: the 20-byte header, the magic cookie
 0x2112A442, a random 96-bit transaction id, no attributes) wrapped in the SOCKS5 UDP header (RSV 0x0000, FRAG 0x00,
 ATYP 0x01 and an IPv4 address, or ATYP 0x04 and an IPv6 one, then the port) and sent to the relay. The control connection stays open for the whole exchange: the
@@ -308,21 +308,21 @@ def _associate(ctl: socket.socket, endpoint: ProxyEndpoint, budget: _Budget) -> 
     """Greeting, authentication and UDP ASSOCIATE on the control connection; the relay's (address, port)."""
     user = endpoint.username.encode("utf-8")
     password = endpoint.password.encode("utf-8")
-    with_credentials = bool(user or password)
+    method = 0x02 if user else 0x00   # ONE method, as Firefox offers it (nsSOCKSIOLayer.cpp, WriteV5AuthRequest)
     ctl.settimeout(max(budget.left(), 0.001))
-    ctl.sendall(b"\x05\x02\x00\x02" if with_credentials else b"\x05\x01\x00")
-    version, method = _read(ctl, 2, budget)
+    ctl.sendall(bytes([0x05, 0x01, method]))
+    version, chosen = _read(ctl, 2, budget)
     if version != 5:
         raise ValueError("not a SOCKS5 proxy")
-    if method == 0x02 and with_credentials:
+    if chosen != method:
+        raise _Refused()
+    if method == 0x02:
         if len(user) > 255 or len(password) > 255:
             raise ValueError("credentials too long for the method")
         ctl.sendall(b"\x01" + bytes([len(user)]) + user + bytes([len(password)]) + password)
         _, status = _read(ctl, 2, budget)
         if status != 0:
             raise _Refused()
-    elif method != 0x00:
-        raise _Refused()
     ctl.sendall(b"\x05\x03\x00\x01\x00\x00\x00\x00\x00\x00")
     version, reply, _rsv, atyp = _read(ctl, 4, budget)
     if version != 5:

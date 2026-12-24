@@ -51,6 +51,8 @@ env:
 jobs:
   tests:
     runs-on: ${{ matrix.os }}
+    # A hung leg without a ceiling lasts six hours. A test still running after 300 s writes its stacks to the log (pyproject.toml).
+    timeout-minutes: 35
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
@@ -296,7 +298,7 @@ jobs:
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_repair_through_the_installer_e2e.py -m e2e \
-            -o addopts="" -v -rs | tee repair-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs | tee repair-report.txt
       # Both directions or nothing: a run where one of them skipped is the
       # half that used to be broken going unasked.
       - name: Refuse a run in which the two directions did not both run
@@ -343,7 +345,7 @@ jobs:
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_the_wheel_carries_the_retail_tables_e2e.py -m e2e \
-            -o addopts="" -v -rs | tee wheel-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs | tee wheel-report.txt
       # Both cases or nothing: a run in which one of them skipped is the half that went unasked.
       - name: Refuse a run in which the two cases did not both run
         shell: bash
@@ -387,7 +389,7 @@ jobs:
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_the_engine_is_born_in_the_job.py -m e2e \
-            -o addopts="" -v -rs | tee job-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs | tee job-report.txt
       # The seven stand-in cases (two shapes of engine, two launches in one
       # process, a killed client, and the three of a client already inside a
       # job) or nothing: a run in which they skipped checked nothing.
@@ -431,7 +433,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest tests/test_headless.py -m e2e -o addopts="" -p no:rerunfailures -v -rs | tee headless-report.txt
+          python -m pytest tests/test_headless.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -p no:rerunfailures -v -rs | tee headless-report.txt
       # The eight cases or nothing: a run in which one of them skipped checked nothing.
       - name: Refuse a run in which the real-Xvfb cases did not all run
         shell: bash
@@ -496,6 +498,7 @@ jobs:
   # for every platform the seal ships.
   branding-is-retail:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
@@ -1109,6 +1112,29 @@ jobs:
             git show "origin/main:scripts/$f" > "$d/$f"
           done
           python "$d/ci_red_on_main.py" --root . --base "$BASE_SHA" --head "$HEAD_SHA" --junit "$d/red-on-main.xml"
+      # A TEST THAT EXISTS IS NOT WEAKENED (.claude/rules/test.md). scripts/ci_tests_not_weakened.py reads from git the test files the pull request
+      # changes. The judge is read from origin/main: while main has none, the step accepts and warns that the check is off. The only way
+      # out is the label `test-corrected-from-source`, which only the pm sets.
+      - name: a pull request does not weaken a test that exists
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "a $EVENT run (a push to main, or a merge_group) has no labels of its own: its pull request was judged by this step"
+            exit 0
+          fi
+          d="$RUNNER_TEMP/notweak"
+          mkdir -p "$d"
+          if ! git show origin/main:scripts/ci_tests_not_weakened.py > "$d/ci_tests_not_weakened.py" 2>/dev/null; then
+            echo "::warning::the check is off: main's judge has no script (scripts/ci_tests_not_weakened.py), so no test of this pull request was checked"
+            exit 0
+          fi
+          python "$d/ci_tests_not_weakened.py" --root . --base "$BASE_SHA" --head "$HEAD_SHA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
         with:
