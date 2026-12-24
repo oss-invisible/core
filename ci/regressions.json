@@ -322,6 +322,17 @@
   "added": "2026-12-06"
  },
  {
+  "test": "tests/test_a_context_an_adapter_makes_has_the_position_of_its_session.py::test_a_context_with_no_position_of_its_own_is_born_with_the_sessions_and_follows_the_file",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context made with no position of its own was born without the position of the session, so an adapter had to write it and the context stopped following the persona file",
+  "fix": "oss-invisible/core@642000622e63d17f27f496898f73f1ae44f0e684",
+  "pr": "oss-invisible/core#511",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_tar_in_a_workflow_is_given_no_path.py::test_a_tar_that_extracts_in_a_workflow_is_given_no_path",
   "os": [
    "linux",
@@ -1472,6 +1483,17 @@
   "fix": "oss-invisible/core@9b7b4e04f4697e5e87056bdb54deb595cf02575f",
   "pr": "oss-invisible/core#499",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_the_states_of_the_document_we_asked_for_survive_the_next_navigation_starting",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto to a page that calls location.replace from its load handler timed out on a document it had reached: the start of the next navigation cleared the frame's load states before the goto had read them",
+  "fix": "oss-invisible/core@2063d988948c119c07deebd02f9a8c128da34b96",
+  "pr": "oss-invisible/core#520",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
@@ -2900,14 +2922,14 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tests/test_juggler_lifecycle.py::test_the_states_of_the_document_we_asked_for_survive_the_next_navigation_starting",
+  "test": "tests/test_regressions_prove.py::test_a_compile_row_reads_a_job_log_with_escape_sequences[a_gh_that_refuses_escapes]",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "a goto to a page that calls location.replace from its load handler timed out on a document it had reached: the start of the next navigation cleared the frame's load states before the goto had read them",
-  "fix": "oss-invisible/core@2063d988948c119c07deebd02f9a8c128da34b96",
-  "pr": "oss-invisible/core#0",
+  "defect": "prove read the log of a build job without --allow-escape-sequences, which the gh of the runners refuses, so no compile: row of the series could be proved and checks / regressions-prove-linux of the candidate was red (job 159097424969)",
+  "fix": "oss-invisible/core@fc42f1575e16c7429c20ebcdff6c36d6af055f2f",
+  "pr": "oss-invisible/core#519",
   "added": "2026-12-24"
  }
 ]
