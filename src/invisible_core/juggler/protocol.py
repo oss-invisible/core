@@ -2,7 +2,7 @@
 Do not edit by hand.
 
 Source: Protocol.js
-Commands: 84   Events: 35
+Commands: 85   Events: 35
 
 The browser enforces this schema in a CLOSED WORLD: an undeclared field is
 REJECTED at runtime, not ignored. It therefore serves to verify what WE
@@ -348,6 +348,17 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
                                                          'javaScriptDisabled': {'k': 'Boolean'}},
                                               'k': 'Object'},
                                    'returns': None},
+ 'Browser.setLocalStorage': {'params': {'fields': {'browserContextId': {'k': 'Optional',
+                                                                        'of': {'k': 'String'}},
+                                                   'origins': {'k': 'Array',
+                                                               'of': {'fields': {'localStorage': {'k': 'Array',
+                                                                                                  'of': {'fields': {'name': {'k': 'String'},
+                                                                                                                    'value': {'k': 'String'}},
+                                                                                                         'k': 'Object'}},
+                                                                                 'origin': {'k': 'String'}},
+                                                                      'k': 'Object'}}},
+                                        'k': 'Object'},
+                             'returns': None},
  'Browser.setLocaleOverride': {'params': {'fields': {'browserContextId': {'k': 'Optional',
                                                                           'of': {'k': 'String'}},
                                                      'locale': {'k': 'Nullable',
