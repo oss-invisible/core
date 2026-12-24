@@ -239,7 +239,7 @@ HELD_WIDE = {
     "font.ui_size": "e2f64b8f9d0bd49d9f0630de66a409815042e66e7cfca74b2bbe91f94bdb1f26",
     "font.dialog_family": "52c7cd81816382068260e813ea3ce95d2c162243cdeb66c12899c75ce4f58707",
     "font.monospace_size": "b20ea40003e61bafde13e0ae2e741a583f49a7136be94790d4ee94cf4f927cdd",
-    "font.manifest": "2e8116830b0fba7cb024edf4eb0bfb2b49630e2cb8488aada2c7f1c862120992",
+    "font.manifest": "d07cab2fd0a82b34993513d888a26507ade9e101c88b7f8fe617e481850e81e8",
     "font.cleartype_gamma": "d7d5fd9b031be26598433fa1214f64b34bda813e937146a88966519a8a77d13f",
     "font.cleartype_contrast": "b47b661a6d43657b45235f22b545e5377913fbe63c2c16f47ff8988965f490f9",
     "font.alpha_ladder": "d5825b005b10044f86eff8c7d154059b947162ba432a1be1462349b2f690320e",
