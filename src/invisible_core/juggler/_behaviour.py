@@ -100,6 +100,8 @@ __all__ = [
     "plan_hesitation",
     "plan_click",
     "act_nonce",
+    "path_index",
+    "session_hand",
     "popup_number",
     "PageActs",
     "PlanStats",
@@ -170,6 +172,27 @@ def popup_number(opener: Optional[int], k: int) -> int:
     """
     tag = "popup:%s:%d" % ("-" if opener is None else int(opener), int(k))
     return (1 << 62) | (sub_seed(0, tag) & ((1 << 62) - 1))
+
+
+def session_hand(session_seed: int, generator=None) -> "Tuple[PointerPersona, CursorMotion]":
+    """The one hand of a session: how it moves and the generator of its shapes.
+
+    One person holds the mouse for the whole session, so every gesture of every
+    page (approach, click, drag, wheel) takes persona and style from the session
+    seed. A page changes only the streams drawn from them (`act_nonce`,
+    `path_index`). `generator` builds the stroke generator from a seed; None
+    is `CursorMotion`. The generator's stream keeps the name it had when only
+    the drag drew from it, so the style a seed already had stays the same.
+    """
+    if generator is None:
+        from ._motion import CursorMotion as generator
+    return PointerPersona.from_seed(session_seed), generator(sub_seed(session_seed, "server:drag"))
+
+
+def path_index(act: str, nonce: int) -> int:
+    """The `index` of `CursorMotion.path` for one act: a stream per kind of act
+    and nonce, so two pages or two gestures never draw the same curve."""
+    return sub_seed(0, "%s:%d" % (act, nonce))
 
 
 class PageActs:
