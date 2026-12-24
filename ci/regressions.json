@@ -3315,5 +3315,16 @@
   "fix": "oss-invisible/core@0fafc707994b791b30284beb96ac1715a817b797",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_coverage_ladder.py::test_on_windows_no_byte_of_a_glyph_mask_is_moved",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Windows the declared coverage ladder snapped the alpha bytes of a glyph mask, which left 14 to 34 alpha values retail Firefox never draws",
+  "fix": "oss-invisible/core@400ad180d1d3d5b39f666ba4246df93d31f2e30a",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
  }
 ]

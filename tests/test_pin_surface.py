@@ -114,16 +114,15 @@ def test_every_pinnable_field_reaches_the_browser(key, monkeypatch):
     profile = generate_profile(seed)
     after = _perturb(key, profile)
     assert after != _current(profile, key), "the probe failed to change %s" % key
-    # A pin has to reach the browser on at least one of the two builds. A field may be read by one only:
-    # font.alpha_ladder is the FreeType ladder of src/invisible_core/prefs/fonts.py:37 (on="linux"), and on Windows
-    # that pref is the fixed identity of fonts.py:39 (on="win32"), where DirectWrite draws as retail does.
-    moved = []
-    for platform in ("linux", "win32"):
+    # A pin has to reach the browser on each of the two builds. One field is read by one only: font.alpha_ladder is the
+    # FreeType ladder of src/invisible_core/prefs/fonts.py:37 (on="linux"), and on Windows that pref is the fixed
+    # identity of fonts.py:39 (on="win32"), where DirectWrite draws as retail does.
+    for platform in ("linux",) if key == "font.alpha_ladder" else ("linux", "win32"):
         monkeypatch.setattr(sys, "platform", platform)
-        moved += _moved(translate_profile_to_prefs(profile, timezone=ZONE),
-                        translate_profile_to_prefs(generate_profile(seed, pin={key: after}), timezone=ZONE))
-    assert moved, ("pin %r changes nothing the browser is told: declare the field pref=False, which takes it out of "
-                   "the pin keys, or make a pref read it" % key)
+        moved = _moved(translate_profile_to_prefs(profile, timezone=ZONE),
+                       translate_profile_to_prefs(generate_profile(seed, pin={key: after}), timezone=ZONE))
+        assert moved, ("pin %r changes nothing the browser is told on %s: declare the field pref=False, which takes it "
+                       "out of the pin keys, or make a pref read it" % (key, platform))
 
 
 @pytest.mark.parametrize("key", sorted(f.key for f in REGISTRY.fields
