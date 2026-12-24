@@ -3018,5 +3018,60 @@
   "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_codec_tables_are_retail_on_every_persona.py::test_av1_is_what_the_declared_card_decodes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a persona whose graphics card does not decode AV1 (a GTX 980) declared AV1 hardware decoding, so decodingInfo answered powerEfficient true",
+  "fix": "oss-invisible/core@6ee54375743dcc0892a85c17d49d13708de1ce5e",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_geo.py::test_ip_to_timezone_names_the_zone_as_a_windows_pc_of_the_country",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the declared time zone was the name of the GeoIP record, such as America/Detroit, which no Windows PC shows",
+  "fix": "oss-invisible/core@069f7823fb67666df2309e4582f533420ce2d96b",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_zone_name_is_the_one_windows_shows.py::test_a_zone_the_caller_gives_that_no_windows_shows_is_refused_with_its_name",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a timezone given by the caller that no Windows PC shows, such as America/Detroit, was declared as given",
+  "fix": "oss-invisible/core@0f2d1953bfba7056dfdb93e9ac41cf320c9c8840",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_zone_name_is_the_one_windows_shows.py::test_an_exit_whose_zone_no_windows_pc_has_declares_utc_and_the_launch_goes_on",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with timezone auto, an exit in a zone no Windows PC has a name for made the launch fail on that name",
+  "fix": "oss-invisible/core@629ce049d343f7cfd54cc918fa894187102bc947",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_one_hand_per_session.py::test_every_gesture_of_every_page_is_the_hand_of_the_session",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "each tab and gesture drew its hand persona and motion style of its own, so one session moved with several hands",
+  "fix": "oss-invisible/core@33651ad6487c58e94b5daffb09ba69f54ce5e5e2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]
