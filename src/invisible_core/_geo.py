@@ -56,7 +56,7 @@ from ._geoposition import DeclaredPosition, position_to_declare
 from ._locale import SessionLocale, _decide
 from ._proxy import ProxyEndpoint, Road, parse_proxy, road_of
 from ._trust import Trust as _SharedTrust
-from ._zone_name import given_zone, windows_zone_name
+from ._zone_name import exit_zone_name, given_zone
 
 
 class GeoTimezoneError(RuntimeError):
@@ -1912,7 +1912,7 @@ def ip_to_timezone(ip: str, mmdb_path: Any) -> str:
             f"geoip returned an invalid IANA zone {tz!r} for {ip}: {exc}",
             kind="invalid_timezone") from exc
     country = ((record.get("country") or {}).get("iso_code") or "").upper() or None
-    return windows_zone_name(tz, country)
+    return exit_zone_name(tz, country)
 
 
 def ip_to_country(ip: str, mmdb_path: Any) -> Optional[str]:

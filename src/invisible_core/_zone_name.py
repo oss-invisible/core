@@ -9,7 +9,8 @@ A retail Firefox on Windows takes the Windows time zone and the region of the sy
 2. else the only Windows zone of the country with the same offsets all year;
 3. else the ``001`` entry of the Windows zone of the record's zone.
 
-A zone no Windows entry holds, with no such country zone, keeps its name.
+A zone no Windows entry holds, with no such country zone, keeps its name; an exit in such a zone declares ``Etc/UTC``
+(:func:`exit_zone_name`).
 
 A zone the CALLER gives (:func:`given_zone`) is declared only under a name windowsZones writes: that name, or another name of the database
 for the same zone. Any other zone is refused."""
@@ -84,6 +85,13 @@ def _spellings() -> "tuple[frozenset, dict[str, str]]":
         if spelled:
             others[name] = spelled
     return shown, others
+
+
+def exit_zone_name(zone: str, country: Optional[str]) -> str:
+    """The zone declared for an exit whose record says ``zone``: :func:`windows_zone_name`, and ``Etc/UTC`` where no Windows PC has a
+    name for it (``Antarctica/Troll``). A launch with ``timezone="auto"`` never fails for the name."""
+    name = windows_zone_name(zone, country)
+    return name if name in _spellings()[0] else "Etc/UTC"
 
 
 def given_zone(zone: str) -> str:

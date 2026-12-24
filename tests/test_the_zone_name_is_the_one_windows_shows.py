@@ -103,3 +103,12 @@ def test_a_zone_the_caller_gives_is_declared_as_windows_writes_it(given, declare
     browser.live = None
     Browser.apply_context_options(browser, "c", {"timezoneId": given})
     assert (asked("en-US", given).zone, sent) == (declared, [declared])
+
+
+def test_an_exit_whose_zone_no_windows_pc_has_declares_utc_and_the_launch_goes_on(monkeypatch):
+    """Known-bad: the name of the GeoIP record declared for an exit no Windows zone holds, which the prefs then refuse: a launch with
+    ``timezone="auto"`` that fails for a name the caller never wrote."""
+    record = {"location": {"time_zone": "Antarctica/Troll"}, "country": {"iso_code": "AQ"}}
+    monkeypatch.setattr(_geo, "_geo_record", lambda ip, mmdb: record)
+    zone = _geo.ip_to_timezone("198.51.100.4", "x.mmdb")
+    assert (zone, asked("en-US", zone).zone) == ("Etc/UTC", "Etc/UTC")
