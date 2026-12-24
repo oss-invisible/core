@@ -77,12 +77,15 @@ EXIT_HAS_NO_IPV4 = "STEALTHFOX_EXIT_HAS_NO_IPV4"
 SESSION_TOKEN = "INVPW_SESSION_TOKEN"
 #: The hidden desktop the spawner starts the browser on (`_headless`).
 DESKTOP = "INVPW_DESKTOP"
+#: The engine's route of the pingsender (`StealthPingsenderRoute.sys.mjs`, which reads an empty value as none): the core gives the engine the name already
+#: there, so that its startup adds none (`_engine_env.AT_START`).
+PINGSENDER_ROUTE = "STEALTHFOX_PINGSENDER_ROUTE"
 
 SETTINGS = (ENGINE_DIR, CACHE_DIR, DOWNLOAD_DEADLINE, GITHUB_TOKEN_OWN,
             GITHUB_TOKEN, SEAL_FILE, CORE_PIN, CORE_AUTOFIX,
             CORE_AUTOFIX_TIMEOUT, UV, GEOIP_MMDB, SECURITY_STATE, FONT_MANIFEST,
             WEBRTC_NETWORK, CURSOR_TIMER, CA_BUNDLE, CURL_CA_BUNDLE)
-HANDOFFS = (CORE_AUTOFIX_ATTEMPTED, WINDOWS_VERSION, EXIT_HAS_NO_IPV4, SESSION_TOKEN, DESKTOP)
+HANDOFFS = (CORE_AUTOFIX_ATTEMPTED, WINDOWS_VERSION, EXIT_HAS_NO_IPV4, SESSION_TOKEN, DESKTOP, PINGSENDER_ROUTE)
 #: Everything the library reads from the environment.
 READ = SETTINGS + HANDOFFS
 

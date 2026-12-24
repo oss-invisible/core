@@ -190,7 +190,7 @@ AT_START = {
     "MOZ_APP_SILENT_START": "",  # nsAppStartup.cpp: `strcmp(value, "") != 0`
     "SELECTABLE_PROFILE_RESET_PATH": "",  # CmdLineAndEnvUtils.cpp GetFileFromEnv: `!*arg` is no file
     "SELECTABLE_PROFILE_RESET_STORE_ID": "",  # nsToolkitProfileService.cpp: an empty string either way, and writes "" itself
-    "STEALTHFOX_PINGSENDER_ROUTE": "",  # StealthPingsenderRoute.sys.mjs: `if (!raw)`
+    environment.PINGSENDER_ROUTE: "",  # StealthPingsenderRoute.sys.mjs: `if (!raw)`
     "XRE_PROFILE_LOCAL_PATH": "",  # GetFileFromEnv
     "XRE_START_OFFLINE": "",  # nsAppRunner.cpp: EnvHasValue
     "XUL_APP_FILE": "",  # nsBrowserApp.cpp: `!appDataFile || !*appDataFile`
