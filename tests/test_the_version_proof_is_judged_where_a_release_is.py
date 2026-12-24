@@ -70,6 +70,24 @@ def test_the_scope_of_the_version_proof(event, ref, ref_type, head_ref, strict):
         assert why == LINE
 
 
+@pytest.mark.parametrize("seal_tag, strict", [
+    pytest.param("firefox-77", False, id="the-line-is-ahead-of-the-seal"),
+    pytest.param("firefox-78", True, id="the-seal-of-the-line-with-a-stale-proof"),
+])
+def test_a_release_line_is_judged_once_its_engine_is_sealed(seal_tag, strict):
+    got, why = _load_script().proof_scope("pull_request", "refs/pull/527/merge", "branch", "r78/core-78",
+                                          ("src/invisible_core/_version.py",), "release/78.x", seal_tag)
+    assert got is strict, why
+    assert strict or "firefox-78 is published" in why
+
+
+@pytest.mark.parametrize("base_ref, seal_tag", [("main", "firefox-77"), ("release/77.x", "firefox-77"), ("release/78.x", None)])
+def test_a_base_that_is_not_ahead_of_the_seal_is_judged(base_ref, seal_tag):
+    got, why = _load_script().proof_scope("pull_request", "refs/pull/1/merge", "branch", "fix/x",
+                                          ("ci/wrapper-proof.json",), base_ref, seal_tag)
+    assert got is True, why
+
+
 # ----------------------------------------------------------------------------- the steps, executed on a tree whose proof is the previous release's
 
 def _git(cwd: Path, *args: str) -> str:

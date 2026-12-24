@@ -974,8 +974,8 @@ VERIFY_SERIES_RUN = ROOT / "scripts" / "verify_series_run.sh"
 # one where the version proof IS judged: the tag path (wrapper-proof.yml) is a push of a tag; the pull request path (ci.yml) is a pull request from
 # a `release/*` branch.
 _JUDGED_SCOPE = {
-    "wrapper-proof.yml": {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/tags/v76.90.0", "GITHUB_REF_TYPE": "tag", "GITHUB_HEAD_REF": ""},
-    "ci.yml": {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/1/merge", "GITHUB_REF_TYPE": "branch", "GITHUB_HEAD_REF": "release/76.90.0"},
+    "wrapper-proof.yml": {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/tags/v76.90.0", "GITHUB_REF_TYPE": "tag", "GITHUB_HEAD_REF": "", "GITHUB_BASE_REF": ""},
+    "ci.yml": {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/1/merge", "GITHUB_REF_TYPE": "branch", "GITHUB_HEAD_REF": "release/76.90.0", "GITHUB_BASE_REF": "main"},
 }
 
 

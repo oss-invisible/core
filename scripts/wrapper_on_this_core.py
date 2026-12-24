@@ -58,7 +58,7 @@ the run the day it is written; nobody keeps a list.
         request, a push and a tag): that run concluded success, and its `release-plan` names the same wrapper commit and the
         seal's series commit; a 'published' plan also comes from published-gate.yml on main, by hand, and names the seal's tag.
     wrapper_on_this_core.py proof-scope
-        reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REF_TYPE and GITHUB_HEAD_REF (the variables every step has) and says whether the
+        reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REF_TYPE, GITHUB_HEAD_REF and GITHUB_BASE_REF (the variables every step has) and says whether the
         version of ci/wrapper-proof.json is judged HERE (see `proof_scope`): prints `strict` or `not-judged` on stdout and the
         reason on stderr (and in the step summary). Exit 0 either way; an event it does not know is `strict`.
     wrapper_on_this_core.py check-wrapper-proof --file PATH --wrapper DIR --version V
@@ -739,8 +739,19 @@ def changed_release_files(cwd=".") -> tuple[str, ...] | None:
     return tuple(done.stdout.split()) if done.returncode == 0 else None
 
 
+def line_ahead_of_the_seal(base_ref: str, seal_tag: str | None) -> str | None:
+    """Why no proof of a version can exist on this base: it is the line `release/<N>.x` and the seal still names an engine older than N, which is
+    published only by the release itself. None for any other base (`main` has no number), for the line of the sealed engine and for a seal whose
+    tag cannot be read: the caller judges."""
+    line = re.fullmatch(r"release/(\d+)\.x", base_ref or "")
+    engine = re.fullmatch(r"firefox-(\d+)(?:-candidate)?", seal_tag or "")
+    if line is None or engine is None or int(line[1]) <= int(engine[1]):
+        return None
+    return f"the base is `{base_ref}` and the seal still names {seal_tag}: no proof of this line can exist before firefox-{line[1]} is published"
+
+
 def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "",
-                changed: tuple[str, ...] | None = ()) -> tuple[bool, str]:
+                changed: tuple[str, ...] | None = (), base_ref: str = "", seal_tag: str | None = None) -> tuple[bool, str]:
     """(strict, why): does this run judge the version of ci/wrapper-proof.json (the wrapper commit pins THIS core, and the series run it
     names ran THIS seal)?
 
@@ -749,7 +760,8 @@ def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "
     where a release is: a tag or a manual run (``is_release_event``), a merge group, a push to main, and a pull request whose head branch is
     `release/*` or that changes one of RELEASE_FILES (``changed``; None, when that cannot be read, is judged too). Anywhere else (a pull
     request from another branch that leaves both alone, a push of another branch) the form of the file and the existence of its
-    commit are still checked, and the version proof is not. An event this function does not know is strict: it is red, never skipped."""
+    commit are still checked, and the version proof is not. Nor is it in a pull request into a line that is ahead of the seal
+    (``line_ahead_of_the_seal``), whatever it changes. An event this function does not know is strict: it is red, never skipped."""
     if is_release_event(event, ref_type or None):
         return True, f"event `{event}` is a release"
     if event == "merge_group":
@@ -759,6 +771,9 @@ def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "
             return True, "a push to main"
         return False, PROOF_NOT_JUDGED
     if event == "pull_request":
+        ahead = line_ahead_of_the_seal(base_ref, seal_tag)
+        if ahead:
+            return False, ahead
         if (head_ref or "").startswith("release/"):
             return True, f"the head branch `{head_ref}` is a release branch"
         if changed is None:
@@ -1042,8 +1057,14 @@ def _cmd_tree_version(_args) -> int:
 
 def _cmd_proof_scope(_args) -> int:
     event = os.environ.get("GITHUB_EVENT_NAME", "")
+    try:
+        seal = json.loads((Path(__file__).resolve().parents[1] / "src" / "invisible_core" / "seal.json").read_text(encoding="utf-8"))
+        seal_tag = str(seal["tag"])
+    except (OSError, ValueError, KeyError, TypeError):
+        seal_tag = None
     strict, why = proof_scope(event, os.environ.get("GITHUB_REF", ""), os.environ.get("GITHUB_REF_TYPE", ""),
-                              os.environ.get("GITHUB_HEAD_REF", ""), changed_release_files() if event == "pull_request" else ())
+                              os.environ.get("GITHUB_HEAD_REF", ""), changed_release_files() if event == "pull_request" else (),
+                              os.environ.get("GITHUB_BASE_REF", ""), seal_tag)
     if strict:
         print(f"proof-scope: the version of ci/wrapper-proof.json is judged here ({why})", file=sys.stderr)
     else:
