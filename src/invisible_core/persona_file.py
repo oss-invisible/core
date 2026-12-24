@@ -369,10 +369,12 @@ def persona_pref(seed: int, pin: Optional[Mapping[str, Any]], location: Optional
 MACHINE_PREF = "invisible.server.machine"
 #: The pref every machine declares: a dict that holds it was composed from a seed.
 _SEEDED_PREF = "zoom.stealth.fpp.hw_seed"
+#: The voices: the language's, unless a ``hardware.voices`` pin holds them, and then they are the machine's.
+VOICES_PREF = "zoom.stealth.voices.list"
 #: What the session's language and zone write, and not the machine: the only prefs of ``translate_profile_to_prefs`` that change with them.
 SESSION_LOCALE_PREFS = frozenset({
     "intl.accept_languages", "intl.locale.requested", "invisible.server.keyboard_layout", "juggler.locale.override",
-    "juggler.timezone.override"})
+    "juggler.timezone.override", VOICES_PREF})
 _REGENERATE = "compose the prefs again with get_default_stealth_prefs of this version of invisible_core (%s)"
 
 
@@ -391,6 +393,7 @@ def take_machine(prefs: Mapping[str, Any]) -> Tuple[Dict[str, Any], Optional[Tup
     machine, ``extra_prefs``, excepted). Starts nothing and asks nothing of the network."""
     from . import __version__
     from ._fpforge import generate_profile
+    from ._fpforge.profile import VOICES, VOICES_BY_LANGUAGE
     from .prefs import translate_profile_to_prefs
     rest = dict(prefs)
     raw = rest.pop(MACHINE_PREF, None)
@@ -408,8 +411,10 @@ def take_machine(prefs: Mapping[str, Any]) -> Tuple[Dict[str, Any], Optional[Tup
     except (TypeError, ValueError, KeyError, AttributeError) as exc:
         raise PersonaFileError("%s cannot be read (%s): %s" % (MACHINE_PREF, exc, _REGENERATE % __version__)) from None
     declared = translate_profile_to_prefs(profile, timezone="UTC")
+    of_a_language = not profile.hardware.voices and rest.get(VOICES_PREF) in {VOICES, *VOICES_BY_LANGUAGE.values()}
+    session = SESSION_LOCALE_PREFS if of_a_language else SESSION_LOCALE_PREFS - {VOICES_PREF}
     other = sorted(name for name, value in declared.items()
-                   if name not in override and name not in SESSION_LOCALE_PREFS and rest.get(name) != value)
+                   if name not in override and name not in session and rest.get(name) != value)
     if other:
         raise PersonaFileError(
             "these prefs are not the machine %s names (%d prefs differ, the first %s): %s"
