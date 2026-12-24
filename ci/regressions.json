@@ -3128,5 +3128,16 @@
   "fix": "oss-invisible/core@a30638d268ff3a37fe6485df09110d0e681cfc62",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_window_whose_script_opened_a_prompt_is_adopted.py::test_the_window_is_adopted_with_the_prompt_open_and_the_prompt_is_accepted",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "adopting a window whose script had opened a prompt asked the page for its worlds, which it cannot answer until the prompt is closed",
+  "fix": "oss-invisible/core@e47fa9f86e80627933abd23e8eaf518336162276",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]
