@@ -1079,7 +1079,7 @@ def test_the_fall_back_is_found_past_two_navigations_of_the_page():
 # the wait asks the page (`Lifecycle._ask_the_page`).
 
 def _followed(before, answers, after=(), history=False, silent=False):
-    """A followed wait: `before` arrives at once, one batch of `answers` with each question asked of the page, `after` later.
+    """A followed wait: `before` arrives at once, one batch of `answers` with each question asked of the page, `after` behind the last one.
     Returns (the landed navigation, the number of questions)."""
     c, v = _loaded_page({"Page.navigate": {"navigationId": "N1"}})
     real_send = c.send
@@ -1093,18 +1093,17 @@ def _followed(before, answers, after=(), history=False, silent=False):
         out = real_send(method, *args, **kwargs)
         if method == "Page.describeNode":
             if answers:
-                deliver(answers.pop(0))
+                batch = answers.pop(0)
+                deliver(batch if answers else batch + list(after))
             if silent:
                 raise ReplyTimeout("no reply")
         if method == "Page.navigate":
             threading.Timer(0.1, deliver, (before,)).start()
-            threading.Timer(0.4, deliver, (after,)).start()
         return out
     c.send = send
     if history:
         since = v.mark("F1")
-        threading.Timer(0.1, deliver, (before,)).start()
-        threading.Timer(0.4, deliver, (after,)).start()
+        deliver(before)
         landed = v.wait_for_new_navigation("F1", since, "load", timeout=None, replaced="follow")
     else:
         landed = v.goto("http://a/", timeout=None, replaced="follow")["landed"]
@@ -1153,4 +1152,15 @@ def test_the_mark_after_a_stop_has_what_the_page_said_before_it_answered():
         events(v, ("Page.sameDocumentNavigation", {"frameId": "F1", "url": "http://old/x"}))
     c.send = send
     before = v.mark("F1")
-    assert v.mark_after_a_stop("F1", 5).same_document == before.same_document + 1
+    assert v.mark_after_a_stop("F1", None).same_document == before.same_document + 1
+
+
+@pytest.mark.timeout(30)
+def test_the_mark_of_a_page_that_does_not_answer_after_a_stop_times_out():
+    c, v = _loaded_page()
+
+    def send(method, *args, **kwargs):
+        raise ReplyTimeout("no reply")
+    c.send = send
+    with pytest.raises(TimeoutError, match="did not answer"):
+        v.mark_after_a_stop("F1", None)
