@@ -322,6 +322,17 @@
   "added": "2026-12-06"
  },
  {
+  "test": "tests/test_a_context_an_adapter_makes_has_the_position_of_its_session.py::test_a_context_with_no_position_of_its_own_is_born_with_the_sessions_and_follows_the_file",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context made with no position of its own was born without the position of the session, so an adapter had to write it and the context stopped following the persona file",
+  "fix": "oss-invisible/core@642000622e63d17f27f496898f73f1ae44f0e684",
+  "pr": "oss-invisible/core#511",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_tar_in_a_workflow_is_given_no_path.py::test_a_tar_that_extracts_in_a_workflow_is_given_no_path",
   "os": [
    "linux",
@@ -2898,5 +2909,16 @@
   "fix": "oss-invisible/core@4754d16411c94958038626ff12c578e1ea8fa311",
   "pr": "oss-invisible/core#513",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_compile_row_reads_a_job_log_with_escape_sequences[a_gh_that_refuses_escapes]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "prove read the log of a build job without --allow-escape-sequences, which the gh of the runners refuses, so no compile: row of the series could be proved and checks / regressions-prove-linux of the candidate was red (job 159097424969)",
+  "fix": "oss-invisible/core@fc42f1575e16c7429c20ebcdff6c36d6af055f2f",
+  "pr": "oss-invisible/core#519",
+  "added": "2026-12-24"
  }
 ]
