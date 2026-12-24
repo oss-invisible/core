@@ -22,7 +22,7 @@ class _Engine(EventListeners):
         self.sent = []
         self.prompt_open = False
 
-    def send(self, method, params=None, session=None, timeout=30):
+    def send(self, method, params=None, session=None, timeout=None):
         self.sent.append((method, params, session))
         if session == SESSION and self.prompt_open:
             if method != "Page.handleDialog":

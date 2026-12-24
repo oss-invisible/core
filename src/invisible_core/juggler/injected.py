@@ -381,7 +381,7 @@ class InjectedScript:
                 self.contexts.clear()
 
     # ── the world ───────────────────────────────────────────────────────────
-    def _push_scripts(self) -> None:
+    def _push_scripts(self, timeout: Optional[float] = 30.0) -> None:
         """Send the WHOLE list, because the command replaces it.
 
         ⛔ ONE PLACE OWNS THIS LIST. `Page.setInitScripts` takes the complete
@@ -392,7 +392,7 @@ class InjectedScript:
         script: it would look like the browser having no DOM.
         """
         self.c.send("Page.setInitScripts", {"scripts": init_script_list(self._init_scripts)},
-                    session=self.session, timeout=30.0)
+                    session=self.session, timeout=timeout)
 
     def add_init_script(self, source: str) -> None:
         """A script the caller wants run before anything on every document.
