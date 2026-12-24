@@ -137,6 +137,8 @@ def _run(script: str, core: Path, event: str, ref: str, ref_type: str, head_ref:
     py = Path(sys.executable).as_posix()
     script = re.sub(r"\bpython3? (?=scripts/)", f'"{py}" ', script)
     env = {**os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "GITHUB_REF_TYPE": ref_type, "GITHUB_HEAD_REF": head_ref,
+           # the base of the fake pull request, never the one of the round that runs this test: a base ahead of the seal turns the proof off
+           "GITHUB_BASE_REF": "",
            "PYTHON": py, "RUNNER_TEMP": (core / "_runner_temp").as_posix(), "GIT_CEILING_DIRECTORIES": core.parent.as_posix()}
     env.pop("GITHUB_STEP_SUMMARY", None)
     (core / "_runner_temp").mkdir(exist_ok=True)
