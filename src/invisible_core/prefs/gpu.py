@@ -102,7 +102,7 @@ NODES = (
     # one for every session. The profile's `webgl.msaa_samples` is this constant too, and is not a pin.
     fixed("webgl.msaa-samples", MSAA_SAMPLES, source="constants.MSAA_SAMPLES"),
     fixed("webgl.msaa-force", MSAA_SAMPLES > 0, source="constants.MSAA_SAMPLES"),
-    # The seed of the noise the engine puts in the WebGL shaders (one of a calibrated clean list); page-04.
+    # The seed of the noise the engine puts in the WebGL shaders: any positive int32, from the seed's own stream; page-04.
     pref("zoom.stealth.fpp.hw_seed", ("webgl.render_noise_seed",), live="canvas_noise_seed"),
 )
 

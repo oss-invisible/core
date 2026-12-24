@@ -12,7 +12,7 @@ THE VALUES THAT CHANGE WHILE THE BROWSER RUNS (``FIELDS``, the one table: field 
   (``intl.locale.requested``), ``keyboard`` (the input profiles the client types on), ``location`` (the position
   ``navigator.geolocation`` answers a page that was granted it, null for the exit's own);
 * of the machine, which the next start READS back from the file (``pin_of_profile``): ``processors`` (``navigator.hardwareConcurrency``),
-  ``canvas_noise_seed`` (ONE seed: it moves the noise of canvas, WebGL AND audio together, as ``zoom.stealth.fpp.hw_seed`` always has),
+  ``canvas_noise_seed`` (ONE seed, ``zoom.stealth.fpp.hw_seed``: the noise of what a page draws with WebGL; canvas 2D and audio carry none),
   ``media_devices_delay_ms`` (how long the first ``enumerateDevices()`` takes: a time of the table with the fake devices, 0 with the real
   ones, which declare none), ``storage_quota_mb`` (``navigator.storage.estimate``),
   ``reduced_motion`` and ``reduced_transparency`` (the two media features), ``voices`` (the ``speechSynthesis`` voices; absent from

@@ -361,7 +361,7 @@ def test_a_change_of_language_never_changes_the_voices_unless_the_file_wrote_the
     assert written.fields == ("voices",) and written.prefs == {"zoom.stealth.voices.list": OTHER["voices"]}
 
 
-def test_the_noise_seed_is_one_for_canvas_webgl_and_audio_and_no_pref_of_its_own_is_made_for_the_audio():
+def test_the_noise_seed_is_one_pref_and_the_audio_has_none_of_its_own():
     change = diff(_values(), dataclasses.replace(_values(), canvas_noise_seed=OTHER["canvas_noise_seed"]))
     assert change.prefs == {"zoom.stealth.fpp.hw_seed": OTHER["canvas_noise_seed"]}
 
