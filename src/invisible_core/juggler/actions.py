@@ -1141,8 +1141,11 @@ class Actions:
         # ⛔ `index=`: the generator's own count lives on this page's
         # instance and restarts with it, so the first drag of every tab drew
         # the same curve. The page's act nonce numbers it across the session.
+        # A hand that holds a button down is steadier; None is what the mouse
+        # holds, as in `_mouse_event`.
+        held = self.holding if buttons is None else bool(buttons)
         path = self.motion.path(x0, y0, to_point[0], to_point[1],
-                                index=self.acts.next("drag"))[1:]
+                                index=self.acts.next("drag"), held=held)[1:]
         if not path:
             if stop_short:
                 return 0
@@ -1152,9 +1155,15 @@ class Actions:
         # pointer event outside it is not ignored - the browser parks the cursor
         # at the origin, mid-movement. The destination is emitted unclamped: it
         # is where the movement has to end.
+        # The path is drawn in as a whole; the clamp is what holds when an end of
+        # it is outside, or when the size is not known.
         w, h = self._viewport()
-        evs = [_pacing.Ev(wp.t_ms, *_pacing.clamp_to_viewport(wp.x, wp.y, w, h))
-               for wp in path[:-1]]
+        points = [(wp.x, wp.y) for wp in path]
+        if w and h:
+            from ._behaviour import keep_in_page
+            points = keep_in_page([(x0, y0), *points], (w - 1.0, h - 1.0))[1:]
+        evs = [_pacing.Ev(wp.t_ms, *_pacing.clamp_to_viewport(x, y, w, h))
+               for wp, (x, y) in zip(path[:-1], points)]
         evs.append(_pacing.Ev(path[-1].t_ms, to_point[0], to_point[1]))
         if self.motion_budget_s:
             evs = _pacing.fit_timeline(evs, self.motion_budget_s)
@@ -1265,6 +1274,11 @@ class Actions:
                               (x0 + (x - x0) * i / steps,
                                y0 + (y - y0) * i / steps),
                               buttons=self._pressed)
+
+    @property
+    def holding(self) -> bool:
+        """Is a button of the mouse down? For whoever draws a stroke: a hand that holds one is steadier."""
+        return bool(self._pressed)
 
     def mouse_down(self, *, button: int = 0, clicks: int = 1) -> None:
         pressed = self._pressed | BUTTON_MASK[button]

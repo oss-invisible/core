@@ -100,6 +100,7 @@ __all__ = [
     "plan_hesitation",
     "plan_click",
     "act_nonce",
+    "keep_in_page",
     "popup_number",
     "PageActs",
     "PlanStats",
@@ -772,6 +773,32 @@ def _leg(
                   target_w=target_w)
 
 
+def _drawn_in(vs: List[float], far: float) -> List[float]:
+    """One coordinate of a path, kept in ``0..far`` by bending what lies beyond the nearer of its two ends."""
+    low, high = min(vs[0], vs[-1]), far - max(vs[0], vs[-1])
+    if min(vs) < 0.0 <= low:
+        vs = [v if v >= low else low * low / (2.0 * low - v) for v in vs]
+    if max(vs) > far and high >= 0.0:
+        vs = [v if far - v >= high else far - high * high / (2.0 * high - far + v) for v in vs]
+    return vs
+
+
+def keep_in_page(points: Sequence[Point], far: Point) -> List[Point]:
+    """A path from one point of the page to another, without the part that would leave the page.
+
+    ``far`` is the last position of the page on each axis. Cutting every point
+    at the border turns a swing past it into a slide along it, on one coordinate
+    for event after event. 6% of the paths between two random points swing past
+    a border, and people have three events or more on the outermost line in 0.5%
+    of their movements (SapiMouse, 120 people). So the swing is drawn in as a
+    whole, the further out the more: the path keeps its shape and only nears the
+    border. A path that stays inside is returned as it is.
+    """
+    if not points:
+        return []
+    return list(zip(*(_drawn_in([p[i] for p in points], far[i]) for i in (0, 1))))
+
+
 def steps_from_waypoints(
     raw: Iterable[Any],
     *,
@@ -808,18 +835,24 @@ def steps_from_waypoints(
     separated in time. Fixing them means changing those movements, not this
     merge. Recorded so the next person does not re-try the same lever.
     """
+    points: List[Point] = []
+    waits: List[float] = []
+    for p in raw:
+        x = getattr(p, "x", None)
+        if x is not None and hasattr(p, "y"):
+            points.append((float(x), float(p.y)))
+            waits.append(float(getattr(p, "dt_ms", 0.0) or 0.0))
+        else:
+            seq = tuple(p)
+            points.append((float(seq[0]), float(seq[1])))
+            waits.append(float(seq[2]) if len(seq) > 2 else 0.0)
+    if bounds is not None:
+        points = keep_in_page(points, bounds)
+
     out: List[Step] = []
     pending = float(lead_ms)
     last_key: Optional[Tuple[int, int]] = None
-    for i, p in enumerate(raw):
-        x = getattr(p, "x", None)
-        if x is not None and hasattr(p, "y"):
-            px, py = float(x), float(p.y)
-            dt = float(getattr(p, "dt_ms", 0.0) or 0.0)
-        else:
-            seq = tuple(p)
-            px, py = float(seq[0]), float(seq[1])
-            dt = float(seq[2]) if len(seq) > 2 else 0.0
+    for i, ((px, py), dt) in enumerate(zip(points, waits)):
         if i == 0 and skip_first:
             pending += max(dt, 0.0)
             last_key = (round(px), round(py))
@@ -1250,19 +1283,24 @@ def landing_point(box: Box, rng: random.Random, *, spread: float = 0.20,
 
 def overshoot_probability(persona: PointerPersona, distance: float,
                           width: float) -> float:
-    """Probability that this movement overshoots and needs a correction.
+    """Probability that the hand stops past the target and comes back with a second movement.
 
     [lit] Meyer et al.'s optimised-submovement account: pointing is a fast
-    ballistic primary submovement plus, when the primary misses, one or more
-    slower corrective submovements. Corrections get more likely as the index
-    of difficulty rises - far targets and small targets. [judg] the intercept
-    and slope below, and the persona multiplier; they are set so that an easy
-    move (ID ~ 1) corrects rarely and a hard one (ID ~ 6) corrects most of the
-    time.
+    ballistic primary submovement plus one or more slower corrective ones, more
+    likely as the index of difficulty rises - far targets and small targets.
+    Most of them follow without a stop, and they are in the stroke itself
+    (``_motion``, "a reach and its corrections"). This is the other case: the
+    pointer stops, the eye looks, and the hand starts again.
+
+    Measured (SapiMouse, 120 people, 2026-12): a stop of 100 ms or more near the
+    target in one movement of six, and from 7% to 32% of them between one person
+    and another. [judg] the intercept and slope below, and the persona
+    multiplier; with the undershoot of ``plan_approach`` they give that share.
+    When every correction was planned here it was one movement of two.
     """
     idx = exact_log2(max(distance, 1.0) / max(width, 4.0) + 1.0)
-    p = (0.10 + 0.085 * idx) * persona.overshoot_bias
-    return _clamp(p, 0.03, 0.88)
+    p = (0.02 + 0.03 * idx) * persona.overshoot_bias
+    return _clamp(p, 0.01, 0.88)
 
 
 def plan_approach(
@@ -1283,13 +1321,14 @@ def plan_approach(
     click: the two must be the same point, or the pointer lands on one pixel
     and the click is dispatched at another.
 
-    Three outcomes, in decreasing order of frequency for hard targets:
+    Three outcomes, the last one the most frequent (``overshoot_probability``
+    says how often people stop):
 
-      overshoot + correct   the primary submovement carries past the target,
+      overshoot + correct   the primary submovement stops past the target,
                             the eye catches it, a short corrective submovement
                             comes back. [lit] Meyer et al. 1988.
       undershoot + settle   the primary stops short and the hand creeps in.
-      straight in           one submovement, lands, done.
+      straight in           one stroke, its corrections inside it, lands, done.
 
     The dwell between the primary and the correction is not padding: [lit]
     visually-guided correction cannot start before roughly 100-150 ms of
@@ -1340,7 +1379,7 @@ def plan_approach(
                           render=render, duration_ms=r.uniform(50.0, 130.0),
                           bounds=viewport,
                           lead_ms=_clamp(r.gauss(110.0, 40.0), 40.0, 260.0))
-    elif r.random() < 0.35:  # [judg] undershoot then creep in
+    elif r.random() < 0.05:  # [judg] undershoot then creep in
         short = _clamp(abs(r.gauss(0.0, 0.035 * dist)) + 1.5, 1.5,
                        max(3.0, 0.10 * dist))
         stop = (landing[0] - ux * short, landing[1] - uy * short)

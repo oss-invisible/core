@@ -87,6 +87,58 @@ def test_the_drawn_glide_and_the_approach_carry_the_held_buttons():
     assert _events(c)[-1] == ("mouseup", 0)
 
 
+def test_a_button_that_is_down_steadies_the_drawn_path():
+    """Whoever pressed it: a `mouse_down` before the glide, or a drag that names its mask."""
+    a, _ = _actions(session_seed=7)
+    asked, draw = [], a.motion.path
+
+    class Hand:
+        def path(self, *ends, held, **kw):
+            asked.append(held)
+            return draw(*ends, held=held, **kw)
+
+    a.motion = Hand()
+    a.walk = lambda events, **kw: len(events)
+    a.glide_to(200, 150)
+    a.mouse_down()
+    assert a.holding
+    a.glide_to(300, 160)
+    a.mouse_up()
+    assert not a.holding
+    a.glide_to(200, 150)
+    a._glide((400, 200), buttons=1)
+    assert asked == [False, True, False, True]
+
+
+def test_a_drag_near_the_top_of_the_page_does_not_slide_along_it():
+    """A path that swings past the border is drawn in as a whole, and not cut point by point.
+
+    Two of eighty may still graze it for three events, as a path inside the page can.
+    """
+    a, _ = _actions(session_seed=7)
+    strokes, raw, draw = [], [], a.motion.path
+
+    class Hand:
+        def path(self, *ends, **kw):
+            raw.append(draw(*ends, **kw))
+            return raw[-1]
+
+    a.motion = Hand()
+    a._viewport = lambda: (1280, 720)
+    a.walk = lambda events, **kw: strokes.append([(e.x, e.y) for e in events])
+    for _ in range(80):
+        a.position = (100.0, 12.0)
+        a._glide((900.0, 12.0), buttons=1)
+
+    def slides(points):
+        rows = [round(max(0.0, y)) for _, y in points]
+        return any(three == (0, 0, 0) for three in zip(rows, rows[1:], rows[2:]))
+
+    assert sum(slides([(p.x, p.y) for p in path]) for path in raw) > 8, "no path left the page, so the check below says nothing"
+    assert sum(map(slides, strokes)) <= 2
+    assert {stroke[-1] for stroke in strokes} == {(900.0, 12.0)}
+
+
 def test_a_click_while_another_button_is_held_keeps_that_one():
     a, c = _actions()
     a.mouse_down(button=2)
