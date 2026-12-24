@@ -3282,5 +3282,16 @@
   "fix": "oss-invisible/core@4df8056beb5b2606db0f912b9bf59e1e69ce42d0",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hover_steps_aside_only_for_a_hand_that_stood.py::test_a_second_attempt_is_a_hand_that_stood_still",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a hover whose first attempt found its point covered kept counting the walk on the second: a move on the pixel of the last one is dropped, so the element got no mousemove",
+  "fix": "oss-invisible/core@f7421e9b6f7a8cb5a85449733ed1b034dd4adc07",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
  }
 ]
