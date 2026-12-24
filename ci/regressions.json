@@ -3260,5 +3260,27 @@
   "fix": "oss-invisible/core@c3678eaea5b807149c11d93fa64114c99e47c341",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hover_steps_aside_only_for_a_hand_that_stood.py::test_a_path_that_ended_half_a_pixel_away_is_not_followed_by_a_step_aside",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a hover after a walked path whose last point was under a pixel from the target sent one more mousemove beside it, at the same instant as the move back",
+  "fix": "oss-invisible/core@4df8056beb5b2606db0f912b9bf59e1e69ce42d0",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hover_steps_aside_only_for_a_hand_that_stood.py::test_a_hand_that_stood_still_moves_beside_and_back_at_two_instants_a_report_apart",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the step aside of a hover with a persona jumped beside the point and back at one instant, which no hand produces",
+  "fix": "oss-invisible/core@4df8056beb5b2606db0f912b9bf59e1e69ce42d0",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
  }
 ]
