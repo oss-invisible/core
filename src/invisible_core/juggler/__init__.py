@@ -33,7 +33,7 @@ from . import actions, connection, injected, keyboard, keylayout, lifecycle, pro
 from ._behaviour import (
     InputLatency, PageActs, PointerPersona, Step, initial_pointer, landing_point,
     plan_aimless_move, plan_approach, plan_idle, plan_scroll, popup_number,
-    act_nonce, path_index, session_hand,
+    act_nonce, path_index, presses_where_it_is, session_hand,
     steps_from_waypoints, tail_within,
 )
 from ._motion import CursorMotion
@@ -50,7 +50,7 @@ __all__ = [
     "protocol",
     "InputLatency", "PageActs", "PointerPersona", "Step", "initial_pointer", "landing_point",
     "plan_aimless_move", "plan_approach", "plan_idle", "plan_scroll",
-    "act_nonce", "path_index", "session_hand",
+    "act_nonce", "path_index", "presses_where_it_is", "session_hand",
     "popup_number", "steps_from_waypoints", "tail_within",
     "CursorMotion",
     "DONE", "MIN_EVENT_INTERVAL_MS", "SLEEP", "Ev", "Pacer",

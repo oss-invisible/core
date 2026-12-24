@@ -189,6 +189,23 @@ def session_hand(session_seed: int, generator=None) -> "Tuple[PointerPersona, Cu
     return PointerPersona.from_seed(session_seed), generator(sub_seed(session_seed, "server:drag"))
 
 
+def presses_where_it_is(persona: PointerPersona, pointer: Point, box: Box,
+                        rest_ms: Optional[float]) -> bool:
+    """Whether the hand acts from where it already is, without moving.
+
+    A user who has just used a control and presses it again does not move the
+    mouse: the pointer is on it. So a pointer that rests inside ``box``, for
+    less than this person's typical pause (``pause_median_ms``), is the point
+    the action takes. ``rest_ms`` is the time since the last pointer event, None
+    when there was none or a button is held (the travel of a drag has to happen).
+    Whether that point hits the element is the caller's question.
+    """
+    if rest_ms is None or rest_ms >= persona.pause_median_ms:
+        return False
+    x, y, w, h = box
+    return x <= pointer[0] < x + w and y <= pointer[1] < y + h
+
+
 def path_index(act: str, nonce: int) -> int:
     """The `index` of `CursorMotion.path` for one act: a stream per kind of act
     and nonce, so two pages or two gestures never draw the same curve."""
