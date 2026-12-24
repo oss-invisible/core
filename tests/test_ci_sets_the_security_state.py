@@ -2,7 +2,7 @@
 
 Without STEALTHFOX_SECURITY_STATE the core downloads Mozilla's three collections on a cold cache (the first `write_user_js` of a runner) and has the engine generate cert_storage
 from them; a gate that depends on a site it does not control can go red for reasons that are not the code's. ci.yml sets the variable once, at the top, to ci/security-state
-(a result with no data and no `security_state/` directory, its sha256 in ci/security-state.pin.json): every job sees it, wrapper-on-this-core included, which runs the wrapper's
+(a result with no data and a `security_state/` with no file cert_storage reads, its sha256 in ci/security-state.pin.json): every job sees it, wrapper-on-this-core included, which runs the wrapper's
 MAIN against this core. user-install.yml proves what a user gets and is left alone.
 """
 import hashlib
@@ -10,6 +10,11 @@ import json
 from pathlib import Path
 
 import pytest
+
+from invisible_core import _security_state
+
+# taken at import, before conftest's autouse stub
+ENSURE = _security_state.ensure_security_state
 
 pytestmark = pytest.mark.unit
 
@@ -35,8 +40,18 @@ def test_the_fixed_state_is_the_pinned_one_and_has_no_data():
     assert result["crlite_filter_hashes"] == []
     assert result["engine"] == {"version": "", "build_id": ""}
     assert [c["collection_timestamp"] for c in result["collections"].values()] == [0, 0, 0]
-    assert sorted(p.name for p in (ROOT / "ci" / "security-state").iterdir()) == ["securitystate-result.json"], (
-        "a security_state/ directory would be copied into every CI profile")
+    state = ROOT / "ci" / "security-state"
+    assert sorted(p.name for p in state.iterdir()) == ["security_state", "securitystate-result.json"]
+    assert sorted(p.name for p in (state / "security_state").iterdir()) == ["laboratory.txt"], "data here would be copied into every CI profile"
+
+
+def test_a_launch_with_the_fixed_state_dates_it(tmp_path, monkeypatch):
+    """A state that is not copied is written as generated_at = 0, and the engine then syncs the three collections from Mozilla (StealthSecurityState.ownsSync)."""
+    monkeypatch.setattr(_security_state, "ensure_security_state", ENSURE)  # conftest stubs it; with the variable set it asks nobody
+    monkeypatch.setenv("STEALTHFOX_SECURITY_STATE", str(ROOT / "ci" / "security-state"))
+    prefs = _security_state.place_and_date(tmp_path)
+    assert prefs[_security_state.SECURITY_STATE_GENERATED_AT_PREF] > 0
+    assert [p.name for p in (tmp_path / "security_state").iterdir()] == ["laboratory.txt"]
 
 
 def test_the_workflow_that_proves_the_installation_is_left_alone():
