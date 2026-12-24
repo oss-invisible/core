@@ -102,8 +102,7 @@ NODES = (
     # one for every session. The profile's `webgl.msaa_samples` is this constant too, and is not a pin.
     fixed("webgl.msaa-samples", MSAA_SAMPLES, source="constants.MSAA_SAMPLES"),
     fixed("webgl.msaa-force", MSAA_SAMPLES > 0, source="constants.MSAA_SAMPLES"),
-    # The seed of the noise of the canvas, WebGL and audio readbacks (one of a calibrated clean list): one seed, so a
-    # change of it moves the three together.
+    # The seed of the noise the engine puts in the WebGL shaders (one of a calibrated clean list); page-04.
     pref("zoom.stealth.fpp.hw_seed", ("webgl.render_noise_seed",), live="canvas_noise_seed"),
 )
 
@@ -114,10 +113,10 @@ _WEBGPU = "a Windows Firefox exposes navigator.gpu; Firefox leaves it off on Lin
 BASELINE = (
     # A host whose GL context is not GLES would emit desktop GLSL from the same translator, which ANGLE never does.
     fixed("zoom.stealth.webgl.shader_output_language", "essl", source=_SHADER),
-    # Canvas 2D on the CPU: accelerated, the bytes follow the host's GPU. A pixel whose 3x3 neighbourhood is a blend of two
-    # colours within `edge_tolerance` levels is left alone; the engine refuses a launch without it.
+    # Canvas 2D on the CPU: accelerated, the bytes follow the host's GPU.
     fixed("gfx.canvas.accelerated", False, source=_CANVAS),
-    fixed("zoom.stealth.canvas.substitute_pixels", True, source=_CANVAS),
-    fixed("zoom.stealth.canvas.edge_tolerance", 4, source=_CANVAS),
     fixed("dom.webgpu.enabled", True, source=_WEBGPU),
+    # The same default, one line down (StaticPrefList.yaml `dom.webgpu.service-workers.enabled`: true on XP_WIN, early
+    # beta only elsewhere): a retail Windows service worker has `navigator.gpu`.
+    fixed("dom.webgpu.service-workers.enabled", True, source=_WEBGPU),
 )

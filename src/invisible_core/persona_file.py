@@ -57,6 +57,7 @@ from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Op
 
 from ._fpforge.declare import Pref
 from ._fpforge.draw import check_seed
+from ._zone_name import given_zone
 from .prefs import NODES
 from .prefs.desktop import quota_of_volume_kib
 from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_for, webgl_persona_of
@@ -361,6 +362,61 @@ def persona_pref(seed: int, pin: Optional[Mapping[str, Any]], location: Optional
     return json.dumps(carried, sort_keys=True)
 
 
+# ── the machine a dict of prefs declares, for a launch that composed none ────
+#: Written by ``get_default_stealth_prefs`` beside the prefs: what made the machine (the seed, the pin, the viewport) and the names the
+#: caller's ``extra_prefs`` wrote over it. A server that is given those prefs and no session composes the rest of the SAME machine from it
+#: (the screen it holds a viewport to, the Windows version and the network of the environment), and takes the key out before ``user.js``.
+MACHINE_PREF = "invisible.server.machine"
+#: The pref every machine declares: a dict that holds it was composed from a seed.
+_SEEDED_PREF = "zoom.stealth.fpp.hw_seed"
+#: What the session's language and zone write, and not the machine: the only prefs of ``translate_profile_to_prefs`` that change with them.
+SESSION_LOCALE_PREFS = frozenset({
+    "intl.accept_languages", "intl.locale.requested", "invisible.server.keyboard_layout", "juggler.locale.override",
+    "juggler.timezone.override"})
+_REGENERATE = "compose the prefs again with get_default_stealth_prefs of this version of invisible_core (%s)"
+
+
+def machine_pref(seed: int, pin: Optional[Mapping[str, Any]], viewport: Optional[Mapping[str, int]],
+                 extra_prefs: Optional[Mapping[str, Any]] = None) -> str:
+    """The value of ``MACHINE_PREF``."""
+    return json.dumps({"seed": check_seed(seed), "pin": dict(pin or {}),
+                       "viewport": None if viewport is None else dict(viewport),
+                       "override": sorted(extra_prefs or {})}, sort_keys=True)
+
+
+def take_machine(prefs: Mapping[str, Any]) -> Tuple[Dict[str, Any], Optional[Tuple[int, Optional[Dict[str, Any]], Optional[Dict[str, int]]]]]:
+    """``(the prefs without the machine key, (seed, pin, viewport))``, or ``(prefs, None)`` for prefs that declare no machine (none of a
+    seed). A ``PersonaFileError`` for a machine that cannot be composed again: prefs with a seeded machine and no key, a key that cannot be
+    read, or prefs that are not the ones this version composes for that seed, pin and viewport (the names the caller wrote over the
+    machine, ``extra_prefs``, excepted). Starts nothing and asks nothing of the network."""
+    from . import __version__
+    from ._fpforge import generate_profile
+    from .prefs import translate_profile_to_prefs
+    rest = dict(prefs)
+    raw = rest.pop(MACHINE_PREF, None)
+    if raw is None:
+        if _SEEDED_PREF in rest:
+            raise PersonaFileError(
+                "these prefs declare a machine drawn from a seed and do not say which one (no %s): %s" % (MACHINE_PREF, _REGENERATE % __version__))
+        return rest, None
+    try:
+        key = json.loads(raw)
+        if set(key) != {"seed", "pin", "viewport", "override"}:
+            raise ValueError("its fields are %s" % sorted(key))
+        seed, pin, viewport, override = check_seed(key["seed"]), key["pin"] or None, key["viewport"], frozenset(key["override"])
+        profile = generate_profile(seed, pin=pin, viewport=viewport)
+    except (TypeError, ValueError, KeyError, AttributeError) as exc:
+        raise PersonaFileError("%s cannot be read (%s): %s" % (MACHINE_PREF, exc, _REGENERATE % __version__)) from None
+    declared = translate_profile_to_prefs(profile, timezone="UTC")
+    other = sorted(name for name, value in declared.items()
+                   if name not in override and name not in SESSION_LOCALE_PREFS and rest.get(name) != value)
+    if other:
+        raise PersonaFileError(
+            "these prefs are not the machine %s names (%d prefs differ, the first %s): %s"
+            % (MACHINE_PREF, len(other), other[0], _REGENERATE % __version__))
+    return rest, (seed, pin, viewport)
+
+
 def values_from_declaration(prefs: Mapping[str, Any], carried: Optional[Mapping[str, Any]], *,
                             seed: Optional[int] = None, keyboard: Optional[str] = None) -> Optional[PersonaValues]:
     """The values of a launch from its prefs and what the launcher carried (``take_persona``); None when there is no seed to
@@ -533,6 +589,10 @@ def parse_persona(data: bytes) -> PersonaValues:
     zone = doc["timezone"]
     if not isinstance(zone, str) or not zone:
         raise PersonaFileError("timezone must be an IANA zone name")
+    try:
+        zone = given_zone(zone)     # the spelling a context that follows the file is given
+    except ValueError as exc:
+        raise PersonaFileError(str(exc)) from None
     languages = doc["languages"]
     if (not isinstance(languages, list) or not languages
             or not all(isinstance(t, str) and _TAG.match(t) for t in languages)):

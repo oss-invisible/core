@@ -94,3 +94,27 @@ NODES = (
     fixed("ui.scrollbarButtonAutoRepeatBehavior", 0, source="widget/windows/nsLookAndFeel.cpp:614"),
     fixed("ui.allowOverlayScrollbarsOverlap", 0, source="widget/windows/nsLookAndFeel.cpp:626"),
 )
+
+_MIDDLE = "the Windows default of all.js and firefox.js; the Linux build keeps the X11 habit"
+_XP_WIN = "the XP_WIN default of StaticPrefList.yaml, all.js and firefox.js"
+
+BASELINE = (
+    # The middle button as on Windows. The Linux build defaults to the X11 habit (modules/libpref/init/all.js
+    # `middlemouse.paste` and `middlemouse.scrollbarPosition` true, browser/app/profile/firefox.js `general.autoScroll`
+    # false), which a page reads: the host's selection is pasted into its field, the page does not autoscroll, and a
+    # middle click on a scrollbar jumps there. These are the Windows defaults of the same files.
+    fixed("middlemouse.paste", False, source=_MIDDLE),
+    fixed("middlemouse.scrollbarPosition", False, source=_MIDDLE),
+    fixed("general.autoScroll", True, source=_MIDDLE),
+    # The other preferences whose default differs from the Windows build and that a page can read through behaviour
+    # (StaticPrefList.yaml, all.js and firefox.js, XP_WIN): the selection is not copied to the X11 primary selection, a
+    # middle click on a link opens a tab, holding the button on a scrollbar track stops at the pointer, a thumb dragged
+    # away from its bar snaps back, the fullscreen transition takes its 200 ms, and the parser yields to pending input while a page loads.
+    fixed("clipboard.autocopy", False, source=_XP_WIN),
+    fixed("middlemouse.openNewWindow", False, source=_XP_WIN),
+    fixed("layout.scrollbars.click_and_hold_track.continue_to_end", False, source=_XP_WIN),
+    fixed("slider.snapMultiplier", 6, source=_XP_WIN),
+    fixed("full-screen-api.transition-duration.enter", "200 200", source=_XP_WIN),
+    fixed("full-screen-api.transition-duration.leave", "200 200", source=_XP_WIN),
+    fixed("content.sink.pending_event_mode", 1, source=_XP_WIN),
+)

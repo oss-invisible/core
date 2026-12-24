@@ -106,7 +106,10 @@ def _lifecycle(engine):
 def test_goto_answers_when_the_page_moves_on_before_the_wait_looks():
     """The invisible_dots order: ours commits and loads, and the page's own
     navigation starts and re-attaches the frame before `goto` looks; its
-    document arrives later."""
+    document arrives later. `goto` answers on the document that committed,
+    ours; the other one is the frame's once it commits (Playwright 654e165b,
+    `server/frames.ts`: the lifecycle events are cleared at the commit,
+    `_onClearLifecycle`, not when a navigation is requested)."""
     engine = _Engine(_ours_with_its_reattach() + _theirs_starts(),
                      later=_theirs_loads())
     life = _lifecycle(engine)
@@ -114,6 +117,8 @@ def test_goto_answers_when_the_page_moves_on_before_the_wait_looks():
     life.goto("http://127.0.0.1/x50", frame_id=F, until="domcontentloaded",
               timeout=3)
     assert time.monotonic() - started < 2
+    assert life.frames[F].url == "http://127.0.0.1/x50"
+    life.wait_for_state(F, "commit", navigation=THEIRS)
     assert life.frames[F].url == "http://localhost/static"
 
 
