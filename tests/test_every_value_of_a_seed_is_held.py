@@ -190,6 +190,8 @@ HELD = {
 #: (`_every_value_of_a_seed.py`). The suite does not take it: `python tests/_every_value_of_a_seed.py wide`, or the pieces
 #: of CI. These, the ones below and `MAIN_WIDE` were one sha256 over all the seeds: they were written again from one
 #: computation of the sha256 of every seed that gave, for each surface, both the digest held before and the one held now.
+#: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
+#: and the press pair of a double click of the 77 line (125d4b0f).
 HELD_WIDE = {
     "prefs": "e43eb32d57bc529d41204238fac099345523f30cad4dfaa5b2a1fd0e3348e380",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",

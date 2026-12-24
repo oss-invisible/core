@@ -5,6 +5,7 @@ only then; `candidate` is red on a row with no result, a failed or skipped case,
 real trees in tmp_path (pytest really collects them); the junit files are written by hand. No network."""
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -900,3 +901,13 @@ def test_without_due_in_every_row_is_due_as_before(tmp_path, capsys, history):
     assert code == 1
     red(out, "no result in this candidate")
     assert "not due" not in out
+
+
+def test_no_test_of_the_registry_imports_through_the_tests_package():
+    """The gate of the engine runs these files from another root (`-c core/pyproject.toml`), where `tests` is not a package: one such
+    import stops the collection of every one of them (gate of the 78, sixth reading)."""
+    root = Path(__file__).resolve().parents[1]
+    rows = json.loads((root / "ci" / "regressions.json").read_text(encoding="utf-8"))
+    files = {root / row["test"].split("::")[0] for row in rows} | set((root / "tests").glob("_*.py"))
+    through = re.compile(r"^[ \t]*(?:from tests[. ]|import tests\b)", re.MULTILINE)
+    assert [f.name for f in sorted(files) if f.is_file() and through.search(f.read_text(encoding="utf-8"))] == []
