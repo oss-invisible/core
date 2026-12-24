@@ -1485,6 +1485,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_juggler_lifecycle.py::test_the_states_of_the_document_we_asked_for_survive_the_next_navigation_starting",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto to a page that calls location.replace from its load handler timed out on a document it had reached: the start of the next navigation cleared the frame's load states before the goto had read them",
+  "fix": "oss-invisible/core@2063d988948c119c07deebd02f9a8c128da34b96",
+  "pr": "oss-invisible/core#520",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
   "os": [
    "linux",
