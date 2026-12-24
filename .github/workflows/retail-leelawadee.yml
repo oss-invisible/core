@@ -43,8 +43,8 @@ jobs:
       - name: the wrapper and the core of the 78, the engine of the candidate
         shell: bash
         run: |
-          python -m pip install -q "git+https://github.com/oss-invisible/core@e78/port-finale"
-          python -m pip install -q --no-deps "git+https://github.com/oss-invisible/playwright@e78/port-finale"
+          python -m pip install -q "git+https://github.com/oss-invisible/core@66905e0ecef57e5c541225dd3cde195dba8218dd"
+          python -m pip install -q --no-deps "git+https://github.com/oss-invisible/playwright@17c1acd82a0b23b94653e77be4863a94d62472f8"
           python -m pip install -q pyee greenlet
           python -m invisible_playwright fetch > /dev/null
           if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgtk-3-0t64 libasound2t64 libx11-xcb1; fi
