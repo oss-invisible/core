@@ -47,7 +47,8 @@ NODES = (
     pref("zoom.stealth.storage.disk_capacity_kib", ("hardware.storage_quota_mb", "hardware.disk_capacity_kib"),
          lambda _quota_mb, volume_kib: volume_kib, live="storage_quota_mb"),
     # Touch is one declaration for three surfaces: maxTouchPoints, the Touch interfaces and `any-pointer: coarse`.
-    pref("zoom.stealth.max_touch_points", ("hardware.max_touch_points",)),
+    # Firefox's own pref: BrowserParent::GetMaxTouchPoints hands its value to the content processes, cross-origin frames too.
+    pref("dom.maxtouchpoints.testing.value", ("hardware.max_touch_points",)),
     # 1 = on, 0 = off, never 2: at 2 the engine asks the host (dom/events/TouchEvent.cpp).
     pref("dom.w3c_touch_events.enabled", ("hardware.max_touch_points",), lambda points: 1 if points > 0 else 0),
     fixed("ui.primaryPointerCapabilities", _FINE_HOVER, source="core-14: the primary pointer is the mouse"),

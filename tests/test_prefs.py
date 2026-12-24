@@ -684,7 +684,9 @@ def test_the_three_touch_surfaces_come_from_one_declaration():
     Hover 4.
     """
     desktop = translate_profile_to_prefs(generate_profile(42), timezone="America/New_York")
-    assert desktop["zoom.stealth.max_touch_points"] == 0
+    assert desktop["dom.maxtouchpoints.testing.value"] == 0
+    # The count is declared through Firefox's own pref only.
+    assert "zoom.stealth.max_touch_points" not in desktop
     # NEVER 2 - at 2 the engine calls PlatformSupportsTouch() and answers with
     # whatever machine it is running on.
     assert desktop["dom.w3c_touch_events.enabled"] == 0
@@ -695,7 +697,7 @@ def test_the_three_touch_surfaces_come_from_one_declaration():
     # declaration - they are three that happen to agree today.
     laptop = translate_profile_to_prefs(
         generate_profile(42, pin={"hardware.max_touch_points": 10}), timezone="America/New_York")
-    assert laptop["zoom.stealth.max_touch_points"] == 10
+    assert laptop["dom.maxtouchpoints.testing.value"] == 10
     assert laptop["dom.w3c_touch_events.enabled"] == 1
     # The primary pointer of a touch laptop is still the mouse; only the union
     # gains Coarse. That distinction is the whole reason `pointer` and

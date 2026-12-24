@@ -58,7 +58,7 @@ RULES = {
                                          "media.mp4.enabled")),
     "msaa": Reads(("webgl.msaa_samples",), prefs=("webgl.msaa-samples",), profile=("webgl.msaa_samples",)),
     "touch": Reads(("hardware.max_touch_points",),
-                   prefs=(P + "max_touch_points", "dom.w3c_touch_events.enabled", "ui.allPointerCapabilities")),
+                   prefs=("dom.maxtouchpoints.testing.value", "dom.w3c_touch_events.enabled", "ui.allPointerCapabilities")),
     "render-seed": Reads(("webgl.render_noise_seed",), prefs=(P + "fpp.hw_seed",)),
     "history": Reads(("browsing_history",), profile=("browsing_history",)),
     "quota": Reads(("hardware.storage_quota_mb", "hardware.disk_size_gb", "hardware.disk_reserved_mib",

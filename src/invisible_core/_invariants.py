@@ -188,7 +188,7 @@ def _msaa(profile, prefs):
 
 
 def _touch(profile, prefs):
-    points, events = prefs[P + "max_touch_points"], prefs["dom.w3c_touch_events.enabled"]
+    points, events = prefs["dom.maxtouchpoints.testing.value"], prefs["dom.w3c_touch_events.enabled"]
     coarse = bool(prefs["ui.allPointerCapabilities"] & 1)
     if events != int(points > 0) or coarse != (points > 0):
         return "%d touch points, touch events %r, a coarse pointer %s" % (points, events, coarse)
