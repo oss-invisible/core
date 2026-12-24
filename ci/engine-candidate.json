@@ -2,7 +2,7 @@
   "line": "e78/finale-wrapper",
   "run_id": 51647945013,
   "series_sha": "df7a55d6e357b7f096b2246f4a55d58fad8bd21c",
-  "core_sha": "c57411e4ae06fa8c003efe6733ac4b1e7350df17",
+  "core_sha": "27538b2c06290f8626f9ba3d5e3983d46e00303c",
   "seal_tag": "firefox-78-candidate",
   "systems": {
     "linux-x86_64": {
