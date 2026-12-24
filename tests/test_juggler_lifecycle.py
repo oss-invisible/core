@@ -1111,18 +1111,21 @@ def _followed(before, answers, after=(), history=False, silent=False):
     return landed, [m for m, _, _ in c.sent].count("Page.describeNode")
 
 
+@pytest.mark.timeout(30)
 @pytest.mark.parametrize("history", [False, True])
 def test_a_followed_wait_goes_on_to_what_the_page_had_not_yet_said(history):
     landed, asked = _followed([_nav("Started", "N1"), _abort("N1")], [[_nav("Started", "N2")]], _lands(), history)
     assert (landed, asked) == ("N2", 1)
 
 
+@pytest.mark.timeout(30)
 def test_a_followed_wait_goes_on_through_a_second_stop():
     landed, asked = _followed([_nav("Started", "N1"), _abort("N1")],
                               [[_nav("Started", "N2"), _abort("N2")], [_nav("Started", "N3")]], _lands("N3"))
     assert (landed, asked) == ("N3", 2)
 
 
+@pytest.mark.timeout(30)
 @pytest.mark.parametrize("before", [
     [_nav("Started", "N1"), _abort("N1")],
     [_nav("Started", "N1"), _abort("N1"), _nav("Started", "N2"), _abort("N2")],
@@ -1133,11 +1136,13 @@ def test_a_followed_wait_with_nothing_in_the_place_of_the_stopped_one_keeps_the_
     assert str(failed.value) == "NS_BINDING_ABORTED"
 
 
+@pytest.mark.timeout(30)
 def test_a_followed_wait_whose_page_does_not_answer_after_a_stop_times_out():
     with pytest.raises(TimeoutError, match="did not answer"):
         _followed([_nav("Started", "N1"), _abort("N1")], [], silent=True)
 
 
+@pytest.mark.timeout(30)
 def test_the_mark_after_a_stop_has_what_the_page_said_before_it_answered():
     """A `document.open()` that stopped the navigation: its same-document change comes from the page's process, later."""
     c, v = _loaded_page()
