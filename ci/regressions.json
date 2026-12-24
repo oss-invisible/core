@@ -3183,5 +3183,16 @@
   "fix": "oss-invisible/core@e57a89709bf5d6550a89700b9d3cae2efc91e10d",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_launch_with_a_proxy_never_hands_the_sync_to_the_browser",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proxied launch with nothing to copy, or a generation older than seven days, dated the state so that the engine synced about 32 MB from Mozilla through the user's proxy at every launch of a fresh profile",
+  "fix": "oss-invisible/core@0ba98890df2895a75c4fda2c2fb22971161225d7",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-24"
  }
 ]
