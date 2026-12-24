@@ -451,14 +451,11 @@ def test_the_font_manifest_travels_with_the_profile():
     from invisible_core._fpforge import generate_profile
     manifest = generate_profile(42).font.manifest
     assert manifest.count("\nF|") >= 60, "famiglie assenti dal manifest"
-    #: 31: the FontSubstitutes of the reference registry, sDirectWriteSubs and
-    #: the default optical size of each opsz family ("Text"). Firefox 159 retail
-    #: (BuildID 20261022150525) on Windows 11 26200 and on Server 26100 draws the
-    #: other optical-size names (Segoe UI Variable Display/Small, five Sitka
-    #: sizes) as the fallback. kFontSubstitutes of StandardFonts-win10.inc is not
+    #: 55: the 17 localized names of the bundled fonts and 38 of the FontSubstitutes of the reference registry, sDirectWriteSubs and
+    #: the optical sizes. kFontSubstitutes of StandardFonts-win10.inc is not
     #: one of the sources: gfxDWriteFontList applies it only under
     #: resistFingerprinting (RFPTarget::UseHardcodedFontSubstitutes).
-    assert manifest.count("\nA|") == 31, "the alias table is not the one of retail"
+    assert manifest.count("\nA|") == 55, "the alias table is not the one of retail"
     assert manifest.count("\nS|") >= 100, "the per-script fallback table is missing"
     #: ⛔ The `L|` row is NOT asserted any more, and it was taken out of the
     #: manifest on 2026-08-17. It was dead data protected by a test: the
@@ -472,14 +469,22 @@ def test_the_font_manifest_travels_with_the_profile():
     assert prefs["zoom.stealth.fonts.manifest"] == manifest
 
 
-def test_the_manifest_is_ascii_and_carries_no_control_bytes():
+def test_the_manifest_is_ascii_but_for_the_localized_names_and_carries_no_control_bytes():
     """The C++ reader is a getline plus a split, kept deliberately trivial, and
     the manifest is now a Python literal rather than a file - which is exactly
     where this project has corrupted text before, by letting an escape sequence
     through. A raw string keeps the two backslashes in the alias comment as
-    backslashes; this checks the result rather than trusting the prefix."""
+    backslashes; this checks the result rather than trusting the prefix.
+
+    The one non-ASCII text is the name of an `A|` record: the localized family
+    name of a bundled font, as its name table carries it, in UTF-8."""
     from invisible_core._fpforge.profile import FONT_MANIFEST
-    assert FONT_MANIFEST.isascii()
+    for line in FONT_MANIFEST.splitlines():
+        parts = line.split("|")
+        if parts[0] == "A" and len(parts) == 3:
+            assert parts[1].isprintable() and parts[2].isascii(), line
+        else:
+            assert line.isascii(), line
     # chr(), not escapes: a literal like the one this line used to hold
     # EVALUATES to a control character, and test_marker_vocabulary rejects that
     # on sight - correctly, because it cannot tell a test naming the byte from a

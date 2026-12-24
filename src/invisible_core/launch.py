@@ -259,7 +259,7 @@ def cached_font_manifest_path(manifest: str) -> "Path | None":
     """
     if not manifest:
         return None
-    raw = manifest.encode("ascii")
+    raw = manifest.encode("utf-8")
     digest = hashlib.sha256(raw).hexdigest()[:16]
     name = f"bundle-fonts-{digest}.list"
     out = state_dir("fonts") / name
