@@ -375,6 +375,16 @@ def test_a_body_cut_after_the_commit_leaves_the_navigation_standing():
     assert v.frames["F1"].aborted == {} and v.frames["F1"].failed_document == {}
 
 
+def test_a_cut_document_request_is_left_to_the_engine():
+    c, v = lifecycle()
+    _document(v)
+    _failed(v, error="NS_BINDING_ABORTED")
+    _commit(v)
+    events(v, ("Page.eventFired", {"frameId": "F1", "name": "load"}))
+    v.wait_for_state("F1", "load", navigation="A", timeout=5)
+    assert v.frames["F1"].aborted == {}
+
+
 def test_an_invented_state_is_rejected_immediately():
     c, v = lifecycle()
     with pytest.raises(ValueError) as e:

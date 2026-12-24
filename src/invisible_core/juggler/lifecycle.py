@@ -123,7 +123,8 @@ class Frame:
         #: waiting on them
         self.aborted: dict = {}
         #: navigations whose document request failed before their commit, with
-        #: the error: the commit that follows is the error page (`_apply`).
+        #: the error (`_apply`): Firefox commits the empty document before it
+        #: reports such a stop.
         self.failed_document: dict = {}
         #: HTTPS-First's fall back to http (`Lifecycle._successor`): the count
         #: of `asked` when each navigation started, the successor the engine
@@ -492,8 +493,9 @@ class Lifecycle:
             if nav is not None:
                 f.navigation = nav
                 f._commits.append((self.c.delivered, nav, f.url))
-                # The document request of this navigation failed (below): what
-                # commits is Firefox's error page, so the navigation is aborted.
+                # The document request of this navigation failed (below):
+                # Firefox commits the empty document before it reports such a
+                # stop, so this commit aborts the navigation.
                 if nav in f.failed_document:
                     f.aborted.setdefault(nav, f.failed_document.pop(nav))
                 # A new document's states start HERE. Cleared at the start
