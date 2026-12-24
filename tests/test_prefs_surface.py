@@ -266,11 +266,10 @@ def test_a_commit_the_repository_does_not_have_is_a_skip_reason(tmp_path):
 def test_no_seed_ever_produces_a_zero_hardware_seed():
     """`zoom.stealth.fpp.hw_seed` is not only a seed - it is a gate.
 
-    Three C++ sites read it and act only when it is > 0: maxTouchPoints
-    (Navigator.cpp), pointer/hover (nsMediaFeatures.cpp) and the audio noise
-    (AnalyserNode.cpp). A session whose value is 0 therefore keeps a clean
+    Two C++ sites read it and act only when it is > 0: maxTouchPoints
+    (Navigator.cpp) and pointer/hover (nsMediaFeatures.cpp). A session whose value is 0 therefore keeps a clean
     render hash AND silently reverts to the host's real touch, pointer and
-    audio behaviour - on touch-capable Windows hardware, a capability appearing
+    behaviour - on touch-capable Windows hardware, a capability appearing
     where the persona says there is none.
 
     0 is genuinely clean for the render hash, and it is not in the table of

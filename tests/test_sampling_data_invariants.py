@@ -53,7 +53,7 @@ def test_the_order_of_the_personas_moves_no_seed():
 
 def test_the_clean_render_seed_list_is_exact():
     """The calibrated clean values, each as likely as the others. 0 is not one: three C++ sites read
-    `zoom.stealth.fpp.hw_seed` as off when it is 0 (maxTouchPoints, pointer and hover, the audio noise)."""
+    `zoom.stealth.fpp.hw_seed` as off when it is 0 (maxTouchPoints, pointer and hover)."""
     rows = TABLES["webgl_render_noise_seeds"].rows([])
     assert sorted(o.value for o in rows) == [5, 6, 9, 11, 16, 19, 20, 28]
     assert len({o.p * 1000 // o.q for o in rows}) == 1

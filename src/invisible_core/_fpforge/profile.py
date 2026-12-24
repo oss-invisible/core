@@ -785,7 +785,7 @@ f|YuGothR.ttc|1|350|350|100|100|normal|YuGothicUI-Semilight|2048|2210|514|0|1069
 
 def _render_noise_seed(value: object) -> object:
     """A render-noise seed, refused when the engine would not read it as one: `zoom.stealth.fpp.hw_seed` is an int32,
-    and 0 is its off-switch (maxTouchPoints, pointer and hover, the audio noise)."""
+    and 0 is its off-switch (maxTouchPoints, pointer and hover)."""
     if type(value) is int and not 0 < value < 2**31:
         raise ValueError(f"the render-noise seed {value!r} is not from 1 to 2**31 - 1: the engine reads 0 as spoofing "
                          "off, and the pref is an int32")

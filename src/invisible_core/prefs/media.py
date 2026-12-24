@@ -81,10 +81,7 @@ NODES = (
 )
 
 _SPEECH = "speechSynthesis on a Windows Firefox; the voices are HardwareProfile.voices (page-11)"
-_AUDIO = "retail Firefox has one OfflineAudioContext sum on every machine (page-11)"
 
 BASELINE = (
     fixed("media.webspeech.synth.enabled", True, source=_SPEECH),
-    # The per-session audio noise is off: a fixed sum is not a linking signal, and a noised one reads as tampering.
-    fixed("zoom.stealth.audio.fp_noise", False, source=_AUDIO),
 )

@@ -277,7 +277,7 @@ INVARIANTS = (
               "touchscreen on the three surfaces or on none", _touch),
     Invariant("render-seed", "the render-noise seed is one measured as clean, and not 0",
               "webgl_render_noise_seeds.json, the calibrated list; the engine reads 0 as spoofing off "
-              "(maxTouchPoints, pointer and hover, the audio noise)", _render_seed),
+              "(maxTouchPoints, pointer and hover)", _render_seed),
     Invariant("history", "no site is in the browsing history twice",
               "browsing_history.json lists each site once, and a history is the set of the sites visited", _history),
     Invariant("quota", "the storage quota is the one the declared volume gives: a tenth of it, at least 10 MB and "
