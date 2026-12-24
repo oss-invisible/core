@@ -1,341 +1,188 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# user-install.yml - can a person who has never seen this repo install it and
-# drive a browser, on the two operating systems we claim to support?
-#
-# WHY THIS EXISTS, SEPARATELY FROM e2e.yml.
-# e2e.yml installs the wrapper FROM THE CHECKOUT and then pins Playwright by
-# hand. That is the right shape for testing a change: it exercises the code in
-# the PR. It is the wrong shape for answering "does the published thing work",
-# and the difference is not academic:
-#
-#   * a checkout install never resolves `invisible-core==X.Y.Z` from the index,
-#     so the entire pin mechanism - the part most likely to break a release,
-#     and the reason a binary bump is a two-package release (core, then the
-#     consumer that pins it - three until invisible_firefox was deleted on
-#     2026-08-18) - is outside what that job can see;
-#   * installing a blessed `playwright==<pin>` afterwards REPAIRS the venv. If
-#     the declared range resolves to a client the shipped Juggler cannot speak,
-#     that manual line turns the job green while every fresh install is broken.
-#     What a user gets is what the installer resolves from the declaration,
-#     and that is what has to be under test.
-#
-# So this workflow installs nothing from the checkout except the test files. It
-# runs the README's install lines (`uv add invisible-core`, in a project
-# `uv init` made) against the index, and runs the result the way somebody's
-# first script would.
-#
-# WHY IT MUST NOT BE MADE TOLERANT.
-# There is a real window in which this cannot pass: between publishing the core
-# and publishing the consumers. The tempting fixes - `|| true`, `--no-deps`, a
-# git fallback - all produce a GREEN job that installed nothing, and that lie
-# outlives the window by months. A red run during a publish is correct and
-# readable. See core-on-index.yml, which makes the same argument at length.
-#
-# WHY BOTH OPERATING SYSTEMS.
-# The entry point here is a gui-script, which is built differently on Windows
-# (no console attached) than on Linux, and the install itself resolves a
-# platform-dependent dependency tree. Neither is visible from one runner.
-#
-# THE MISTAKE THIS EXISTS TO CATCH: this is the package BOTH consumers pin with
-# an exact `invisible-core==X.Y.Z`. A core broken on the index breaks both of
-# them at once, and neither consumer's own test would say the cause is upstream
-# - it would look like two unrelated failures. Its tests existed since
-# 2026-07-26 and named this workflow, which did not exist in this repository.
-# ─────────────────────────────────────────────────────────────────────────────
+# REHEARSAL, on a probe branch only, never merged: it takes the name of user-install.yml because a workflow can be started on a branch only
+# when a file of its name is on main. It shows each step release-line.yml and publish.yml do by themselves, and publishes nothing.
 name: user-install
 
 on:
   workflow_dispatch:
     inputs:
-      source:
-        description: "index (what users get) or git (an unpublished commit)"
+      child:
+        description: "set by the rehearsal itself: the run started on the rehearsal tag"
         required: false
-        default: index
-        type: choice
-        options: [index, git]
-  schedule:
-    # Daily. The published artifacts do not change on their own, but everything
-    # around them does: pip resolves a new Playwright, GitHub moves a release
-    # asset, an index mirror lags. Those break users without any commit here,
-    # so a run triggered only by pushes would never see them.
-    - cron: "05 6 * * *"   # first of the two (three until invisible_firefox was deleted 2026-08-18): the consumer pins this package, so if it is broken on the index its run is noise
-  # ⛔ THE LEDGER PULL REQUEST, not `release: published` ([B347]). The Release
-  # is created by the publish workflow with GITHUB_TOKEN, and an event that
-  # token causes starts no other workflow: on `release:` this job had never run
-  # at release time. The ledger PR exists only after the upload and `record`,
-  # and merging it waits for this run, so a release does not close before what
-  # it published installs. `python -m invisible_core.install_job` checks the
-  # wiring.
-  pull_request:
-    paths:
-      - PUBLISHED.json
+        default: "false"
+        type: string
 
 permissions:
   contents: read
 
-# Only a new push to a ledger pull request cancels the run it supersedes. The
-# daily schedule and a manual run (both on main) never cancel each other.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  install:
-    name: ${{ matrix.os }} - install from ${{ github.event.inputs.source || 'index' }} and launch
-    runs-on: ${{ matrix.os }}
-    # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
-    # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
-    env:
-      TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-      TMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false      # one OS failing must not hide the other's result
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-
+  child:
+    name: 6b. the run started on the tag reads the version of the tag
+    if: inputs.child == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
-
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
-        with: { python-version: '3.11' }
-
-      # Only what the TEST needs. The package under test is installed by the
-      # test itself, into a venv it creates, from the index - installing it
-      # here as well would put a second copy on the path and the assertions
-      # would be reading the wrong one.
-      - name: Test harness only
-        run: python -m pip install --upgrade pip pytest packaging
-
-      # A published version whose seal names a DELETED engine release is a
-      # version nobody can make work: pip resolves it happily and the browser
-      # can never be downloaded. That is what issue #51 looked like from the
-      # outside, and the only reason PyPI escaped it is that the retirement
-      # (everything below firefox-14) happened while every published core still
-      # named firefox-18.
-      #
-      # Escaping by luck is not a property. This asks the question directly, on
-      # every version the index still serves, every day: does the engine release
-      # this wheel is sealed to still exist? Retiring an engine that a published
-      # package needs becomes something we find out about within 24 hours rather
-      # than from a user.
-      #
-      # Deliberately NOT part of the unit suite: it needs the network and the
-      # GitHub API, and a unit suite that fails when a CDN hiccups is a suite
-      # people stop reading.
-      - name: every published seal points at an engine that still exists
+        with:
+          python-version: "3.12"
+      - name: the tag names the version being built
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python - <<'PY'
-          import io, json, os, sys, tempfile, urllib.error, urllib.request, zipfile
-
-          REPO = "oss-invisible/firefox_antidetect_patch"
-          DIST = "invisible-core"
-
-          def gh(url):
-              req = urllib.request.Request(url, headers={
-                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
-                  "Accept": "application/vnd.github+json"})
-              with urllib.request.urlopen(req, timeout=60) as r:
-                  return json.load(r)
-
-          live = {r["tag_name"] for r in
-                  gh(f"https://api.github.com/repos/{REPO}/releases?per_page=100")}
-          print("live engine releases:", sorted(live))
-          if not live:
-              sys.exit("::error::no engine releases found at all - refusing to "
-                       "call that a pass")
-
-          index = json.load(urllib.request.urlopen(
-              f"https://pypi.org/pypi/{DIST}/json", timeout=60))
-          broken, checked = [], 0
-          for version, files in sorted(index["releases"].items()):
-              wheel = next((f for f in files if f["filename"].endswith(".whl")), None)
-              if not wheel or wheel.get("yanked"):
-                  continue
-              blob = urllib.request.urlopen(wheel["url"], timeout=120).read()
-              with tempfile.NamedTemporaryFile(suffix=".whl", delete=False) as tmp:
-                  tmp.write(blob)
-                  path = tmp.name
-              tag = None
-              with zipfile.ZipFile(path) as z:
-                  for name in z.namelist():
-                      if name.endswith("invisible_core/seal.json"):
-                          tag = json.loads(z.read(name))["tag"]
-                          break
-              if tag is None:
-                  print(f"::warning::{version} carries no seal.json")
-                  continue
-              checked += 1
-              status = "ok" if tag in live else "MISSING"
-              print(f"  {version:10} seal={tag:14} {status}")
-              if tag not in live:
-                  broken.append((version, tag))
-
-          if not checked:
-              sys.exit("::error::no published wheel carried a seal - this check "
-                       "verified nothing")
-          if broken:
-              for version, tag in broken:
-                  print(f"::error title=dead engine::{DIST} {version} is sealed to "
-                        f"{tag}, which no longer exists as a release. Anyone who "
-                        f"resolves that version cannot download a browser.")
-              sys.exit(1)
-          print(f"all {checked} published versions point at a live engine")
-          PY
-
-      # The README's way in is uv, so the user path is uv's: installed the way
-      # its own installer puts it, which is what the README's reader runs. A
-      # venv uv makes has no pip in it, and that is the environment under test.
-      - name: uv, from its own installer (Linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          curl -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: uv, from its own installer (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          curl.exe -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.ps1 -o "$env:RUNNER_TEMP\uv-install.ps1"
-          if ($LASTEXITCODE -ne 0) { throw "the installer of uv did not download" }
-          powershell -ExecutionPolicy ByPass -File "$env:RUNNER_TEMP\uv-install.ps1"
-          "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      # ⛔ THE VERSION OF A LEDGER PULL REQUEST IS THE ONE IT ADDS TO PUBLISHED.json, NOT THE ONE THE TREE DECLARES.
-      # The ledger PR of a release is merged after this job is green, and the next release's tree can already be on main (the seal or CORE_REVISION
-      # ahead): its version is not published until this ledger is merged (its tag asks for it), so a wait on the version derived from the tree
-      # could never end and the PR could never merge; and an index that already serves a newer one made the install check another release. The
-      # versions are compared as data: the ledger at the base of the pull request against the ledger at its head. Nothing added is an error (there
-      # is no release to check), and so is more than one (the job installs and launches one version). INVCORE_E2E_VERSION then carries it to the
-      # wait and to the install below. A scheduled or dispatched run has no pull request and no such version: it installs the latest, as before.
-      - name: the version this ledger pull request records
-        if: github.event_name == 'pull_request'
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
-          git show "$BASE_SHA:PUBLISHED.json" > "$RUNNER_TEMP/ledger-base.json"
-          git show "$HEAD_SHA:PUBLISHED.json" > "$RUNNER_TEMP/ledger-head.json"
-          version="$(python scripts/ci_ledger_added_versions.py --base "$RUNNER_TEMP/ledger-base.json" --head "$RUNNER_TEMP/ledger-head.json")"
-          echo "INVCORE_E2E_VERSION=$version" >> "$GITHUB_ENV"
-          echo "::notice::this ledger pull request records invisible-core $version"
+          echo "ref: $GITHUB_REF"
+          HAVE=$(python -c "import importlib.util as u;s=u.spec_from_file_location('_v','src/invisible_core/_version.py');m=u.module_from_spec(s);s.loader.exec_module(m);print(m.__version__)")
+          NAMED="${GITHUB_REF_NAME##*/v}"
+          NAMED="${NAMED%-run*}"
+          test "$NAMED" = "$HAVE"
+          echo "the tag names $NAMED and the tree builds $HAVE; publish.yml is NOT started"
 
-      # PyPI does not serve a new version to pip the instant twine finishes, and
-      # this workflow runs on the ledger pull request, which the publish job
-      # opens seconds after the upload.
-      # MEASURED 2026-07-28: invisible-firefox 0.2.6 was uploaded, the release was
-      # created about forty seconds later, and the pip install below still resolved
-      # 0.2.5. The job reported a forgotten publish that had happened two minutes
-      # earlier, which is the most expensive kind of red: it looks exactly like the
-      # real defect this workflow exists to catch.
-      #
-      # MEASURED AGAIN 2026-11-12 (63.66.0, ledger #250): the per-version JSON endpoint
-      # of PyPI answered, and the test that compares the version the index serves with
-      # this checkout, run seconds later on both runners, was served 62.65.0. Those are
-      # different pages of the index, and the job only needs the one pip installs from
-      # (the wrapper's ledger #476 of 0.50.1 failed the same way; its fix is 299fc9f).
-      #
-      # So the question asked here is the INSTALLER'S own: the user path below is uv's
-      # (`uv add invisible-core`), so the step sits after uv is installed and asks uv -
-      # `uv pip compile` of `invisible-core==X`, no cache, nothing installed - and goes on only
-      # after it answered yes three times in a row, 15 s apart (one yes proves that one request
-      # saw the version, not that the next is served by the same node of the index); a no
-      # in between starts the count again, and one call that does not answer in two
-      # minutes is a no. Bounded at ten minutes: a forgotten publish still fails, and it
-      # fails HERE, saying that the index does not have the version, instead of a step
-      # later as a test that compares two versions.
-      #
-      # Only on the ledger pull request. A scheduled or dispatched run is not
-      # racing anything, and a wait there would hide a real absence behind ten
-      # minutes of polling.
-      - name: wait for the index to serve this version
-        if: github.event_name == 'pull_request'
+  release:
+    name: 1-12. every step of the release line, nothing published
+    if: inputs.child != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      LEDGER_PROBE: probe/78-ledger-rehearsal-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: 1. the tree of the line
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin release/77.x main
+          git checkout --quiet --detach origin/release/77.x
+          echo "release/77.x is $(git rev-parse HEAD)"
+          python -m pip install --quiet --upgrade pip build hatchling twine
+          python -m pip install --quiet -e ".[dev]"
+
+      - name: 2. decide, with the facts of today
+        shell: bash
+        run: python scripts/release_line.py decide --branch release/77.x --sha "$(git rev-parse HEAD)"
+
+      - name: 3. decide, once the wrapper commit of the proof pins this version
         shell: bash
         run: |
           python - <<'PY'
-          import json, os, subprocess, sys, time, tomllib
-          meta = tomllib.load(open("pyproject.toml", "rb"))["project"]
-          dist = meta["name"]
-          # The version the ledger pull request records (the step above), never the one the tree derives: main may already be at the next one.
-          version = os.environ["INVCORE_E2E_VERSION"]
-          deadline = time.monotonic() + 600
-          deadline = min(deadline, time.monotonic() + float(os.environ.get("INDEX_WAIT_SECONDS", "600")))
-          poll = float(os.environ.get("INDEX_WAIT_POLL", "15"))
-          need = int(os.environ.get("INDEX_WAIT_CONFIRMATIONS", "3"))
-          call_limit = float(os.environ.get("INDEX_WAIT_CALL_SECONDS", "120"))
-          uv = json.loads(os.environ.get("INDEX_WAIT_UV", '["uv"]'))
-          n = streak = 0
-          said = ""
-          while True:
-              n += 1
-              try:
-                  r = subprocess.run(uv + ["pip", "compile", "-", "--no-deps", "--no-cache", "--quiet"],
-                                     input=f"{dist}=={version}\n", capture_output=True, text=True, timeout=call_limit)
-                  ok = r.returncode == 0
-                  said = (r.stderr.strip().splitlines() or [""])[-1]
-              except subprocess.TimeoutExpired:
-                  ok, said = False, f"uv did not answer within {call_limit:.0f} s"
-              streak = streak + 1 if ok else 0
-              if streak >= need:
-                  print(f"::notice::uv resolves {dist} {version} from the index, {need} times in a row (attempt {n})")
-                  sys.exit(0)
-              if time.monotonic() >= deadline:
-                  minutes = int(min(600.0, float(os.environ.get("INDEX_WAIT_SECONDS", "600"))) // 60) or 1
-                  print(f"::error::the index does not have {dist} {version} yet, after {minutes} minutes "
-                        f"and {n} attempts, {streak} of {need} confirmations in a row (uv said: {said})")
-                  sys.exit(1)
-              time.sleep(poll)
+          import subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import release_line as r
+          version = r.tree_version()
+          sha = r.git("rev-parse", "HEAD")
+          tag = r.git("rev-parse", "--verify", "--quiet", f"refs/tags/v{version}^{{commit}}", check=False) or None
+          published = r.published_versions(Path(r.LEDGER).read_text(encoding="utf-8"))
+          cut, why = r.decide(branch="release/77.x", sha=sha, version=version, published=published, wrapper_pin=version,
+                              tag_commit=tag, tag_is_ancestor=bool(tag) and r.is_ancestor(tag, sha))
+          print(f"cut={cut}: {why}")
+          try:
+              r.refuse_unnumbered_rows(Path(r.REGISTRY).read_text(encoding="utf-8"))
+              print("the register has a number in every row")
+          except r.Refused as refused:
+              print(f"::warning::{refused}")
           PY
 
-      - name: The user path, end to end
+      - name: 4. the tag it would cut
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(python -c "import sys;sys.path.insert(0,'scripts');import release_line as r;print(r.tree_version())")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "would: gh api repos/$GITHUB_REPOSITORY/git/refs -f ref=refs/tags/v$VERSION -f sha=$(git rev-parse HEAD)"
+          echo "would: gh workflow run publish.yml --ref v$VERSION"
+
+      - name: 5. already-published asks the index
+        shell: bash
         env:
-          # The release walk asks the GitHub API once per published version.
-          # Unauthenticated that is 60 calls an hour PER RUNNER IP, and the
-          # walk hit 403 on its eleventh call when measured by hand. A
-          # rate-limited walk SKIPS, and a skip is not a check.
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INVPW_E2E_SOURCE: ${{ github.event.inputs.source || 'index' }}
-          # INVCORE_E2E_VERSION (set above on a ledger pull request, absent otherwise) is read by the install test: it adds exactly that version
-          # (`uv add invisible-core==X`) and compares what the index serves with it, not with the version of the tree.
-        shell: bash
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          set -o pipefail   # or the tee below would swallow pytest's exit code
-          # No display needed and no xvfb installed: nothing here opens the UI.
-          # The manager's browser-driving tests are marked `integration` and
-          # live elsewhere; this job is about the install path only.
-          # The conftest loads invisible_core.testing.world, which needs the
-          # package this runner does not have on purpose: blocked, so it is
-          # never imported. Every test here is e2e, which it would allow anyway.
-          python -m pytest tests/test_user_install_e2e.py -m e2e \
-            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -p no:invisible_core.testing.world -v -rs | tee e2e-report.txt
+          echo "PyPI answers $(curl --retry 5 --retry-all-errors -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/invisible-core/$VERSION/json") for $VERSION"
 
-      # A run whose tests all SKIPPED is not a pass, and it is the failure this
-      # suite is most exposed to: every test here is gated on `-m e2e` and
-      # several on a platform. `-rs` above prints the skips; this turns "nothing
-      # ran" into a refusal rather than a green tick.
-      - name: Refuse a run in which nothing actually ran
+      - name: 6. the token of the run cuts a tag and starts a workflow on it
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="rehearsal/v$VERSION-run$GITHUB_RUN_ID"
+          echo "REHEARSAL_TAG=$TAG" >> "$GITHUB_ENV"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --jq .ref
+          gh workflow run user-install.yml --ref "$TAG" -f child=true
+          id=""
+          for n in $(seq 30); do
+            id=$(gh run list --workflow user-install.yml --branch "$TAG" --event workflow_dispatch --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$id" ] && break
+            sleep 5
+          done
+          test -n "$id"
+          echo "the run on the tag is $id"
+          gh run watch "$id" --exit-status --interval 10 > /dev/null
+          echo "it ended green"
+
+      - name: 7. the gate of publish.yml, the suite
         shell: bash
         run: |
-          python - <<'PY'
-          import pathlib, re, sys
-          # pytest's own exit code cannot distinguish "all passed" from "all
-          # skipped", so the count is read back from the report it wrote.
-          report = pathlib.Path("e2e-report.txt")
-          if not report.is_file():
-              print("no report written; the step above did not run", file=sys.stderr)
-              sys.exit(1)
-          text = report.read_text(encoding="utf-8", errors="ignore")
-          m = re.search(r"(\d+) passed", text)
-          passed = int(m.group(1)) if m else 0
-          if passed < 5:
-              print(f"only {passed} test(s) actually ran (expected at least 5) - a suite that skipped "
-                    f"itself is not a pass", file=sys.stderr)
-              sys.exit(1)
-          print(f"{passed} tests ran")
-          PY
+          python -m invisible_core.hooks install --check || python -m invisible_core.hooks install
+          python -m pytest -q -n 4 --dist loadfile --max-worker-restart 0
+
+      - name: 8. the gate of publish.yml, the version, and the upload it would do
+        shell: bash
+        run: python -m invisible_core.release publish --verify-index --repository pypi --dry-run
+
+      - name: 9. record the version and commit the ledger entry
+        id: ledger
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m invisible_core.release record
+          git config user.name "feder-cr"
+          git config user.email "85809106+feder-cr@users.noreply.github.com"
+          python scripts/release_line.py ledger --default "${{ github.event.repository.default_branch }}"
+          git show --stat --oneline HEAD
+
+      - name: 10. push the ledger entry, to a probe branch instead of the line
+        shell: bash
+        env:
+          BRANCH: ${{ steps.ledger.outputs.branch }}
+        run: |
+          set -euo pipefail
+          echo "would: git push origin HEAD:refs/heads/$BRANCH"
+          git push origin "HEAD:refs/heads/$LEDGER_PROBE"
+
+      - name: 11. the release page it would create
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '$0 ~ ("^## \\[" v "\\]") { p = 1; next } p && /^## \[/ { exit } p { print }' CHANGELOG.md > /tmp/notes.md
+          echo "would: gh release create v$VERSION --title v$VERSION, with $(wc -l < /tmp/notes.md) lines of notes:"
+          head -n 20 /tmp/notes.md
+
+      - name: 12. what a rehearsal cannot show
+        shell: bash
+        run: |
+          printf '%s\n' \
+            "the upload itself: the environment pypi takes only tags v*, and the trusted publisher is used only by publish.yml" \
+            "that the token may create a tag v* under the rule of the organization on those tags" \
+            "that the protection of release/77.x takes the ledger push of the token (if not, publish.yml falls back to ledger/<version>)" \
+            "the job proof (wrapper-proof.yml), which runs in release-line and in publish.yml"
+
+      - name: delete the tag and the branch this run made
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${REHEARSAL_TAG:-}" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$REHEARSAL_TAG" && echo "deleted the tag $REHEARSAL_TAG"
+          fi
+          if git ls-remote --exit-code --heads origin "$LEDGER_PROBE" > /dev/null; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$LEDGER_PROBE" && echo "deleted the branch $LEDGER_PROBE"
+          fi
