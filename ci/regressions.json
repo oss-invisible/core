@@ -3084,5 +3084,16 @@
   "fix": "oss-invisible/core@40b96da58e538311debb7db4faa3f94dee89482b",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_a_followed_wait_goes_on_to_what_the_page_had_not_yet_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a wait with replaced=\"follow\" answered NS_BINDING_ABORTED when the page's replacing navigation had not been told yet: the engine says a stop before the page's process says what stopped it",
+  "fix": "oss-invisible/core@9bce0b8464a1e66539274507678a97fdacada68b",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]

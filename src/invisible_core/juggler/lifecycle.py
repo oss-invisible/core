@@ -46,7 +46,8 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
-from .connection import Interrupted, ProtocolError, TargetClosedError
+from .connection import (Interrupted, ProtocolError, ReplyTimeout,
+                         TargetClosedError)
 from .deadline import Deadline
 from .favicon import FaviconRequests
 from .injected import FrameDetached
@@ -921,7 +922,10 @@ class Lifecycle:
         `replaced="follow"` waits on the replacing document instead, as
         pyppeteer's `NavigatorWatcher` does: it completes on whatever document
         the frame carries once one has committed after the wait began, and
-        never says interrupted. `children=True` wants `state` on every
+        never says interrupted. A stop is decided only after
+        the page has answered one question (`_ask_the_page`): with nothing in the
+        stopped navigation's place it is the error, else the wait goes on there,
+        within the same `timeout`. `children=True` wants `state` on every
         descendant frame that has started loading too, its `_checkLifecycle`
         (`Lifecycle._children_reached`). Both are the defaults' opposite only
         for the client that asks.
@@ -933,59 +937,88 @@ class Lifecycle:
 
         `deadline`: the caller's own, when the wait is one step of a longer
         call (`goto`). It bounds the one question asked after a navigation
-        that was stopped (`_raise_if_page_closed`); not given, the wait's
+        that was stopped (`_ask_the_page`); not given, the wait's
         own does."""
         deadline = deadline or Deadline(timeout)
-        try:
-            return self._wait_for_state(
-                frame_id, state, navigation, timeout, after, url, began,
-                replaced, children, asked)
-        except NavigationInterrupted:
-            raise
-        except NavigationError as stopped:
-            if str(stopped) != "NS_BINDING_ABORTED":
-                raise
-            self._raise_if_page_closed(frame_id, deadline)
-            # HTTPS-First's abort can be read before its fall back has started. The parent sends both in one function
-            # (`DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup`), the page's process receives them in order, and the
-            # question above left after the abort was read, so its answer comes after the fall back's
-            # `navigationStarted`. So `_successor` is asked once more, and no time is waited.
+        if began is None:
             with self._cv:
-                f = self.frames.get(frame_id)
-                if (f is None or stopped.navigation is None
-                        or self._successor(f, stopped.navigation) == (None, False)):
+                began = self._interruptions
+        left = timeout
+        while True:
+            try:
+                return self._wait_for_state(
+                    frame_id, state, navigation, left, after, url, began,
+                    replaced, children, asked)
+            except NavigationInterrupted:
+                raise
+            except NavigationError as stopped:
+                if str(stopped) != "NS_BINDING_ABORTED":
                     raise
-        try:
-            return self._wait_for_state(
-                frame_id, state, navigation, deadline.left(), after, url,
-                began, replaced, children, asked)
-        except NavigationInterrupted:
-            raise
-        except NavigationError as stopped:
-            if str(stopped) == "NS_BINDING_ABORTED":
-                self._raise_if_page_closed(frame_id, deadline)
-            raise
+                # What stopped it, or took its place, may not have been told
+                # yet (`_ask_the_page`); the answer is decided after it has.
+                answered = self._ask_the_page(frame_id, deadline)
+                with self._cv:
+                    f = self.frames.get(frame_id)
+                    if f is None or stopped.navigation is None:
+                        raise
+                    took_its_place = (replaced == "follow"
+                                      and f.navigation != stopped.navigation)
+                    if (not took_its_place and self._successor(
+                            f, stopped.navigation) == (None, False)):
+                        if replaced == "follow":
+                            # A dialog that opened meanwhile ends the wait.
+                            self._check_alive(
+                                "%s on frame %s" % (state, frame_id), began)
+                            if not answered:
+                                raise TimeoutError(
+                                    "the page did not answer after a stopped "
+                                    "navigation") from None
+                        raise
+            left = deadline.left()
 
-    def _raise_if_page_closed(self, frame_id: str,
-                              deadline: Deadline) -> None:
-        """Raise TargetClosedError if the navigation was stopped because its
-        page was closing, which is what Playwright answers then.
+    def mark_after_a_stop(self, frame_id: str,
+                          timeout: Optional[float] = 30.0, *,
+                          began: Optional[int] = None) -> "NavigationMark":
+        """Where `frame_id` stands once everything its page did to stop a
+        navigation has been reported: `mark`, after one round trip with the
+        page's process (`_ask_the_page`). For a client with its own rule for a
+        stopped navigation (Selenium's `get`, which waits on for a later one);
+        `replaced="follow"` asks the same by itself. `began`: as in
+        `wait_for_state`."""
+        if began is None:
+            with self._cv:
+                began = self._interruptions
+        answered = self._ask_the_page(frame_id, Deadline(timeout))
+        with self._cv:
+            self._check_alive("the page after a stopped navigation", began)
+            if not answered:
+                raise TimeoutError(
+                    "the page did not answer after a stopped navigation")
+            return self.mark(frame_id)
 
-        The engine reports the abort first and `Browser.detachedFromTarget`
-        right after it, so the abort alone does not say which of the two this
-        is. A command that the page's own process has to answer does: a page
-        that is there refuses the unknown object, and one that is going never
-        answers it, so the detach ends it (`Connection._end_session`).
+    def _ask_the_page(self, frame_id: str, deadline: Deadline) -> bool:
+        """One round trip with the page's process: False if `deadline` ran out
+        before it answered. A barrier, never a wait for a time.
 
-        It waits for what is left of `deadline`, and when that runs out the
-        caller keeps the abort, not a new timeout. A deadline of None, a call
-        with no limit, leaves this wait with no limit of its own too."""
+        ⛔ THE ENGINE SAYS A STOP BEFORE ITS CAUSE. The browser's own process
+        reports `navigationAborted` as the document request is cut; what cut
+        it - the navigation that takes its place, HTTPS-First's fall back, the
+        same-document change of a `document.open()` - is told by the page's
+        process, or reaches it, afterwards. A command that process answers
+        is answered after everything it had already said. A page that was
+        closing never answers, and the detach ends the command
+        (`Connection._end_session`): `TargetClosedError`, which is what
+        Playwright answers for a navigation stopped that way. A page that is
+        there refuses the unknown object, in no world the page can see."""
         try:
             self.c.send("Page.describeNode",
                         {"frameId": frame_id, "objectId": "none"},
                         session=self.session, timeout=deadline.left())
+        except ReplyTimeout:
+            return False
         except (ProtocolError, Interrupted):
             pass
+        return True
 
     def _wait_for_state(self, frame_id: str, state: str,
                         navigation: Optional[str], timeout: Optional[float],
@@ -1012,12 +1045,15 @@ class Lifecycle:
                             and replaced == "follow"
                             and f.navigation != navigation):
                         # Following: another navigation took the frame after
-                        # ours was stopped (the page's own, which the engine
-                        # starts before it reports the stop, [B302]), and
-                        # pyppeteer's NavigatorWatcher waits on the document
-                        # in its place; `outcome` finds it once it commits.
-                        pass
-                    elif navigation and navigation in f.aborted:
+                        # ours was stopped, and pyppeteer's NavigatorWatcher
+                        # waits on the document in its place; if that one is
+                        # stopped too, it is judged as ours was. `outcome`
+                        # keeps counting the documents from where ours began.
+                        if after is None:
+                            after = f._started.get(navigation)
+                        navigation = f.navigation
+                        continue
+                    if navigation and navigation in f.aborted:
                         # A document that committed and is the fall back decides it, whatever has
                         # been told of the loads between the two.
                         decided = f.outcome(navigation, after)
