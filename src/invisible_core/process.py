@@ -966,6 +966,18 @@ def _command_line_of(pid: int) -> List[str]:
     return psutil.Process(pid).cmdline()
 
 
+def _parent_of(pid: int) -> Optional[int]:
+    """The pid of the process that started `pid`, or None: the parent has gone (POSIX then gives the child to init or to a
+    subreaper), its number belongs to a younger process (`psutil` compares the creation times), or it cannot be read."""
+    if psutil is None:
+        return None
+    try:
+        parent = psutil.Process(pid).parent()
+    except Exception:
+        return None
+    return None if parent is None else parent.pid
+
+
 def _command_line_is_final() -> bool:
     """Whether a process has its final command line from its creation (Windows: `CreateProcess` writes it into the
     process before its first instruction), so that what was read once is what it is. POSIX forks first and executes
@@ -1067,6 +1079,7 @@ class EngineTree:
         self._seen: Dict[int, Any] = {}
         #: pid -> whether its command line says it outlives the browser (`wait_browser_gone`, `_survives`).
         self._kind: Dict[int, bool] = {}
+        self._own: Dict[int, bool] = {}           # what a command line alone says, by pid
         self._root: Any = None
         if psutil is not None:
             try:
@@ -1206,8 +1219,10 @@ class EngineTree:
         rdd, utility, forkserver) are gone, or `deadline` (a monotonic time). True when they are, False at the deadline.
 
         The only processes allowed to be left are the ones Firefox starts to outlive itself, known by their command
-        line (`outlives_the_browser`): the shutdown-ping sender and its background task. They are not waited for and
-        not ended here (the launch's reaper lets them finish).
+        line (`outlives_the_browser`): the shutdown-ping sender and its background task, and what THEY start (the
+        background task is a Firefox of its own, with a socket process whose command line says nothing of it). They
+        are not waited for and not ended here (the launch's reaper lets them finish, and ends them all after its
+        grace).
 
         Windows asks the job, which holds the launcher stub's browser and every later process by construction; a
         launch with a group asks the group (one pass over `/proc`, states and groups, then the command line of a
@@ -1225,7 +1240,7 @@ class EngineTree:
                 pids = job.pids()
             else:
                 pids = [proc.pid for proc in self.members()]
-            if pids is None or all(self._survives(pid) for pid in pids):
+            if pids is None or all(self._survives(pid, pids) for pid in pids):
                 if self.group or job is None or not job.handle:
                     return True
                 return job.wait_ended([pid for pid in job.held() if pid not in pids], deadline)
@@ -1249,29 +1264,59 @@ class EngineTree:
             self._gone = True
         return pids
 
-    def _survives(self, pid: int) -> bool:
-        """Whether the process is one that outlives the browser, by its command line. A process that has gone since
-        the listing is not left, so it is not a reason to wait: True.
+    def _survives(self, pid: int, tree: Iterable[int] = ()) -> bool:
+        """Whether the process is one that outlives the browser: its command line says so, or an ancestor of it among
+        `tree` (the processes of this launch) does. A process that has gone since the listing is not left, so it is
+        not a reason to wait: True.
 
-        ⛔ WINDOWS READS A COMMAND LINE ONCE PER PROCESS, YES OR NO: a process has its final command line from the
-        moment it is created, and reading it is a read of the process's PEB (under the GIL) that, repeated at the
+        ⛔ WINDOWS READS A PROCESS ONCE, YES OR NO: it has its final command line and its parent from the moment it
+        is created, and reading a command line is a read of the process's PEB (under the GIL) that, repeated at the
         pace of this loop, would be made about a hundred times a second for every process of the browser until it
         exits. POSIX remembers only a yes: a process the browser has forked and not yet executed still has the
         browser's own command line, and asking again a moment later (a read of `/proc`, which is cheap) is what tells
-        a sender from the content process it was made out of."""
+        a sender from the content process it was made out of. The yes of a child is remembered too: on POSIX its
+        parent number changes when the parent dies.
+
+        ⛔ A CHILD WHOSE SENDER HAS ALREADY GONE, and was never asked about while it lived, is nobody's: it is waited
+        for like a process of the browser, which lasts as long as it takes to see its parent's pipe closed."""
         known = self._kind.get(pid)
         if known is not None:
             return known
         try:
-            command = _command_line_of(pid)
+            verdict = self._says_it_outlives(pid)
         except Exception as failure:
             if psutil is not None and isinstance(failure, psutil.NoSuchProcess):
                 return True
             return False                         # not readable: not ours to call a survivor, and asked again
-        verdict = outlives_the_browser(command)
+        verdict = verdict or self._born_of_a_survivor(pid, tree)
         if verdict or _command_line_is_final():
             self._kind[pid] = verdict
         return verdict
+
+    def _says_it_outlives(self, pid: int) -> bool:
+        """What the command line of `pid` says, read once where it is final and until it says yes elsewhere."""
+        known = self._own.get(pid)
+        if known is not None:
+            return known
+        verdict = outlives_the_browser(_command_line_of(pid))
+        if verdict or _command_line_is_final():
+            self._own[pid] = verdict
+        return verdict
+
+    def _born_of_a_survivor(self, pid: int, tree: Iterable[int]) -> bool:
+        """Whether an ancestor of `pid`, followed up while it is one of `tree`, outlives the browser by its command
+        line. Never by being left: the child of a browser process that has died is not one of them."""
+        seen = {pid}
+        while True:
+            pid = _parent_of(pid)
+            if pid is None or pid not in tree or pid in seen:
+                return False
+            seen.add(pid)
+            try:
+                if self._says_it_outlives(pid):
+                    return True
+            except Exception:
+                return False
 
     def _wait(self, procs: List[Any], timeout: float) -> List[Any]:
         """The ones of `procs` still alive after up to `timeout` seconds."""

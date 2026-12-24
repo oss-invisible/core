@@ -322,6 +322,17 @@
   "added": "2026-12-06"
  },
  {
+  "test": "tests/test_a_context_an_adapter_makes_has_the_position_of_its_session.py::test_a_context_with_no_position_of_its_own_is_born_with_the_sessions_and_follows_the_file",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context made with no position of its own was born without the position of the session, so an adapter had to write it and the context stopped following the persona file",
+  "fix": "oss-invisible/core@642000622e63d17f27f496898f73f1ae44f0e684",
+  "pr": "oss-invisible/core#511",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_a_tar_in_a_workflow_is_given_no_path.py::test_a_tar_that_extracts_in_a_workflow_is_given_no_path",
   "os": [
    "linux",
@@ -837,6 +848,28 @@
   "fix": "oss-invisible/core@fbd7222988dfaf6895014a0ff27ddd1725f5f987",
   "pr": "oss-invisible/core#403",
   "added": "2026-12-10"
+ },
+ {
+  "test": "tests/test_goto_answers_in_playwrights_words.py::test_a_goto_that_runs_out_of_time_answers_as_playwright_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a `goto` that ran out of time answered with a message of ours instead of Playwright's `Timeout Nms exceeded.`",
+  "fix": "oss-invisible/core@dd7d323d51dbab1dd610129446d5da4074b0cead",
+  "pr": "oss-invisible/core#518",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_goto_answers_in_playwrights_words.py::test_a_goto_ends_when_its_frame_is_detached",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a `goto` whose frame was detached kept waiting until its timeout instead of ending",
+  "fix": "oss-invisible/core@dd7d323d51dbab1dd610129446d5da4074b0cead",
+  "pr": "oss-invisible/core#518",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_headless.py::test_the_display_ends_with_its_last_client",
@@ -1450,6 +1483,17 @@
   "fix": "oss-invisible/core@9b7b4e04f4697e5e87056bdb54deb595cf02575f",
   "pr": "oss-invisible/core#499",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_the_states_of_the_document_we_asked_for_survive_the_next_navigation_starting",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto to a page that calls location.replace from its load handler timed out on a document it had reached: the start of the next navigation cleared the frame's load states before the goto had read them",
+  "fix": "oss-invisible/core@2063d988948c119c07deebd02f9a8c128da34b96",
+  "pr": "oss-invisible/core#520",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
@@ -2897,6 +2941,61 @@
   "defect": "a reply could only be waited for, one thread each, so calls in flight together ended at the client in the order its threads woke, not in the order the browser answered",
   "fix": "oss-invisible/core@4754d16411c94958038626ff12c578e1ea8fa311",
   "pr": "oss-invisible/core#513",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_compile_row_reads_a_job_log_with_escape_sequences[a_gh_that_refuses_escapes]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "prove read the log of a build job without --allow-escape-sequences, which the gh of the runners refuses, so no compile: row of the series could be proved and checks / regressions-prove-linux of the candidate was red (job 159097424969)",
+  "fix": "oss-invisible/core@fc42f1575e16c7429c20ebcdff6c36d6af055f2f",
+  "pr": "oss-invisible/core#519",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_the_http_document_is_the_fall_back_whenever_the_abort_and_the_https_end_are_told",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto of an http address HTTPS-First upgraded failed as interrupted, or with NS_BINDING_ABORTED, when the http document committed before the abort of the upgraded load or the end of its https request was told",
+  "fix": "oss-invisible/core@59b6c4d1d0e558cd8611dc0c716d0e4a01820158",
+  "pr": "oss-invisible/core#521",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hand_waits_before_it_presses.py::test_the_presses_of_a_run_stay_inside_the_double_click_time[double]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dwell and the gap of a double click had no upper bound, so some seeds pressed more than 500 ms apart: a page got a dblclick no Windows produces, and selenium counted two single clicks",
+  "fix": "oss-invisible/core@af29f0b1b9ce56fac501a6de8a923f218e900d2f",
+  "pr": "oss-invisible/core#523",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_close_returns_when_the_browser_has_exited.py::test_what_a_sender_starts_is_not_waited_for[True]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
+  "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_close_returns_when_the_browser_has_exited.py::test_a_child_of_a_sender_stays_one_after_the_sender_has_gone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
+  "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
+  "pr": "oss-invisible/core#0",
   "added": "2026-12-23"
  }
 ]

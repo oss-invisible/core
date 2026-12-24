@@ -1596,6 +1596,16 @@ JUNIT_PREFIXES = ("junitpart-", "junit-")
 PLAN_ARTIFACT = "release-plan"
 
 
+def _job_log(run, repo: str, job: str) -> subprocess.CompletedProcess:
+    """The log of job `job`, as `gh api repos/<repo>/actions/jobs/<job>/logs` gives it. A build log is full of colour escape sequences and
+    the gh of the runners refuses to print them without `--allow-escape-sequences`; a gh that does not know the flag is asked again without."""
+    argv = ["gh", "api", "repos/%s/actions/jobs/%s/logs" % (repo, job)]
+    got = _call(run, argv + ["--allow-escape-sequences"])
+    if got.returncode != 0 and "unknown flag" in got.stderr:
+        got = _call(run, argv)
+    return got
+
+
 def _json_values(text: str) -> list:
     """The JSON values of `gh api --paginate` output (one document per page, concatenated)."""
     decoder = json.JSONDecoder()
@@ -1817,7 +1827,7 @@ def _prove_compile(row: dict, root: Path, run, os_name: str | None = None) -> tu
         absent, why = _fix_is_absent(run, root, fix, series)
         if not absent:
             return False, why
-        log = _call(run, ["gh", "api", "repos/%s/actions/jobs/%s/logs" % (repo, job)])
+        log = _job_log(run, repo, job)
         if log.returncode != 0:
             return False, "gh could not read the log of job %s (exit %d): %s" % (job, log.returncode, log.stderr.strip()[-200:])
         if error not in log.stdout:

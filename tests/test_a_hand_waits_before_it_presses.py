@@ -8,13 +8,14 @@ after arriving - one protocol round trip - on 0.29.0, 0.30.0 and 0.31.0.
 from __future__ import annotations
 
 import dataclasses
+import math
 import statistics
 
 import pytest
 
 from invisible_core.juggler import actions as actions_module
 from invisible_core.juggler._behaviour import (
-    PageActs, PointerPersona, plan_click, plan_press_settle,
+    PageActs, PointerPersona, _log_normal, _rng, plan_click, plan_press_settle,
 )
 from invisible_core.juggler.actions import Actions
 from _module_time import own_time
@@ -47,6 +48,75 @@ def test_the_existing_hand_of_a_seed_does_not_move():
         'dblclick_gap_median_ms': 96.965709}
     assert [(round(a, 6), round(b, 6)) for a, b in plan_click(p, 2, nonce=5)] == [
         (155.713251, 66.45212), (91.186339, 0.0)]
+
+
+def _unbounded_draw(p, clicks, nonce):
+    """The `click` stream as it is drawn, before any pair is drawn again."""
+    r = _rng(p.seed, "click", nonce)
+    return [(_log_normal(r, p.click_dwell_median_ms, p.click_dwell_sigma),
+             0.0 if i == clicks - 1
+             else _log_normal(r, p.dblclick_gap_median_ms, 0.30))
+            for i in range(clicks)]
+
+
+@pytest.mark.parametrize("clicks", [2, 3], ids=["double", "triple"])
+def test_the_presses_of_a_run_stay_inside_the_double_click_time(clicks):
+    """500 ms is GetDoubleClickTime of Windows, 100 of them are left to the
+    trips to the engine. A pair already inside keeps the values it had."""
+    drawn_again = 0
+    for seed in range(1, 20001):
+        p = PointerPersona.from_seed(seed)
+        old = _unbounded_draw(p, clicks, 1)
+        new = plan_click(p, clicks, nonce=1)
+        for (dwell, gap), before in zip(new[:-1], old[:-1]):
+            assert dwell + gap < 400.0, (seed, dwell, gap)
+            if sum(before) < 400.0:
+                assert (dwell, gap) == before, seed
+            else:
+                drawn_again += 1
+        assert new[-1] == old[-1], seed
+    assert drawn_again, "no seed of the tail in the range: the bound is untested"
+
+
+def test_a_single_click_is_the_draw_of_its_stream_for_every_seed():
+    for seed in range(1, 20001):
+        p = PointerPersona.from_seed(seed)
+        assert plan_click(p, 1, nonce=1) == _unbounded_draw(p, 1, 1), seed
+
+
+def test_a_press_already_held_takes_a_wait_that_fits_beside_it():
+    """The client that releases before it knows of a second press: the dwell
+    is the real one, and only the wait is chosen."""
+    drawn_again = 0
+    for seed in range(1, 20001):
+        p = PointerPersona.from_seed(seed)
+        held = plan_click(p, 1, nonce=1)[0][0]
+        before = _unbounded_draw(p, 2, 2)[0][1]
+        dwell, gap = plan_click(p, 2, nonce=2, held_ms=held)[0]
+        shortest = p.dblclick_gap_median_ms * math.exp(-3.0 * 0.3)
+        assert dwell == held, seed
+        if held + before < 400.0:
+            assert gap == before, seed
+        elif held + shortest < 400.0:
+            assert held + gap < 400.0, (seed, held, gap)
+            drawn_again += 1
+        else:
+            assert gap == shortest, seed
+    assert drawn_again, "no seed of the tail in the range: the bound is untested"
+
+
+@pytest.mark.parametrize("held", [399.0, 450.0, 2000.0])
+def test_a_press_held_too_long_gets_the_shortest_wait(held):
+    p = PointerPersona.from_seed(122)
+    assert plan_click(p, 2, nonce=2, held_ms=held)[0] == (
+        held, p.dblclick_gap_median_ms * math.exp(-3.0 * 0.3))
+
+
+def test_the_client_plan_passes_the_held_press_to_the_hand(monkeypatch):
+    persona = PointerPersona.from_seed(7)
+    a, _ = _actions(monkeypatch, persona)
+    assert a._click_plan(2, held_ms=350.0) == plan_click(
+        persona, 2, nonce=PageActs(1).next("click"), held_ms=350.0)
 
 
 class _Fake:

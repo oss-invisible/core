@@ -102,7 +102,10 @@ def test_a_subscriber_that_raises_does_not_cost_the_others_their_event():
 
 # ── the states, and the defect that matters ─────────────────────────────────
 
-def test_navigationStarted_resets_the_states():
+def test_the_states_are_reset_by_the_commit_not_by_navigationStarted():
+    """The states belong to the committed document. Playwright clears them at the commit and not at the request (server/frames.ts at 654e165b:
+    `_onClearLifecycle` is called on commit, line 276; `frameRequestedNavigation`, lines 228-242, clears nothing).
+    """
     c, v = lifecycle()
     events(v,
            ("Page.frameAttached", {"frameId": "F1"}),
@@ -110,7 +113,9 @@ def test_navigationStarted_resets_the_states():
                                          "url": "http://a/", "name": ""}),
            ("Page.eventFired", {"frameId": "F1", "name": "load"}),
            ("Page.navigationStarted", {"frameId": "F1", "navigationId": "B"}))
-    assert v.frames["F1"].states == set(), "A's states survived into B"
+    assert v.frames["F1"].states == {"commit", "load", "domcontentloaded"}, "A is still the document in the frame"
+    events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "B", "url": "http://b/", "name": ""}))
+    assert v.frames["F1"].states == {"commit"}, "A's states survived B's commit"
 
 
 def test_THE_STATES_OF_ONE_NAVIGATION_DO_NOT_COUNT_FOR_ANOTHER():
@@ -196,6 +201,45 @@ def test_a_navigation_from_BEFORE_ours_that_commits_after_it_replaced_ours():
         v.wait_for_state("F1", "load", navigation="A", timeout=5)
     assert time.monotonic() - started < 1, "it waited instead of saying so"
     assert 'interrupted by another navigation to "http://p/"' in str(e.value), e.value
+
+def test_the_states_of_the_document_we_asked_for_survive_the_next_navigation_starting():
+    """F295, read on the wire: a page that calls `location.replace` from its `load` handler. The engine delivered our
+    document's commit, `DOMContentLoaded`, `load` and the start of the replacement within 0.2 ms, before the goto waiting
+    for them had run. Cleared at the start, `domcontentloaded` was gone and the goto timed out on a page that had reached
+    it (22 of 192, the stock driver 0). The states are the committed document's; the next commit replaces them.
+
+    Known-bad: clear `states` on `navigationStarted`.
+    """
+    c, v = lifecycle()
+    events(v,
+           ("Page.frameAttached", {"frameId": "F1"}),
+           ("Page.navigationStarted", {"frameId": "F1", "navigationId": "A"}),
+           ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "A", "url": "http://a/", "name": ""}),
+           ("Page.eventFired", {"frameId": "F1", "name": "DOMContentLoaded"}),
+           ("Page.eventFired", {"frameId": "F1", "name": "load"}),
+           ("Page.navigationStarted", {"frameId": "F1", "navigationId": "B"}))
+    for state in ("commit", "domcontentloaded", "load"):
+        v.wait_for_state("F1", state, navigation="A", timeout=0)
+    # B started and has not committed: a wait for B does not read A's states
+    with pytest.raises(TimeoutError):
+        v.wait_for_state("F1", "commit", navigation="B", timeout=0)
+    events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "B", "url": "http://b/", "name": ""}))
+    assert v.frames["F1"].states == {"commit"}, "A's states survived B's commit"
+
+
+def test_an_action_waits_for_the_commit_of_the_navigation_it_started_not_of_the_one_before():
+    """The committed document's `commit` stays while the next navigation is on its way, so an action's wait asks
+    whether the last commit is that navigation's.
+
+    Known-bad: ask only whether `commit` is among the states.
+    """
+    c, v = _committed_page()
+    since = v.mark("F1")
+    events(v, ("Page.navigationStarted", {"frameId": "F1", "navigationId": "B"}))
+    with pytest.raises(TimeoutError):
+        v.wait_for_action_signals("F1", since, timeout=0)
+    events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "B", "url": "http://a/b"}))
+    v.wait_for_action_signals("F1", since, timeout=0)
 
 
 def test_sameDocumentNavigation_does_NOT_reset_the_states():
@@ -395,7 +439,9 @@ def test_goto_networkidle_waits_for_ITS_OWN_document_not_the_quiet_old_one():
 
     with pytest.raises(TimeoutError) as e:
         v.goto("http://new/", until="networkidle", timeout=IDLE_QUIET * 2)
-    assert "networkidle" in str(e.value)
+    # Playwright's words: the time in the message, the awaited state in the log.
+    assert str(e.value) == "Timeout %sms exceeded." % round(IDLE_QUIET * 2000)
+    assert e.value.log == ['  - navigating to "http://new/", waiting until "networkidle"']
 
     # once ours commits and loads, and the network is quiet, it is reached
     events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "N1",
@@ -413,10 +459,10 @@ def test_networkidle_is_never_reached_on_a_document_that_has_not_loaded(anchored
     four states, so it implies `load` the way `load` implies
     `domcontentloaded`, and ONE definition says so, for every wait.
 
-    With the requirement written into `goto`'s anchored wait only, a second
-    definition of networkidle existed beside `_reached`, and an unanchored
-    wait during a navigation still read the old page's silence: states
-    cleared by `navigationStarted`, counter at zero, quiet for seconds.
+    While a navigation is on its way, a wait anchored on it waits for its
+    document, and an unanchored one answers for the committed document, which
+    is still the old one. Playwright clears them at the commit and not at the request (server/frames.ts at 654e165b:
+    `_onClearLifecycle` is called on commit, line 276; `frameRequestedNavigation`, lines 228-242, clears nothing).
 
     Known-bad: answer networkidle from the request counter alone again, or
     gate it on `load` for one kind of wait only.
@@ -431,14 +477,20 @@ def test_networkidle_is_never_reached_on_a_document_that_has_not_loaded(anchored
     events(v, ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}))
     nav = {"navigation": "N1"} if anchored else {}
 
-    with pytest.raises(TimeoutError) as e:
-        v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 2, **nav)
-    assert "networkidle" in str(e.value)
+    if anchored:
+        with pytest.raises(TimeoutError) as e:
+            v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 2, **nav)
+        assert "networkidle" in str(e.value)
+    else:
+        v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 2)
+        assert v.frames["F1"].url == "http://old/"
 
     events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "N1",
-                                            "url": "http://new/"}),
-           ("Page.eventFired", {"frameId": "F1", "name": "load"}))
+                                            "url": "http://new/"}))
+    assert v.frames["F1"].states == {"commit"}, "the old document's states survived the commit"
+    events(v, ("Page.eventFired", {"frameId": "F1", "name": "load"}))
     v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 4, **nav)
+    assert "networkidle" in v.frames["F1"].states
 
 
 def test_networkidle_is_born_once_and_announced_without_anyone_waiting():
@@ -486,10 +538,47 @@ def test_networkidle_is_born_once_and_announced_without_anyone_waiting():
     # document); the next document does.
     events(v, ("Network.requestWillBeSent", {"requestId": "R2"}))
     assert "networkidle" in v.frames["F1"].states
+    # The next navigation starting takes nothing away: the states are the committed document's, and Playwright
+    # clears them at the commit (server/frames.ts at 654e165b: line 276, not lines 228-242).
     events(v, ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N1"}))
-    assert "networkidle" not in v.frames["F1"].states
-    assert "networkidle2" not in v.frames["F1"].states
+    assert "networkidle" in v.frames["F1"].states
     assert heard == announced, heard  # born once: nothing announced again
+    events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "N1", "url": "http://b/"}))
+    assert v.frames["F1"].states == {"commit"}, "the previous document's states survived the commit"
+
+
+def test_a_nested_frame_after_the_silence_does_not_take_networkidle_from_its_parent(monkeypatch):
+    """A page with a frame that was quiet for the half second, then a request, then a nested frame: a
+    `goto(..., "networkidle")` waiting for the main frame returns. Playwright's driver 1.61.0 can leave
+    that wait pending for ever; our client keeps the state of a document until that document is replaced,
+    whatever its children do.
+
+    Known-bad: take networkidle from the parent when a child attaches or starts to navigate.
+
+    No clock: the lifecycle's clock is replaced by a counter the test moves."""
+    from invisible_core.juggler import lifecycle as lifecycle_module
+
+    now = [1000.0]
+    monkeypatch.setattr(lifecycle_module, "time", type("Clock", (), {"monotonic": staticmethod(lambda: now[0])}))
+    c, v = lifecycle()
+    heard = []
+    v.announce = lambda what, frame_id, url=None, **_: heard.append((what, frame_id))
+    events(v, ("Page.frameAttached", {"frameId": "F1"}),
+           ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N0"}),
+           ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "N0",
+                                         "url": "http://a/"}),
+           ("Page.eventFired", {"frameId": "F1", "name": "load"}))
+    now[0] += IDLE_QUIET * 3
+    events(v, ("Network.dataReceived", {"requestId": "nothing"}))  # any event runs the settle
+    assert ("networkidle", "F1") in heard, heard
+
+    events(v, ("Network.requestWillBeSent", {"requestId": "R"}),
+           ("Page.frameAttached", {"frameId": "F2", "parentFrameId": "F1"}),
+           ("Page.navigationStarted", {"frameId": "F2", "navigationId": "N1"}))
+    assert "networkidle" in v.frames["F1"].states
+    v.wait_for_state("F1", "networkidle")  # answers at once: the state is there
+    assert "networkidle" not in v.frames["F2"].states
+    assert heard.count(("networkidle", "F1")) == 1, heard
 
 
 def test_the_silence_before_a_document_commits_does_not_count_for_it(monkeypatch):
@@ -953,6 +1042,76 @@ def test_the_fall_back_of_a_site_reached_by_a_redirect():
               _nav("Started", "N2"), _request("R3", "N2", "http://a/"), _abort("N1")]
     result, _ = _goto_in_batches(before, after=_lands(), url="http://from/")
     assert result["navigationId"] == "N2"
+
+
+# The orders the engine does not promise (wrapper run 51489830247, job 159123745487, a site whose https never answers): the
+# http document commits before the abort of the upgraded load, or before the end of its https request, is told.
+
+_MUTE = [_nav("Started", "N1"), *_promoted("N1", https="pending"), _nav("Started", "N2"), _request("R3", "N2", "http://a/")]
+_HTTPS_ENDS = ("Network.requestFailed", {"requestId": "R1s", "errorCode": "NS_BINDING_ABORTED"})
+
+
+@pytest.mark.parametrize("before, after", [
+    (_MUTE + _lands(), [_abort("N1"), _HTTPS_ENDS]),
+    (_MUTE + _lands(), []),
+    (_MUTE + [_abort("N1")] + _lands(), [_HTTPS_ENDS]),
+    (_MUTE + [_abort("N1")], _lands()),
+], ids=["commit-then-abort", "no-abort", "commit-before-the-https-end", "https-never-ends"])
+def test_the_http_document_is_the_fall_back_whenever_the_abort_and_the_https_end_are_told(before, after):
+    result, _ = _goto_in_batches(before, after=after)
+    assert result["navigationId"] == "N2" == result["landed"]
+    assert result["url"] == "http://a/"
+
+
+@pytest.mark.parametrize("why, steps", [
+    ("https answered", [_nav("Started", "N1"), *_promoted("N1", https="pending"),
+                        ("Network.responseReceived", {"requestId": "R1s", "status": 200}),
+                        _nav("Started", "N2"), _request("R3", "N2", "http://a/"), *_lands()]),
+    ("another address", [_nav("Started", "N1"), *_promoted("N1", https="pending"), _nav("Started", "N2"),
+                         _request("R3", "N2", "http://b/"), *_lands(url="http://b/")]),
+    ("never upgraded", [_nav("Started", "N1"), _request("R1", "N1", "http://a/"), _nav("Started", "N2"),
+                        _request("R3", "N2", "http://a/"), *_lands()]),
+])
+def test_a_commit_told_before_the_abort_interrupts_when_it_is_not_the_fall_back(why, steps):
+    with pytest.raises(NavigationError) as failed:
+        _goto_in_batches(steps)
+    assert "is interrupted by another navigation" in str(failed.value), why
+
+
+def test_an_https_goto_is_interrupted_by_the_http_document_committed_before_the_abort():
+    steps = [_nav("Started", "N1"), _request("R1", "N1", "https://a/"), _nav("Started", "N2"),
+             _request("R3", "N2", "http://a/"), *_lands()]
+    with pytest.raises(NavigationError) as failed:
+        _goto_in_batches(steps, url="https://a/")
+    assert "is interrupted by another navigation" in str(failed.value)
+
+
+@pytest.mark.parametrize("after", [[_abort("N1"), _HTTPS_ENDS], []], ids=["commit-then-abort", "no-abort"])
+def test_a_history_command_and_a_click_get_the_http_document_whenever_the_abort_is_told(after):
+    c, v = _loaded_page()
+    since = v.mark("F1")
+    events(v, _MUTE[0])
+    threading.Timer(0.2, events, (v, *_MUTE[1:], *_lands(), *after)).start()
+    assert v.wait_for_new_navigation("F1", since, "load") == "N2"
+    v.wait_for_action_signals("F1", since, 2)
+    assert v.frames["F1"].url == "http://a/"
+
+
+# The page's own navigation to the same http address, while our load is still on https. It is upgraded too and falls back.
+_PAGE = [_nav("Started", "N1"), *_promoted("N1", https="pending"), _nav("Started", "P"), *_promoted("P", first="P1"),
+         _nav("Started", "Q"), _request("Q1", "Q", "http://a/")]
+_PLAIN_PAGE = [_nav("Started", "N1"), *_promoted("N1", https="pending"), _nav("Started", "P"), _request("P1", "P", "http://a/")]
+
+
+@pytest.mark.parametrize("before, after", [
+    (_PLAIN_PAGE + _lands("P"), [_abort("N1")]),
+    (_PAGE + _lands("Q"), [_abort("N1"), _abort("P")]),
+    (_PAGE + [_abort("N1"), _abort("P")] + _lands("Q"), []),
+], ids=["not-upgraded", "upgraded-commit-first", "upgraded-aborts-first"])
+def test_a_goto_ends_on_the_document_when_the_page_goes_to_the_same_address(before, after):
+    result, _ = _goto_in_batches(before, after=after)
+    assert result["url"] == "http://a/"
+    assert result["landed"] == before[-2][1]["navigationId"]
 
 
 def test_an_abort_with_no_navigation_after_it_is_the_error_after_one_question():
