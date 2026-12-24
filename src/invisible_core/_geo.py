@@ -56,7 +56,7 @@ from ._geoposition import DeclaredPosition, position_to_declare
 from ._locale import SessionLocale, _decide
 from ._proxy import ProxyEndpoint, Road, parse_proxy, road_of
 from ._trust import Trust as _SharedTrust
-from ._zone_name import windows_zone_name
+from ._zone_name import given_zone, windows_zone_name
 
 
 class GeoTimezoneError(RuntimeError):
@@ -2160,6 +2160,7 @@ def prepare_session_geo(
     :mod:`invisible_core._udp_exit`), so what a page sees of the proxy never depends on the host's speed.
     """
     stun_servers = _udp_exit.stun_servers(udp_stun_servers)
+    timezone = given_zone((timezone or "").strip())  # refused before the network is asked
     proxy_set = _proxy_is_set(proxy)
 
     # ⛔ ONE MEASUREMENT OF THE EXIT, WITH A PROXY OR WITHOUT ONE, reused by the zone, the language, the position, the declared
@@ -2185,7 +2186,7 @@ def session_geo_of(
     where it may not look. An explicit zone does not need the address, so a failure to see one is kept and the zone wins, a proxy
     that answered every echo without opening the tunnel (``kind="proxy_rejected"``) included; the ``"auto"`` branch raises with it
     (:class:`GeoTimezoneError`)."""
-    tz = (timezone or "").strip()
+    tz = given_zone((timezone or "").strip())
     proxy_set = _proxy_is_set(proxy)
     refusal = refusal_of(exit, proxy_set)
     if refusal is not None:

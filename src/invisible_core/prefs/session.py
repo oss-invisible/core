@@ -17,6 +17,7 @@ from .._fpforge.declare import fixed, pref, pref_block
 from .._fpforge.profile import branding_archive, voices_for
 from .._locale import SessionLocale
 from .._udp_exit import server_text, stun_servers
+from .._zone_name import given_zone
 
 
 def _iana_zones() -> frozenset:
@@ -46,7 +47,7 @@ def _zone_of(timezone: Optional[str]) -> str:
             "the session's timezone %r is not an IANA zone%s: the engine cannot "
             "open it, and a zone it cannot open is the host's"
             % (zone, " (did you mean %r?)" % spelled if spelled else ""))
-    return zone
+    return given_zone(zone)
 
 
 @dataclass(frozen=True)

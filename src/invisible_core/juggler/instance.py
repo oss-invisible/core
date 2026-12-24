@@ -45,6 +45,7 @@ from invisible_core.windows_version import windows_version_to_declare
 from invisible_core._geo import GeoTimezoneError
 from invisible_core._offloop import off_the_loop
 from invisible_core._udp_exit import ExitCache, launch_proxy_command, own_proxy_context
+from invisible_core._zone_name import given_zone
 
 from invisible_core.juggler import connection
 from invisible_core import write_user_js
@@ -617,6 +618,9 @@ class Browser:
         # verdict are that exit's, measured ONCE here, before the first command about the context and so before its first
         # page. What the caller wrote for the context wins; what it did not write comes from the exit of THIS proxy, never
         # from the launch's (a context that kept the launch's zone behind another proxy is two truths a page can compare).
+        # A zone no Windows PC shows is refused before the first command about the context.
+        if options.get("timezoneId"):
+            options = dict(options, timezoneId=given_zone(options["timezoneId"]))
         own_proxy_command = None
         if options.get("proxy"):
             own_proxy_command, options = _own_proxy_exit(

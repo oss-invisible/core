@@ -9,7 +9,10 @@ A retail Firefox on Windows takes the Windows time zone and the region of the sy
 2. else the only Windows zone of the country with the same offsets all year;
 3. else the ``001`` entry of the Windows zone of the record's zone.
 
-A zone no Windows entry holds, with no such country zone, keeps its name."""
+A zone no Windows entry holds, with no such country zone, keeps its name.
+
+A zone the CALLER gives (:func:`given_zone`) is declared only under a name windowsZones writes: that name, or another name of the database
+for the same zone. Any other zone is refused."""
 
 from __future__ import annotations
 
@@ -17,7 +20,7 @@ import datetime
 import functools
 import importlib.resources
 from typing import Optional
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, available_timezones
 
 from ._windows_zones import WINDOWS_ZONES
 
@@ -66,3 +69,33 @@ def windows_zone_name(zone: str, country: Optional[str]) -> str:
     if len(same) == 1:
         return WINDOWS_ZONES[same[0]][country][0]
     return WINDOWS_ZONES[holding[0]]["001"][0] if holding else zone
+
+
+@functools.lru_cache(maxsize=None)
+def _spellings() -> "tuple[frozenset, dict[str, str]]":
+    """The names a Windows PC shows (the first of each entry), and ``{another name of the database: the one of them it is}``."""
+    links, current = _links(), _zone_tab()
+    shown = frozenset(names[0] for entries in WINDOWS_ZONES.values() for names in entries.values())
+    of_zone = {_canonical(name, links, current): name for name in sorted(shown)}
+    of_zone.update((name, name) for name in shown if name in of_zone)
+    others = {}
+    for name in available_timezones() - shown:
+        spelled = of_zone.get(_canonical(name, links, current))
+        if spelled:
+            others[name] = spelled
+    return shown, others
+
+
+def given_zone(zone: str) -> str:
+    """The name declared for a zone the caller gives; ``ValueError`` for one no Windows PC shows, with the name to give instead.
+    What is not a zone of the database (``"auto"``, a misspelling) comes back as it is, for the caller's own check."""
+    if zone not in available_timezones():
+        return zone
+    shown, others = _spellings()
+    if zone in shown:
+        return zone
+    if zone in others:
+        return others[zone]
+    instead = windows_zone_name(zone, None)
+    raise ValueError("no Windows PC shows the timezone %r: %s"
+                     % (zone, "use %r" % instead if instead in shown else "no Windows PC has a name for it, use another zone"))

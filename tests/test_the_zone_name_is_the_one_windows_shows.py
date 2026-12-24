@@ -9,8 +9,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from invisible_core import _windows_zones
+from invisible_core import _geo, _windows_zones
 from invisible_core._zone_name import windows_zone_name
+from invisible_core.juggler.instance import Browser
+from invisible_core.prefs.session import asked
 
 pytestmark = pytest.mark.unit
 
@@ -60,3 +62,44 @@ def test_the_table_is_what_its_script_writes():
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
     assert script.render() == Path(_windows_zones.__file__).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("given, said", [
+    ("America/Detroit", "America/New_York"),
+    ("America/Indiana/Knox", "America/Chicago"),
+    ("America/Argentina/Cordoba", "America/Buenos_Aires"),
+    ("EST5EDT", "America/New_York|no Windows PC"),
+    ("Antarctica/Troll", "no Windows PC"),
+])
+def test_a_zone_the_caller_gives_that_no_windows_shows_is_refused_with_its_name(given, said, monkeypatch):
+    """Known-bad: the caller's zone declared as given. Refused where the launch takes it (before the exit is measured), where the
+    prefs take it, and as the zone of a context."""
+    def measured(*a, **k):
+        raise AssertionError("the exit was measured for a zone that is refused")
+
+    monkeypatch.setattr(_geo, "measure_exit", measured)
+    for take in (lambda: asked("en-US", given),
+                 lambda: _geo.prepare_session_geo(given, None),
+                 lambda: Browser.apply_context_options(Browser.__new__(Browser), "c", {"timezoneId": given})):
+        with pytest.raises(ValueError, match=said):
+            take()
+
+
+@pytest.mark.parametrize("given, declared", [
+    ("America/New_York", "America/New_York"),
+    ("Asia/Saigon", "Asia/Saigon"),
+    # another name of a zone Windows shows: declared as windowsZones writes it
+    ("Asia/Ho_Chi_Minh", "Asia/Saigon"),
+    ("Asia/Kolkata", "Asia/Calcutta"),
+    ("Europe/Kyiv", "Europe/Kiev"),
+    ("US/Eastern", "America/New_York"),
+    ("UTC", "Etc/UTC"),
+])
+def test_a_zone_the_caller_gives_is_declared_as_windows_writes_it(given, declared):
+    """Known-bad: the caller's spelling declared, a name no Windows PC gives; or an alias of a Windows name refused."""
+    sent = []
+    browser = Browser.__new__(Browser)
+    browser.context_send = lambda command, params: sent.append(params.get("timezoneId"))
+    browser.live = None
+    Browser.apply_context_options(browser, "c", {"timezoneId": given})
+    assert (asked("en-US", given).zone, sent) == (declared, [declared])
