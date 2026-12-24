@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>zone name</title>
+<script>
+(async () => {
+  const G = {
+    intl: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    temporal: typeof Temporal === 'undefined' ? null : Temporal.Now.timeZoneId(),
+    date: new Date(Date.UTC(2026, 0, 15, 12)).toString(),
+  };
+  await fetch('/result' + location.search, {method: 'POST', body: JSON.stringify(G)});
+})();
+</script>

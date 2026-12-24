@@ -57,6 +57,7 @@ from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Op
 
 from ._fpforge.declare import Pref
 from ._fpforge.draw import check_seed
+from ._zone_name import given_zone
 from .prefs import NODES
 from .prefs.desktop import quota_of_volume_kib
 from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_for, webgl_persona_of
@@ -588,6 +589,10 @@ def parse_persona(data: bytes) -> PersonaValues:
     zone = doc["timezone"]
     if not isinstance(zone, str) or not zone:
         raise PersonaFileError("timezone must be an IANA zone name")
+    try:
+        zone = given_zone(zone)     # the spelling a context that follows the file is given
+    except ValueError as exc:
+        raise PersonaFileError(str(exc)) from None
     languages = doc["languages"]
     if (not isinstance(languages, list) or not languages
             or not all(isinstance(t, str) and _TAG.match(t) for t in languages)):

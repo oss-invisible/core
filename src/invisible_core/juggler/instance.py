@@ -45,6 +45,7 @@ from invisible_core.windows_version import windows_version_to_declare
 from invisible_core._geo import GeoTimezoneError
 from invisible_core._offloop import off_the_loop
 from invisible_core._udp_exit import ExitCache, launch_proxy_command, own_proxy_context
+from invisible_core._zone_name import given_zone
 
 from invisible_core.juggler import connection
 from invisible_core import write_user_js
@@ -624,6 +625,9 @@ class Browser:
             # The engine has no switch for a page's policy (a page can tell that one is off), and this client writes no
             # element past it: the option is refused, never dropped.
             raise EngineError("bypassCSP is not served by this client: it does not switch a page's Content-Security-Policy off")
+        # A zone no Windows PC shows is refused before the first command about the context.
+        if options.get("timezoneId"):
+            options = dict(options, timezoneId=given_zone(options["timezoneId"]))
         own_proxy_command = None
         own_proxy = bool(options.get("proxy"))
         if own_proxy:
