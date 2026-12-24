@@ -806,13 +806,16 @@ class Actions:
 
     # ── the actions ─────────────────────────────────────────────────────────
     def hover(self, selector: str, *, timeout: Optional[float] = 30.0, frame_id: Optional[str] = None,
-              position=None, element_id: Optional[str] = None, **opts):
+              position=None, element_id: Optional[str] = None, walked: bool = False, **opts):
+        """`walked`: the caller's own cursor has sent at least one event on the way to the element in this action. The element
+        then has the pointer, and there is nothing to step aside for (`_step_aside`). False, the default, is a hand that stood still."""
         def run(f, element, point):
             # The move IS the action here, so there is nothing to approach
             # first: the check sits immediately before the only event.
             def approach():
-                self._approach(point, stop_short=True)
-                self._step_aside(f, element, point, force=bool(opts.get("force")))
+                drawn = self._approach(point, stop_short=True)
+                if not walked and not drawn:
+                    self._step_aside(f, element, point, force=bool(opts.get("force")))
 
             return self._act_on_target(
                 f, element, point,
@@ -1156,6 +1159,9 @@ class Actions:
         `hover()` promises that the pointer is on the element now. The engine drops a move that stays on its pixel, as Windows does for
         a mouse that stands still, so after a navigation a hover on the same point would reach no element. A person whose hand is
         already there moves it. Only hover does this: `mouse.move` onto the same point stays silent, as with a real mouse.
+
+        With a persona (humanize) the move beside is walked, and the move back, the caller's, leaves one report of that hand later:
+        no hand produces two movements at one instant. Without one the pointer jumps, as every move does then.
         """
         if self._pointer_at is None:
             return
@@ -1176,8 +1182,13 @@ class Actions:
             # hand comes from outside, so the first one inside the viewport will do.
             width, height = self._viewport()
             onto = next((p for p in beside if width is None or (0 <= p[0] < width and 0 <= p[1] < height)), None)
-        if onto is not None:
+        if onto is None:
+            return
+        if self.motion is None:
             self._mouse_event("mousemove", onto)
+            return
+        # The second instant is the caller's: `walk` waits for it and leaves the move back to the commit.
+        self.walk([_pacing.Ev(0.0, *onto), _pacing.Ev(self.motion.style.step_ms, *point)], emit_last=False)
 
     def pointer_rest_ms(self) -> Optional[float]:
         """Milliseconds since the last pointer event, None before the first one or while a button is held (`presses_where_it_is`)."""
