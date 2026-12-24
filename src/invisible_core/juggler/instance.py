@@ -524,9 +524,9 @@ class Browser:
         context_id = result["browserContextId"]
         with self._values_held():
             follow = self._follows(options)
+            self._declare_worlds(context_id)
             self.apply_context_options(context_id, options)
             context = Context(self, options, context_id)
-            context._push_init_scripts()
             context.follows = follow
             self.contexts.append(context)
         return context
@@ -549,12 +549,18 @@ class Browser:
         options = dict(options or {})
         with self._values_held():
             follow = self._follows(options)
+            self._declare_worlds(None)
             self.apply_context_options(None, options)
             context = Context(self, options, None)
-            context._push_init_scripts()
             context.follows = follow
             self.contexts.append(context)
         return context
+
+    def _declare_worlds(self, context_id: Optional[str]) -> None:
+        """⛔ AT THE BIRTH OF A CONTEXT, before its options (the proxy stays the last command about it): every page is born
+        with the two worlds, so adopting one asks the page for nothing. A window whose script opened a prompt answers no
+        command until the prompt is closed, and only a caller that holds the page can close it."""
+        self.context_send("Browser.setInitScripts", {"browserContextId": context_id, "scripts": init_script_list(())})
 
     # ── the persona file ────────────────────────────────────────────────────
     def _values_held(self):
@@ -910,9 +916,6 @@ class Context:
                 pass
 
     def _push_init_scripts(self) -> None:
-        """⛔ SENT AT THE BIRTH OF THE CONTEXT TOO: every page is born with the two worlds, so adopting one asks the page for
-        nothing. A window whose script opened a prompt answers no command until the prompt is closed, and only a caller that
-        holds the page can close it."""
         self.send("Browser.setInitScripts", {"scripts": init_script_list(self._init_scripts)})
 
     # ── cookies ─────────────────────────────────────────────────────────────
