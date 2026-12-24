@@ -1211,6 +1211,7 @@ jobs:
           # The same condition as the `if:` of wrapper-on-this-core and wrapper-unit-on-this-core
           # (tests/test_the_wrapper_job_runs_on_the_core.py holds the two alike).
           WRAPPER_JOB_REQUIRED: ${{ needs.wrapper-job-needed.outputs.run == 'true' }}
+          OFFICIAL_SEEN: ${{ needs.official-seen.outputs.seen }}
         run: |
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "tests: ${{ needs.tests.result }}"
@@ -1227,7 +1228,7 @@ jobs:
           echo "wrapper-job-needed: ${{ needs.wrapper-job-needed.result }}"
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
-          echo "official-seen: ${{ needs.official-seen.result }} (already passed: ${{ needs.official-seen.outputs.seen }})"
+          echo "official-seen: ${{ needs.official-seen.result }} (already passed: $OFFICIAL_SEEN)"
           echo "official: ${{ needs.official.result }}"
           echo "wide-judge-piece: ${{ needs.wide-judge-piece.result }}"
           echo "wide-judge: ${{ needs.wide-judge.result }}"
@@ -1259,11 +1260,8 @@ jobs:
             test "${{ needs.wrapper-on-this-core.result }}" = "success"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "success"
             test "${{ needs.official-seen.result }}" = "success"
-            if [ "${{ needs.official-seen.outputs.seen }}" = "true" ]; then
-              test "${{ needs.official.result }}" = "skipped"
-            else
-              test "${{ needs.official.result }}" = "success"
-            fi
+            # A skip of the suite is right only for a verdict already given. No nested `if` here: the block is read up to its first `fi`.
+            test "${{ needs.official.result }}" = "success" || test "$OFFICIAL_SEEN:${{ needs.official.result }}" = "true:skipped"
           else
             test "${{ needs.wrapper-on-this-core.result }}" = "skipped"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "skipped"

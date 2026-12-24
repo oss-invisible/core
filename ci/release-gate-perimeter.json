@@ -727,6 +727,44 @@
       "kind": "negative",
       "covers": "job wrapper-unit-on-this-core is skipped when the wrapper job is not required",
       "twin": "ci-gate-wrapper-unit-on-this-core-is-green"
+    },
+    {
+     "id": "ci-gate-official-seen-is-green",
+     "source": "ci.yml:gate",
+     "check": "official-seen=success",
+     "kind": "positive",
+     "covers": "job official-seen succeeded (positive)",
+     "proved_by": [
+      "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+      "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+     ]
+    },
+    {
+     "id": "ci-gate-official-seen-did-not-run",
+     "source": "ci.yml:gate",
+     "check": "official-seen=skipped",
+     "kind": "negative",
+     "covers": "job official-seen is skipped when the wrapper job is not required",
+     "twin": "ci-gate-official-seen-is-green"
+    },
+    {
+     "id": "ci-gate-official-is-green",
+     "source": "ci.yml:gate",
+     "check": "official=success",
+     "kind": "positive",
+     "covers": "job official succeeded (positive)",
+     "proved_by": [
+      "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+      "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+     ]
+    },
+    {
+     "id": "ci-gate-official-did-not-run",
+     "source": "ci.yml:gate",
+     "check": "official=skipped",
+     "kind": "negative",
+     "covers": "job official is skipped when the wrapper job is not required",
+     "twin": "ci-gate-official-is-green"
     }
   ],
   "exceptions": []
