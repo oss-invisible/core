@@ -846,7 +846,7 @@
   ],
   "defect": "a `goto` that ran out of time answered with a message of ours instead of Playwright's `Timeout Nms exceeded.`",
   "fix": "oss-invisible/core@dd7d323d51dbab1dd610129446d5da4074b0cead",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#518",
   "added": "2026-12-24"
  },
  {
@@ -857,7 +857,7 @@
   ],
   "defect": "a `goto` whose frame was detached kept waiting until its timeout instead of ending",
   "fix": "oss-invisible/core@dd7d323d51dbab1dd610129446d5da4074b0cead",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#518",
   "added": "2026-12-24"
  },
  {
