@@ -267,8 +267,8 @@ HELD_WIDE = {
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
     "prefs on Linux": "9b8845df6303777ad40603cfea57e300bc7f6934c3a7ea5d8bcbce6cd3b19538",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
-    "hand": {"linux": "cc23444c2bead5b2781a6280fd7a4c725b6a83fb97a0b0c20d3614f8544efe4a",
-             "win32": "9b33101ebe15f42dfefce9b4a54dcbabb1516a2958b7eaa73e9cd843af48cabd"},
+    "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
+             "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
@@ -321,8 +321,8 @@ MAIN = {
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
-    "hand": {"linux": "cc23444c2bead5b2781a6280fd7a4c725b6a83fb97a0b0c20d3614f8544efe4a",
-             "win32": "9b33101ebe15f42dfefce9b4a54dcbabb1516a2958b7eaa73e9cd843af48cabd"},
+    "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
+             "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
