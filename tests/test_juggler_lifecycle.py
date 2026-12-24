@@ -1042,6 +1042,23 @@ def test_a_history_command_and_a_click_get_the_http_document_whenever_the_abort_
     assert v.frames["F1"].url == "http://a/"
 
 
+# The page's own navigation to the same http address, while our load is still on https. It is upgraded too and falls back.
+_PAGE = [_nav("Started", "N1"), *_promoted("N1", https="pending"), _nav("Started", "P"), *_promoted("P", first="P1"),
+         _nav("Started", "Q"), _request("Q1", "Q", "http://a/")]
+_PLAIN_PAGE = [_nav("Started", "N1"), *_promoted("N1", https="pending"), _nav("Started", "P"), _request("P1", "P", "http://a/")]
+
+
+@pytest.mark.parametrize("before, after", [
+    (_PLAIN_PAGE + _lands("P"), [_abort("N1")]),
+    (_PAGE + _lands("Q"), [_abort("N1"), _abort("P")]),
+    (_PAGE + [_abort("N1"), _abort("P")] + _lands("Q"), []),
+], ids=["not-upgraded", "upgraded-commit-first", "upgraded-aborts-first"])
+def test_a_goto_ends_on_the_document_when_the_page_goes_to_the_same_address(before, after):
+    result, _ = _goto_in_batches(before, after=after)
+    assert result["url"] == "http://a/"
+    assert result["landed"] == before[-2][1]["navigationId"]
+
+
 def test_an_abort_with_no_navigation_after_it_is_the_error_after_one_question():
     with pytest.raises(NavigationError) as failed:
         _goto_in_batches([_nav("Started", "N1"), *_promoted("N1"), _abort("N1")])
