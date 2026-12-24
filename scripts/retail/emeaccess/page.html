@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>which key systems a page is given</title>
+<body>
+<script>
+"use strict";
+// What navigator.requestMediaKeySystemAccess answers for PlayReady, Widevine and ClearKey, just after the start of the
+// browser and again after one and four minutes (a CDM Firefox downloads arrives in between).
+const SYSTEMS = ["com.microsoft.playready", "com.microsoft.playready.recommendation", "com.widevine.alpha", "org.w3.clearkey"];
+const CONFIG = [{initDataTypes: ["cenc"], videoCapabilities: [{contentType: 'video/mp4; codecs="avc1.42E01E"'}],
+  audioCapabilities: [{contentType: 'audio/mp4; codecs="mp4a.40.2"'}]}];
+const AT_SECONDS = [0, 60, 240];
+const ask = system => Promise.race([
+  navigator.requestMediaKeySystemAccess(system, CONFIG).then(
+    async a => { const out = {granted: a.keySystem, configuration: a.getConfiguration()};
+      try { await a.createMediaKeys(); out.createMediaKeys = "ok"; } catch (e) { out.createMediaKeys = e.name + ": " + e.message; }
+      return out; },
+    e => ({refused: e.name + ": " + e.message})),
+  new Promise(r => setTimeout(() => r({pending: "no answer in 30 s"}), 30000))]);
+(async () => {
+  let result;
+  try {
+    result = {format: "eme-access/1", env: {userAgent: navigator.userAgent, platform: navigator.platform, secure: isSecureContext}, rounds: []};
+    const start = performance.now();
+    for (const at of AT_SECONDS) {
+      await new Promise(r => setTimeout(r, Math.max(0, at * 1000 - (performance.now() - start))));
+      const round = {at_seconds: at, systems: {}};
+      for (const s of SYSTEMS) { const t = performance.now(); const a = await ask(s); a.ms = Math.round(performance.now() - t); round.systems[s] = a; }
+      result.rounds.push(round);
+    }
+  } catch (e) {
+    result = {format: "eme-access/1", error: String(e && e.stack || e)};
+  }
+  window.__result = result;
+  const label = location.search.slice(1) || "result";
+  try { await fetch("/result?" + label, {method: "POST", body: JSON.stringify(result)}); } catch (e) { /* recorded in window.__result */ }
+  document.title = "done";
+})();
+</script>
