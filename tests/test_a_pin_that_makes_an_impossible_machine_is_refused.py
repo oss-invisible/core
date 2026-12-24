@@ -28,7 +28,6 @@ INTEGRATED = TABLES["gpu_devices"].rows([HD_400])[0].value
 @pytest.mark.parametrize("pin, key, invariant", [
     ({"codec.webm_encoder_enabled": False}, "codec.webm_encoder_enabled", "codecs"),
     ({"codec.av1_enabled": False}, "codec.av1_enabled", "codecs"),
-    ({"webgl.render_noise_seed": 12345}, "webgl.render_noise_seed", "render-seed"),
     ({"hardware.concurrency": 7}, "hardware.concurrency", "even"),
     ({"gpu.renderer": NVIDIA, "hardware.concurrency": 7}, "hardware.concurrency", "even"),
     ({"screen.taskbar_px": 60}, "screen.taskbar_px", "work-area"),

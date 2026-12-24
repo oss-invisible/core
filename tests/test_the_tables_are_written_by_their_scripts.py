@@ -88,7 +88,7 @@ def test_the_tables_of_main_are_what_their_script_writes(tmp_path, monkeypatch):
             pytest.fail(why)
         pytest.skip(why)
     monkeypatch.setattr(main, "DATA", tmp_path)
-    for step in ("render_noise_seeds", "media_enumeration", "browsing_history"):
+    for step in ("media_enumeration", "browsing_history"):
         getattr(main, step)()
     for written in tmp_path.iterdir():
         _same(written, DATA / written.name)

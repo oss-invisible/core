@@ -25,7 +25,7 @@ from invisible_core._fpforge.generate import TABLES
 from invisible_core._fpforge.profile import VOICES as _VOICES, VOICES_BY_LANGUAGE
 from invisible_core import _webgl_personas
 from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, compose_webgl_persona, parse_webgl_persona
-from invisible_core._invariants import _CLEAN_RENDER_SEEDS, _family_threads
+from invisible_core._invariants import _family_threads
 from invisible_core._locale import SessionLocale
 from invisible_core.juggler import instance as module
 from invisible_core.juggler.connection import EventListeners
@@ -65,7 +65,7 @@ def _other(options, current):
 #: A value of each machine field that is not the machine's own and that a real machine of this one's kind has.
 OTHER = {
     "processors": _other(_family_threads(_MACHINE.hardware.cpu_family), _MACHINE.hardware.concurrency),
-    "canvas_noise_seed": _other(_CLEAN_RENDER_SEEDS, _MACHINE.webgl.render_noise_seed),
+    "canvas_noise_seed": 1001,
     "media_devices_delay_ms": _other({o.value for o in TABLES["media_enumeration_ms"].rows([])}, _MACHINE.hardware.media_enumeration_ms),
     "storage_quota_mb": 5000,
     "reduced_motion": True,
@@ -281,7 +281,7 @@ def test_a_media_time_that_does_not_fit_the_devices_the_pin_keeps_is_a_machine_n
 HAND_WRITTEN_MACHINES = [
     ("zoom.stealth.hw_concurrency", 7, {}),
     ("zoom.stealth.hw_concurrency", "abc", {}),
-    ("zoom.stealth.fpp.hw_seed", 123456789, {}),
+    ("zoom.stealth.fpp.hw_seed", 0, {}),
     ("zoom.stealth.media.enumeration_ms", 0, {}),
     ("zoom.stealth.media.enumeration_ms", 12345, {}),
     ("zoom.stealth.storage.disk_capacity_kib", 9 * 10240, {}),
@@ -468,7 +468,7 @@ def _refused_texts():
         "processors that are not a number": with_(processors="eight"),
         "a quota over the cap of the group": with_(storage_quota_mb=_MACHINE.hardware.storage_quota_mb + 1),
         "a quota of nothing": with_(storage_quota_mb=0),
-        "a render seed nobody measured clean": with_(canvas_noise_seed=12345),
+        "a render seed of 0, the engine's off-switch": with_(canvas_noise_seed=0),
         "a media time the table has no row for": with_(media_devices_delay_ms=7),
         "reduced motion that is not a flag": with_(reduced_motion="yes"),
         "voices of no language of the table": with_(voices="Nobody|xx|1|1"),

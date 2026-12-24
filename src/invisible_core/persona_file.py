@@ -454,7 +454,7 @@ def _refused_declaration(reason: str) -> None:
 def _machine_value(name: str, value: Any) -> Any:
     """A value of the machine as the file writes it, or a PersonaFileError: its type, and the set of values the core already has for it
     (the table of the thread counts, the table of the media delay, the voices of the languages). The rest of its domain is the invariants'
-    (``check_possible``, over the whole machine: even, family, render-seed, quota)."""
+    (``check_possible``, over the whole machine: even, family, quota)."""
     from ._fpforge.generate import TABLES
     from ._fpforge.profile import VOICES, VOICES_BY_LANGUAGE
     if name in ("reduced_motion", "reduced_transparency"):

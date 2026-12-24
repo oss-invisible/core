@@ -272,17 +272,11 @@ def test_no_seed_ever_produces_a_zero_hardware_seed():
     behaviour - on touch-capable Windows hardware, a capability appearing
     where the persona says there is none.
 
-    0 is genuinely clean for the render hash, and it is not in the table of
-    the render-noise seeds: a value cannot be both a seed and an off-switch.
+    So 0 is never a seed: a value cannot be both a seed and an off-switch.
     """
-    from invisible_core._fpforge.pick import pick_option
-    from invisible_core._fpforge.generate import TABLES
+    from invisible_core._fpforge.profile import _render_noise_seed_of
 
-    rows = TABLES["webgl_render_noise_seeds"].rows([])
-    assert 0 not in {o.value for o in rows}, (
-        "0 is in the table; every seed drawing it loses touch, pointer "
-        "and audio spoofing while looking perfectly configured")
-    zeros = [s for s in range(3000) if pick_option(s, "webgl.render_noise_seed", rows) == 0]
+    zeros = [s for s in range(3000) if _render_noise_seed_of(s) == 0]
     assert not zeros, f"{len(zeros)} seeds produce hw_seed 0, e.g. {zeros[:5]}"
 
 
@@ -312,17 +306,6 @@ def test_the_emitted_hardware_seed_is_positive_for_every_seed():
         assert isinstance(value, int) and value > 0, (
             f"seed {seed} emits hw_seed {value!r}; the C++ guards read that as "
             f"'spoofing off' for touch, pointer and audio")
-
-
-def test_the_pool_still_offers_real_per_session_diversity():
-    """Removing a value must not collapse the pool to something that stops
-    separating sessions."""
-    from invisible_core._fpforge.pick import pick_option
-    from invisible_core._fpforge.generate import TABLES
-
-    rows = TABLES["webgl_render_noise_seeds"].rows([])
-    seen = {pick_option(s, "webgl.render_noise_seed", rows) for s in range(3000)}
-    assert len(seen) >= 6, f"only {len(seen)} distinct hardware seeds: {sorted(seen)}"
 
 
 # ── the Windows system-font surface (a Profile field, not a constant) ───────

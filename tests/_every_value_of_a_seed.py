@@ -45,6 +45,7 @@ from invisible_core import translate_profile_to_prefs  # noqa: E402
 # The loop of the generator and not `generate_profile` of the package, which refuses a pin that makes an impossible
 # machine: the pins below hold what each pin reaches, the taskbar, a codec and the thread count among them.
 from invisible_core._fpforge.generate import REGISTRY, generate_profile  # noqa: E402
+from invisible_core._fpforge.pick import option, pick_option  # noqa: E402
 from invisible_core._cookies import persona_cookies  # noqa: E402
 from invisible_core._exit import Exit, Forms, UNMEASURED  # noqa: E402
 from invisible_core._geoposition import declared_position  # noqa: E402
@@ -77,6 +78,23 @@ PINS = {
     "hardware.concurrency": {"hardware.concurrency": 6},
     "font": {"font.cleartype_gamma": 2200},
 }
+
+#: The eight values the render-noise seed was drawn from before it was any positive int32 of the seed's own stream. With this variable
+#: set (or `AS_THREE`), every seed gets back the one of those eight it had, pinned: `values` then gives the bytes of before.
+NOISE_AS_BEFORE = "EVERY_VALUE_OF_A_SEED_NOISE_SEED_OF_EIGHT"
+EIGHT_NOISE_SEEDS = (5, 6, 9, 11, 16, 19, 20, 28)
+
+
+def noise_seed_of_before(seed):
+    return pick_option(seed, "webgl.render_noise_seed", [option(value, 1) for value in EIGHT_NOISE_SEEDS])
+
+
+def pins_of(seed, pins):
+    pin = dict(PINS[pins])
+    if os.environ.get(NOISE_AS_BEFORE) or os.environ.get(AS_THREE):
+        pin["webgl.render_noise_seed"] = noise_seed_of_before(seed)
+    return pin
+
 
 LOCALE, ZONE, NOW = "en-US", "America/New_York", 1_700_000_000
 #: An exit with IPv4 alone, measured on no form of destination and no stability: the WebRTC network of a direct launch.
@@ -279,7 +297,7 @@ def values(seed, pins="no pin"):
     """{surface: its value} for a seed. The fields are read from their declarations: with no pin each is a surface of
     its own, so a red names the field, with the prefs of the Linux engine, which differ from Windows' by the platform
     alone, and what a seed gives outside its profile; with a pin the fields are one surface, the profile."""
-    profile = generate_profile(seed, pin=PINS[pins])
+    profile = generate_profile(seed, pin=pins_of(seed, pins))
     fields = {f.key: _field(profile, f) for f in REGISTRY.fields}
     out = {"prefs": _prefs(profile, "win32")}
     if pins == "no pin":

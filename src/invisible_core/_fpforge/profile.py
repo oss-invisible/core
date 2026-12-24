@@ -11,6 +11,7 @@ from .._webgl_personas import _gfx_devices
 from .. import constants
 from ..constants import MSAA_SAMPLES, TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import WINDOWS_SCALES, check_panel, css_of_device, max_offered_scale, offers_scale
+from .draw import draw
 from .declare import Content, between, constant, derived, drawn, matching, one_of, part, the_seed
 from .palette import PALETTE
 
@@ -785,6 +786,10 @@ def _render_noise_seed(value: object) -> object:
     return value
 
 
+def _render_noise_seed_of(seed: int) -> int:
+    return draw(seed, "webgl.render_noise_seed") % (2**31 - 1) + 1
+
+
 def _whole_width(width: int) -> int:
     return width
 
@@ -1118,9 +1123,11 @@ class WebGLProfile:
     #: The MSAA sample count, the constant prefs/gpu.py declares webgl.msaa-samples with; no pref reads this field.
     msaa_samples: int = constant(MSAA_SAMPLES, source="constants.MSAA_SAMPLES", pref=False,
                                  domain=one_of(0, 2, 4, 8, 16, source='webgl.msaa-samples, 0 is off; our limit on the pin: Direct3D 11 counts go to 32, and above 16 is refused'))
-    #: zoom.stealth.fpp.hw_seed, the seed of the canvas and WebGL readback noise, one of a calibrated clean list. A pin
-    #: may name another seed, never 0.
-    render_noise_seed: int = drawn("webgl_render_noise_seeds", check=_render_noise_seed, domain=between(1, 2**31 - 1, source='a positive int32: zoom.stealth.fpp.hw_seed, and 0 is no seed'))
+    #: zoom.stealth.fpp.hw_seed, the seed of the WebGL shader noise: any positive int32, from the seed's own stream, so
+    #: no two seeds are known to share it. A pin may name another, never 0.
+    render_noise_seed: int = derived(_render_noise_seed_of, parents=("seed",), check=_render_noise_seed,
+                                     source="the seed's own stream: draw(seed, 'webgl.render_noise_seed') over the positive int32",
+                                     domain=between(1, 2**31 - 1, source='a positive int32: zoom.stealth.fpp.hw_seed, and 0 is no seed'))
 
 
 @dataclass(frozen=True, kw_only=True)
