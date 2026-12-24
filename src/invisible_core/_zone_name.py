@@ -26,12 +26,14 @@ from zoneinfo import ZoneInfo, available_timezones
 from ._windows_zones import WINDOWS_ZONES
 
 
+@functools.cache
 def _links() -> "dict[str, str]":
     """The former names of the database: ``{link: target}`` (``tzdata.zi``, the file ``zoneinfo`` reads)."""
     text = (importlib.resources.files("tzdata") / "zoneinfo" / "tzdata.zi").read_text(encoding="utf-8")
     return {p[2]: p[1] for p in (line.split() for line in text.splitlines()) if len(p) == 3 and p[0] == "L"}
 
 
+@functools.cache
 def _zone_tab() -> "dict[str, str]":
     """``{name: country}`` of the current names of the database (``zone.tab``)."""
     text = (importlib.resources.files("tzdata") / "zoneinfo" / "zone.tab").read_text(encoding="utf-8")
@@ -72,6 +74,7 @@ def windows_zone_name(zone: str, country: Optional[str]) -> str:
     return WINDOWS_ZONES[holding[0]]["001"][0] if holding else zone
 
 
+@functools.cache
 def _spellings() -> "tuple[frozenset, dict[str, str]]":
     """The names a Windows PC shows (the first of each entry), and ``{another name of the database: the one of them it is}``."""
     links, current = _links(), _zone_tab()
