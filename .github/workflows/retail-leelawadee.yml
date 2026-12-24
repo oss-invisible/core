@@ -45,6 +45,7 @@ jobs:
         run: |
           python -m pip install -q "git+https://github.com/oss-invisible/core@e78/port-finale"
           python -m pip install -q --no-deps "git+https://github.com/oss-invisible/playwright@e78/port-finale"
+          python -m pip install -q pyee greenlet
           python -m invisible_playwright fetch > /dev/null
           if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgtk-3-0t64 libasound2t64 libx11-xcb1; fi
           gh run download 51481304390 -R oss-invisible/firefox_antidetect_patch -n ${{ matrix.asset }} -D "$RUNNER_TEMP/asset"
