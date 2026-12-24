@@ -115,7 +115,7 @@ def test_a_classified_pref_that_no_longer_varies_is_red(monkeypatch, pref):
 
 
 @pytest.mark.parametrize("group, pref", [
-    ("audio", "zoom.stealth.audio.sample_rate"),
+    ("audio", "media.cubeb.force_sample_rate"),
     ("codecs", "media.mp4.enabled"),
     ("dark_theme", "ui.systemUsesDarkTheme"),
 ])
