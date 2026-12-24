@@ -3139,5 +3139,27 @@
   "fix": "oss-invisible/core@e47fa9f86e80627933abd23e8eaf518336162276",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_a_release_pull_request_under_any_branch_name_is_judged",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the version and the series run of ci/wrapper-proof.json were judged on a pull request only when its head branch was release/*, where release_proof.py refuses to run: on the release pull request of core 77.92.0 (core#526) a wrong proof would have been seen only on the tag, and a tag is not deleted",
+  "fix": "oss-invisible/core@bf01f6056d822dd0ec10cbd7ac31d4d31e2ecf28",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_declared_commit_that_still_says_a_published_number_is_compared_with_that_release",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the release proof chose the previous release of the declared commit by taking the highest published version below its number: the commit of the proof of core 77.92.0 still said 77.65.2, already published, so the suite list of 77.65.0 was used",
+  "fix": "oss-invisible/core@5e2085cfee183fb0b269f97b2565a51489361005",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]
