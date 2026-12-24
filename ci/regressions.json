@@ -3106,5 +3106,16 @@
   "fix": "oss-invisible/core@5f921e96388fb45deef19e0955e3ef62d953713e",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hand_on_the_control_presses_where_it_is.py::test_the_second_press_on_the_same_point_sends_no_move",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a second action on the control the pointer was already on moved it to a new point first, which a hand does not do",
+  "fix": "oss-invisible/core@a30638d268ff3a37fe6485df09110d0e681cfc62",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]

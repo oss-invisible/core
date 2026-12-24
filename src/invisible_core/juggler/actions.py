@@ -27,6 +27,7 @@ that tells you what to look at.
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
 from typing import Optional
 
 from .. import _floats
@@ -163,6 +164,11 @@ class Actions:
     #: followed, and no real device or stock Playwright says that. A class
     #: default for a bench that builds this object without `__init__`.
     _pressed = 0
+    #: When the last pointer event left (`time.monotonic`), None before the first one; and the buttons it carried.
+    _pointer_at: Optional[float] = None
+    _pointer_buttons = 0
+    #: Set by `resting`: the action is taken from where the pointer already is.
+    _resting = 0
 
     def __init__(self, connection, session: str, lifecycle, injected, *,
                  acts, session_seed=None, motion_budget_s=None,
@@ -804,14 +810,17 @@ class Actions:
         def run(f, element, point):
             # The move IS the action here, so there is nothing to approach
             # first: the check sits immediately before the only event.
+            # A pointer already on the point emits nothing: there is no event
+            # to check the landing of.
+            there = self._already_at(point)
             return self._act_on_target(
                 f, element, point,
                 approach=lambda: self._approach(point, stop_short=True),
-                commit=lambda: self._mouse_event("mousemove", point) or point,
+                commit=(lambda: point) if there else (lambda: self._mouse_event("mousemove", point) or point),
                 force=bool(opts.get("force")),
                 # The one event a hover emits. Without this the check after
                 # the commit would ask about a press that never went out.
-                lands=("mousemove",))
+                lands=() if there else ("mousemove",))
         return self._retry(selector, run, timeout=timeout, element_id=element_id,
                            frame_id=frame_id, position=position, **opts)
 
@@ -1132,13 +1141,33 @@ class Actions:
         identical events back to back, a pair no device produces.
         """
         if not self.engine_approach:
-            if stop_short:
+            if stop_short or self._already_at(point):
                 return 0
             self._mouse_event("mousemove", point, buttons=buttons,
                               modifiers=modifiers)
             return 1
         return self._glide(point, buttons=buttons, modifiers=modifiers,
                            stop_short=stop_short)
+
+    def pointer_rest_ms(self) -> Optional[float]:
+        """Milliseconds since the last pointer event, None before the first one or while a button is held (`presses_where_it_is`)."""
+        if self._pointer_at is None or self._pointer_buttons:
+            return None
+        return (time.monotonic() - self._pointer_at) * 1000.0
+
+    @contextmanager
+    def resting(self):
+        """The actions inside press where the pointer already is (`presses_where_it_is`): no move onto the point it is on."""
+        self._resting += 1
+        try:
+            yield
+        finally:
+            self._resting -= 1
+
+    def _already_at(self, point) -> bool:
+        """A resting hand's pointer is on the pixel of `point`: a move there would report no movement, which no mouse does."""
+        return (self._resting > 0 and self._pointer_at is not None
+                and abs(self.position[0] - point[0]) < 0.5 and abs(self.position[1] - point[1]) < 0.5)
 
     def glide_to(self, x: float, y: float, *, buttons: Optional[int] = None) -> int:
         """Move the pointer to (x, y) along a drawn path. For callers that
@@ -1689,6 +1718,7 @@ class Actions:
         # (`InputLatency`, [B299]); the engine keeps the births in order.
         from ._behaviour import born
         born(p, self.input_latency, self.acts)
+        self._pointer_at, self._pointer_buttons = time.monotonic(), buttons
         if self._stroke is not None:
             # In a stroke the event carries `at_ms` (its planned instant, from the start of the stroke; now when none is given), which
             # the engine holds it for, and its reply is read when the stroke ends: the landing is kept then, before the commit that sent
