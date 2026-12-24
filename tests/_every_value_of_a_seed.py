@@ -28,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import random
 import subprocess
 import sys
@@ -91,7 +92,7 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
-    return with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs))) if os.environ.get(AS_THREE) else prefs
+    return with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs)))) if os.environ.get(AS_THREE) else prefs
 
 
 #: The prefs added after the GPU pref so that a Linux build behaves as the Windows one (F127, F128, F132, F176): the same value for every seed.
@@ -128,29 +129,44 @@ def prefs_of_before(prefs):
 LATENCY_BEFORE_ITS_DRAW = 20
 
 
-def gpu_pref_as_three(prefs):
-    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`),
-    with the `force_srgb` pref the core wrote until the engine declared the output colour profile, with the output latency
-    before it was drawn, without the two bounds of the start delay, which did not exist, and without the two prefs of the
-    minimum track size and of the two bars of a restored window, which the core declared after (their values:
-    tests/test_window_frame_formulas.py and tests/test_chrome_density_and_maximized_bar.py).
-    The card decoding AV1 in hardware is put back too, which the two codec prefs said before they followed the card
-    (data/machine/video_decode.json)."""
-    from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
+def av1_of_before(prefs):
+    """The two codec prefs with AV1 decoded in hardware by every card, which they said before they followed the card
+    (F136, 6ee54375; data/machine/video_decode.json)."""
     prefs = dict(prefs)
-    prefs["gfx.color_management.force_srgb"] = True
-    for name in ("zoom.stealth.screen.min_track_width", "zoom.stealth.screen.min_track_height",
-                 "zoom.stealth.screen.normal_ui", "zoom.stealth.screen.compact_ui"):
-        del prefs[name]
-    gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
-    prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
-    prefs["zoom.stealth.audio.output_latency_ms"] = LATENCY_BEFORE_ITS_DRAW
-    del prefs["zoom.stealth.audio.start_delay_min_ms"], prefs["zoom.stealth.audio.start_delay_max_ms"]
     support = prefs["zoom.stealth.media.decode_support"]
     if support.endswith("video/av1|sw"):
         prefs["zoom.stealth.media.decode_support"] = support[:-len("sw")] + "swhw"
     prefs["zoom.stealth.media.decoding_info"] = prefs["zoom.stealth.media.decoding_info"].replace("|av01|110", "|av01|111")
     return prefs
+
+
+def gpu_pref_as_three(prefs):
+    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`),
+    with the `force_srgb` pref the core wrote until the engine declared the output colour profile, with the output latency
+    before it was drawn, without the two bounds of the start delay, which did not exist, and without the two prefs of the
+    minimum track size, which the core declared after (their values: tests/test_window_frame_formulas.py).
+    The two pointer capabilities get back the names they had before Firefox's prefs carried them (a3886f47).
+    So do the sample rate, under its name before Firefox's pref (61039d29), the audio noise switch, off and gone with
+    the noise (b7edc1ca), and the overrides of the baseline protection without the motion sensors (333e1224).
+    The card decoding AV1 in hardware is put back too, which the two codec prefs said before they followed the card
+    (data/machine/video_decode.json)."""
+    from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
+    prefs = dict(prefs)
+    prefs["gfx.color_management.force_srgb"] = True
+    for name in ("zoom.stealth.screen.min_track_width", "zoom.stealth.screen.min_track_height"):
+        del prefs[name]
+    gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
+    prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
+    prefs["zoom.stealth.audio.output_latency_ms"] = LATENCY_BEFORE_ITS_DRAW
+    del prefs["zoom.stealth.audio.start_delay_min_ms"], prefs["zoom.stealth.audio.start_delay_max_ms"]
+    for part in ("primary", "all"):
+        prefs["zoom.stealth.pointer." + part] = prefs.pop("ui.%sPointerCapabilities" % part)
+    prefs["zoom.stealth.audio.sample_rate"] = prefs.pop("media.cubeb.force_sample_rate")
+    prefs["zoom.stealth.audio.fp_noise"] = False
+    name = "privacy.baselineFingerprintingProtection.overrides"
+    assert prefs[name].endswith(",+DeviceSensors"), prefs[name]
+    prefs[name] = prefs[name][:-len(",+DeviceSensors")]
+    return av1_of_before(prefs)
 
 
 #: The generic-family table the core declared until the 78, as the pref `zoom.stealth.fonts.generics` and the profile field `hardware.generics`: the
@@ -189,6 +205,39 @@ MANIFEST_BEFORE = (HERE / "_font_manifest_before.list").read_bytes().decode("utf
 def with_the_fonts_of_before(prefs):
     """The prefs with the generic-family table and the font manifest of before put back."""
     return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS, "zoom.stealth.fonts.manifest": MANIFEST_BEFORE})
+
+
+def manifest_before_the_finale(manifest):
+    """The font manifest as it was before two changes of the fonts, both the same for every seed: Candara Light said
+    weight 400 (c6a4230a declares the 300 DirectWrite gives it), and the seven optical-size aliases retail does not
+    resolve were listed (0d81955d)."""
+    manifest, weights = re.subn(r"(?m)^(f\|Candarali?\.ttf\|0)\|300\|300\|", r"\1|400|400|", manifest)
+    assert weights == 4, weights
+    for before, rows in (("A|Segoe UI Variable Text|", [("Segoe UI Variable %s" % s, "Segoe UI Variable") for s in ("Display", "Small")]),
+                         ("A|Small Fonts|", [("Sitka %s" % s, "Sitka") for s in ("Banner", "Display", "Heading", "Small", "Subheading")])):
+        assert manifest.count("\n" + before) == 1, before
+        manifest = manifest.replace("\n" + before, "".join("\nA|%s|%s" % row for row in rows) + "\n" + before)
+    return manifest
+
+
+def prefs_before_the_finale(prefs):
+    """The prefs with what the last changes of the 78 did taken back, each the same for every seed or a formula of
+    the panel and the scale that no draw enters:
+
+    - b417843f declares the two bars of the restored browser window (`screen.normal_ui`, `screen.compact_ui`);
+    - adecef47 declares the touch points with Firefox's pref in place of ours, 0 both;
+    - b22e410f takes the readback noise out: no edge tolerance, no switch of the pixel substitution;
+    - 40b96da5 and 17de0bc8 load the other family names at birth (`gfx.font_loader.delay` 0 in place of 60000);
+    - the two changes of the fonts (`manifest_before_the_finale`)."""
+    prefs = dict(prefs)
+    for name in ("zoom.stealth.screen.normal_ui", "zoom.stealth.screen.compact_ui", "dom.maxtouchpoints.testing.value"):
+        del prefs[name]
+    prefs["zoom.stealth.max_touch_points"] = 0
+    prefs["zoom.stealth.canvas.edge_tolerance"] = 4
+    prefs["zoom.stealth.canvas.substitute_pixels"] = True
+    prefs["gfx.font_loader.delay"] = 60000
+    prefs["zoom.stealth.fonts.manifest"] = manifest_before_the_finale(prefs["zoom.stealth.fonts.manifest"])
+    return prefs
 
 
 def _hand(seed):
