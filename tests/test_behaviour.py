@@ -12,8 +12,9 @@ behavioural classifier can measure about a pointer stream:
   2. bounds           - no coordinate leaves the viewport, no delay is
                         physically impossible, no zero-displacement event.
   3. distribution     - pauses are heavy-tailed, movement time depends on
-                        distance and target size, the speed peak is in the
-                        middle of the movement and the jitter is zero-mean.
+                        distance and target size, the speed peak is inside
+                        the movement, the jitter is zero-mean and the hand
+                        stops near a target as often as people do.
   4. occupancy        - the pointer is actually in motion for a materially
                         larger share of the session than the ~4% that
                         motivated this work, and its movements do not all
@@ -32,6 +33,7 @@ from invisible_core.juggler._behaviour import (
     PointerPersona,
     Step,
     initial_pointer,
+    keep_in_page,
     landing_point,
     overshoot_probability,
     plan_aimless_move,
@@ -407,8 +409,9 @@ def test_movement_time_depends_on_distance_and_target_size():
     assert hard > far * 1.4
 
 
-def test_speed_peaks_in_the_middle_of_a_movement_not_at_the_start():
-    """A profile that starts at maximum speed implies infinite acceleration."""
+def test_speed_peaks_in_the_reach_not_at_the_start():
+    """A profile that starts at maximum speed implies infinite acceleration, and
+    one stroke over the whole movement peaks at 0.43 of it. People: 0.31."""
     import random
     peaks = []
     for seed in range(200):
@@ -423,7 +426,7 @@ def test_speed_peaks_in_the_middle_of_a_movement_not_at_the_start():
         ]
         peaks.append(speeds.index(max(speeds)) / len(speeds))
     med = statistics.median(peaks)
-    assert 0.25 < med < 0.70, f"median peak-speed position = {med:.3f}"
+    assert 0.18 < med < 0.38, f"median peak-speed position = {med:.3f}"
     # the very first step is essentially never the fastest
     assert sum(1 for v in peaks if v < 0.05) / len(peaks) < 0.05
 
@@ -438,30 +441,25 @@ def test_the_timing_profile_itself_varies_between_sessions():
 def test_micro_noise_is_zero_mean_on_both_axes():
     """A jitter law with a non-zero mean offsets every waypoint ever sent.
 
-    The deliberate lateral bow is switched off here so that what is measured
-    is the jitter law alone; the bow gets its own test below.
+    What is measured is the jitter law alone: the same stroke without it is taken
+    away, instant by instant. The bow gets its own test below. One mean for each
+    stroke, because two events of one stroke are not two samples.
     """
-    import dataclasses
-    import random
-    res_x, res_y = [], []
+    from invisible_core.juggler import _motion
+    res = {"x": [], "y": []}
     for seed in range(150):
-        p = dataclasses.replace(PointerPersona.from_seed(seed), curvature=1e-12)
-        r = random.Random(seed)
-        start, end = (100.0, 100.0), (1100.0, 620.0)
-        steps = _stroke(p, r, start, end, bounds=VIEWPORT)
-        dx, dy = end[0] - start[0], end[1] - start[1]
-        d = math.hypot(dx, dy)
-        ux, uy = dx / d, dy / d
-        for s in steps[:-1]:
-            along = (s.x - start[0]) * ux + (s.y - start[1]) * uy
-            res_x.append(s.x - (start[0] + ux * along))
-            res_y.append(s.y - (start[1] + uy * along))
-    for name, res in (("x", res_x), ("y", res_y)):
-        mean = statistics.fmean(res)
-        sd = statistics.pstdev(res)
-        assert sd > 0.2, f"{name} residual carries no noise at all"
-        se = sd / math.sqrt(len(res))
-        assert abs(mean) < 4.0 * se, f"{name} residual mean = {mean:+.4f} px"
+        shaken, still = (
+            _motion._plan(random.Random(seed), 100.0, 100.0, 1100.0, 620.0, _motion.style_for_seed(seed), with_jitter=on)
+            for on in (True, False))
+        at = {w.t_ms: w for w in still}
+        both = [(w, at[w.t_ms]) for w in shaken[1:-1] if w.t_ms in at]
+        res["x"].append([a.x - b.x for a, b in both])
+        res["y"].append([a.y - b.y for a, b in both])
+    for name, strokes in res.items():
+        assert statistics.pstdev(v for s in strokes for v in s) > 0.2, f"{name} residual carries no noise at all"
+        means = [statistics.fmean(s) for s in strokes]
+        se = statistics.pstdev(means) / math.sqrt(len(means))
+        assert abs(statistics.fmean(means)) < 4.0 * se < 0.1, f"{name} residual mean = {statistics.fmean(means):+.4f} px"
 
 
 def test_the_lateral_bow_has_no_preferred_side():
@@ -509,8 +507,8 @@ def test_overshoot_probability_rises_with_index_of_difficulty():
     mid = overshoot_probability(p, 500.0, 80.0)
     hard = overshoot_probability(p, 1200.0, 14.0)
     assert easy < mid < hard
-    assert 0.0 < easy < 0.35
-    assert hard > 0.45
+    assert 0.0 < easy < 0.05
+    assert 0.15 < hard < 0.35
     # the persona multiplier must actually move it, in both directions
     lo = overshoot_probability(dataclasses.replace(p, overshoot_bias=0.55),
                                500.0, 80.0)
@@ -519,14 +517,30 @@ def test_overshoot_probability_rises_with_index_of_difficulty():
     assert lo < mid < hi
 
 
+def test_a_hand_stops_near_its_target_as_often_as_people_do():
+    """A stop is a second movement, and most corrections come without one.
+
+    People stop for 100 ms or more near the target in 16% of their movements, and
+    from 7% to 32% between one person and another (SapiMouse, 120 people, 23,000
+    movements). When every correction was a movement of its own it was 48%.
+    """
+    stops = [
+        any(s.delay_ms >= 100.0 for s in
+            plan_approach(seed, PointerPersona.from_seed(seed), (60.0, 60.0), box, VIEWPORT, render=_renderer(seed))[1:])
+        for box in (CONTROLS[1], CONTROLS[2], CONTROLS[3]) for seed in range(300)
+    ]
+    assert 0.08 < statistics.fmean(stops) < 0.30, f"stops in {statistics.fmean(stops):.3f} of the approaches"
+
+
 def test_some_approaches_actually_overshoot_and_come_back():
+    """People enter a box of this size, leave it and come back in 7% of the movements that end in it."""
     box = (300.0, 430.0, 42.0, 20.0)
     bx, by, bw, bh = box
     overshot = 0
     total = 0
     for seed in range(300):
         p = PointerPersona.from_seed(seed)
-        steps = plan_approach(seed, p, (60.0, 60.0), box, VIEWPORT, render=_renderer())
+        steps = plan_approach(seed, p, (60.0, 60.0), box, VIEWPORT, render=_renderer(seed))
         total += 1
         # went outside the target box at some point after first entering it
         entered = False
@@ -538,7 +552,7 @@ def test_some_approaches_actually_overshoot_and_come_back():
                 overshot += 1
                 break
     frac = overshot / total
-    assert 0.15 < frac < 0.95, f"overshoot fraction = {frac:.3f}"
+    assert 0.04 < frac < 0.24, f"overshoot fraction = {frac:.3f}"
 
 
 def test_a_correction_waits_for_visual_feedback():
@@ -619,7 +633,11 @@ def test_pointer_active_fraction_is_materially_above_the_baseline():
     # It is not a target. Closing the rest of the gap is the macro layer's job
     # - more motion while reading - not the stroke's, and making strokes slower
     # to raise it would be falsifying the one law here that is measured.
-    assert mean_planned > 0.06, f"planned active fraction = {mean_planned:.4f}"
+    #
+    # 0.05, lowered from 0.06 on 2026-12-24, for the same reason. The nudges of a
+    # reading hand took 166 ms for 6 px and 194 for 14; people take 88 and 130,
+    # and so do the strokes now. Measured: 0.0565, 3.2x the click-only baseline.
+    assert mean_planned > 0.05, f"planned active fraction = {mean_planned:.4f}"
     assert mean_planned > 3.0 * baseline
     assert min(planned) > 0.03, "some session is still effectively motionless"
     # ...and it is not a constant either: two sessions differ a lot. A fixed
@@ -630,12 +648,16 @@ def test_pointer_active_fraction_is_materially_above_the_baseline():
 
 
 def test_the_pointer_moves_during_a_read():
-    """The gap the whole module exists to fill: silence between clicks."""
+    """The gap the whole module exists to fill: silence between clicks.
+
+    More than five events and not ten: a nudge that lasts as long as people's
+    holds fewer of them.
+    """
     for seed in SEEDS:
         p = PointerPersona.from_seed(seed)
         steps = plan_idle(seed, p, (640.0, 360.0), VIEWPORT, 30_000.0, render=_renderer())
         moves = [s for s in steps if s.kind not in ("wait", "wheel")]
-        assert len(moves) > 10, f"seed {seed} produced a silent 30 s read"
+        assert len(moves) > 5, f"seed {seed} produced a silent 30 s read"
 
 
 def test_idle_accounts_for_exactly_its_budget():
@@ -653,9 +675,13 @@ def test_idle_accounts_for_exactly_its_budget():
 
 
 def test_a_session_exercises_every_planned_behaviour():
-    """All four macro behaviours must actually appear in a normal session."""
+    """All four macro behaviours must actually appear in a normal session.
+
+    A second movement ("correct") is in one session of three: they have three
+    clicks, and the hand stops and starts again in one approach of seven.
+    """
     kinds = set()
-    for seed in SEEDS:
+    for seed in [*SEEDS, *range(20)]:
         kinds.update(s.kind for s in _plan(seed))
     assert {"settle", "drift", "park", "wheel", "scroll_drift",
             "approach", "correct", "wait"} <= kinds, sorted(kinds)
@@ -731,6 +757,55 @@ def test_steps_from_waypoints_drops_the_origin_and_clamps():
     assert out[0].delay_ms == pytest.approx(42.0), "the lead must not be lost"
     for s in out:
         assert 0 <= s.x <= VIEWPORT[0] and 0 <= s.y <= VIEWPORT[1]
+
+
+def _longest_slide(points, far):
+    """The most events in a row on one outermost line of the page."""
+    longest = 0
+    for axis in (0, 1):
+        for line in (0, round(far[axis])):
+            run = 0
+            for p in points:
+                run = run + 1 if round(p[axis]) == line else 0
+                longest = max(longest, run)
+    return longest
+
+
+def test_a_swing_past_the_border_is_drawn_in_and_not_cut():
+    """Cut point by point it is a slide along the border, on one coordinate for event after event."""
+    swing = [(100.0 + 20.0 * i, 30.0 - 80.0 * math.sin(math.pi * (i / 20) ** 0.7)) for i in range(21)]
+    drawn = keep_in_page(swing, VIEWPORT)
+    assert min(y for _, y in drawn) > 0.0
+    assert _longest_slide(drawn, VIEWPORT) == 0
+    assert _longest_slide([(x, max(0.0, y)) for x, y in swing], VIEWPORT) > 10
+    # the ends are where they were, the order of the points too, and x has nothing to be drawn in for
+    assert (drawn[0], drawn[-1]) == (swing[0], swing[-1])
+    assert [x for x, _ in drawn] == [x for x, _ in swing]
+    assert sorted(range(21), key=lambda i: drawn[i][1]) == sorted(range(21), key=lambda i: swing[i][1])
+    # the same on the far side
+    other = keep_in_page([(x, VIEWPORT[1] - y) for x, y in swing], VIEWPORT)
+    assert [y for _, y in other] == pytest.approx([VIEWPORT[1] - y for _, y in drawn])
+
+
+def test_a_path_inside_the_page_is_left_alone():
+    inside = [(10.0 * i, 5.0 + (i * 37) % 700) for i in range(100)]
+    assert keep_in_page(inside, VIEWPORT) == inside
+    assert keep_in_page([], VIEWPORT) == []
+
+
+def test_strokes_near_a_border_do_not_slide_along_it():
+    """People have three events or more in a row on the outermost line in 0.5% of their movements."""
+    from invisible_core.juggler._motion import CursorMotion
+    rng = random.Random(5)
+    drawn, cut = 0, 0
+    for seed in range(600):
+        ends = [(rng.uniform(40.0, 1240.0), rng.uniform(5.0, 60.0)) for _ in range(2)]
+        path = CursorMotion(seed).path(*ends[0], *ends[1])
+        steps = steps_from_waypoints(path, kind="approach", bounds=VIEWPORT)
+        drawn += _longest_slide([(s.x, s.y) for s in steps], VIEWPORT) >= 3
+        cut += _longest_slide([(w.x, max(0.0, w.y)) for w in path], VIEWPORT) >= 3
+    assert drawn <= 0.02 * 600, f"{drawn} of 600 strokes slide along the border"
+    assert cut > 0.10 * 600, "these strokes would not leave the page in any case, so the check above says nothing"
 
 
 def test_steps_from_waypoints_keeps_a_duplicate_that_is_separated_in_time():

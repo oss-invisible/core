@@ -142,7 +142,7 @@ def test_the_movement_duration_uses_the_correctly_rounded_log2():
         width = rng.uniform(4.0, 120.0)
         got = _motion._movement_duration(random.Random(k), axis, st, width)
         bits = _exact_log2(axis.dist / width + 1.0)
-        want = _motion._clamp((st.fitts_a_ms + st.fitts_b_ms * bits)
+        want = _motion._clamp((st.fitts_a_ms * _motion._reach_gain(axis, st) + st.fitts_b_ms * bits)
                               * math.exp(random.Random(k).gauss(0.0, st.dur_jitter)),
                               _motion.MIN_DURATION_MS, _motion.MAX_DURATION_MS)
         if got != want:

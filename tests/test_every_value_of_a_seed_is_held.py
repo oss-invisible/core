@@ -24,6 +24,12 @@ Linux` of every set and of the 200,000 seeds of `HELD_WIDE`, taken again from th
 flag `hardware.accessibility_overrides` is four fields, `reduced_motion`, `reduced_transparency`, `inverted_colors` and
 `accessibility_theme` (the `profile` of the sets with a pin; no pref moved for it).
 
+The hand of EVERY seed moved for the reach and its corrections (`_motion`, "a movement is a reach and its corrections"):
+the paths are as wide as people's, the noise remembers itself, the hand stops near a target in one movement of six and not
+of two, and a path is drawn in at the borders of the page. Only the surface `hand` moved, in its `style` and its `plans`:
+the pointer's and the typist's persona, the latency of the events, the click, the pause before the press and the typing
+of a seed are the ones it had, and so are 19 fields of its style, the interval of its events among them.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -114,8 +120,8 @@ HELD = {
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
         "prefs on Linux": "fa94d438d6170c652407eb38c310685df86dd68f529a25608fd305a4b280f684",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
-        "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
-                 "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
+        "hand": {"linux": "f64401c82e1f266c48c04e405fa1938f363de6376d528e5c2efc422edbb638be",
+                 "win32": "6cceeb867c96dcc506e411384349e094db9e8f4395058fbc5cd30770afce1550"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -224,8 +230,8 @@ HELD_WIDE = {
     "browsing_history": "b69f2a85e20da202d354cf93a96cb08404a2c21bff01c298e12948cb9873f80f",
     "prefs on Linux": "52a9cd58c7d767e2df36bc4ec5c88e0a31a874a944fea9f6468c667609d75161",
     "cookies": "dd3b4c07927d7fd1353a6da70008eacb9f6bfb667b37874d38ad20a4e73938dc",
-    "hand": {"linux": "b78eac70f35f3fb4836d67af4a4d104ae7ef4fbd970b6f70c107ab2011c2f6af",
-             "win32": "5331238900e761b1accf883809d191c3d4c344bad9e48140ac0dcbeb5e21a0b6"},
+    "hand": {"linux": "93b50ab9c4adfaf1c87890941dff067ce771ee46cefc21d759e3ec0898c34884",
+             "win32": "bdc8070d0dd0c717b96c950d67e265520933fe22334fb3dc1817a16cc770afa8"},
     "webrtc": "13858a423280cd938bb8e1fe7499382ed861854666c9e705d4cc9a9b8a061c46",
     "geoposition": "86818f0986ad085ce982335b2e5132c67bde0ea93796acfad9cf3fc2a003e402",
 }
@@ -254,16 +260,17 @@ BEFORE_THE_GPU_PREF = {
 
 
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
-#: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows.
+#: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows; the
+#: hand's were taken again for the reach and its corrections, on both systems, with the tool that finds main's on both.
 MAIN = {
-    "hand": {"linux": "76f5f15817c0c47f5036064af81764eec52619118c09a419f614c76c83323f99",
-             "win32": "c08dcd084f1412e20a33249e34e87af07a31dd99603dc64a3fcd94436de9deaf"},
+    "hand": {"linux": "f64401c82e1f266c48c04e405fa1938f363de6376d528e5c2efc422edbb638be",
+             "win32": "6cceeb867c96dcc506e411384349e094db9e8f4395058fbc5cd30770afce1550"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
-    "hand": {"linux": "b78eac70f35f3fb4836d67af4a4d104ae7ef4fbd970b6f70c107ab2011c2f6af",
-             "win32": "5331238900e761b1accf883809d191c3d4c344bad9e48140ac0dcbeb5e21a0b6"},
+    "hand": {"linux": "93b50ab9c4adfaf1c87890941dff067ce771ee46cefc21d759e3ec0898c34884",
+             "win32": "bdc8070d0dd0c717b96c950d67e265520933fe22334fb3dc1817a16cc770afa8"},
     "webrtc": "13858a423280cd938bb8e1fe7499382ed861854666c9e705d4cc9a9b8a061c46",
     "geoposition": "86818f0986ad085ce982335b2e5132c67bde0ea93796acfad9cf3fc2a003e402",
 }
