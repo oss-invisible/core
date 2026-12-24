@@ -14,7 +14,7 @@ def test_every_gesture_of_every_page_is_the_hand_of_the_session():
     for number in (0, 1, juggler.popup_number(0, 1)):
         page = _page(number)
         assert page.pointer_persona == persona
-        # the drag draws with the the hand of the session, not with a second one
+        # the drag draws with the hand of the session, not with a second one
         one = juggler.session_hand(SEED)[1]
         assert (page.motion.seed, page.motion.style) == (one.seed, one.style)
 
