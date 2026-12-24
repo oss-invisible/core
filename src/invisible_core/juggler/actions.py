@@ -813,9 +813,12 @@ class Actions:
             # The move IS the action here, so there is nothing to approach
             # first: the check sits immediately before the only event.
             def approach():
+                nonlocal walked
                 drawn = self._approach(point, stop_short=True)
                 if not walked and not drawn:
                     self._step_aside(f, element, point, force=bool(opts.get("force")))
+                # A second attempt means the point was not the element's: the walk's events reached something else.
+                walked = False
 
             return self._act_on_target(
                 f, element, point,

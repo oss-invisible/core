@@ -71,3 +71,23 @@ def test_without_a_persona_the_hand_jumps_beside_and_back(monkeypatch):
     del engine.sent[:]
     page.hover("#x", position=POINT)
     assert [at != POINT for _t, at in _moves(engine)] == [True, False]
+
+
+def test_a_second_attempt_is_a_hand_that_stood_still(monkeypatch):
+    """Covered at the first attempt: the walk reached the cover, and a move onto the same pixel would reach nobody."""
+    page, engine = _hovering(monkeypatch, session_seed=4242)
+    verdicts = iter(["covered by a banner"])
+    monkeypatch.setattr(page, "hit_target", lambda f, element, point: next(verdicts, "done"))
+
+    def twice(selector, run, **how):
+        with pytest.raises(actions_module.WrongHitTarget):
+            run("main", "E", how["position"])
+        assert [at for _t, at in _moves(engine)] == [], "the first attempt has the walk's events: no step aside"
+        return run("main", "E", how["position"])
+
+    monkeypatch.setattr(page, "_retry", twice)
+    page._mouse_event("mousemove", (170.5, 120.0))
+    del engine.sent[:]
+    page.hover("#x", position=POINT, walked=True)
+    (_, beside), (_, onto) = _moves(engine)
+    assert beside != POINT and onto == POINT
