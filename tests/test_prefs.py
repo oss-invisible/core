@@ -645,8 +645,8 @@ def test_the_three_touch_surfaces_come_from_one_declaration():
     # NEVER 2 - at 2 the engine calls PlatformSupportsTouch() and answers with
     # whatever machine it is running on.
     assert desktop["dom.w3c_touch_events.enabled"] == 0
-    assert desktop["zoom.stealth.pointer.primary"] == 6
-    assert desktop["zoom.stealth.pointer.all"] == 6
+    assert desktop["ui.primaryPointerCapabilities"] == 6
+    assert desktop["ui.allPointerCapabilities"] == 6
 
     # And pinning the count alone has to move all three, or they are not one
     # declaration - they are three that happen to agree today.
@@ -657,8 +657,8 @@ def test_the_three_touch_surfaces_come_from_one_declaration():
     # The primary pointer of a touch laptop is still the mouse; only the union
     # gains Coarse. That distinction is the whole reason `pointer` and
     # `any-pointer` are two different media features.
-    assert laptop["zoom.stealth.pointer.primary"] == 6
-    assert laptop["zoom.stealth.pointer.all"] == 7
+    assert laptop["ui.primaryPointerCapabilities"] == 6
+    assert laptop["ui.allPointerCapabilities"] == 7
 
 
 @pytest.mark.unit
