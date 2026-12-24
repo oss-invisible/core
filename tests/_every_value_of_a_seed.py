@@ -94,12 +94,13 @@ def _prefs(profile, platform):
     return with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs))) if os.environ.get(AS_THREE) else prefs
 
 
-#: The prefs added after the GPU pref so that a Linux build behaves as the Windows one (F127, F128, F176): the same value for every seed.
+#: The prefs added after the GPU pref so that a Linux build behaves as the Windows one (F127, F128, F132, F176): the same value for every seed.
 WINDOWS_BUILD_PREFS = (
     "middlemouse.paste", "middlemouse.scrollbarPosition", "general.autoScroll", "clipboard.autocopy", "middlemouse.openNewWindow",
     "layout.scrollbars.click_and_hold_track.continue_to_end", "slider.snapMultiplier",
     "full-screen-api.transition-duration.enter", "full-screen-api.transition-duration.leave", "gfx.font_loader.delay",
     "content.sink.pending_event_mode", "dom.webgpu.service-workers.enabled",
+    "browser.cache.disk.smart_size.enabled", "browser.cache.disk.capacity", "browser.cache.memory.capacity",
 )
 
 
