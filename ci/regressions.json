@@ -344,6 +344,17 @@
   "added": "2026-12-09"
  },
  {
+  "test": "tests/test_the_prefs_name_the_machine_they_declare.py::test_the_prefs_say_which_machine_they_are",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the preferences of get_default_stealth_prefs did not say which machine they declare, so a server given only them composed a second machine at random: two screens, Windows versions and networks under one page (F254)",
+  "fix": "oss-invisible/core@d5153d2703380e4a846d341c7896f229790f2276",
+  "pr": "oss-invisible/core#517",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_prefs_removed_list_names_no_pref_the_baseline_sets.py::test_the_removed_list_names_no_pref_the_baseline_sets",
   "os": [
    "linux",
@@ -1397,6 +1408,28 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_content_keeps_the_root_element.py::test_the_content_has_the_root_element_and_its_attributes[no-shadow-root]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.content() lost the <html> element of the document and its attributes: it gave only what is inside it",
+  "fix": "oss-invisible/core@776bb11deb3befc97cb09dae0ddd52c28ad3e3f5",
+  "pr": "oss-invisible/core#516",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_content_keeps_the_root_element.py::test_the_content_has_the_root_element_and_its_attributes[a-shadow-root]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.content() lost the <html> element of the document and its attributes: it gave only what is inside it",
+  "fix": "oss-invisible/core@776bb11deb3befc97cb09dae0ddd52c28ad3e3f5",
+  "pr": "oss-invisible/core#516",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_core_trusts_the_authorities_of_the_system.py::test_a_download_trusts_the_authorities_of_the_system",
   "os": [
    "linux",
@@ -1417,6 +1450,28 @@
   "fix": "oss-invisible/core@47c2c2569dbce1b491bea629b5b942d133b1cd23",
   "pr": "oss-invisible/core#431",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_goto_follows_the_fall_back_to_http",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED while the page opened: the engine falls back to http with a new navigation that closes the first, and the client followed only the first",
+  "fix": "oss-invisible/core@c1ee6e5be8f833ba4756f243c3958edeb9c069f8",
+  "pr": "oss-invisible/core#499",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_the_fall_back_is_found_past_a_navigation_of_the_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto on a site with no https rejected with NS_BINDING_ABORTED, or resolved on a navigation of the page, when the page navigated while goto waited: the client looked only at the frame's last navigation, asked before the fall back had started, and did not require the given-up load to have been upgraded",
+  "fix": "oss-invisible/core@9b7b4e04f4697e5e87056bdb54deb595cf02575f",
+  "pr": "oss-invisible/core#499",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
@@ -1712,6 +1767,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_profile_path_firefox_cannot_start_with.py::test_a_path_past_the_limit_is_refused_before_any_process",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on Windows a profile folder whose full path is longer than 208 characters made Firefox exit with code 1 two seconds into the launch, with no reason said",
+  "fix": "oss-invisible/core@3ff71c97d7784e7bfe4b2f3846b705cd557fcaea",
+  "pr": "oss-invisible/core#516",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_profile_to_prefs_dict.py::test_to_prefs_dict_has_the_keys_of_the_base_but_the_ones_the_profile_has_no_field_for",
   "os": [
    "linux",
@@ -1787,6 +1853,61 @@
   "fix": "oss-invisible/core@895372b0ecb996b6e9709c1c4503483b5c215502",
   "pr": "oss-invisible/core#444",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_a_job_that_counts_no_process_is_not_empty_until_their_objects_are_signalled",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
+  "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
+  "pr": "oss-invisible/core#515",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_the_release_of_a_tree_waits_for_the_process_the_job_no_longer_lists",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
+  "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
+  "pr": "oss-invisible/core#515",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_the_browser_is_not_gone_while_a_process_that_left_the_job_has_not_ended",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a launch was released, and its profile removed, while processes of the browser were still ending: the job stops counting and listing a terminated process before its object is signalled",
+  "fix": "oss-invisible/core@9ce090238ac5679939c8b0b88daf5b294bc9902c",
+  "pr": "oss-invisible/core#515",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_a_pid_that_passed_to_a_process_outside_the_job_is_not_waited_for",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pid listed by the job and reused before it was opened would be held and waited for at the close",
+  "fix": "oss-invisible/core@0227c552afd87794ec9960466e62667718060594",
+  "pr": "oss-invisible/core#515",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_engine_is_born_in_the_job.py::test_the_handle_of_a_process_that_has_ended_is_closed_at_the_next_hold",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the handle of every ended process would stay open as a kernel object until the browser closed",
+  "fix": "oss-invisible/core@0227c552afd87794ec9960466e62667718060594",
+  "pr": "oss-invisible/core#515",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_the_proxy_commands_carry_the_road_of_the_exit.py::test_the_road_carries_the_ipv6_address_of_the_exit_or_none",
@@ -1963,6 +2084,17 @@
   "fix": "oss-invisible/core@c7f9c00b19183419f80eaaca5d9505980559dd67",
   "pr": "oss-invisible/core#451",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_browsers_output_pipe_is_closed_when_it_ends.py::test_the_read_end_is_closed_after_the_output_ends",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pipe of the browser's output was never closed: one descriptor stayed open in the launching process for every launch",
+  "fix": "oss-invisible/core@44781c1518199d44428f0a8f14d5683acee28c2f",
+  "pr": "oss-invisible/core#516",
+  "added": "2026-12-23"
  },
  {
   "test": "tests/test_regressions_registry.py::test_the_checker_never_builds_a_command_line_over_the_windows_limit",
