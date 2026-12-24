@@ -395,7 +395,7 @@ def test_the_proxy_of_a_context_is_the_last_command_about_it_before_its_first_pa
     _exits(monkeypatch, {HTTP_ROME["server"]: an_exit(ROME)})
     browser, conn = _browser()
     browser.new_context({
-        "proxy": HTTP_ROME, "ignoreHTTPSErrors": True, "offline": True, "bypassCSP": True, "hasTouch": True,
+        "proxy": HTTP_ROME, "ignoreHTTPSErrors": True, "offline": True, "hasTouch": True,
         "extraHTTPHeaders": [{"name": "X-A", "value": "b"}], "httpCredentials": {"username": "u", "password": "p"},
         "viewport": {"width": 800, "height": 600}, "permissions": ["geolocation"], "javaScriptEnabled": False,
         "downloadOptions": {"behavior": "saveToDisk", "downloadsDir": "downloads"}})
