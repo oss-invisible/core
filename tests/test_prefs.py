@@ -510,15 +510,13 @@ def test_msaa_on_linux_is_what_windows_emits(monkeypatch):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("platform", ["win32", "linux"])
-def test_the_canvas_noise_spares_two_colour_blends_on_both_builds(monkeypatch, platform):
-    # [B169], form B: the engine refuses a launch without edge_tolerance and a
-    # value outside 0..255. 4, measured: no text pixel touched at any contrast,
-    # none on a two-colour gradient. The step band it replaced is not emitted:
-    # the engine no longer reads it.
+def test_no_pref_of_a_readback_noise_is_emitted(monkeypatch, platform):
+    # The engine noises a WebGL canvas in its shaders and changes no pixel
+    # that a page reads back: it reads none of these, and nothing may write them.
     monkeypatch.setattr(sys, "platform", platform)
     prefs = translate_profile_to_prefs(generate_profile(seed=42), timezone="America/New_York")
-    assert prefs["zoom.stealth.canvas.edge_tolerance"] == 4
-    assert "zoom.stealth.canvas.edge_step" not in prefs
+    for gone in ("substitute_pixels", "edge_tolerance", "edge_step"):
+        assert "zoom.stealth.canvas." + gone not in prefs
 
 
 @pytest.mark.unit
