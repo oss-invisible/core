@@ -1,17 +1,17 @@
 {
   "line": "e78/finale-wrapper",
-  "run_id": 51628333771,
-  "series_sha": "31e6d1f521aede24ada8b052567de9648f6219d8",
-  "core_sha": "16b1cc29b54c1260ae511f4d7dc5b9817f2fb701",
+  "run_id": 51647945013,
+  "series_sha": "df7a55d6e357b7f096b2246f4a55d58fad8bd21c",
+  "core_sha": "c57411e4ae06fa8c003efe6733ac4b1e7350df17",
   "seal_tag": "firefox-78-candidate",
   "systems": {
     "linux-x86_64": {
       "artifact": "asset-linux-x86_64",
-      "sha256": "7a4b6486f9e6c5ea9a6d6173b1245d30637ed7601f4d78b0ed94dd8a0d767b9f"
+      "sha256": "d946c92e04045222808e3bf32d6d3769bc9a065308054a57e308e7f4b3163697"
     },
     "win-x86_64": {
       "artifact": "asset-win-x86_64",
-      "sha256": "f5f32a0872240ec28a9bf23e1200180f40f6d4937e58eef3fbdfbde761888b9a"
+      "sha256": "ea8d23b1c849d218199127dc8c473cd3d3447b1d7fea354805e4f436c24a5345"
     }
   }
 }
