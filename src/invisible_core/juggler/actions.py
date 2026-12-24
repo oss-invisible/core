@@ -178,17 +178,11 @@ class Actions:
         self.motion = None
         self.motion_budget_s = motion_budget_s
         if session_seed is not None:
-            from ..seedmix import sub_seed
-            from ._behaviour import InputLatency, PointerPersona, TypingPersona
-            self.pointer_persona = PointerPersona.from_seed(session_seed)
+            from ._behaviour import InputLatency, TypingPersona, session_hand
+            self.pointer_persona, motion = session_hand(session_seed)
             self.typing_persona = TypingPersona.from_seed(session_seed)
             self.input_latency = InputLatency.from_seed(session_seed)
-            try:
-                from ._motion import CursorMotion
-            except Exception:  # noqa: BLE001 - see `_cursor`: motion is optional
-                CursorMotion = None  # type: ignore[assignment]
-            if CursorMotion is not None:
-                self.motion = CursorMotion(sub_seed(session_seed, "server:drag"))
+            self.motion = motion
         #: ⛔ THE NONCE OF EVERY ACT OF THIS PAGE, and it is REQUIRED, not
         #: defaulted. It carries the page's number in the session
         #: (`PageDispatcher.number`), so two clicks, two fields or two
@@ -1171,8 +1165,9 @@ class Actions:
         # ⛔ `index=`: the generator's own count lives on this page's
         # instance and restarts with it, so the first drag of every tab drew
         # the same curve. The page's act nonce numbers it across the session.
+        from ._behaviour import path_index
         path = self.motion.path(x0, y0, to_point[0], to_point[1],
-                                index=self.acts.next("drag"))[1:]
+                                index=path_index("drag", self.acts.next("drag")))[1:]
         if not path:
             if stop_short:
                 return 0
