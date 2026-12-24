@@ -50,7 +50,11 @@ def test_the_generated_protocol_has_the_five_domains():
     # 82 since firefox-63: `Page.addBinding` (a binding of one page, for page.expose_function); the published firefox-63 declares it.
     # 83 since persona-live: `Browser.applyPersonaLive` (the change of the persona file reaches the engine in one message: the fields of the
     # contexts and the prefs of a closed list); the engine declares it in Protocol.js and the mirror is regenerated from it.
-    assert len(COMMANDS) == 83, "commands: %d" % len(COMMANDS)
+    # 84 since `Browser.getLocalStorage` (firefox-78): the localStorage of the origins no page of the context shows any more, read in
+    # the parent for `storage_state`.
+    # 85 since `Browser.setLocalStorage` (firefox-78): the storage of origins cleared and written from the parent, for
+    # `set_storage_state` and `new_context(storage_state=...)`.
+    assert len(COMMANDS) == 85, "commands: %d" % len(COMMANDS)
     assert len(EVENTS) == 35, "events: %d" % len(EVENTS)
 
 
@@ -97,7 +101,7 @@ def test_the_three_proxy_commands_declare_the_road_of_the_exit():
                                            "udp": {"k": "Enum", "values": ["whole", "none"]}}}}}
     for name in _PROXY_COMMANDS:
         assert COMMANDS[name]["params"]["fields"]["road"] == road, name
-    assert len(COMMANDS) == 83, "the field adds no command"
+    assert len(COMMANDS) == 85, "the field adds no command"
 
 
 def test_no_proxy_command_declares_udp_v4_or_v6_apart_from_the_road():

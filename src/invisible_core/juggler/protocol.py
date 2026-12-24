@@ -2,7 +2,7 @@
 Do not edit by hand.
 
 Source: Protocol.js
-Commands: 83   Events: 35
+Commands: 85   Events: 35
 
 The browser enforces this schema in a CLOSED WORLD: an undeclared field is
 REJECTED at runtime, not ignored. It therefore serves to verify what WE
@@ -84,6 +84,19 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
                      'returns': {'fields': {'userAgent': {'k': 'String'},
                                             'version': {'k': 'String'}},
                                  'k': 'Object'}},
+ 'Browser.getLocalStorage': {'params': {'fields': {'browserContextId': {'k': 'Optional',
+                                                                        'of': {'k': 'String'}},
+                                                   'origins': {'k': 'Array',
+                                                               'of': {'k': 'String'}}},
+                                        'k': 'Object'},
+                             'returns': {'fields': {'origins': {'k': 'Array',
+                                                                'of': {'fields': {'localStorage': {'k': 'Array',
+                                                                                                   'of': {'fields': {'name': {'k': 'String'},
+                                                                                                                     'value': {'k': 'String'}},
+                                                                                                          'k': 'Object'}},
+                                                                                  'origin': {'k': 'String'}},
+                                                                       'k': 'Object'}}},
+                                         'k': 'Object'}},
  'Browser.grantPermissions': {'params': {'fields': {'browserContextId': {'k': 'Optional',
                                                                          'of': {'k': 'String'}},
                                                     'origin': {'k': 'String'},
@@ -329,6 +342,17 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
                                                          'javaScriptDisabled': {'k': 'Boolean'}},
                                               'k': 'Object'},
                                    'returns': None},
+ 'Browser.setLocalStorage': {'params': {'fields': {'browserContextId': {'k': 'Optional',
+                                                                        'of': {'k': 'String'}},
+                                                   'origins': {'k': 'Array',
+                                                               'of': {'fields': {'localStorage': {'k': 'Array',
+                                                                                                  'of': {'fields': {'name': {'k': 'String'},
+                                                                                                                    'value': {'k': 'String'}},
+                                                                                                         'k': 'Object'}},
+                                                                                 'origin': {'k': 'String'}},
+                                                                      'k': 'Object'}}},
+                                        'k': 'Object'},
+                             'returns': None},
  'Browser.setLocaleOverride': {'params': {'fields': {'browserContextId': {'k': 'Optional',
                                                                           'of': {'k': 'String'}},
                                                      'locale': {'k': 'Nullable',
