@@ -625,8 +625,21 @@ def born(params: dict, latency: Optional[InputLatency], acts) -> dict:
     return params
 
 
+#: The default double-click time of Windows (GetDoubleClickTime), in ms: two
+#: presses further apart than this are two single clicks.
+DOUBLE_CLICK_TIME_MS = 500.0
+#: Left for the trips between the client and the engine, which come on top of
+#: the planned dwell and gap before the next press reaches the browser.
+_PRESS_TRAVEL_MS = 100.0
+#: Sigma of the log-normal wait between two presses, and how many of them under
+#: the median the shortest wait of a hand is.
+_PRESS_GAP_SIGMA = 0.30
+_SHORTEST_GAP_SIGMAS = 3.0
+
+
 def plan_click(persona: PointerPersona, clicks: int = 1,
-               nonce: int = 0) -> List[Tuple[float, float]]:
+               nonce: int = 0,
+              held_ms: Optional[float] = None) -> List[Tuple[float, float]]:
     """One `(dwell_ms, gap_ms)` per press of a click or a double click.
 
     `dwell_ms` is how long the button stays down; `gap_ms` is the wait before
@@ -641,6 +654,19 @@ def plan_click(persona: PointerPersona, clicks: int = 1,
     `dblclick` anyway because the event is born from `clickCount` rather than
     from the interval, so the page saw a double click no operating system would
     have accepted as one.
+
+    Every press of a run therefore comes less than
+    `DOUBLE_CLICK_TIME_MS - _PRESS_TRAVEL_MS` after the one before it. The two
+    draws have no upper bound, so a long pair crossed the 500 ms: of 20000
+    seeds 0.4% with no travel, 0.6% with 15 ms and 1.6% with 50 ms. Such a
+    pair is drawn again, from a stream of its own, so a single click and every
+    pair already inside the bound keep their values.
+
+    `held_ms` is how long the FIRST press of the run was already held, for a
+    client that released it before it knew another press follows: the first
+    pair takes it as its dwell and only the wait is drawn again. A press held
+    so long that even the shortest wait does not fit gets the shortest wait:
+    0.03% of single clicks are held that long.
     """
     r = _rng(persona.seed, "click", nonce)
     out: List[Tuple[float, float]] = []
@@ -648,8 +674,29 @@ def plan_click(persona: PointerPersona, clicks: int = 1,
         dwell = _log_normal(r, persona.click_dwell_median_ms,
                             persona.click_dwell_sigma)
         gap = (0.0 if i == clicks - 1
-               else _log_normal(r, persona.dblclick_gap_median_ms, 0.30))
+               else _log_normal(r, persona.dblclick_gap_median_ms,
+                                _PRESS_GAP_SIGMA))
         out.append((dwell, gap))
+    again = _rng(persona.seed, "click-pair", nonce)
+    bound = DOUBLE_CLICK_TIME_MS - _PRESS_TRAVEL_MS
+    shortest = persona.dblclick_gap_median_ms * math.exp(
+        -_SHORTEST_GAP_SIGMAS * _PRESS_GAP_SIGMA)
+    for i in range(len(out) - 1):
+        if i == 0 and held_ms is not None:
+            dwell, gap = held_ms, out[0][1]
+            if dwell + shortest >= bound:
+                gap = shortest
+            while dwell + gap >= bound and gap > shortest:
+                gap = _log_normal(again, persona.dblclick_gap_median_ms,
+                                  _PRESS_GAP_SIGMA)
+        else:
+            dwell, gap = out[i]
+            while dwell + gap >= bound:
+                dwell = _log_normal(again, persona.click_dwell_median_ms,
+                                    persona.click_dwell_sigma)
+                gap = _log_normal(again, persona.dblclick_gap_median_ms,
+                                  _PRESS_GAP_SIGMA)
+        out[i] = (dwell, gap)
     return out
 
 

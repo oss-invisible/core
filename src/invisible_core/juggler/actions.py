@@ -1513,7 +1513,8 @@ class Actions:
                                      nonce=self.acts.next("press-settle"))
         time.sleep(pause_ms / 1000.0)
 
-    def _click_plan(self, clicks: int, delay_ms: Optional[float] = None):
+    def _click_plan(self, clicks: int, delay_ms: Optional[float] = None,
+                    held_ms: Optional[float] = None):
         """How long each press lasts and how long until the next one.
 
         ⛔ A PRESS WITH NO DURATION IS A PRESS NO HAND MADE. `mousedown` and
@@ -1526,6 +1527,8 @@ class Actions:
         ⛔ `delay_ms` IS THE CALLER'S OVERRIDE and Playwright documents it in
         milliseconds - the wait between `mousedown` and `mouseup`. It used to
         be dropped here, so the only rhythm available was none.
+
+        `held_ms` is how long the first press was already held (`plan_click`).
         """
         if delay_ms:
             return [(float(delay_ms), 0.0)] * clicks
@@ -1533,7 +1536,7 @@ class Actions:
             return [(0.0, 0.0)] * clicks
         from ._behaviour import plan_click
         return plan_click(self.pointer_persona, clicks,
-                          nonce=self.acts.next("click"))
+                          nonce=self.acts.next("click"), held_ms=held_ms)
 
     def fill(self, selector: str, text: str, *, timeout: Optional[float] = 30.0,
              frame_id: Optional[str] = None,

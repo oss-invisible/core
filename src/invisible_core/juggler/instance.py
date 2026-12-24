@@ -559,6 +559,10 @@ class Browser:
         persona file is applied before the context or after it, never between (`LiveState.exclusive`). No lock without a persona file."""
         return contextlib.nullcontext() if self.live is None else self.live.exclusive
 
+    def _session_position(self) -> Optional[Dict[str, float]]:
+        """The position the session declares now, as a ``geolocation`` option, or nothing when the session declares none."""
+        return None if self.live is None else self.live.defaults().get("geolocation")
+
     def _follows(self, options: Dict) -> frozenset:
         """Which of the session's values a context made with `options` follows: those its caller did not write for it, whatever the value it
         wrote (`persona_file.follows`). Decided once, when the context is made."""
@@ -621,7 +625,8 @@ class Browser:
             # element past it: the option is refused, never dropped.
             raise EngineError("bypassCSP is not served by this client: it does not switch a page's Content-Security-Policy off")
         own_proxy_command = None
-        if options.get("proxy"):
+        own_proxy = bool(options.get("proxy"))
+        if own_proxy:
             own_proxy_command, options = _own_proxy_exit(
                 options, getattr(self, "udp_stun_servers", None), getattr(self, "exit_cache", None),
                 getattr(self, "session_seed", None), launch_context=context_id is None)
@@ -665,6 +670,11 @@ class Browser:
                               {"browserContextId": context_id,
                                "override": "offline"})
         geolocation = options.get("geolocation")
+        # A context whose caller wrote no position has the session's: the zone and the language are declared by the launch's
+        # prefs, the position only by this command. A context behind a proxy of its own never takes it, its exit's is
+        # the only one it may declare.
+        if geolocation is None and "geolocation" not in options and not own_proxy:
+            geolocation = self._session_position()
         if geolocation:
             self.context_send("Browser.setGeolocationOverride",
                               {"browserContextId": context_id,

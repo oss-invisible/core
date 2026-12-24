@@ -48,6 +48,11 @@ The prefs moved once more for the prefs of the Windows build (F127, F128, F176):
 them move and none becomes another machine. Only the surfaces `prefs` and `prefs on Linux` moved, and a test takes the new names out
 and finds the digests of before.
 
+The hand moved once more for F331 (the presses of a double click stay inside the double-click time of Windows): the pair
+of a double click whose two draws reached 400 ms is drawn again, 64 of the 2,000 seeds of the gate and 8,223 of the
+200,000. Against the core before the change, the whole hand compared seed by seed over the 2,000 moves in that pair only;
+over the 200,000 the pair was compared seed by seed, and only the digest of the hand moves.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -141,8 +146,8 @@ HELD = {
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
         "prefs on Linux": "753a0731184844a902b72f56782ce20d89f8bf62c21f6b24b8e55741984c2b6f",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
-        "hand": {"linux": "ee6100326616063edf7eacd5d2daff1e3679aa78d10fa3b90f26c4da27b25d9f",
-                 "win32": "c38a779e6cffeba0144711884348782909f9db97f88fbd3b426fa01116386398"},
+        "hand": {"linux": "f6b636935b205e162aca093cd8d50c81eaaa4e3e39173fa90da7feb4afccb7e5",
+                 "win32": "918f5d019624c5c5da63aa22e28ab218bebd54794417274b33c35aa7810f0ae0"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -257,8 +262,8 @@ HELD_WIDE = {
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
     "prefs on Linux": "b77b8c2407504b3a21c72eed2ab043a030bc857e2a01b2b046d010c3f8cd96bb",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
-    "hand": {"linux": "f498569b94eee86a918af5b58e6fe0c91a010ff8d221eac2ab30e057d619cbe5",
-             "win32": "fd7bd810979a466f7b1d37f3dab05f9f19d1aaebe3d37a242543abbff57d49fb"},
+    "hand": {"linux": "cc23444c2bead5b2781a6280fd7a4c725b6a83fb97a0b0c20d3614f8544efe4a",
+             "win32": "9b33101ebe15f42dfefce9b4a54dcbabb1516a2958b7eaa73e9cd843af48cabd"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
@@ -302,16 +307,17 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 
 
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
-#: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows.
+#: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows; the
+#: hand's were taken again for F331.
 MAIN = {
-    "hand": {"linux": "ee6100326616063edf7eacd5d2daff1e3679aa78d10fa3b90f26c4da27b25d9f",
-             "win32": "c38a779e6cffeba0144711884348782909f9db97f88fbd3b426fa01116386398"},
+    "hand": {"linux": "f6b636935b205e162aca093cd8d50c81eaaa4e3e39173fa90da7feb4afccb7e5",
+             "win32": "918f5d019624c5c5da63aa22e28ab218bebd54794417274b33c35aa7810f0ae0"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
-    "hand": {"linux": "f498569b94eee86a918af5b58e6fe0c91a010ff8d221eac2ab30e057d619cbe5",
-             "win32": "fd7bd810979a466f7b1d37f3dab05f9f19d1aaebe3d37a242543abbff57d49fb"},
+    "hand": {"linux": "cc23444c2bead5b2781a6280fd7a4c725b6a83fb97a0b0c20d3614f8544efe4a",
+             "win32": "9b33101ebe15f42dfefce9b4a54dcbabb1516a2958b7eaa73e9cd843af48cabd"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
