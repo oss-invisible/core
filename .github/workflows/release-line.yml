@@ -21,6 +21,7 @@ jobs:
     secrets: inherit
     permissions:
       contents: read
+      actions: read
 
   tag:
     needs: ci

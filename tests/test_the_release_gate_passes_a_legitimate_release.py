@@ -169,7 +169,8 @@ def _run_gate(results: dict[str, str], required: bool) -> subprocess.CompletedPr
     return subprocess.run([_bash(), "--noprofile", "--norc", "-eo", "pipefail", "-c", script], check=False, env=env, capture_output=True, text=True)
 
 
-WRAPPER_JOBS = ("wrapper-on-this-core", "wrapper-unit-on-this-core")
+# The jobs the gate demands green where the wrapper is judged, and skipped everywhere else.
+WRAPPER_JOBS = ("wrapper-on-this-core", "wrapper-unit-on-this-core", "official-seen", "official")
 
 
 def _results(required: bool) -> dict[str, str]:

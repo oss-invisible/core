@@ -414,7 +414,16 @@ jobs:
   # name INVPW_BINARY_PATH, which this file does not, so before this job nothing ran them. `_headless.py` starts only `Xvfb` (it
   # writes the cookie itself, with no `xauth`), so that is the only package. A case that skips (no Xvfb on the PATH) checked
   # nothing, so fewer than eight passes is red.
+  # THE LINUX PACKAGES ARE READ FROM UBUNTU'S ARCHIVE BY ONE JOB, never by a leg: a slow mirror took a leg past its time limit with no step red. The wrapper's
+  # linux-deps.yml is called (not copied): it keeps the .deb files in a cache and hands them to this run as the artifact of a repository apt reads from disk.
+  linux-deps-headless:
+    uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@48a4a197147989ca44730460bb9e33dc5e90b0c9 # release/77.x
+    with:
+      name: headless
+      packages: xvfb
+
   headless-display:
+    needs: [linux-deps-headless]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -424,10 +433,24 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
+      - name: The Linux packages (the run's linux-deps-headless job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-headless.outputs.artifact }}
+          path: /tmp/linux-deps
       - name: the real Xvfb, from the distribution
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
           command -v Xvfb
       - name: the eight cases that start a real Xvfb
         shell: bash
@@ -906,6 +929,48 @@ jobs:
 
   # The job lives in wrapper-on-this-core.yml (called by publish.yml too, on the tagged commit); the decision stays here, and so does the choice
   # of the wrapper commit: the legs check out the one `wrapper-job-needed` resolved.
+  # THE OFFICIAL SUITE OF THE WRAPPER, WITH THIS CORE. Twice a change of the core turned every branch of the wrapper red (#517, #518) while this round was green:
+  # the suite runs on the wrapper only. The jobs and the judge are the wrapper's own (its official-suite.yml, called with our commit), never a copy. A passed verdict
+  # the wrapper already has for this core and this wrapper commit (from a run of its own on a push or a dispatch) is not run a second time.
+  official-seen:
+    name: official-seen
+    needs: wrapper-job-needed
+    if: needs.wrapper-job-needed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      seen: ${{ steps.seen.outputs.seen }}
+    steps:
+      - id: seen
+        name: is there already a passed verdict of the wrapper's suite for this core and this wrapper commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+          WRAPPER: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
+        run: |
+          set -euo pipefail
+          seen=false
+          # Only runs of the wrapper's own commits, never a pull_request: a pull request from a fork could upload an artifact of this name.
+          for run in $(gh api "repos/oss-invisible/playwright/actions/artifacts?name=official-passed-$CORE&per_page=50" \
+              --jq ".artifacts[] | select(.expired|not) | select(.workflow_run.head_sha == \"$WRAPPER\") | select(.workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id"); do
+            event=$(gh api "repos/oss-invisible/playwright/actions/runs/$run" --jq .event)
+            if [ "$event" = push ] || [ "$event" = workflow_dispatch ]; then seen=true; echo "passed already in run $run of oss-invisible/playwright ($event)"; break; fi
+          done
+          echo "seen=$seen" | tee -a "$GITHUB_OUTPUT"
+
+  # A workflow of the wrapper that is not there makes the whole run fail to start, so `gate` never reports: it cannot be skipped into a green.
+  official:
+    needs: [wrapper-job-needed, official-seen]
+    if: needs.official-seen.outputs.seen == 'false'
+    permissions:
+      contents: read
+      actions: read
+    uses: oss-invisible/playwright/.github/workflows/official-suite.yml@72709b0d8714c22b5def4d4e3b26028265d7d251 # f318, the commit of release/77.x that merged it
+    with:
+      wrapper_sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
+      wrapper_base: release/77.x
+      core_under_test: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+
   wrapper-on-this-core:
     needs: [wrapper-job-needed]
     if: needs.wrapper-job-needed.outputs.run == 'true'
@@ -1159,7 +1224,8 @@ jobs:
   gate:
     needs: [noreply-identity, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge]
+            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core,
+            official-seen, official, wide-judge-piece, wide-judge]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -1168,6 +1234,7 @@ jobs:
           # The same condition as the `if:` of wrapper-on-this-core and wrapper-unit-on-this-core
           # (tests/test_the_wrapper_job_runs_on_the_core.py holds the two alike).
           WRAPPER_JOB_REQUIRED: ${{ needs.wrapper-job-needed.outputs.run == 'true' }}
+          OFFICIAL_SEEN: ${{ needs.official-seen.outputs.seen }}
         run: |
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "tests: ${{ needs.tests.result }}"
@@ -1180,10 +1247,13 @@ jobs:
           echo "default-selection-stays-inside: ${{ needs.default-selection-stays-inside.result }}"
           echo "default-selection-stays-inside-windows: ${{ needs.default-selection-stays-inside-windows.result }}"
           echo "engine-born-in-the-job: ${{ needs.engine-born-in-the-job.result }}"
+          echo "linux-deps-headless: ${{ needs.linux-deps-headless.result }}"
           echo "headless-display: ${{ needs.headless-display.result }}"
           echo "wrapper-job-needed: ${{ needs.wrapper-job-needed.result }}"
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
+          echo "official-seen: ${{ needs.official-seen.result }} (already passed: $OFFICIAL_SEEN)"
+          echo "official: ${{ needs.official.result }}"
           echo "wide-judge-piece: ${{ needs.wide-judge-piece.result }}"
           echo "wide-judge: ${{ needs.wide-judge.result }}"
           test "${{ needs.noreply-identity.result }}" = "success"
@@ -1198,6 +1268,7 @@ jobs:
           test "${{ needs.default-selection-stays-inside.result }}" = "success"
           test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
           test "${{ needs.engine-born-in-the-job.result }}" = "success"
+          test "${{ needs.linux-deps-headless.result }}" = "success"
           test "${{ needs.headless-display.result }}" = "success"
           # Never skipped: where nothing can move a value of a seed, the job says so and is green.
           test "${{ needs.wide-judge-piece.result }}" = "success"
@@ -1213,7 +1284,12 @@ jobs:
           if [ "$WRAPPER_JOB_REQUIRED" = "true" ]; then
             test "${{ needs.wrapper-on-this-core.result }}" = "success"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "success"
+            test "${{ needs.official-seen.result }}" = "success"
+            # A skip of the suite is right only for a verdict already given. No nested `if` here: the block is read up to its first `fi`.
+            test "${{ needs.official.result }}" = "success" || test "$OFFICIAL_SEEN:${{ needs.official.result }}" = "true:skipped"
           else
             test "${{ needs.wrapper-on-this-core.result }}" = "skipped"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "skipped"
+            test "${{ needs.official-seen.result }}" = "skipped"
+            test "${{ needs.official.result }}" = "skipped"
           fi
