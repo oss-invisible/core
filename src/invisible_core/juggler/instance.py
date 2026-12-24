@@ -617,6 +617,10 @@ class Browser:
         # verdict are that exit's, measured ONCE here, before the first command about the context and so before its first
         # page. What the caller wrote for the context wins; what it did not write comes from the exit of THIS proxy, never
         # from the launch's (a context that kept the launch's zone behind another proxy is two truths a page can compare).
+        if options.get("bypassCSP"):
+            # The engine has no switch for a page's policy (a page can tell that one is off), and this client writes no
+            # element past it: the option is refused, never dropped.
+            raise EngineError("bypassCSP is not served by this client: it does not switch a page's Content-Security-Policy off")
         own_proxy_command = None
         if options.get("proxy"):
             own_proxy_command, options = _own_proxy_exit(
@@ -675,10 +679,6 @@ class Browser:
             self.context_send("Browser.setIgnoreHTTPSErrors",
                               {"browserContextId": context_id,
                                "ignoreHTTPSErrors": True})
-        if options.get("bypassCSP"):
-            self.context_send("Browser.setBypassCSP",
-                              {"browserContextId": context_id,
-                               "bypassCSP": True})
         # Downloads are opt-in in the engine: Juggler intercepts one only when
         # the context has download options ({behavior: saveToDisk|cancel,
         # downloadsDir}). Given here they hold from the context's first page;
