@@ -2997,5 +2997,16 @@
   "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
   "pr": "oss-invisible/core#525",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_ci_linux_jobs_read_no_mirror.py::test_no_workflow_of_the_core_reads_the_mirror",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a Linux job of the core's workflows installed its packages from the distribution mirror, so a slow mirror cancelled a leg of the wrapper-on-this-core job at its time limit with no step red",
+  "fix": "oss-invisible/core@37554cb3dfeb4b9c1d41ee3b80bde38c42e9a060",
+  "pr": "oss-invisible/core#524",
+  "added": "2026-12-24"
  }
 ]
