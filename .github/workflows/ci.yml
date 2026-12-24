@@ -942,9 +942,10 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: oss-invisible/playwright/.github/workflows/official-suite.yml@8279e4b8b819866ff4f6572838803650e74c0b26 # f318, becomes the commit of release/77.x that merges it
+    uses: oss-invisible/playwright/.github/workflows/official-suite.yml@f211fb4acd96a579319812cbab63f142a3a40a5b # f318, becomes the commit of release/77.x that merges it
     with:
       wrapper_sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
+      wrapper_base: release/77.x
       core_under_test: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
 
   wrapper-on-this-core:
