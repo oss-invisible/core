@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>touch surface of a machine with no touch screen</title>
+<body>
+<script>
+"use strict";
+// What a page reads about touch on retail Firefox on a Windows machine with no touch screen: the handlers on window,
+// document and an element, the interfaces, createEvent, the prototypes that carry the handlers, the media queries.
+const read = f => { try { return f(); } catch (e) { return "throws " + e.name + ": " + e.message; } };
+const HANDLERS = ["ontouchstart", "ontouchend", "ontouchmove", "ontouchcancel"];
+const INTERFACES = ["TouchEvent", "Touch", "TouchList"];
+(async () => {
+  let result;
+  try {
+    const where = {window: window, document: document, documentElement: document.documentElement, div: document.createElement("div"),
+      Window: Window.prototype, Document: Document.prototype, HTMLElement: HTMLElement.prototype, SVGElement: SVGElement.prototype};
+    const handlers = {};
+    for (const [n, o] of Object.entries(where)) handlers[n] = Object.fromEntries(HANDLERS.map(h => [h, h in o]));
+    result = {format: "touch-surface/1",
+      env: {userAgent: navigator.userAgent, platform: navigator.platform},
+      maxTouchPoints: navigator.maxTouchPoints,
+      handlers,
+      typeof: Object.fromEntries(INTERFACES.map(n => [n, read(() => typeof window[n])])),
+      own: Object.fromEntries(INTERFACES.map(n => [n, Object.prototype.hasOwnProperty.call(window, n)])),
+      createEvent: read(() => Object.prototype.toString.call(document.createEvent("TouchEvent"))),
+      createTouch: {createTouch: "createTouch" in document, createTouchList: "createTouchList" in document},
+      media: Object.fromEntries(["(pointer: fine)", "(pointer: coarse)", "(any-pointer: coarse)", "(hover: hover)", "(any-hover: hover)"]
+        .map(q => [q, matchMedia(q).matches]))};
+  } catch (e) {
+    result = {format: "touch-surface/1", error: String(e && e.stack || e)};
+  }
+  window.__result = result;
+  const label = location.search.slice(1) || "result";
+  try { await fetch("/result?" + label, {method: "POST", body: JSON.stringify(result)}); } catch (e) { /* recorded in window.__result */ }
+  document.title = "done";
+})();
+</script>
