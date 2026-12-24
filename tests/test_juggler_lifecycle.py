@@ -547,6 +547,34 @@ def test_networkidle_is_born_once_and_announced_without_anyone_waiting():
     assert v.frames["F1"].states == {"commit"}, "the previous document's states survived the commit"
 
 
+def test_a_nested_frame_after_the_silence_does_not_take_networkidle_from_its_parent():
+    """A page with a frame that was quiet for the half second, then a request, then a nested frame: a
+    `goto(..., "networkidle")` waiting for the main frame returns. Playwright's driver 1.61.0 can leave
+    that wait pending for ever; our client keeps the state of a document until that document is replaced,
+    whatever its children do.
+
+    Known-bad: take networkidle from the parent when a child attaches or starts to navigate.
+    """
+    c, v = lifecycle()
+    heard = []
+    v.announce = lambda what, frame_id, url=None, **_: heard.append((what, frame_id))
+    events(v, ("Page.frameAttached", {"frameId": "F1"}),
+           ("Page.navigationStarted", {"frameId": "F1", "navigationId": "N0"}),
+           ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "N0",
+                                         "url": "http://a/"}),
+           ("Page.eventFired", {"frameId": "F1", "name": "load"}))
+    time.sleep(IDLE_QUIET * 3)
+    assert ("networkidle", "F1") in heard, heard
+
+    events(v, ("Network.requestWillBeSent", {"requestId": "R"}),
+           ("Page.frameAttached", {"frameId": "F2", "parentFrameId": "F1"}),
+           ("Page.navigationStarted", {"frameId": "F2", "navigationId": "N1"}))
+    v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET)
+    assert "networkidle" in v.frames["F1"].states
+    assert "networkidle" not in v.frames["F2"].states
+    assert heard.count(("networkidle", "F1")) == 1, heard
+
+
 def test_the_silence_before_a_document_commits_does_not_count_for_it(monkeypatch):
     """⛔ networkidle's half second of quiet is the NEW document's, counted from its commit at the earliest, as in
     Playwright (`Frame._onClearLifecycle` restarts the idle timer at the commit).
