@@ -1,4 +1,6 @@
 """A user who presses a control again does not move the mouse: the pointer is on it and the pause was short (F340)."""
+import pytest
+
 from invisible_core import juggler
 from invisible_core.juggler.actions import Actions
 
@@ -57,3 +59,45 @@ def test_a_held_button_is_not_a_rest():
     assert page.pointer_rest_ms() is None
     page._mouse_event("mouseup", (5.0, 5.0), buttons=0, click_count=1)
     assert page.pointer_rest_ms() is not None
+
+
+class _Scale:
+    def __init__(self, ratio):
+        self.ratio = ratio
+
+    def evaluate(self, frame, expression):
+        assert (frame, expression) == ("main", "window.devicePixelRatio")
+        return self.ratio
+
+
+def _hovering(monkeypatch, ratio):
+    """A page whose `hover` runs its own action on the point handed as `position`, on an element every point of which answers."""
+    page, connection = _page()
+    page.lifecycle = type("Lifecycle", (), {"main_frame": "main"})()
+    page.inj = _Scale(ratio)
+    monkeypatch.setattr(page, "hit_target", lambda f, element, point: "done")
+    monkeypatch.setattr(page, "_retry", lambda selector, run, **how: run("main", "E", how["position"]))
+    return page, connection
+
+
+@pytest.mark.parametrize("ratio, again", [(1.0, (170.0, 120.0)), (1.25, (170.0, 120.0)), (1.25, (170.6, 120.0))])
+def test_a_hover_on_the_pixel_the_pointer_is_on_moves_beside_it_first(monkeypatch, ratio, again):
+    page, connection = _hovering(monkeypatch, ratio)
+    page.hover("#x", position=(170.0, 120.0))
+    del connection.sent[:]
+    with page.resting():
+        page.hover("#x", position=again)
+    assert [kind for kind, _, _ in connection.sent] == ["mousemove", "mousemove"]
+    beside, onto = connection.sent
+    assert onto == ("mousemove",) + again
+    for other in (again, (170.0, 120.0)):
+        assert abs(beside[1] - other[0]) * ratio >= 1 or abs(beside[2] - other[1]) * ratio >= 1
+
+
+@pytest.mark.parametrize("ratio, there", [(1.0, (171.0, 120.0)), (1.25, (170.8, 120.0)), (1.0, (170.0, 160.0))])
+def test_a_hover_on_another_pixel_sends_one_move(monkeypatch, ratio, there):
+    page, connection = _hovering(monkeypatch, ratio)
+    page.hover("#x", position=(170.0, 120.0))
+    del connection.sent[:]
+    page.hover("#x", position=there)
+    assert connection.sent == [("mousemove",) + there]

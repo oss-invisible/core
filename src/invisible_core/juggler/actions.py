@@ -810,17 +810,18 @@ class Actions:
         def run(f, element, point):
             # The move IS the action here, so there is nothing to approach
             # first: the check sits immediately before the only event.
-            # A pointer already on the point emits nothing: there is no event
-            # to check the landing of.
-            there = self._already_at(point)
+            def approach():
+                self._approach(point, stop_short=True)
+                self._step_aside(f, element, point, force=bool(opts.get("force")))
+
             return self._act_on_target(
                 f, element, point,
-                approach=lambda: self._approach(point, stop_short=True),
-                commit=(lambda: point) if there else (lambda: self._mouse_event("mousemove", point) or point),
+                approach=approach,
+                commit=lambda: self._mouse_event("mousemove", point) or point,
                 force=bool(opts.get("force")),
                 # The one event a hover emits. Without this the check after
                 # the commit would ask about a press that never went out.
-                lands=() if there else ("mousemove",))
+                lands=("mousemove",))
         return self._retry(selector, run, timeout=timeout, element_id=element_id,
                            frame_id=frame_id, position=position, **opts)
 
@@ -1148,6 +1149,30 @@ class Actions:
             return 1
         return self._glide(point, buttons=buttons, modifiers=modifiers,
                            stop_short=stop_short)
+
+    def _step_aside(self, f, element, point, *, force: bool = False) -> None:
+        """Before a hover: when the move onto `point` would stay on the pixel of the screen of the last one, move beside it first.
+
+        `hover()` promises that the pointer is on the element now. The engine drops a move that stays on its pixel, as Windows does for
+        a mouse that stands still, so after a navigation a hover on the same point would reach no element. A person whose hand is
+        already there moves it. Only hover does this: `mouse.move` onto the same point stays silent, as with a real mouse.
+        """
+        if self._pointer_at is None:
+            return
+        dx, dy = abs(self.position[0] - point[0]), abs(self.position[1] - point[1])
+        # No scale times zoom is under a quarter: farther apart than this the pixels differ, and the page is not asked.
+        if dx >= 4 or dy >= 4:
+            return
+        ratio = self.inj.evaluate(self.lifecycle.main_frame, "window.devicePixelRatio")
+        # Under one device pixel apart the two may round to the same one (the offset of the window on the screen is not known here).
+        if dx * ratio >= 1 or dy * ratio >= 1:
+            return
+        step = 2 / ratio  # two device pixels: another pixel than both the last move's and the point's
+        x, y = point
+        for beside in ((x + step, y), (x - step, y), (x, y + step), (x, y - step)):
+            if force or self.hit_target(f, element, beside) == "done":
+                self._mouse_event("mousemove", beside)
+                return
 
     def pointer_rest_ms(self) -> Optional[float]:
         """Milliseconds since the last pointer event, None before the first one or while a button is held (`presses_where_it_is`)."""
