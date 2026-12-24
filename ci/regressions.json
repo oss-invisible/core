@@ -351,7 +351,7 @@
   ],
   "defect": "the preferences of get_default_stealth_prefs did not say which machine they declare, so a server given only them composed a second machine at random: two screens, Windows versions and networks under one page (F254)",
   "fix": "oss-invisible/core@d5153d2703380e4a846d341c7896f229790f2276",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#517",
   "added": "2026-12-23"
  },
  {
