@@ -3172,5 +3172,16 @@
   "fix": "oss-invisible/core@5e2085cfee183fb0b269f97b2565a51489361005",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hand_on_the_control_presses_where_it_is.py::test_a_hover_on_the_pixel_the_pointer_is_on_moves_beside_it_first[1.0-again0]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "hover() on the pixel of the last mouse move sent no move the page could get (the engine drops a move that stays on its pixel, and a resting hand sent none): after a navigation the element under the pointer got no mouseover",
+  "fix": "oss-invisible/core@3a714acbdbef59f99c34482aa18b27856b06bd9e",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]
