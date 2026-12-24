@@ -32,7 +32,7 @@ from typing import Optional
 
 from .. import _floats
 from . import _pacing
-from .connection import ReplyTimeout
+from .connection import ProtocolError, ReplyTimeout
 from .deadline import Deadline
 from .injected import ContextDestroyed, EvaluationError
 from ._stroke import Stroke
@@ -42,6 +42,9 @@ from .keyboard import BUTTON_MASK, Keyboard
 #: them. `stable` is the most expensive (waits two frames) and comes first
 #: because it is also the one that most often isn't true yet.
 ACTION_STATES = ["visible", "stable", "enabled"]
+#: What `Page.scrollIntoViewIfNeeded` says of a node the page has taken away, and the reason the loop gives for it.
+_NODE_GONE = (("Node is detached from document", "the node detached while I was using it"),
+              ("Node does not have a layout object", "the element has no quad (it isn't visible)"))
 
 
 class ElementNotActionable(TimeoutError):
@@ -379,7 +382,17 @@ class Actions:
         reason = "haven't tried yet"
         turns = 0
         misses = 0
+
+        def end_in_time():
+            if deadline.passed():
+                raise ElementNotActionable(
+                    "%r not actionable in %.0fs after %d attempts. Last "
+                    "reason: %s" % (selector, timeout, turns, reason))
+
         while True:
+            # Here too, and not only at the end of a turn: a turn that starts over from its middle (`continue`) never gets there.
+            if turns:
+                end_in_time()
             turns += 1
             element = None
             ours = False
@@ -452,7 +465,9 @@ class Actions:
                             rect = {"x": offset[0], "y": offset[1], "width": 0, "height": 0}
                         self.inj.scroll_into_view(f, element, rect)
                         moved = self._center_point(f, element, position, deadline)
-                        if moved != point and not force:
+                        # Only an action that waits for the element to stand still starts over: `select_text` does not, and an
+                        # element that never stops moving would have it start over for ever.
+                        if moved != point and not force and "stable" in states:
                             reason = ("the element was not in full view; "
                                       "scrolled it in and starting over")
                             continue
@@ -525,6 +540,16 @@ class Actions:
                 if acting:
                     raise
                 reason = "the page did not answer in time (%s)" % e
+            except ProtocolError as e:
+                # ⛔ THE PAGE TOOK THE NODE AWAY BETWEEN ITS QUAD AND THE SCROLL, and the engine refuses the scroll with one of two
+                # sentences (`_NODE_GONE`). It is "notconnected" and "no quad" again, said by the engine: a page that draws its
+                # list again and again does it at any moment, and the scroll is asked on every turn. Playwright's server reads the
+                # same two sentences as `error:notconnected` and `error:notvisible`. Any other refusal is the caller's, and so are
+                # these two for a client that tries once: Selenium's stale element is the engine's sentence.
+                gone = next((said for text, said in _NODE_GONE if text in str(e)), None)
+                if acting or once or gone is None:
+                    raise
+                reason = gone
             except WrongHitTarget as e:
                 # ⛔ This too is a condition of the WORLD, not a failure: the
                 # point stopped belonging to the element before we committed,
@@ -558,10 +583,7 @@ class Actions:
             if once:
                 raise ElementNotActionable(
                     "%r not actionable: %s" % (selector, reason))
-            if deadline.passed():
-                raise ElementNotActionable(
-                    "%r not actionable in %.0fs after %d attempts. Last "
-                    "reason: %s" % (selector, timeout, turns, reason))
+            end_in_time()
             time.sleep(0.05)
 
     # ── the hit target ──────────────────────────────────────────────────────
