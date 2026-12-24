@@ -151,7 +151,7 @@ HELD = {
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
         "prefs on Linux": "a3d0190f5b25552d7ebdcb7f5f5f3b61ddbd83e57ff3c636dfb7c840a8d63ddd",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
-        "hand": {"linux": "f6b636935b205e162aca093cd8d50c81eaaa4e3e39173fa90da7feb4afccb7e5",
+        "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
@@ -315,9 +315,9 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows; the
-#: hand's were taken again for F331.
+#: hand's were taken again for F331, and for the wheel's notches of 8e94abb3 (the Linux value from the jobs of CI on 6e60a902).
 MAIN = {
-    "hand": {"linux": "f6b636935b205e162aca093cd8d50c81eaaa4e3e39173fa90da7feb4afccb7e5",
+    "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
              "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
