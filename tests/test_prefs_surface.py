@@ -438,6 +438,8 @@ def test_the_font_manifest_travels_with_the_profile():
     #: the optical sizes. The same Firefox 159 retail (BuildID 20261022150525, Windows 11 26200) answers the seven
     #: optical-size names (Segoe UI Variable Display/Small, five Sitka sizes) when a page asks for them before their
     #: family, and draws the fallback only after the family was asked for; the engine answers them always (2a769b85).
+    #: The difference is compared with retail by the family_first reading of the wrapper's
+    #: tests/test_the_font_names_are_those_of_retail_e2e.py, where it is declared (F357).
     #: kFontSubstitutes of StandardFonts-win10.inc is not
     #: one of the sources: gfxDWriteFontList applies it only under
     #: resistFingerprinting (RFPTarget::UseHardcodedFontSubstitutes).
