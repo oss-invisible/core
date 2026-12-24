@@ -72,7 +72,6 @@ def windows_zone_name(zone: str, country: Optional[str]) -> str:
     return WINDOWS_ZONES[holding[0]]["001"][0] if holding else zone
 
 
-@functools.lru_cache(maxsize=None)
 def _spellings() -> "tuple[frozenset, dict[str, str]]":
     """The names a Windows PC shows (the first of each entry), and ``{another name of the database: the one of them it is}``."""
     links, current = _links(), _zone_tab()

@@ -13,7 +13,7 @@ from invisible_core._fpforge import generate_profile
 from invisible_core.launch import build_launch_plan
 from invisible_core.prefs import compose_session_prefs
 
-from tests._exit_support import an_exit
+from _exit_support import an_exit
 
 #: Two servers of a test: an IPv4 one and an IPv6 one in 3fff::/20 (RFC 9637, documentation).
 CUSTOM = ["198.51.100.1:3478", "[3fff:0:1::1]:3478"]

@@ -227,6 +227,9 @@ class _Recorder:
     def scroll_into_view(self, frame, element, rect=None):
         return None
 
+    def scroll_element(self, frame, element, align):
+        return None
+
     def dispose(self, frame, element):
         self.disposed.append(element)
 
@@ -354,7 +357,7 @@ def test_a_new_attempt_after_a_point_on_something_else_turns_the_alignment_as_pl
     rec.frame_origin = lambda frame: {"x": 0, "y": 0}
     rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append("protocol")
     rec.scroll_element = lambda frame, element, align: scrolled.append(align)
-    a.click("#x", frame_id="child-frame", timeout=10.0, trial=True)
+    a.click("#x", frame_id="child-frame", trial=True)
     assert scrolled == ["protocol", "end", "center", "start", "protocol", "end"]
 
 
@@ -362,5 +365,5 @@ def test_a_first_attempt_that_hits_scrolls_nothing_of_its_own():
     a, rec = _recording_actions()
     scrolled = []
     rec.scroll_element = lambda frame, element, align: scrolled.append(align)
-    a.click("#x", timeout=1.0, trial=True)
+    a.click("#x", trial=True)
     assert scrolled == []

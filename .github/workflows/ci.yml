@@ -1198,7 +1198,7 @@ jobs:
         run: python scripts/retail/zone_names_on_windows.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/zones"
 
   gate:
-    needs: [noreply-identity, zone-names-are-the-ones-of-windows, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
+    needs: [noreply-identity, tests, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
             engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge]
     if: always()

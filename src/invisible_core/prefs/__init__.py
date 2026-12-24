@@ -113,7 +113,7 @@ def compose(nodes: Iterable[Union[Pref, PrefBlock]], profile: Profile,
     return out
 
 
-NODES = _declared(screen.NODES + desktop.NODES + privacy.NODES + fonts.NODES + media.NODES + gpu.NODES
+NODES = _declared(screen.NODES + desktop.NODES + privacy.NODES + fonts.NODES + gpu.NODES + media.NODES
                   + navigator.NODES + session.NODES)
 
 
