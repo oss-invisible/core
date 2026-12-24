@@ -66,6 +66,15 @@ class ActionMissed(RuntimeError):
     """
 
 
+#: How the element is scrolled when an attempt ended with the point on something else, in the order Playwright's server takes them
+#: (`_retryPointerAction`): None is the engine's "only if needed" scroll of the point, then the element scrolled to the end, the centre
+#: and the start of its boxes, and over again. The engine moves only the axis that is out of view, so a point that is in view but under
+#: an overlay scrollbar, or a sticky header, stays where it is however many times it is asked.
+#: The element's scroll is `scrollIntoView`, so the page gets no wheel events from it, as from the engine's scroll of the point. A
+#: change that makes scrolling go through the wheel has to take this path through the wheel too.
+_RETRY_ALIGNMENTS = (None, "end", "center", "start")
+
+
 class WrongHitTarget(RuntimeError):
     """The event would have landed on ANOTHER element. RETRYABLE condition.
 
@@ -369,6 +378,7 @@ class Actions:
         deadline = Deadline(timeout)
         reason = "haven't tried yet"
         turns = 0
+        misses = 0
         while True:
             turns += 1
             element = None
@@ -430,8 +440,13 @@ class Actions:
                     # ⛔ The quad is in the MAIN frame's pixels and the engine reads the rect in the element's frame: under a
                     # transform on an iframe (scale) they differ. In a child frame, with no `position`, the whole element is
                     # asked for instead.
+                    # Another attempt after a point that was not the element's: the whole element is taken to the end, the centre or
+                    # the start, whether or not the point is in view, in place of the engine's scroll, as Playwright's server does.
+                    align = _RETRY_ALIGNMENTS[misses % len(_RETRY_ALIGNMENTS)]
+                    if align is not None:
+                        self.inj.scroll_element(f, element, align)
                     point, offset = self._aim(f, element, position, deadline)
-                    if point is not None:
+                    if point is not None and align is None:
                         rect = None
                         if position is not None or f == self.lifecycle.main_frame:
                             rect = {"x": offset[0], "y": offset[1], "width": 0, "height": 0}
@@ -530,6 +545,7 @@ class Actions:
                 # to report something about what it did afterwards must say so
                 # in its RESULT: a retry loop cannot un-press a button, so it
                 # must never be handed a reason to press one twice.
+                misses += 1
                 reason = "the event would have landed elsewhere (%s)" % e
             finally:
                 # Only what this loop resolved. Disposing the caller's handle

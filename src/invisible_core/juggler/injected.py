@@ -789,6 +789,15 @@ class InjectedScript:
         self.c.send("Page.scrollIntoViewIfNeeded", params,
                     session=self.session)
 
+    def scroll_element(self, frame_id: str, element: str, align: str) -> None:
+        """Scroll the whole element to `align` ("end", "center" or "start") on both axes, instantly, whether or not it is in view:
+        what Playwright's server does from its second attempt at a pointer action on. It is the element's own `scrollIntoView` called
+        from the utility world, whose Xray reaches Gecko's method, so a page that replaced it is not called.
+        """
+        self.call(frame_id,
+                  "(injected, el, at) => { if (el.nodeType === 1) el.scrollIntoView({block: at, inline: at, behavior: 'instant'}); }",
+                  {"objectId": element}, align)
+
     def frame_origin(self, frame_id: str) -> dict:
         """Where this frame's viewport starts, in the css pixels of the MAIN
         frame's viewport: `{"x": ..., "y": ...}`.
