@@ -451,11 +451,14 @@ def test_the_font_manifest_travels_with_the_profile():
     from invisible_core._fpforge import generate_profile
     manifest = generate_profile(42).font.manifest
     assert manifest.count("\nF|") >= 60, "famiglie assenti dal manifest"
-    #: 38: the FontSubstitutes of the reference registry, sDirectWriteSubs and
-    #: the optical sizes. kFontSubstitutes of StandardFonts-win10.inc is not
+    #: 31: the FontSubstitutes of the reference registry, sDirectWriteSubs and
+    #: the default optical size of each opsz family ("Text"). Firefox 159 retail
+    #: (BuildID 20261022150525) on Windows 11 26200 and on Server 26100 draws the
+    #: other optical-size names (Segoe UI Variable Display/Small, five Sitka
+    #: sizes) as the fallback. kFontSubstitutes of StandardFonts-win10.inc is not
     #: one of the sources: gfxDWriteFontList applies it only under
     #: resistFingerprinting (RFPTarget::UseHardcodedFontSubstitutes).
-    assert manifest.count("\nA|") == 38, "the alias table is not the one of retail"
+    assert manifest.count("\nA|") == 31, "the alias table is not the one of retail"
     assert manifest.count("\nS|") >= 100, "the per-script fallback table is missing"
     #: ⛔ The `L|` row is NOT asserted any more, and it was taken out of the
     #: manifest on 2026-08-17. It was dead data protected by a test: the

@@ -84,12 +84,15 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
-from typing import (Any, Callable, Dict, Iterable, List, Optional, Sequence,
+from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence,
                     Tuple)
 
 from .._floats import exact_sum, log2 as exact_log2
 from .._fpforge.draw import check_seed
 from ..seedmix import sub_seed
+
+if TYPE_CHECKING:
+    from ._motion import CursorMotion
 
 __all__ = [
     "Step",

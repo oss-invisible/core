@@ -92,8 +92,8 @@ jobs:
           python scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper --version "$VERSION"
       # Where the judge and the list are read from (the checkout is one commit deep). The JUDGE SCRIPT is always the wrapper's main (origin/main,
       # fetched on every event: outside a release at the commit `wrapper-job-needed` resolved with the rest, on a release by name). The LIST (required-suites.json and its fragments) is main's on a pull request and a push; on a RELEASE (a tag, a
-      # manual run) the wrapper's previous PUBLISHED release, the highest version of `released` in the declared commit's PUBLISHED.json below the
-      # declared commit's own version, read at its tag. None, or a tag that cannot be fetched, is red. The RETIRED tests (retired-tests.json) are
+      # manual run) the wrapper's previous PUBLISHED release, the declared commit's own version when `released` of its PUBLISHED.json holds it, else the highest one below it,
+      # read at its tag. None, or a tag that cannot be fetched, is red. The RETIRED tests (retired-tests.json) are
       # main's on every event: a test main retired after the previous release is in main's list only, and each entry counts only while the floor
       # it is compared with is still its `from_min_tests`, so main's list is right against an older release's list too.
       - name: the wrapper's judge from main, its list from main or from its previous release on a tag

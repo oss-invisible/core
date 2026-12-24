@@ -723,14 +723,32 @@ PROOF_NOT_JUDGED = ("the version proof is judged in the release/* pull request, 
                     "ci/wrapper-proof.json is written by step 4c of the release")
 
 
-def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "") -> tuple[bool, str]:
+#: The files whose change by a pull request makes it a release, whatever its branch is called (release_proof.py refuses to run on a `release/*` one).
+RELEASE_FILES = ("ci/wrapper-proof.json", "src/invisible_core/_version.py")
+
+
+def changed_release_files(cwd=".") -> tuple[str, ...] | None:
+    """The RELEASE_FILES this pull request changes: HEAD is the merge commit the checkout of a pull request is on, its first parent the base.
+    None when HEAD is not a merge commit or git cannot say: the caller judges."""
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+
+    if git("rev-parse", "-q", "--verify", "HEAD^2").returncode != 0:
+        return None
+    done = git("diff", "--name-only", "HEAD^1", "HEAD", "--", *RELEASE_FILES)
+    return tuple(done.stdout.split()) if done.returncode == 0 else None
+
+
+def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "",
+                changed: tuple[str, ...] | None = ()) -> tuple[bool, str]:
     """(strict, why): does this run judge the version of ci/wrapper-proof.json (the wrapper commit pins THIS core, and the series run it
     names ran THIS seal)?
 
     The file is written by step 4c of the release, from the release-plan of a green run of the series, and a proof of a version exists only
     after that version's seal: between the seal and the release the file is the PREVIOUS release's and cannot pin this tree. So it is judged
     where a release is: a tag or a manual run (``is_release_event``), a merge group, a push to main, and a pull request whose head branch is
-    `release/*`. Anywhere else (a pull request from another branch, a push of another branch) the form of the file and the existence of its
+    `release/*` or that changes one of RELEASE_FILES (``changed``; None, when that cannot be read, is judged too). Anywhere else (a pull
+    request from another branch that leaves both alone, a push of another branch) the form of the file and the existence of its
     commit are still checked, and the version proof is not. An event this function does not know is strict: it is red, never skipped."""
     if is_release_event(event, ref_type or None):
         return True, f"event `{event}` is a release"
@@ -743,6 +761,10 @@ def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "
     if event == "pull_request":
         if (head_ref or "").startswith("release/"):
             return True, f"the head branch `{head_ref}` is a release branch"
+        if changed is None:
+            return True, "the files of the pull request cannot be read: judged, never skipped"
+        if changed:
+            return True, f"the pull request changes {', '.join(changed)}"
         return False, PROOF_NOT_JUDGED
     return True, f"the event `{event}` has no rule: judged as a release, never skipped"
 
@@ -925,6 +947,15 @@ def previous_release(published, version: str) -> str:
     return "v" + max(lower, key=_version_key)
 
 
+def release_of_declared_commit(published, version: str) -> str:
+    """The tag of the release a declared commit is compared with. A commit whose own version is already in ``published["released"]`` still says the number of
+    the last release, so that release is the one; a commit with a number of its own is compared with the highest one below it."""
+    released = published.get("released") if isinstance(published, dict) else None
+    if isinstance(released, list) and any(isinstance(e, dict) and e.get("version") == version for e in released) and _VERSION.fullmatch(version):
+        return "v" + version
+    return previous_release(published, version)
+
+
 def project_version(pyproject_text: str) -> str:
     import tomllib
     version = tomllib.loads(pyproject_text).get("project", {}).get("version")
@@ -985,8 +1016,10 @@ def proof_version(event: str, ref_type: str | None, ref_name: str, root: Path | 
 def _cmd_previous_release(args) -> int:
     try:
         published = json.loads(Path(args.published).read_text(encoding="utf-8"))
-        version = args.version or project_version(Path(args.pyproject).read_text(encoding="utf-8"))
-        print(previous_release(published, version))
+        if args.version:
+            print(previous_release(published, args.version))
+        else:
+            print(release_of_declared_commit(published, project_version(Path(args.pyproject).read_text(encoding="utf-8"))))
     except (OSError, ValueError, ProofError) as exc:
         print(f"previous-release: {exc}", file=sys.stderr)
         return 1
@@ -1008,8 +1041,9 @@ def _cmd_tree_version(_args) -> int:
 
 
 def _cmd_proof_scope(_args) -> int:
-    strict, why = proof_scope(os.environ.get("GITHUB_EVENT_NAME", ""), os.environ.get("GITHUB_REF", ""),
-                              os.environ.get("GITHUB_REF_TYPE", ""), os.environ.get("GITHUB_HEAD_REF", ""))
+    event = os.environ.get("GITHUB_EVENT_NAME", "")
+    strict, why = proof_scope(event, os.environ.get("GITHUB_REF", ""), os.environ.get("GITHUB_REF_TYPE", ""),
+                              os.environ.get("GITHUB_HEAD_REF", ""), changed_release_files() if event == "pull_request" else ())
     if strict:
         print(f"proof-scope: the version of ci/wrapper-proof.json is judged here ({why})", file=sys.stderr)
     else:

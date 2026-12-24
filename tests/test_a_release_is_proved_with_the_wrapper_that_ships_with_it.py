@@ -44,11 +44,6 @@ SERIES_COMMIT = "063dde5e829e465bd3fccb2857b399d130c6b7d4"
 SERIES_RUN_71 = 46313359597
 SERIES_COMMIT_71 = "6f09ecfbd218413d0bae815aab37cdc3a57fce8e"
 PROOF = {"wrapper_commit": SHA_NEW, "series_run": SERIES_RUN}
-# What THIS tree's ci/wrapper-proof.json holds, and the core version it proves: on the release branch, the wrapper release that pins this core
-# and the final candidate's run. Placeholders until the run is green: the proof file is refused (series_run 0) and this test is red, so the branch cannot ship.
-THIS_TREE_WRAPPER = "7791342bf9a8006fb813cf624dd8374c3c96ee14"
-THIS_TREE_RUN = 50908772307
-THIS_PROOF_VERSION = "77.91.0"
 
 # The `released` versions of PUBLISHED.json of the core at tag v70.83.0 (commit 8ebfd09 of oss-invisible/core), in file order.
 CORE_RELEASED_AT_70_83_0 = """
@@ -150,6 +145,17 @@ def test_the_previous_release_subcommand_prints_the_tag_and_is_red_without_one(t
     assert capsys.readouterr().out.strip().splitlines()[-1] == "v0.59.0"
 
 
+def test_a_declared_commit_that_still_says_a_published_number_is_compared_with_that_release(tmp_path, capsys):
+    """The proof of core 77.92.0 named a wrapper commit of main that still said 77.65.2, published: the release before it read as 77.65.0, whose list had
+    no row of the newer suites."""
+    ledger = tmp_path / "PUBLISHED.json"
+    ledger.write_text(json.dumps(_published(WRAPPER_RELEASED_AT_0_60_0 + ["0.60.0"])), encoding="utf-8")
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(PYPROJECT_B39B7F65, encoding="utf-8")
+    assert _run(["previous-release", "--published", str(ledger), "--pyproject", str(pyproject)]) == 0
+    assert capsys.readouterr().out.strip().splitlines()[-1] == "v0.60.0"
+
+
 def test_the_version_a_release_proves_is_the_tag_or_the_tree(tmp_path):
     mod = _load_script()
     assert mod.proof_version("push", "tag", "v70.83.0") == "70.83.0"
@@ -173,19 +179,16 @@ def _write_proof(path: Path, value) -> Path:
 
 
 def test_the_proof_file_of_this_tree_is_well_formed_and_names_the_wrapper_that_pins_this_core():
+    """scripts/release_proof.py writes the file from the release plan of the run, and nothing else does: a second copy of its values in this
+    test was a step by hand in every release. That the commit it names pins this core, and that its run proved that commit on the engine of
+    the seal, is judged with the two in hand (`check-wrapper-proof` and `check-release-plan`) where a release is (`proof_scope`: a pull request
+    from a `release/*` branch or one that changes the proof or the version, a push to main, the merge group) and on the tag
+    (wrapper-proof.yml). The tests below hold those steps."""
     mod = _load_script()
-    assert mod.read_wrapper_proof(ROOT / "ci" / "wrapper-proof.json") == THIS_TREE_WRAPPER
-    assert mod.read_proof(ROOT / "ci" / "wrapper-proof.json") == {"wrapper_commit": THIS_TREE_WRAPPER, "series_run": THIS_TREE_RUN}
-    # Two cases, and no third. THE PROOF IS OF THE VERSION OF THE TREE: _version.py is the number the wrapper release pins. THE VERSION OF THE TREE
-    # IS NOT PUBLISHED YET (a line is open, the release pull request has not rewritten the proof): the proof is of the last published version.
-    # A release itself takes neither on trust: `check-wrapper-proof` refuses a wrapper that does not pin the version of the tag.
-    tree = mod.tree_version(ROOT)
-    if tree != THIS_PROOF_VERSION:
-        published = json.loads((ROOT / "PUBLISHED.json").read_text(encoding="utf-8"))
-        assert tree not in [e["version"] for e in published["released"]], (
-            f"{tree} is published and the proof is still of {THIS_PROOF_VERSION}")
-        assert mod.previous_release(published, tree) == "v" + THIS_PROOF_VERSION, (
-            f"the tree is {tree}, not published: the proof is of the last published version, not of {THIS_PROOF_VERSION}")
+    path = ROOT / "ci" / "wrapper-proof.json"
+    proof = mod.read_proof(path)
+    assert sorted(proof) == ["series_run", "wrapper_commit"]
+    assert mod.read_wrapper_proof(path) == proof["wrapper_commit"]
 
 
 @pytest.mark.parametrize("content", [

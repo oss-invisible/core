@@ -3108,6 +3108,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_juggler_lifecycle.py::test_the_commit_of_a_document_whose_request_failed_is_the_error_page",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto of a page with a corrupted gzip body timed out where stock Playwright raises NS_ERROR_INVALID_CONTENT_ENCODING: Firefox commits the empty document before it reports such a stop, and the client ignored the failed document request",
+  "fix": "oss-invisible/core@e47cfe8702c90ad9547db87994ab26528cbd9d4d",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_prefs.py::test_the_http_cache_is_sized_as_on_a_pc_with_room_and_not_by_the_host",
   "os": [
    "linux",
@@ -3126,6 +3137,39 @@
   ],
   "defect": "a second action on the control the pointer was already on moved it to a new point first, which a hand does not do",
   "fix": "oss-invisible/core@a30638d268ff3a37fe6485df09110d0e681cfc62",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_window_whose_script_opened_a_prompt_is_adopted.py::test_the_window_is_adopted_with_the_prompt_open_and_the_prompt_is_accepted",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "adopting a window whose script had opened a prompt asked the page for its worlds, which it cannot answer until the prompt is closed",
+  "fix": "oss-invisible/core@e47fa9f86e80627933abd23e8eaf518336162276",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_a_release_pull_request_under_any_branch_name_is_judged",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the version and the series run of ci/wrapper-proof.json were judged on a pull request only when its head branch was release/*, where release_proof.py refuses to run: on the release pull request of core 77.92.0 (core#526) a wrong proof would have been seen only on the tag, and a tag is not deleted",
+  "fix": "oss-invisible/core@bf01f6056d822dd0ec10cbd7ac31d4d31e2ecf28",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_declared_commit_that_still_says_a_published_number_is_compared_with_that_release",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the release proof chose the previous release of the declared commit by taking the highest published version below its number: the commit of the proof of core 77.92.0 still said 77.65.2, already published, so the suite list of 77.65.0 was used",
+  "fix": "oss-invisible/core@5e2085cfee183fb0b269f97b2565a51489361005",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
  }

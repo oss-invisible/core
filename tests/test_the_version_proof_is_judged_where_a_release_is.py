@@ -125,15 +125,45 @@ def _run(script: str, core: Path, event: str, ref: str, ref_type: str, head_ref:
     return subprocess.run([_bash(), "--noprofile", "--norc", "-eo", "pipefail", "-c", script], cwd=core, env=env, capture_output=True, text=True)
 
 
+def _pull_request(core: Path, *changes: str) -> Path:
+    """Makes ``core`` the checkout of a pull request into its own state: a merge commit whose first parent is the base, and whose other parent
+    changes the files named (each gets a line more)."""
+    _git(core, "init", "-q", "-b", "base")
+    _git(core, "add", "scripts", "ci", "src")
+    commit = ("-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m")
+    _git(core, *commit, "base")
+    _git(core, "checkout", "-q", "-b", "topic")
+    for name in ("notes.txt", *changes):
+        with open(core / name, "a", encoding="utf-8", newline="\n") as f:
+            f.write("\n")
+        _git(core, "add", name)
+    _git(core, *commit, "topic")
+    _git(core, "checkout", "-q", "base")
+    _git(core, "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "-m", "merge", "topic")
+    return core
+
+
 PIN_STEP = "the wrapper commit it names pins this core"
 SERIES_STEP = "the series run it names ran that wrapper commit"
 
 
 def test_outside_a_release_the_pin_of_the_previous_release_is_not_judged_and_the_run_says_where_it_is(tmp_path):
     core, _ = _tree(tmp_path)
+    _pull_request(core)
     done = _run(_ci_step(PIN_STEP)["run"], core, "pull_request", "refs/pull/457/merge", "branch", "e77/persona-live")
     assert done.returncode == 0, done.stderr
     assert LINE in done.stderr
+
+
+@pytest.mark.parametrize("changed", ["ci/wrapper-proof.json", "src/invisible_core/_version.py"])
+def test_a_release_pull_request_under_any_branch_name_is_judged(tmp_path, changed):
+    """core#526: a pull request from `r78/release-…` into the line changes the proof, and its version was not judged before the tag."""
+    core, _ = _tree(tmp_path)
+    _pull_request(core, changed)
+    done = _run(_ci_step(PIN_STEP)["run"], core, "pull_request", "refs/pull/526/merge", "branch", "r78/release-77.92.0")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert LINE not in done.stderr
+    assert "76.90.0" in done.stderr, done.stderr
 
 
 @pytest.mark.parametrize("event, ref, ref_type, head_ref", [
@@ -195,6 +225,7 @@ def test_the_series_step_is_the_same_text_on_every_path_and_has_no_condition():
 
 def test_outside_a_release_the_series_run_of_the_previous_release_is_not_asked(tmp_path):
     core, _ = _tree(tmp_path)   # no `gh` is stood in: a run that asked the series' API would fail
+    _pull_request(core)
     done = _run("bash scripts/verify_series_run.sh", core, "pull_request", "refs/pull/457/merge", "branch", "e77/persona-live")
     assert done.returncode == 0, done.stderr
     assert LINE in done.stderr
