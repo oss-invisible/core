@@ -138,6 +138,43 @@ jobs:
         shell: bash
         run: python -m invisible_core.release publish --verify-index --repository pypi --dry-run
 
+      - name: delete the tag this run made
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${REHEARSAL_TAG:-}" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$REHEARSAL_TAG" && echo "deleted the tag $REHEARSAL_TAG"
+          fi
+
+  record:
+    # A job of its own, as `upload` is in publish.yml: a fresh checkout, where no step installed the hooks.
+    name: 9-12. the ledger entry and the release page
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      LEDGER_PROBE: probe/78-ledger-rehearsal-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: the tree of the line, again
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin release/77.x main
+          git checkout --quiet --detach origin/release/77.x
+          python -m pip install --quiet --upgrade pip build hatchling twine
+          python -m pip install --quiet -e .
+          echo "VERSION=$(python -c "import sys;sys.path.insert(0,'scripts');import release_line as r;print(r.tree_version())")" >> "$GITHUB_ENV"
+
       - name: 9. record the version and commit the ledger entry
         id: ledger
         shell: bash
@@ -160,8 +197,6 @@ jobs:
 
       - name: 11. the release page it would create
         shell: bash
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           awk -v v="$VERSION" '$0 ~ ("^## \\[" v "\\]") { p = 1; next } p && /^## \[/ { exit } p { print }' CHANGELOG.md > /tmp/notes.md
           echo "would: gh release create v$VERSION --title v$VERSION, with $(wc -l < /tmp/notes.md) lines of notes:"
@@ -176,13 +211,10 @@ jobs:
             "that the protection of release/77.x takes the ledger push of the token (if not, publish.yml falls back to ledger/<version>)" \
             "the job proof (wrapper-proof.yml), which runs in release-line and in publish.yml"
 
-      - name: delete the tag and the branch this run made
+      - name: delete the branch this run made
         if: always()
         shell: bash
         run: |
-          if [ -n "${REHEARSAL_TAG:-}" ]; then
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$REHEARSAL_TAG" && echo "deleted the tag $REHEARSAL_TAG"
-          fi
           if git ls-remote --exit-code --heads origin "$LEDGER_PROBE" > /dev/null; then
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$LEDGER_PROBE" && echo "deleted the branch $LEDGER_PROBE"
           fi
