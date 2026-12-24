@@ -6,9 +6,17 @@
 "use strict";
 // What navigator.requestMediaKeySystemAccess answers for PlayReady, Widevine and ClearKey, just after the start of the
 // browser and again after one and four minutes (a CDM Firefox downloads arrives in between).
-const SYSTEMS = ["com.microsoft.playready", "com.microsoft.playready.recommendation", "com.widevine.alpha", "org.w3.clearkey"];
+const SYSTEMS = ["com.microsoft.playready", "com.microsoft.playready.recommendation",
+  "com.microsoft.playready.recommendation.3000", "com.microsoft.playready.recommendation.3000.clearlead",
+  "com.microsoft.playready.hardware", "com.microsoft.playready.software", "com.widevine.alpha.experiment", "com.widevine.alpha", "org.w3.clearkey"];
 const CONFIG = [{initDataTypes: ["cenc"], videoCapabilities: [{contentType: 'video/mp4; codecs="avc1.42E01E"'}],
   audioCapabilities: [{contentType: 'audio/mp4; codecs="mp4a.40.2"'}]}];
+// decodingInfo takes the same road as requestMediaKeySystemAccess; its own answer is read too.
+const decoding = system => navigator.mediaCapabilities.decodingInfo({type: "media-source",
+  video: {contentType: 'video/mp4; codecs="avc1.42E01E"', width: 640, height: 360, bitrate: 500000, framerate: 30},
+  keySystemConfiguration: {keySystem: system, initDataType: "cenc", video: {}}}).then(
+    i => ({supported: i.supported, smooth: i.smooth, powerEfficient: i.powerEfficient, access: !!i.keySystemAccess}),
+    e => ({refused: e.name + ": " + e.message}));
 const AT_SECONDS = [0, 60, 240];
 const ask = system => Promise.race([
   navigator.requestMediaKeySystemAccess(system, CONFIG).then(
@@ -25,7 +33,8 @@ const ask = system => Promise.race([
     for (const at of AT_SECONDS) {
       await new Promise(r => setTimeout(r, Math.max(0, at * 1000 - (performance.now() - start))));
       const round = {at_seconds: at, systems: {}};
-      for (const s of SYSTEMS) { const t = performance.now(); const a = await ask(s); a.ms = Math.round(performance.now() - t); round.systems[s] = a; }
+      for (const s of SYSTEMS) { const t = performance.now(); const a = await ask(s); a.ms = Math.round(performance.now() - t); round.systems[s] = a;
+        const d = performance.now(); a.decodingInfo = await decoding(s); a.decodingInfo.ms = Math.round(performance.now() - d); }
       result.rounds.push(round);
     }
   } catch (e) {
