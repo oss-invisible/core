@@ -643,10 +643,11 @@ def junit_xml(*cases):
 class FakeGh:
     """The runner the prove command takes: `gh` is answered from tables, `git` runs for real (the toy clone is local)."""
 
-    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None, job_labels=None):
+    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None, job_labels=None, old_gh=False):
         self.names, self.files, self.logs, self.fail, self.pages = names, files, logs or {}, set(fail), pages
         self.job_run = job_run or {}  # job id -> the run it belongs to (default: run 777)
         self.job_labels = job_labels or {}  # job id -> its runs-on labels (default: a Linux build job)
+        self.old_gh = old_gh  # a gh from before `--allow-escape-sequences`: it knows no such flag and prints any log
         self.calls = []
 
     def __call__(self, argv):
@@ -665,8 +666,12 @@ class FakeGh:
             assert argv[2].startswith("repos/%s/" % SERIES_REPO)
             if not argv[2].endswith("/logs"):
                 return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(job), "run_id": self.job_run.get(job, 777), "name": "build", "labels": self.job_labels.get(job, ["latitude-1-1-linux-x86_64"])}), "")
+            if self.old_gh and "--allow-escape-sequences" in argv:
+                return subprocess.CompletedProcess(argv, 1, "", "unknown flag: --allow-escape-sequences")
             if job not in self.logs:
                 return subprocess.CompletedProcess(argv, 1, "", "no log")
+            if not self.old_gh and "\x1b" in self.logs[job] and "--allow-escape-sequences" not in argv:
+                return subprocess.CompletedProcess(argv, 1, "", "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway")
             return subprocess.CompletedProcess(argv, 0, self.logs[job], "")
         if argv[:3] == ["gh", "run", "download"]:
             assert argv[3] == "777" and argv[4:6] == ["-R", SERIES_REPO] and argv[6] == "-n" and argv[8] == "-D"
@@ -869,7 +874,15 @@ def test_a_compile_row_is_proved_by_the_error_line_in_the_job_log_of_a_series_be
     fake = compile_run(c)
     lines, problems = prove_with(repo, fake, [row(CID, c["fix"], **COMPILE)], tmp_path)
     assert problems == [] and lines[0].startswith("OK %s: the build of job 55 failed with that error line" % CID), (lines, problems)
-    assert ["gh", "api", "repos/%s/actions/jobs/55/logs" % SERIES_REPO] in fake.calls
+    assert ["gh", "api", "repos/%s/actions/jobs/55/logs" % SERIES_REPO, "--allow-escape-sequences"] in fake.calls
+
+
+@pytest.mark.parametrize("old_gh", [False, True], ids=["a_gh_that_refuses_escapes", "a_gh_that_does_not_know_the_flag"])
+def test_a_compile_row_reads_a_job_log_with_escape_sequences(toy, tmp_path, old_gh):
+    repo, c = toy
+    fake = compile_run(c, log="\x1b[1m" + LOG + "\x1b[0m", old_gh=old_gh)
+    lines, problems = prove_with(repo, fake, [row(CID, c["fix"], **COMPILE)], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: the build of job 55 failed with that error line" % CID), (lines, problems)
 
 
 @pytest.mark.parametrize("what, make, needle", [
