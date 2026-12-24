@@ -39,6 +39,9 @@ NODES = (
     # Linux only: it scans <GRE>/fonts with fontconfig (gfxFcPlatformFontList.cpp:1763, :1945), which a page cannot
     # read; on Windows it feeds the bundled collection DirectWrite draws from (gfxDWriteFontList.cpp:1684).
     fixed("gfx.bundled-fonts.activate", 0, source="gfxFcPlatformFontList.cpp:1763", on="linux"),
+    # A retail Firefox in use has loaded the other family names and answers every one at the first read. At 0 the
+    # engine never defers that load (gfxPlatformFontList.cpp, InitOtherFamilyNames).
+    fixed("gfx.font_loader.delay", 0, source="gfxPlatformFontList.cpp, InitOtherFamilyNames"),
     # Rasterisation: with the engine on these are read instead of the system's ClearType tuning.
     pref("gfx.font_rendering.cleartype_params.gamma", ("font.cleartype_gamma",)),
     pref("gfx.font_rendering.cleartype_params.enhanced_contrast", ("font.cleartype_contrast",)),
