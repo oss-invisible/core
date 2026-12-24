@@ -381,17 +381,7 @@ class InjectedScript:
                 self.contexts.clear()
 
     # ── the world ───────────────────────────────────────────────────────────
-    def install(self, timeout: Optional[float] = 30.0) -> None:
-        """Creates the utility world. An EMPTY script is enough: what
-        matters is the `worldName`, which is the only thing that makes
-        the context come into being.
-
-        `timeout=None` waits for the reply without a bound of its own: it ends with the reply, the end of the target or a closed pipe
-        (the construction of a popup, which waits as long as the engine takes)."""
-        with self._scripts_lock:
-            self._push_scripts(timeout)
-
-    def _push_scripts(self, timeout: Optional[float] = 30.0) -> None:
+    def _push_scripts(self) -> None:
         """Send the WHOLE list, because the command replaces it.
 
         ⛔ ONE PLACE OWNS THIS LIST. `Page.setInitScripts` takes the complete
@@ -402,7 +392,7 @@ class InjectedScript:
         script: it would look like the browser having no DOM.
         """
         self.c.send("Page.setInitScripts", {"scripts": init_script_list(self._init_scripts)},
-                    session=self.session, timeout=timeout)
+                    session=self.session, timeout=30.0)
 
     def add_init_script(self, source: str) -> None:
         """A script the caller wants run before anything on every document.
@@ -528,8 +518,8 @@ class InjectedScript:
             worlds = self._worlds_seen(frame_id)
             raise TimeoutError(
                 "the utility world (%s) has not been born for frame "
-                "%s in %.0fs. Worlds seen for that frame: %s. Did "
-                "you call install()?" % (UTILITY_WORLD, frame_id,
+                "%s in %.0fs. Worlds seen for that frame: %s. Was "
+                "the context's script list declared?" % (UTILITY_WORLD, frame_id,
                                          timeout, worlds or "none"))
         return context
 
@@ -1272,15 +1262,15 @@ class InjectedScript:
     def caller_context(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
         """The id of the caller's world for a frame [B322].
 
-        ⛔ IT EXISTS ONLY BECAUSE `install()` DECLARED IT. Until firefox-49 the
+        ⛔ IT EXISTS ONLY BECAUSE `WORLD_SCRIPTS` DECLARES IT. Until firefox-49 the
         caller's code ran in the page's own context, the one with the empty
         name; nothing here asks for that one any more.
         """
         context = self._world(frame_id, CALLER_WORLD, Deadline(timeout))
         if context is None:
             raise TimeoutError(
-                "the caller's world never appeared for frame %s - did "
-                "you call install()? Worlds seen: %s"
+                "the caller's world never appeared for frame %s - was "
+                "the context's script list declared? Worlds seen: %s"
                 % (frame_id, self._worlds_seen(frame_id)))
         return context
 

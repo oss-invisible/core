@@ -9,11 +9,13 @@ core holds one around the change and the send.
 from __future__ import annotations
 
 import threading
+from types import SimpleNamespace
 
 import pytest
 
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.injected import InjectedScript
+from invisible_core.juggler.instance import Context
 
 pytestmark = pytest.mark.unit
 
@@ -52,14 +54,20 @@ def test_a_change_made_while_another_is_sent_is_not_lost():
     assert engine.held == ["a", "b"]
 
 
-@pytest.mark.parametrize("given, sent", [({}, 30.0), ({"timeout": None}, None)])
-def test_the_bound_of_the_install_is_the_callers(given, sent):
+def test_the_declaration_of_the_worlds_is_one_command_to_the_context_with_no_bound_of_its_own():
+    """A window is born from the context's list; like every `Browser.*` command it ends with the reply or a closed pipe."""
     seen = []
 
-    class Engine(_Engine):
+    class Engine:
         def send(self, method, params=None, session=None, timeout="unsaid"):
-            seen.append((method, timeout))
+            seen.append((method, params, session, timeout))
             return {}
 
-    InjectedScript(Engine(), S).install(**given)
-    assert seen == [("Page.setInitScripts", sent)]
+    context = Context.__new__(Context)
+    context.browser = SimpleNamespace(conn=Engine())
+    context.context_id = "C1"
+    context._init_scripts = []
+    context._push_init_scripts()
+    assert seen == [("Browser.setInitScripts", {"browserContextId": "C1", "scripts": [
+        {"script": "", "worldName": "__ctx_aux__"},
+        {"script": "", "worldName": "__ctx_caller__", "worldKind": "caller"}]}, None, None)]
