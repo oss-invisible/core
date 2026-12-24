@@ -110,7 +110,10 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
-    return with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs)))) if os.environ.get(AS_THREE) else prefs
+    if not os.environ.get(AS_THREE):
+        return prefs
+    before = with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs))))
+    return with_the_ladder_of_before(lambda profile, platform: before)(profile, platform)
 
 
 #: The prefs added after the GPU pref so that a Linux build behaves as the Windows one (F127, F128, F132, F176): the same value for every seed.
