@@ -179,7 +179,7 @@ def test_the_middle_button_is_the_one_of_windows():
     ("slider.snapMultiplier", 6),
     ("full-screen-api.transition-duration.enter", "200 200"),
     ("full-screen-api.transition-duration.leave", "200 200"),
-    ("gfx.font_loader.delay", 60000),
+    ("gfx.font_loader.delay", 0),
     ("content.sink.pending_event_mode", 1),
 ])
 def test_a_preference_a_page_reads_has_the_value_of_the_windows_build(name, windows):

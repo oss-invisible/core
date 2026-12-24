@@ -109,14 +109,12 @@ BASELINE = (
     # The other preferences whose default differs from the Windows build and that a page can read through behaviour
     # (StaticPrefList.yaml, all.js and firefox.js, XP_WIN): the selection is not copied to the X11 primary selection, a
     # middle click on a link opens a tab, holding the button on a scrollbar track stops at the pointer, a thumb dragged
-    # away from its bar snaps back, the fullscreen transition takes its 200 ms, the names of the fallback fonts are read
-    # after a minute, and the parser yields to pending input while a page loads.
+    # away from its bar snaps back, the fullscreen transition takes its 200 ms, and the parser yields to pending input while a page loads.
     fixed("clipboard.autocopy", False, source=_XP_WIN),
     fixed("middlemouse.openNewWindow", False, source=_XP_WIN),
     fixed("layout.scrollbars.click_and_hold_track.continue_to_end", False, source=_XP_WIN),
     fixed("slider.snapMultiplier", 6, source=_XP_WIN),
     fixed("full-screen-api.transition-duration.enter", "200 200", source=_XP_WIN),
     fixed("full-screen-api.transition-duration.leave", "200 200", source=_XP_WIN),
-    fixed("gfx.font_loader.delay", 60000, source=_XP_WIN),
     fixed("content.sink.pending_event_mode", 1, source=_XP_WIN),
 )
