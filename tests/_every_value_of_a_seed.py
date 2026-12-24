@@ -91,10 +91,27 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
-    return with_the_fonts_of_before(prefs_of_before(prefs)) if os.environ.get(AS_THREE) else prefs
+    return with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs))) if os.environ.get(AS_THREE) else prefs
 
 
-#: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref: `wide-as-before` sets it, and the processes of the pool inherit it.
+#: The prefs added after the GPU pref so that a Linux build behaves as the Windows one (F127, F128, F176): the same value for every seed.
+WINDOWS_BUILD_PREFS = (
+    "middlemouse.paste", "middlemouse.scrollbarPosition", "general.autoScroll", "clipboard.autocopy", "middlemouse.openNewWindow",
+    "layout.scrollbars.click_and_hold_track.continue_to_end", "slider.snapMultiplier",
+    "full-screen-api.transition-duration.enter", "full-screen-api.transition-duration.leave", "gfx.font_loader.delay",
+    "content.sink.pending_event_mode", "dom.webgpu.service-workers.enabled",
+)
+
+
+def without_the_windows_build_prefs(prefs):
+    """The prefs without `WINDOWS_BUILD_PREFS`, each of which has to be there: a name that is not puts nothing back."""
+    prefs = dict(prefs)
+    for name in WINDOWS_BUILD_PREFS:
+        del prefs[name]
+    return prefs
+
+
+#: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref, without the prefs added since: `wide-as-before` sets it, and the processes of the pool inherit it.
 AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
 
 
@@ -114,7 +131,9 @@ def gpu_pref_as_three(prefs):
     """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`),
     with the `force_srgb` pref the core wrote until the engine declared the output colour profile, with the output latency
     before it was drawn, without the two bounds of the start delay, which did not exist, and without the two prefs of the
-    minimum track size, which the core declared after (their values: tests/test_window_frame_formulas.py)."""
+    minimum track size, which the core declared after (their values: tests/test_window_frame_formulas.py).
+    The card decoding AV1 in hardware is put back too, which the two codec prefs said before they followed the card
+    (data/machine/video_decode.json)."""
     from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
     prefs = dict(prefs)
     prefs["gfx.color_management.force_srgb"] = True
@@ -124,6 +143,10 @@ def gpu_pref_as_three(prefs):
     prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
     prefs["zoom.stealth.audio.output_latency_ms"] = LATENCY_BEFORE_ITS_DRAW
     del prefs["zoom.stealth.audio.start_delay_min_ms"], prefs["zoom.stealth.audio.start_delay_max_ms"]
+    support = prefs["zoom.stealth.media.decode_support"]
+    if support.endswith("video/av1|sw"):
+        prefs["zoom.stealth.media.decode_support"] = support[:-len("sw")] + "swhw"
+    prefs["zoom.stealth.media.decoding_info"] = prefs["zoom.stealth.media.decoding_info"].replace("|av01|110", "|av01|111")
     return prefs
 
 

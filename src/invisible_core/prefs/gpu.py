@@ -120,4 +120,7 @@ BASELINE = (
     fixed("zoom.stealth.canvas.substitute_pixels", True, source=_CANVAS),
     fixed("zoom.stealth.canvas.edge_tolerance", 4, source=_CANVAS),
     fixed("dom.webgpu.enabled", True, source=_WEBGPU),
+    # The same default, one line down (StaticPrefList.yaml `dom.webgpu.service-workers.enabled`: true on XP_WIN, early
+    # beta only elsewhere): a retail Windows service worker has `navigator.gpu`.
+    fixed("dom.webgpu.service-workers.enabled", True, source=_WEBGPU),
 )

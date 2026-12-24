@@ -23,11 +23,12 @@ WEBRTC_VIDEO = {"video/avc", "video/vp8", "video/vp9", "video/av1"}
 MODERN = "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
 
 
-def composed(av1_enabled=True, renderer=MODERN):
+def composed(av1_enabled=True, renderer=MODERN, device="rtx3060_62101"):
     codec = SimpleNamespace(av1_enabled=av1_enabled, webm_encoder_enabled=True,
                             mediasource_webm=True, mediasource_mp4=True)
     nodes = [n for n in NODES if all(p.startswith(("codec.", "gpu.")) for p in n.parents)]
-    return compose(nodes, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
+    return compose(nodes, SimpleNamespace(codec=codec,
+                                          gpu=SimpleNamespace(renderer=renderer, device=device)))
 
 
 def table(prefs, name):

@@ -38,20 +38,20 @@ def _most_run(country):
     return max(_COUNTRY_FIREFOX_BUILDS[country], key=lambda share: share[1])[0]
 
 
-@pytest.mark.parametrize("timezone,country", [
-    ("Europe/Rome", "IT"),
-    ("Europe/Oslo", "NO"),       # in zone.tab, and a link to Europe/Berlin in tzdata: its own country
-    ("Asia/Calcutta", "IN"),     # a former name, linked
-    ("US/Eastern", "US"),
-    ("Europe/Kiev", "UA"),
+@pytest.mark.parametrize("timezone,declared,country", [
+    ("Europe/Rome", "Europe/Rome", "IT"),
+    ("Europe/Oslo", "Europe/Oslo", "NO"),      # in zone.tab, and a link to Europe/Berlin in tzdata: its own country
+    ("Asia/Calcutta", "Asia/Calcutta", "IN"),    # a former name, linked
+    ("US/Eastern", "America/New_York", "US"),   # no Windows PC shows it: declared as its zone
+    ("Europe/Kiev", "Europe/Kiev", "UA"),
 ])
-def test_an_address_with_no_country_takes_the_country_of_the_zone(monkeypatch, database, capsys, timezone, country):
+def test_an_address_with_no_country_takes_the_country_of_the_zone(monkeypatch, database, capsys, timezone, declared, country):
     geo = _launch(monkeypatch, timezone)
     database["country"] = country
     with_that_country = decide_session_locale("auto", egress_ip=IP, proxy=SOCKS)
     assert geo.locale == with_that_country
     assert geo.locale.region == country
-    assert f"the country of the timezone {timezone}" in capsys.readouterr().err
+    assert f"the country of the timezone {declared}" in capsys.readouterr().err
 
 
 def test_the_zone_of_the_database_is_used_when_no_zone_was_asked(monkeypatch, database):
@@ -74,11 +74,18 @@ def test_the_exit_country_still_wins_over_the_zone(monkeypatch, database):
     assert _launch(monkeypatch, "Europe/Rome").locale.region == "FR"
 
 
-@pytest.mark.parametrize("timezone", ["UTC", "Etc/GMT+5", "CET", "EST", "EST5EDT"])
+@pytest.mark.parametrize("timezone", ["UTC", "Etc/GMT+5"])
 def test_a_zone_that_is_in_no_country_stays_en_us(monkeypatch, database, capsys, timezone):
     geo = _launch(monkeypatch, timezone)
     assert geo.locale == decide_session_locale("en-US")
     assert "falling back to en-US" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("timezone, country", [("CET", "BE"), ("EST", "PA")])
+def test_a_former_name_takes_the_country_of_the_zone_it_is_declared_as(monkeypatch, database, timezone, country):
+    """The database links ``CET`` to ``Europe/Brussels`` and ``EST`` to ``America/Panama``, the names declared for them."""
+    geo = _launch(monkeypatch, timezone, ip=None)
+    assert geo.locale.region == country
 
 
 def test_every_country_zone_of_the_tz_database_names_a_country():

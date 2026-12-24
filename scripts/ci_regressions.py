@@ -25,6 +25,9 @@ A row carries its proof in one of three ways, and the proof is made by the `regr
     error line, one line): the compiler flag is the guard, the job log of the old code is the proof. `check` requires all three, in any row.
 `red_kind` is `test-on-base`, `defect-run` (history only) or `compile-on-base`.
 
+`forced` (a pytest row only) names a pytest plugin of the repository, `tests/forced/<name>.py`, that forces the order in which the defect
+shows (a race): `prove` runs the test with `-p tests.forced.<name>` on the parent of the fix, where it must fail, and on the head, where it
+must pass. The plugin is copied onto the parent with what it imports from `tests/`, so it may patch only what both commits have.
 `os` and `why_os` and `replaced` are optional; `os` defaults to both, and a list narrower than both needs a non-empty `why_os`.
 A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized `[..]` allowed; the file may be in any folder, such as
 `tools/tests/` or `scripts/ci/`), `tree:<path>::<name>` (pytest in another tree), `gtest:<Suite>.<Name>`, `xpcshell:<path>`,
@@ -188,7 +191,7 @@ import ci_skips  # noqa: E402 - the judge's reader, from this file's own folder
 
 RULE = "ci-14 regression registry"
 OSES = ("linux", "windows")
-KEYS = {"test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "error", "pr", "added", "replaced"}
+KEYS = {"test", "os", "why_os", "defect", "fix", "red_on_old", "red_kind", "error", "pr", "added", "replaced", "forced"}
 REQUIRED = ("test", "defect", "fix", "pr", "added")
 HISTORY = ("red_on_old", "red_kind")  # a NEW pytest or tree: row carries neither (the parent-worktree proof is its proof); a NEW gtest:/xpcshell: row carries both
 RED_KINDS = ("test-on-base", "defect-run", "compile-on-base")
@@ -200,6 +203,7 @@ _COMPILE = re.compile(r"^compile:[\w=+.-]+:[\w./-]+$")
 _NODE = re.compile(r"^node:[\w./-]+\.m?js(?:#[^\n]+)?\Z")
 _FIX = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 _RUN = re.compile(r"^[\w.-]+/[\w.-]+/actions/runs/\d+(/job/\d+)?$")
+_FORCED = re.compile(r"^tests/forced/[a-z0-9_]+\.py$")
 _PR = re.compile(r"^[\w.-]+/[\w.-]+#\d+$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -332,6 +336,12 @@ def validate_row(row: object, where: str) -> list[str]:
                          "write in 'why_os' why the test cannot run on the other system"))
     if "why_os" in row and not isinstance(row["why_os"], str):
         out.append(_line(where, "field 'why_os' is not a string", "write a one-line reason"))
+    if "forced" in row:
+        if not (isinstance(row["forced"], str) and _FORCED.match(row["forced"])):
+            out.append(_line(where, "field 'forced' is not a plugin file tests/forced/<name>.py (%r)" % (row["forced"],),
+                             "write the path of the pytest plugin that forces the order, under tests/forced/"))
+        if kind_of(test) != "pytest":
+            out.append(_line(where, "field 'forced' on a row that is not a pytest id", "only a pytest row forces an order with a plugin"))
     if "replaced" in row:
         rep = row["replaced"]
         if not (isinstance(rep, dict) and set(rep) == {"old", "why", "pr"}):
@@ -414,10 +424,17 @@ def _matches_collected(test: str, collected: set[str]) -> bool:
     return test in collected or ("[" not in test and any(c.startswith(test + "[") for c in collected))
 
 
+def _inner_env() -> dict[str, str]:
+    """The environment of every pytest this judge starts: the caller's PYTEST_ADDOPTS is left out, it would change what the run selects and prints."""
+    env = dict(os.environ)
+    env.pop("PYTEST_ADDOPTS", None)
+    return env
+
+
 def _run_collect(args: list[str], python: str, cwd: Path) -> subprocess.CompletedProcess | None:
     cmd = [python, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(cwd), *args]
     try:
-        return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+        return subprocess.run(cmd, cwd=str(cwd), env=_inner_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     except OSError:
         return None
 
@@ -1225,6 +1242,32 @@ def _missing_fixture(junit: Path) -> str | None:
     return None
 
 
+def _holds_on_head(test: str, root: Path, python: str, plugin: list[str]) -> tuple[bool, str]:
+    """(the test passes on the head with the forced order, the last lines of pytest). Passing is a test case that ran to the end: a plugin
+    that skips it or marks it xfail on the head exits 0 too, and proves nothing."""
+    env = _inner_env()
+    if (root / "src").is_dir():
+        env["PYTHONPATH"] = str((root / "src").resolve())
+    else:
+        env.pop("PYTHONPATH", None)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", *plugin]
+    with tempfile.TemporaryDirectory(prefix="prove-head-") as tmp:
+        junit = Path(tmp) / "head.xml"
+        try:
+            run = subprocess.run([*cmd, "--junit-xml", str(junit)], cwd=str(root), env=env, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=PROVE_TIMEOUT)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            return False, "the run on the head did not finish (%s)" % exc
+        try:
+            cases = list(ET.parse(junit).getroot().iter("testcase"))
+        except (OSError, ET.ParseError):
+            cases = []
+        ran = bool(cases) and not any(c.find(tag) is not None for c in cases for tag in ("failure", "error", "skipped"))
+    tail = " | ".join([ln.strip() for ln in (run.stdout + chr(10) + run.stderr).splitlines() if ln.strip()][-2:])
+    return run.returncode == 0 and ran, tail
+
+
 def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
     """(proved, what happened) for one pytest row whose fix is in this repository: its test runs on the parent of the fix."""
     test = row["test"]
@@ -1236,6 +1279,10 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
     fixed, why = _fix_files(root, parent, sha)
     if fixed is None:
         return False, why
+    forced = row.get("forced")
+    plugin = [] if forced is None else ["-p", forced[:-len(".py")].replace("/", ".")]
+    if forced is not None and not (root / forced).is_file():
+        return False, "the plugin %s of the field 'forced' is not a file of the checkout" % forced
     base = Path(tempfile.mkdtemp(prefix="prove-"))
     tree = base / "tree"
     added = False
@@ -1246,6 +1293,8 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
         added = True
         kept: set[str] = set()
         copy = _files_to_copy(root, test_file, fixed - {test_file}, kept)
+        if forced is not None:
+            copy = sorted(set(copy) | set(_files_to_copy(root, forced, fixed - {test_file, forced}, kept)))
         missing = sorted(rel for rel in kept if not (tree / rel).is_file())
         if missing:
             return False, ("the fix adds test infrastructure the test needs: put the helper in its own commit before the fix (%s)"
@@ -1254,14 +1303,14 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
             dest = tree / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / rel, dest)
-        env = dict(os.environ)
+        env = _inner_env()
         if (tree / "src").is_dir():
             env["PYTHONPATH"] = str(tree / "src")  # the parent's code is what the test imports; a repository without src/ has no such path
         else:
             env.pop("PYTHONPATH", None)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         junit = base / "parent.xml"
-        cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree), "--junit-xml", str(junit)]
+        cmd = [python, "-m", "pytest", test, "-q", "-p", "no:cacheprovider", "-o", "addopts=", "--rootdir", str(tree), "--junit-xml", str(junit), *plugin]
         try:
             run = subprocess.run(cmd, cwd=str(tree), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                  timeout=PROVE_TIMEOUT)
@@ -1274,7 +1323,12 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
         if run.returncode in (1, 2):
             failed, errored = _junit_phases(junit)
             if failed:
-                return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
+                if forced is None:
+                    return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
+                held, why = _holds_on_head(test, root, python, plugin)
+                if not held:
+                    return False, "with %s the test fails on the parent %s and on the head too: %s" % (forced, parent[:12], why)
+                return True, "with %s it fails on the parent %s and passes on the head (as required): %s" % (forced, parent[:12], tail)
             fixture = _missing_fixture(junit) if errored else None
             if fixture:
                 return False, ("the test needs fixture %s, which the parent's conftest does not define: the test cannot prove the defect on the old "
@@ -1542,6 +1596,16 @@ JUNIT_PREFIXES = ("junitpart-", "junit-")
 PLAN_ARTIFACT = "release-plan"
 
 
+def _job_log(run, repo: str, job: str) -> subprocess.CompletedProcess:
+    """The log of job `job`, as `gh api repos/<repo>/actions/jobs/<job>/logs` gives it. A build log is full of colour escape sequences and
+    the gh of the runners refuses to print them without `--allow-escape-sequences`; a gh that does not know the flag is asked again without."""
+    argv = ["gh", "api", "repos/%s/actions/jobs/%s/logs" % (repo, job)]
+    got = _call(run, argv + ["--allow-escape-sequences"])
+    if got.returncode != 0 and "unknown flag" in got.stderr:
+        got = _call(run, argv)
+    return got
+
+
 def _json_values(text: str) -> list:
     """The JSON values of `gh api --paginate` output (one document per page, concatenated)."""
     decoder = json.JSONDecoder()
@@ -1763,7 +1827,7 @@ def _prove_compile(row: dict, root: Path, run, os_name: str | None = None) -> tu
         absent, why = _fix_is_absent(run, root, fix, series)
         if not absent:
             return False, why
-        log = _call(run, ["gh", "api", "repos/%s/actions/jobs/%s/logs" % (repo, job)])
+        log = _job_log(run, repo, job)
         if log.returncode != 0:
             return False, "gh could not read the log of job %s (exit %d): %s" % (job, log.returncode, log.stderr.strip()[-200:])
         if error not in log.stdout:

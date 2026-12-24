@@ -88,9 +88,9 @@ jobs:
         # on a bundle it cannot open.
         shell: bash
         env:
-          BUNDLE_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY }}
+          HAS_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY != '' }}
         run: |
-          if [ -z "$BUNDLE_KEY" ]; then
+          if [ "$HAS_KEY" != "true" ]; then
             echo "these tests need the key of the repository: a maintainer runs them on a branch of ours"
             exit 1
           fi
@@ -174,9 +174,9 @@ jobs:
       - name: the key of the repository is there
         shell: bash
         env:
-          BUNDLE_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY }}
+          HAS_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY != '' }}
         run: |
-          if [ -z "$BUNDLE_KEY" ]; then
+          if [ "$HAS_KEY" != "true" ]; then
             echo "these tests need the key of the repository: a maintainer runs them on a branch of ours"
             exit 1
           fi

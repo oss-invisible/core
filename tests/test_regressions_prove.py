@@ -121,6 +121,19 @@ def test_a_test_that_fails_on_the_parent_of_its_fix_is_green(toy, capsys):
     assert cases(Path(repo).parent / "prove.xml") == {"tests/test_toy.py::test_the_value_is_two": []}
 
 
+@pytest.mark.parametrize("addopts", ["-rs", "-k no_such_test"], ids=["report", "selection"])
+def test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest(toy, capsys, monkeypatch, addopts):
+    """-rs replaces the default report letters (no FAILED line in the tail) and -k deselects the test: both would change the verdict."""
+    repo, c = toy
+    monkeypatch.setenv("PYTEST_ADDOPTS", addopts)
+    monkeypatch.setenv("PYTHONPATH", str(repo / "src"))  # the toy package, as a repository under test has its own importable
+    collected = reg._run_collect(["tests/test_toy.py"], sys.executable, repo)
+    assert "tests/test_toy.py::test_the_value_is_two" in collected.stdout
+    code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_two", c["fix"])])
+    assert code == 0, out
+    assert "it fails on the parent %s" % c["parent"][:12] in out and "FAILED tests/test_toy.py::test_the_value_is_two" in out
+
+
 NO_IMPORT_PROOF = "not a proof: the old code fails to import, it does not show the defect; test a boundary that exists on the old code"
 
 
@@ -630,10 +643,11 @@ def junit_xml(*cases):
 class FakeGh:
     """The runner the prove command takes: `gh` is answered from tables, `git` runs for real (the toy clone is local)."""
 
-    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None, job_labels=None):
+    def __init__(self, names, files, logs=None, fail=(), pages=1, job_run=None, job_labels=None, old_gh=False):
         self.names, self.files, self.logs, self.fail, self.pages = names, files, logs or {}, set(fail), pages
         self.job_run = job_run or {}  # job id -> the run it belongs to (default: run 777)
         self.job_labels = job_labels or {}  # job id -> its runs-on labels (default: a Linux build job)
+        self.old_gh = old_gh  # a gh from before `--allow-escape-sequences`: it knows no such flag and prints any log
         self.calls = []
 
     def __call__(self, argv):
@@ -652,8 +666,12 @@ class FakeGh:
             assert argv[2].startswith("repos/%s/" % SERIES_REPO)
             if not argv[2].endswith("/logs"):
                 return subprocess.CompletedProcess(argv, 0, json.dumps({"id": int(job), "run_id": self.job_run.get(job, 777), "name": "build", "labels": self.job_labels.get(job, ["latitude-1-1-linux-x86_64"])}), "")
+            if self.old_gh and "--allow-escape-sequences" in argv:
+                return subprocess.CompletedProcess(argv, 1, "", "unknown flag: --allow-escape-sequences")
             if job not in self.logs:
                 return subprocess.CompletedProcess(argv, 1, "", "no log")
+            if not self.old_gh and "\x1b" in self.logs[job] and "--allow-escape-sequences" not in argv:
+                return subprocess.CompletedProcess(argv, 1, "", "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway")
             return subprocess.CompletedProcess(argv, 0, self.logs[job], "")
         if argv[:3] == ["gh", "run", "download"]:
             assert argv[3] == "777" and argv[4:6] == ["-R", SERIES_REPO] and argv[6] == "-n" and argv[8] == "-D"
@@ -856,7 +874,15 @@ def test_a_compile_row_is_proved_by_the_error_line_in_the_job_log_of_a_series_be
     fake = compile_run(c)
     lines, problems = prove_with(repo, fake, [row(CID, c["fix"], **COMPILE)], tmp_path)
     assert problems == [] and lines[0].startswith("OK %s: the build of job 55 failed with that error line" % CID), (lines, problems)
-    assert ["gh", "api", "repos/%s/actions/jobs/55/logs" % SERIES_REPO] in fake.calls
+    assert ["gh", "api", "repos/%s/actions/jobs/55/logs" % SERIES_REPO, "--allow-escape-sequences"] in fake.calls
+
+
+@pytest.mark.parametrize("old_gh", [False, True], ids=["a_gh_that_refuses_escapes", "a_gh_that_does_not_know_the_flag"])
+def test_a_compile_row_reads_a_job_log_with_escape_sequences(toy, tmp_path, old_gh):
+    repo, c = toy
+    fake = compile_run(c, log="\x1b[1m" + LOG + "\x1b[0m", old_gh=old_gh)
+    lines, problems = prove_with(repo, fake, [row(CID, c["fix"], **COMPILE)], tmp_path)
+    assert problems == [] and lines[0].startswith("OK %s: the build of job 55 failed with that error line" % CID), (lines, problems)
 
 
 @pytest.mark.parametrize("what, make, needle", [
@@ -1125,3 +1151,92 @@ def test_a_conftest_that_the_fix_changes_is_the_parents_even_when_the_head_chang
     code, out = run_prove(repo, capsys, [row("tests/test_two.py::test_two", c["fix"])])
     assert code == 0, out
     assert "it fails on the parent %s" % c["parent"][:12] in out and "1 failed" in out
+
+
+# -------------------------------------------------------------------- a race is proved by forcing its order
+
+
+def _race(repo, fixed_text):
+    """c1: `result` reads only the last message of the queue (the defect shows only in one order). c2: the fix. c3: the test and two plugins."""
+    put(repo, "src/race/__init__.py", "def deliver(q):\n    return list(q)\n\n\ndef result(q):\n    return deliver(q)[-1] == \"ack\"\n")
+    commit(repo, "the race")
+    put(repo, "src/race/__init__.py", fixed_text)
+    fix = commit(repo, "the fix of the race")
+    put(repo, "tests/test_race.py", "import race\n\n\ndef test_the_ack_is_seen():\n    assert race.result([\"other\", \"ack\"])\n")
+    put(repo, "tests/forced/late_message.py", "import race\n\nrace.deliver = lambda q: list(reversed(q))\n")
+    put(repo, "tests/forced/nothing.py", "")
+    commit(repo, "the test and the orders")
+    return fix
+
+
+FIXED = "def deliver(q):\n    return list(q)\n\n\ndef result(q):\n    return \"ack\" in deliver(q)\n"
+
+
+@pytest.fixture
+def racy(tmp_path):
+    repo = tmp_path / "racy"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    put(repo, "README.md", "racy\n")
+    commit(repo, "start")
+    return repo
+
+
+def _race_row(fix, plugin="tests/forced/late_message.py", test="tests/test_race.py::test_the_ack_is_seen"):
+    return row(test, fix, forced=plugin)
+
+
+def test_a_race_is_proved_with_its_order_forced(racy, capsys):
+    fix = _race(racy, FIXED)
+    code, out = run_prove(racy, capsys, [_race_row(fix)])
+    assert code == 0, out
+    assert "with tests/forced/late_message.py it fails on the parent" in out and "passes on the head" in out
+
+
+def test_the_callers_pytest_addopts_does_not_reach_the_forced_run_on_the_head(racy, capsys, monkeypatch):
+    """-k deselects the test: in the run on the head it would turn a fix that holds into one that does not."""
+    fix = _race(racy, FIXED)
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k no_such_test")
+    code, out = run_prove(racy, capsys, [_race_row(fix)])
+    assert code == 0, out
+    assert "passes on the head" in out
+
+
+def test_a_plugin_that_does_not_force_the_order_proves_nothing(racy, capsys):
+    fix = _race(racy, FIXED)
+    code, out = run_prove(racy, capsys, [_race_row(fix, "tests/forced/nothing.py")])
+    assert code == 1 and "it passes on the parent of its fix" in out, out
+
+
+def test_a_fix_that_does_not_hold_under_the_forced_order_is_red(racy, capsys):
+    fix = _race(racy, "def deliver(q):\n    return list(q)\n\n\ndef result(q):\n    return deliver(q)[1:] == [\"ack\"]\n")
+    code, out = run_prove(racy, capsys, [_race_row(fix)])
+    assert code == 1 and "and on the head too" in out, out
+
+
+@pytest.mark.parametrize("mark", ["skip", "xfail"])
+def test_a_plugin_that_takes_the_test_off_on_the_head_proves_nothing(racy, capsys, mark):
+    fix = _race(racy, "def deliver(q):\n    return list(q)\n\n\ndef result(q):\n    return deliver(q)[1:] == [\"ack\"]\n")  # does not hold
+    put(racy, "tests/forced/takes_off.py",
+        "import pytest\nimport race\n\n\ndef pytest_collection_modifyitems(items):\n"
+        "    if not race.result([\"ack\"]):  # true on the parent, false on the fix that does not hold\n        for item in items:\n"
+        "            item.add_marker(pytest.mark.%s)\n\n\nrace.deliver = lambda q: list(reversed(q))\n" % mark)
+    commit(racy, "a plugin that takes the test off where the fix is")
+    code, out = run_prove(racy, capsys, [_race_row(fix, "tests/forced/takes_off.py")])
+    assert code == 1 and "and on the head too" in out, out
+
+
+def test_a_plugin_that_is_not_there_is_red(racy, capsys):
+    fix = _race(racy, FIXED)
+    code, out = run_prove(racy, capsys, [_race_row(fix, "tests/forced/gone.py")])
+    assert code == 1 and "is not a file of the checkout" in out, out
+
+
+@pytest.mark.parametrize("value, test, message", [
+    ("src/race/__init__.py", "tests/test_race.py::test_x", "is not a plugin file"),
+    ("tests/forced/Late.py", "tests/test_race.py::test_x", "is not a plugin file"),
+    ("tests/forced/late.py", "gtest:Suite.Name", "not a pytest id"),
+])
+def test_forced_is_a_plugin_under_tests_forced_of_a_pytest_row(value, test, message):
+    got = reg.validate_row(row(test, "a" * 40, forced=value), "r[0]")
+    assert any(message in ln for ln in got), got

@@ -113,10 +113,15 @@ jobs:
             # The commit of the wrapper's main the caller resolved with the commit under test: a main that moved in the middle of the run is not read.
             MAIN="$(python ../scripts/wrapper_on_this_core.py leg-sha --input wrapper-main-sha --given "$MAIN_GIVEN" --event "$EVENT" --ref-type "$REF_TYPE")"
             python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"
-            JUDGE_REF="origin/main"
+            JUDGE_REF="$MAIN"
           fi
-          echo "the judge is read from origin/main, the list from $JUDGE_REF"
+          # main is read ONCE, here, and by sha from now on: the suite below runs for minutes inside this checkout and whatever fetches main
+          # there moves origin/main, so a judge step that read it by name compared this run with a main that did not exist when it started
+          # (job 157501500053: a wrapper pull request merged during the suite raised two floors, red with 0 failed tests).
+          MAIN_PIN="$(git rev-parse --verify origin/main)"
+          echo "the judge is read from main at $MAIN_PIN, the list from $JUDGE_REF"
           echo "JUDGE_REF=$JUDGE_REF" >> "$GITHUB_ENV"
+          echo "MAIN_PIN=$MAIN_PIN" >> "$GITHUB_ENV"
       - name: the wrapper with its dev extra, then THIS core over its pin
         run: |
           python -m pip install --upgrade pip
@@ -147,8 +152,8 @@ jobs:
         run: |
           unset PYTEST_ADDOPTS
           python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
-          mapfile -t ARGS < "$RUNNER_TEMP/unit_args.txt"
-          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
+          # The selection goes to pytest in a file (`@file`, one argument to a line): on the command line it passes the 32767 characters of Windows.
+          python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
       - name: the leg ran with the pinned GeoIP database
         if: always()
         working-directory: wrapper
@@ -165,10 +170,11 @@ jobs:
           SUITE_OS: ${{ matrix.os }}
         run: |
           : "${JUDGE_REF:?the step that says where the judge is read from did not run}"
+          : "${MAIN_PIN:?the step that says where the judge is read from did not run}"
           mkdir -p "$RUNNER_TEMP/main"
-          git show origin/main:scripts/ci_verdict.py > "$RUNNER_TEMP/main/ci_verdict.py"
+          git show "$MAIN_PIN:scripts/ci_verdict.py" > "$RUNNER_TEMP/main/ci_verdict.py"
           git show "$JUDGE_REF:ci/required-suites.json" > "$RUNNER_TEMP/main/required-suites.json"
-          if git cat-file -e origin/main:ci/retired-tests.json; then git show origin/main:ci/retired-tests.json > "$RUNNER_TEMP/main/retired-tests.json"; fi
+          if git cat-file -e "$MAIN_PIN:ci/retired-tests.json"; then git show "$MAIN_PIN:ci/retired-tests.json" > "$RUNNER_TEMP/main/retired-tests.json"; fi
           # The fragments of the floors (ci/required-suites.d) sit next to the list, and main's judge reads them there. The ref has the folder: it is
           # copied (a failed archive or extract is red, never "no folder"). It has none (a release older than the fragments): main's judge is told
           # so, when it knows the option; a judge that does not know fragments yet gets nothing, as before them.
