@@ -3194,5 +3194,27 @@
   "fix": "oss-invisible/core@0ba98890df2895a75c4fda2c2fb22971161225d7",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hand_on_the_control_presses_where_it_is.py::test_a_hover_on_the_pixel_the_pointer_is_on_moves_beside_it_first[1.0-again0]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "hover() on the pixel of the last mouse move sent no move the page could get (the engine drops a move that stays on its pixel, and a resting hand sent none): after a navigation the element under the pointer got no mouseover",
+  "fix": "oss-invisible/core@3a714acbdbef59f99c34482aa18b27856b06bd9e",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hand_on_the_control_presses_where_it_is.py::test_with_no_point_of_the_element_beside_it_the_hand_comes_from_outside[point0-beside0]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "hover() on the pixel of the last mouse move did not move at all when no point beside it was on the element (one or two pixels, or almost all covered), so the move never landed",
+  "fix": "oss-invisible/core@e20d3a81ff27a3d9eb31d445348528fcabcf94a4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]
