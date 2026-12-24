@@ -52,7 +52,7 @@ from invisible_core import write_user_js
 from invisible_core.juggler import PageActs, SessionFiles, read_version
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.deadline import Deadline
-from invisible_core.juggler.injected import InjectedScript
+from invisible_core.juggler.injected import InjectedScript, init_script_list
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_core.persona_file import (LiveContext, LiveState, PersonaWatcher, follows, live_commands, persona_path,
                                          take_persona, values_from_declaration, write_persona)
@@ -526,6 +526,7 @@ class Browser:
             follow = self._follows(options)
             self.apply_context_options(context_id, options)
             context = Context(self, options, context_id)
+            context._push_init_scripts()
             context.follows = follow
             self.contexts.append(context)
         return context
@@ -550,6 +551,7 @@ class Browser:
             follow = self._follows(options)
             self.apply_context_options(None, options)
             context = Context(self, options, None)
+            context._push_init_scripts()
             context.follows = follow
             self.contexts.append(context)
         return context
@@ -908,8 +910,10 @@ class Context:
                 pass
 
     def _push_init_scripts(self) -> None:
-        self.send("Browser.setInitScripts",
-                  {"scripts": [{"script": s} for s in self._init_scripts]})
+        """⛔ SENT AT THE BIRTH OF THE CONTEXT TOO: every page is born with the two worlds, so adopting one asks the page for
+        nothing. A window whose script opened a prompt answers no command until the prompt is closed, and only a caller that
+        holds the page can close it."""
+        self.send("Browser.setInitScripts", {"scripts": init_script_list(self._init_scripts)})
 
     # ── cookies ─────────────────────────────────────────────────────────────
     def cookies(self) -> List[Dict]:
@@ -971,7 +975,6 @@ class Page:
         conn = context.conn
         self.lifecycle = Lifecycle(conn, session)
         self.injected = InjectedScript(conn, session)
-        self.injected.install()
         browser = context.browser
         # ⛔ engine_approach: this client has no cursor of its own, so the
         # engine side draws every pointer approach - without it every click

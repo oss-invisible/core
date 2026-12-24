@@ -61,6 +61,18 @@ UTILITY_WORLD = "__ctx_aux__"
 #: `content/FrameTree.js`, `_createGlobal`). Needs firefox-49.
 CALLER_WORLD = "__ctx_caller__"
 
+#: The declaration of the two worlds, as entries of an init script list. Every list that replaces the engine's
+#: starts with these: the context's (`Browser.setInitScripts`, so that a page is born with its worlds and nothing
+#: has to ask the page for them) and a page's (`Page.setInitScripts`).
+WORLD_SCRIPTS = ({"script": "", "worldName": UTILITY_WORLD},
+                 {"script": "", "worldName": CALLER_WORLD, "worldKind": "caller"})
+
+
+def init_script_list(sources) -> list:
+    """The whole list `Browser.setInitScripts` and `Page.setInitScripts` take, which the command replaces: the two worlds, then
+    the caller's scripts in the order they were added."""
+    return [dict(world) for world in WORLD_SCRIPTS] + [{"script": source} for source in sources]
+
 _SOURCE = pathlib.Path(__file__).with_name("injected.js")
 
 
@@ -389,11 +401,7 @@ class InjectedScript:
         this package runs in. The failure would not look like a lost init
         script: it would look like the browser having no DOM.
         """
-        scripts = [{"script": "", "worldName": UTILITY_WORLD},
-                   {"script": "", "worldName": CALLER_WORLD,
-                    "worldKind": "caller"}]
-        scripts += [{"script": s} for s in self._init_scripts]
-        self.c.send("Page.setInitScripts", {"scripts": scripts},
+        self.c.send("Page.setInitScripts", {"scripts": init_script_list(self._init_scripts)},
                     session=self.session, timeout=timeout)
 
     def add_init_script(self, source: str) -> None:
