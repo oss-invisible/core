@@ -15,7 +15,7 @@ import pytest
 
 from invisible_core.juggler.lifecycle import (
     Lifecycle, NavigationError, NavigationInterrupted, IDLE_QUIET)
-from invisible_core.juggler.connection import EventListeners
+from invisible_core.juggler.connection import EventListeners, ReplyTimeout
 
 
 class FakeConnection(EventListeners):
@@ -1072,3 +1072,80 @@ def test_the_fall_back_is_found_past_two_navigations_of_the_page():
               _nav("Started", "N2"), _request("R3", "N2", "http://a/"), _abort("Q")]
     result, _ = _goto_in_batches(before, after=_lands())
     assert result["navigationId"] == "N2"
+
+
+# `replaced="follow"`, what pyppeteer's and Selenium's clients wait with. The engine says a stop from the browser's own process
+# before the page's process has said what stopped it, so what took the place arrives only with the answer of the question that
+# the wait asks the page (`Lifecycle._ask_the_page`).
+
+def _followed(before, answers, after=(), history=False, silent=False):
+    """A followed wait: `before` arrives at once, one batch of `answers` with each question asked of the page, `after` later.
+    Returns (the landed navigation, the number of questions)."""
+    c, v = _loaded_page({"Page.navigate": {"navigationId": "N1"}})
+    real_send = c.send
+    answers = [list(a) for a in answers]
+
+    def deliver(steps):
+        with v._cv:
+            events(v, *steps)
+
+    def send(method, *args, **kwargs):
+        out = real_send(method, *args, **kwargs)
+        if method == "Page.describeNode":
+            if answers:
+                deliver(answers.pop(0))
+            if silent:
+                raise ReplyTimeout("no reply")
+        if method == "Page.navigate":
+            threading.Timer(0.1, deliver, (before,)).start()
+            threading.Timer(0.4, deliver, (after,)).start()
+        return out
+    c.send = send
+    if history:
+        since = v.mark("F1")
+        threading.Timer(0.1, deliver, (before,)).start()
+        threading.Timer(0.4, deliver, (after,)).start()
+        landed = v.wait_for_new_navigation("F1", since, "load", timeout=5, replaced="follow")
+    else:
+        landed = v.goto("http://a/", timeout=5, replaced="follow")["landed"]
+    return landed, [m for m, _, _ in c.sent].count("Page.describeNode")
+
+
+@pytest.mark.parametrize("history", [False, True])
+def test_a_followed_wait_goes_on_to_what_the_page_had_not_yet_said(history):
+    landed, asked = _followed([_nav("Started", "N1"), _abort("N1")], [[_nav("Started", "N2")]], _lands(), history)
+    assert (landed, asked) == ("N2", 1)
+
+
+def test_a_followed_wait_goes_on_through_a_second_stop():
+    landed, asked = _followed([_nav("Started", "N1"), _abort("N1")],
+                              [[_nav("Started", "N2"), _abort("N2")], [_nav("Started", "N3")]], _lands("N3"))
+    assert (landed, asked) == ("N3", 2)
+
+
+@pytest.mark.parametrize("before", [
+    [_nav("Started", "N1"), _abort("N1")],
+    [_nav("Started", "N1"), _abort("N1"), _nav("Started", "N2"), _abort("N2")],
+], ids=["window.stop", "the replacement stopped too"])
+def test_a_followed_wait_with_nothing_in_the_place_of_the_stopped_one_keeps_the_error(before):
+    with pytest.raises(NavigationError) as failed:
+        _followed(before, [])
+    assert str(failed.value) == "NS_BINDING_ABORTED"
+
+
+def test_a_followed_wait_whose_page_does_not_answer_after_a_stop_times_out():
+    with pytest.raises(TimeoutError, match="did not answer"):
+        _followed([_nav("Started", "N1"), _abort("N1")], [], silent=True)
+
+
+def test_the_mark_after_a_stop_has_what_the_page_said_before_it_answered():
+    """A `document.open()` that stopped the navigation: its same-document change comes from the page's process, later."""
+    c, v = _loaded_page()
+    real_send = c.send
+
+    def send(method, *args, **kwargs):
+        real_send(method, *args, **kwargs)
+        events(v, ("Page.sameDocumentNavigation", {"frameId": "F1", "url": "http://old/x"}))
+    c.send = send
+    before = v.mark("F1")
+    assert v.mark_after_a_stop("F1", 5).same_document == before.same_document + 1
