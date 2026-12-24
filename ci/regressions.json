@@ -3073,5 +3073,16 @@
   "fix": "oss-invisible/core@33651ad6487c58e94b5daffb09ba69f54ce5e5e2",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_other_family_names_are_loaded_at_birth.py::test_the_engine_never_defers_the_load_of_the_other_family_names",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The localized CJK family names (and every other family name) were missing at the first read and appeared about a second later: a retail Firefox in use answers them all at once",
+  "fix": "oss-invisible/core@40b96da58e538311debb7db4faa3f94dee89482b",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]
