@@ -3181,7 +3181,7 @@
   ],
   "defect": "the fixed security state of CI had no security_state/, so a launch copied nothing, the core wrote generated_at = 0 and every browser of a job that lived long enough synced intermediates, OneCRL and the CRLite filters from Mozilla's servers",
   "fix": "oss-invisible/core@e57a89709bf5d6550a89700b9d3cae2efc91e10d",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
  }
 ]
