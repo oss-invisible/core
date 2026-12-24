@@ -1224,7 +1224,7 @@ jobs:
   gate:
     needs: [noreply-identity, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core,
+            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core,
             official-seen, official, wide-judge-piece, wide-judge]
     if: always()
     runs-on: ubuntu-latest
@@ -1247,6 +1247,7 @@ jobs:
           echo "default-selection-stays-inside: ${{ needs.default-selection-stays-inside.result }}"
           echo "default-selection-stays-inside-windows: ${{ needs.default-selection-stays-inside-windows.result }}"
           echo "engine-born-in-the-job: ${{ needs.engine-born-in-the-job.result }}"
+          echo "linux-deps-headless: ${{ needs.linux-deps-headless.result }}"
           echo "headless-display: ${{ needs.headless-display.result }}"
           echo "wrapper-job-needed: ${{ needs.wrapper-job-needed.result }}"
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
@@ -1267,6 +1268,7 @@ jobs:
           test "${{ needs.default-selection-stays-inside.result }}" = "success"
           test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
           test "${{ needs.engine-born-in-the-job.result }}" = "success"
+          test "${{ needs.linux-deps-headless.result }}" = "success"
           test "${{ needs.headless-display.result }}" = "success"
           # Never skipped: where nothing can move a value of a seed, the job says so and is green.
           test "${{ needs.wide-judge-piece.result }}" = "success"

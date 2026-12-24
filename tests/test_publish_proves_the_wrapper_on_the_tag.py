@@ -107,7 +107,14 @@ def test_a_wrapper_job_runs_this_cores_tagged_commit_and_the_wrappers_main(job_n
     spec = _load(FILE_OF[job_name])
     assert list(spec["on"]) == ["workflow_call"], f"{FILE_OF[job_name]} can be started on its own"
     job = spec["jobs"][job_name]
-    assert "if" not in job and "needs" not in job, "the called job carries a decision: the caller decides, a tag always runs it"
+    # The one thing a called job may wait for: the job of the same file that reads the Linux packages. It has no condition and no `needs` of its own, so it runs
+    # whenever the caller does, and a red there is a red of the called workflow: nothing here can be skipped into a green.
+    needs = job.get("needs", [])
+    assert "if" not in job and needs in ([], ["linux-deps"]), "the called job carries a decision: the caller decides, a tag always runs it"
+    for name in needs:
+        before = spec["jobs"][name]
+        assert "if" not in before and "needs" not in before and not before.get("continue-on-error"), f"`{name}` could be skipped or red without stopping the upload"
+        assert str(before.get("uses", "")).startswith("oss-invisible/playwright/.github/workflows/linux-deps.yml@"), f"`{name}` is not the job that reads the packages"
     steps = job["steps"]
     # The core: the first checkout, with no repository and no ref of its own, is the commit of the caller's event (`github.sha`: for a
     # tag, the commit the tag names).
