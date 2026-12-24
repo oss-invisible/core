@@ -87,7 +87,6 @@ the pipe and the prefs of the browser never carry it.
 from __future__ import annotations
 
 import copy
-import hashlib
 import ipaddress
 import logging
 import os
@@ -96,6 +95,7 @@ import socket
 import struct
 import threading
 import time
+from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
 from ._exit import Exit, UdpProbe, udp_verdict_of
@@ -689,10 +689,16 @@ def start_measurement(proxy: Optional[Dict[str, Any]],
 
 
 # ── what a context's proxy costs ────────────────────────────────────────────
+@dataclass(frozen=True)
+class _Credentials:
+    """The identity of an endpoint's credentials: equal and hashed by value, and neither is in its ``repr``."""
+
+    username: str = field(repr=False)
+    password: str = field(repr=False)
+
+
 def _key_of(endpoint: ProxyEndpoint) -> Tuple[Any, ...]:
-    identity = hashlib.sha256(
-        endpoint.username.encode("utf-8") + b"\x00" + endpoint.password.encode("utf-8")).hexdigest()
-    return (endpoint.type, endpoint.host, endpoint.port, identity)
+    return (endpoint.type, endpoint.host, endpoint.port, _Credentials(endpoint.username, endpoint.password))
 
 
 class ExitCache:
@@ -702,7 +708,7 @@ class ExitCache:
     object a browser owns, never a module's). A context with a proxy of its own shows its page the exit of THAT proxy (its zone,
     language and position, its IPv6, its UDP verdict), and those are one fact (:class:`invisible_core._exit.Exit`), so what is
     kept is the whole fact and not one field of it. The key is the endpoint's scheme, host and port and the IDENTITY of its
-    credentials (a digest: the secret itself is never a key, a log line or a repr). Only an exit that SAW an address is kept
+    credentials (:class:`_Credentials`: the secret is never in a log line or a repr). Only an exit that SAW an address is kept
     for the contexts born later (``seen`` is not ``None``): one that saw none says nothing of the proxy and the next context
     asks again. The exit the LAUNCH measured is kept apart, whatever it saw, for the one context that is the launch's own (the
     default one): it lives in the same instant, behind the same proxy, so it takes that exit and does not measure it again. Two
@@ -716,7 +722,7 @@ class ExitCache:
 
     @staticmethod
     def key(proxy: Optional[Dict[str, Any]]) -> Optional[Tuple[Any, ...]]:
-        """``(scheme, host, port, credentials digest)`` of ``proxy``; None when it names none. ValueError for one that cannot
+        """``(scheme, host, port, credentials)`` of ``proxy``; None when it names none. ValueError for one that cannot
         be read (``parse_proxy`` raises, it never guesses)."""
         endpoint = parse_proxy(proxy)
         return None if endpoint is None else _key_of(endpoint)
