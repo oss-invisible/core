@@ -84,8 +84,6 @@ def _family_threads(family: str) -> FrozenSet[int]:
     return frozenset(o.value for o in TABLES["threads"].rows([family]) if o.p)
 
 
-_CLEAN_RENDER_SEEDS: FrozenSet[int] = frozenset(o.value for o in TABLES["webgl_render_noise_seeds"].rows([]))
-
 
 def _screen(prefs: Mapping[str, Any]) -> Tuple[int, int, float]:
     return (prefs[P + "screen.device_width"], prefs[P + "screen.device_height"],
@@ -194,12 +192,6 @@ def _touch(profile, prefs):
         return "%d touch points, touch events %r, a coarse pointer %s" % (points, events, coarse)
 
 
-def _render_seed(profile, prefs):
-    seed = prefs.get(P + "fpp.hw_seed")
-    if type(seed) is not int or seed <= 0 or seed not in _CLEAN_RENDER_SEEDS:
-        return "the render-noise seed %r" % (seed,)
-
-
 def _history(profile, prefs):
     names = [site["name"] for site in profile.browsing_history]
     twice = sorted(name for name, times in collections.Counter(names).items() if times > 1)
@@ -275,9 +267,6 @@ INVARIANTS = (
     Invariant("touch", "the touch points, the Touch interfaces and any-pointer: coarse tell one story",
               "docs/decisions/core-14-screen-scale-and-touch-are-declared-by-the-persona.md: a machine has a "
               "touchscreen on the three surfaces or on none", _touch),
-    Invariant("render-seed", "the render-noise seed is one measured as clean, and not 0",
-              "webgl_render_noise_seeds.json, the calibrated list; the engine reads 0 as spoofing off "
-              "(maxTouchPoints, pointer and hover)", _render_seed),
     Invariant("history", "no site is in the browsing history twice",
               "browsing_history.json lists each site once, and a history is the set of the sites visited", _history),
     Invariant("quota", "the storage quota is the one the declared volume gives: a tenth of it, at least 10 MB and "

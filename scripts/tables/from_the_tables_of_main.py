@@ -4,9 +4,7 @@ shares they give unchanged.
 Each table it writes is replaced by the script of its public source (the table of step 0 in #419); until then this is
 where it comes from. The GPU personas and devices are mozilla_hardware.py's, the processor families and the thread
 counts processor_threads.py's, the screens mozilla_hardware.py's.
-What it changes is the shape, not the shares:
-
-  * the render-noise seed is the clean list without its duplicated 5.
+It changes the shape, not the shares.
 
     python scripts/tables/from_the_tables_of_main.py
 
@@ -26,10 +24,6 @@ DATA = ROOT / "src" / "invisible_core" / "data" / "machine"
 SCRIPT = "scripts/tables/from_the_tables_of_main.py"
 COMMIT = "7e81d82"
 MAIN = f"the generator of main {COMMIT}"
-#: `CLEAN_RENDER_SEEDS` of _webgl_personas.py on main, whose second 5 only kept the slots of a cumulative walk.
-CLEAN_RENDER_SEEDS = [5, 5, 6, 9, 11, 16, 19, 20, 28]
-
-
 def _at_main(path):
     return subprocess.run(["git", "-C", str(ROOT), "show", f"{COMMIT}:{path}"], check=True, capture_output=True).stdout
 
@@ -57,14 +51,6 @@ def _write(name, source, sha256, rows, parents=(), kind="one"):
 
 def _options(shares):
     return [{"value": value, "weight": _weight(share)} for value, share in shares]
-
-
-def render_noise_seeds():
-    seeds = sorted(set(CLEAN_RENDER_SEEDS))
-    source_sha = hashlib.sha256(_at_main("src/invisible_core/_webgl_personas.py")).hexdigest()
-    _write("webgl_render_noise_seeds", f"{MAIN}: CLEAN_RENDER_SEEDS of _webgl_personas.py, a calibrated list and not a "
-                                       "share of users, without its duplicated 5", source_sha,
-           _options((s, 1) for s in seeds))
 
 
 def media_enumeration():
@@ -98,6 +84,5 @@ def browsing_history():
 
 
 if __name__ == "__main__":
-    render_noise_seeds()
     media_enumeration()
     browsing_history()
