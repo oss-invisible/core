@@ -107,7 +107,7 @@ DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
 
 #: group -> the prefs that are read together and have one value for every seed.
 CONSTANTS: Mapping[str, Tuple[str, ...]] = {
-    "audio": (P + "audio.sample_rate", P + "audio.max_channel_count"),
+    "audio": ("media.cubeb.force_sample_rate", P + "audio.max_channel_count"),
     "codecs": ("media.av1.enabled", "media.encoder.webm.enabled", "media.mp4.enabled", "media.webm.enabled",
                P + "media.decode_support"),
     "dark_theme": ("ui.systemUsesDarkTheme", "layout.css.prefers-color-scheme.content-override"),

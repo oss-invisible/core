@@ -341,7 +341,7 @@ def test_every_declared_pref_has_the_type_the_engine_reads_and_a_reader(monkeypa
     ("layout.frame_rate", "60"),          # a static int pref
     ("ui.font.menu.size", 12),            # GetFloat parses text
     ("zoom.stealth.apikey.mozilla", 1),   # a parameter-read string
-    ("zoom.stealth.audio.sample_rate", "48000"),  # our own static list: an int32_t
+    ("media.cubeb.force_sample_rate", "48000"),  # our own static list: a RelaxedAtomicUint32
     ("zoom.stealth.fpp.hw_seed", "7"),    # ... a RelaxedAtomicInt32
     ("juggler.timezone.override", 1),     # ... a DataMutexString
 ])

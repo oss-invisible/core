@@ -32,7 +32,7 @@ NOISE = "zoom.stealth.audio.fp_noise"
 IN_THE_BASELINE = {NOISE}
 #: The audio entries written outside `_BASELINE`, by the nodes of `prefs.media`, from the profile.
 OUTSIDE_THE_BASELINE = {
-    "zoom.stealth.audio.sample_rate",
+    "media.cubeb.force_sample_rate",
     "zoom.stealth.audio.output_latency_ms",
     "zoom.stealth.audio.start_delay_min_ms",
     "zoom.stealth.audio.start_delay_max_ms",
@@ -51,7 +51,7 @@ def violations(prefs: dict) -> list[str]:
     if prefs.get(NOISE) is not False:
         out.append(f"{NOISE} is {prefs.get(NOISE, 'missing')!r}, expected False. The audio "
                    f"noise is off by default; fix _BASELINE of prefs.")
-    audio = {k for k in prefs if k.startswith("zoom.stealth.audio.")}
+    audio = {k for k in prefs if k.startswith(("zoom.stealth.audio.", "media.cubeb."))}
     outside = audio - set(prefs_module._BASELINE)
     if outside != OUTSIDE_THE_BASELINE:
         out.append(f"the audio prefs written outside _BASELINE are {sorted(outside)}, "
@@ -91,7 +91,7 @@ def test_an_undeclared_audio_pref_is_red():
 
 def test_a_declared_audio_pref_that_is_no_longer_written_is_red():
     prefs = emitted(1)
-    del prefs["zoom.stealth.audio.sample_rate"]
+    del prefs["media.cubeb.force_sample_rate"]
     assert any("written outside _BASELINE" in v for v in violations(prefs))
 
 
