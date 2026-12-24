@@ -417,7 +417,7 @@ jobs:
   # THE LINUX PACKAGES ARE READ FROM UBUNTU'S ARCHIVE BY ONE JOB, never by a leg: a slow mirror took a leg past its time limit with no step red. The wrapper's
   # linux-deps.yml is called (not copied): it keeps the .deb files in a cache and hands them to this run as the artifact of a repository apt reads from disk.
   linux-deps-headless:
-    uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 # release/77.x
+    uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@48a4a197147989ca44730460bb9e33dc5e90b0c9 # release/77.x
     with:
       name: headless
       packages: xvfb
