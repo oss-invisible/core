@@ -395,7 +395,9 @@ def test_goto_networkidle_waits_for_ITS_OWN_document_not_the_quiet_old_one():
 
     with pytest.raises(TimeoutError) as e:
         v.goto("http://new/", until="networkidle", timeout=IDLE_QUIET * 2)
-    assert "networkidle" in str(e.value)
+    # Playwright's words: the time in the message, the awaited state in the log.
+    assert str(e.value) == "Timeout %sms exceeded." % round(IDLE_QUIET * 2000)
+    assert e.value.log == ['  - navigating to "http://new/", waiting until "networkidle"']
 
     # once ours commits and loads, and the network is quiet, it is reached
     events(v, ("Page.navigationCommitted", {"frameId": "F1", "navigationId": "N1",

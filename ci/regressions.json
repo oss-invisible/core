@@ -850,6 +850,28 @@
   "added": "2026-12-10"
  },
  {
+  "test": "tests/test_goto_answers_in_playwrights_words.py::test_a_goto_that_runs_out_of_time_answers_as_playwright_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a `goto` that ran out of time answered with a message of ours instead of Playwright's `Timeout Nms exceeded.`",
+  "fix": "oss-invisible/core@dd7d323d51dbab1dd610129446d5da4074b0cead",
+  "pr": "oss-invisible/core#518",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_goto_answers_in_playwrights_words.py::test_a_goto_ends_when_its_frame_is_detached",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a `goto` whose frame was detached kept waiting until its timeout instead of ending",
+  "fix": "oss-invisible/core@dd7d323d51dbab1dd610129446d5da4074b0cead",
+  "pr": "oss-invisible/core#518",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_headless.py::test_the_display_ends_with_its_last_client",
   "os": [
    "linux",
