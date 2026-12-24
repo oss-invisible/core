@@ -1,0 +1,29 @@
+{
+ "_meta": {
+  "source": "the makers' video decode matrices, kept in sources/video-decode-matrices.json",
+  "sha256": "b47da3f58af5151e6393814dad6f0f266a81e398b658f971dc0710436e6c6248",
+  "script": "scripts/tables/video_decode.py"
+ },
+ "av1": {
+  "adliris_7085": true,
+  "arl_6629": true,
+  "gtx1650_62101": false,
+  "gtx980_58278": false,
+  "icl_2145": false,
+  "irisxe_7085": true,
+  "renoir_21925": false,
+  "rpl770_7092": true,
+  "rtx3060_62101": true,
+  "rtx4060_62101": true,
+  "rtx5060_62101": true,
+  "rtx5060ti_62101": true,
+  "rtx5070_62101": true,
+  "rtx5080l_61742": true,
+  "rx580_21925": false,
+  "rx6600_32015": true,
+  "rx7600_32015": true,
+  "uhd620_2145": false,
+  "uhd630_2145": false,
+  "uhd770_7092": true
+ }
+}
