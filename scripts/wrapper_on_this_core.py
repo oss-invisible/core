@@ -947,6 +947,15 @@ def previous_release(published, version: str) -> str:
     return "v" + max(lower, key=_version_key)
 
 
+def release_of_declared_commit(published, version: str) -> str:
+    """The tag of the release a declared commit is compared with. A commit whose own version is already in ``published["released"]`` still says the number of
+    the last release, so that release is the one; a commit with a number of its own is compared with the highest one below it."""
+    released = published.get("released") if isinstance(published, dict) else None
+    if isinstance(released, list) and any(isinstance(e, dict) and e.get("version") == version for e in released) and _VERSION.fullmatch(version):
+        return "v" + version
+    return previous_release(published, version)
+
+
 def project_version(pyproject_text: str) -> str:
     import tomllib
     version = tomllib.loads(pyproject_text).get("project", {}).get("version")
@@ -1007,8 +1016,10 @@ def proof_version(event: str, ref_type: str | None, ref_name: str, root: Path | 
 def _cmd_previous_release(args) -> int:
     try:
         published = json.loads(Path(args.published).read_text(encoding="utf-8"))
-        version = args.version or project_version(Path(args.pyproject).read_text(encoding="utf-8"))
-        print(previous_release(published, version))
+        if args.version:
+            print(previous_release(published, args.version))
+        else:
+            print(release_of_declared_commit(published, project_version(Path(args.pyproject).read_text(encoding="utf-8"))))
     except (OSError, ValueError, ProofError) as exc:
         print(f"previous-release: {exc}", file=sys.stderr)
         return 1

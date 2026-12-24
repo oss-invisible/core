@@ -145,6 +145,17 @@ def test_the_previous_release_subcommand_prints_the_tag_and_is_red_without_one(t
     assert capsys.readouterr().out.strip().splitlines()[-1] == "v0.59.0"
 
 
+def test_a_declared_commit_that_still_says_a_published_number_is_compared_with_that_release(tmp_path, capsys):
+    """The proof of core 77.92.0 named a wrapper commit of main that still said 77.65.2, published: the release before it read as 77.65.0, whose list had
+    no row of the newer suites."""
+    ledger = tmp_path / "PUBLISHED.json"
+    ledger.write_text(json.dumps(_published(WRAPPER_RELEASED_AT_0_60_0 + ["0.60.0"])), encoding="utf-8")
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(PYPROJECT_B39B7F65, encoding="utf-8")
+    assert _run(["previous-release", "--published", str(ledger), "--pyproject", str(pyproject)]) == 0
+    assert capsys.readouterr().out.strip().splitlines()[-1] == "v0.60.0"
+
+
 def test_the_version_a_release_proves_is_the_tag_or_the_tree(tmp_path):
     mod = _load_script()
     assert mod.proof_version("push", "tag", "v70.83.0") == "70.83.0"
