@@ -48,7 +48,8 @@ THE ROADS:
     downloaded or generated.
 
 The requests of the core are made by this Python process with its own HTTP client (the system proxy settings of the environment apply), not by the browser and not through the
-proxy of a launch.
+proxy of a launch. A launch with a proxy does not hand the sync to the browser either (`place_and_date`, `proxied`): where the machine has no direct road to Mozilla's
+servers the lists do not renew by themselves, and they are prepared with `invisible-playwright fetch` where there is a network, or with `STEALTHFOX_SECURITY_STATE`.
 """
 from __future__ import annotations
 
@@ -744,13 +745,17 @@ def place_security_state(profile_dir: "str | os.PathLike[str]", *, engine: "Opti
 
 
 def place_and_date(profile_dir: "str | os.PathLike[str]", *, engine: "Optional[str | os.PathLike[str]]" = None, engine_argv: Optional[Sequence[str]] = None,
-                   now: Optional[datetime] = None) -> Dict[str, int]:
+                   now: Optional[datetime] = None, proxied: bool = False) -> Dict[str, int]:
     """`place_security_state`, answering the pref of the profile that dates the state (`SECURITY_STATE_GENERATED_AT_PREF`), in seconds since the epoch: the moment the
-    copied generation was made; for a ready directory the user gave, the moment of the launch; 0 when nothing was copied, or the generation records no date that can be read."""
+    copied generation was made; for a ready directory the user gave, the moment of the launch; 0 when nothing was copied, or the generation records no date that can be read.
+
+    A PROXIED LAUNCH (`proxied`) NEVER HANDS THE SYNC TO THE BROWSER: its date is the moment of the launch, whatever was copied. On 0, or on a date older than seven
+    days, the engine runs Mozilla's whole sync, about 32 MB, at every launch of a fresh profile, and it would go through the user's proxy, where a retail profile
+    pays it once. Behind a proxy the state is renewed by the core alone."""
     moment = _now() if now is None else now
     ready = _place(profile_dir, engine, engine_argv, moment)
-    made = None
-    if ready is not None:
+    made = moment if proxied else None
+    if ready is not None and not proxied:
         made = moment if os.environ.get(environment.SECURITY_STATE) else _date_of(ready.updated_utc)
     return {SECURITY_STATE_GENERATED_AT_PREF: 0 if made is None else int(made.timestamp())}
 

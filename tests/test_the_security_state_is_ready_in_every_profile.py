@@ -797,6 +797,29 @@ def test_the_profile_says_when_its_state_was_made(cache, service, engine, tmp_pa
     assert write_user_js(tmp_path / "given", {}).read_text(encoding="utf-8").endswith('user_pref("zoom.stealth.securitystate.generated_at", 0);\n')
 
 
+@pytest.mark.integration
+def test_a_launch_with_a_proxy_never_hands_the_sync_to_the_browser(cache, service, engine, tmp_path, monkeypatch):
+    """The known-bad is a date of 0, or one eight days old, in the profile of a proxied launch: the engine then runs Mozilla's whole sync, about 32 MB, through the
+    user's proxy at every launch of a fresh profile. With a proxy the date is the moment of the launch; with none it stays the generation's, or 0."""
+    proxy = {"server": "socks5://127.0.0.1:9"}
+    service.offline = True
+    nothing = _instance_profile(monkeypatch, tmp_path / "nothing", proxy=proxy)
+    assert user_js_of(nothing).endswith(generated_at_line(T0)) and not (nothing / SECURITY_STATE_DIR_NAME).exists()
+    assert write_user_js(tmp_path / "direct", {}).read_text(encoding="utf-8").endswith('user_pref("zoom.stealth.securitystate.generated_at", 0);\n')
+    service.offline = False
+    monkeypatch.setattr(ss, "_SLOT", asset.FlightSlot())
+    ss.update_security_state(now=T0)
+    later = T0 + timedelta(days=8)
+    monkeypatch.setattr(ss, "_now", lambda: later)
+    service.offline = True
+    old = _instance_profile(monkeypatch, tmp_path / "old", proxy=proxy)
+    assert user_js_of(old).endswith(generated_at_line(later))
+    renewal_done()
+    assert write_user_js(tmp_path / "plain", {}).read_text(encoding="utf-8").endswith(generated_at_line(T0))
+    for direct in ({"server": ""}, {"server": "direct://"}):
+        assert user_js_of(_instance_profile(monkeypatch, tmp_path / ("d%d" % len(direct["server"])), proxy=direct)).endswith(generated_at_line(T0))
+
+
 # --- the launch with a cold cache -----------------------------------------------------------------------------------------------------------------
 
 @pytest.mark.unit

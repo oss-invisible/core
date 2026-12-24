@@ -44,6 +44,7 @@ from invisible_core._fpforge.draw import check_seed
 from invisible_core.windows_version import windows_version_to_declare
 from invisible_core._geo import GeoTimezoneError
 from invisible_core._offloop import off_the_loop
+from invisible_core._geo import _proxy_is_set
 from invisible_core._udp_exit import ExitCache, launch_proxy_command, own_proxy_context
 from invisible_core._zone_name import given_zone
 
@@ -209,7 +210,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         from .keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
         layout = browser_prefs.pop(KEYBOARD_LAYOUT_PREF, None) or profiles_pref(
             browser_prefs.get("intl.accept_languages") or "")
-        write_user_js(files.profile, browser_prefs, engine=executable, engine_argv=engine_argv)
+        write_user_js(files.profile, browser_prefs, engine=executable, engine_argv=engine_argv, proxied=_proxy_is_set(proxy))
         # The persona file, written with the values this launch declares: the file a person edits to change the values that change while the
         # session runs (`persona_file`). A launch that declares no seed has no machine to describe, and writes none.
         persona = values_from_declaration(browser_prefs, declared, seed=seed, keyboard=layout)

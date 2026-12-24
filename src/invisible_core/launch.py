@@ -46,9 +46,10 @@ def _pref_literal(name: str, v: Any) -> str:
 
 
 def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], *, engine: "Optional[str | os.PathLike[str]]" = None,
-                  engine_argv: Optional[Sequence[str]] = None) -> Path:
+                  engine_argv: Optional[Sequence[str]] = None, proxied: bool = False) -> Path:
     """Write ``prefs`` as ``user_pref(...)`` lines into ``<profile_dir>/user.js``, followed by the date of the security state placed in the profile
     (seconds since the epoch, `_security_state.place_and_date`).
+    `proxied` says that the launch has a proxy: the date is then the moment of the launch, so that the browser does not sync the state through it.
 
     Creates ``profile_dir`` if missing; overwrites any existing ``user.js``.
 
@@ -91,7 +92,7 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     from ._security_state import place_and_date
 
     written = dict(prefs)
-    written.update(place_and_date(d, engine=engine, engine_argv=engine_argv))
+    written.update(place_and_date(d, engine=engine, engine_argv=engine_argv, proxied=proxied))
     lines = [f"user_pref({json.dumps(k)}, {_pref_literal(k, v)});" for k, v in written.items()]
     out.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     return out
