@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import importlib.resources
 import importlib.util
+import zoneinfo
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from invisible_core import _geo, _windows_zones
-from invisible_core._zone_name import windows_zone_name
+from invisible_core import _geo, _windows_zones, _zone_spellings
+from invisible_core._zone_name import exit_zone_name, given_zone, windows_zone_name
 from invisible_core.juggler.instance import Browser
 from invisible_core.prefs.session import asked
 
@@ -56,12 +57,32 @@ def test_every_zone_of_the_database_gets_a_name_that_is_its_own_windows_name():
     assert len(pairs) > 400 and not wrong, wrong
 
 
-def test_the_table_is_what_its_script_writes():
-    """Known-bad: a name changed by hand in the generated table, or another ``windowsZones.txt`` than the pinned one."""
+def test_the_tables_are_what_their_script_writes():
+    """Known-bad: a name changed by hand in a generated table, or other source files than the pinned ones."""
     spec = importlib.util.spec_from_file_location("_gen_windows_zones", ROOT / "scripts" / "gen_windows_zones.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
     assert script.render() == Path(_windows_zones.__file__).read_text(encoding="utf-8")
+    assert script.render_spellings() == Path(_zone_spellings.__file__).read_text(encoding="utf-8")
+
+
+def test_a_zone_of_a_newer_database_than_the_tables_is_refused_and_an_exit_in_it_declares_utc(tmp_path):
+    """Known-bad: the generated names as the only ones there are, so that a zone the machine's database has and the table does
+    not comes back from the caller as it was written."""
+    new = "Mars/Olympus"
+    (tmp_path / "Mars").mkdir()
+    (tmp_path / "Mars" / "Olympus").write_bytes(
+        (importlib.resources.files("tzdata") / "zoneinfo" / "Etc" / "UTC").read_bytes())
+    before = zoneinfo.TZPATH
+    zoneinfo.reset_tzpath(to=[str(tmp_path)])
+    try:
+        assert new not in _zone_spellings.ZONE_NAMES and ZoneInfo(new)
+        with pytest.raises(ValueError, match="no Windows PC has a name for it, use another zone"):
+            given_zone(new)
+        assert exit_zone_name(new, None) == "Etc/UTC"
+    finally:
+        zoneinfo.reset_tzpath(to=before)
+        ZoneInfo.clear_cache(only_keys=[new])
 
 
 @pytest.mark.parametrize("given, said", [

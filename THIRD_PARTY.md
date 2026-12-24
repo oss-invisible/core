@@ -20,3 +20,6 @@ overridden by `keylayouts_windows.py`, generated from Windows' own layouts.
 (`intl/icu/source/data/misc/`), Copyright Unicode, Inc., under the
 [Unicode License v3](https://www.unicode.org/license.txt). `src/invisible_core/_windows_zones.py` is generated from it by
 `scripts/gen_windows_zones.py`.
+
+`scripts/tables/sources/tzdata.zi` and `zone.tab` are the files of the IANA tz database as the `tzdata` package ships them, which
+are in the public domain. `src/invisible_core/_zone_spellings.py` is generated from them and `windowsZones.txt` by the same script.

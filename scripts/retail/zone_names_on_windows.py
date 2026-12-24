@@ -59,7 +59,6 @@ def main() -> int:
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         sys.exit("this changes the time zone and the region of the machine: a GitHub runner only")
-    links, current = _zone_name._links(), _zone_name._zone_tab()
     wrong = []
     for index, (zone, country, geoid) in enumerate(CASES):
         declared = _zone_name.windows_zone_name(zone, country)
@@ -72,7 +71,7 @@ def main() -> int:
         if not run_retail_capture.succeeded(summary):
             sys.exit(f"{zone} {country}: no reading, {summary}")
         read = json.loads((out / "dpr1.json").read_text(encoding="utf-8"))
-        expected = _zone_name._canonical(declared, links, current)
+        expected = _zone_name._canonical(declared)
         print(f"{zone} {country}: declared {declared}, Windows '{windows}', expected {expected}, page {read}")
         if read["intl"] != expected or read["temporal"] not in (None, expected):
             wrong.append((zone, country, declared, expected, read))
