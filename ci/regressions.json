@@ -2942,5 +2942,16 @@
   "fix": "oss-invisible/core@59b6c4d1d0e558cd8611dc0c716d0e4a01820158",
   "pr": "oss-invisible/core#521",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hand_waits_before_it_presses.py::test_the_presses_of_a_run_stay_inside_the_double_click_time[double]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the dwell and the gap of a double click had no upper bound, so some seeds pressed more than 500 ms apart: a page got a dblclick no Windows produces, and selenium counted two single clicks",
+  "fix": "oss-invisible/core@af29f0b1b9ce56fac501a6de8a923f218e900d2f",
+  "pr": "oss-invisible/core#523",
+  "added": "2026-12-24"
  }
 ]
