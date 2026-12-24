@@ -249,7 +249,7 @@ def unit_job_problems(spec: dict) -> list[str]:
         out.append("the selection is not the one the wrapper's `ci_verdict.py args` prints for wrapper.unit.all.<os>")
     run_step = next((s for s in steps if "-m pytest" in str(s.get("run", ""))), {})
     for needle, what in (("-p no:rerunfailures", "pytest does not run with -p no:rerunfailures"),
-                         ("--junitxml=", "pytest writes no junit"), ('"${ARGS[@]}"', "pytest does not take the selection of `args`"),
+                         ("--junitxml=", "pytest writes no junit"), ('pytest "@$RUNNER_TEMP/unit_args.txt" ', "pytest does not take the selection of `args` from its file, and only from there"),
                          ("-o addopts=''", "pytest keeps the addopts of the wrapper"),
                          (UNIT_WORKERS, "pytest does not run on four workers, one file to a worker, as in the wrapper's own leg")):
         if needle not in str(run_step.get("run", "")):
@@ -265,7 +265,7 @@ def unit_job_problems(spec: dict) -> list[str]:
         jt = str(judge["run"])
         if judge.get("working-directory") != "wrapper" or judge.get("if") != "always()":
             out.append("the judge does not run (always) in the wrapper's checkout")
-        for needle, what in (('git show origin/main:scripts/ci_verdict.py', "the judge is not the wrapper main's ci_verdict.py"),
+        for needle, what in (('git show "$MAIN_PIN:scripts/ci_verdict.py"', "the judge is not the wrapper main's ci_verdict.py"),
                              ('git show "$JUDGE_REF:ci/required-suites.json"', "the list is not the required-suites.json of the ref the judge is read from"),
                              ('--main-required "$RUNNER_TEMP/main/required-suites.json"', "the judge is not told the list of main"),
                              ('--suite "wrapper.unit.all.$SUITE_OS"', "the judge does not judge wrapper.unit.all.<os>"),
@@ -395,7 +395,7 @@ def test_the_core_ci_runs_the_wrappers_unit_suite_on_this_core():
 def test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg():
     """One process took 26 minutes on Windows, and a slower runner was cut at the 30 of the job (run 50995512958, 80% of the suite done)."""
     runs = [line.strip() for s in _spec()["jobs"][UNIT_JOB]["steps"] for line in str(s.get("run", "")).splitlines() if "-m pytest" in line]
-    assert len(runs) == 1 and f'python -m pytest "${{ARGS[@]}}" {UNIT_WORKERS} ' in runs[0], runs
+    assert len(runs) == 1 and f'python -m pytest "@$RUNNER_TEMP/unit_args.txt" {UNIT_WORKERS} ' in runs[0], runs
 
 
 def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
@@ -415,8 +415,11 @@ def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
         run=step(j, "-m pytest")["run"].replace("--max-worker-restart 0", ""))))
     assert any("selection" in p for p in broken(lambda j: step(j, "ci_verdict.py args").update(
         run=step(j, "ci_verdict.py args")["run"].replace("wrapper.unit.all.", "wrapper.unit.udp."))))
+    # The selection grows with every test file: on the command line Windows refuses it past 32767 characters.
+    assert any("from its file" in p for p in broken(lambda j: step(j, "-m pytest").update(
+        run=step(j, "-m pytest")["run"].replace('"@$RUNNER_TEMP/unit_args.txt"', '"${ARGS[@]}"'))))
     assert any("main's ci_verdict" in p for p in broken(lambda j: step(j, 'ci_verdict.py" judge').update(
-        run=step(j, 'ci_verdict.py" judge')["run"].replace('git show origin/main:scripts/ci_verdict.py', "cat scripts/ci_verdict.py"))))
+        run=step(j, 'ci_verdict.py" judge')["run"].replace('git show "$MAIN_PIN:scripts/ci_verdict.py"', "cat scripts/ci_verdict.py"))))
     assert any("list of main" in p or "required-suites" in p for p in broken(lambda j: step(j, 'ci_verdict.py" judge').update(
         run=step(j, 'ci_verdict.py" judge')["run"].replace("--main-required", "--ignored"))))
     assert any("`if:`" in p for p in broken(lambda j: j.update({"if": "github.event_name == 'push'"})))

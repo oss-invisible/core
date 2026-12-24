@@ -18,7 +18,7 @@ import os
 import re
 import subprocess
 import sys
-import time
+import threading
 
 PREFS = ("zoom.stealth.securitystate.generate", "zoom.stealth.intermediates.file", "zoom.stealth.onecrl.file", "zoom.stealth.crlite.file")
 LINE = re.compile(r'^user_pref\(("(?:[^"\\]|\\.)*"), (true|false|"(?:[^"\\]|\\.)*"|-?\d+)\);$')
@@ -121,8 +121,7 @@ def main():
         pidfile = os.environ.get("FAKE_ENGINE_PIDFILE")
         if pidfile:
             open(pidfile, "w").write(pids)
-        time.sleep(3600)
-        return 0
+        threading.Event().wait()
     if mode == "exit1":
         fail(1, "cert_storage refused the import")
     if mode == "nowrite":

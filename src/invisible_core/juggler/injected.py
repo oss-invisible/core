@@ -203,6 +203,40 @@ _READS = {
 }
 
 
+class PendingRemote:
+    """A command aimed at one execution context, written and not yet answered."""
+
+    __slots__ = ("_injected", "_reply", "_context")
+
+    def __init__(self, injected: "InjectedScript", reply: Any, context: str) -> None:
+        self._injected = injected
+        self._reply = reply
+        self._context = context
+
+    def add_done_callback(self, fn, timeout: Optional[float] = None) -> None:
+        """`PendingReply.add_done_callback`, with ``fn(self)``: on the reader thread, never blocking."""
+        self._reply.add_done_callback(lambda _: fn(self), timeout)
+
+    def closed(self) -> bool:
+        """`PendingReply.closed`."""
+        return self._reply.closed()
+
+    def result(self) -> dict:
+        """The RemoteObject, raising what `call_raw` raises. Only once the callback has been called: it does not wait."""
+        if not self._reply.done():
+            raise RuntimeError("%s: no reply yet" % self._reply.method)
+        try:
+            response = self._reply.wait(0)[0]
+        except ReplyTimeout:
+            raise
+        except ProtocolError as exc:
+            gone = self._injected._context_gone(exc, self._reply.method, self._context)
+            if gone is None:
+                raise
+            raise gone from exc
+        return self._injected._result(response)
+
+
 class InjectedScript:
     """One `InjectedScript` per frame, in the utility world."""
 
@@ -401,13 +435,20 @@ class InjectedScript:
         except ReplyTimeout:
             raise
         except ProtocolError as exc:
-            if not any(shape in str(exc) for shape in _CONTEXT_GONE):
+            gone = self._context_gone(exc, method, params.get("executionContextId"))
+            if gone is None:
                 raise
-            context = params.get("executionContextId")
-            self._forget_context(context)
-            raise ContextDestroyed(
-                "Execution context was destroyed, most likely because of a "
-                "navigation (%s, context %s)" % (method, context)) from exc
+            raise gone from exc
+
+    def _context_gone(self, exc: Exception, method: str, context: Any) -> Optional[ContextDestroyed]:
+        """`ContextDestroyed` when `exc` is the engine's answer for a context that has gone, which leaves the registry here;
+        None for any other refusal."""
+        if not any(shape in str(exc) for shape in _CONTEXT_GONE):
+            return None
+        self._forget_context(context)
+        return ContextDestroyed(
+            "Execution context was destroyed, most likely because of a "
+            "navigation (%s, context %s)" % (method, context))
 
     def _forget_context(self, context: Any) -> None:
         # The walk and the pops in one hold: a world announced under the same
@@ -1217,6 +1258,38 @@ class InjectedScript:
              "functionDeclaration": declaration, "args": args,
              "returnByValue": by_value},
             timeout=timeout))
+
+    def evaluate_raw_async(self, context_id: str, expression: str, *,
+                           by_value: bool = False, on_done=None,
+                           timeout: Optional[float] = None) -> "PendingRemote":
+        """`evaluate_raw` written now and answered later (`PendingRemote`), for a caller that must learn the replies in the
+        order they came (an event loop: ``on_done``, as `Connection.send_async` takes it, called with the `PendingRemote`)."""
+        return self._send_in_async(
+            "Runtime.evaluate",
+            {"executionContextId": context_id, "expression": expression,
+             "returnByValue": by_value}, on_done, timeout)
+
+    def call_raw_async(self, context_id: str, declaration: str, args: list, *,
+                       by_value: bool = False, on_done=None,
+                       timeout: Optional[float] = None) -> "PendingRemote":
+        """`call_raw` written now and answered later (`PendingRemote`), as `evaluate_raw_async`."""
+        return self._send_in_async(
+            "Runtime.callFunction",
+            {"executionContextId": context_id,
+             "functionDeclaration": declaration, "args": args,
+             "returnByValue": by_value}, on_done, timeout)
+
+    def _send_in_async(self, method: str, params: dict, on_done, timeout: Optional[float]) -> "PendingRemote":
+        remote = PendingRemote(self, None, params.get("executionContextId"))
+        if on_done is None:
+            remote._reply = self.c.send_async(method, params, session=self.session)
+        else:
+            # ⛔ THE REPLY CAN BE IN BEFORE `send_async` RETURNS: the callback is what gives `remote` its reply first
+            def answered(reply) -> None:
+                remote._reply = reply
+                on_done(remote)
+            remote._reply = self.c.send_async(method, params, session=self.session, on_done=answered, timeout=timeout)
+        return remote
 
     def properties(self, context_id: str, object_id: str) -> list:
         """The enumerable properties of an object, own and inherited, each as
