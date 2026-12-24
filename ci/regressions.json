@@ -1660,6 +1660,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_ci_linux_jobs_read_no_mirror.py::test_no_workflow_of_the_core_reads_the_mirror",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F336: Linux jobs installed their packages from a mirror outside the run's repository",
+  "fix": "oss-invisible/core@e65ed692b485c01359d6a71aa80e7e9e556b25ef",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_one_measure_of_the_exit_resolves_the_proxy_name_once.py::test_one_measure_of_the_exit_behind_an_http_proxy_by_name_asks_the_resolver_for_the_name_once",
   "os": [
    "linux",
