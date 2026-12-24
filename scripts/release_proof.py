@@ -9,6 +9,10 @@ head of the wrapper's `release/N.x` (which pins exactly this version) and the en
 one GraphQL question a minute, writes ci/wrapper-proof.json from the run's `release-plan`, commits that file alone and
 pushes it to the pull request.
 
+The first core of an engine cannot be proved with the wrapper's line: that line pins the new version only after the core is
+on PyPI. `--wrapper-pull <N>` proves it with the head of the wrapper's pull request that goes out right after it: open,
+into the same `release/N.x`, from a branch of the wrapper's own repository, pinning exactly this version.
+
 One launch per commit: the run id is kept in the git directory and a second call waits on that run. A run that is red or
 cancelled stops here and stays recorded: a person reads it, and `--forget` drops the record so that the next call launches
 again. `--run <id>` takes a run somebody already started.
@@ -73,7 +77,24 @@ def node_id(repo_id: int, run_id: int) -> str:
     return "WFR_" + base64.urlsafe_b64encode(b"\x93\x02" + number(repo_id) + number(run_id)).decode().rstrip("=")
 
 
-def preflight() -> dict:
+def wrapper_commit(line: str, pull: int | None = None) -> tuple[str, str]:
+    """(commit, its name) of the wrapper the core is proved with: the head of its `line`, or of its pull request `pull`."""
+    repo = release_line.WRAPPER_REPO
+    if pull is None:
+        return api(f"repos/{repo}/git/ref/heads/{line}")["object"]["sha"], line
+    record = api(f"repos/{repo}/pulls/{pull}")
+    name = f"pull request #{pull}"
+    if record["state"] != "open":
+        raise Stop(f"the wrapper's {name} is {record['state']}, not open")
+    if record["base"]["ref"] != line:
+        raise Stop(f"the wrapper's {name} goes into `{record['base']['ref']}`, not into {line}")
+    source = (record["head"]["repo"] or {}).get("full_name")
+    if source != repo:
+        raise Stop(f"the head of the wrapper's {name} is in `{source}`, not in {repo}: a fork is not proved")
+    return record["head"]["sha"], name
+
+
+def preflight(wrapper_pull: int | None = None) -> dict:
     """The facts of the release, or why there is none to prove."""
     if git("status", "--porcelain", "--untracked-files=no"):
         raise Stop("the checkout has changes that are not committed: the proof is for a commit")
@@ -97,12 +118,12 @@ def preflight() -> dict:
     pulls = json.loads(must(["gh", "pr", "list", "--head", branch, "--base", line, "--state", "open", "--json", "number"]))
     if len(pulls) != 1:
         raise Stop(f"{len(pulls)} open pull requests from {branch} into {line}: the proof goes into one")
-    wrapper = api(f"repos/{release_line.WRAPPER_REPO}/git/ref/heads/{line}")["object"]["sha"]
+    wrapper, wrapper_name = wrapper_commit(line, wrapper_pull)
     pyproject = must(["gh", "api", "-H", "Accept: application/vnd.github.raw+json",
                       f"repos/{release_line.WRAPPER_REPO}/contents/pyproject.toml?ref={wrapper}"])
     pin = re.search(r"invisible[-_]core==([0-9]+\.[0-9]+\.[0-9]+)", pyproject)
     if not pin or pin.group(1) != version:
-        raise Stop(f"the wrapper's {line} ({wrapper}) pins invisible-core {pin and pin.group(1)}, not {version}")
+        raise Stop(f"the wrapper's {wrapper_name} ({wrapper}) pins invisible-core {pin and pin.group(1)}, not {version}")
     seal = json.loads(Path(SEAL).read_text(encoding="utf-8"))
     return {"branch": branch, "line": line, "head": head, "version": version, "wrapper": wrapper, "seal": seal}
 
@@ -158,7 +179,7 @@ def write_proof(run_id: int, facts: dict) -> None:
 
 
 def prove(args, *, sleep=time.sleep) -> str:
-    facts = preflight()
+    facts = preflight(args.wrapper_pull)
     memo = Path(git("rev-parse", "--absolute-git-dir")) / f"release-proof-{facts['head']}.json"
     if args.forget:
         memo.unlink(missing_ok=True)
@@ -188,6 +209,8 @@ def main(argv=None, *, sleep=time.sleep) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", type=int, help="wait on this run instead of starting one")
     ap.add_argument("--forget", action="store_true", help="drop the recorded run of this commit, so that one is started")
+    ap.add_argument("--wrapper-pull", type=int, metavar="N",
+                    help="prove with the head of this pull request of the wrapper: the first core of an engine")
     ap.add_argument("--push", help="the command that pushes the branch, when it is not `git push`")
     args = ap.parse_args(argv)
     try:

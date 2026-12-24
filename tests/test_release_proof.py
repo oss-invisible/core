@@ -21,6 +21,7 @@ _spec.loader.exec_module(rp)
 
 SERIES, WRAPPER, RUN, OLD_PROOF = "5" * 40, "a" * 40, 123456, {"wrapper_commit": "b" * 40, "series_run": 1}
 BRANCH, LINE = "proof-77.92.0", "release/77.x"
+PULL_HEAD, PULL = "e" * 40, 824
 
 
 def _git(cwd, *args):
@@ -33,10 +34,14 @@ class Gh:
     def __init__(self):
         self.pin, self.pulls, self.ends, self.launches, self.asked = "77.92.0", 1, "SUCCESS", [], 0
         self.silent, self.plan, self.record, self.returns_id = 0, {}, {}, True
+        self.wrapper, self.paths = WRAPPER, []
+        self.pull = {"state": "open", "base": {"ref": LINE},
+                     "head": {"sha": PULL_HEAD, "repo": {"full_name": rp.release_line.WRAPPER_REPO}}}
 
     def __call__(self, cmd, binary=False):
         path = next((a for a in cmd[2:] if a.startswith("repos/")), "")
         text = " ".join(cmd)
+        self.paths.append(path)
         if cmd[1:3] == ["pr", "list"]:
             out = json.dumps([{"number": 1}] * self.pulls)
         elif "/dispatches" in path:
@@ -48,6 +53,8 @@ class Gh:
                 return 1, "", "rate limit"
             status = "COMPLETED" if self.ends else "IN_PROGRESS"
             out = json.dumps({"data": {"node": {"checkSuite": {"status": status, "conclusion": self.ends}}}})
+        elif path == f"repos/{rp.release_line.WRAPPER_REPO}/pulls/{PULL}":
+            out = json.dumps(self.pull)
         elif "git/ref/heads" in path:
             out = json.dumps({"object": {"sha": WRAPPER}})
         elif "contents/pyproject.toml" in path:
@@ -75,7 +82,7 @@ class Gh:
 
     def _plan(self):
         return {"run_id": RUN, "kind": "published", "release_tag": "firefox-77", "series_commit": SERIES,
-                "wrapper_commit": WRAPPER, "core_ref": self.head, "assets": {"firefox.zip": "c" * 64}, **self.plan}
+                "wrapper_commit": self.wrapper, "core_ref": self.head, "assets": {"firefox.zip": "c" * 64}, **self.plan}
 
 
 @pytest.fixture
@@ -132,6 +139,29 @@ def test_a_green_run_puts_the_proof_alone_in_the_pull_request(work, gh):
     asked = gh.launches[0]
     assert (asked["ref"], asked["inputs[release_tag]"], asked["inputs[core_ref]"], asked["inputs[wrapper_ref]"]) == (
         "main", "firefox-77", gh.head, WRAPPER)
+
+
+def test_the_first_core_of_an_engine_is_proved_with_the_head_of_the_wrappers_pull_request(work, gh):
+    gh.wrapper = PULL_HEAD
+    assert prove("--wrapper-pull", str(PULL)) == 0
+    assert gh.launches[0]["inputs[wrapper_ref]"] == PULL_HEAD
+    assert proof(work) == {"wrapper_commit": PULL_HEAD, "series_run": RUN}
+    assert not [p for p in gh.paths if "git/ref/heads" in p]
+    assert [p for p in gh.paths if p.endswith(f"contents/pyproject.toml?ref={PULL_HEAD}")]
+
+
+@pytest.mark.parametrize("change, said", [
+    (lambda g: g.pull.update(state="closed"), "is closed, not open"),
+    (lambda g: g.pull.update(base={"ref": "main"}), "goes into `main`, not into release/77.x"),
+    (lambda g: g.pull["head"].update(repo={"full_name": "someone/playwright"}), "a fork is not proved"),
+    (lambda g: g.pull["head"].update(repo=None), "a fork is not proved"),
+    (lambda g: setattr(g, "pin", "77.91.0"), "pins invisible-core 77.91.0"),
+])
+def test_a_pull_request_of_the_wrapper_that_does_not_ship_this_core_starts_nothing(work, gh, change, said, capsys):
+    change(gh)
+    assert prove("--wrapper-pull", str(PULL)) == 1
+    assert said in capsys.readouterr().out
+    assert gh.launches == [] and proof(work) == OLD_PROOF
 
 
 def test_the_push_command_given_is_the_one_used(work, gh, tmp_path):
