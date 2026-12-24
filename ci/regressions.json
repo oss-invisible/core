@@ -2821,5 +2821,16 @@
   "fix": "oss-invisible/core@4754d16411c94958038626ff12c578e1ea8fa311",
   "pr": "oss-invisible/core#513",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_the_states_of_the_document_we_asked_for_survive_the_next_navigation_starting",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto to a page that calls location.replace from its load handler timed out on a document it had reached: the start of the next navigation cleared the frame's load states before the goto had read them",
+  "fix": "oss-invisible/core@f8bea0fad47776158866695424794536e03465b3",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]
