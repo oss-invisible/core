@@ -101,3 +101,14 @@ def test_a_hover_on_another_pixel_sends_one_move(monkeypatch, ratio, there):
     del connection.sent[:]
     page.hover("#x", position=there)
     assert connection.sent == [("mousemove",) + there]
+
+
+@pytest.mark.parametrize("point, beside", [((170.0, 120.0), (172.0, 120.0)), ((799.0, 120.0), (797.0, 120.0))])
+def test_with_no_point_of_the_element_beside_it_the_hand_comes_from_outside(monkeypatch, point, beside):
+    page, connection = _hovering(monkeypatch, 1.0)
+    monkeypatch.setattr(page, "_viewport", lambda: (800, 600))
+    page.hover("#x", position=point)
+    del connection.sent[:]
+    monkeypatch.setattr(page, "hit_target", lambda f, element, at: "done" if at == point else "<html> intercepts")
+    page.hover("#x", position=point)
+    assert connection.sent == [("mousemove",) + beside, ("mousemove",) + point]

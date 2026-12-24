@@ -1169,10 +1169,15 @@ class Actions:
             return
         step = 2 / ratio  # two device pixels: another pixel than both the last move's and the point's
         x, y = point
-        for beside in ((x + step, y), (x - step, y), (x, y + step), (x, y - step)):
-            if force or self.hit_target(f, element, beside) == "done":
-                self._mouse_event("mousemove", beside)
-                return
+        beside = ((x + step, y), (x - step, y), (x, y + step), (x, y - step))
+        onto = None if force else next((p for p in beside if self.hit_target(f, element, p) == "done"), None)
+        if onto is None:
+            # None of them is on the element (one or two pixels of it, or nearly all covered), or `force` asked for no look: a
+            # hand comes from outside, so the first one inside the viewport will do.
+            width, height = self._viewport()
+            onto = next((p for p in beside if width is None or (0 <= p[0] < width and 0 <= p[1] < height)), None)
+        if onto is not None:
+            self._mouse_event("mousemove", onto)
 
     def pointer_rest_ms(self) -> Optional[float]:
         """Milliseconds since the last pointer event, None before the first one or while a button is held (`presses_where_it_is`)."""
