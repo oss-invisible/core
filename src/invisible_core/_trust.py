@@ -39,6 +39,7 @@ def socket_context() -> ssl.SSLContext:
     context = ssl.create_default_context(cafile=chosen or requests.certs.where())
     if chosen is None:
         _add_the_system_authorities(context)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2    # the default of Python and the floor of Firefox (`security.tls.version.min`)
     return context
 
 
