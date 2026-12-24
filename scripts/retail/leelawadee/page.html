@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>leelawadee widths</title>
+<body>
+<span id="s" style="font:32px 'Leelawadee UI', monospace; white-space:pre">mmmmmlli WA 0123</span>
+<script>
+"use strict";
+// The width of one string in Leelawadee UI on every road a page has (DOM, canvas, OffscreenCanvas, worker), with
+// the pieces of the string, to say where a difference of one app unit (1/60 px) is born.
+const PIECES = ["mmmmmlli WA 0123", "mmmmmlli", "WA", "W", "A", " ", " WA ", "0123", "m", "l", "i"];
+function widths(ctx) {
+  ctx.font = "32px 'Leelawadee UI', monospace";
+  return Object.fromEntries(PIECES.map(p => [p, ctx.measureText(p).width]));
+}
+(async () => {
+  let result;
+  try {
+    await document.fonts.ready;
+    const src = "const PIECES=" + JSON.stringify(PIECES) + ";" + widths +
+      "onmessage=()=>postMessage(widths(new OffscreenCanvas(400,60).getContext('2d')));";
+    const worker = new Worker(URL.createObjectURL(new Blob([src], {type: "text/javascript"})));
+    const fromWorker = await new Promise((ok, no) => { worker.onmessage = e => ok(e.data); worker.onerror = e => no(new Error(e.message)); worker.postMessage(1); });
+    result = {dpr: devicePixelRatio, dom: document.getElementById("s").getBoundingClientRect().width,
+      canvas: widths(document.createElement("canvas").getContext("2d")),
+      offscreen: widths(new OffscreenCanvas(400, 60).getContext("2d")), worker: fromWorker};
+  } catch (e) {
+    result = {error: String(e && e.stack || e)};
+  }
+  window.__result = result;
+  const label = location.search.slice(1) || "result";
+  try { await fetch("/result?" + label, {method: "POST", body: JSON.stringify(result)}); } catch (e) { /* in window.__result */ }
+  document.title = "done";
+})();
+</script>
