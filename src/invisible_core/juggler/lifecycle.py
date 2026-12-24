@@ -1069,7 +1069,7 @@ class Lifecycle:
                     raise FrameDetached("Frame was detached")
                 decided = None
                 if f is not None:
-                    if (navigation and navigation in f.aborted
+                    if (navigation and f.aborted.get(navigation) == "NS_BINDING_ABORTED"
                             and replaced == "follow"
                             and f.navigation != navigation):
                         # Following: another navigation took the frame after
