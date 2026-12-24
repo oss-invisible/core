@@ -2984,7 +2984,7 @@
   ],
   "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
   "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#525",
   "added": "2026-12-23"
  },
  {
@@ -2995,7 +2995,7 @@
   ],
   "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
   "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#525",
   "added": "2026-12-23"
  }
 ]
