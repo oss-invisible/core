@@ -883,6 +883,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_headless.py::test_the_error_of_a_server_that_did_not_start_carries_what_it_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a virtual display that did not start raised an error without what the X server had written, so a user could not tell why the launch failed",
+  "fix": "oss-invisible/core@c2aa80281652bd07eecb3282d81a2876de5a9969",
+  "pr": "oss-invisible/core#500",
+  "added": "2026-12-24"
+ },
+ {
   "test": "tests/test_the_dns_prefetch_of_the_channel_runs_behind_a_proxy.py::test_the_launch_does_not_turn_the_dns_prefetch_off",
   "os": [
    "linux",
@@ -1461,6 +1472,17 @@
   "fix": "oss-invisible/core@47c2c2569dbce1b491bea629b5b942d133b1cd23",
   "pr": "oss-invisible/core#431",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tests/test_install_job.py::test_the_published_seals_are_checked_against_every_release_of_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the check of the published seals read only the first 100 releases of the engine, so with more an engine that exists read as deleted",
+  "fix": "oss-invisible/core@46100ad9ad159a2100c4b20d4e6a67712d10664b",
+  "pr": "oss-invisible/core#526",
+  "added": "2026-12-24"
  },
  {
   "test": "tests/test_juggler_lifecycle.py::test_goto_follows_the_fall_back_to_http",
@@ -2962,7 +2984,7 @@
   ],
   "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
   "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#525",
   "added": "2026-12-23"
  },
  {
@@ -2973,7 +2995,7 @@
   ],
   "defect": "close() waited out its deadline when the ping destination did not answer: the socket process started by the shutdown-ping background task has no -backgroundtask on its command line and was taken for a process of the browser",
   "fix": "oss-invisible/core@35593cbbba4d25f484e871d6f8d0cbf9a5f47558",
-  "pr": "oss-invisible/core#0",
+  "pr": "oss-invisible/core#525",
   "added": "2026-12-23"
  }
 ]
