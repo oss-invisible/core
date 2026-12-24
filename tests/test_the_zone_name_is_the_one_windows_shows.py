@@ -10,8 +10,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from invisible_core import _geo, _windows_zones, _zone_spellings
-from invisible_core._zone_name import exit_zone_name, given_zone, windows_zone_name
+from invisible_core import _geo, _windows_zones
+from invisible_core._zone_name import windows_zone_name
 from invisible_core.juggler.instance import Browser
 from invisible_core.prefs.session import asked
 
@@ -59,6 +59,8 @@ def test_every_zone_of_the_database_gets_a_name_that_is_its_own_windows_name():
 
 def test_the_tables_are_what_their_script_writes():
     """Known-bad: a name changed by hand in a generated table, or other source files than the pinned ones."""
+    from invisible_core import _zone_spellings
+
     spec = importlib.util.spec_from_file_location("_gen_windows_zones", ROOT / "scripts" / "gen_windows_zones.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
@@ -69,6 +71,9 @@ def test_the_tables_are_what_their_script_writes():
 def test_a_zone_of_a_newer_database_than_the_tables_is_refused_and_an_exit_in_it_declares_utc(tmp_path):
     """Known-bad: the generated names as the only ones there are, so that a zone the machine's database has and the table does
     not comes back from the caller as it was written."""
+    from invisible_core import _zone_spellings
+    from invisible_core._zone_name import exit_zone_name, given_zone
+
     new = "Mars/Olympus"
     (tmp_path / "Mars").mkdir()
     (tmp_path / "Mars" / "Olympus").write_bytes(
