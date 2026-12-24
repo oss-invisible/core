@@ -3128,5 +3128,16 @@
   "fix": "oss-invisible/core@a30638d268ff3a37fe6485df09110d0e681cfc62",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_a_release_pull_request_under_any_branch_name_is_judged",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the version and the series run of ci/wrapper-proof.json were judged on a pull request only when its head branch was release/*, where release_proof.py refuses to run: on the release pull request of core 77.92.0 (core#526) a wrong proof would have been seen only on the tag, and a tag is not deleted",
+  "fix": "oss-invisible/core@93a994185e2e821b255a047165141f9cd5057cd5",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-24"
  }
 ]
