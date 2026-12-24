@@ -78,7 +78,7 @@ def process_sheet_from():
     why = None
     try:
         out = subprocess.run(["gh", "release", "view", PROCESS_SHEET_AFTER, "-R", REPOS["series"],
-                              "--json", "isDraft,publishedAt"], capture_output=True, text=True, timeout=60)
+                              "--json", "isDraft,publishedAt"], capture_output=True, text=True, encoding="utf-8", timeout=60)
     except (OSError, subprocess.SubprocessError) as e:
         out, why = None, str(e)
     if out is not None and out.returncode != 0:
@@ -127,7 +127,7 @@ def repo_key(name):
 def remote_of(cwd):
     try:
         out = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"],
-                             capture_output=True, text=True, timeout=20)
+                             capture_output=True, text=True, encoding="utf-8", timeout=20)
         return out.stdout.strip() if out.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -273,14 +273,14 @@ def pr_info(key, num):
     """(every file the PR touches, head branch, createdAt). The file list is paged: `gh pr view` stops
     at 100."""
     out = subprocess.run(["gh", "pr", "view", str(num), "-R", REPOS[key], "--json", "headRefName,createdAt"],
-                         capture_output=True, text=True, timeout=60)
+                         capture_output=True, text=True, encoding="utf-8", timeout=60)
     if out.returncode != 0:
         raise RuntimeError("gh pr view %d -R %s: %s" % (num, REPOS[key], out.stderr.strip()))
     info = json.loads(out.stdout)
     branch = info.get("headRefName") or ""
     created = info.get("createdAt") or ""
     files = subprocess.run(["gh", "api", "--paginate", "repos/%s/pulls/%d/files?per_page=100" % (REPOS[key], num),
-                            "--jq", ".[].filename"], capture_output=True, text=True, timeout=180)
+                            "--jq", ".[].filename"], capture_output=True, text=True, encoding="utf-8", timeout=180)
     if files.returncode != 0:
         raise RuntimeError("gh api pulls/%d/files -R %s: %s" % (num, REPOS[key], files.stderr.strip()))
     return [l for l in files.stdout.splitlines() if l.strip()], branch, created
@@ -299,7 +299,7 @@ def missing_rows(key, num, files, branch, existing, script="question_sheet.py"):
     tmp = work_folder()
     skel = os.path.join(tmp, "s.skeleton.md")
     comp = os.path.join(tmp, "s.compare.md")
-    cmd = [sys.executable, "-I", os.path.join(HERE, script), "--patch", "%s-%d" % (key, num),
+    cmd = [sys.executable, "-I", "-X", "utf8", os.path.join(HERE, script), "--patch", "%s-%d" % (key, num),
            "--out", skel, "--existing", existing, "--compare-out", comp,
            "--local-root", ROOT]
     for k, clone in CLONES.items():
@@ -308,7 +308,7 @@ def missing_rows(key, num, files, branch, existing, script="question_sheet.py"):
         cmd += ["--files", "%s=%s" % (key, ",".join(files))]
     if branch.startswith("release/"):
         cmd += ["--area", "release"]
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=300)
     if out.returncode != 0 or not os.path.exists(comp):
         raise RuntimeError("%s failed: %s" % (script, out.stderr.strip()[-800:]))
     text = open(comp, encoding="utf-8").read()
@@ -376,9 +376,9 @@ def process_skeleton(key, num, release):
     ref = "%s#%d" % (REPOS[key], num)
     tmp = work_folder()
     skel = os.path.join(tmp, "p.skeleton.md")
-    cmd = [sys.executable, "-I", os.path.join(HERE, "question_sheet.py"), "--process", "--release", release,
+    cmd = [sys.executable, "-I", "-X", "utf8", os.path.join(HERE, "question_sheet.py"), "--process", "--release", release,
            "--pr", ref, "--out", skel, "--local-root", ROOT]
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=300)
     if out.returncode != 0 or not os.path.exists(skel):
         raise RuntimeError("question_sheet.py --process failed: %s" % (out.stderr.strip()[-800:]))
     return read_sheet(skel)

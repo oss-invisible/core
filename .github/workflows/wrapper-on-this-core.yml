@@ -235,6 +235,17 @@ jobs:
       - name: the GeoIP database (made by the wrapper, same bytes every run)
         working-directory: wrapper
         run: python scripts/ci_lab_geoip.py build
+      # The rows wrapper.e2e.stock_twin compare the browser with the official retail Firefox of the same version, and a missing
+      # reference is red (tests/_retail_reference.py of the wrapper). The wrapper's own action assumes the wrapper is the
+      # root of the workspace, so its two commands are here: the fetch of this core (signature and sha256) and where it is.
+      - name: the retail Firefox 159.0 (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/retail"
+          python scripts/retail/firefox_build.py fetch --version 159.0 --work "$work"
+          python wrapper/scripts/dualstack_probe.py retail-env --work "$work" >> "$GITHUB_ENV"
       - name: the wrapper's tests that stand on the core, part ${{ matrix.part }}
         timeout-minutes: 12
         run: |

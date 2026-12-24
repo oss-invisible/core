@@ -77,7 +77,7 @@ def only_the_record(names: list) -> None:
 
 
 def git(*args: str, check: bool = True) -> str:
-    done = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", check=False)
     if check and done.returncode:
         raise Refused(f"git {' '.join(args)}: {done.stderr.strip()}")
     return done.stdout.strip() if done.returncode == 0 else ""
@@ -101,7 +101,7 @@ def wrapper_pin() -> str | None:
     commit = json.loads(Path(PROOF_FILE).read_text(encoding="utf-8"))["wrapper_commit"]
     done = subprocess.run(["gh", "api", "-H", "Accept: application/vnd.github.raw+json",
                            f"repos/{WRAPPER_REPO}/contents/pyproject.toml?ref={commit}"],
-                          capture_output=True, text=True, check=False)
+                          capture_output=True, text=True, encoding="utf-8", check=False)
     if done.returncode:
         raise Refused(f"the pyproject.toml of the wrapper at {commit} could not be read: {done.stderr.strip()}")
     pin = re.search(r"invisible[-_]core==([0-9]+\.[0-9]+\.[0-9]+)", done.stdout)

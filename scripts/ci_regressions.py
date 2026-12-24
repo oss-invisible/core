@@ -817,7 +817,7 @@ def split_registry(item: str) -> tuple[str, str]:
 
 
 def _git(gitdir: str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", gitdir, *args], capture_output=True, text=True, timeout=120)
+    return subprocess.run(["git", "-C", gitdir, *args], capture_output=True, text=True, encoding="utf-8", timeout=120)
 
 
 def parse_renames(items: list[str], main_paths: list[str]) -> dict[str, str]:

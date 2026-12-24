@@ -193,7 +193,7 @@ HELD = {
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
 HELD_WIDE = {
-    "prefs": "e43eb32d57bc529d41204238fac099345523f30cad4dfaa5b2a1fd0e3348e380",
+    "prefs": "124f4fa7d516f0ea97ec9a859808e4385f1ec90519e80bd13ef0f12c7d7b9bff",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -234,7 +234,7 @@ HELD_WIDE = {
     "codec.mediasource_webm": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
     "codec.mediasource_mp4": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
     "webgl.msaa_samples": "802855626a1282270f032414bc4fb957ccef55946aac967d1e88bb60332c5790",
-    "webgl.render_noise_seed": "8b2d075e7e5aba4c4ea4318073a8f8b36be9b944c8fd53c5a645ea3ecd0579e8",
+    "webgl.render_noise_seed": "088f4197745aae0ca193d9913208ce1e8230be78724e9e20d19254c85da0891a",
     "font.ui_family": "e5f5c9a2a37870d11f39379bda7dbdcb8667eac545dac3fdb9bbccaa6802b746",
     "font.ui_size": "e2f64b8f9d0bd49d9f0630de66a409815042e66e7cfca74b2bbe91f94bdb1f26",
     "font.dialog_family": "52c7cd81816382068260e813ea3ce95d2c162243cdeb66c12899c75ce4f58707",
@@ -267,7 +267,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "9b8845df6303777ad40603cfea57e300bc7f6934c3a7ea5d8bcbce6cd3b19538",
+    "prefs on Linux": "48d09d03f451675f4a1ec46f8e0dea5649b2ed6e15e948df1e88012429a31f27",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
@@ -532,8 +532,23 @@ def test_without_the_last_changes_of_the_78_every_digest_is_the_one_of_before(pi
 @pytest.mark.parametrize("pins", judge.PINS)
 def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before(pins, monkeypatch):
     """The render-noise seed is the whole difference: with the one of eight each seed had put back, every surface of every
-    set has the digest `HELD` had before."""
+    set has the digest `HELD` had before. The prefs and the profile of then had the manifest without the localized names."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    real_prefs, real_values = judge._prefs, judge.values
+
+    def prefs(profile, platform):
+        return judge.prefs_with_the_manifest_of_before_the_localized_names(real_prefs(profile, platform))
+
+    def values(seed, pins="no pin"):
+        out = real_values(seed, pins)
+        if "profile" in out:
+            profile = dict(out["profile"])
+            profile["font.manifest"] = judge.manifest_before_the_localized_names(profile["font.manifest"])
+            out["profile"] = profile
+        return out
+
+    monkeypatch.setattr(judge, "_prefs", prefs)
+    monkeypatch.setattr(judge, "values", values)
     assert judge.digests(judge.SEEDS, pins) == judge.on_this_system({**HELD[pins], **BEFORE_THE_NOISE_OF_ANY_SEED[pins]})
 
 

@@ -361,7 +361,7 @@ def collect_nodes(wrapper: Path, env: dict):
         # deselect every e2e node: the legs list what they run, all of it.
         cmd = [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
                "-m", "e2e or not e2e", rel]
-        done = subprocess.run(cmd, cwd=wrapper, env=env, capture_output=True, text=True)
+        done = subprocess.run(cmd, cwd=wrapper, env=dict(env, PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8")
         nodes = [ln.strip() for ln in done.stdout.splitlines() if ln.startswith(rel + "::")]
         if done.returncode != 0 or not nodes:
             # A leg that fell back to the whole file would run what another leg runs too.
@@ -478,7 +478,7 @@ def _ls_remote_heads(branch: str) -> str:
     failed = []
     for attempt in range(1, LS_REMOTE_ATTEMPTS + 1):
         try:
-            done = subprocess.run(cmd, capture_output=True, text=True, timeout=LS_REMOTE_TIMEOUT_SECONDS)
+            done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=LS_REMOTE_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             failed.append(f"attempt {attempt}: did not answer within {LS_REMOTE_TIMEOUT_SECONDS} s")
             continue
@@ -731,7 +731,7 @@ def changed_release_files(cwd=".") -> tuple[str, ...] | None:
     """The RELEASE_FILES this pull request changes: HEAD is the merge commit the checkout of a pull request is on, its first parent the base.
     None when HEAD is not a merge commit or git cannot say: the caller judges."""
     def git(*args: str) -> subprocess.CompletedProcess:
-        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
 
     if git("rev-parse", "-q", "--verify", "HEAD^2").returncode != 0:
         return None
@@ -1089,7 +1089,7 @@ def _cmd_check_wrapper_proof(args) -> int:
         declared = read_wrapper_proof(args.file)
         pyproject = wrapper / "pyproject.toml"
         text = pyproject.read_text(encoding="utf-8") if pyproject.is_file() else None
-        done = subprocess.run(["git", "-C", str(wrapper), "rev-parse", "HEAD"], capture_output=True, text=True)
+        done = subprocess.run(["git", "-C", str(wrapper), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8")
         head = done.stdout.strip() if done.returncode == 0 else None
         problems = proof_problems(declared, text, head, args.version)
     except (OSError, ValueError, ProofError) as exc:  # a file that cannot be read or parsed is red, never a pass

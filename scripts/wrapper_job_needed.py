@@ -113,7 +113,7 @@ def decide(event: str, head_ref: str = "", body: str | None = None, changed: lis
 
 def _changed_files(base: str, head: str) -> list[str]:
     out = subprocess.run(["git", "diff", "--name-only", f"{base}...{head}"], check=True,
-                         capture_output=True, text=True).stdout
+                         capture_output=True, text=True, encoding="utf-8").stdout
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 

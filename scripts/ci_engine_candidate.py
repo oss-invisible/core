@@ -90,10 +90,10 @@ def _gh(path: str, dest: str | None = None) -> str | None:
     command = ["gh", "api", path]
     try:
         if dest is None:
-            done = subprocess.run(command, capture_output=True, text=True, timeout=API_TIMEOUT_SECONDS)
+            done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=API_TIMEOUT_SECONDS)
         else:
             with open(dest, "wb") as handle:
-                done = subprocess.run(command, stdout=handle, stderr=subprocess.PIPE, text=True, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+                done = subprocess.run(command, stdout=handle, stderr=subprocess.PIPE, text=True, encoding="utf-8", timeout=DOWNLOAD_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         raise GhError(None, "timed out asking GitHub for %s" % path)
     except FileNotFoundError:
@@ -261,7 +261,7 @@ def cmd_set(args) -> int:
 
 def _git(args: list) -> int:
     """`git ARGS`: its exit code. The only door to git that resolve has: a test replaces it."""
-    return subprocess.run(["git"] + args, capture_output=True, text=True, timeout=API_TIMEOUT_SECONDS).returncode
+    return subprocess.run(["git"] + args, capture_output=True, text=True, encoding="utf-8", timeout=API_TIMEOUT_SECONDS).returncode
 
 
 def _check_core(pointer: dict, core_ref: str, where: str) -> None:

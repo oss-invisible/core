@@ -225,10 +225,31 @@ def with_the_fonts_of_before(prefs):
     return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS, "zoom.stealth.fonts.manifest": MANIFEST_BEFORE})
 
 
+def manifest_before_the_localized_names(manifest):
+    """The font manifest without what `e7da90bb` gave it, the same for every seed: the seven optical-size aliases of
+    Sitka and Segoe UI Variable, the names the bundled files declare in other languages (the only rows that are not
+    ascii), and the two lines of the header that say so."""
+    header = ("#   the optical sizes of the bundled variable fonts and their localized names\n"
+              "#   (name table, UTF-8).\n")
+    assert manifest.count(header) == 1
+    manifest = manifest.replace(header, "#   and the optical sizes of the bundled variable fonts.\n")
+    optical = ["A|Segoe UI Variable %s|Segoe UI Variable" % s for s in ("Display", "Small")]
+    optical += ["A|Sitka %s|Sitka" % s for s in ("Banner", "Display", "Heading", "Small", "Subheading")]
+    rows = manifest.split("\n")
+    assert all(rows.count(row) == 1 for row in optical), optical
+    return "\n".join(row for row in rows if row not in optical and not (row.startswith("A|") and not row.isascii()))
+
+
+def prefs_with_the_manifest_of_before_the_localized_names(prefs):
+    name = "zoom.stealth.fonts.manifest"
+    return dict(prefs, **{name: manifest_before_the_localized_names(prefs[name])})
+
+
 def manifest_before_the_finale(manifest):
     """The font manifest as it was before two changes of the fonts, both the same for every seed: Candara Light said
     weight 400 (c6a4230a declares the 300 DirectWrite gives it), and the seven optical-size aliases retail does not
     resolve were listed (0d81955d)."""
+    manifest = manifest_before_the_localized_names(manifest)
     manifest, weights = re.subn(r"(?m)^(f\|Candarali?\.ttf\|0)\|300\|300\|", r"\1|400|400|", manifest)
     assert weights == 4, weights
     for before, rows in (("A|Segoe UI Variable Text|", [("Segoe UI Variable %s" % s, "Segoe UI Variable") for s in ("Display", "Small")]),
