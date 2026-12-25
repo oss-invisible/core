@@ -3436,5 +3436,16 @@
   "fix": "oss-invisible/core@760a9e5c2cc81dbe9ee7eaf44c16725c56302b75",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_headless.py::test_a_stop_waits_for_the_end_of_a_server_it_had_to_kill",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "closing the browser raised TimeoutExpired when the X server it had to kill did not end within two seconds (a process waiting for its disk ends when the read returns, also after SIGKILL): the connection to the server stayed open and the folder with its cookie stayed on disk",
+  "fix": "oss-invisible/core@1f26e2b15c5f283b3a84c66c3c6cdba575ed5c0e",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-25"
  }
 ]
