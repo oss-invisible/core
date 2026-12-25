@@ -296,11 +296,6 @@
  },
  {
   "kind": "command",
-  "name": "Page.reload",
-  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
- },
- {
-  "kind": "command",
   "name": "Page.screencastFrameAck",
   "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
  },

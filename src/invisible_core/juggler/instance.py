@@ -891,30 +891,19 @@ class Context:
     def add_init_script(self, source: str) -> None:
         """A script for every page of this context - present and future.
 
-        ⛔ BOTH SIDES, and that is not belt and braces. `Browser.setInitScripts`
-        covers pages this context opens LATER; the pages already open have
-        their own list in the engine and do not re-read the context's, so they
-        are told directly. A version that did only the first works in every
-        test that adds the script before opening a page, which is most of them.
+        ⛔ ONE LIST, HELD BY THE ENGINE. `Browser.setInitScripts` gives the context's list to every page of the
+        context, the open ones included, and each runs it in its next document before the page's own scripts
+        (`pushInitScripts`, `TargetRegistry.js`). The script is in no page's list as well: an open page would run
+        it twice.
         """
         self._init_scripts.append(source)
         self._push_init_scripts()
-        for page in list(self.pages):
-            try:
-                page.injected.add_init_script(source)
-            except Exception:
-                pass
 
     def remove_init_script(self, source: str) -> None:
-        """Undo one context-level init script, on both sides it was added to."""
+        """Undo one context-level init script. The same source in a page's own list stays."""
         if source in self._init_scripts:
             self._init_scripts.remove(source)
         self._push_init_scripts()
-        for page in list(self.pages):
-            try:
-                page.injected.remove_init_script(source)
-            except Exception:
-                pass
 
     def _push_init_scripts(self) -> None:
         self.send("Browser.setInitScripts", {"scripts": init_script_list(self._init_scripts)})

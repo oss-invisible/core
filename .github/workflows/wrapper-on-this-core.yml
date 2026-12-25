@@ -316,7 +316,7 @@ jobs:
       # A CHANGE OF THE PERSONA FILE REACHES THE PAGES OF THE REAL ENGINE (both OSes). `Browser.applyPersonaLive` is the one message that
       # carries the zone and the languages of the contexts and the prefs of the closed list; only the engine of the round can say that a page
       # reads the new values afterwards and that a message with anything wrong in it writes nothing (rule T90: every new surface of the binary
-      # has an e2e that calls it). One part only: the answer is the same on all. The persona file's cases, the two of the policy and the one of the storage, or nothing: a
+      # has an e2e that calls it). One part only: the answer is the same on all. The persona file's cases, the two of the policy, the one of the storage and the one of a context's init script, or nothing: a
       # run in which they skipped checked nothing. An engine that does not know the command answers each with a protocol error: red, as it must be.
       - name: a change of the persona file reaches the pages (the real engine)
         # `!cancelled()`: the proof of the persona runs after a red of the step before it too (a red of another test of the part must not hide whether the persona
@@ -327,7 +327,7 @@ jobs:
           INVPW_BINARY_PATH: ${{ env.FF }}
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py tests/test_the_engine_answers_the_policy_of_a_frame.py tests/test_the_engine_reads_and_writes_the_local_storage_of_an_origin.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
+          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py tests/test_the_engine_answers_the_policy_of_a_frame.py tests/test_the_engine_reads_and_writes_the_local_storage_of_an_origin.py tests/test_a_context_init_script_runs_once_e2e.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
           if [ "$RUNNER_OS" = "Linux" ]; then
             RUN=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}")
           fi
@@ -337,8 +337,8 @@ jobs:
           text = pathlib.Path("persona-live-report.txt").read_text(encoding="utf-8", errors="ignore")
           m = re.search(r"(\d+) passed", text)
           passed = int(m.group(1)) if m else 0
-          if passed < 8:
-              print(f"only {passed} of the 8 cases of the persona file, of the policy and of the storage passed (a skip checked nothing)", file=sys.stderr)
+          if passed < 9:
+              print(f"only {passed} of the 9 cases of the persona file, of the policy, of the storage and of the init script passed (a skip checked nothing)", file=sys.stderr)
               sys.exit(1)
           print(f"{passed} cases passed")
           PY
