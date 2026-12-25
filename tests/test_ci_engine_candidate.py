@@ -15,7 +15,10 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
+import sys
 import tarfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -527,3 +530,47 @@ def test_candidate_is_red_when_the_run_of_the_line_is_of_another_commit_or_is_no
     assert code == 1 and "the pointer says core_commit=" in err, err
     code, _, err = candidate(world, capsys, "--core", "false", "--wrapper", "true", "--seal", str(world.tmp / "x.json"))
     assert code == 1 and "names no wrapper_run" in err, err
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- a download that stops
+
+
+def _fake_gh(tmp_path, monkeypatch, body):
+    """A real `gh` on PATH: a launcher of the Python program `body`, which writes to its standard output."""
+    where = tmp_path / "bin"
+    where.mkdir()
+    program = where / "gh.py"
+    program.write_text(body, encoding="utf-8")
+    if os.name == "nt":
+        (where / "gh.cmd").write_text('@"%s" "%s" %%*\n' % (sys.executable, program), encoding="utf-8")
+    else:
+        launcher = where / "gh"
+        launcher.write_text('#!/bin/sh\n"%s" "%s" "$@"\n' % (sys.executable, program), encoding="utf-8")
+        launcher.chmod(0o755)
+    monkeypatch.setenv("PATH", str(where) + os.pathsep + os.environ["PATH"])
+
+
+def test_a_download_that_stops_growing_is_closed_with_its_children_and_is_a_dropped_connection(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "STALL_SECONDS", 3, raising=False)
+    beat = tmp_path / "beat"
+    child = "import pathlib,time\nfor _ in range(300):\n    pathlib.Path(%r).open('a').write('x')\n    time.sleep(0.1)\n" % str(beat)
+    _fake_gh(tmp_path, monkeypatch, "import subprocess,sys,time\nsys.stdout.write('PK')\nsys.stdout.flush()\nsubprocess.Popen([sys.executable, '-c', %r])\ntime.sleep(20)\n" % child)
+    started = time.monotonic()
+    with pytest.raises(module.GhError) as failure:
+        module._gh("repos/x/y/actions/artifacts/1/zip", str(tmp_path / "out.zip"))
+    assert time.monotonic() - started < 15
+    assert failure.value.status is None and module.NETWORK.search(failure.value.text), failure.value.text
+    time.sleep(1)
+    size = beat.stat().st_size
+    time.sleep(1)
+    assert beat.stat().st_size == size, "the child of gh is still alive"
+
+
+def test_a_slow_download_that_keeps_growing_is_not_closed(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "STALL_SECONDS", 3, raising=False)
+    _fake_gh(tmp_path, monkeypatch, "import sys,time\nfor _ in range(12):\n    sys.stdout.write('x')\n    sys.stdout.flush()\n    time.sleep(0.5)\n")
+    out = tmp_path / "out.zip"
+    assert module._gh("repos/x/y/actions/artifacts/1/zip", str(out)) is None
+    assert out.read_bytes() == b"x" * 12

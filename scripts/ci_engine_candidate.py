@@ -40,6 +40,8 @@ import io
 import json
 import os
 import re
+import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -62,6 +64,8 @@ RELEASE_ARTIFACT = "release-files"
 
 API_TIMEOUT_SECONDS = 60
 DOWNLOAD_TIMEOUT_SECONDS = 900
+#: a download whose file has not grown for this long is dead, long before the limit above
+STALL_SECONDS = 60
 TRIES = 3
 WAIT_SECONDS = 5
 
@@ -98,16 +102,52 @@ class GhError(Exception):
         self.text = text
 
 
+def _close_tree(process: subprocess.Popen) -> None:
+    """Ends `process` and every process it started."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.wait()
+
+
+def _download(command: list[str], path: str, dest: str) -> subprocess.CompletedProcess:
+    """`command` with its answer written to `dest`, closed (with its children) when the file stops growing for STALL_SECONDS
+    or the whole download passes DOWNLOAD_TIMEOUT_SECONDS. Both are a dropped connection for `_ask`."""
+    with open(dest, "wb") as handle, tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen(command, stdout=handle, stderr=errors, start_new_session=True)
+        started = grown = time.monotonic()
+        size = 0
+        try:
+            while process.poll() is None:
+                time.sleep(min(1.0, STALL_SECONDS / 10))
+                now = time.monotonic()
+                written = os.fstat(handle.fileno()).st_size
+                if written > size:
+                    size, grown = written, now
+                elif process.poll() is None and now - grown >= STALL_SECONDS:
+                    raise GhError(None, "the download stalled, no byte in %s s: timed out asking GitHub for %s" % (STALL_SECONDS, path))
+                if now - started >= DOWNLOAD_TIMEOUT_SECONDS:
+                    raise GhError(None, "timed out asking GitHub for %s" % path)
+        finally:
+            if process.poll() is None:
+                _close_tree(process)
+        errors.seek(0)
+        return subprocess.CompletedProcess(command, process.returncode, "", errors.read().decode("utf-8", "replace"))
+
+
 def _gh(path: str, dest: str | None = None) -> str | None:
     """`gh api PATH`: its answer as text, or written to the file `dest` (bytes, a zip) and None. The only door to GitHub: a test replaces it.
     A failure is a GhError with the HTTP status when gh printed one."""
-    command = ["gh", "api", path]
+    command = [shutil.which("gh") or "gh", "api", path]
     try:
         if dest is None:
             done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=API_TIMEOUT_SECONDS)
         else:
-            with open(dest, "wb") as handle:
-                done = subprocess.run(command, stdout=handle, stderr=subprocess.PIPE, text=True, encoding="utf-8", timeout=DOWNLOAD_TIMEOUT_SECONDS)
+            done = _download(command, path, dest)
     except subprocess.TimeoutExpired:
         raise GhError(None, "timed out asking GitHub for %s" % path)
     except FileNotFoundError:
