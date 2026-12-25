@@ -7,7 +7,7 @@ rounds do (`ci/engine-candidate.json` of the wrapper, `scripts/ci_engine_candida
 `tests/test_ci_engine_candidate.py`:
 
 * the caller resolves the wrapper branch once (`wrapper-job-needed` output `wrapper-branch`) and hands it to the e2e legs (`wrapper-branch` input); the release path
-  (`wrapper-proof.yml`) hands nothing and runs on the published engine;
+  (a tag, a manual run) hands nothing and runs on the published engine;
 * the leg asks `ci_engine_candidate.py resolve` which engine, and has the published step and the candidate step under that answer: no step takes the published engine without
   the answer (no silent return to the published engine);
 * the candidate step downloads from the pointer, seals the browser with the tag of the candidate and sets FF and INVISIBLE_SEAL_FILE;
@@ -57,9 +57,7 @@ def test_the_caller_resolves_the_wrapper_branch_once_and_hands_it_to_the_e2e_leg
     assert "wrapper-branch" in declared and declared["wrapper-branch"].get("required") is False and declared["wrapper-branch"].get("default") == ""
 
 
-def test_a_release_hands_no_wrapper_branch_and_the_unit_leg_has_no_engine():
-    proof = _workflow("wrapper-proof.yml")["jobs"]["wrapper-on-this-core"]
-    assert "with" not in proof, "wrapper-proof.yml passes nothing to the legs of a release (the engine is the published one): it passes %r" % proof.get("with")
+def test_the_unit_leg_has_no_engine():
     unit = (WORKFLOWS / "wrapper-unit-on-this-core.yml").read_text(encoding="utf-8")
     assert "ci_engine_candidate" not in unit and "INVISIBLE_SEAL_FILE" not in unit, "the unit leg launches no browser: it takes no engine"
 

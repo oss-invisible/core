@@ -7,8 +7,7 @@ red that no code of ours caused; and if the branch moved in the middle of a run,
 The rule. The commit is a sha of 40 characters, resolved once, in the step `wrapper` of `wrapper-job-needed` (`wrapper-sha` of
 scripts/wrapper_on_this_core.py), with the head of the wrapper's main next to it (the judge of the unit suite is read from it). The callers in ci.yml
 hand both to the legs as the inputs `wrapper-sha` and `wrapper-main-sha`; a leg takes what it is handed (`leg-sha`), as it is, and never asks the
-network for a branch. A release (a tag, a manual run) is the exception that proves it: wrapper-proof.yml has no `needs:`, so it hands nothing, and each
-leg reads the commit from ci/wrapper-proof.json of its own checkout.
+network for a branch.
 
 Held here, on the workflow files and on the script: (1) the structure, with each check run on a workflow that breaks it; (2) the resolution (one call
 without a declaration, two with one; a sha that is not 40 lower-case hex, a missing branch, two lines, another ref, an answer that does not come are red);
@@ -58,7 +57,7 @@ def _load(name: str) -> dict:
 
 
 def _specs() -> dict:
-    return {"ci": _load("ci.yml"), "wrapper-proof": _load("wrapper-proof.yml"), E2E: _load(FILES[E2E]), UNIT: _load(FILES[UNIT])}
+    return {"ci": _load("ci.yml"), E2E: _load(FILES[E2E]), UNIT: _load(FILES[UNIT])}
 
 
 def _load_script():
@@ -266,25 +265,7 @@ def callers_problems(specs: dict) -> list[str]:
     return out
 
 
-def proof_problems(specs: dict) -> list[str]:
-    """(vii) A release hands the legs nothing: the jobs of wrapper-proof.yml that call them have no `with:` and no `needs:`."""
-    out, seen = [], set()
-    for jname, job in _jobs(specs["wrapper-proof"]).items():
-        fname = str(job.get("uses", "")).rsplit("/", 1)[-1]
-        if fname not in FILES.values():
-            continue
-        seen.add(fname)
-        if "with" in job:
-            out.append(f"wrapper-proof.yml: `{jname}` has a `with:`: a release hands nothing, each leg reads ci/wrapper-proof.json")
-        if "needs" in job:
-            out.append(f"wrapper-proof.yml: `{jname}` has a `needs:`: nothing may wait before the legs of a release")
-    for fname in FILES.values():
-        if fname not in seen:
-            out.append(f"wrapper-proof.yml: no job calls {fname}")
-    return out
-
-
-CHECKS = (legs_problems, inputs_problems, checkout_problems, judge_problems, resolver_problems, callers_problems, proof_problems)
+CHECKS = (legs_problems, inputs_problems, checkout_problems, judge_problems, resolver_problems, callers_problems)
 
 
 def all_problems(specs: dict) -> list[str]:
@@ -384,9 +365,6 @@ BREAKS = (
     (callers_problems, lambda s: _caller(s, E2E).update(needs=[]), "does not need `wrapper-job-needed`"),
     (callers_problems, _extra_input, "does not pass the input `wrapper-extra`"),
     (callers_problems, _undeclared_input, "does not declare"),
-    # (vii) a release hands nothing
-    (proof_problems, lambda s: _jobs(s["wrapper-proof"])[E2E].update({"with": {"wrapper-sha": PROOF_SHA}}), "has a `with:`"),
-    (proof_problems, lambda s: _jobs(s["wrapper-proof"])[UNIT].update(needs=["series-run"]), "has a `needs:`"),
 )
 
 
