@@ -138,6 +138,13 @@ class Frame:
         #: across a re-announcement of the frame; read by `outcome`.
         self._started: dict = {}
         self._commits: list = []
+        #: "over with a load above it": where in that stream a document above
+        #: this frame loaded after its latest navigation began, and the quiets
+        #: reached since by a document that sent no `load`. Kept apart from
+        #: `states`, which only say what the frame's own document said; read by
+        #: a wait on the frames below (`Lifecycle._children_behind`) alone.
+        self.ended_by_load: Optional[int] = None
+        self.idle_over: set = set()
         #: how many same-document navigations the browser has reported, so a
         #: `goto` that creates no document can wait for the one it caused.
         self.same_document = 0
@@ -198,6 +205,20 @@ class Frame:
         """Whether a navigation has ever started in this frame. A
         `loading=lazy` iframe below the fold never starts one."""
         return bool(self._started)
+
+    @property
+    def over(self) -> bool:
+        """Whether this frame's document will say nothing more: the navigation
+        it carries was aborted, or a document above it has loaded since that
+        navigation began."""
+        return self.ended_by_load is not None or self.navigation in self.aborted
+
+    def _begins(self, navigation: str) -> None:
+        """A navigation never reported before takes the frame: whatever was
+        over is the old one's."""
+        if navigation not in self._started:
+            self.ended_by_load = None
+            self.idle_over = set()
 
 
 class Lifecycle:
@@ -372,7 +393,12 @@ class Lifecycle:
                                    ("networkidle2", 2, self._last_crowded)):
             waiting = [f for f in self.frames.values()
                        if "load" in f.states and state not in f.states]
-            if not waiting or len(self._open) > most:
+            # A document over without `load` gets the same quiet, apart: it
+            # closes a wait on the frames below and is told to nobody.
+            ended = [f for f in self.frames.values()
+                     if "load" not in f.states and f.over
+                     and state not in f.idle_over]
+            if not (waiting or ended) or len(self._open) > most:
                 continue
             quiet_for = now - since
             if quiet_for < IDLE_QUIET:
@@ -382,6 +408,8 @@ class Lifecycle:
             for f in waiting:
                 f.states.add(state)
                 self._tell(state, f.id)
+            for f in ended:
+                f.idle_over.add(state)
             self._cv.notify_all()
         if later is not None and not self._settle_pending:
             self._settle_pending = True
@@ -449,6 +477,7 @@ class Lifecycle:
             if f is None:
                 return None
             f.navigation = p["navigationId"]
+            f._begins(f.navigation)
             f._started.setdefault(f.navigation, self.c.delivered)
             f._asked_when.setdefault(f.navigation, f.asked)
             # ⛔ The states stay: they are the COMMITTED document's, and the
@@ -492,6 +521,7 @@ class Lifecycle:
             # by a new PageAgent (its constructor), not a new one.
             if nav is not None:
                 f.navigation = nav
+                f._begins(nav)
                 f._commits.append((self.c.delivered, nav, f.url))
                 # The document request of this navigation failed (below):
                 # Firefox commits the empty document before it reports such a
@@ -506,6 +536,7 @@ class Lifecycle:
                 # (C7 of the event-filter audit, [B302]). Playwright clears
                 # the lifecycle at the commit too.
                 f.states = set()
+                f.idle_over = set()
                 # Its quiet starts here too, as Playwright's idle timer restarts at the commit (`_onClearLifecycle`):
                 # the silence before it (a process swap after the parent ended the request) is not this document's.
                 self._last_activity = self._last_crowded = time.monotonic()
@@ -551,6 +582,11 @@ class Lifecycle:
             name = p.get("name")
             if name == "load":
                 f.states.add("load")
+                # ⛔ A document's `load` waits for the frames below it: what
+                # had started loading there is finished, loaded or stopped.
+                for c in self.frames.values():
+                    if c.started_loading and self._descendants(c.id, f.id):
+                        c.ended_by_load = self.c.delivered
                 # `load` implies `domcontentloaded`: if an unexpected event
                 # order meant the second one never arrived, whoever is
                 # waiting for it would be stuck in front of a page that is
@@ -710,16 +746,37 @@ class Lifecycle:
         # others at event intake, and all of them live in `f.states`.
         return state in f.states
 
-    def _children_reached(self, f: Frame, state: str) -> bool:
-        """`state` on every descendant of `f` that has started loading:
-        pyppeteer's `_checkLifecycle`, with puppeteer's later rule that a
-        frame which never started (a lazy iframe out of view) is not waited
-        for, since it never would be."""
+    def _children_behind(self, f: Frame, state: str):
+        """Every descendant of `f` that has started loading and has not reached
+        `state`, with whether its document closes the wait without it:
+        pyppeteer's `_checkLifecycle`, with puppeteer's later rule that a frame
+        which never started (a lazy iframe out of view) is not waited for,
+        since it never would be.
+
+        ⛔ A STOPPED DOCUMENT NEVER SENDS `load`: a child that called
+        `window.stop()` after it committed kept every such wait to its
+        timeout. Such a child is over (`Frame.over`) once it is fetching
+        nothing: HTML lets a `loading=lazy` iframe fetch on after its parent's
+        `load`. For the two quiets it must have had them too (`_settle`)."""
+        quiet = state in ("networkidle", "networkidle2")
         for c in self.frames.values():
-            if c.parent == f.id and c.started_loading and not (
-                    self._reached(c, state) and self._children_reached(c, state)):
-                return False
-        return True
+            if c.parent == f.id and c.started_loading:
+                if not self._reached(c, state):
+                    yield c, (c.over and not self._fetching(c.id)
+                              and (not quiet or state in c.idle_over))
+                yield from self._children_behind(c, state)
+
+    def _fetching(self, frame_id: str) -> bool:
+        return any(owner == frame_id for owner, _ in self._open.values())
+
+    def _hear_out(self, frame_ids, deadline: Deadline) -> bool:
+        """`_ask_the_page` for each frame, with the lock released: what their
+        processes had already said is taken in before this returns."""
+        self._cv.release()
+        try:
+            return all(self._ask_the_page(i, deadline) for i in frame_ids)
+        finally:
+            self._cv.acquire()
 
     def mark(self, frame_id: str) -> "NavigationMark":
         """Where `frame_id` stands now: its current navigation, and how many
@@ -954,8 +1011,9 @@ class Lifecycle:
         the page has answered one question (`_ask_the_page`): with nothing in the
         stopped navigation's place it is the error, else the wait goes on there,
         within the same `timeout`. `children=True` wants `state` on every
-        descendant frame that has started loading too, its `_checkLifecycle`
-        (`Lifecycle._children_reached`). Both are the defaults' opposite only
+        descendant frame that has started loading too, its `_checkLifecycle`;
+        one whose document is over without it holds nothing
+        (`Lifecycle._children_behind`). Both are the defaults' opposite only
         for the client that asks.
 
         `began`: the count of events that ended this page's waits, read
@@ -1060,6 +1118,8 @@ class Lifecycle:
             raise ValueError("replaced is 'raise' or 'follow', not %r"
                              % (replaced,))
         deadline = Deadline(timeout)
+        # The children found over whose processes have answered since.
+        heard: set = set()
         with self._cv:
             if began is None:
                 began = self._interruptions
@@ -1143,10 +1203,26 @@ class Lifecycle:
                     # document count too). A document from BEFORE ours is
                     # not ours, no matter what it says.
                     if ((navigation is None or decided is not None)
-                            and self._reached(f, state)
-                            and (not children
-                                 or self._children_reached(f, state))):
-                        return f.navigation
+                            and self._reached(f, state)):
+                        behind = (list(self._children_behind(f, state))
+                                  if children else [])
+                        if all(closed for _, closed in behind):
+                            unheard = [c for c, _ in behind
+                                       if (c.id, c.navigation) not in heard]
+                            if not unheard:
+                                return f.navigation
+                            # ⛔ OVER IS TAKEN ONLY AFTER ITS PROCESS HAS
+                            # ANSWERED: the `load` of a frame of another site can
+                            # still be on its way, and a stop is told before what
+                            # takes its place (`_ask_the_page`). The parents
+                            # too, after them: Juggler holds a frame's commit
+                            # back until its name is read where its <iframe> is.
+                            keys = {(c.id, c.navigation) for c in unheard}
+                            ids = [c.id for c in unheard]
+                            ids += sorted({c.parent for c in unheard})
+                            if self._hear_out(ids, deadline):
+                                heard |= keys
+                                continue
                 self._check_alive("%s on frame %s" % (state, frame_id), began)
                 if deadline.passed():
                     if f is None:
