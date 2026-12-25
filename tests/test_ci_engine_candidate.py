@@ -552,16 +552,17 @@ def _fake_gh(tmp_path, monkeypatch, body):
 
 def test_a_download_that_stops_growing_is_closed_with_its_children_and_is_a_dropped_connection(tmp_path, monkeypatch):
     module = _module()
-    monkeypatch.setattr(module, "STALL_SECONDS", 3, raising=False)
+    monkeypatch.setattr(module, "STALL_SECONDS", 10, raising=False)
     beat = tmp_path / "beat"
-    child = "import pathlib,time\nfor _ in range(300):\n    pathlib.Path(%r).open('a').write('x')\n    time.sleep(0.1)\n" % str(beat)
-    _fake_gh(tmp_path, monkeypatch, "import subprocess,sys,time\nsys.stdout.write('PK')\nsys.stdout.flush()\nsubprocess.Popen([sys.executable, '-c', %r])\ntime.sleep(20)\n" % child)
+    child = "import pathlib,time\nfor _ in range(1200):\n    pathlib.Path(%r).open('a').write('x')\n    time.sleep(0.1)\n" % str(beat)
+    _fake_gh(tmp_path, monkeypatch, "import subprocess,sys,time\nsys.stdout.write('PK')\nsys.stdout.flush()\nsubprocess.Popen([sys.executable, '-c', %r])\ntime.sleep(120)\n" % child)
     started = time.monotonic()
     with pytest.raises(module.GhError) as failure:
         module._gh("repos/x/y/actions/artifacts/1/zip", str(tmp_path / "out.zip"))
-    assert time.monotonic() - started < 15
+    assert time.monotonic() - started < 60, "the stalled download waited for the limit of the whole download"
     assert failure.value.status is None and module.NETWORK.search(failure.value.text), failure.value.text
     time.sleep(1)
+    assert beat.is_file(), "the child of the fake gh never ran: nothing says whether it was closed"
     size = beat.stat().st_size
     time.sleep(1)
     assert beat.stat().st_size == size, "the child of gh is still alive"
@@ -569,8 +570,8 @@ def test_a_download_that_stops_growing_is_closed_with_its_children_and_is_a_drop
 
 def test_a_slow_download_that_keeps_growing_is_not_closed(tmp_path, monkeypatch):
     module = _module()
-    monkeypatch.setattr(module, "STALL_SECONDS", 3, raising=False)
-    _fake_gh(tmp_path, monkeypatch, "import sys,time\nfor _ in range(12):\n    sys.stdout.write('x')\n    sys.stdout.flush()\n    time.sleep(0.5)\n")
+    monkeypatch.setattr(module, "STALL_SECONDS", 10, raising=False)
+    _fake_gh(tmp_path, monkeypatch, "import sys,time\nfor _ in range(24):\n    sys.stdout.write('x')\n    sys.stdout.flush()\n    time.sleep(0.5)\n")
     out = tmp_path / "out.zip"
     assert module._gh("repos/x/y/actions/artifacts/1/zip", str(out)) is None
-    assert out.read_bytes() == b"x" * 12
+    assert out.read_bytes() == b"x" * 24
