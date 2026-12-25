@@ -28,6 +28,10 @@ def main() -> int:
     from invisible_core.seal import active_seal
     asset = active_seal().asset_for(sys.platform, machine)
     print(f"asset for this host: {asset.name} ({asset.arch})")
+    if len(sys.argv) > 1:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from local_engine_release import serve_archives
+        serve_archives(sys.argv[1])
     exe = ensure_binary()
     print(f"ensure_binary -> {exe}")
 

@@ -10,7 +10,8 @@ on:
   # workflow (`workflow_call`) only when the branch has no open pull request. The
   # suite runs on GitHub, never in the pre-push hook.
   push:
-    branches: [main]
+    # main, and the line of an engine (engine/firefox-<N>): its round is the one whose signed verdict publish.yml asks for.
+    branches: [main, "engine/firefox-*"]
   pull_request:
   # Called by branch.yml for a pushed branch that has no pull request. The jobs below are the same text in every round.
   workflow_call:
@@ -223,6 +224,12 @@ jobs:
       # The BASE interpreter, never a venv: a venv's python.exe starts the base
       # one as a child, and the child leaves the package.
       - run: python -m pip install -e .
+      # On a line of a new engine (ci/engine-candidate.json) the engine has no release yet: the probe is served the archive of the
+      # train, whose sha256 the seal of this core names. Without the pointer this step does nothing.
+      - id: engine
+        uses: ./.github/actions/engine-candidate
+        with:
+          core: "false"
       - name: register the probe package in developer mode
         shell: pwsh
         run: |
@@ -242,7 +249,9 @@ jobs:
           $py = (Get-Command python).Source
           $out = Join-Path $env:RUNNER_TEMP "msix-probe.json"
           $probe = (Resolve-Path tests/msix/host_probe.py).Path
-          Invoke-CommandInDesktopPackage -PackageFamilyName $env:PFN -AppId Probe -Command $py -Args "`"$probe`" `"$out`""
+          $line = "`"$probe`" `"$out`""
+          if ("${{ steps.engine.outputs.mode }}" -eq "candidate") { $line += " `"$env:RUNNER_TEMP\engine-candidate\engine\art`"" }
+          Invoke-CommandInDesktopPackage -PackageFamilyName $env:PFN -AppId Probe -Command $py -Args $line
           $deadline = (Get-Date).AddMinutes(20)
           while ((Get-Date) -lt $deadline -and -not (Test-Path $out)) { Start-Sleep -Seconds 5 }
           if (-not (Test-Path $out)) { throw "the probe wrote no verdict in 20 minutes" }
@@ -488,8 +497,44 @@ jobs:
           python-version: "3.12"
           architecture: arm64
       - run: python -m pip install -e .
+      - id: engine
+        uses: ./.github/actions/engine-candidate
+        with:
+          core: "false"
       - name: an ARM64 Python gets the engine and the engine starts
-        run: python tests/arm64/host_probe.py
+        shell: bash
+        run: |
+          if [ "${{ steps.engine.outputs.mode }}" = "candidate" ]; then
+            python tests/arm64/host_probe.py "$RUNNER_TEMP/engine-candidate/engine/art"
+          else
+            python tests/arm64/host_probe.py
+          fi
+
+  # The workflows and the Markdown that describes them agree (docs/releasing.md).
+  docs-match-workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: ./.github/actions/workflow-map
+
+  # THE WHEEL AND THE SDIST ARE BUILT ONCE, HERE. The gate signs these files, publish.yml uploads these files, and a
+  # repository downstream installs them (.github/actions/engine-candidate, `core_run`).
+  package-dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip build hatchling
+      - run: python -m build --wheel --sdist --no-isolation --outdir dist .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: package-dist
+          path: dist/
+          if-no-files-found: error
 
   # ONE CONTEXT FOR THE BRANCH PROTECTION, and that is the reason this job
   # exists. The protection used to list `tests (windows-latest)` and
@@ -861,7 +906,7 @@ jobs:
           fetch-depth: 0
       # THE WRAPPER A TAG IS PROVED WITH (ci/wrapper-proof.json) is checked here, on every pull request, push and merge group, so an error in
       # a release-next pull request shows at review time and not on the tag: the file is well formed (40 hex), the commit exists in the
-      # wrapper's repository, and its pyproject pins exactly invisible_core==<this tree's version>. The tag repeats the checks (wrapper-proof.yml).
+      # wrapper's repository, and its pyproject pins exactly invisible_core==<this tree's version>. publish.yml's `gate` repeats the checks.
       # Steps of this light job, not a job of their own: the account is capped at 20 jobs. The commit is fetched by actions/checkout with the
       # job's token, never anonymously (anonymous calls share 60 an hour per runner address: a red for a reason that is not ours).
       - id: proof
@@ -877,8 +922,7 @@ jobs:
           path: wrapper-proof
       - name: the wrapper commit it names pins this core
         run: |
-          # The version proof is judged where a release is (`proof-scope`: a release/* pull request, a push to main, a merge group; the tag has its own text
-          # in wrapper-proof.yml). Elsewhere the file is the previous release's and cannot pin this tree: the form and the commit above are still checked.
+          # The version proof is judged where a release is (`proof-scope`: a release/* pull request, a push to main, a merge group, and publish.yml). Elsewhere the file is the previous release's and cannot pin this tree: the form and the commit above are still checked.
           # The check is skipped only when `proof-scope` prints exactly `not-judged`: a script that dies or prints nothing leaves the check to run.
           if [ "$(python3 scripts/wrapper_on_this_core.py proof-scope)" = "not-judged" ]; then
             echo "the version proof is not judged in this run (see the line above)"
@@ -887,8 +931,8 @@ jobs:
           fi
       # THE SERIES RUN THE FILE NAMES (`series_run`, written by `write-wrapper-proof` from the `release-plan` artifact of the series' candidate run
       # or of its published-gate run) must have concluded success, and its plan must name the same wrapper commit and the seal's series commit:
-      # the wrapper this core is proved with is the one that run proved. The text is scripts/verify_series_run.sh, the same file the `series-run`
-      # job of wrapper-proof.yml runs on the tag, so the tag repeats this check word for word. Downloaded with the job's token; a download
+      # the wrapper this core is proved with is the one that run proved. The text is scripts/verify_series_run.sh, the same file publish.yml's `gate`
+      # runs, so a release repeats this check word for word. Downloaded with the job's token; a download
       # that fails is red, never a pass. A run with no plan is red.
       - name: the series run it names ran that wrapper commit
         env:
@@ -1200,10 +1244,16 @@ jobs:
   gate:
     needs: [noreply-identity, tests, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge]
+            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, docs-match-workflows, package-dist]
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      actions: read          # the jobs of every attempt of the run
+      contents: read
+      id-token: write        # to sign the verdict
+      attestations: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - name: refuse unless every matrix job succeeded
         env:
           # The same condition as the `if:` of wrapper-on-this-core and wrapper-unit-on-this-core
@@ -1228,6 +1278,10 @@ jobs:
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wide-judge-piece: ${{ needs.wide-judge-piece.result }}"
           echo "wide-judge: ${{ needs.wide-judge.result }}"
+          echo "docs-match-workflows: ${{ needs.docs-match-workflows.result }}"
+          test "${{ needs.docs-match-workflows.result }}" = "success"
+          echo "package-dist: ${{ needs.package-dist.result }}"
+          test "${{ needs.package-dist.result }}" = "success"
           echo "zone-names-are-the-ones-of-windows: ${{ needs.zone-names-are-the-ones-of-windows.result }}"
           test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "success"
           test "${{ needs.noreply-identity.result }}" = "success"
@@ -1262,3 +1316,37 @@ jobs:
             test "${{ needs.wrapper-on-this-core.result }}" = "skipped"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "skipped"
           fi
+      # Red for a job run again until green, a skip nobody declared or a cancel (the rows above see only the last attempt).
+      - id: verdict
+        uses: ./.github/actions/verdict
+        with:
+          needs: ${{ toJSON(needs) }}
+          declared-skips: ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
+      # THE SIGNED VERDICT publish.yml asks for: only of a round of an engine line or of the merge queue, and only when the
+      # wrapper's tests ran on this core. A pull request never signs.
+      - name: the version and the engine of the files to sign
+        id: sign
+        if: needs.wrapper-job-needed.outputs.run == 'true' && (github.event_name == 'merge_group' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-')))
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, pathlib, re
+          seal = json.loads(pathlib.Path("src/invisible_core/seal.json").read_text(encoding="utf-8"))["tag"]
+          revision = re.search(r"^CORE_REVISION = (\d+)", pathlib.Path("src/invisible_core/_version.py").read_text(encoding="utf-8"), re.M).group(1)
+          print("engine-tag=%s" % seal)
+          print("version=%s.%s.0" % (seal.split("-")[1], revision))
+          PY
+      - if: steps.sign.outcome == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          name: package-dist
+          path: dist
+      - if: steps.sign.outcome == 'success'
+        uses: ./.github/actions/attest-verdict
+        with:
+          report: ${{ steps.verdict.outputs.report }}
+          seal: src/invisible_core/seal.json
+          engine-tag: ${{ steps.sign.outputs.engine-tag }}
+          package-name: invisible-core
+          package-version: ${{ steps.sign.outputs.version }}
+          package-files: |
+            dist/*

@@ -637,7 +637,7 @@ def leg_sha(name: str, event: str, ref_type: str | None, given: str | None, proo
 
     Outside a release the caller hands the commit and the leg takes it as it is: empty or not 40 lower-case hex
     characters is red, and there is never a fallback to a branch. A release (``is_release_event``) hands nothing
-    (wrapper-proof.yml has no `needs:`): `wrapper-sha` is the commit of ``proof_file``."""
+    (no job before the legs resolves it): `wrapper-sha` is the commit of ``proof_file``."""
     if name not in _LEG_INPUTS:
         raise WrapperRefError(f"`{name}` is not an input of the wrappers' legs ({', '.join(_LEG_INPUTS)})")
     given = given or ""
@@ -648,8 +648,8 @@ def leg_sha(name: str, event: str, ref_type: str | None, given: str | None, proo
                              "call it only outside a release (the `else` of the step that says where the judge is read from)")
         if given:
             raise _leg_error(name, f"on a release (event `{event}`) the commit is read from {PROOF_FILE}, and the caller passed one as well "
-                                   "(two sources); wrapper-proof.yml passes no input",
-                             "remove the `with:` from the job of wrapper-proof.yml that calls this workflow")
+                                   "(two sources); a release passes no input",
+                             "remove the `with:` from the job that calls this workflow")
         # The rule of a release has one text: `choose_wrapper_ref` (the commit the proof file declares).
         return choose_wrapper_ref(event, None, ref_type=ref_type, proof_file=proof_file)
     if not given:
@@ -769,6 +769,8 @@ def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "
     if event == "push":
         if ref == "refs/heads/main":
             return True, "a push to main"
+        if ref.startswith("refs/heads/release/"):
+            return True, "a push to a release line (publish.yml promotes it)"
         return False, PROOF_NOT_JUDGED
     if event == "pull_request":
         ahead = line_ahead_of_the_seal(base_ref, seal_tag)

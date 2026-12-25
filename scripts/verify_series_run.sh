@@ -2,7 +2,7 @@
 # The series run that ci/wrapper-proof.json names (`series_run`) ran the wrapper commit the file names, on this core's seal.
 #
 # ONE TEXT for the two paths: the `wrapper-job-needed` job of ci.yml (a pull request, a push, a merge group) and the `series-run` job of
-# wrapper-proof.yml (the tag, through publish.yml's `proof`), so what the tag is judged by cannot drift from what main was judged by.
+# the `gate` of publish.yml, so what a release is judged by cannot drift from what main was judged by.
 #
 # Downloads, with GH_TOKEN (the job's token), the record of the run, the listing of its artifacts and the zip of its `release-plan`, and
 # hands them to `wrapper_on_this_core.py check-release-plan`, which decides (a 'candidate' plan of release.yml, or a 'published' plan of

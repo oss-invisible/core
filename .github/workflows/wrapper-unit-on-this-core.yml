@@ -1,13 +1,12 @@
 name: wrapper-unit-on-this-core
 
-# THE WRAPPER'S UNIT SUITE ON THIS CORE, as a reusable workflow: ci.yml calls it (where `wrapper-job-needed` says) and
-# wrapper-proof.yml calls it for publish.yml, on the tagged commit. One text, two callers.
+# THE WRAPPER'S UNIT SUITE ON THIS CORE, as a reusable workflow: ci.yml calls it, where `wrapper-job-needed` says.
 
 on:
   workflow_call:
     inputs:
       wrapper-sha:
-        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where wrapper-proof.yml passes nothing and each leg reads ci/wrapper-proof.json."
+        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where the caller passes nothing and each leg reads ci/wrapper-proof.json."
         type: string
         required: false
         default: ""
@@ -66,7 +65,7 @@ jobs:
           python-version: "3.11"
       # The same commit as `wrapper-on-this-core`: resolved ONCE for the run by the caller (ci.yml: `wrapper-job-needed`) and passed as the input
       # `wrapper-sha`; a leg never asks the network for a branch. On a tag or a manual run the wrapper is the commit of ci/wrapper-proof.json
-      # (wrapper-proof.yml passes nothing), not its main.
+      # (the caller passes nothing), not its main.
       - id: wrapper_sha
         name: which commit of the wrapper this leg checks out (the one the caller resolved)
         env:
@@ -104,7 +103,7 @@ jobs:
           MAIN_GIVEN: ${{ inputs.wrapper-main-sha }}
         run: |
           if [ "$EVENT" = "workflow_dispatch" ] || [ "$REF_TYPE" = "tag" ]; then
-            # A release: wrapper-proof.yml has no `needs:`, so no job before the legs can hand them main's commit: the judge's main is fetched by name here.
+            # A release: no job before the legs hands them main's commit: the judge's main is fetched by name here.
             python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
             TAG="$(python ../scripts/wrapper_on_this_core.py previous-release --published PUBLISHED.json --pyproject pyproject.toml)"
             python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"

@@ -97,6 +97,11 @@ def main() -> None:
     from invisible_core.download import cache_dir_for_seal
     from invisible_core.seal import active_seal
 
+    if len(sys.argv) > 2:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from local_engine_release import serve_archives
+        serve_archives(sys.argv[2])
+
     seal = active_seal()
     report["core"] = __version__
     report["seal"] = seal.describe()

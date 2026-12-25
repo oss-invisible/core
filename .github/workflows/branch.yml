@@ -15,13 +15,13 @@ name: branch
 # "ci / gate"), so they never mix with it. The steps of ci.yml that read the pull request (its base, body and labels)
 # run only in the pull_request round and say so in any other.
 #
-# A release branch (`release/**`) starts nothing here: its round on push is release-line.yml, which calls ci.yml whether or not a
+# A release branch (`release/**`) starts nothing here: a push there starts publish.yml, which promotes what an engine line has proved and runs no round, whether or not a
 # pull request is open for it.
 #
 # One residual duplicate: a pull request opened while this round runs starts its own round on the same commit.
 on:
   push:
-    branches-ignore: [main, "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**", "caccia/**", "hunt/**"]
+    branches-ignore: [main, "engine/**", "gh-readonly-queue/**", "release/**", "probe/**", "proof/**", "study/**", "caccia/**", "hunt/**"]
 
 permissions:
   contents: read
@@ -69,8 +69,13 @@ jobs:
     if: needs.route.outputs.run == 'true'
     uses: ./.github/workflows/ci.yml
     secrets: inherit
+    # What the gate of ci.yml asks for: a called workflow cannot have more than its caller grants. Nothing is signed here
+    # (the gate signs only on an engine line or in the merge queue).
     permissions:
+      actions: read
       contents: read
+      id-token: write
+      attestations: write
 
   # The one verdict of this workflow. Green only when the routing succeeded and either a pull request round covers the
   # commit (ci skipped) or the round that started here succeeded. Anything else is red, a skipped round included.

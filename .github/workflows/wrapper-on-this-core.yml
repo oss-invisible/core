@@ -1,7 +1,6 @@
 name: wrapper-on-this-core
 
-# THE WRAPPER'S E2E ON THIS CORE, as a reusable workflow: ci.yml calls it (where `wrapper-job-needed` says) and
-# wrapper-proof.yml calls it for publish.yml, on the tagged commit. One text, two callers. The checkout of the core is the
+# THE WRAPPER'S E2E ON THIS CORE, as a reusable workflow: ci.yml calls it, where `wrapper-job-needed` says. The checkout of the core is the
 # default one: the commit of the caller's event (the merge of a pull request, a push, the commit a tag names).
 # Why the job exists, when it is required and what it checks: the comment above `wrapper-job-needed` in ci.yml.
 
@@ -9,12 +8,12 @@ on:
   workflow_call:
     inputs:
       wrapper-sha:
-        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where wrapper-proof.yml passes nothing and each leg reads ci/wrapper-proof.json."
+        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where the caller passes nothing and each leg reads ci/wrapper-proof.json."
         type: string
         required: false
         default: ""
       wrapper-branch:
-        description: "The branch of the wrapper that commit is the head of (`main`, or the branch of the line), resolved once by the caller (ci.yml: `wrapper-job-needed`). `main` runs the e2e on the published engine, any other branch on the engine of the candidate that ci/engine-candidate.json names. Empty only on a release, where wrapper-proof.yml passes nothing and the engine is the published one."
+        description: "The branch of the wrapper that commit is the head of (`main`, or the branch of the line), resolved once by the caller (ci.yml: `wrapper-job-needed`). `main` runs the e2e on the published engine, any other branch on the engine of the candidate that ci/engine-candidate.json names. Empty only on a release, where the caller passes nothing and the engine is the published one."
         type: string
         required: false
         default: ""
@@ -88,7 +87,7 @@ jobs:
       # pull request declares with ONE line, `wrapper-ref: <branch>`). A leg never asks the network for a branch, so a call that fails
       # cannot take one leg down, and a branch that moves in the middle of the run cannot give two legs different commits. The step below
       # takes the input as it is (40 lower-case hex; empty or malformed is red, never a fallback to a branch). On a tag or a manual run
-      # (a release) wrapper-proof.yml passes nothing and it is the commit ci/wrapper-proof.json declares: the wrapper release that pins
+      # (a release) the caller passes nothing and it is the commit ci/wrapper-proof.json declares: the wrapper release that pins
       # THIS core, because the wrapper's main pins the previous core until the wrapper is released and would be red by construction.
       - id: wrapper_sha
         name: which commit of the wrapper this leg checks out (the one the caller resolved)

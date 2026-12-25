@@ -15,7 +15,7 @@ when the code breaks it.
 python -m pytest <test file>              # the test file you changed; the job `tests` of `.github/workflows/ci.yml` runs the default suite (no browser, no network, excludes `slow` and `e2e`)
 python -m invisible_core doctor [--deep]  # every cached engine and the core pin against the seal
 python -m invisible_core seal --binary <dir> [--tag <tag>] [-o <file>]   # a local seal from an unpacked build
-python -m invisible_core.release check --verify-index   # the version gate: wheel and sdist against PUBLISHED.json (`publish.yml` runs it on a release tag)
+python -m invisible_core.release check --verify-index   # the version gate: wheel and sdist against PUBLISHED.json (`publish.yml` runs it before an upload; the path to a release is `docs/releasing.md`)
 python -m invisible_core.release show     # the digests, no verdict
 git config core.hooksPath .githooks       # the pre-push hook: name scan, disclosure scan and identity check, no test and no lint (the job `tests` of `ci.yml` runs those; policy in src/invisible_core/hooks.py)
 ```

@@ -1,13 +1,13 @@
 """The two steps of a release of a line that nobody takes by hand: cut the tag, write the ledger.
 
-`decide` runs in release-line.yml after the round of a push to `release/N.x` is green. It answers whether that commit asks
-for a release, and the workflow then creates the tag and starts publish.yml on it. A commit asks for one when its version
+`decide` runs in the `gate` of publish.yml on a push to `release/N.x`. It answers whether that commit asks for a release;
+a commit that asks for none publishes nothing. A commit asks for one when its version
 is not in PUBLISHED.json and the wrapper commit of ci/wrapper-proof.json pins exactly that version: the release pull
-request writes the proof, nothing else does. publish.yml judges the proof, the gates and the index as for any tag; a
-version this script lets through and publish.yml refuses is not published.
+request writes the proof, nothing else does. The rest of `gate` judges the proof, the signature and the index; a version
+this script lets through and `gate` refuses is not published.
 
-`ledger` runs in publish.yml after the upload. It names the branch the ledger entry goes to (the line the tag was cut
-from, or the default branch), makes the commit on the head of that branch and refuses a commit that touches anything
+`ledger` runs in publish.yml after the upload. It names the branch the ledger entry goes to (the line the version was
+released from, or the default branch), makes the commit on the head of that branch and refuses a commit that touches anything
 but PUBLISHED.json and the number of the next version in _version.py.
 
 Both write `key=value` lines to $GITHUB_OUTPUT when it is set, and print them.

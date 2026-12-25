@@ -1,0 +1,50 @@
+# How a change gets to the index
+
+A rule about these workflows lives here; other files link to it.
+
+## The rounds
+
+- A pull request runs `ci.yml`; `gate` is the check the branch protection asks for.
+- A push of a branch that is not `main`, a `release/*` or an engine line runs `branch.yml`, which calls `ci.yml`.
+- A push to `main` or to an engine line (`engine/firefox-<N>`) runs `ci.yml`. On an engine line, and in the merge queue, the
+  `gate` signs its verdict over the wheel and the sdist that the job `package-dist` built (`.github/actions/verdict`,
+  `.github/actions/attest-verdict`). The signature names the tree, the run, the engine and the files.
+- While the engine of a line has no release yet, `ci/engine-candidate.json` names the run that built it
+  (`.github/actions/engine-candidate`).
+
+## The release
+
+A release is the merge of the engine line into `release/<N>.x`. `publish.yml` promotes: it builds nothing and runs no suite.
+
+1. `gate`: the version is asked for (`scripts/release_line.py decide`), `ci/wrapper-proof.json` names a wrapper commit that
+   pins it and a green run of the series that ran it, a green round of the line tested the same tree, the signature of its
+   files holds (`.github/actions/verify-verdict`), the number is the engine's, no known defect is open, the engine is
+   published with the bytes of the seal, and the ledger admits the version.
+2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
+3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does.
+4. `release`, last: the tag `v<version>` and the release page, with the files, published once (releases are immutable).
+
+By hand (`publish.yml` on the release line) it does what is missing and uploads nothing twice.
+
+## The other workflows
+
+`chain-guard.yml`, `noreply-identity.yml`, `sheets.yml`, `retail-capture.yml`, `retail-window-geometry.yml`;
+`wrapper-on-this-core.yml` and `wrapper-unit-on-this-core.yml` are called by `ci.yml`.
+
+## The map, written by `scripts/workflow_map.py`
+
+<!-- workflow-map:begin -->
+| workflow | starts on | jobs | the verdict waits for | blocks |
+|---|---|---|---|---|
+| `branch.yml` | push (branches-ignore: main, engine/**, gh-readonly-queue/**, release/**, probe/**, proof/**, study/**, caccia/**, hunt/**) | route, ci (calls ci.yml), verdict | verdict: route, ci | - |
+| `chain-guard.yml` | push (branches: main; paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml), pull_request (paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml) | tests, bite, verdict | verdict: tests, bite | - |
+| `ci.yml` | push (branches: main, engine/firefox-*), pull_request, workflow_call, merge_group (types: checks_requested) | tests, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, docs-match-workflows, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, gate | gate: noreply-identity, tests, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, docs-match-workflows, package-dist | the merge (required check `gate`) |
+| `noreply-identity.yml` | workflow_call, push (branches-ignore: main, gh-readonly-queue/**; tags: **) | noreply-identity | - | - |
+| `publish.yml` | push (branches: release/**), workflow_dispatch | already-published, gate, upload, on-index, user-install (calls user-install.yml), release | gate: already-published | publishing: `release` after already-published, gate, on-index |
+| `retail-capture.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | capture | - | - |
+| `retail-window-geometry.yml` | push (branches: main; paths: captures/WINDOW_GEOMETRY_REQUEST.json), pull_request (paths: captures/WINDOW_GEOMETRY_REQUEST.json) | request, capture, judge | - | - |
+| `sheets.yml` | push (branches: main; paths: scripts/sheets/**, .github/workflows/sheets.yml), pull_request (paths: scripts/sheets/**, .github/workflows/sheets.yml) | tests, bite, verdict | verdict: tests, bite | - |
+| `user-install.yml` | workflow_call, workflow_dispatch, schedule 05 6 * * *, pull_request (paths: PUBLISHED.json) | install | - | - |
+| `wrapper-on-this-core.yml` | workflow_call | linux-deps (calls linux-deps.yml), wrapper-on-this-core | - | - |
+| `wrapper-unit-on-this-core.yml` | workflow_call | wrapper-unit-on-this-core | - | - |
+<!-- workflow-map:end -->

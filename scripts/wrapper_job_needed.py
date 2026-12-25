@@ -47,7 +47,6 @@ JOB_FILES = (
     ".github/workflows/ci.yml",
     ".github/workflows/wrapper-on-this-core.yml",
     ".github/workflows/wrapper-unit-on-this-core.yml",
-    ".github/workflows/wrapper-proof.yml",
     "scripts/wrapper_on_this_core.py",
     "scripts/wrapper_test_seconds.json",
     "scripts/wrapper_job_needed.py",

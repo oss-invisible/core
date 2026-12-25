@@ -45,6 +45,8 @@
 name: user-install
 
 on:
+  # publish.yml runs it on what it has just uploaded.
+  workflow_call:
   workflow_dispatch:
     inputs:
       source:
