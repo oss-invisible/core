@@ -2,4 +2,4 @@
 # declares none (scripts/wrapper_on_this_core.py, `choose_wrapper_ref`). `release/<N>.x` with N the engine of the seal is a line of the
 # published engine: it has no ci/engine-candidate.json (scripts/ci_engine_candidate.py). Change this line when the wrapper line of the release changes.
 # Exactly one line that is not a comment.
-release/78.x
+release/79.x
