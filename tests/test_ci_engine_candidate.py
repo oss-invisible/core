@@ -433,3 +433,97 @@ def test_set_refuses_an_artifact_of_another_run_and_a_short_core_sha(run_of_the_
     assert_red(code, err, "scripts/ci_engine_candidate.py set", "is of the run 1 at", "pick the run again")
     code, out, err = set_pointer(world, capsys, core_sha="b477ad6")
     assert_red(code, err, "scripts/ci_engine_candidate.py set", "--core-sha is 'b477ad6', a sha of 40 hexadecimal digits is expected", "give the full commit of the core")
+
+
+# ------------------------------------------------------------------------------------------------------ the true tag, the runs of the lines, `candidate`
+
+def _pointer(world, **changes):
+    data = json.loads(world.pointer.read_text(encoding="utf-8"))
+    data.update(changes)
+    world.pointer.write_text(json.dumps(data), encoding="utf-8")
+    return data
+
+
+@pytest.mark.parametrize("tag", ["firefox-79", "firefox-79-candidate"])
+def test_the_pointer_takes_the_true_tag_of_the_train_and_the_trial_one(world, capsys, tag):
+    _pointer(world, seal_tag=tag, core_run=7, core_commit="c" * 40)
+    code, out, err = resolve(world, capsys)
+    assert code == 0, err
+    assert "seal_tag=" + tag in out.splitlines()
+
+
+@pytest.mark.parametrize("changes,what", [({"seal_tag": "firefox-79-rc"}, "seal_tag is 'firefox-79-rc'"), ({"core_run": 7}, "core_run and core_commit go together"),
+                                         ({"wrapper_run": 7, "wrapper_commit": "abc"}, "wrapper_commit is 'abc'"), ({"other": 1}, "the keys are")])
+def test_a_pointer_with_a_wrong_tag_half_a_pair_or_another_key_is_red(world, capsys, changes, what):
+    _pointer(world, **changes)
+    code, _, err = resolve(world, capsys)
+    assert code == 1 and what in err, err
+
+
+def candidate(world, capsys, *extra):
+    code = world.module.main(["candidate", "--os", "linux", "--pointer", str(world.pointer), "--dest", str(world.tmp / "out")] + list(extra))
+    captured = capsys.readouterr()
+    return code, dict(line.split("=", 1) for line in captured.out.splitlines() if "=" in line), captured.err
+
+
+def test_candidate_without_a_pointer_is_the_published_engine(world, capsys):
+    world.pointer.unlink()
+    code, out, err = candidate(world, capsys)
+    assert (code, out) == (0, {"mode": "published"}), err
+    assert world.calls == []
+
+
+def _line_of_the_core(world, sealed_sha=None, tag="firefox-79"):
+    """An engine in the run of the series, and a core wheel in the run of the core line whose seal names it."""
+    name = "firefox-79-stealth-linux-x86_64.tar.gz"
+    inner = io.BytesIO()
+    with tarfile.open(fileobj=inner, mode="w:gz") as archive:
+        info = tarfile.TarInfo("firefox")
+        info.size = 2
+        archive.addfile(info, io.BytesIO(b"ff"))
+    zipped = io.BytesIO()
+    with zipfile.ZipFile(zipped, "w") as archive:
+        archive.writestr(name, inner.getvalue())
+    digest = hashlib.sha256(zipped.getvalue()).hexdigest()
+    world.artifact("asset-linux-x86_64", IDS["linux-x86_64"], "sha256:" + digest)
+    world.answers[world.zip(IDS["linux-x86_64"])] = zipped.getvalue()
+    seal = {"tag": tag, "assets": {name: {"sha256": sealed_sha or hashlib.sha256(inner.getvalue()).hexdigest()}}}
+    wheel = io.BytesIO()
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("invisible_core/seal.json", json.dumps(seal))
+    dist = io.BytesIO()
+    with zipfile.ZipFile(dist, "w") as archive:
+        archive.writestr("invisible_core-79.93.0-py3-none-any.whl", wheel.getvalue())
+    repo = "repos/oss-invisible/core/actions"
+    world.answers[repo + "/runs/7"] = json.dumps({"head_sha": "c" * 40})
+    world.answers[repo + "/runs/7/artifacts?name=package-dist&per_page=100"] = json.dumps(
+        {"artifacts": [{"name": "package-dist", "id": 70, "digest": "sha256:" + hashlib.sha256(dist.getvalue()).hexdigest(), "expired": False}]})
+    world.answers[repo + "/artifacts/70/zip"] = dist.getvalue()
+    data = _pointer(world, seal_tag="firefox-79", core_run=7, core_commit="c" * 40)
+    data["systems"]["linux-x86_64"]["sha256"] = digest
+    world.pointer.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_candidate_gives_the_core_wheel_the_engine_and_the_seal_of_the_wheel(world, capsys):
+    _line_of_the_core(world)
+    code, out, err = candidate(world, capsys)
+    assert code == 0, err
+    assert out["mode"] == "candidate" and out["ff"].endswith("/engine/ff/firefox") and Path(out["ff"]).is_file()
+    assert [p.name for p in Path(out["core_dist"]).iterdir()] == ["invisible_core-79.93.0-py3-none-any.whl"]
+    assert json.loads(Path(out["seal"]).read_text(encoding="utf-8"))["tag"] == "firefox-79"
+
+
+@pytest.mark.parametrize("changes,what", [({"sealed_sha": "0" * 64}, "the seal of the core says 000000"), ({"tag": "firefox-78"}, "names the engine 'firefox-78'")])
+def test_candidate_is_red_when_the_seal_of_the_core_is_not_of_that_engine(world, capsys, changes, what):
+    _line_of_the_core(world, **changes)
+    code, _, err = candidate(world, capsys)
+    assert code == 1 and what in err, err
+
+
+def test_candidate_is_red_when_the_run_of_the_line_is_of_another_commit_or_is_not_named(world, capsys):
+    _line_of_the_core(world)
+    _pointer(world, core_commit="d" * 40)
+    code, _, err = candidate(world, capsys)
+    assert code == 1 and "the pointer says core_commit=" in err, err
+    code, _, err = candidate(world, capsys, "--core", "false", "--wrapper", "true", "--seal", str(world.tmp / "x.json"))
+    assert code == 1 and "names no wrapper_run" in err, err

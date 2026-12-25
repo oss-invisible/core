@@ -1,0 +1,71 @@
+# The engine and the wheels of the lines a repository downstream of the core tests on, named by one file (the pointer). Cite it by commit,
+#   uses: oss-invisible/core/.github/actions/engine-candidate@<40 hex>
+# after checkout and setup-python and BEFORE `pip install .`: the pin on the core is then already met by the wheel of the line. The job has
+# `permissions: contents: read, actions: read`. Without the pointer the action does nothing (mode=published): the caller fetches the published engine.
+name: engine-candidate
+description: Installs the wheel of the core line and unpacks and seals the engine of the train the pointer names.
+inputs:
+  pointer:
+    description: "Path of the pointer file"
+    required: false
+    default: ci/engine-candidate.json
+  core:
+    description: "true: install the wheel of core_run. false (the core itself): the seal is the one of the seal input"
+    required: false
+    default: "true"
+  wrapper:
+    description: "true: also install the wheel of wrapper_run"
+    required: false
+    default: "false"
+  seal:
+    description: "seal.json used when core is false"
+    required: false
+    default: src/invisible_core/seal.json
+  token:
+    description: "Token that reads the artifacts of the runs"
+    required: false
+    default: ${{ github.token }}
+outputs:
+  mode:
+    description: "candidate or published"
+    value: ${{ steps.candidate.outputs.mode }}
+  core-dist:
+    description: "Folder with the wheel and sdist of the core line"
+    value: ${{ steps.candidate.outputs.core_dist }}
+  wrapper-dist:
+    description: "Folder with the wheel and sdist of the wrapper line"
+    value: ${{ steps.candidate.outputs.wrapper_dist }}
+  ff:
+    description: "The browser of the engine"
+    value: ${{ steps.candidate.outputs.ff }}
+runs:
+  using: composite
+  steps:
+    - id: candidate
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        POINTER: ${{ inputs.pointer }}
+        CORE: ${{ inputs.core }}
+        WRAPPER: ${{ inputs.wrapper }}
+        SEAL: ${{ inputs.seal }}
+        RUNNER: ${{ runner.os }}
+      run: |
+        set -euo pipefail
+        case "$RUNNER" in Linux) OS=linux ;; Windows) OS=windows ;; *) echo "FAIL engine-candidate: no engine for $RUNNER"; exit 1 ;; esac
+        TEMP_DIR="$RUNNER_TEMP"
+        if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
+        python "$GITHUB_ACTION_PATH/../../../scripts/ci_engine_candidate.py" candidate --os "$OS" --pointer "$POINTER" --dest "$TEMP_DIR/engine-candidate" \
+          --core "$CORE" --wrapper "$WRAPPER" --seal "$SEAL" > "$TEMP_DIR/engine-candidate.out"
+        cat "$TEMP_DIR/engine-candidate.out"
+        tr -d '\r' < "$TEMP_DIR/engine-candidate.out" >> "$GITHUB_OUTPUT"
+        value() { sed -n "s/^$1=//p" "$TEMP_DIR/engine-candidate.out" | tr -d '\r'; }
+        [ "$(value mode)" = candidate ] || exit 0
+        for DIST in "$(value core_dist)" "$(value wrapper_dist)"; do
+          if [ -n "$DIST" ]; then python -m pip install "$DIST"/*.whl; fi
+        done
+        {
+          echo "FF=$(value ff)"
+          echo "INVPW_BINARY_PATH=$(value ff)"
+          echo "INVISIBLE_SEAL_FILE=$(value seal)"
+        } >> "$GITHUB_ENV"
