@@ -47,6 +47,11 @@ name: user-install
 on:
   # publish.yml runs it on what it has just uploaded.
   workflow_call:
+    inputs:
+      version:
+        description: "the version to install, exactly"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       source:
@@ -294,6 +299,16 @@ jobs:
                   sys.exit(1)
               time.sleep(poll)
           PY
+
+      # After an upload the version is named: the job waits for the index pip and uv read, and installs that version and no other.
+      - name: the version the publication has just uploaded
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python scripts/ci_index_wait.py "invisible-core==$VERSION"
+          echo "INVCORE_E2E_VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: The user path, end to end
         env:

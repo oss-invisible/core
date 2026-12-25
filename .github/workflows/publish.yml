@@ -295,12 +295,20 @@ jobs:
     needs: [already-published, gate, upload]
     if: ${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.asked == 'yes' && (needs.upload.result == 'success' || needs.already-published.outputs.present == 'yes') && (github.event_name != 'workflow_dispatch' || inputs.repository == 'pypi') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ needs.already-published.outputs.sha }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
         with:
           name: verified-dist
           path: dist
+      # pip and uv read the simple index, which lists a new version minutes after the JSON API does.
+      - name: wait for the simple index to list this version
+        env:
+          VERSION: ${{ needs.already-published.outputs.version }}
+        run: python3 scripts/ci_index_wait.py "invisible-core==$VERSION"
       - env:
           VERSION: ${{ needs.already-published.outputs.version }}
         run: |
@@ -327,6 +335,8 @@ jobs:
     needs: [already-published, on-index]
     if: ${{ !cancelled() && needs.on-index.result == 'success' && needs.already-published.outputs.present != 'yes' }}
     uses: ./.github/workflows/user-install.yml
+    with:
+      version: ${{ needs.already-published.outputs.version }}
 
   # THE TAG AND THE RELEASE PAGE ARE LAST, and a job of their own: a refusal of the tag rule leaves the package published and
   # this job red with its reason, and a run by hand does it again.
