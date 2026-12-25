@@ -40,7 +40,6 @@ import io
 import json
 import os
 import re
-import shutil
 import signal
 import stat
 import subprocess
@@ -142,7 +141,7 @@ def _download(command: list[str], path: str, dest: str) -> subprocess.CompletedP
 def _gh(path: str, dest: str | None = None) -> str | None:
     """`gh api PATH`: its answer as text, or written to the file `dest` (bytes, a zip) and None. The only door to GitHub: a test replaces it.
     A failure is a GhError with the HTTP status when gh printed one."""
-    command = [shutil.which("gh") or "gh", "api", path]
+    command = ["gh", "api", path]
     try:
         if dest is None:
             done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=API_TIMEOUT_SECONDS)
