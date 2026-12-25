@@ -588,7 +588,7 @@ def test_the_real_list_is_well_formed():
 
 # ----------------------------------------------------------------------------------------------------------------------- every job of the default selection can read main
 
-# The options that the jobs of the default selection pass (ci.yml `tests`, `default-selection-stays-inside` and its Windows twin; publish.yml `gate`).
+# The options that the jobs of the default selection pass (ci.yml `tests`, `default-selection-stays-inside` and its Windows twin).
 # None of them changes what is collected. Any other token (a path, -m, -k, --ignore, --deselect) is a narrower selection and is not this one.
 _NON_SELECTING = (
     r"(?: -q| -v| -rs| -p invisible_core\.testing\.stack_watchdog| -o stack_watchdog_after=\d+| --timeout=\d+| --timeout-method=thread"
@@ -617,7 +617,7 @@ def test_every_job_that_runs_the_default_selection_checks_out_the_whole_history(
         for job_name, job in _jobs_that_run_the_default_selection((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")).items():
             seen.add((name, job_name))
             assert _reads_the_history(job), "%s job `%s` runs the default selection with a shallow checkout: add `fetch-depth: 0` to its checkout" % (name, job_name)
-    expected = {("ci.yml", "tests"), ("ci.yml", "default-selection-stays-inside"), ("ci.yml", "default-selection-stays-inside-windows"), ("publish.yml", "gate")}
+    expected = {("ci.yml", "tests"), ("ci.yml", "default-selection-stays-inside"), ("ci.yml", "default-selection-stays-inside-windows")}
     missing = sorted(expected - seen)
     assert not missing, "not found: %s. The recogniser `_DEFAULT_SELECTION` must read the command each of them runs" % ", ".join("%s job `%s`" % m for m in missing)
 

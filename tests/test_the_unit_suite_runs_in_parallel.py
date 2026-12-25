@@ -17,8 +17,8 @@ may not move with it:
 
 A test that shares a port or a path with another file is made independent of it, never taken out of the run and never given a longer wait.
 
-The publication (.github/workflows/publish.yml, job `gate`) runs the same suite before the upload, on the tag, with the same selection and distribution: an order no
-round runs could turn red only there, and a red there burns a version number.
+The publication (.github/workflows/publish.yml) runs no suite: it promotes the files of a round and verifies the signed verdict of that round. A suite run
+there, in an order no round runs, could turn red only there, after the version number is taken.
 
 Run by: .github/workflows/ci.yml, job `tests` (every leg): `python -m pytest -q -rs` collects tests/.
 """
@@ -192,25 +192,7 @@ def test_a_default_selection_that_loses_a_test_or_a_guard_is_found(workflow, nam
     assert any(needle in line for line in twin_problems(changed)), needle
 
 
-def _runs_tests_like(run: str) -> list[str]:
-    """The options of `python -m pytest` on `run` that decide which tests run and how they are spread, the reporting ones left out."""
-    kept, skip = [], False
-    for token in _options(run) or []:
-        if skip:
-            skip = False
-        elif token in REPORTING or token.startswith(tuple(f + "=" for f in REPORTING)):
-            skip = token in ("-o", "--junitxml")
-        else:
-            kept.append(token)
-    return kept
-
-
-def test_the_publication_runs_the_suite_as_the_rounds_do():
-    def step_of(workflow: Path, job: str) -> str:
-        steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"][job]["steps"]
-        runs = [s["run"] for s in steps if "python -m pytest" in str(s.get("run") or "")]
-        assert len(runs) == 1, "%s, job %s: %d steps run `python -m pytest`, one is expected" % (workflow.name, job, len(runs))
-        return runs[0]
-
-    rounds, publication = _runs_tests_like(step_of(CI, "tests")), _runs_tests_like(step_of(PUBLISH, "gate"))
-    assert publication == rounds, "publish.yml runs the suite with %r, the rounds with %r" % (publication, rounds)
+def test_the_publication_runs_no_suite_of_its_own():
+    jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+    runs = [str(st.get("run") or "") for job in jobs.values() for st in job.get("steps") or []]
+    assert runs and not [r for r in runs if "pytest" in r]

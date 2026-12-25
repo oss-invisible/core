@@ -336,7 +336,7 @@ def test_an_empty_perimeter_is_red_and_names_the_real_checks():
     problems = judge(ROOT, {}, None)
     text = "\n".join(problems)
     for real in ("cmd_check: if urls -> return EXIT_REFUSED", "cmd_check: if prior is None -> return EXIT_OK",
-                 "load_ledger: if not path.exists() -> raise LedgerUnavailable", "wrapper-on-this-core=skipped", "the suite"):
+                 "load_ledger: if not path.exists() -> raise LedgerUnavailable", "wrapper-on-this-core=skipped", "no known defect is open"):
         assert real in text, f"an empty perimeter did not name the real check {real!r}"
     assert len(problems) >= len(code_checks(ROOT)), "an empty perimeter must be red once per check"
 
