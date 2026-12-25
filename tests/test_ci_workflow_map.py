@@ -92,6 +92,9 @@ def test_red_when_a_workflow_changes_and_the_table_does_not(tmp_path, old, new):
     ("The jobs `tests` and `lint` run first.", "lint"),
     ("See `ci.yml`:lint.", "lint"),
     ("See ci.yml:lint.", "lint"),
+    ("The `lint` and `tests` jobs run first.", "lint"),
+    ("The jobs `tests`, `gate`, and `lint` run first.", "lint"),
+    ("See `ci.yml`: `lint`.", "lint"),
 ])
 def test_red_when_a_document_names_what_does_not_exist(tmp_path, sentence, name):
     root = repo(tmp_path)
@@ -99,6 +102,34 @@ def test_red_when_a_document_names_what_does_not_exist(tmp_path, sentence, name)
     (root / "docs" / "more.md").write_text(sentence + "\n", encoding="utf-8")
     found = problems(root)
     assert len(found) == 1 and f"`{name}`" in found[0] and "docs/more.md:1" in found[0], found
+
+
+@pytest.mark.parametrize("sentence, name", [
+    ("It is the job\n`lint` that runs first.", "lint"),
+    ("The `lint`\njob runs first.", "lint"),
+    ("> The `nightly`\n> workflow repeats it.", "nightly"),
+])
+def test_red_when_the_name_and_its_word_are_on_two_lines(tmp_path, sentence, name):
+    root = repo(tmp_path)
+    (root / "docs" / "more.md").write_text(sentence + "\n", encoding="utf-8")
+    found = problems(root)
+    assert len(found) == 1 and f"`{name}`" in found[0] and "docs/more.md:1" in found[0], found
+
+
+@pytest.mark.parametrize("sentence", [
+    "The job `one` of `ci.yml` is red.",
+    "The `one` job in .github/workflows/ci.yml is red.",
+])
+def test_red_when_a_job_is_said_to_be_of_a_workflow_that_has_not_it(tmp_path, sentence):
+    root = repo(tmp_path)
+    (root / ".github" / "workflows" / "extra.yml").write_text(
+        "on: workflow_dispatch\njobs:\n  one:\n    runs-on: ubuntu-latest\n    steps:\n      - run: 'true'\n",
+        encoding="utf-8")
+    assert workflow_map.main(["--root", str(root)]) == 0
+    (root / "docs" / "more.md").write_text("The job `one` of `extra.yml` is red.\n", encoding="utf-8")
+    assert problems(root) == []
+    (root / "docs" / "other.md").write_text(sentence + "\n", encoding="utf-8")
+    assert problems(root) == ["docs/other.md:1: names the job `one` of `ci.yml`, which it does not have"]
 
 
 def test_red_when_no_document_names_a_workflow(tmp_path):
@@ -125,7 +156,8 @@ def test_history_and_other_yaml_files_are_not_names_of_workflows(tmp_path):
     root = repo(tmp_path)
     (root / "CHANGELOG.md").write_text("`old.yml` was removed.\n", encoding="utf-8")
     (root / "docs" / "more.md").write_text(
-        "`StaticPrefList.yaml`, `.github/ISSUE_TEMPLATE/bug.yml`, `dependabot.yml`, the workflow `env`.\n",
+        "`StaticPrefList.yaml`, `.github/ISSUE_TEMPLATE/bug.yml`, `dependabot.yml`, the workflow `env`.\n"
+        "The job `tests` of `ci.yml`: `pytest` stops at the first red.\n",
         encoding="utf-8")
     assert problems(root) == []
 
