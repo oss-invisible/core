@@ -1081,11 +1081,12 @@ class InjectedScript:
           serialises roots it is HANDED, or ones the page marked `serializable`,
           so the list has to be collected first.
         - Collecting them is possible because this runs in the UTILITY world,
-          where `element.shadowRoot` answers for a closed root too. Juggler
-          gives that world this answer when it creates it
-          (juggler/content/FrameTree.js); the engine's own getter is Mozilla's,
-          so the PAGE gets `null` and nothing about this is observable from
-          content.
+          which has `closedShadowRoots()`: a Map of host to root of the
+          document's closed roots, asked once for the whole walk. Juggler
+          gives that world the function when it creates it
+          (juggler/content/FrameTree.js); the engine's own `shadowRoot` getter
+          is Mozilla's, so the PAGE gets `null` and nothing about this is
+          observable from content.
         - The walk is recursive: a shadow root can contain hosts of its own,
           and stopping at depth one would produce a document that looks
           complete and is not.
@@ -1109,10 +1110,11 @@ class InjectedScript:
         return self.evaluate(
             frame_id,
             "(() => {"
+            "  const closed = closedShadowRoots();"
             "  const roots = [];"
             "  const walk = (root) => {"
             "    for (const el of root.querySelectorAll('*')) {"
-            "      const sr = el.shadowRoot;"
+            "      const sr = el.shadowRoot || closed.get(el);"
             "      if (sr) { roots.push(sr); walk(sr); }"
             "    }"
             "  };"
