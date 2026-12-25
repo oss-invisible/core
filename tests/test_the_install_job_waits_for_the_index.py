@@ -23,6 +23,7 @@ import sys
 import textwrap
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 
@@ -214,3 +215,23 @@ def test_the_install_test_adds_exactly_the_version_of_the_pull_request(monkeypat
     assert e2e._pinned_to_the_ledger(lines) == lines, "a run with no pull request installs what the README's line installs"
     monkeypatch.setenv("INVCORE_E2E_VERSION", "67.78.0")
     assert e2e._pinned_to_the_ledger(lines) == ["uv init", "uv add invisible-core==67.78.0"]
+
+
+def _workflow_jobs(name):
+    return yaml.safe_load((pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / name).read_text(encoding="utf-8"))["jobs"]
+
+
+def test_the_publication_waits_for_the_simple_index_after_the_upload():
+    runs = [str(st.get("run") or "") for st in _workflow_jobs("publish.yml")["on-index"]["steps"]]
+    assert any('ci_index_wait.py "invisible-core==$VERSION"' in r for r in runs), runs
+
+
+def test_the_install_after_the_upload_waits_for_and_installs_the_version_uploaded():
+    call = _workflow_jobs("publish.yml")["user-install"]
+    assert call["with"] == {"version": "${{ needs.already-published.outputs.version }}"}
+    steps = _workflow_jobs("user-install.yml")["install"]["steps"]
+    named = [i for i, st in enumerate(steps) if "ci_index_wait.py" in str(st.get("run") or "")]
+    install = [i for i, st in enumerate(steps) if st.get("name") == "The user path, end to end"]
+    assert len(named) == 1 and len(install) == 1 and named[0] < install[0]
+    assert steps[named[0]]["if"] == "inputs.version != ''"
+    assert 'INVCORE_E2E_VERSION=$VERSION" >> "$GITHUB_ENV"' in steps[named[0]]["run"]

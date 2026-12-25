@@ -3392,5 +3392,16 @@
   "fix": "oss-invisible/core@57034399dc6bacd0995edc7b3a982f4db39a82ed",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+   "test": "tests/test_the_install_job_waits_for_the_index.py::test_the_install_after_the_upload_waits_for_and_installs_the_version_uploaded",
+   "os": [
+     "linux",
+     "windows"
+   ],
+   "defect": "the install after the upload asked the index for no version and did not wait for the simple index: it installs the previous release, or nothing, and reads green",
+   "fix": "oss-invisible/core@22398552bc25815a917e4380a5cf884e7672c73a",
+   "pr": "oss-invisible/core#527",
+   "added": "2026-12-25"
  }
 ]

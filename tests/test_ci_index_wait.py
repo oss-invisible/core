@@ -8,7 +8,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-import yaml
 
 pytestmark = pytest.mark.unit
 
@@ -63,23 +62,3 @@ def test_the_targets_come_from_pyproject(tmp_path):
         '[project]\nname = "invisible-x"\nversion = "79.2.0"\ndependencies = ["invisible_core==79.93.0", "selenium>=4"]\n',
         encoding="utf-8")
     assert wait_script.wanted(tmp_path, True, True) == [("invisible-x", "79.2.0"), ("invisible_core", "79.93.0")]
-
-
-def _jobs(name):
-    return yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))["jobs"]
-
-
-def test_the_publication_waits_for_the_simple_index_after_the_upload():
-    runs = [str(st.get("run") or "") for st in _jobs("publish.yml")["on-index"]["steps"]]
-    assert any('ci_index_wait.py "invisible-core==$VERSION"' in r for r in runs), runs
-
-
-def test_the_install_after_the_upload_waits_for_and_installs_the_version_uploaded():
-    call = _jobs("publish.yml")["user-install"]
-    assert call["with"] == {"version": "${{ needs.already-published.outputs.version }}"}
-    steps = _jobs("user-install.yml")["install"]["steps"]
-    named = [i for i, st in enumerate(steps) if "ci_index_wait.py" in str(st.get("run") or "")]
-    install = [i for i, st in enumerate(steps) if st.get("name") == "The user path, end to end"]
-    assert len(named) == 1 and len(install) == 1 and named[0] < install[0]
-    assert steps[named[0]]["if"] == "inputs.version != ''"
-    assert 'INVCORE_E2E_VERSION=$VERSION" >> "$GITHUB_ENV"' in steps[named[0]]["run"]
