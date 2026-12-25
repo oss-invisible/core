@@ -571,7 +571,9 @@ def test_a_download_that_stops_growing_is_closed_with_its_children_and_is_a_drop
     heard = []
 
     def listen():
-        # The child of gh holds one end of this connection for as long as it lives: the read ends only when it is closed.
+        # The child of gh holds one end of this connection for as long as it lives: the read ends only when it is closed. A child left alive gets
+        # to the end of its own sleep and says so, so it is seen in what was heard. That sleep ends inside the time limit of this test: code that
+        # waits for the child ends in a failed test, not in a killed test process (on Windows pytest-timeout ends the process, with no report).
         connection, _ = server.accept()
         with connection:
             try:
@@ -583,7 +585,7 @@ def test_a_download_that_stops_growing_is_closed_with_its_children_and_is_a_drop
 
     reader = threading.Thread(target=listen, daemon=True)
     reader.start()
-    child = "import socket,time\nheld = socket.create_connection(('127.0.0.1', %d))\nheld.sendall(b'up')\ntime.sleep(600)\n" % server.getsockname()[1]
+    child = "import socket,time\nheld = socket.create_connection(('127.0.0.1', %d))\nheld.sendall(b'up')\ntime.sleep(150)\nheld.sendall(b' slept')\n" % server.getsockname()[1]
     _fake_gh(tmp_path, monkeypatch, "import subprocess,sys,time\nsys.stdout.write('PK')\nsys.stdout.flush()\nsubprocess.Popen([sys.executable, '-c', %r])\ntime.sleep(120)\n" % child)
     with server:
         with pytest.raises(module.GhError) as failure:
