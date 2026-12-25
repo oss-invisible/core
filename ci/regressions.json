@@ -3403,5 +3403,16 @@
    "fix": "oss-invisible/core@22398552bc25815a917e4380a5cf884e7672c73a",
    "pr": "oss-invisible/core#527",
    "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_release_gate_passes_a_legitimate_release.py::test_the_promotion_asks_the_known_defects_of_the_engine_that_goes_out",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the publish gate asked the series' known defects with no engine number: the series' tool refuses a release without it, so the core could not be published, and a defect accepted for one release would not have been told apart from another",
+  "fix": "oss-invisible/core@760a9e5c2cc81dbe9ee7eaf44c16725c56302b75",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-25"
  }
 ]
