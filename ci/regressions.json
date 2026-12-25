@@ -3513,5 +3513,16 @@
   "fix": "oss-invisible/core@4398913ee8e5e8dd62252b1568ee8a2d667dfb5b",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_line_is_red_when_its_ledger_is_behind_the_index.py::test_the_round_of_a_line_compares_its_ledger_with_the_index",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the round of an engine line never compared PUBLISHED.json with the index: a line without the record of a version published from another branch stayed green, and publish.yml would have refused it after the browser of its release was public",
+  "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
+  "pr": "oss-invisible/core#529",
+  "added": "2026-12-25"
  }
 ]
