@@ -1759,7 +1759,7 @@
   "added": "2026-12-20"
  },
  {
-  "test": "tests/test_the_unit_suite_runs_in_parallel.py::test_the_publication_runs_the_suite_as_the_rounds_do",
+  "test": "tests/test_the_unit_suite_runs_in_parallel.py::test_the_publication_runs_no_suite_of_its_own",
   "os": [
    "linux",
    "windows"
