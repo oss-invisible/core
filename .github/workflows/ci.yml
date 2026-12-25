@@ -546,6 +546,11 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
+      # publish.yml refuses a ledger that misses a version the index serves, and it asks after the browser of the release is
+      # public. Last, so a red here keeps the files and their signature.
+      - name: the ledger of the line records every version the index serves
+        if: startsWith(github.ref, 'refs/heads/engine/firefox-')
+        run: python scripts/release_line.py covered
 
   # ONE CONTEXT FOR THE BRANCH PROTECTION, and that is the reason this job
   # exists. The protection used to list `tests (windows-latest)` and

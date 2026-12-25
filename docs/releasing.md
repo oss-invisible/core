@@ -9,6 +9,8 @@ A rule about these workflows lives here; other files link to it.
 - A push to `main` or to an engine line (`engine/firefox-<N>`) runs `ci.yml`. On an engine line, and in the merge queue, the
   `gate` signs its verdict over the wheel and the sdist that the job `package-dist` built (`.github/actions/verdict`,
   `.github/actions/attest-verdict`). The signature names the tree, the run, the engine and the files.
+- On an engine line, `package-dist` also compares `PUBLISHED.json` with the index (`scripts/release_line.py covered`): a
+  version the index serves and the ledger lacks is red there, before `publish.yml` would refuse it.
 - While the engine of a line has no release yet, `ci/engine-candidate.json` names the run that built it
   (`.github/actions/engine-candidate`).
 

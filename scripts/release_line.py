@@ -1,4 +1,5 @@
-"""The two steps of a release of a line that nobody takes by hand: cut the tag, write the ledger.
+"""The two steps of a release of a line that nobody takes by hand (cut the tag, write the ledger), and the check of the
+ledger on the round of a line.
 
 `decide` runs in the `gate` of publish.yml on a push to `release/N.x`. It answers whether that commit asks for a release;
 a commit that asks for none publishes nothing. A commit asks for one when its version
@@ -10,7 +11,10 @@ this script lets through and `gate` refuses is not published.
 released from, or the default branch), makes the commit on the head of that branch and refuses a commit that touches anything
 but PUBLISHED.json and the number of the next version in _version.py.
 
-Both write `key=value` lines to $GITHUB_OUTPUT when it is set, and print them.
+`covered` runs in the job package-dist of ci.yml, on the round of a line: the ledger of the line records every version the
+index serves. publish.yml refuses the same gap, when the browser of the release is already public.
+
+`decide` and `ledger` write `key=value` lines to $GITHUB_OUTPUT when it is set, and print them.
 """
 from __future__ import annotations
 
@@ -20,6 +24,10 @@ import os
 import re
 import subprocess
 import sys
+import time
+import tomllib
+import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 
 LEDGER = "PUBLISHED.json"
@@ -29,6 +37,9 @@ CHANGELOG = "CHANGELOG.md"  # `record` realigns its date when the project has on
 PROOF_FILE = "ci/wrapper-proof.json"
 WRAPPER_REPO = "oss-invisible/playwright"
 _REVISION = re.compile(r"^CORE_REVISION = (\d+)$", re.M)
+#: How many times `covered` asks the index, and the seconds between two questions.
+TRIES = 4
+PAUSE = 15
 
 
 class Refused(Exception):
@@ -108,6 +119,36 @@ def wrapper_pin() -> str | None:
     return pin.group(1) if pin else None
 
 
+def index_versions(package: str) -> set:
+    """Every version the index serves for `package`. Only a list of releases is an answer: an index that was not read is
+    a refusal, never an empty index."""
+    said = ""
+    for attempt in range(TRIES):
+        if attempt:
+            time.sleep(PAUSE)
+        try:
+            with urllib.request.urlopen(f"https://pypi.org/pypi/{package}/json", timeout=60) as reply:
+                releases = json.load(reply).get("releases")
+        except (OSError, ValueError, HTTPException) as exc:
+            said = str(exc)
+            continue
+        if releases:
+            return set(releases)
+        said = "no releases in the answer"
+    raise Refused(f"the releases of {package} were not read from the index after {TRIES} tries ({said})")
+
+
+def cmd_covered(args) -> None:
+    name = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["name"]
+    package = re.sub(r"[-_.]+", "-", name).lower()  # the name the index serves it under
+    missing = sorted(index_versions(package) - published_versions(Path(LEDGER).read_text(encoding="utf-8")))
+    if missing:
+        raise Refused(f"the index serves {package} {', '.join(missing)} and {LEDGER} does not record it: publish.yml would refuse "
+                      "this line after the browser of its release is public. Merge into the line the branch that holds the record "
+                      "(release/N.x or main).")
+    print(f"{LEDGER} records every version of {package} that the index serves")
+
+
 def refuse_unnumbered_rows(text: str) -> None:
     """Refuse a release while a row of the register has `#0` where the number of its pull request goes."""
     rows = [row["test"] for row in json.loads(text)
@@ -185,9 +226,10 @@ def main(argv=None) -> int:
     d.add_argument("--sha", required=True)
     ledger = sub.add_parser("ledger")
     ledger.add_argument("--default", required=True)
+    sub.add_parser("covered")
     args = ap.parse_args(argv)
     try:
-        (cmd_decide if args.cmd == "decide" else cmd_ledger)(args)
+        {"decide": cmd_decide, "ledger": cmd_ledger, "covered": cmd_covered}[args.cmd](args)
     except Refused as why:
         print(f"::error::{why}")
         return 1
