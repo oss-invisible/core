@@ -109,24 +109,32 @@ def _workflow(name):
     return spec
 
 
-def test_the_tag_is_cut_only_after_the_round_and_starts_publish_on_it():
-    job = _workflow("release-line.yml")["jobs"]["tag"]
-    assert job["needs"] == "ci" and "if" not in job
-    assert job["permissions"] == {"contents": "write", "actions": "write"}
-    run = "\n".join(step.get("run", "") for step in job["steps"])
-    assert "release_line.py decide" in run and 'gh workflow run publish.yml --ref "$TAG"' in run
+def test_the_tag_is_cut_last_on_the_commit_that_was_verified_and_uploaded():
+    workflow = _workflow("publish.yml")
+    # Only a push of a release line (or a run by hand) publishes: a tag starts nothing.
+    assert workflow["on"]["push"] == {"branches": ["release/**"]}
+    job = workflow["jobs"]["release"]
+    assert job["needs"] == ["already-published", "gate", "on-index"]
+    assert job["if"] == "${{ !cancelled() && needs.on-index.result == 'success' }}", "the tag can be cut before the index serves the signed files"
+    assert job["permissions"] == {"contents": "write"}
+    step = job["steps"][-1]
+    assert step["env"]["SHA"] == "${{ needs.already-published.outputs.sha }}"
+    run = step["run"]
+    assert 'TAG="v$VERSION"' in run and '--target "$SHA"' in run
+    assert '"$at" != "$SHA"' in run, "a tag already on another commit is not refused"
+    # Releases are immutable: a draft with the files, published once.
+    assert run.index("--draft --target") < run.index("--draft=false")
 
 
-def test_publish_judges_a_tag_started_by_hand_and_records_with_the_script():
+def test_publish_asks_the_line_for_the_number_and_records_with_the_script():
     text = (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     assert "release_line.py ledger" in text
     steps = yaml.safe_load(text)["jobs"]["gate"]["steps"]
-    by_name = {step.get("name"): step for step in steps}
-    # A dispatch on a tag must be judged like a pushed tag: the condition is on the ref.
-    for name in ("the tag names the version being built",):
-        assert by_name[name]["if"] == "startsWith(github.ref, 'refs/tags/')", name
-    assert not [step for step in steps if "event_name == 'push'" in str(step.get("if", ""))]
-    assert "does not name the version" in by_name["the tag names the version being built"]["run"]
+    asked = next(step for step in steps if step.get("id") == "asked")
+    assert 'release_line.py decide --branch "$GITHUB_REF_NAME"' in asked["run"]
+    engine = next(step for step in steps if step.get("id") == "engine")
+    assert engine["if"] == "steps.asked.outputs.asked == 'yes'"
+    assert 'tag != "firefox-" + version.split(".")[0]' in engine["run"], "the number is not held to the engine's"
 
 
 def test_a_change_the_record_commit_would_leave_behind_stops_it(tmp_path, monkeypatch, capsys):

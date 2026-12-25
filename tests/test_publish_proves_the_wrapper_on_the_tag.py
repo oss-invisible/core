@@ -1,13 +1,12 @@
-"""Nothing is uploaded to the index unless the wrapper's main passes on the TAGGED commit of this core.
+"""Nothing is uploaded to the index unless the wrapper passed on this core, in the round that built the files.
 
 The wrapper pins this package and is published after it. ci.yml runs the wrapper's e2e (`wrapper-on-this-core`) and its whole unit suite
-(`wrapper-unit-on-this-core`) on this core, but on pull requests and pushes to main, never on a tag: a tag on a commit whose run on main was
-skipped or red could publish. publish.yml now has a `proof` job that runs both on `github.sha`, and `upload` needs it.
+(`wrapper-unit-on-this-core`) on this core. Its `gate` signs a round of an engine line (or of the merge queue) only when both ran and passed, and
+publish.yml promotes the files of such a round: its `gate` checks the signature for the tree of the commit (the action `verify-verdict`), the
+series run ci/wrapper-proof.json names, and `upload` needs it. Nothing is built or tried a second time.
 
-The two jobs are written once: each lives in a reusable workflow (`wrapper-on-this-core.yml`, `wrapper-unit-on-this-core.yml`) that ci.yml
-calls where `wrapper-job-needed` says and that `wrapper-proof.yml` calls for publish.yml, with no decision in between (a tag is always
-required). The same file has a third, light job, `series-run`, that asks the series' API whether the run ci/wrapper-proof.json names ran that
-wrapper commit (the text is scripts/verify_series_run.sh, the step ci.yml runs too). These are structural assertions over files, as tests/test_release_wiring.py is: a run on GitHub cannot be made here.
+The two jobs are written once: each lives in a reusable workflow (`wrapper-on-this-core.yml`, `wrapper-unit-on-this-core.yml`). These are
+structural assertions over files, as tests/test_release_wiring.py is: a run on GitHub cannot be made here.
 """
 from __future__ import annotations
 
@@ -51,53 +50,67 @@ def _called(job: dict) -> str:
 
 # ------------------------------------------------------------ publish.yml: what upload waits for
 
-def test_upload_needs_the_proof_job():
+ASKED = "steps.asked.outputs.asked=='yes'"
+
+
+def _proof_steps(gate: dict) -> dict:
+    """The steps of publish.yml's `gate` that stand between a version and the index, by what they do."""
+    found = {}
+    for step in gate["steps"]:
+        text = str(step.get("run", "")) + " " + str(step.get("uses", ""))
+        for key, mark in (("wrapper-pins", "check-wrapper-proof"), ("series-run", "scripts/verify_series_run.sh"),
+                          ("signed-round", "./.github/actions/verify-verdict")):
+            if mark in text:
+                assert key not in found, f"two steps of publish.yml's gate run {mark}"
+                found[key] = step
+    return found
+
+
+def test_upload_waits_for_a_gate_that_verifies_the_signed_round():
     jobs = _load("publish.yml")["jobs"]
-    assert "proof" in jobs, "publish.yml has no `proof` job: the tag is published on the strength of the core's own tests alone"
-    needs = _needs(jobs["upload"])
-    for name in ("already-published", "gate", "proof"):
-        assert name in needs, f"upload needs {needs!r}, which does not include `{name}`"
+    assert "gate" in _needs(jobs["upload"]), "upload does not wait for `gate`"
+    steps = _proof_steps(jobs["gate"])
+    assert sorted(steps) == ["series-run", "signed-round", "wrapper-pins"], f"publish.yml's gate runs only {sorted(steps)}"
+    given = steps["signed-round"]["with"]
+    assert given["workflow"] == ".github/workflows/ci.yml", "the signature trusted is not the one of ci.yml"
+    assert given["files"].split() == ["dist/*"], "the files verified are not the files uploaded"
+    assert given["tree"] == "${{ steps.line.outputs.tree }}", "the signature is not asked for the tree of the released commit"
+    assert given["events"] == "push,merge_group", f"a round of another event is trusted: {given['events']}"
+    assert given["refs"] == "refs/heads/engine/firefox-*,refs/heads/gh-readonly-queue/*", f"a round of another branch is trusted: {given['refs']}"
 
 
-def test_the_proof_job_is_the_wrapper_proof_and_runs_without_a_condition_that_could_skip_it_on_a_tag():
-    jobs = _load("publish.yml")["jobs"]
-    proof = jobs.get("proof")
-    assert proof, "publish.yml has no `proof` job"
-    assert _called(proof) == "wrapper-proof.yml", "`proof` is not a call of wrapper-proof.yml"
-    assert "steps" not in proof, "`proof` carries steps of its own: the wrapper's jobs must be the ones ci.yml calls"
-    # The only `if:` it may have is `upload`'s, word for word: skipped exactly where `upload` is skipped (a version already on the
-    # index). Nothing about an event, a ref, a tag, or `always()`/`failure()`.
-    cond = _flat(proof.get("if", ""))
-    assert cond in ("", _flat(jobs["upload"].get("if", ""))), f"`proof` has its own condition: {proof.get('if')!r}"
-    for word in ("github.event", "github.ref", "always", "failure", "cancelled", "success()"):
-        assert word not in cond, f"`proof` has a condition that names {word}: {proof.get('if')!r}"
-    assert not proof.get("continue-on-error"), "a red proof would not stop the upload (continue-on-error)"
-    assert "wrapper-job-needed" not in _needs(proof) and "wrapper-job-needed" not in str(proof), (
-        "`proof` asks `wrapper-job-needed`, a question for a diff: a tag is always required")
+def test_no_verification_of_the_gate_can_be_skipped_when_a_version_is_asked():
+    gate = _load("publish.yml")["jobs"]["gate"]
+    assert "if" not in gate and _needs(gate) == ["already-published"], "`gate` can be skipped, or waits for something that can"
+    assert not gate.get("continue-on-error")
+    for name, step in _proof_steps(gate).items():
+        assert _flat(step.get("if", "")) == ASKED, f"the step {name} has its own condition: {step.get('if')!r}"
+    assert not any(s.get("continue-on-error") for s in gate["steps"]), "a step of the gate can be red without the gate being red"
 
 
-def test_a_skipped_proof_cannot_let_upload_run():
-    """`upload` needs `proof` and has no `always()`: a skipped or failed need is an upload that never starts, so the only way
-    upload runs is a proof that SUCCEEDED."""
+def test_a_red_or_skipped_gate_cannot_let_upload_run():
+    """`upload` needs `gate` and has no `always()`: a red or skipped need is an upload that never starts."""
     upload = _load("publish.yml")["jobs"]["upload"]
-    assert "proof" in _needs(upload), "upload does not wait for `proof`: the default `success()` of a need is what keeps it from running"
+    assert "gate" in _needs(upload)
     cond = _flat(upload.get("if", ""))
-    for word in ("always", "failure", "cancelled", "proof"):
+    for word in ("always", "failure", "cancelled", "||"):
         assert word not in cond, f"upload's condition names {word}: a skipped or red need could still let it run"
+    assert "needs.gate.outputs.asked=='yes'" in cond
 
 
-def test_the_proof_runs_both_wrapper_jobs_through_the_files_ci_calls():
-    proof_file = _load("wrapper-proof.yml")
-    assert list(proof_file["on"]) == ["workflow_call"], "wrapper-proof.yml can be started on its own"
-    jobs = proof_file["jobs"]
-    assert "series-run" in jobs, "wrapper-proof.yml has no `series-run` job: the series run ci/wrapper-proof.json names is not asked on the tag"
-    assert sorted(_called(j) for n, j in jobs.items() if n != "series-run") == sorted(FILE_OF.values()), (
-        "wrapper-proof.yml does not run both the e2e and the whole unit suite of the wrapper")
-    assert sorted(jobs) == sorted([E2E, UNIT, "series-run"]), f"wrapper-proof.yml has jobs {sorted(jobs)}: a job more is a condition no test knows"
-    for name, job in jobs.items():
-        assert "if" not in job, f"`{name}` of wrapper-proof.yml has a condition: it could be skipped on a tag"
-        assert "needs" not in job, f"`{name}` of wrapper-proof.yml waits for something that could be skipped"
-        assert not job.get("continue-on-error"), f"`{name}` of wrapper-proof.yml can be red without stopping the upload"
+def test_the_round_publish_trusts_ran_both_wrapper_jobs():
+    ci = _load("ci.yml")["jobs"]
+    gate = ci["gate"]
+    assert {E2E, UNIT, "wrapper-job-needed"} <= set(_needs(gate)), "ci.yml's `gate` does not wait for the wrapper jobs"
+    verdict = next(s for s in gate["steps"] if s.get("uses") == "./.github/actions/verdict")
+    # They may be skipped in the verdict only where they were not asked for.
+    assert _flat(verdict["with"]["declared-skips"]) == _flat(
+        "${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}")
+    sign = next(s for s in gate["steps"] if s.get("id") == "sign")
+    # And a round is signed only where they were: so every signed round ran them.
+    assert _flat(sign["if"]).startswith("needs.wrapper-job-needed.outputs.run=='true'&&("), sign["if"]
+    attest = [s for s in gate["steps"] if s.get("uses") == "./.github/actions/attest-verdict"]
+    assert len(attest) == 1 and _flat(attest[0]["if"]) == "steps.sign.outcome=='success'", "a round can be signed without the sign step"
 
 
 # ------------------------------------------------------------ the jobs run on the tagged commit
