@@ -753,12 +753,13 @@ class InjectedScript:
         caller expects the page's own additions (`window.__APP_STATE__`, a
         node's expandos, the page's functions), which the utility world's Xray
         hides. And `set_content` needs it: the utility world has an EXTENDED
-        principal (deliberately, so closed shadow roots are reachable), and
-        Gecko requires `document.open()` to run under a principal EQUAL to the
-        document's; from the utility world it answers `The operation is
-        insecure` every time (measured on 2026-08-27). The caller's world has
-        the page's principal, so both hold, and its hybrid Xrays keep the
-        page's replacements of standard APIs out of the caller's way.
+        principal (its own view of the DOM, where closed shadow roots are
+        reachable), and Gecko requires `document.open()` to run under a
+        principal EQUAL to the document's; from the utility world it answers
+        `The operation is insecure` every time (measured on 2026-08-27). The
+        caller's world has the page's principal, so both hold, and its hybrid
+        Xrays keep the page's replacements of standard APIs out of the caller's
+        way.
 
         ⛔ SENT ONCE BY DEFAULT. What runs here is the caller's code
         (`page.evaluate`, `evaluate_handle`, `set_content`, a script tag): a
@@ -1080,10 +1081,11 @@ class InjectedScript:
           serialises roots it is HANDED, or ones the page marked `serializable`,
           so the list has to be collected first.
         - Collecting them is possible because this runs in the UTILITY world,
-          where `element.shadowRoot` answers for a closed root too. That is our
-          C++ patch in `Element::GetShadowRootForBindings`, gated on the
-          ExpandedPrincipal, so the PAGE still gets `null` and nothing about
-          this is observable from content. Measured both ways in the same run.
+          where `element.shadowRoot` answers for a closed root too. Juggler
+          gives that world this answer when it creates it
+          (juggler/content/FrameTree.js); the engine's own getter is Mozilla's,
+          so the PAGE gets `null` and nothing about this is observable from
+          content.
         - The walk is recursive: a shadow root can contain hosts of its own,
           and stopping at depth one would produce a document that looks
           complete and is not.

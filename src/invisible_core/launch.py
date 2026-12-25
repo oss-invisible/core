@@ -64,8 +64,7 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     because a browser configured on the second launch was wrong on the first.
     The Python path once threw `firefoxUserPrefs` away and started Firefox on
     an empty profile: everything worked, every test was green, and every
-    stealth declaration was absent. A closed shadow root made it visible, since
-    the patch that reaches inside one is gated on a pref.
+    stealth declaration was absent, so the engine behaved as a stock one.
 
     ⛔ INSERTION ORDER, NO HEADER, LF ONLY, and the reason is one: the file has
     to match what Playwright's driver writes BYTE FOR BYTE (its `defaultArgs`
