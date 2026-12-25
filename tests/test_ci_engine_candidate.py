@@ -106,6 +106,8 @@ def world(tmp_path, monkeypatch):
     github.answers[github.run()] = json.dumps({"id": RUN, "head_sha": SERIES, "head_branch": "latitude/e77-final7"})
     for system in DIGESTS:
         github.artifact("asset-" + system, IDS[system], "sha256:" + DIGESTS[system])
+    # a candidate has no signed train: the list of the run by that name is empty
+    github.answers[github.listing("release-files")] = json.dumps({"total_count": 0, "artifacts": []})
     github.module = module
     github.pointer = pointer
     github.tmp = tmp_path
@@ -399,6 +401,16 @@ def test_set_writes_the_pointer_of_the_run(run_of_the_series, capsys):
     assert not [c for c in world.calls if c == world.zip(IDS["linux-x86_64"]) or c == world.zip(IDS["win-x86_64"])], "`set` downloads no engine"
     code = world.module.main(["resolve", "--os", "linux", "--event", "pull_request", "--wrapper-branch", "e77/candidate-2", "--pointer", str(world.pointer)])
     assert code == 0, "what `set` writes is what `resolve` accepts: %s" % capsys.readouterr().err
+
+
+def test_set_takes_the_signed_files_of_a_train_when_the_run_has_them(run_of_the_series, capsys):
+    """A run of the train with its own tag carries `release-files` (both archives, sealed and signed): that is what gets published, so the pointer names it."""
+    world = run_of_the_series
+    world.artifact("release-files", 4242, "sha256:" + DIGESTS["linux-x86_64"])
+    code, out, err = set_pointer(world, capsys)
+    assert code == 0, err
+    systems = json.loads(world.pointer.read_text(encoding="utf-8"))["systems"]
+    assert systems == {s: {"artifact": "release-files", "sha256": DIGESTS["linux-x86_64"]} for s in DIGESTS}
 
 
 def test_set_refuses_a_run_whose_plan_is_of_another_commit(run_of_the_series, capsys):
