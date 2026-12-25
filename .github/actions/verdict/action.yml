@@ -6,7 +6,7 @@ name: verdict
 description: Red unless every job of every attempt of the run is green or declared.
 inputs:
   needs:
-    description: "${{ toJSON(needs) }} of the job"
+    description: "The needs context of the job, as JSON: toJSON of needs"
     required: true
   job-name:
     description: "The `name:` (or id) of the job that uses the action, so that it does not judge itself"

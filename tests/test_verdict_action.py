@@ -117,3 +117,10 @@ def test_the_action_passes_every_input_to_the_script():
         assert "inputs.%s }}" % name in said, name
     read = {"VERDICT_NEEDS", "VERDICT_SKIPS", "VERDICT_RERUNNABLE", "VERDICT_OWN", "VERDICT_REPORT"}
     assert read <= set(step["env"])
+
+
+def test_no_description_holds_an_expression():
+    """GitHub evaluates `${{ }}` in the metadata of an action, and there `needs` does not exist: the action fails to load."""
+    action = yaml.safe_load((ACTION / "action.yml").read_text(encoding="utf-8"))
+    texts = [action["description"]] + [x["description"] for part in ("inputs", "outputs") for x in action[part].values()]
+    assert not [t for t in texts if "${{" in t]
