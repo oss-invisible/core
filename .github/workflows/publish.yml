@@ -144,7 +144,7 @@ jobs:
           TREE="$(git rev-parse "HEAD^{tree}")"
           echo "tree=$TREE" >> "$GITHUB_OUTPUT"
           RUN="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&per_page=100" \
-            --jq ".workflow_runs[] | select((.event == \"push\" and (.head_branch | startswith(\"engine/firefox-\"))) or .event == \"merge_group\") | select(.head_commit.tree_id == \"$TREE\") | .id" | head -n 1)"
+            --jq ".workflow_runs[] | select((.event == \"push\" and (.head_branch | startswith(\"engine/firefox-\"))) or .event == \"merge_group\") | select(.head_commit.tree_id == \"$TREE\") | .id" | sed -n 1p)"
           if [ -z "$RUN" ]; then
             echo "::error::no green round of an engine line tested the tree $TREE: push this content to engine/firefox-<N> first"
             exit 1
@@ -359,10 +359,6 @@ jobs:
           fi
           state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)"
           if [ "$state" = "false" ]; then
-            echo "::notice::the release page for $TAG already exists - nothing to do"
-            exit 0
-          fi
-          if gh release view "$TAG" > /dev/null 2>&1; then
             echo "::notice::the release page for $TAG already exists - nothing to do"
             exit 0
           fi

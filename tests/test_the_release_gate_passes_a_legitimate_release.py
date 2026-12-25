@@ -164,7 +164,7 @@ def _bash() -> str:
 def _gate_script() -> tuple[str, list[str]]:
     gate = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["gate"]
     # The step `sign` is no part of the verdict: it runs after it, on the rounds publish.yml may promote from
-    # (test_ci_is_ready_for_the_merge_queue.py holds its condition), and writes to the file the runner gives it.
+    # (test_publish_proves_the_wrapper_on_the_tag.py holds its condition), and writes to the file the runner gives it.
     return "\n".join(str(s.get("run", "")) for s in gate["steps"] if s.get("id") != "sign"), list(gate["needs"])
 
 
@@ -312,3 +312,28 @@ def test_prebuilt_files_with_the_content_of_the_tree_are_the_ones_uploaded(tmp_p
 def test_prebuilt_files_that_are_not_what_the_tree_builds_are_refused(tmp_path, monkeypatch, content, names):
     with pytest.raises(R.GateBroken):
         _prebuilt_case(tmp_path, monkeypatch, content, names)
+
+
+@pytest.mark.parametrize("draft,leaves", [("true", ["delete", "create", "edit"]), ("false", [])])
+def test_a_draft_left_by_a_refused_tag_is_made_again_and_a_published_page_is_left(tmp_path, draft, leaves):
+    # `gh release edit --draft=false` refused (the tag ruleset) leaves a draft: running the job again must publish it, not say it exists.
+    jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+    found = [s for s in jobs["release"]["steps"] if s.get("name") == "create the release page for this version"]
+    assert len(found) == 1
+    script = found[0]["run"].replace("${{ github.event.repository.name }}", "core").replace("/tmp/notes.md", "notes.md")
+    fake = ('gh() { if [ "$2" = view ]; then case " $* " in *" --json "*) echo ' + draft + ';; esac; return 0; fi;'
+            ' echo "$2" >> calls; }\n')
+    r = _run_step(fake + script, {"SHA": "a" * 40, "VERSION": "79.93.0"}, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = tmp_path / "calls"
+    assert (calls.read_text().split() if calls.exists() else []) == leaves
+
+
+def test_the_round_of_the_line_is_found_when_two_green_rounds_tested_the_tree(tmp_path):
+    # Under `-o pipefail` a reader that closes the pipe at the first line makes `gh` fail on the rest of its answer.
+    fake = ('git() { echo tree1; }\n'
+            'gh() { if [ "$1" = api ]; then seq 11 200000; fi; }\n')
+    out = tmp_path / "out"
+    r = _run_step(fake + _publish_step(id="line")["run"], {"GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": out.as_posix()}, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "run=11\n" in out.read_text(encoding="utf-8")
