@@ -15,7 +15,12 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
+import socket
+import subprocess
+import sys
 import tarfile
+import threading
 import zipfile
 from pathlib import Path
 
@@ -539,3 +544,60 @@ def test_candidate_is_red_when_the_run_of_the_line_is_of_another_commit_or_is_no
     assert code == 1 and "the pointer says core_commit=" in err, err
     code, _, err = candidate(world, capsys, "--core", "false", "--wrapper", "true", "--seal", str(world.tmp / "x.json"))
     assert code == 1 and "names no wrapper_run" in err, err
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- a download that stops
+
+
+def _fake_gh(tmp_path, monkeypatch, body):
+    """`gh` is the Python program `body`, a real process that writes to its standard output: the module starts it through `subprocess.Popen`."""
+    program = tmp_path / "gh.py"
+    program.write_text(body, encoding="utf-8")
+    real = subprocess.Popen
+
+    def popen(command, *args, **kwargs):
+        if command[0] == "gh":
+            command = [sys.executable, str(program), *command[1:]]
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+
+
+@pytest.mark.timeout(300)
+def test_a_download_that_stops_growing_is_closed_with_its_children_and_is_a_dropped_connection(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "STALL_SECONDS", 10, raising=False)
+    server = socket.create_server(("127.0.0.1", 0))
+    heard = []
+
+    def listen():
+        # The child of gh holds one end of this connection for as long as it lives: the read ends only when it is closed.
+        connection, _ = server.accept()
+        with connection:
+            try:
+                while chunk := connection.recv(16):
+                    heard.append(chunk)
+            except ConnectionResetError:
+                pass
+        heard.append(b" closed")
+
+    reader = threading.Thread(target=listen, daemon=True)
+    reader.start()
+    child = "import socket,time\nheld = socket.create_connection(('127.0.0.1', %d))\nheld.sendall(b'up')\ntime.sleep(600)\n" % server.getsockname()[1]
+    _fake_gh(tmp_path, monkeypatch, "import subprocess,sys,time\nsys.stdout.write('PK')\nsys.stdout.flush()\nsubprocess.Popen([sys.executable, '-c', %r])\ntime.sleep(120)\n" % child)
+    with server:
+        with pytest.raises(module.GhError) as failure:
+            module._gh("repos/x/y/actions/artifacts/1/zip", str(tmp_path / "out.zip"))
+        assert failure.value.status is None and module.NETWORK.search(failure.value.text), failure.value.text
+        assert "the download stalled" in failure.value.text, failure.value.text
+        reader.join()
+    assert b"".join(heard) == b"up closed", heard
+
+
+def test_a_slow_download_that_keeps_growing_is_not_closed(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "STALL_SECONDS", 10, raising=False)
+    _fake_gh(tmp_path, monkeypatch, "import sys,time\nfor _ in range(24):\n    sys.stdout.write('x')\n    sys.stdout.flush()\n    time.sleep(0.5)\n")
+    out = tmp_path / "out.zip"
+    assert module._gh("repos/x/y/actions/artifacts/1/zip", str(out)) is None
+    assert out.read_bytes() == b"x" * 24

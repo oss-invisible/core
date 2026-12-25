@@ -3469,5 +3469,16 @@
   "fix": "oss-invisible/core@0ff1d076874be654911bae44f8d283c8eb68f55c",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_ci_engine_candidate.py::test_a_download_that_stops_growing_is_closed_with_its_children_and_is_a_dropped_connection",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a download of the engine with gh that received no more bytes was only closed after 900 seconds per try, so the job engine-candidate (20 minutes) was killed without a second try (Selenium, run 51766442251)",
+  "fix": "oss-invisible/core@cb9bccf65fb1403954da8bd3284fefaef2fdea57",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-25"
  }
 ]
