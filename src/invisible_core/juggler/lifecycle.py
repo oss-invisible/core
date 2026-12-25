@@ -755,14 +755,19 @@ class Lifecycle:
 
         ⛔ A STOPPED DOCUMENT NEVER SENDS `load`: a child that called
         `window.stop()` after it committed kept every such wait to its
-        timeout. Such a child is over (`Frame.over`), and for the two quiets it
-        must have had them too (`_settle`)."""
+        timeout. Such a child is over (`Frame.over`) once it is fetching
+        nothing: HTML lets a `loading=lazy` iframe fetch on after its parent's
+        `load`. For the two quiets it must have had them too (`_settle`)."""
         quiet = state in ("networkidle", "networkidle2")
         for c in self.frames.values():
             if c.parent == f.id and c.started_loading:
                 if not self._reached(c, state):
-                    yield c, c.over and (not quiet or state in c.idle_over)
+                    yield c, (c.over and not self._fetching(c.id)
+                              and (not quiet or state in c.idle_over))
                 yield from self._children_behind(c, state)
+
+    def _fetching(self, frame_id: str) -> bool:
+        return any(owner == frame_id for owner, _ in self._open.values())
 
     def _hear_out(self, frame_ids, deadline: Deadline) -> bool:
         """`_ask_the_page` for each frame, with the lock released: what their

@@ -18,7 +18,13 @@ import pytest
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 
-pytestmark = pytest.mark.unit
+#: The timeout bounds a hang (a wait that asks its question holding its lock);
+#: no outcome here depends on it.
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
+
+
+class StillWaiting(Exception):
+    """The wait would block with nothing left that could wake it."""
 
 
 class FakeConnection(EventListeners):
@@ -30,7 +36,7 @@ class FakeConnection(EventListeners):
         self.asked = []
         self.already_said = {}
 
-    def send(self, method, params=None, session=None, timeout=30):
+    def send(self, method, params=None, session=None, timeout=None):
         assert method == "Page.describeNode"
         self.asked.append(params["frameId"])
         said = self.already_said.pop(params["frameId"], ())
@@ -38,8 +44,7 @@ class FakeConnection(EventListeners):
         reader = threading.Thread(target=self._deliver, args=(said,),
                                   daemon=True)
         reader.start()
-        reader.join(2)
-        assert not reader.is_alive(), "the wait holds the lock while it asks"
+        reader.join()
 
     def _deliver(self, said):
         for method, params in said:
@@ -96,6 +101,16 @@ def page():
     c = FakeConnection()
     v = Lifecycle(c, "S1")
     events(v, attached("F1"), started("F1", "A"), committed("F1", "A"))
+    block = v._cv.wait
+
+    def block_while_something_can_wake(timeout=None):
+        # Every event is delivered before a wait here: only the quiet's own
+        # timer could still wake it.
+        if not v._settle_pending:
+            raise StillWaiting()
+        return block(timeout)
+
+    v._cv.wait = block_while_something_can_wake
     return c, v
 
 
@@ -116,8 +131,8 @@ def stopped_after_its_commit():
     return c, v
 
 
-def wait(v, state="load", timeout=2):
-    return v.wait_for_state("F1", state, navigation="A", timeout=timeout,
+def wait(v, state="load"):
+    return v.wait_for_state("F1", state, navigation="A", timeout=None,
                             children=True)
 
 
@@ -133,14 +148,14 @@ def test_a_child_stopped_after_its_commit_holds_no_wait():
     assert wait(v) == "A"
     # Nothing is said for the child: a wait on it still waits, as before.
     assert v.frame("C1").states == {"commit", "domcontentloaded"}
-    with pytest.raises(TimeoutError):
-        v.wait_for_state("C1", "load", timeout=0.2)
+    with pytest.raises(StillWaiting):
+        v.wait_for_state("C1", "load", timeout=None)
 
 
 @pytest.mark.parametrize("state", ["networkidle", "networkidle2"])
 def test_a_stopped_child_holds_no_quiet(state):
     c, v = stopped_after_its_commit()
-    assert wait(v, state, timeout=5) == "A"
+    assert wait(v, state) == "A"
     assert state not in v.frame("C1").states
 
 
@@ -148,8 +163,8 @@ def test_a_child_that_starts_after_its_parents_load_is_waited_for():
     c, v = page()
     events(v, fired("F1", "load"), attached("C1", "F1"), started("C1", "c1"),
            committed("C1", "c1"))
-    with pytest.raises(TimeoutError):
-        wait(v, timeout=0.3)
+    with pytest.raises(StillWaiting):
+        wait(v)
     assert c.asked == []
     events(v, fired("C1", "load"))
     assert wait(v) == "A"
@@ -158,9 +173,22 @@ def test_a_child_that_starts_after_its_parents_load_is_waited_for():
 def test_a_stopped_child_that_navigates_again_is_waited_for():
     c, v = stopped_after_its_commit()
     events(v, started("C1", "c2"), committed("C1", "c2"))
-    with pytest.raises(TimeoutError):
-        wait(v, timeout=0.3)
+    with pytest.raises(StillWaiting):
+        wait(v)
     events(v, fired("C1", "load"))
+    assert wait(v) == "A"
+
+
+def test_a_child_still_fetching_after_its_parents_load_is_waited_for():
+    """A `loading=lazy` iframe does not hold its parent's `load`."""
+    c, v = page()
+    events(v, attached("C1", "F1"), started("C1", "c1"),
+           requested("doc", "C1", "c1"), committed("C1", "c1"),
+           requested("image", "C1"), fired("F1", "load"))
+    with pytest.raises(StillWaiting):
+        wait(v)
+    assert c.asked == []
+    events(v, ended("doc"), ended("image"), fired("C1", "load"))
     assert wait(v) == "A"
 
 
@@ -200,7 +228,7 @@ def test_a_navigation_told_after_the_stop_is_waited_for():
     events(v, attached("C1", "F1"), started("C1", "c1"), aborted("C1", "c1"),
            fired("F1", "load"))
     c.already_said["C1"] = [started("C1", "c2")]
-    with pytest.raises(TimeoutError):
-        wait(v, timeout=0.3)
+    with pytest.raises(StillWaiting):
+        wait(v)
     events(v, committed("C1", "c2"), fired("C1", "load"))
     assert wait(v) == "A"
