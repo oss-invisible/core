@@ -3502,5 +3502,16 @@
   "fix": "oss-invisible/core@8735e2dbe085518ace83bd30d2b77ed888b7c9e4",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_install_job_proves_every_version_of_a_ledger_pull_request.py::test_a_ledger_pull_request_with_two_versions_waits_for_and_runs_the_user_path_of_each",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pull request that brought two published versions to PUBLISHED.json could not turn green: the install job refused more than one version, and its index check asks for all of them, so no order of pull requests would pass",
+  "fix": "oss-invisible/core@4398913ee8e5e8dd62252b1568ee8a2d667dfb5b",
+  "pr": "oss-invisible/core#529",
+  "added": "2026-12-25"
  }
 ]
