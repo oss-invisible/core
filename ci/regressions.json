@@ -294,6 +294,17 @@
   "added": "2026-12-02"
  },
  {
+  "test": "tests/test_the_injected_walks_ask_for_closed_roots_once.py::test_the_css_walk_enters_closed_and_nested_roots_and_no_widget",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "With the engine's shadowRoot getter Mozilla's in the utility world too, the walks of the injected script and content() read null on a closed root: locators, the aria tree and page.content() no longer entered closed shadow roots.",
+  "fix": "oss-invisible/core@7758948b53e4fedfca7d5b7ea7bf96f40884b525",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-25"
+ },
+ {
   "test": "tests/test_ci_mozilla_defects.py::test_a_signature_may_name_a_set_of_phases_and_matches_only_those",
   "os": [
    "linux",
