@@ -54,10 +54,18 @@ SKIPPED_DOCS = ("CHANGELOG*.md", "*/CHANGELOG*.md", "official_suite/*",
 
 YAML_NAME = re.compile(r"(?<![\w.*-])([A-Za-z0-9_][\w.-]*\.ya?ml)(?![\w-])")
 TICKED = r"`([A-Za-z0-9_][\w.-]*)`"
-LIST = TICKED + r"(?:(?:\s*,\s*|\s+(?:and|or|e|o)\s+)`[A-Za-z0-9_][\w.-]*`)*"
+SEPARATOR = r"(?:\s*,\s*(?:(?:and|or|e|o)\s+)?|\s+(?:and|or|e|o)\s+)"
+LIST = r"`[A-Za-z0-9_][\w.-]*`(?:" + SEPARATOR + r"`[A-Za-z0-9_][\w.-]*`)*"
 JOB_BEFORE = re.compile(r"\b(?:jobs?|lavor[oi])\s+(" + LIST + r")", re.IGNORECASE)
-JOB_AFTER = re.compile(TICKED + r"\s+jobs?\b")
+JOB_AFTER = re.compile(r"(" + LIST + r")\s+jobs?\b")
+#: "job `x` of `y.yml`", "the `x` and `z` jobs in y.yml"
+JOB_OF = re.compile(r"(?:\b(?:jobs?|lavor[oi])\s+(" + LIST + r")|(" + LIST + r")\s+jobs?)"
+                    r"\s+(?:of|in|from|di|del|nel)\s+(?:the\s+)?`?(?:[\w.-]+/)*"
+                    r"([\w.-]+\.ya?ml)", re.IGNORECASE)
 JOB_COLON = re.compile(r"\b([\w.-]+\.ya?ml)`?(?::|#|\s*/\s*)`?([A-Za-z_][\w-]*)(?![\w-]|[./]\w)")
+#: with a space after the colon it is a reference only when the backticked word ends the
+#: clause: "`checks.yml`: `materialize` stops when ..." is a sentence about a command
+JOB_SPACED = re.compile(r"\b([\w.-]+\.ya?ml)`?:\s+`([A-Za-z_][\w-]*)`(?=\s*(?:[.,;)|]|$))")
 WORKFLOW_BY_NAME = (re.compile(TICKED + r"\s+workflow\b"),
                     re.compile(r"\bworkflow\s+" + TICKED, re.IGNORECASE))
 
@@ -119,6 +127,29 @@ def job_cell(job_id: str, job: dict) -> str:
         called = uses.split("@")[0].split("/")[-1]
         return f"{job_id} (calls {called})"
     return job_id
+
+
+def job_names_of(workflow: dict) -> tuple[set, list]:
+    """The ids and names of its jobs, and the patterns of the templated names."""
+    names, patterns = set(), []
+    for job_id, job in jobs_of(workflow).items():
+        names.add(job_id)
+        name = str(job.get("name", ""))
+        if "${{" in name:
+            pieces = re.split(r"\$\{\{.*?\}\}", name)
+            if any(p.strip() for p in pieces):
+                patterns.append(re.compile(".+".join(map(re.escape, pieces))))
+        elif name:
+            names.add(name)
+    return names, patterns
+
+
+def wrapped(line: str, after: str) -> str | None:
+    """The line and the one that goes on with it, or None when nothing does."""
+    after = re.sub(r"^\s*(?:>\s*)*", "", after)
+    if not line.strip() or not after or re.match(r"(?:[-*+#|]|\d+\.)(?:\s|$)|```", after):
+        return None
+    return f"{line.rstrip()} {after}"
 
 
 def publishes(job: dict) -> bool:
@@ -242,17 +273,9 @@ class Map:
         return text
 
     def name_problems(self) -> list[str]:
-        job_names, patterns = set(), []
-        for workflow in self.workflows.values():
-            for job_id, job in jobs_of(workflow).items():
-                job_names.add(job_id)
-                name = str(job.get("name", ""))
-                if "${{" in name:
-                    pieces = re.split(r"\$\{\{.*?\}\}", name)
-                    if any(p.strip() for p in pieces):
-                        patterns.append(re.compile(".+".join(map(re.escape, pieces))))
-                elif name:
-                    job_names.add(name)
+        per_workflow = {n: job_names_of(w) for n, w in self.workflows.items()}
+        job_names = set().union(*(names for names, _ in per_workflow.values()))
+        patterns = [p for _, found in per_workflow.values() for p in found]
         stems = {n.rsplit(".", 1)[0] for n in self.workflows}
         by_name = stems | {str(w.get("name", "")) for w in self.workflows.values()}
         external = self.config.get("external", {})
@@ -268,8 +291,45 @@ class Map:
             if not job_exists(job) and job not in external_jobs:
                 problems.append(f"{where}: names the job `{job}`, which no workflow has")
 
+        def check_names(text: str, where: str, boundary: int = 0) -> None:
+            """The workflows and jobs ``text`` names. With ``boundary``, only the names
+            that begin before it and end after it: the ones a line break had split."""
+            def found_by(pattern):
+                return (m for m in pattern.finditer(text)
+                        if not boundary or m.start() < boundary < m.end())
+
+            for pattern in WORKFLOW_BY_NAME:
+                for match in found_by(pattern):
+                    name = match.group(1)
+                    if name.endswith((".yml", ".yaml")) or name in WORKFLOW_KEYS:
+                        continue  # a file name (read below), or "the workflow `env`"
+                    if name in external:
+                        used.add(name)
+                    if name in stems:
+                        named.update(n for n in self.workflows if n.rsplit(".", 1)[0] == name)
+                    elif name not in by_name and name not in external:
+                        problems.append(f"{where}: names the workflow `{name}`, which does not exist")
+            for pattern in (JOB_BEFORE, JOB_AFTER):
+                for match in found_by(pattern):
+                    for job in re.findall(TICKED, match.group(1)):
+                        if not job.endswith((".yml", ".yaml")):
+                            check_job(job, where)
+            for match in found_by(JOB_OF):
+                name = match.group(3)
+                if name not in per_workflow:
+                    continue
+                names, templated = per_workflow[name]
+                for job in re.findall(TICKED, match.group(1) or match.group(2)):
+                    if job not in names and not any(p.fullmatch(job) for p in templated):
+                        problems.append(f"{where}: names the job `{job}` of `{name}`, which it does not have")
+            for match in (*found_by(JOB_COLON), *found_by(JOB_SPACED)):
+                name, job = match.groups()
+                if name in self.workflows and job not in jobs_of(self.workflows[name]):
+                    problems.append(f"{where}: names the job `{job}` of `{name}`, which it does not have")
+
         for document in self.docs:
-            for number, line in enumerate(self.prose(document).split("\n"), 1):
+            lines = self.prose(document).split("\n")
+            for number, line in enumerate(lines, 1):
                 where = f"{document}:{number}"
                 for match in YAML_NAME.finditer(line):
                     name = match.group(1)
@@ -288,26 +348,10 @@ class Map:
                         named.add(name)
                     elif name not in external and name not in self.other_yaml:
                         problems.append(f"{where}: names the workflow `{name}`, which does not exist")
-                for pattern in WORKFLOW_BY_NAME:
-                    for name in pattern.findall(line):
-                        if name.endswith((".yml", ".yaml")) or name in WORKFLOW_KEYS:
-                            continue  # a file name (read above), or "the workflow `env`"
-                        if name in external:
-                            used.add(name)
-                        if name in stems:
-                            named.update(n for n in self.workflows if n.rsplit(".", 1)[0] == name)
-                        elif name not in by_name and name not in external:
-                            problems.append(f"{where}: names the workflow `{name}`, which does not exist")
-                for match in JOB_BEFORE.finditer(line):
-                    for job in re.findall(TICKED, match.group(1)):
-                        if not job.endswith((".yml", ".yaml")):
-                            check_job(job, where)
-                for job in JOB_AFTER.findall(line):
-                    if not job.endswith((".yml", ".yaml")):
-                        check_job(job, where)
-                for name, job in JOB_COLON.findall(line):
-                    if name in self.workflows and job not in jobs_of(self.workflows[name]):
-                        problems.append(f"{where}: names the job `{job}` of `{name}`, which it does not have")
+                check_names(line, where)
+                both = wrapped(line, lines[number]) if number < len(lines) else None
+                if both:
+                    check_names(both, where, len(line.rstrip()))
 
         for name in self.workflows:
             if name not in named:
