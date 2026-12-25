@@ -183,7 +183,9 @@ jobs:
           path: series
       - if: steps.asked.outputs.asked == 'yes'
         name: no known defect is open
-        run: python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release
+        env:
+          TAG: ${{ steps.engine.outputs.tag }}
+        run: python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release --release "${TAG#firefox-}"
       # THE ENGINE THE CORE NAMES IS PUBLISHED, with these very bytes.
       - if: steps.asked.outputs.asked == 'yes'
         name: the engine is published

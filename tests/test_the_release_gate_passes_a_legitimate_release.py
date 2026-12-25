@@ -239,6 +239,15 @@ def _run_step(script: str, env: dict[str, str], cwd: Path) -> subprocess.Complet
                           env={**os.environ, **env}, capture_output=True, text=True)
 
 
+def test_the_promotion_asks_the_known_defects_of_the_engine_that_goes_out(tmp_path):
+    # `python` is a function of the shell: what the step asks of the series' tool when the seal names firefox-79.
+    step = _publish_step(name="no known defect is open")
+    assert step.get("env") == {"TAG": "${{ steps.engine.outputs.tag }}"}
+    r = _run_step('python() { echo "$@" > asked; }\n' + step["run"], {"TAG": "firefox-79"}, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tmp_path / "asked").read_text().split()[-4:] == ["--kind", "release", "--release", "79"]
+
+
 def test_a_version_already_on_the_index_asks_again_without_deciding(tmp_path):
     out = tmp_path / "out"
     r = _run_step(_publish_step(id="asked")["run"], {"PRESENT": "yes", "GITHUB_OUTPUT": out.as_posix()}, tmp_path)

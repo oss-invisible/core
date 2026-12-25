@@ -788,9 +788,10 @@
       "source": "publish.yml:gate",
       "check": "no known defect is open",
       "kind": "positive",
-      "covers": "a release while the series lists a known defect as open (the tool and its tests are the series')",
+      "covers": "a release while the series lists a known defect as open for the sealed engine's number (the tool and its tests are the series')",
       "proved_by": [
-        "test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_version_gate"
+        "test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_version_gate",
+        "test_the_promotion_asks_the_known_defects_of_the_engine_that_goes_out"
       ]
     },
     {

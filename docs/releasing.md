@@ -18,8 +18,9 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
 
 1. `gate`: the version is asked for (`scripts/release_line.py decide`), `ci/wrapper-proof.json` names a wrapper commit that
    pins it and a green run of the series that ran it, a green round of the line tested the same tree, the signature of its
-   files holds (`.github/actions/verify-verdict`), the number is the engine's, no known defect is open, the engine is
-   published with the bytes of the seal, and the ledger admits the version.
+   files holds (`.github/actions/verify-verdict`), the number is the engine's, no known defect is open for the engine's
+   number (`--release` of the series' `tools/open_defects.py`), the engine is published with the bytes of the seal, and the
+   ledger admits the version.
 2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
 3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does.
 4. `release`, last: the tag `v<version>` and the release page, with the files, published once (releases are immutable).
