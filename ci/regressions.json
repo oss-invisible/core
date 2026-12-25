@@ -3478,7 +3478,29 @@
   ],
   "defect": "a download of the engine with gh that received no more bytes was only closed after 900 seconds per try, so the job engine-candidate (20 minutes) was killed without a second try (Selenium, run 51766442251)",
   "fix": "oss-invisible/core@cb9bccf65fb1403954da8bd3284fefaef2fdea57",
-  "pr": "oss-invisible/core#527",
+  "pr": "oss-invisible/core#529",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_install_job_loads_the_stack_watchdog_without_the_core.py::test_the_pytest_command_of_the_install_job_collects_on_the_runner",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the user-install job loaded its stack watchdog as -p invisible_core.testing.stack_watchdog, which imports invisible_core and its dependency platformdirs, absent on the runner by design: pytest ended before collecting, so both legs of the job after the upload of 79.93.0 were red",
+  "fix": "oss-invisible/core@8735e2dbe085518ace83bd30d2b77ed888b7c9e4",
+  "pr": "oss-invisible/core#529",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_install_job_loads_the_stack_watchdog_without_the_core.py::test_the_watchdog_the_install_job_loads_writes_the_stack_of_a_slow_test",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the same load of the stack watchdog through invisible_core: the watchdog of the user-install job never started on the runner, so a hung end-to-end test would have left no stack",
+  "fix": "oss-invisible/core@8735e2dbe085518ace83bd30d2b77ed888b7c9e4",
+  "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
  }
 ]
