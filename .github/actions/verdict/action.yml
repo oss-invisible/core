@@ -1,0 +1,52 @@
+# The one verdict of a run, the same in every repository of the product: cite it by commit,
+#   uses: oss-invisible/core/.github/actions/verdict@<40 hex>
+# The job that uses it has the name the input `job-name` says (default `gate`), has `if: always()`, `needs:` every
+# job it judges, and `permissions: actions: read` (a caller of a reusable workflow grants it too). The rule is in verdict.py.
+name: verdict
+description: Red unless every job of every attempt of the run is green or declared.
+inputs:
+  needs:
+    description: "${{ toJSON(needs) }} of the job"
+    required: true
+  job-name:
+    description: "The `name:` (or id) of the job that uses the action, so that it does not judge itself"
+    required: false
+    default: gate
+  declared-skips:
+    description: "Jobs that may be skipped, decided by a job of the run: needs ids or job name patterns, one per line or comma"
+    required: false
+    default: ""
+  rerunnable:
+    description: "Preparation and aggregating jobs (never a test) that may fail in an earlier attempt: job name patterns"
+    required: false
+    default: ""
+  token:
+    description: "Token that reads the jobs of the run (actions: read)"
+    required: false
+    default: ${{ github.token }}
+outputs:
+  proof-count:
+    description: "Green jobs of the latest attempt that are not preparation"
+    value: ${{ steps.judge.outputs.proof-count }}
+  report:
+    description: "Path of the JSON with every job seen; also the artifact verdict-<job-name>-<attempt>"
+    value: ${{ steps.judge.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - id: judge
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        VERDICT_NEEDS: ${{ inputs.needs }}
+        VERDICT_SKIPS: ${{ inputs.declared-skips }}
+        VERDICT_RERUNNABLE: ${{ inputs.rerunnable }}
+        VERDICT_OWN: ${{ inputs.job-name }}
+        VERDICT_REPORT: ${{ runner.temp }}/verdict-${{ inputs.job-name }}.json
+      run: python3 "$GITHUB_ACTION_PATH/verdict.py"
+    - if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+      with:
+        name: verdict-${{ inputs.job-name }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/verdict-${{ inputs.job-name }}.json
+        if-no-files-found: error
