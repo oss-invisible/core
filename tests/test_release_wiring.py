@@ -385,3 +385,14 @@ def test_the_workflow_asks_the_index_and_runs_the_gate_that_asks_it(tmp_path):
 
     assert "invisible_core.release check --verify-index" in workflow, (
         "the gate job does not ask the index what the ledger claims")
+
+
+def test_the_job_that_builds_the_files_of_a_line_signs_who_built_them():
+    # A line downstream checks this signature before it installs the wheel, without waiting for the verdict of the round.
+    import yaml
+
+    job = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]["package-dist"]
+    assert job["permissions"]["id-token"] == "write" and job["permissions"]["attestations"] == "write"
+    signs = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/attest@")]
+    assert [s["with"] for s in signs] == [{"subject-path": "dist/*"}]
+    assert "merge_group" in signs[0]["if"] and "refs/heads/engine/firefox-" in signs[0]["if"] and "pull_request" not in signs[0]["if"]
