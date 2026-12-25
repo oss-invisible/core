@@ -329,8 +329,12 @@ jobs:
           # The conftest loads invisible_core.testing.world, which needs the
           # package this runner does not have on purpose: blocked, so it is
           # never imported. Every test here is e2e, which it would allow anyway.
+          # The stack watchdog is loaded as the top-level module `stack_watchdog`
+          # from its own folder, which `pythonpath` puts on sys.path of this
+          # pytest process and of no child: under its dotted name it would
+          # import invisible_core first.
           python -m pytest tests/test_user_install_e2e.py -m e2e \
-            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -p no:invisible_core.testing.world -v -rs | tee e2e-report.txt
+            -o addopts="" -o pythonpath="src/invisible_core/testing src" -p stack_watchdog -o stack_watchdog_after=300 -p no:invisible_core.testing.world -v -rs | tee e2e-report.txt
 
       # A run whose tests all SKIPPED is not a pass, and it is the failure this
       # suite is most exposed to: every test here is gated on `-m e2e` and
