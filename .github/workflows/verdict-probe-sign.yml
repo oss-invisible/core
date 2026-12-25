@@ -1,0 +1,166 @@
+name: verdict-probe-sign
+on:
+  push:
+    branches: ["probe/79-verdict"]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: true
+  gate:
+    needs: [tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - &make
+        name: files of the probe
+        run: |
+          mkdir -p dist engine
+          printf 'probe wheel %s\n' "$GITHUB_SHA" > dist/probe-79.0.0-py3-none-any.whl
+          printf 'probe sdist %s\n' "$GITHUB_SHA" > dist/probe-79.0.0.tar.gz
+          printf 'probe engine\n' > engine/linux.tar.gz
+          printf '{"tag":"firefox-79","assets":{"linux.tar.gz":{"sha256":"%s"}}}\n' "$(sha256sum engine/linux.tar.gz | cut -d' ' -f1)" > engine/seal.json
+      - id: verdict
+        uses: oss-invisible/core/.github/actions/verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        with:
+          needs: ${{ toJSON(needs) }}
+      - uses: oss-invisible/core/.github/actions/attest-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        with:
+          report: ${{ steps.verdict.outputs.report }}
+          seal: engine/seal.json
+          engine-tag: firefox-79
+          engine-archives: engine/linux.tar.gz
+          package-name: probe
+          package-version: 79.0.0
+          package-files: |
+            dist/*.whl
+            dist/*.tar.gz
+  check:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - *make
+      - id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+          gh attestation verify dist/*.whl --repo "$GITHUB_REPOSITORY" --predicate-type https://github.com/oss-invisible/core/verdict/v1 --format json | jq '.[0].verificationResult.signature.certificate'
+          mkdir changed unsigned
+          { cat dist/*.whl; printf 'x'; } > changed/probe-79.0.0-py3-none-any.whl
+          printf 'never signed\n' > unsigned/other-1.0-py3-none-any.whl
+      - id: green
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        with:
+          repo: ${{ github.repository }}
+          workflow: .github/workflows/verdict-probe-sign.yml
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+          tree: ${{ steps.what.outputs.tree }}
+          seal: engine/seal.json
+          engine-tag: firefox-79
+          events: push
+          refs: refs/heads/probe/79-verdict
+      - id: byte
+        continue-on-error: true
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        with:
+          repo: ${{ github.repository }}
+          workflow: .github/workflows/verdict-probe-sign.yml
+          files: changed/*.whl
+          tree: ${{ steps.what.outputs.tree }}
+          seal: engine/seal.json
+          engine-tag: firefox-79
+          events: push
+          refs: refs/heads/probe/79-verdict
+      - id: tree
+        continue-on-error: true
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        with:
+          repo: ${{ github.repository }}
+          workflow: .github/workflows/verdict-probe-sign.yml
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+          tree: "0000000000000000000000000000000000000000"
+          seal: engine/seal.json
+          engine-tag: firefox-79
+          events: push
+          refs: refs/heads/probe/79-verdict
+      - id: workflow
+        continue-on-error: true
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        with:
+          repo: ${{ github.repository }}
+          workflow: .github/workflows/ci.yml
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+          tree: ${{ steps.what.outputs.tree }}
+          seal: engine/seal.json
+          engine-tag: firefox-79
+          events: push
+          refs: refs/heads/probe/79-verdict
+      - id: event
+        continue-on-error: true
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        with:
+          repo: ${{ github.repository }}
+          workflow: .github/workflows/verdict-probe-sign.yml
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+          tree: ${{ steps.what.outputs.tree }}
+          seal: engine/seal.json
+          engine-tag: firefox-79
+          events: merge_group
+          refs: refs/heads/probe/79-verdict
+      - id: engine
+        continue-on-error: true
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        with:
+          repo: ${{ github.repository }}
+          workflow: .github/workflows/verdict-probe-sign.yml
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+          tree: ${{ steps.what.outputs.tree }}
+          seal: engine/seal.json
+          engine-tag: firefox-79
+          events: push
+          refs: refs/heads/probe/79-verdict
+          engine: "0000000000000000000000000000000000000000000000000000000000000000  linux.tar.gz"
+      - id: unsigned
+        continue-on-error: true
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        with:
+          repo: ${{ github.repository }}
+          workflow: .github/workflows/verdict-probe-sign.yml
+          files: unsigned/*.whl
+          tree: ${{ steps.what.outputs.tree }}
+          seal: engine/seal.json
+          engine-tag: firefox-79
+          events: push
+          refs: refs/heads/probe/79-verdict
+      - name: the six refusals are refusals
+        env:
+          GOT: ${{ steps.green.outcome }} ${{ steps.byte.outcome }} ${{ steps.tree.outcome }} ${{ steps.workflow.outcome }} ${{ steps.event.outcome }} ${{ steps.engine.outcome }} ${{ steps.unsigned.outcome }}
+        run: |
+          echo "$GOT"
+          test "$GOT" = "success failure failure failure failure failure failure"
