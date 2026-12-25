@@ -237,7 +237,7 @@ def test_the_display_never_touches_the_process_environment(monkeypatch):
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
     monkeypatch.setattr(headless, "_binary_on_path", lambda name: True)
-    fake_proc = type("P", (), {"poll": lambda self: 0})()
+    fake_proc = type("P", (), {"poll": lambda self: 0, "wait": lambda self: 0})()      # a server already gone
 
     def spawn(self, display):
         self._proc = fake_proc
@@ -291,6 +291,57 @@ def test_linux_virtual_display_stop_without_start_is_safe():
     vd.stop()
     assert vd._proc is None
     assert vd._display is None
+
+
+@pytest.mark.unit
+def test_a_stop_waits_for_the_end_of_a_server_it_had_to_kill(tmp_path):
+    """A process waiting for its disk does not die until the read returns, not even
+    after SIGKILL (seen on a runner stuck on its disk). ``stop()`` waited a fixed
+    time after the kill, let ``TimeoutExpired`` out, and left the connection open
+    and the directory of the cookie on disk."""
+
+    class StuckServer:
+        kills = 0
+        ended = False
+        reads_left = 2      # waits with a limit that expire after the kill
+
+        def poll(self):
+            return -9 if self.ended else None
+
+        def terminate(self):
+            pass
+
+        def kill(self):
+            self.kills += 1
+
+        def wait(self, timeout=None):
+            if not self.kills:
+                assert timeout is not None, "nobody killed it: this wait never returns"
+                raise headless.subprocess.TimeoutExpired("Xvfb", timeout)
+            if timeout is not None and self.reads_left:
+                self.reads_left -= 1
+                raise headless.subprocess.TimeoutExpired("Xvfb", timeout)
+            self.ended = True
+            return -9
+
+    closed = []
+    folder = tmp_path / "cookie-folder"
+    folder.mkdir()
+    cookie = folder / "Xauthority"
+    cookie.write_bytes(b"cookie")
+    server = StuckServer()
+    vd = _LinuxVirtualDisplay()
+    vd._proc = server
+    vd._display = ":123"
+    vd._hold = type("Hold", (), {"close": lambda self: closed.append(True)})()
+    vd._auth_dir, vd._auth_file = str(folder), str(cookie)
+
+    vd.stop()
+
+    assert server.kills == 1 and server.ended, "not killed once and waited for to the end"
+    assert closed == [True] and vd._hold is None
+    assert not cookie.exists() and not folder.exists()
+    assert vd._proc is None and vd._display is None
 
 
 @pytest.mark.unit
@@ -1181,7 +1232,7 @@ def _stub_one_start(monkeypatch):
     monkeypatch.setattr(headless, "_binary_on_path", lambda name: True)
     monkeypatch.setattr(_LinuxVirtualDisplay, "_pick_display",
                         lambda self, exclude=frozenset(): ":123")
-    fake_proc = type("P", (), {"poll": lambda self: 0})()
+    fake_proc = type("P", (), {"poll": lambda self: 0, "wait": lambda self: 0})()      # a server already gone
 
     def spawn(self, display):
         self._proc = fake_proc

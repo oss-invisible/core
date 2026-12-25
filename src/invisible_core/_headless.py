@@ -490,9 +490,9 @@ class _LinuxVirtualDisplay:
             try:
                 self._proc.wait(timeout=3)
             except subprocess.TimeoutExpired:
-                self._proc.kill()
-                self._proc.wait(timeout=2)
-        self._proc = None
+                pass        # ``_reap`` kills it and waits for its end, which
+                            # comes late when it is waiting for its disk
+        self._reap()
         self._release()
         self._display = None
         self._remove_auth()
