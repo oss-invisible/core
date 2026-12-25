@@ -95,7 +95,7 @@ class TheJob:
         shutil.copy(ROOT / "scripts" / "ci_ledger_added_versions.py", scripts)
 
         def git(*args):
-            done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+            done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", "-c", "commit.gpgsign=false",
                                    "-c", "core.hooksPath=no-hooks", *args], cwd=self.folder, env=self.env, capture_output=True, text=True)
             assert done.returncode == 0, done.stderr
             return done.stdout.strip()
