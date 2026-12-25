@@ -1,4 +1,5 @@
 # The branch of the wrapper (oss-invisible/playwright) this release line of the core is tried with, when a round has no twin branch and
-# declares none (scripts/wrapper_on_this_core.py, `choose_wrapper_ref`). A line with a new engine has ci/engine-candidate.json beside it
-# (scripts/ci_engine_candidate.py). Change this line when the wrapper line of the release changes. Exactly one line that is not a comment.
-engine/firefox-79
+# declares none (scripts/wrapper_on_this_core.py, `choose_wrapper_ref`). `release/<N>.x` with N the engine of the seal is a line of the
+# published engine: it has no ci/engine-candidate.json (scripts/ci_engine_candidate.py). Change this line when the wrapper line of the release changes.
+# Exactly one line that is not a comment.
+release/79.x
