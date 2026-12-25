@@ -56,6 +56,9 @@ SEAL_FILE = "src/invisible_core/seal.json"
 #: the two systems of the e2e legs: the name of the leg in the artifacts of the series, by the OS of the runner
 SYSTEMS = {"linux": "linux-x86_64", "windows": "win-x86_64"}
 PLAN_ARTIFACT = "release-plan"
+#: the files of a train whose seal tag is the engine's own: both archives, their seal and checksums, signed by the job `seal` of the series. When a run has it,
+#: the engine is read from it (it is what gets published); a candidate with a `-candidate` tag has only the per-system `asset-<system>`.
+RELEASE_ARTIFACT = "release-files"
 
 API_TIMEOUT_SECONDS = 60
 DOWNLOAD_TIMEOUT_SECONDS = 900
@@ -194,9 +197,9 @@ def read_pointer(path: Path, where: str) -> dict:
         for system, entry in systems.items():
             if system not in SYSTEMS.values():
                 problems.append("systems names %r, which is none of %s" % (system, sorted(SYSTEMS.values())))
-            elif not (isinstance(entry, dict) and set(entry) == {"artifact", "sha256"} and entry["artifact"] == "asset-" + system
+            elif not (isinstance(entry, dict) and set(entry) == {"artifact", "sha256"} and entry["artifact"] in ("asset-" + system, RELEASE_ARTIFACT)
                       and isinstance(entry["sha256"], str) and _SHA256.fullmatch(entry["sha256"])):
-                problems.append("systems[%s] is not {artifact: asset-%s, sha256: 64 hexadecimal digits}" % (system, system))
+                problems.append("systems[%s] is not {artifact: asset-%s or %s, sha256: 64 hexadecimal digits}" % (system, system, RELEASE_ARTIFACT))
     if problems:
         raise red(where, "%s does not hold: %s" % (path.as_posix(), "; ".join(problems)), "write it again with `python scripts/ci_engine_candidate.py set ...`, never by hand")
     return data
@@ -263,8 +266,10 @@ def cmd_set(args) -> int:
     if not isinstance(seal_tag, str) or not _SEAL_TAG.fullmatch(seal_tag):
         raise red(where, "the plan of the run %d names the seal tag %r, firefox-N or firefox-N-candidate is expected" % (args.run_id, seal_tag), "pick a candidate run")
     systems = {}
+    listed = "repos/%s/actions/runs/%d/artifacts?name=%s&per_page=100" % (SERIES_REPO, args.run_id, RELEASE_ARTIFACT)
+    sealed = any(a.get("name") == RELEASE_ARTIFACT for a in _json(listed, where).get("artifacts", []))
     for system in sorted(SYSTEMS.values()):
-        name = "asset-" + system
+        name = RELEASE_ARTIFACT if sealed else "asset-" + system
         artifact = _find_artifact(args.run_id, name, where)
         run_of = artifact.get("workflow_run") or {}
         if run_of.get("id") != args.run_id or run_of.get("head_sha") != head:
@@ -471,7 +476,7 @@ def cmd_candidate(args) -> int:
     with contextlib.redirect_stdout(captured):
         cmd_download(argparse.Namespace(plan=str(plan_path), dest=str(dest / "engine")))
     out["ff"] = captured.getvalue().strip().splitlines()[-1]
-    archive = next((dest / "engine" / "art").glob("firefox-*-stealth-%s.*" % plan["system"]))
+    archive = next((dest / "engine" / "art").rglob("firefox-*-stealth-%s.*" % plan["system"]))
     wanted = (seal.get("assets", {}).get(archive.name) or {}).get("sha256")
     got = _sha256_of(str(archive))
     if got != wanted:
@@ -528,7 +533,8 @@ def cmd_download(args) -> int:
     with zipfile.ZipFile(zipped) as opened:
         opened.extractall(art)
     zipped.unlink()
-    archives = sorted(p for p in art.glob("firefox-*-stealth-%s.*" % plan["system"]) if p.is_file())
+    # `release-files` holds them under assets/, `asset-<system>` at its root
+    archives = sorted(p for p in art.rglob("firefox-*-stealth-%s.*" % plan["system"]) if p.is_file())
     if len(archives) != 1:
         raise red(where, "the artifact %s holds %d archives named firefox-*-stealth-%s.*, one is expected" % (plan["artifact"], len(archives), plan["system"]), "the candidate was built wrong: pick another")
     engine = dest / "ff"
