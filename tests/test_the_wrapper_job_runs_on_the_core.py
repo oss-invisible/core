@@ -61,7 +61,7 @@ UNIT_JOB = "wrapper-unit-on-this-core"
 CALLED = {"wrapper-on-this-core": ROOT / ".github" / "workflows" / "wrapper-on-this-core.yml",
           "wrapper-unit-on-this-core": ROOT / ".github" / "workflows" / "wrapper-unit-on-this-core.yml"}
 JOB_FILES = (".github/workflows/ci.yml", ".github/workflows/wrapper-on-this-core.yml",
-             ".github/workflows/wrapper-unit-on-this-core.yml", ".github/workflows/wrapper-proof.yml",
+             ".github/workflows/wrapper-unit-on-this-core.yml",
              "scripts/wrapper_on_this_core.py",
              "scripts/wrapper_test_seconds.json", "scripts/wrapper_job_needed.py",
              "tests/test_the_wrapper_job_runs_on_the_core.py", "tests/test_wrapper_job_needed.py")
