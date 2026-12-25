@@ -27,14 +27,6 @@
       "twin": "check-allows-declared-first-release"
     },
     {
-      "id": "publish-gate-tag-names-the-version",
-      "source": "publish.yml:gate",
-      "check": "the tag names the version being built",
-      "kind": "negative",
-      "covers": "a tag, pushed or dispatched, whose number is not the version of the tree it is on",
-      "twin": "check-allows-moved-version"
-    },
-    {
       "id": "check-allows-declared-first-release",
       "source": "release.py",
       "check": "cmd_check: if not ledger['released'] -> return EXIT_OK",
@@ -497,27 +489,6 @@
       ]
     },
     {
-      "id": "publish-gate-hooks-are-installed",
-      "source": "publish.yml:gate",
-      "check": "the hooks are installed for anyone who clones this",
-      "kind": "positive",
-      "covers": "the pre-push wiring this repo ships still installs (positive)",
-      "proved_by": [
-        "test_the_hooks_are_armed_in_this_clone",
-        "test_the_publish_gate_runs_the_hooks_check_then_the_suite_then_the_version_gate"
-      ]
-    },
-    {
-      "id": "publish-gate-suite-is-green",
-      "source": "publish.yml:gate",
-      "check": "the suite",
-      "kind": "positive",
-      "covers": "pytest -q on the tagged commit: a tag push runs no other test job (positive)",
-      "proved_by": [
-        "test_the_publish_gate_runs_the_hooks_check_then_the_suite_then_the_version_gate"
-      ]
-    },
-    {
       "id": "publish-gate-version-gate",
       "source": "publish.yml:gate",
       "check": "version gate",
@@ -749,6 +720,136 @@
       "kind": "negative",
       "covers": "job wrapper-unit-on-this-core is skipped when the wrapper job is not required",
       "twin": "ci-gate-wrapper-unit-on-this-core-is-green"
+    },
+    {
+      "id": "publish-gate-asked",
+      "source": "publish.yml:gate",
+      "check": "if [ \"$PRESENT\" = \"yes\" ]; then echo \"asked=yes\" >> \"$GITHUB_OUTPUT\"; exit 0; fi",
+      "kind": "positive",
+      "covers": "a commit that asks for a release is taken as one, and a re-run of a published version asks again",
+      "proved_by": [
+        "test_a_version_already_on_the_index_asks_again_without_deciding",
+        "test_a_commit_that_asks_for_nothing_cuts_nothing"
+      ]
+    },
+    {
+      "id": "publish-gate-wrapper-proof-is-well-formed",
+      "source": "publish.yml:gate",
+      "check": "ci/wrapper-proof.json is well formed",
+      "kind": "positive",
+      "covers": "a proof file that does not name one wrapper commit",
+      "proved_by": [
+        "test_the_proof_file_of_this_tree_is_well_formed_and_names_the_wrapper_that_pins_this_core"
+      ]
+    },
+    {
+      "id": "publish-gate-wrapper-pins-this-core",
+      "source": "publish.yml:gate",
+      "check": "the wrapper commit it names pins this core",
+      "kind": "positive",
+      "covers": "a core no wrapper pins",
+      "proved_by": [
+        "test_the_wrapper_release_that_pins_this_core_is_green"
+      ]
+    },
+    {
+      "id": "publish-gate-series-run-ran-it",
+      "source": "publish.yml:gate",
+      "check": "the series run it names ran that wrapper commit",
+      "kind": "positive",
+      "covers": "a series run that did not run that wrapper, or is not green",
+      "proved_by": [
+        "test_the_tag_step_is_green_with_a_candidates_plan"
+      ]
+    },
+    {
+      "id": "publish-gate-round-of-this-tree",
+      "source": "publish.yml:gate",
+      "check": "TREE=\"$(git rev-parse \"HEAD^{tree}\")\"",
+      "kind": "positive",
+      "covers": "a tree no green round of an engine line tested: its files are not promoted",
+      "proved_by": [
+        "test_the_promotion_takes_the_round_of_its_own_tree_or_stops",
+        "test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_version_gate"
+      ]
+    },
+    {
+      "id": "publish-gate-number-is-the-engines",
+      "source": "publish.yml:gate",
+      "check": "the number is the engine's",
+      "kind": "positive",
+      "covers": "a version whose first number is not the sealed engine's",
+      "proved_by": [
+        "test_the_promotion_takes_a_version_of_the_sealed_engine_only"
+      ]
+    },
+    {
+      "id": "publish-gate-no-known-defect",
+      "source": "publish.yml:gate",
+      "check": "no known defect is open",
+      "kind": "positive",
+      "covers": "a release while the series lists a known defect as open (the tool and its tests are the series')",
+      "proved_by": [
+        "test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_version_gate"
+      ]
+    },
+    {
+      "id": "publish-gate-engine-is-published",
+      "source": "publish.yml:gate",
+      "check": "the engine is published",
+      "kind": "positive",
+      "covers": "a core that names an engine nobody can download, or other bytes",
+      "proved_by": [
+        "test_the_promotion_asks_for_the_published_engine_with_the_sealed_bytes"
+      ]
+    },
+    {
+      "id": "ci-gate-docs-match-workflows-is-green",
+      "source": "ci.yml:gate",
+      "check": "docs-match-workflows=success",
+      "kind": "positive",
+      "covers": "documents that do not say what the workflows do",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-package-dist-is-green",
+      "source": "ci.yml:gate",
+      "check": "package-dist=success",
+      "kind": "positive",
+      "covers": "a round without the built and signed files",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "publish-prebuilt-is-taken",
+      "source": "release.py",
+      "check": "_prebuilt: (function level) -> return (whls[0], tars[0])",
+      "kind": "positive",
+      "covers": "the files of the round, with the content of the tree, are the ones uploaded",
+      "proved_by": [
+        "test_prebuilt_files_with_the_content_of_the_tree_are_the_ones_uploaded"
+      ]
+    },
+    {
+      "id": "publish-prebuilt-is-one-wheel-and-one-sdist",
+      "source": "release.py",
+      "check": "_prebuilt: if len(whls) != 1 or len(tars) != 1 -> raise GateBroken",
+      "kind": "negative",
+      "covers": "a folder that does not hold exactly one wheel and one sdist",
+      "twin": "publish-prebuilt-is-taken"
+    },
+    {
+      "id": "publish-prebuilt-is-what-the-tree-builds",
+      "source": "release.py",
+      "check": "_prebuilt: if given.name != built.name or manifest(given) != manifest(built) -> raise GateBroken",
+      "kind": "negative",
+      "covers": "files that are not what this tree builds",
+      "twin": "publish-prebuilt-is-taken"
     }
   ],
   "exceptions": []
