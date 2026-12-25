@@ -124,3 +124,15 @@ def test_no_description_holds_an_expression():
     action = yaml.safe_load((ACTION / "action.yml").read_text(encoding="utf-8"))
     texts = [action["description"]] + [x["description"] for part in ("inputs", "outputs") for x in action[part].values()]
     assert not [t for t in texts if "${{" in t]
+
+
+def test_inside_a_called_workflow_a_declaration_names_the_jobs_without_the_caller():
+    jobs = [job("route"), job("ci / tests"), job("ci / off-call", "skipped"), job("ci / gate", None, status="in_progress")]
+    assert v.judge({"tests": OK, "off-call": SKIP}, jobs, 1, ["off-call"], [], "gate")[0] == []
+    other = jobs + [job("sheets / off-call", "skipped")]
+    assert v.judge({"tests": OK}, other, 1, ["off-call"], [], "gate")[0], "the same name under another caller is not declared"
+
+
+def test_another_job_of_the_same_name_that_has_ended_is_judged():
+    jobs = [job("sheets / gate", "failure"), job("gate", None, status="in_progress")]
+    assert v.judge({"tests": OK}, jobs, 1, [], [], "gate")[0] == ["sheets / gate: failure"]

@@ -56,7 +56,18 @@ def judge(needs: dict, jobs: list[dict], attempt: int, skips: list[str], rerunna
             continue
         wrong.append("needs %s: %s%s" % (job_id, result, " (the skip is not declared)" if result == SKIPPED else ""))
 
-    others = [job for job in jobs if not is_self(job["name"], own)]
+    # This job is the one of its name that is still running. Inside a called workflow its name is `caller / gate`, and the
+    # jobs beside it are `caller / <job>`: a declaration names them without the caller.
+    mine = {job["name"] for job in jobs
+            if job["run_attempt"] == attempt and job.get("status") != "completed" and is_self(job["name"], own)}
+    if len(mine) != 1:
+        wrong.append("the verdict cannot tell which job it is: %d running jobs are named %r" % (len(mine), own))
+    prefix = min(mine)[:-len(own)] if mine else ""
+
+    def said(name: str, patterns: list[str]) -> bool:
+        return matches(name, patterns) or (bool(prefix) and name.startswith(prefix) and matches(name[len(prefix):], patterns))
+
+    others = [job for job in jobs if job["name"] not in mine]
     latest = [job for job in others if job["run_attempt"] == attempt]
     if not latest:
         wrong.append("the API gave no job of attempt %d" % attempt)
@@ -65,18 +76,18 @@ def judge(needs: dict, jobs: list[dict], attempt: int, skips: list[str], rerunna
         if job.get("status") != "completed":
             wrong.append("%s: %s, the verdict did not wait for it" % (name, job.get("status")))
         elif result == SKIPPED:
-            if not matches(name, skips):
+            if not said(name, skips):
                 wrong.append("%s: skipped and the skip is not declared" % name)
         elif result != GOOD:
             wrong.append("%s: %s" % (name, result))
     for job in sorted(others, key=lambda j: (j["run_attempt"], j["name"])):
         name, result = job["name"], job.get("conclusion")
-        if job["run_attempt"] >= attempt or result in (GOOD, SKIPPED) or matches(name, rerunnable):
+        if job["run_attempt"] >= attempt or result in (GOOD, SKIPPED) or said(name, rerunnable):
             continue
         wrong.append("%s: %s in attempt %d; running it again does not make it green" % (name, result, job["run_attempt"]))
 
     proofs = [{"name": job["name"], "conclusion": job.get("conclusion"), "attempt": job["run_attempt"],
-               "preparation": matches(job["name"], rerunnable)} for job in sorted(latest, key=lambda j: j["name"])]
+               "preparation": said(job["name"], rerunnable)} for job in sorted(latest, key=lambda j: j["name"])]
     return wrong, proofs
 
 
