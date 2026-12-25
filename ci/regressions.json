@@ -2943,6 +2943,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_context_init_script_runs_once.py::test_a_script_of_the_context_runs_once_in_a_page_already_open",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Context.add_init_script also put the script in the list of each page already open, while the engine gives the context's list to every page: those pages ran it twice in every later document, and removing it from the context took away a page's own copy of the same source",
+  "fix": "oss-invisible/core@e3b8ccfd6b85cbbc413e3b8f09d534396330e3a4",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-25"
+ },
+ {
   "test": "tests/test_goto_answers_in_playwrights_words.py::test_a_goto_that_runs_out_of_time_answers_as_playwright_does",
   "os": [
    "linux",
