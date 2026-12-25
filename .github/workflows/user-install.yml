@@ -211,13 +211,14 @@ jobs:
           powershell -ExecutionPolicy ByPass -File "$env:RUNNER_TEMP\uv-install.ps1"
           "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      # ⛔ THE VERSION OF A LEDGER PULL REQUEST IS THE ONE IT ADDS TO PUBLISHED.json, NOT THE ONE THE TREE DECLARES.
+      # ⛔ THE VERSIONS OF A LEDGER PULL REQUEST ARE THE ONES IT ADDS TO PUBLISHED.json, NOT THE ONE THE TREE DECLARES.
       # The ledger PR of a release is merged after this job is green, and the next release's tree can already be on main (the seal or CORE_REVISION
       # ahead): its version is not published until this ledger is merged (its tag asks for it), so a wait on the version derived from the tree
       # could never end and the PR could never merge; and an index that already serves a newer one made the install check another release. The
       # versions are compared as data: the ledger at the base of the pull request against the ledger at its head. Nothing added is an error (there
-      # is no release to check), and so is more than one (the job installs and launches one version). INVCORE_E2E_VERSION then carries it to the
-      # wait and to the install below. A scheduled or dispatched run has no pull request and no such version: it installs the latest, as before.
+      # is no release to check). A line of releases that comes to main with its records adds more than one, and every one of them is proved:
+      # INVCORE_E2E_VERSIONS carries the list to the wait, which waits for each, and to the user path, which runs once for each. A scheduled or
+      # dispatched run has no pull request and no such list: it installs the latest, as before.
       - name: the version this ledger pull request records
         if: github.event_name == 'pull_request'
         shell: bash
@@ -229,9 +230,9 @@ jobs:
           python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
           git show "$BASE_SHA:PUBLISHED.json" > "$RUNNER_TEMP/ledger-base.json"
           git show "$HEAD_SHA:PUBLISHED.json" > "$RUNNER_TEMP/ledger-head.json"
-          version="$(python scripts/ci_ledger_added_versions.py --base "$RUNNER_TEMP/ledger-base.json" --head "$RUNNER_TEMP/ledger-head.json")"
-          echo "INVCORE_E2E_VERSION=$version" >> "$GITHUB_ENV"
-          echo "::notice::this ledger pull request records invisible-core $version"
+          versions="$(python scripts/ci_ledger_added_versions.py --base "$RUNNER_TEMP/ledger-base.json" --head "$RUNNER_TEMP/ledger-head.json")"
+          echo "INVCORE_E2E_VERSIONS=$versions" >> "$GITHUB_ENV"
+          echo "::notice::this ledger pull request records invisible-core $versions"
 
       # PyPI does not serve a new version to pip the instant twine finishes, and
       # this workflow runs on the ledger pull request, which the publish job
@@ -269,35 +270,36 @@ jobs:
           import json, os, subprocess, sys, time, tomllib
           meta = tomllib.load(open("pyproject.toml", "rb"))["project"]
           dist = meta["name"]
-          # The version the ledger pull request records (the step above), never the one the tree derives: main may already be at the next one.
-          version = os.environ["INVCORE_E2E_VERSION"]
-          deadline = time.monotonic() + 600
-          deadline = min(deadline, time.monotonic() + float(os.environ.get("INDEX_WAIT_SECONDS", "600")))
+          # The versions the ledger pull request records (the step above), never the one the tree derives: main may already be at the next one.
+          versions = os.environ["INVCORE_E2E_VERSIONS"].split()
           poll = float(os.environ.get("INDEX_WAIT_POLL", "15"))
           need = int(os.environ.get("INDEX_WAIT_CONFIRMATIONS", "3"))
           call_limit = float(os.environ.get("INDEX_WAIT_CALL_SECONDS", "120"))
           uv = json.loads(os.environ.get("INDEX_WAIT_UV", '["uv"]'))
-          n = streak = 0
-          said = ""
-          while True:
-              n += 1
-              try:
-                  r = subprocess.run(uv + ["pip", "compile", "-", "--no-deps", "--no-cache", "--quiet"],
-                                     input=f"{dist}=={version}\n", capture_output=True, text=True, timeout=call_limit)
-                  ok = r.returncode == 0
-                  said = (r.stderr.strip().splitlines() or [""])[-1]
-              except subprocess.TimeoutExpired:
-                  ok, said = False, f"uv did not answer within {call_limit:.0f} s"
-              streak = streak + 1 if ok else 0
-              if streak >= need:
-                  print(f"::notice::uv resolves {dist} {version} from the index, {need} times in a row (attempt {n})")
-                  sys.exit(0)
-              if time.monotonic() >= deadline:
-                  minutes = int(min(600.0, float(os.environ.get("INDEX_WAIT_SECONDS", "600"))) // 60) or 1
-                  print(f"::error::the index does not have {dist} {version} yet, after {minutes} minutes "
-                        f"and {n} attempts, {streak} of {need} confirmations in a row (uv said: {said})")
-                  sys.exit(1)
-              time.sleep(poll)
+          for version in versions:
+              deadline = time.monotonic() + 600
+              deadline = min(deadline, time.monotonic() + float(os.environ.get("INDEX_WAIT_SECONDS", "600")))
+              n = streak = 0
+              said = ""
+              while True:
+                  n += 1
+                  try:
+                      r = subprocess.run(uv + ["pip", "compile", "-", "--no-deps", "--no-cache", "--quiet"],
+                                         input=f"{dist}=={version}\n", capture_output=True, text=True, timeout=call_limit)
+                      ok = r.returncode == 0
+                      said = (r.stderr.strip().splitlines() or [""])[-1]
+                  except subprocess.TimeoutExpired:
+                      ok, said = False, f"uv did not answer within {call_limit:.0f} s"
+                  streak = streak + 1 if ok else 0
+                  if streak >= need:
+                      print(f"::notice::uv resolves {dist} {version} from the index, {need} times in a row (attempt {n})")
+                      break
+                  if time.monotonic() >= deadline:
+                      minutes = int(min(600.0, float(os.environ.get("INDEX_WAIT_SECONDS", "600"))) // 60) or 1
+                      print(f"::error::the index does not have {dist} {version} yet, after {minutes} minutes "
+                            f"and {n} attempts, {streak} of {need} confirmations in a row (uv said: {said})")
+                      sys.exit(1)
+                  time.sleep(poll)
           PY
 
       # After an upload the version is named: the job waits for the index pip and uv read, and installs that version and no other.
@@ -318,8 +320,9 @@ jobs:
           # rate-limited walk SKIPS, and a skip is not a check.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INVPW_E2E_SOURCE: ${{ github.event.inputs.source || 'index' }}
-          # INVCORE_E2E_VERSION (set above on a ledger pull request, absent otherwise) is read by the install test: it adds exactly that version
-          # (`uv add invisible-core==X`) and compares what the index serves with it, not with the version of the tree.
+          # INVCORE_E2E_VERSION, one version at a time (set by the loop below on a ledger pull request, by the step above after an upload, absent
+          # otherwise), is read by the install test: it adds exactly that version (`uv add invisible-core==X`) and compares what the index serves
+          # with it, not with the version of the tree.
         shell: bash
         run: |
           set -o pipefail   # or the tee below would swallow pytest's exit code
@@ -333,8 +336,17 @@ jobs:
           # from its own folder, which `pythonpath` puts on sys.path of this
           # pytest process and of no child: under its dotted name it would
           # import invisible_core first.
-          python -m pytest tests/test_user_install_e2e.py -m e2e \
-            -o addopts="" -o pythonpath="src/invisible_core/testing src" -p stack_watchdog -o stack_watchdog_after=300 -p no:invisible_core.testing.world -v -rs | tee e2e-report.txt
+          # A ledger pull request: one run of the user path for each version it records, each with its own report. Every one runs even when an
+          # earlier one failed, and the step fails if any did. A run with no list (after an upload, a dispatch, the schedule) runs once.
+          status=0
+          for version in ${INVCORE_E2E_VERSIONS:-${INVCORE_E2E_VERSION:-latest}}; do
+            if [ "$version" != latest ]; then export INVCORE_E2E_VERSION="$version"; fi
+            echo "::group::the user path of invisible-core $version"
+            python -m pytest tests/test_user_install_e2e.py -m e2e \
+              -o addopts="" -o pythonpath="src/invisible_core/testing src" -p stack_watchdog -o stack_watchdog_after=300 -p no:invisible_core.testing.world -v -rs | tee "e2e-report-$version.txt" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
 
       # A run whose tests all SKIPPED is not a pass, and it is the failure this
       # suite is most exposed to: every test here is gated on `-m e2e` and
@@ -344,19 +356,22 @@ jobs:
         shell: bash
         run: |
           python - <<'PY'
-          import pathlib, re, sys
+          import os, pathlib, re, sys
           # pytest's own exit code cannot distinguish "all passed" from "all
-          # skipped", so the count is read back from the report it wrote.
-          report = pathlib.Path("e2e-report.txt")
-          if not report.is_file():
-              print("no report written; the step above did not run", file=sys.stderr)
-              sys.exit(1)
-          text = report.read_text(encoding="utf-8", errors="ignore")
-          m = re.search(r"(\d+) passed", text)
-          passed = int(m.group(1)) if m else 0
-          if passed < 5:
-              print(f"only {passed} test(s) actually ran (expected at least 5) - a suite that skipped "
-                    f"itself is not a pass", file=sys.stderr)
-              sys.exit(1)
-          print(f"{passed} tests ran")
+          # skipped", so the count is read back from the report it wrote, one
+          # report for each run of the step above.
+          runs = (os.environ.get("INVCORE_E2E_VERSIONS") or os.environ.get("INVCORE_E2E_VERSION") or "latest").split()
+          for version in runs:
+              report = pathlib.Path(f"e2e-report-{version}.txt")
+              if not report.is_file():
+                  print(f"no report written for {version}; the step above did not run it", file=sys.stderr)
+                  sys.exit(1)
+              text = report.read_text(encoding="utf-8", errors="ignore")
+              m = re.search(r"(\d+) passed", text)
+              passed = int(m.group(1)) if m else 0
+              if passed < 5:
+                  print(f"only {passed} test(s) actually ran for {version} (expected at least 5) - a suite that skipped "
+                        f"itself is not a pass", file=sys.stderr)
+                  sys.exit(1)
+              print(f"{passed} tests ran for {version}")
           PY

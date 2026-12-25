@@ -1,15 +1,15 @@
-"""The version a ledger pull request is about: the one it ADDS to PUBLISHED.json, not the one the tree declares.
+"""The versions a ledger pull request is about: the ones it ADDS to PUBLISHED.json, not the one the tree declares.
 
     python scripts/ci_ledger_added_versions.py --base <ledger-at-base.json> --head <ledger-at-head.json> [--tree-pyproject pyproject.toml]
 
 The ledger PR of a release is opened after the upload and merged after `user-install` is green, so by the time it runs main may already declare the
 NEXT version (the tree says 0.57.0 while the PR records 0.56.0, and 0.57.0 is not published until this PR is merged). Asking the index for the
-version of pyproject.toml waited for something that does not exist yet. The ledger is the record of what was published: the version of the PR is
-the entry its head has and its base does not.
+version of pyproject.toml waited for something that does not exist yet. The ledger is the record of what was published: the versions of the PR are
+the entries its head has and its base does not. A line of releases that comes to main with its records adds more than one, and the job proves each.
 
-Prints the one added version on stdout. Exits 1, with a line on stderr, when the PR adds none (a ledger PR that records nothing has nothing to
-install) or more than one (the job installs and launches one version; two entries in one PR is a ledger that skipped a merge, not a run to
-guess at). With ``--tree-pyproject`` the version of the tree is only reported on stderr, never used.
+Prints the added versions on stdout, on one line, separated by spaces, in the order of the head. Exits 1, with a line on stderr, when the PR adds
+none (a ledger PR that records nothing has nothing to install). With ``--tree-pyproject`` the version of the tree is only reported on stderr,
+never used.
 """
 from __future__ import annotations
 
@@ -37,14 +37,11 @@ def added_versions(base_text: str, head_text: str) -> list[str]:
     return [v for v in versions_of(head_text, "of the head") if v not in have]
 
 
-def the_version_of_the_pr(base_text: str, head_text: str) -> str:
+def the_versions_of_the_pr(base_text: str, head_text: str) -> list[str]:
     added = added_versions(base_text, head_text)
     if not added:
         raise Refused("this pull request adds no version to PUBLISHED.json: there is no release to install and launch")
-    if len(added) > 1:
-        raise Refused("this pull request adds %d versions to PUBLISHED.json (%s): the job checks one release per ledger pull request"
-                      % (len(added), ", ".join(added)))
-    return added[0]
+    return added
 
 
 def main(argv=None) -> int:
@@ -54,15 +51,15 @@ def main(argv=None) -> int:
     ap.add_argument("--tree-pyproject", help="reported only: the tree's version is not the one of the pull request")
     args = ap.parse_args(argv)
     try:
-        version = the_version_of_the_pr(Path(args.base).read_text(encoding="utf-8"), Path(args.head).read_text(encoding="utf-8"))
+        versions = " ".join(the_versions_of_the_pr(Path(args.base).read_text(encoding="utf-8"), Path(args.head).read_text(encoding="utf-8")))
     except (Refused, OSError) as exc:
         print("::error::%s" % exc, file=sys.stderr)
         return 1
     if args.tree_pyproject:
         import tomllib
         tree = tomllib.loads(Path(args.tree_pyproject).read_text(encoding="utf-8"))["project"]["version"]
-        print("::notice::the pull request records %s; the tree declares %s (not used)" % (version, tree), file=sys.stderr)
-    print(version)
+        print("::notice::the pull request records %s; the tree declares %s (not used)" % (versions, tree), file=sys.stderr)
+    print(versions)
     return 0
 
 
