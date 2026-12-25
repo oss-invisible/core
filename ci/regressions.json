@@ -3447,5 +3447,27 @@
   "fix": "oss-invisible/core@1f26e2b15c5f283b3a84c66c3c6cdba575ed5c0e",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_stopped_child_holds_no_wait.py::test_a_child_stopped_after_its_commit_holds_no_wait",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto or a navigation wait with children=True (the Puppeteer client) ran to its timeout when a child frame called window.stop() after it committed: such a document sends neither load nor navigationAborted, and every started child was waited for",
+  "fix": "oss-invisible/core@0ff1d076874be654911bae44f8d283c8eb68f55c",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_stopped_child_holds_no_wait.py::test_a_stopped_child_holds_no_quiet",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the same wait for networkidle or networkidle2 with children=True ran to its timeout on a stopped child frame: the quiet was given only to a document that had sent load",
+  "fix": "oss-invisible/core@0ff1d076874be654911bae44f8d283c8eb68f55c",
+  "pr": "oss-invisible/core#527",
+  "added": "2026-12-25"
  }
 ]
