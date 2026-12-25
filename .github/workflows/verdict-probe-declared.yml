@@ -1,0 +1,16 @@
+name: verdict-probe-declared
+on:
+  push:
+    branches: ["probe/79-verdict"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: true
+  ci:
+    needs: route
+    uses: ./.github/workflows/verdict-probe-called.yml

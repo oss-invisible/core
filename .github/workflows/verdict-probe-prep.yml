@@ -1,0 +1,29 @@
+name: verdict-probe-prep
+on:
+  push:
+    branches: ["probe/79-verdict"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$GITHUB_RUN_ATTEMPT" != 1
+  tests:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: true
+  gate:
+    needs: [prepare, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: oss-invisible/core/.github/actions/verdict@08d814706914189d19f15eb5eef68dd0df4cafd3
+        with:
+          needs: ${{ toJSON(needs) }}
+          rerunnable: prepare
