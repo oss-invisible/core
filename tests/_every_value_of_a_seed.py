@@ -134,6 +134,22 @@ def without_the_windows_build_prefs(prefs):
     return prefs
 
 
+#: The prefs one build of Firefox has and the other does not, declared with the value of the Windows one (F374 and its class): the same value
+#: for every seed.
+ONE_BUILD_PREFS = (
+    "browser.drag_out_of_frame_style", "helpers.global_mime_types_file", "helpers.private_mime_types_file",
+    "network.tcp.keepalive.probe_count", "network.http.http3.max_gso_segments",
+)
+
+
+def without_the_one_build_prefs(prefs):
+    """The prefs without `ONE_BUILD_PREFS`, each of which has to be there."""
+    prefs = dict(prefs)
+    for name in ONE_BUILD_PREFS:
+        del prefs[name]
+    return prefs
+
+
 #: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref, without the prefs added since: `wide-as-before` sets it, and the processes of the pool inherit it.
 AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
 
@@ -279,8 +295,10 @@ def prefs_before_the_finale(prefs):
     - adecef47 declares the touch points with Firefox's pref in place of ours, 0 both;
     - b22e410f takes the readback noise out: no edge tolerance, no switch of the pixel substitution;
     - 40b96da5 and 17de0bc8 load the other family names at birth (`gfx.font_loader.delay` 0 in place of 60000);
-    - the two changes of the fonts (`manifest_before_the_finale`)."""
-    prefs = dict(prefs)
+    - the two changes of the fonts (`manifest_before_the_finale`).
+
+    What came after them goes first: the prefs of one build (`ONE_BUILD_PREFS`)."""
+    prefs = without_the_one_build_prefs(prefs)
     for name in ("zoom.stealth.screen.normal_ui", "zoom.stealth.screen.compact_ui", "dom.maxtouchpoints.testing.value"):
         del prefs[name]
     prefs["zoom.stealth.max_touch_points"] = 0
