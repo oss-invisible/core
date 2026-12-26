@@ -6,7 +6,7 @@ name: retail-restored-window
 # Like retail-window-geometry.yml it launches retail with -marionette to read the chrome.
 on:
   push:
-    branches: [study/restored-window]
+    branches: [study/restored-window-162]
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
           python-version: "3.12"
       - name: fetch, verify and extract the official build
         shell: bash
-        run: python scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/ff"
+        run: python scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/ff"
       - name: capture
         shell: bash
         run: python scripts/retail/window_geometry/measure_restored.py --install "$RUNNER_TEMP/ff/extracted/core" --dpr ${{ matrix.dpr }} --out "$RUNNER_TEMP/out"
