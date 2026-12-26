@@ -33,6 +33,8 @@ THE RULES OF A CHANGE, each with the test that holds it (``tests/test_persona_fi
 * A file that cannot be read, or that describes a machine no real one is (``_invariants.check_possible`` over the WHOLE machine the
   change makes: threads, family, quota, render seed), is refused as a whole, the previous values stay, and the reason goes to the log
   of the client (never to a page).
+* So is a GPU whose device does not decode AV1 as the running one's does: what the browser declares it decodes is a codec of the machine,
+  which holds from the next start, where the whole file holds.
 * Only the differences of the changeable values are sent, computed from the prefs the core composes for the old and the new values
   (``translate_profile_to_prefs``) and typed as the pref is (int, bool or string): a fixed value that was edited is not in the message.
 * One message reaches the engine (``Browser.applyPersonaLive``): the context fields first, then the prefs of a closed list
@@ -682,8 +684,18 @@ def machine_profile(values: PersonaValues):
     return generate_profile(values.seed, pin=pin or None, viewport=values.viewport)
 
 
+#: What the browser declares its video decoder takes: it comes from the device behind the GPU, and like every codec it holds from the next start.
+_VIDEO_DECODER_PREFS = ("zoom.stealth.media.decode_support", "zoom.stealth.media.decoding_info")
+
+
 def live_prefs(values: PersonaValues) -> Dict[str, Any]:
-    """The prefs of ``LIVE_PREFS`` for these values, from the composition the launch uses (``translate_profile_to_prefs``) and nothing after
+    """The prefs of ``LIVE_PREFS`` for these values, out of ``_composed_prefs``."""
+    prefs = _composed_prefs(values)
+    return {name: prefs[name] for name in LIVE_PREFS}
+
+
+def _composed_prefs(values: PersonaValues) -> Dict[str, Any]:
+    """Every pref for these values, from the composition the launch uses (``translate_profile_to_prefs``) and nothing after
     it: the zone through ``prefs.session.asked`` (refuses a name that is not an IANA zone), the language lists and the language of Firefox through
     ``prefs.session`` (the session's locale carries both), and the machine's values through the profile they pin (each pref is written by
     ``prefs`` from its own field). The voices follow the file only when it wrote them: a change of language never gives the pref a new
@@ -696,7 +708,7 @@ def live_prefs(values: PersonaValues) -> Dict[str, Any]:
         prefs = translate_profile_to_prefs(profile, locale=locale, timezone=values.timezone)
     except (ValueError, KeyError, TypeError) as exc:
         raise PersonaFileError(str(exc)) from None
-    return {name: prefs[name] for name in LIVE_PREFS}
+    return prefs
 
 
 # ── a change ────────────────────────────────────────────────────────────────
@@ -719,10 +731,13 @@ def diff(applied: PersonaValues, new: PersonaValues, *, default_location: Option
     was edited is not looked at) with the changeable values of ``new``, validated whole (``check_possible``): a change that makes an
     impossible machine is refused with the invariant it breaks. Of the changeable values, only a field that differs is named, and only
     the prefs of those fields whose value (composed for each of the two) differs are in the message. A value ``new`` did not write is
-    not a change."""
+    not a change. A GPU that changes what the browser declares it decodes is refused: that holds from the next start."""
     effective = applied.with_live_of(new)
     fields = tuple(name for name in LIVE_FIELDS if getattr(applied, name) != getattr(effective, name))
-    old_prefs, new_prefs = live_prefs(applied), live_prefs(effective)
+    old_prefs, new_prefs = _composed_prefs(applied), _composed_prefs(effective)
+    if any(old_prefs[name] != new_prefs[name] for name in _VIDEO_DECODER_PREFS):
+        raise PersonaFileError("the GPU %r does not decode AV1 as %r does, and what the browser decodes holds from the next start: the GPU "
+                               "stays while this browser runs" % (effective.gpu.renderer, applied.gpu.renderer))
     prefs = {name: new_prefs[name] for name in LIVE_PREFS
              if PREF_FIELD[name] in fields and new_prefs[name] != old_prefs[name]}
     return LiveChange(fields=fields, prefs=prefs, values=effective, location=effective.location or default_location)

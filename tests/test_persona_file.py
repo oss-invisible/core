@@ -34,13 +34,15 @@ from invisible_core.juggler.keyboard import KEYBOARD_LAYOUT_PREF, Keyboard
 from invisible_core import persona_file as pf
 from invisible_core.persona_file import (APPLY_PERSONA_LIVE, FIELDS, LIVE_FIELDS, LIVE_PREFS, MACHINE_FIELDS, MACHINE_PINS, PERSONA_PREF,
                                          PREF_FIELD, SET_GEOLOCATION, Gpu, LiveContext, LiveState, Location, PersonaFileError,
-                                         PersonaWatcher, diff, follows, live_commands, live_prefs, parse_persona, persona_pref,
+                                         PersonaWatcher, diff, follows, live_commands, live_prefs, machine_profile, parse_persona, persona_pref,
                                          pin_of_profile, read_machine, take_persona, values_from_declaration, values_of_launch,
                                          write_persona)
 
 pytestmark = pytest.mark.unit
 
 SEED = 42
+#: A machine whose own GPU is a card that decodes AV1 (8 threads).
+CARD_SEED = 56
 ROME = Location(41.9, 12.5, 4000.0)
 VOICES = _VOICES
 
@@ -81,7 +83,18 @@ def _persona_gpu(persona):
 #: The GPUs of the pool that are not the machine's own, each as the file writes it.
 OTHER_GPUS = [_persona_gpu(p) for p in _webgl_personas._gpu_pool()
               if (p["renderer"], p["vendor"]) != (_MACHINE.gpu.renderer, _MACHINE.gpu.vendor)]
-OTHER["gpu"] = next(g for g in OTHER_GPUS if "NVIDIA" in g.renderer)          # a card: any thread count goes with it
+#: What the browser declares its video decoder takes, which comes from the device behind the GPU.
+VIDEO_DECODER_PREFS = ("zoom.stealth.media.decode_support", "zoom.stealth.media.decoding_info")
+
+
+def _decoder(values):
+    prefs = translate_profile_to_prefs(machine_profile(values), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+    return tuple(prefs[name] for name in VIDEO_DECODER_PREFS)
+
+
+#: The GPUs a running browser can take: their device decodes AV1 as the machine's own does. The others wait for the next start.
+SAME_DECODER_GPUS = [g for g in OTHER_GPUS if _decoder(dataclasses.replace(_values(), gpu=g)) == _decoder(_values())]
+OTHER["gpu"] = SAME_DECODER_GPUS[0]
 
 
 def _bytes(values):
@@ -1208,12 +1221,20 @@ def _try(values):
         return False
 
 
+def _try_decoder(values):
+    return _decoder(values) if _try(values) else None
+
+
 def test_a_gpu_with_processors_of_another_family_is_refused_whole_and_the_family_is_named_and_with_theirs_it_goes():
     """A GPU of the pool and a thread count that the machine's own family has and the GPU's has not: the file is refused (the invariant
-    `family`, over the whole machine), and the same GPU with a count of its family is applied, the two changing in one save."""
-    old = _values()
-    gpu, bad = next((g, n) for g in OTHER_GPUS for n in THREADS
-                    if _try(dataclasses.replace(old, processors=n)) and not _try(dataclasses.replace(old, gpu=g, processors=n)))
+    `family`, over the whole machine), and the same GPU with a count of its family is applied, the two changing in one save. The machine is
+    one with a card that decodes AV1: an integrated GPU of another family that does too is a change the browser can take."""
+    old = values_of_launch(translate_profile_to_prefs(generate_profile(CARD_SEED), locale=SessionLocale.of("it-IT"), timezone="Europe/Rome"),
+                           seed=CARD_SEED)
+    gpu, bad = next((g, n) for g in (_persona_gpu(p) for p in _webgl_personas._gpu_pool()) for n in THREADS
+                    if g.renderer != old.gpu.renderer and _try(dataclasses.replace(old, processors=n))
+                    and not _try(dataclasses.replace(old, gpu=g, processors=n))
+                    and any(_try_decoder(dataclasses.replace(old, gpu=g, processors=m)) == _decoder(old) for m in THREADS))
     with pytest.raises(PersonaFileError, match="family"):
         diff(old, dataclasses.replace(old, gpu=gpu, processors=bad))
     with pytest.raises(PersonaFileError, match="family"):
@@ -1221,6 +1242,30 @@ def test_a_gpu_with_processors_of_another_family_is_refused_whole_and_the_family
     good = next(n for n in THREADS if n != old.processors and _try(dataclasses.replace(old, gpu=gpu, processors=n)))
     change = diff(old, dataclasses.replace(old, gpu=gpu, processors=good))
     assert set(change.fields) == {"gpu", "processors"} and set(change.prefs) == {WEBGL_PERSONA_PREF, "zoom.stealth.hw_concurrency"}
+
+
+def test_a_gpu_that_decodes_av1_otherwise_is_refused_while_the_browser_runs_and_is_whole_from_the_next_start(tmp_path):
+    """A codec of the machine holds from the next start: a GPU whose device does not decode AV1 as the running one does would be read by a page
+    beside the decoder of the other one. Both ways round, the change is refused with the reason, the running GPU stays, and the file still
+    holds the new one for the next start."""
+    old = _values()
+    other = next(g for g in OTHER_GPUS if g not in SAME_DECODER_GPUS)
+    new = dataclasses.replace(old, gpu=other)
+    for applied, wanted in ((old, new), (new, old)):
+        with pytest.raises(PersonaFileError, match="AV1.*next start"):
+            diff(applied, wanted)
+
+    path = write_persona(tmp_path, old)
+    state, sent, logged = LiveState(old), [], []
+    watcher = PersonaWatcher(path, state, sent.append, log=logged.append)
+    path.write_bytes(_bytes(dataclasses.replace(new, timezone="Asia/Tokyo")))
+    assert watcher.poll() is None and sent == [] and state.values == old
+    assert len(logged) == 1 and "AV1" in logged[0] and "the previous values stay" in logged[0]
+
+    next_start = generate_profile(SEED, pin=pin_of_profile(tmp_path, None, seed=SEED))
+    assert (next_start.gpu.renderer, next_start.gpu.vendor) == (other.renderer, other.vendor)
+    prefs = translate_profile_to_prefs(next_start, locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
+    assert tuple(prefs[name] for name in VIDEO_DECODER_PREFS) != _decoder(old)
 
 
 def test_the_screen_of_the_running_machine_stays_when_its_gpu_changes_and_the_next_start_pins_the_gpu(tmp_path):
