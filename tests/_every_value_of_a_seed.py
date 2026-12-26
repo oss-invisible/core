@@ -33,7 +33,7 @@ import random
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import fields, is_dataclass
+from dataclasses import fields, is_dataclass, replace
 from pathlib import Path
 from unittest import mock
 
@@ -45,7 +45,7 @@ from invisible_core import translate_profile_to_prefs  # noqa: E402
 # The loop of the generator and not `generate_profile` of the package, which refuses a pin that makes an impossible
 # machine: the pins below hold what each pin reaches, the taskbar, a codec and the thread count among them.
 from invisible_core._fpforge.generate import REGISTRY, generate_profile  # noqa: E402
-from invisible_core._fpforge.pick import option, pick_option  # noqa: E402
+from invisible_core._fpforge.pick import option, options_of, pick_option  # noqa: E402
 from invisible_core._cookies import persona_cookies  # noqa: E402
 from invisible_core._exit import Exit, Forms, UNMEASURED  # noqa: E402
 from invisible_core._geoposition import declared_position  # noqa: E402
@@ -202,6 +202,18 @@ def prefs_of_before(prefs):
     prefs = gpu_pref_as_three(prefs)
     prefs["zoom.stealth.storage.quota_mb"] = quota_of_volume_kib(prefs.pop("zoom.stealth.storage.disk_capacity_kib"))
     return prefs
+
+
+#: The disk sizes and their weights before the capacity of the C: drive gave them: the total drive space of a PC in the
+#: Steam survey, every disk added up (2000 GB on 48.8% of the seeds).
+DISK_SIZES_BEFORE = ((256, 0.053707), (512, 0.205411), (1000, 0.126052), (1024, 0.126052), (2000, 0.488778))
+
+
+def tables_with_the_disk_of_before():
+    """The generator's tables with the disk sizes of before in place of today's."""
+    from invisible_core._fpforge import generate as generator
+    before = {(): options_of("disk_sizes", DISK_SIZES_BEFORE)}
+    return {**generator.TABLES, "disk_sizes": replace(generator.TABLES["disk_sizes"], options=before)}
 
 
 #: The output latency of every seed before it was drawn from the seed.

@@ -15,11 +15,15 @@ pytest that runs on main is the real one. What is held:
   5. The helpers a test imports from tests/ come from the pull request, so a test that needs one is judged on its assertion.
   6. ci.yml runs the check on a pull request, with the labels of the event payload and the judge read from origin/main.
   7. pytest runs once per test module: a module that cannot be collected on main's code is `not collected` (no proof) and the proof of
-     another module still counts, wherever the broken one sorts; the junit given to --junit holds the cases of every module.
+     another module still counts, wherever the broken one sorts; the junit given to --junit holds the cases of every module that ran.
+  8. The run stops at the first module with a test red by assertion: the verdict asks for one, so a module after it that does not finish
+     changes nothing, and the shared deadline is the error only when no module gave the proof. The modules that a new row of the
+     regression registry names run first.
 """
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -312,10 +316,10 @@ def test_a_module_that_cannot_be_collected_on_main_hides_no_other_module(toy, ca
     repo, main = toy
     broken = "from toy import VALUE, double\n" + OLD_TEST.split("\n", 1)[1] + (
         "\n\ndef test_double_of_two():\n    assert double(2) == 4\n\n\ndef test_double_of_three():\n    assert double(3) == 6\n")
-    head = pull_request(repo, {**FIX, "tests/test_old.py": broken, "tests/test_b.py": NEW_TWO})
+    head = pull_request(repo, {**FIX, "tests/test_old.py": broken, "tests/test_z.py": NEW_TWO})
     code, out, _ = run(repo, main, head, capsys)
     assert code == 0, out
-    assert out.count("OK ") == 1 and "OK tests/test_b.py::test_the_value_is_two: it fails on main's code %s (as required)" % main[:12] in out
+    assert out.count("OK ") == 1 and "OK tests/test_z.py::test_the_value_is_two: it fails on main's code %s (as required)" % main[:12] in out
     assert "test_old.py" not in out
     assert len(worktrees(repo)) == 1
 
@@ -344,15 +348,15 @@ def test_when_the_only_module_that_changes_cannot_be_collected_every_id_is_not_c
 
 def test_a_module_that_passes_on_main_is_no_proof_beside_one_that_fails_by_assertion(toy, capsys):
     repo, main = toy
-    head = pull_request(repo, {**FIX, "tests/test_passes.py": NEW_NUMBER, "tests/test_fails.py": NEW_TWO})
+    head = pull_request(repo, {**FIX, "tests/test_passes.py": NEW_NUMBER, "tests/test_zfails.py": NEW_TWO})
     code, out, _ = run(repo, main, head, capsys)
     assert code == 0, out
-    assert out.count("OK ") == 1 and "OK tests/test_fails.py::test_the_value_is_two" in out and "test_passes.py" not in out
+    assert out.count("OK ") == 1 and "OK tests/test_zfails.py::test_the_value_is_two" in out and "test_passes.py" not in out
 
 
 def test_the_junit_given_holds_the_cases_of_every_module_that_ran(toy, capsys, tmp_path):
     repo, main = toy
-    head = pull_request(repo, {**FIX, "tests/test_one.py": NEW_TWO, "tests/test_two.py": NEW_NUMBER, "tests/test_zzz_broken.py": BROKEN})
+    head = pull_request(repo, {**FIX, "tests/test_one.py": NEW_TWO, "tests/test_also.py": NEW_NUMBER, "tests/test_zzz_broken.py": BROKEN})
     out_xml = tmp_path / "red-on-main.xml"
     assert red.main(["--root", str(repo), "--base", main, "--head", head, "--python", sys.executable, "--junit", str(out_xml)]) == 0
     capsys.readouterr()
@@ -360,7 +364,66 @@ def test_the_junit_given_holds_the_cases_of_every_module_that_ran(toy, capsys, t
     assert root.tag == "testsuites"
     cases = {(c.get("classname"), c.get("name")): c for c in root.iter("testcase")}
     assert cases[("tests.test_one", "test_the_value_is_two")].find("failure") is not None
-    assert cases[("tests.test_two", "test_the_value_is_a_number")].find("failure") is None
+    assert cases[("tests.test_also", "test_the_value_is_a_number")].find("failure") is None
+
+
+# -------------------------------------------------------------------- the run stops at the first proof
+
+
+def a_module_that_never_ends(monkeypatch, file):
+    """The run of tests/<file> on main never ends: its pytest raises what the deadline raises. Every other command runs. Returns the
+    commands that asked for it, so a test can tell whether it was started at all. No time is spent and none is measured."""
+    real, asked = subprocess.run, []
+
+    def fake(cmd, *args, **kwargs):
+        if "pytest" in cmd and any(str(part).startswith("tests/%s::" % file) for part in cmd):
+            asked.append(cmd)
+            raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+        return real(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(red.subprocess, "run", fake)
+    return asked
+
+
+def test_a_module_after_the_proof_that_would_not_finish_does_not_take_it_away(toy, capsys, monkeypatch):
+    repo, main = toy
+    head = pull_request(repo, {**FIX, "tests/test_a_proof.py": NEW_TWO, "tests/test_z_slow.py": NEW_TWO})
+    asked = a_module_that_never_ends(monkeypatch, "test_z_slow.py")
+    code, out, err = run(repo, main, head, capsys)
+    assert code == 0, out + err
+    assert "OK tests/test_a_proof.py::test_the_value_is_two: it fails on main's code %s (as required)" % main[:12] in out
+    assert asked == [], "the proof is read: the module after it is not started"
+    assert len(worktrees(repo)) == 1
+
+
+def test_with_no_proof_a_module_that_does_not_finish_is_still_the_error(toy, capsys, monkeypatch):
+    repo, main = toy
+    head = pull_request(repo, {**FIX, "tests/test_a_passes.py": NEW_NUMBER, "tests/test_z_slow.py": NEW_TWO})
+    asked = a_module_that_never_ends(monkeypatch, "test_z_slow.py")
+    code, out, err = run(repo, main, head, capsys)
+    assert code == 2, out + err
+    assert "cannot judge: the tests did not finish in %d seconds on main's code" % red.reg.PROVE_TIMEOUT in err and not out
+    assert len(asked) == 1
+    assert len(worktrees(repo)) == 1
+
+
+def test_the_module_a_new_registry_row_names_runs_first(toy, capsys, monkeypatch):
+    """The row main has already names the slow module and orders nothing; the row the pull request adds names the module with the proof,
+    which sorts last."""
+    repo, _ = toy
+    old_row = {"test": "tests/test_a_slow.py::test_the_value_is_two"}
+    git(repo, "checkout", "-q", "main")
+    put(repo, "ci/regressions.json", json.dumps([old_row]))
+    main = commit(repo, "a registry on main")
+    git(repo, "checkout", "-q", "-B", "pr")
+    rows = [old_row, {"test": "tests/test_z_named.py::test_the_value_is_two"}]
+    head = pull_request(repo, {**FIX, "tests/test_a_slow.py": NEW_TWO, "tests/test_z_named.py": NEW_TWO,
+                               "ci/regressions.json": json.dumps(rows)})
+    asked = a_module_that_never_ends(monkeypatch, "test_a_slow.py")
+    code, out, err = run(repo, main, head, capsys)
+    assert code == 0, out + err
+    assert "OK tests/test_z_named.py::test_the_value_is_two: it fails on main's code %s (as required)" % main[:12] in out
+    assert asked == []
 
 
 def test_a_change_of_the_product_with_no_test_is_red(toy, capsys):

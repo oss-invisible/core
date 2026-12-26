@@ -183,8 +183,8 @@ def test_the_measurement_of_the_exit_of_a_proxy_is_said_before_it_starts(told):
 
 def test_a_verdict_of_the_udp_exit_is_said_before_it_is_waited_for(told):
     verdict = UdpVerdict()
-    told.then = lambda: verdict.finish(FINAL_VALUES[0])    # said after the wait, the wait would end by its bound, with no value
-    assert verdict.wait(timeout=5) == FINAL_VALUES[0]
+    told.then = lambda: verdict.finish(FINAL_VALUES[0])    # said after the wait, the wait would end by its bound
+    assert verdict.wait() == FINAL_VALUES[0]
     assert told == [(False, threading.current_thread())]
 
 

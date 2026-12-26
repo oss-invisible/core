@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from invisible_core._fpforge import generate_profile as a_machine  # the package's, which judges a pin
 from invisible_core._fpforge import profile as P
 from invisible_core._fpforge.generate import generate_profile
 from invisible_core import prefs as prefs_module
@@ -96,6 +97,22 @@ def test_a_pinned_ladder_still_wins():
     """How a caller measures the unsnapped edge: an empty ladder disables the snap."""
     prefs = _prefs({"font.alpha_ladder": ()})
     assert prefs["zoom.stealth.text.coverage_ladder"] == ""
+
+
+@pytest.mark.parametrize("ladder", [(), (0, 255)])
+def test_a_pinned_ladder_is_refused_on_windows_with_the_reason(monkeypatch, ladder):
+    """On Windows the pref that reads the ladder is fixed (DirectWrite draws there), so the pin changed nothing and said nothing."""
+    monkeypatch.setattr(prefs_module.sys, "platform", "win32")
+    with pytest.raises(ValueError) as refused:
+        a_machine(42, pin={"font.alpha_ladder": ladder})
+    said = str(refused.value)
+    assert "'font.alpha_ladder'" in said and "win32" in said, said
+    assert "linux" in said and "DWrite.dll" in said, said
+
+
+def test_a_pinned_ladder_is_accepted_on_the_engine_that_reads_it(monkeypatch):
+    monkeypatch.setattr(prefs_module.sys, "platform", "linux")
+    assert a_machine(42, pin={"font.alpha_ladder": ()}).font.alpha_ladder == ()
 
 
 @pytest.mark.parametrize("seed", [0, 42, 0xC0FFEE])
