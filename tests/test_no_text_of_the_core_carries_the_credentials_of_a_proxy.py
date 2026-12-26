@@ -16,19 +16,23 @@ from __future__ import annotations
 
 import ast
 import base64
+import dataclasses
 import io
 import json
 import os
+import threading
 from pathlib import Path
 from urllib.parse import quote
 
 import pytest
 import requests
 
+from _exit_support import a_session_without_a_proxy
 from invisible_core import _geo, _proxy, _trust
-from invisible_core._proxy import parse_proxy
+from invisible_core._exit import Exit
+from invisible_core._proxy import ROADS, parse_proxy
 from invisible_core.juggler import connection
-from invisible_core.juggler.connection import Connection, ProcessOutput, ProtocolError
+from invisible_core.juggler.connection import NUL, _READY, Connection, ProcessOutput, ProtocolError
 
 pytestmark = pytest.mark.unit
 
@@ -268,6 +272,92 @@ def test_a_proxy_of_the_environment_that_requests_cannot_parse_is_not_quoted(mon
 def test_a_first_command_that_is_not_a_pair_is_refused_without_printing_it():
     with pytest.raises(ValueError) as caught:
         connection._checked_first_command(("Browser.setBrowserProxy", {"password": PLAIN}, "extra"))
+    _clean(_said(caught.value))
+
+
+def test_the_error_of_a_proxy_that_opens_no_tunnel_says_no_credential():
+    proxy = {"server": "http://u:%s@h:8080" % ENCODED}
+    seen = _geo._Attempt("https://echo.invalid/", 0.1, "ProxyError", "answered 407 to CONNECT for %s, password %s" % (ENCODED, PASSWORD))
+    error = _geo._proxy_rejected(parse_proxy(proxy), proxy, [seen])
+    assert error.kind == "proxy_rejected" and "407" in str(error)
+    _clean(str(error))
+
+
+def test_an_exit_that_could_not_be_seen_is_said_without_the_credentials_its_cause_quotes():
+    cause = OSError("Cannot connect to proxy http://u:%s@h:8080" % PLAIN)
+    exit_ = dataclasses.replace(Exit.unmeasured(proxied=True), seen_error=cause)
+    with pytest.raises(_geo.GeoTimezoneError) as caught:
+        _geo.session_geo_of(exit_, "auto", {"server": "http://h:8080", "username": "u", "password": PLAIN})
+    _clean(_said(caught.value))
+    assert "Cannot connect to proxy" in str(caught.value) and caught.value.__cause__ is None
+
+
+class _Stopped:
+    """The process a launch starts: its output, and the code it has exited with (``None`` while it runs)."""
+
+    def __init__(self, stdout, returncode):
+        self.stdout, self.returncode, self.pid = stdout, returncode, 1
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.returncode = -15
+
+
+def _launched(monkeypatch, tmp_path, returncode, printed, proxy_command, argv_extra=None):
+    """``connection.launch`` against an engine that prints ``printed``, says it is ready and, while it runs, refuses its first command
+    with the params quoted."""
+    def spawn(executable, argv, env):
+        to_r, to_w = os.pipe()
+        from_r, from_w = os.pipe()
+        out_r, out_w = os.pipe()
+        os.write(out_w, (printed + _READY + "\n").encode())
+        process = _Stopped(os.fdopen(out_r, "rb"), returncode)
+
+        def engine():
+            buffer = b""
+            while returncode is None and NUL not in buffer:
+                chunk = os.read(to_r, 65536)
+                if not chunk:
+                    break
+                buffer += chunk
+            if NUL in buffer:
+                message = json.loads(buffer.split(NUL, 1)[0])
+                reply = {"id": message["id"], "error": {"message": _refusal(message["params"])}}
+                os.write(from_w, json.dumps(reply).encode() + NUL)
+                while os.read(to_r, 65536):
+                    pass
+                process.returncode = 0
+            os.close(from_w)
+            os.close(out_w)
+            os.close(to_r)
+
+        if returncode is not None:
+            engine()
+        else:
+            threading.Thread(target=engine, daemon=True).start()
+        return to_w, from_r, process
+
+    monkeypatch.setattr(connection, "_spawn_windows", spawn)
+    monkeypatch.setattr(connection, "_spawn_posix", spawn)
+    return connection.launch("firefox", str(tmp_path), proxy_command=proxy_command, argv_extra=argv_extra, ready_timeout=5.0)
+
+
+def test_a_launch_whose_first_command_the_engine_refuses_names_no_credential(monkeypatch, tmp_path):
+    params = {"type": "http", "host": "h", "port": 8080, "username": "Zq9-account", "password": PASSWORD,
+              "road": Exit.unmeasured(proxied=True).to_road(ROADS["http"])}
+    with pytest.raises(ProtocolError) as caught:
+        _launched(monkeypatch, tmp_path, None, "", ("Browser.setBrowserProxy", params))
+    assert "the engine refused the proxy" in str(caught.value)
+    _clean(_said(caught.value))
+
+
+def test_a_browser_that_exits_during_its_launch_is_said_without_the_credentials_of_its_command_or_output(monkeypatch, tmp_path):
+    printed = "cannot open http://u:%s@h:8080\n" % PLAIN
+    with pytest.raises(RuntimeError) as caught:
+        _launched(monkeypatch, tmp_path, 1, printed, a_session_without_a_proxy(), argv_extra=["--url=http://u:%s@h:8080" % PLAIN])
+    assert "exited during startup" in str(caught.value) and "cannot open" in str(caught.value)
     _clean(_said(caught.value))
 
 
