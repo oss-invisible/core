@@ -17,6 +17,7 @@ positive beside it:
   7. readings (D45, the race in PDMFactory::Supports): a row that is a reading with the log lines of the launch; a difference is excused
      only with the leaf, both values and the lines consecutive on one thread (the real lines of Firefox 74's burst run), and every
      way of missing one stays red; a row is a crash or a reading, never both.
+  9. counts: a row may be the count of a defect the retail browser has too; it is checked and it excuses nothing.
 """
 from __future__ import annotations
 
@@ -813,3 +814,61 @@ def test_the_lines_of_a_crash_and_the_ones_both_forms_share_keep_the_short_rule(
     assert red and lines and all(line.endswith(" Rule: " + md.SHORT_RULE) for line in lines if line.startswith("FAIL ")), lines
     red, lines = md.verdict([row()], V, [5], True)
     assert red and lines and all(line.endswith(" Rule: " + md.SHORT_RULE) for line in lines if line.startswith("FAIL ")), lines
+
+
+# ------------------------------------------------------------------- 9. counts: the retail Firefox has it too, and a count excuses nothing
+
+
+RUN = "oss-invisible/wrapper/actions/runs/1"
+
+
+def counted_row(**over):
+    base = {"id": "D84", "bug": "", "firefox": {"from": "159.0", "to": "159.*"},
+            "counted": {"leaf": "a script listed twice", "retail": [{"times": 11, "of": 50000, "run": RUN}, {"times": 7, "of": 7, "run": RUN + "/job/2"}]},
+            "seen": RUN, "why": "the stock browser lists it twice too"}
+    base.update(over)
+    return base
+
+
+def test_a_counted_row_is_well_formed_and_excuses_nothing():
+    assert md.problems([counted_row(), row(), reading_row()], V) == []
+    assert md.match([counted_row()], V, crash()) is None and md.match_reading([counted_row()], V, record()) is None
+    assert md.match([counted_row(signature=sig())], V, crash()) is None
+    assert md.match_reading([counted_row(reading=reading_row()["reading"])], V, record()) is None
+
+
+@pytest.mark.parametrize("over", [{"signature": sig()}, {"reading": reading_row()["reading"]}], ids=["signature", "reading"])
+def test_a_counted_row_with_another_form_is_red(over):
+    found = md.problems([counted_row(**over)], V)
+    assert found and "a count excuses nothing" in found[0]
+
+
+def _count(**over):
+    base = {"times": 1, "of": 720, "run": RUN}
+    base.update(over)
+    return {k: v for k, v in base.items() if v is not None}
+
+
+@pytest.mark.parametrize("retail", [
+    [], {}, "11 of 50000", [5], [_count(times=0)], [_count(times=721)], [_count(times="1")], [_count(of=None)], [_count(run=None)],
+    [_count(run="yesterday")], [_count(times=True)], [_count(extra=1)], [_count(), _count(times=0)],
+])
+def test_a_count_of_the_retail_browser_that_is_not_one_is_red(retail):
+    found = md.problems([counted_row(counted={"leaf": "x", "retail": retail})], V)
+    assert len(found) == 1 and "counted field 'retail'" in found[0] and found[0].endswith(" Rule: " + md.SHORT_RULE), found
+
+
+@pytest.mark.parametrize("counted,word", [
+    (5, "field 'counted'"), ({"leaf": "x"}, "field 'counted'"), ({"leaf": "x", "retail": [_count()], "ours": []}, "field 'counted'"),
+    ({"leaf": "", "retail": [_count()]}, "'leaf'"), ({"leaf": "two\nlines", "retail": [_count()]}, "'leaf'"),
+])
+def test_a_counted_field_that_is_not_well_formed_is_red(counted, word):
+    found = md.problems([counted_row(counted=counted)], V)
+    assert found and word in found[0]
+
+
+def test_the_cli_check_accepts_a_counted_row_and_match_stays_red_on_it(tmp_path, capsys):
+    code, out = run(tmp_path, capsys, "check", [counted_row()])
+    assert code == 0 and out.startswith("OK ci_mozilla_defects check: 1 known defect(s)")
+    code, out = run(tmp_path, capsys, "match", [counted_row()], crash_record=crash())
+    assert code == 1 and "no known defect matches" in out
