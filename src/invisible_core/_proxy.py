@@ -34,6 +34,7 @@ import base64
 import ipaddress
 import json
 import re
+import urllib.request
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 from urllib.parse import quote, unquote
 
@@ -151,7 +152,8 @@ _HOST_PORT = re.compile(r"(\[[0-9A-Fa-f:.%]*\]|[^\s:/?#@\[\]]*)(?::([0-9]{1,5}))
 #: What a text carries that is a credential whatever the proxy is: the userinfo of a URL, the ``username`` and ``password``
 #: of the JSON Juggler quotes of a command it refuses (``protocol/Dispatcher.js``), and the Proxy-Authorization header.
 _URL_USERINFO = re.compile(r"""\b([A-Za-z][A-Za-z0-9+.-]*://)[^\s/?#'"<>]*@""")
-_JSON_CREDENTIAL = re.compile(r'("(?:username|password)"\s*:\s*)"(?:\\.|[^"\\\r\n])*"')
+#: The value ends at its closing quote, or where a cut text ends it: at the end of the line or of the text.
+_JSON_CREDENTIAL = re.compile(r'("(?:username|password)"\s*:\s*)"(?:\\.|[^"\\\r\n])*(?:"|\\?(?=[\r\n])|\\?\Z)')
 _AUTHORIZATION = re.compile(r"""(?i)(proxy-authorization["']?\s*[:=]\s*["']?)(?:basic\s+)?[A-Za-z0-9+/_.~=-]+""")
 
 
@@ -187,10 +189,14 @@ def without_credentials(text: str, proxy: Optional[Dict[str, Any]] = None) -> st
     ``proxy`` dict, the strings it holds, as written, percent-encoded or decoded, JSON-escaped and as a Basic token.
 
     For a text somebody else wrote (an exception of ``requests``, the engine's answer, its output) before the core
-    repeats it."""
-    if proxy:
-        server = str(proxy.get("server") or "").strip()
-        pairs = [(str(proxy.get("username") or ""), str(proxy.get("password") or ""))]
+    repeats it. A proxy of the environment is one too: ``requests`` takes it when no proxy is asked, and quotes it,
+    password and all, in the error of one it cannot parse."""
+    given = proxy or {}
+    servers = [str(given.get("server") or "").strip()]
+    servers += [value.strip() for scheme, value in urllib.request.getproxies().items()
+                if scheme != "no" and "@" in value]
+    pairs = [(str(given.get("username") or ""), str(given.get("password") or ""))]
+    for server in servers:
         rest = server.partition("://")[2] if "://" in server else server
         userinfo, at, _ = rest.rpartition("@")
         if at:
@@ -198,6 +204,12 @@ def without_credentials(text: str, proxy: Optional[Dict[str, Any]] = None) -> st
             pairs.append((user, password))
         if server and shown_server(server) != server:
             text = text.replace(server, shown_server(server))
+        # A parser that ends the authority at a raw "/", "?" or "#" quotes only what stands before it (urllib3:
+        # "Failed to parse: 'user:pass' is not a valid host or port"): that piece holds part of the password.
+        head = re.split(r"[/?#]", userinfo, maxsplit=1)[0]
+        if at and head != userinfo and head.partition(":")[2]:
+            text = text.replace(head, "***")
+    if any(user or password for user, password in pairs):
         together, alone, names = set(), set(), set()
         spellings = (str, unquote, lambda s: quote(s, safe=""), lambda s: json.dumps(s)[1:-1])
         for user, password in pairs:
@@ -224,6 +236,24 @@ def without_credentials(text: str, proxy: Optional[Dict[str, Any]] = None) -> st
     text = _URL_USERINFO.sub(r"\1***@", text)
     text = _JSON_CREDENTIAL.sub(r'\1"***"', text)
     return _AUTHORIZATION.sub(r"\1***", text)
+
+
+def clean_cause(exc: BaseException, proxy: Optional[Dict[str, Any]] = None) -> Optional[BaseException]:
+    """What an error that repeats ``exc`` is raised ``from``: ``exc`` when nothing a traceback would print for it, and
+    for what it was raised from or while handling, holds a credential; ``None`` (nothing chained) otherwise."""
+    pending, seen = [exc], set()
+    while pending:
+        link = pending.pop()
+        if link is None or id(link) in seen:
+            continue
+        seen.add(id(link))
+        for text in (str(link), *getattr(link, "__notes__", ())):
+            if without_credentials(text, proxy) != text:
+                return None
+        pending.append(link.__cause__)
+        if not link.__suppress_context__:
+            pending.append(link.__context__)
+    return exc
 
 
 class ProxyEndpoint(NamedTuple):
@@ -293,8 +323,8 @@ def parse_proxy(proxy: Optional[Dict[str, Any]]) -> Optional[ProxyEndpoint]:
     # percent-encoded (%2F, %3F, %23).
     if any(mark in rest.rpartition("@")[0] for mark in "/?#"):
         raise ValueError(
-            "proxy server %r: the password has a character that must be percent-encoded, or pass username and "
-            "password apart" % shown_server(server))
+            "proxy server %r: the user name or the password has a character that must be percent-encoded (/ ? #), "
+            "or pass username and password apart" % shown_server(server))
     rest = rest.split("/", 1)[0]
     # Credentials in the URL (`http://user:pass@host:port`), percent-decoded
     # as a URL's userinfo is. They were read as part of the host, the colon of

@@ -23,8 +23,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+import requests
 
-from invisible_core import _geo
+from invisible_core import _geo, _proxy, _trust
 from invisible_core._proxy import parse_proxy
 from invisible_core.juggler import connection
 from invisible_core.juggler.connection import Connection, ProcessOutput, ProtocolError
@@ -117,8 +118,8 @@ def test_credentials_in_both_places_are_refused_without_saying_either():
 def test_a_password_with_a_character_the_url_standard_ends_the_authority_at_is_refused_and_says_so(server):
     with pytest.raises(ValueError) as caught:
         parse_proxy({"server": server})
-    assert ("the password has a character that must be percent-encoded, or pass username and password apart"
-            in str(caught.value))
+    assert ("the user name or the password has a character that must be percent-encoded (/ ? #), "
+            "or pass username and password apart" in str(caught.value))
     assert "12/34" not in _said(caught.value) and "pa?ss" not in _said(caught.value) and "pa#ss" not in _said(caught.value)
 
 
@@ -214,6 +215,54 @@ def test_the_browser_output_the_core_keeps_names_no_credential():
     kept = "\n".join(output.tail(100))
     assert "which is not described" in kept
     _clean(kept, marks=MARKS + (basic,))
+
+
+@pytest.mark.parametrize("cut, kept", [
+    ('"password": "%s' % PLAIN, '"host": "h"'),
+    ('"password": "%s\nthe next line' % PLAIN, "the next line"),
+    ('"password": "%s\r\nthe next line' % PLAIN, "the next line"),
+    ('"username": "%s\\' % PLAIN, '"host": "h"'),
+])
+def test_a_quoted_value_that_a_cut_text_leaves_open_is_taken_out(cut, kept):
+    said = _proxy.without_credentials('ERROR: with parameters {"host": "h", %s' % cut)
+    _clean(said)
+    assert kept in said
+
+
+def test_an_error_is_chained_only_to_a_cause_that_holds_no_credential():
+    dirty = OSError("Failed to parse: http://u:%s@h:99999" % PLAIN)
+    assert _proxy.clean_cause(dirty) is None
+    outer = OSError("the request failed")
+    outer.__context__ = dirty
+    assert _proxy.clean_cause(outer) is None  # a traceback prints it too
+    clean = OSError("connection refused")
+    assert _proxy.clean_cause(clean) is clean
+
+
+@pytest.mark.parametrize("said, chained", [("Failed to parse: http://u:%s@h:99999" % PLAIN, False), ("disk full", True)])
+def test_the_database_error_carries_its_cause_only_when_the_cause_holds_no_credential(monkeypatch, said, chained):
+    cause = OSError(said)
+
+    def fails():
+        raise cause
+
+    monkeypatch.setattr(_geo, "ensure_geoip_mmdb", fails)
+    with pytest.raises(_geo.GeoTimezoneError) as caught:
+        _geo._geoip_database("203.0.113.7", True)
+    _clean(_said(caught.value))
+    assert (caught.value.__cause__ is cause) is chained
+
+
+@pytest.mark.parametrize("password", [PLAIN, PASSWORD])
+def test_a_proxy_of_the_environment_that_requests_cannot_parse_is_not_quoted(monkeypatch, password):
+    for name in ("NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    for name in ("HTTPS_PROXY", "https_proxy"):
+        monkeypatch.setenv(name, "http://u:%s@h:99999" % password)
+    with pytest.raises(requests.RequestException) as caught:
+        _trust.get("https://example.invalid/", timeout=5)
+    _clean(_said(caught.value))
+    assert "Failed to parse" in str(caught.value)
 
 
 def test_a_first_command_that_is_not_a_pair_is_refused_without_printing_it():

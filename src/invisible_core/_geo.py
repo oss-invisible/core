@@ -55,7 +55,7 @@ from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity,
 from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
 from ._locale import SessionLocale, _decide
-from ._proxy import ProxyEndpoint, Road, parse_proxy, road_of, without_credentials
+from ._proxy import ProxyEndpoint, Road, clean_cause, parse_proxy, road_of, without_credentials
 from ._trust import Trust as _SharedTrust
 from ._zone_name import exit_zone_name, given_zone
 
@@ -2188,7 +2188,7 @@ def _geoip_database(ip: str, proxied: bool) -> Any:
                  if proxied else f"the egress IP is {ip}, but ")
         raise GeoTimezoneError(
             f"{found}{_remedy('geoip_unavailable', proxied)}: {without_credentials(str(exc))}",
-            kind="geoip_unavailable") from exc
+            kind="geoip_unavailable") from clean_cause(exc)
 
 
 def prepare_session_geo(
@@ -2305,7 +2305,7 @@ def session_geo_of(
         raise  # "auto" could not be honoured: see the module docstring
     except Exception as exc:  # noqa: BLE001
         raise GeoTimezoneError(f"the egress timezone could not be resolved: {without_credentials(str(exc), proxy)}",
-                               kind="geoip_unavailable") from exc
+                               kind="geoip_unavailable") from clean_cause(exc, proxy)
     return SessionGeo(zone, exit,
                       where.latitude if where else None,
                       where.longitude if where else None,

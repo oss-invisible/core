@@ -43,7 +43,7 @@ import weakref
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from .. import _engine_env, _linux_deps
-from .._proxy import without_credentials
+from .._proxy import clean_cause, without_credentials
 from .._offloop import off_the_loop
 from .. import process as _process_module
 from ..process import TOKEN_VAR, TREE_REFRESH, EngineTree, Reaper, SessionToken, register_tree
@@ -1744,7 +1744,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         what = "the proxy" if first_method == "Browser.setBrowserProxy" else "the session's 'no proxy'"
         raise ProtocolError(
             "the engine refused %s, so the browser was closed "
-            "rather than left running without one: %s" % (what, exc)) from exc
+            "rather than left running without one: %s"
+            % (what, without_credentials(str(exc), first_params))) from clean_cause(exc, first_params)
     except BaseException:
         c.close()
         raise
