@@ -6,15 +6,17 @@ has read meanwhile, so the reader judges the wait itself: once every listener of
 """
 from __future__ import annotations
 
+import functools
 import math
 import threading
+from types import SimpleNamespace
 
 import pytest
 
 from invisible_core.juggler import waiting
-from invisible_core.juggler.connection import EventListeners, ProtocolError, TargetClosedError
+from invisible_core.juggler.connection import Connection, EventListeners, ProtocolError, TargetClosedError
 from invisible_core.juggler.deadline import Deadline
-from invisible_core.juggler.lifecycle import Interrupted, Lifecycle, Wait
+from invisible_core.juggler.lifecycle import Interrupted, Lifecycle
 
 # The limit only ends a hang: a wait that nothing ends is a failure, never an outcome.
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
@@ -50,6 +52,9 @@ def aborted(navigation, frame="F1"):
 @pytest.fixture
 def resumed(monkeypatch):
     """The waits the generator of which was resumed, in order."""
+    # Imported here: the other tests of this file then collect on code that has no `Wait`, and fail where they call it.
+    from invisible_core.juggler.lifecycle import Wait
+
     waits = []
     resume = Wait._resume
 
@@ -207,10 +212,9 @@ def test_a_page_that_goes_away_decides_its_waits_when_the_consumer_says(told_fir
 
 def test_a_wait_that_ends_on_its_deadline_was_decided_by_nothing():
     page = Page()
-    deadline = Deadline(30.0)
-    wait = page.lifecycle.state_wait("F1", "load", navigation="N2", timeout=None, deadline=deadline, decided=page.decided)
+    wait = page.lifecycle.state_wait("F1", "load", navigation="N2", decided=page.decided)
     wait.arm()
-    deadline._start -= 31.0  # the reader has the wait; now all of its seconds are gone
+    wait._until._start -= wait._until.seconds  # the reader has the wait; now all of its seconds are gone
     with pytest.raises(TimeoutError):
         wait.result()
     page.say(started("N2"), committed("N2"), LOAD)
@@ -595,3 +599,16 @@ def test_the_end_of_a_page_or_of_the_connection_ends_every_wait(end):
     for wait in waits:
         with pytest.raises(TargetClosedError):
             wait.result()
+
+
+def test_a_command_nobody_asks_about_reaches_send_async_as_it_always_did():
+    """A stand-in for `send_async` written for the three arguments it was always called with, as a consumer's tests have, is handed no
+    `on_done`."""
+    class Reply:
+        def wait(self, timeout):
+            return {"ok": True}, 3
+
+    pipe = SimpleNamespace(send_async=lambda method, params=None, session=None: Reply())
+    pipe.send_placed = functools.partial(Connection.send_placed, pipe)
+    assert Connection.send_placed(pipe, "Page.reload") == ({"ok": True}, 3)
+    assert Connection.send(pipe, "Page.reload") == {"ok": True}
