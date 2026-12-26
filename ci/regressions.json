@@ -2998,6 +2998,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_ci_red_on_main.py::test_a_module_after_the_proof_that_would_not_finish_does_not_take_it_away",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the red-on-main check ran every test module under one deadline even after a module had given the proof it asks for, so a later module that did not finish turned that proof into \"cannot judge\" and a red job (oss-invisible/core#540: the first module holds the proof and the next takes 562 of the 600 seconds; one round passed at 573, the next did not finish)",
+  "fix": "oss-invisible/core@da4d3e0e395276de72959225b0fd88d8817ed388",
+  "pr": "oss-invisible/core#543",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_forced_run_on_the_head",
   "os": [
    "linux",
