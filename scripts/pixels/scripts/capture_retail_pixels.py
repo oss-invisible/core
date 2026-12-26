@@ -84,8 +84,9 @@ def page(section: str) -> bytes:
     source = PAGE_FILE.read_text(encoding="utf-8")
     head = source[: source.index(_BANNER + "TEXT")]
     # Diagnosis only: every item the page puts is told to the server, so a page that never posts shows where it stopped.
+    # The request is synchronous: sendBeacon refuses past 64 KiB in flight, and a loop with no await gives none back.
     head = head.replace("const put = (k, v) => { G.items[k] = v; };",
-                        "let told = 0;\nconst put = (k, v) => { G.items[k] = v; navigator.sendBeacon('/progress', (++told) + ' ' + k); };\nnavigator.sendBeacon('/progress', '0 script started');")
+                        "let told = 0;\nconst put = (k, v) => { G.items[k] = v; tell((++told) + ' ' + k); };\nfunction tell(line) { const x = new XMLHttpRequest(); x.open('POST', '/progress', false); x.send(line); }\ntell('0 script started');")
     body = source[source.index(_BANNER + section) : source.index(_BANNER + SECTIONS[section])]
     tail = (
         "await fetch('/out', {method: 'POST', body: JSON.stringify(G)});\n"
