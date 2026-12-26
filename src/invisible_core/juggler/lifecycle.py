@@ -231,8 +231,9 @@ class Wait:
     (a callable, run with the lock free, whose answer is sent back to it).
 
     ⛔ WITH `decided`, THE READER ANSWERS IT, once every listener of a message has heard it, and calls `decided()` under the lock, before
-    the next message is read (networkidle, which no message brings, is answered by the clock of its silence, and a page that goes away by
-    `detach` or `judge`): what the engine said up to the decision is before that call and what it said later is after it. The reader
+    the next message is read (networkidle, which no message brings, is answered by the clock of its silence, and after the listeners
+    when that clock fires while the page's message is still being heard; a page that goes away by `detach` or `judge`): what the engine
+    said up to the decision is before that call and what it said later is after it. The reader
     has the wait from the reply of the command it follows (`arm`, that command's `on_done`), so an answer already there at that reply is
     placed at the reply. The caller's thread does not read the page then, or it could take the answer from a message the other listeners
     are still hearing; it reads it only for what no message brings: its deadline, a closed pipe, the answer of a question. `decided()` is
@@ -432,6 +433,9 @@ class Lifecycle:
         #: wait on the frames below (`children`) reads too.
         self._changed: set = set()
         self._changed_above: set = set()
+        #: Raised from the moment a message of the page is applied (`_on_event`) until every listener has heard it
+        #: (`_heard_by_all`): in between, the clock of the silence answers no wait (`_settle_later`).
+        self._hearing = False
         # ⛔ REGISTERED, NOT CHAINED, and the difference is not style: this
         # used to capture the previous `on_event` and install a closure over
         # it, so every page added a nested call to the delivery of every
@@ -452,11 +456,19 @@ class Lifecycle:
                       event_session: Optional[str]) -> None:
         """After every other listener of a message (`add_listener(last=True)`): the page's own has said upward what the event did,
         so a wait answered here is answered after it."""
-        if self._changed:
-            with self._cv:
-                changed, above = self._changed, self._changed_above
-                self._changed, self._changed_above = set(), set()
-                self._judge(changed, above)
+        if self._hearing or self._changed:
+            # ⛔ LOWERED BEFORE THE WAITS ARE LOOKED FOR, with or without them: what the clock left in `_changed` is for a wait taken
+            # before this line, which the look below sees; a wait taken later reads the quiet itself.
+            self._hearing = False
+            if self._watches:
+                with self._cv:
+                    self._judge_changed()
+
+    def _judge_changed(self) -> None:
+        """Read again the reader's waits on what changed since they were last read. Under the lock."""
+        changed, above = self._changed, self._changed_above
+        self._changed, self._changed_above = set(), set()
+        self._judge(changed, above)
 
     def _change(self, frame_id: Optional[str]) -> None:
         """Something a wait on `frame_id` reads has changed: the reader reads it again once the message is heard (`_judge`). Under the
@@ -543,6 +555,7 @@ class Lifecycle:
     # ── event intake ────────────────────────────────────────────────────────
     def _on_event(self, method: str, p: dict) -> None:
         with self._cv:
+            self._hearing = True
             if self.c.ends_waits(self.session, method, p):
                 self._interruptions += 1
                 self._interruption = (method, p)
@@ -620,11 +633,12 @@ class Lifecycle:
     def _settle_later(self) -> None:
         with self._cv:
             self._settle_pending = False
-            # Only what the quiet gave: what a message in the reader's hands changed is read after its listeners (`_heard_by_all`).
-            given, above = set(self._settle()), set()
-            for frame_id in given:
-                self._above(frame_id, above)
-            self._judge(given, above)
+            for given in self._settle():
+                self._change(given)
+            # With a message of the page in the reader's hands, a wait answered now would be answered before the listeners still to
+            # hear it: the reader reads what the quiet gave after them (`_heard_by_all`).
+            if not self._hearing:
+                self._judge_changed()
 
     def _apply(self, method: str, p: dict):
         if method == "Page.ready":

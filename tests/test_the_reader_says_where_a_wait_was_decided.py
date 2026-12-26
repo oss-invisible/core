@@ -517,6 +517,52 @@ def test_a_quiet_given_at_a_message_of_something_else_decides_at_that_message(mo
     assert page.heard == ["Page.ready", "decided"]
 
 
+def quiet(page, since):
+    """Say when the page's network was last busy: `0` is long quiet enough, one in the future is not quiet yet."""
+    page.lifecycle._last_activity = page.lifecycle._last_crowded = since
+
+
+@pytest.mark.parametrize("taken", ["before-the-message", "during-the-message"])
+def test_the_clock_of_the_silence_answers_no_wait_while_a_message_of_the_page_is_being_heard(monkeypatch, taken):
+    """The clock fires between the page's listeners: a wait answered then would be answered before what they have still to say."""
+    page = Page()
+    held_clock(page, monkeypatch)
+    quiet(page, time.monotonic() + 3600)
+    waits = []
+
+    def take():
+        waits.append(page.lifecycle.state_wait("F1", "networkidle", decided=page.decided))
+        waits[0].look()
+
+    def halfway(method, params, session):
+        if taken == "during-the-message":
+            take()
+        quiet(page, 0)
+        page.lifecycle._settle_later()
+        page.heard.append("heard")
+
+    if taken == "before-the-message":
+        take()
+    page.add_listener(halfway)
+    page.say(("Runtime.console", {}))
+    assert page.heard == ["Runtime.console", "heard", "decided"]
+    assert waits[0].result() == "N1"
+
+
+def test_the_clock_of_the_silence_answers_by_itself_once_the_message_has_been_heard(monkeypatch):
+    """Nobody waiting at the end of a message leaves it just as heard: the clock answers a wait taken after it."""
+    page = Page()
+    held_clock(page, monkeypatch)
+    quiet(page, time.monotonic() + 3600)
+    page.say(("Runtime.console", {}))
+    wait = page.lifecycle.state_wait("F1", "networkidle", decided=page.decided)
+    wait.look()
+    quiet(page, 0)
+    page.lifecycle._settle_later()
+    assert page.heard[-1] == "decided"
+    assert wait.result() == "N1"
+
+
 @pytest.mark.parametrize("end", ["page", "connection"])
 def test_the_end_of_a_page_or_of_the_connection_ends_every_wait(end):
     page = Page()
