@@ -203,7 +203,7 @@ HELD = {
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
 HELD_WIDE = {
-    "prefs": "82b4cebfac921c211fe46a2ca0c7ff3d9aba4d055620cede57a23adfe1ab4df4",
+    "prefs": "070c48b84583879eb2483c2fc6d22e7cdaf8cabc0800824afb67efe1b52d8512",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -226,6 +226,11 @@ HELD_WIDE = {
     "hardware.disk_reserved_mib": "9cf96c7ea962e580e4573b3040517afd1ec517dd3d96e3b38d058f85f1f87745",
     "hardware.disk_size_gb": "8c43d87997bc55a213c0b614f7791cf70fd207ba2bfd34abaf5ff60d723c85e3",
     "hardware.max_touch_points": "b6538a393ef74feb290bda8eb5154c628f0763b295ad6bd33d60206313744dc6",
+    "hardware.platform_authenticator": "0e6b75304c65eb875ff062278ecc85b64072c396862c1d954d22e0ec63a7ef54",
+    "hardware.uvpaa_first_ms": "b389497b101d2592be340149d791b2875771f3b340d6546abf3aef4bf6f104b3",
+    "hardware.uvpaa_ms": "7dfcfbf5974ca705e0a184ebc9a5e625f3e2e323bbc2ed69dee197ad341856ec",
+    "hardware.speech_available_first_ms": "b778896f8ac05abeb9d14c923c8ccb5aba0431aa786bb1ce17afdfcae1fd9bb7",
+    "hardware.speech_available_ms": "7bb96a2c98028c71ba776f55728696626e8fc3d58c58ad21122b6876e414eff7",
     "hardware.voices": "51f6f09f9cb26d382a0b19722195f302da3f8b2a83b62da0b462a73557b6df4c",
     "hardware.fake_media_devices": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
     "hardware.media_enumeration_ms": "ef84bebc4cc59824585380e2adfe5fe91e530a4b42058abe69f5eb126be93493",
@@ -277,7 +282,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "7214987422a969841c0e12503f65f020467d7d952a00629a964e0f458ebfb354",
+    "prefs on Linux": "8ada3c431b20aeb83991839877d17b3ff2b43dcb6f8e33257a0e32a22fda5ea4",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
