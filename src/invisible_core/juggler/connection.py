@@ -279,7 +279,8 @@ class DeadlineClock:
     def join(self, timeout: Optional[float] = None) -> None:
         """Wait for the thread to end after `stop` (never from the thread itself: a deadline that closes its connection)."""
         if threading.current_thread() is not self._thread:
-            self._thread.join(timeout)
+            waiting.about_to_wait(False)
+            self._thread.join(timeout=timeout)
 
     def _run(self) -> None:
         while True:

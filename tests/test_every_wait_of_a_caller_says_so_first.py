@@ -12,13 +12,13 @@ import threading
 
 import pytest
 
-from invisible_core.juggler import _stroke, connection, injected, waiting
+from invisible_core.juggler import _stroke, connection, injected
 from invisible_core.juggler.deadline import Deadline
 
 # The limit only ends a hang: a wait that nothing ends is a failure, never an outcome.
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
-CLIENT = pathlib.Path(waiting.__file__).parent
+CLIENT = pathlib.Path(connection.__file__).parent
 #: The names a wait is called by in the client.
 WAITS = {"sleep", "wait", "_wait", "wait_for", "WaitForSingleObject"}
 #: The waits that say nothing themselves, by file and function, with the reason. A wait is added to the client with its saying, not here.
@@ -36,6 +36,14 @@ def _called(node: ast.Call) -> str:
     return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
 
 
+def _is_wait(node: ast.Call) -> bool:
+    if _called(node) != "join":
+        return _called(node) in WAITS
+    # A thread's `join` takes nothing, a `timeout` or a number; a joined string always has an argument that is not a number.
+    return (all(k.arg == "timeout" for k in node.keywords)
+            and all(isinstance(a, ast.Constant) and isinstance(a.value, (int, float)) for a in node.args))
+
+
 def _waits_of(source: pathlib.Path):
     """(function, line of the wait, whether an `about_to_wait` of that function stands before it), for every wait of a module."""
     for function in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
@@ -51,7 +59,7 @@ def _waits_of(source: pathlib.Path):
             todo.extend(ast.iter_child_nodes(node))
         said = [c.lineno for c in calls if _called(c) == "about_to_wait"]
         for call in calls:
-            if _called(call) in WAITS:
+            if _is_wait(call):
                 yield function.name, call.lineno, any(line < call.lineno for line in said)
 
 
@@ -72,6 +80,8 @@ def test_every_wait_of_the_client_says_so_before_it_waits():
 @pytest.fixture
 def told(monkeypatch):
     """What the hook was told, as (for_reply, thread); `then` is run by the hook, before the wait it announces."""
+    from invisible_core.juggler import waiting
+
     class Told(list):
         then = staticmethod(lambda: None)
 

@@ -829,7 +829,8 @@ class Browser:
         reaper = getattr(self.conn, "reaper", None)
         if reaper is None:
             return True
-        reaper.join(timeout)
+        waiting.about_to_wait(False)
+        reaper.join(timeout=timeout)
         return reaper.finished
 
     async def await_reaped(self, timeout: Optional[float] = None) -> bool:
