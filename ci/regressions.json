@@ -3317,6 +3317,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_a_launch_on_a_profile_in_use_writes_nothing.py::test_the_client_that_drives_the_browser_leaves_the_persona_file_of_a_profile_in_use",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a second launch on the profile of a running browser wrote its own persona.json there, and the client of the first browser took it for a person's edit: its open pages changed zone, languages, position and machine",
+  "fix": "oss-invisible/core@cb4b5a5e2b43ee55262d266195ee8acf2b2f503e",
+  "pr": "oss-invisible/core#508",
+  "added": "2026-12-23"
+ },
+ {
   "test": "tests/test_the_startup_of_the_engine_adds_no_name_to_its_environment.py::test_the_process_is_born_with_every_name_its_startup_writes",
   "os": [
    "linux",
@@ -3524,16 +3535,5 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
- },
- {
-  "test": "tests/test_a_launch_on_a_profile_in_use_writes_nothing.py::test_the_client_that_drives_the_browser_leaves_the_persona_file_of_a_profile_in_use",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a second launch on the profile of a running browser wrote its own persona.json there, and the client of the first browser took it for a person's edit: its open pages changed zone, languages, position and machine",
-  "fix": "oss-invisible/core@cb4b5a5e2b43ee55262d266195ee8acf2b2f503e",
-  "pr": "oss-invisible/core#508",
-  "added": "2026-12-23"
  }
 ]
