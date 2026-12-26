@@ -96,15 +96,15 @@ class NavigationMark(NamedTuple):
     events had ended the page's waits (`Connection.end_waits_when`), so one
     that arrives after the mark ends the wait for that navigation. How many
     documents the frame had committed: the next one is the new document. And
-    how many `goto`s had been asked of it and navigations it had started:
-    what a `goto` asked later took from the command (`Frame.taken_by_goto`)."""
+    how many `goto`s had been asked of it and events had been delivered: a
+    navigation started later is after the mark (`Frame.taken_by_goto`)."""
 
     navigation: Optional[str]
     same_document: int
     interruptions: int = 0
     commits: int = 0
     asked: int = 0
-    started: int = 0
+    heard: int = 0
 
 
 def _millis(seconds: float):
@@ -229,7 +229,8 @@ class Frame:
         either has committed or the first is aborted."""
         if self.asked == since.asked:
             return None
-        begun = list(self._started)[since.started:]
+        begun = [nav for nav, place in self._started.items()
+                 if place > since.heard]
         committed = {nav for _, nav, _ in self._commits}
         if not begun or begun[0] in committed:
             return None
@@ -1070,7 +1071,7 @@ class Lifecycle:
                 return NavigationMark(None, 0, self._interruptions)
             return NavigationMark(f.navigation, f.same_document,
                                   self._interruptions, len(f._commits),
-                                  f.asked, len(f._started))
+                                  f.asked, self.c.delivered)
 
     def wait_for_new_navigation(self, frame_id: str, since: "NavigationMark",
                                 state: Optional[str] = "load",

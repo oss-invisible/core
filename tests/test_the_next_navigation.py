@@ -52,10 +52,10 @@ def later(c, delay, *pairs):
 
 def test_the_mark_is_the_navigation_the_same_document_count_and_the_documents():
     c, v = loaded_frame()
-    assert v.mark("F1") == NavigationMark("N1", 0, commits=1, started=1)
+    assert v.mark("F1") == NavigationMark("N1", 0, commits=1, heard=4)
     c.dispatch_event("Page.sameDocumentNavigation",
                      {"frameId": "F1", "url": "http://x/#a"}, "S1")
-    assert v.mark("F1") == NavigationMark("N1", 1, commits=1, started=1)
+    assert v.mark("F1") == NavigationMark("N1", 1, commits=1, heard=5)
 
 
 def test_a_same_document_navigation_ends_the_wait_at_once():
@@ -223,11 +223,14 @@ def test_the_reader_decides_a_reload_on_its_document_not_on_a_move():
     assert wait.result() == "N2"
 
 
-def a_goto_over_a_command(command, messages, *, started=("N2",)):
+def a_goto_over_a_command(command, messages, *, started=("N2",), earlier=()):
     """A history command's wait, the navigations in `started` its own, and a `goto` sent over it: the engine reports `messages` before it
-    answers the goto's `Page.navigate` with N3. A callable among them is called there with the command's wait. Returns the number of
-    messages heard at each decision of that wait by the reader, and the wait."""
+    answers the goto's `Page.navigate` with N3. A callable among them is called there with the command's wait, and `earlier` are the
+    messages the page sent before the command was marked. Returns the number of messages heard at each decision of that wait by the
+    reader, and the wait."""
     c, v = loaded_frame()
+    for message in earlier:
+        c.dispatch_event(*message, "S1")
     since = v.mark("F1")
     heard, said = [], []
     wait = v.new_navigation_wait("F1", since, "load", new_document=command == "reload",
@@ -294,3 +297,17 @@ def test_a_goto_with_no_navigation_of_the_command_before_it_takes_nothing(comman
     said, wait = a_goto_over_a_command(command, (GOTO_STARTED, GOTO_COMMITTED, LOAD), started=())
     assert said == [3]
     assert wait.result() == "N3"
+
+
+#: The navigations a page had before the command: one stopped by another goto, then many that committed.
+EARLIER = ((_nav("Started", "E0"), _nav("Aborted", "E0", errorText="NS_ERROR_EARLIER"))
+           + tuple(message for n in range(1, 40) for message in (_nav("Started", "E%d" % n), _committed("E%d" % n))))
+
+
+@pytest.mark.parametrize("command", HISTORY)
+def test_a_goto_takes_the_navigation_of_the_command_among_many_earlier_ones(command):
+    """The command's navigations are the ones started after its mark, whatever the frame did before it."""
+    said, wait = a_goto_over_a_command(command, (GOTO_STARTED, STOPPED, GOTO_COMMITTED, LOAD), earlier=EARLIER)
+    with pytest.raises(NavigationError) as error:
+        wait.result()
+    assert "NS_BINDING_ABORTED" in str(error.value)
