@@ -1561,6 +1561,28 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_every_wait_of_a_caller_says_so_first.py::test_the_measurement_of_the_exit_of_a_proxy_is_said_before_it_starts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context with a proxy of its own waited for the measurement of the exit of that proxy without saying so: a consumer that relays the engine kept the place of the reply of the call until the measurement ended, and what waits behind that place (the end of the browser) waited for the proxy",
+  "fix": "oss-invisible/core@0d353e0913cf6c3bb272655385d6e86ff2eb6d69",
+  "pr": "oss-invisible/core#544",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_every_wait_of_a_caller_says_so_first.py::test_every_wait_of_the_core_says_so_before_it_waits",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "waits of the core outside the client (the measurement of a proxy's exit, a download in flight, the headless display, the trust and security state steps) started without the hook that tells a consumer to give up the place of a reply, and no guard read those modules",
+  "fix": "oss-invisible/core@0d353e0913cf6c3bb272655385d6e86ff2eb6d69",
+  "pr": "oss-invisible/core#544",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_the_hardware_report_is_the_snapshot_kept.py::test_a_report_with_other_bytes_than_the_snapshot_kept_is_refused_without_update",
   "os": [
    "linux",
@@ -3661,27 +3683,5 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
- },
- {
-  "test": "tests/test_every_wait_of_a_caller_says_so_first.py::test_the_measurement_of_the_exit_of_a_proxy_is_said_before_it_starts",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a context with a proxy of its own waited for the measurement of the exit of that proxy without saying so: a consumer that relays the engine kept the place of the reply of the call until the measurement ended, and what waits behind that place (the end of the browser) waited for the proxy",
-  "fix": "oss-invisible/core@0d353e0913cf6c3bb272655385d6e86ff2eb6d69",
-  "pr": "oss-invisible/core#544",
-  "added": "2026-12-26"
- },
- {
-  "test": "tests/test_every_wait_of_a_caller_says_so_first.py::test_every_wait_of_the_core_says_so_before_it_waits",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "waits of the core outside the client (the measurement of a proxy's exit, a download in flight, the headless display, the trust and security state steps) started without the hook that tells a consumer to give up the place of a reply, and no guard read those modules",
-  "fix": "oss-invisible/core@0d353e0913cf6c3bb272655385d6e86ff2eb6d69",
-  "pr": "oss-invisible/core#544",
-  "added": "2026-12-26"
  }
 ]
