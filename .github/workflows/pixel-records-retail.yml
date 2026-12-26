@@ -20,8 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-11-arm]
-    runs-on: ${{ matrix.runner }}
+        release: ["159.0", "162.0.2"]
+        parts: ["fallback,rest", "rest,fallback"]
+    runs-on: windows-2025
     timeout-minutes: 100
     env:
       TEMP: 'D:\a\_temp'
@@ -35,31 +36,20 @@ jobs:
         with:
           python-version: "3.12"
           architecture: x64
-      - name: fetch, verify and extract the two official builds
+      - name: fetch, verify and extract the official build of this job
         timeout-minutes: 12
-        run: |
-          python scripts/retail/firefox_build.py fetch --version 159.0 --platform win64 --work "$RUNNER_TEMP/ff159"
-          python scripts/retail/firefox_build.py fetch --version 162.0.2 --platform win64 --work "$RUNNER_TEMP/ff162"
-      - name: read retail 159.0 (the control) and compare it with the records
+        run: python scripts/retail/firefox_build.py fetch --version "${{ matrix.release }}" --platform win64 --work "$RUNNER_TEMP/ff"
+      - name: read it, one release per runner, in the order of the parts of this job
         timeout-minutes: 40
+        env:
+          PIXEL_PARTS: ${{ matrix.parts }}
         run: |
-          python scripts/pixels/scripts/capture_retail_pixels.py read "$RUNNER_TEMP/ff159/extracted/core" "$RUNNER_TEMP/out/159"
-          server=""
-          [ "${{ matrix.runner }}" = "windows-2025" ] && server="--server"
-          python scripts/pixels/scripts/capture_retail_pixels.py compare "$RUNNER_TEMP/out/159" $server
-      - name: read retail 162.0.2
-        timeout-minutes: 40
-        run: |
-          python scripts/pixels/scripts/capture_retail_pixels.py read "$RUNNER_TEMP/ff162/extracted/core" "$RUNNER_TEMP/out/162"
-          server=""
-          [ "${{ matrix.runner }}" = "windows-2025" ] && server="--server"
-          python scripts/pixels/scripts/capture_retail_pixels.py compare "$RUNNER_TEMP/out/162" $server
-          cp "$RUNNER_TEMP/ff162/build.json" "$RUNNER_TEMP/out/build-162.json"
-          cp "$RUNNER_TEMP/ff159/build.json" "$RUNNER_TEMP/out/build-159.json"
+          python scripts/pixels/scripts/capture_retail_pixels.py read "$RUNNER_TEMP/ff/extracted/core" "$RUNNER_TEMP/out/read"
+          cp "$RUNNER_TEMP/ff/build.json" "$RUNNER_TEMP/out/build.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
         with:
-          name: pixel-records-${{ matrix.runner }}
+          name: pixel-records-${{ matrix.release }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/out
           if-no-files-found: warn
           retention-days: 90

@@ -194,7 +194,7 @@ def read(folder: Path, out: Path) -> None:
         for section in SECTIONS:
             prefs = {**PREFS, "layout.css.devPixelsPerPx": scale}
             posted, data = b"", None
-            for part in ("fallback", "rest") if section == "TEXT" else ("",):
+            for part in tuple(os.environ.get("PIXEL_PARTS", "fallback,rest").split(",")) if section == "TEXT" else ("",):
                 print("%s at %s, part %s" % (section, scale, part or "whole"), flush=True)
                 one = visit(folder / "firefox.exe", {"/": ("text/html; charset=utf-8", page(section, part))}, prefs, {})
                 read_one = json.loads(one)
