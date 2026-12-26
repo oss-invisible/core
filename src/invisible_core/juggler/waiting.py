@@ -4,11 +4,13 @@ A consumer that has to know when the thread of a call stops making progress assi
 before the client sleeps, waits for a state of the browser, or waits for a reply that has not arrived. The wrapper uses it for the place
 of the reply of the running call among the messages of its client: a place is never held across a wait.
 
-⛔ THE HOOK RUNS WITH NO LOCK OF THE CORE HELD. A consumer that gives up a place delivers messages, and what is delivered may need the
-lock. A wait on a condition goes through `Sleeps`, which says it with the condition free.
+⛔ THE HOOK RUNS WITH NO LOCK OF THE CORE HELD, but for the two written at `about_to_wait`. A consumer that gives up a place delivers
+messages, and what is delivered may need the lock. A wait on a condition goes through `Sleeps`, which says it with the condition free,
+and a lock that may be busy is taken with `held`, which says the wait for it.
 """
+import contextlib
 import threading
-from typing import Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 
 def _nobody(for_reply: bool) -> None:
@@ -22,7 +24,26 @@ def _nobody(for_reply: bool) -> None:
 #: and run its callbacks, between the look at the reply and the call of the hook, or during it. What a consumer did for THAT reply in a
 #: callback of it is then done, and the hook must not undo it: a consumer that takes a place for a reply in its callback does not give
 #: that place up here.
+#:
+#: ⛔ TWO LOCKS OF THE CORE CAN BE HELD WHEN THE HOOK RUNS, and the consumer never asks for them in it:
+#: - `LiveState.exclusive`, the gate of the values of the persona file. It stays held across the commands of a context being made and of
+#:   a change being applied, which is what it guarantees, so their waits are said with it held;
+#: - whatever lock the writer of a command holds (`InjectedScript._scripts_lock`, the gate), on the error branch of a write to an engine
+#:   that is already gone (`Connection._engine_is_gone`).
 about_to_wait: Callable[[bool], None] = _nobody
+
+
+@contextlib.contextmanager
+def held(lock: Any) -> Iterator[None]:
+    """`with lock`, where the wait for it is said when there is one: the lock is tried first and only a busy one is announced, so a
+    call that waits for nothing says nothing. A thread that holds a re-entrant lock already takes it again without a word."""
+    if not lock.acquire(blocking=False):
+        about_to_wait(False)
+        lock.acquire()
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 class Sleeps:

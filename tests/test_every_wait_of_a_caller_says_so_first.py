@@ -135,7 +135,7 @@ def test_the_reply_can_be_there_when_the_hook_hears_of_its_wait(told):
     reply.add_done_callback(lambda _: happened.append("callback"))
     the_reader.append(lambda: conn._settle(1, ready, box, {"result": {}}))
     told.then = lambda: happened.append("hook")
-    assert reply.wait(5.0) == ({}, 0)
+    assert reply.wait(None) == ({}, 0)
     assert happened == ["callback", "hook"] and told == [(True, threading.current_thread())]
 
 
@@ -210,7 +210,8 @@ def test_no_hook_is_called_under_a_lock():
 # The waits on a lock or a condition of the client, each as the state it needs: (the lock, what ends the wait, the wait, its answer).
 
 class _Counted(threading.Condition):
-    """A condition that counts the times it was slept on."""
+    """A condition that counts the times it was slept on, and does not sleep: the loop reads the state again, so a wait that should
+    not have slept is told by the count and never by the time it takes."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -218,7 +219,7 @@ class _Counted(threading.Condition):
 
     def wait(self, timeout=None):
         self.slept += 1
-        return super().wait(timeout)
+        return True
 
 
 def _output(exited: bool):
@@ -229,12 +230,12 @@ def _output(exited: bool):
 
 def _ready_line():
     output, process = _output(exited=False)
-    return output._cv, lambda: setattr(output, "_ready", True), lambda: output.wait_for_ready(process, 5.0), True
+    return output._cv, lambda: setattr(output, "_ready", True), lambda: output.wait_for_ready(process, None), True
 
 
 def _last_lines_of_a_browser_that_exited():
     output, process = _output(exited=True)
-    return output._cv, lambda: setattr(output, "_eof", True), lambda: output.wait_for_ready(process, 5.0), False
+    return output._cv, lambda: setattr(output, "_eof", True), lambda: output.wait_for_ready(process, None), False
 
 
 def _end_of_the_output():
@@ -245,18 +246,18 @@ def _end_of_the_output():
 def _session_of_a_new_page():
     browser = instance.Browser.__new__(instance.Browser)
     browser._sessions_ready, browser._sessions, browser._detached, browser._conn_gone = _Counted(), {}, set(), False
-    return browser._sessions_ready, lambda: browser._sessions.update(T="S"), lambda: browser.session_for("T", 5.0), "S"
+    return browser._sessions_ready, lambda: browser._sessions.update(T="S"), lambda: browser.session_for("T", None), "S"
 
 
 def _world_of_a_frame():
     script = _page_without_a_world()
     script._contexts_changed = _Counted()
     return (script._contexts_changed, lambda: script.contexts.update({("frame", "utility"): "context"}),
-            lambda: script._world("frame", "utility", Deadline(5.0)), "context")
+            lambda: script._world("frame", "utility", Deadline(None)), "context")
 
 
 class _Navigates(EventListeners):
-    def send_placed(self, method, params=None, session=None, timeout=30.0):
+    def send_placed(self, method, params=None, session=None, timeout=None):
         return {"navigationId": None}, 0
 
 
@@ -270,32 +271,32 @@ def _page():
 
 def _page_ready():
     page, _ = _page()
-    return page._cv, lambda: setattr(page, "ready", True), lambda: page.wait_for_page_ready(5.0), None
+    return page._cv, lambda: setattr(page, "ready", True), lambda: page.wait_for_page_ready(None), None
 
 
 def _main_frame():
     page, _ = _page()
     page.main_frame = None
-    return page._cv, lambda: setattr(page, "main_frame", "F1"), lambda: page.wait_for_main_frame(5.0), "F1"
+    return page._cv, lambda: setattr(page, "main_frame", "F1"), lambda: page.wait_for_main_frame(None), "F1"
 
 
 def _navigation_start():
     page, frame = _page()
-    return page._cv, lambda: setattr(frame, "navigation", "N1"), lambda: page.wait_for_navigation_start("F1", None, 5.0), "N1"
+    return page._cv, lambda: setattr(frame, "navigation", "N1"), lambda: page.wait_for_navigation_start("F1", None, None), "N1"
 
 
 def _new_navigation():
     page, frame = _page()
     since = lifecycle.NavigationMark(None, 0, 0)
     return (page._cv, lambda: setattr(frame, "navigation", "N1"),
-            lambda: page.wait_for_new_navigation("F1", since, None, 5.0), "N1")
+            lambda: page.wait_for_new_navigation("F1", since, None, None), "N1")
 
 
 def _action_signals():
     page, _ = _page()
     page._link_clicks = 1
     since = lifecycle.NavigationMark(None, 0, 0)
-    return page._cv, lambda: setattr(page, "_link_clicks", 0), lambda: page.wait_for_action_signals("F1", since, 5.0), None
+    return page._cv, lambda: setattr(page, "_link_clicks", 0), lambda: page.wait_for_action_signals("F1", since, None), None
 
 
 def _load_state():
@@ -305,12 +306,12 @@ def _load_state():
         frame.navigation = "N1"
         frame.states.add("load")
 
-    return page._cv, loaded, lambda: page.wait_for_state("F1", "load", timeout=5.0), "N1"
+    return page._cv, loaded, lambda: page.wait_for_state("F1", "load", timeout=None), "N1"
 
 
 def _same_document():
     page, frame = _page()
-    return (page._cv, lambda: setattr(frame, "same_document", 1), lambda: page.goto("http://x/#a", timeout=5.0),
+    return (page._cv, lambda: setattr(frame, "same_document", 1), lambda: page.goto("http://x/#a", timeout=None),
             {"navigationId": None, "landed": None, "url": ""})
 
 
@@ -324,7 +325,7 @@ class _Replies(EventListeners):
     def send_async(self, method, params=None, session=None):
         return connection.PendingReply(None, method, 1, self.ready, self.box)
 
-    def send(self, method, params=None, session=None, timeout=30.0):
+    def send(self, method, params=None, session=None, timeout=None):
         return self.send_async(method, params, session).wait(timeout)[0]
 
     def arrives(self) -> None:
@@ -346,12 +347,12 @@ def _init_script_removed():
 
 
 def _another_thread_changes(lock, change) -> bool:
-    """True when a thread that is not the waiting one took `lock`, with a limit, and made `change` under it. Without the lock the
-    change is made too: a wait that holds it then ends, and the test says why instead of hanging."""
+    """True when a thread that is not the waiting one took `lock`, without waiting for it, and made `change` under it. Without the lock
+    the change is made too: a wait that holds it then ends by the state, and the test says why."""
     taken = []
 
     def run() -> None:
-        taken.append(lock.acquire(timeout=2))
+        taken.append(lock.acquire(blocking=False))
         change()
         if taken[0]:
             if isinstance(lock, threading.Condition):
@@ -378,3 +379,102 @@ def test_the_hook_runs_with_the_lock_free_and_what_changes_meanwhile_is_seen_at_
     assert free == [True], "another thread could not take the lock while the wait was being said"
     assert getattr(lock, "slept", 0) == 0, "the wait slept on a state that had changed while the lock was free"
     assert told == [(for_reply, threading.current_thread())]
+
+
+# The gate of the values of the persona file (`Browser._values_held`).
+
+def _browser_with_the_gate(gate) -> instance.Browser:
+    browser = instance.Browser.__new__(instance.Browser)
+    browser.live = None if gate is None else SimpleNamespace(exclusive=gate)
+    return browser
+
+
+class _HeldByAnother:
+    """A lock somebody else holds: it is given back when the thread under test waits for it, and `steps` keeps the order."""
+
+    def __init__(self, steps) -> None:
+        self.lock, self.steps = threading.Lock(), steps
+        self.lock.acquire()
+
+    def acquire(self, blocking=True):
+        if not blocking:
+            self.steps.append("tried")
+            return self.lock.acquire(blocking=False)
+        self.steps.append("waited")
+        self.lock.release()                      # the other one is done
+        return self.lock.acquire()
+
+    def release(self):
+        self.lock.release()
+
+    def __enter__(self):
+        return self.acquire()
+
+    def __exit__(self, *exc):
+        self.release()
+
+
+def test_a_gate_held_by_another_is_said_before_it_is_waited_for(told):
+    steps = []
+    told.then = lambda: steps.append("said")
+    gate = _HeldByAnother(steps)
+    with _browser_with_the_gate(gate)._values_held():
+        assert gate.lock.locked()
+    assert not gate.lock.locked()
+    assert steps == ["tried", "said", "waited"] and told == [(False, threading.current_thread())]
+
+
+def test_a_gate_that_is_free_or_the_threads_own_is_no_wait(told):
+    gate = threading.RLock()
+    browser = _browser_with_the_gate(gate)
+    with browser._values_held():
+        with browser._values_held():
+            assert not _another_thread_takes(gate)
+    assert _another_thread_takes(gate)
+    with _browser_with_the_gate(None)._values_held():
+        pass
+    assert told == []
+
+
+def _another_thread_takes(lock) -> bool:
+    taken = []
+
+    def run() -> None:
+        taken.append(lock.acquire(blocking=False))
+        if taken[0]:
+            lock.release()
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join()
+    return taken == [True]
+
+
+def test_the_gate_of_the_values_stays_held_across_the_commands_it_guards(told):
+    """The first exception written at `about_to_wait`: the wait of a command sent with the gate held is said with it held, and the
+    consumer never asks for the gate in the hook."""
+    browser = _browser_with_the_gate(threading.RLock())
+    browser.conn = engine = _Replies()
+    free = []
+
+    def the_hook() -> None:
+        free.append(_another_thread_takes(browser.live.exclusive))
+        engine.arrives()
+
+    told.then = the_hook
+    with browser._values_held():
+        browser.context_send("Browser.setInitScripts", {"browserContextId": "C1", "scripts": []})
+    assert free == [False] and told == [(True, threading.current_thread())]
+
+
+def test_a_call_never_takes_the_gate_of_the_values_without_saying_its_wait():
+    """A plain `with` on the gate, or a plain `acquire`, waits for it without a word: the client takes it with `waiting.held`."""
+    plain = []
+    for source in sorted(CLIENT.glob("*.py")):
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+            if isinstance(node, (ast.With, ast.AsyncWith)):
+                plain += ["%s:%d" % (source.name, node.lineno) for item in node.items
+                          if ast.unparse(item.context_expr).endswith(".exclusive")]
+            elif isinstance(node, ast.Call) and ast.unparse(node.func).endswith(".exclusive.acquire"):
+                plain.append("%s:%d" % (source.name, node.lineno))
+    assert not plain, "the gate of the values is waited for without a word: %s" % ", ".join(plain)

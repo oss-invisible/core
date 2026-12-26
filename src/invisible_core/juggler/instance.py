@@ -567,8 +567,9 @@ class Browser:
     # ── the persona file ────────────────────────────────────────────────────
     def _values_held(self):
         """The session's values stay as they are while a context is made, from the values it follows to its place in `contexts`: a change of the
-        persona file is applied before the context or after it, never between (`LiveState.exclusive`). No lock without a persona file."""
-        return contextlib.nullcontext() if self.live is None else self.live.exclusive
+        persona file is applied before the context or after it, never between (`LiveState.exclusive`). No lock without a persona file. A gate
+        that is busy is a wait, and it is said (`waiting.held`)."""
+        return contextlib.nullcontext() if self.live is None else waiting.held(self.live.exclusive)
 
     def _session_position(self) -> Optional[Dict[str, float]]:
         """The position the session declares now, as a ``geolocation`` option, or nothing when the session declares none."""
