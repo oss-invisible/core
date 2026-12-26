@@ -1297,6 +1297,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_a_hidden_location_is_taken_from_the_exit_network.py::test_zone_language_and_position_of_a_hidden_exit_are_those_of_one_country[troll]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an exit whose record in the geo database says no place (a zone no Windows PC shows, or a fixed offset for a country with no zone) declared Etc/UTC or a zone of another part of the world, with the language and the position of the record: a machine that does not exist",
+  "fix": "oss-invisible/core@f312ed4d2fdcefc78cd6f2e7d6a4b0313040b24c",
+  "pr": "oss-invisible/core#537",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_the_round_when_no_pull_request_covers_the_commit",
   "os": [
    "linux",
