@@ -17,6 +17,7 @@ import ast
 import pathlib
 import re
 import types
+from types import SimpleNamespace
 
 import pytest
 
@@ -251,6 +252,7 @@ def _recording_actions(**answers):
     a.c = rec
     a.session = "s"
     a.keyboard = None
+    a.position = (0.0, 0.0)  # where `__init__` puts the pointer
     return a, rec
 
 
@@ -287,6 +289,21 @@ def test_a_select_reached_through_its_label_is_the_one_both_halves_use():
     selected = [params for method, params in rec.sent if method == "Page.selectOptions"]
     assert selected == [{"frameId": "main", "objectId": "the-select", "indices": [0, 1]}]
     assert "the-select" in rec.disposed
+
+
+def test_an_option_named_by_its_node_reaches_the_injected_script_as_a_node():
+    """`select_option(element=)`: the injected script compares a node with the
+    options of the select by identity, so each node is an argument of its own.
+
+    Known-bad: put the objectId in the list of options. It arrives as an object
+    with no `value`, `label` or `index`, which matches every option, and the
+    first one is picked."""
+    a, rec = _recording_actions(
+        retarget="the-select", selectOptions={"indices": [1], "values": ["b"]})
+    assert a.select_option("#s", [], elements=["the-option"], timeout=2.0) == ["b"]
+    [(declaration, args)] = [(d, args) for d, args in rec.calls if "injected.selectOptions(" in d]
+    assert args == ({"objectId": "the-select"}, [], {"objectId": "the-option"})
+    assert "[...nodes, ...o]" in declaration
 
 
 def test_an_element_gone_from_the_page_is_retried_and_never_selected():
@@ -422,3 +439,25 @@ def test_no_declaration_that_moves_the_focus_is_made_inside_the_message():
                 missing.append("%s:%d %s" % (source.name, node.lineno, texts[0]))
     assert seen >= 6, "the walk found only %d of the six calls: it no longer reads them" % seen
     assert not missing, "made inside the message: %s" % missing
+
+
+def _mouse(rec):
+    return [(p["type"], p["x"], p["y"], p["modifiers"]) for m, p in rec.sent if m == "Page.dispatchMouseEvent"]
+
+
+def test_every_move_of_a_hover_carries_the_modifiers_it_was_given():
+    a, rec = _recording_actions()
+    a.hover("#x", modifiers=4)
+    moves = _mouse(rec)
+    assert moves and {(kind, mask) for kind, _x, _y, mask in moves} == {("mousemove", 4)}, moves
+
+
+@pytest.mark.parametrize("act", ["click", "dblclick"])
+def test_the_steps_of_a_click_are_a_straight_line_to_the_point(act):
+    a, rec = _recording_actions()
+    a.keyboard = SimpleNamespace(modifier_mask=lambda: 0)  # no modifier held: a click asks its keyboard
+    a.pointer_persona = None  # humanising off: no rest before the press
+    getattr(a, act)("#x", steps=4)
+    moves = [(x, y) for kind, x, y, _mask in _mouse(rec) if kind == "mousemove"]
+    assert moves == [(100.0, 75.0), (200.0, 150.0), (300.0, 225.0), (400.0, 300.0)]
+

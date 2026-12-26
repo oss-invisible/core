@@ -174,3 +174,14 @@ def test_a_source_that_appears_late_is_pressed_where_the_chooser_says():
     a = Actions(c, "S", _Lifecycle(), _Late(), acts=PageActs(1))
     a.drag_and_drop("#source", "#target", source_position=lambda frame, element: {"x": 5, "y": 6})
     assert _buttons(c)[0] == ("mousedown", 15.0, 26.0)
+
+
+def test_the_steps_of_a_drag_are_a_straight_line_to_the_target():
+    a, c = _actions()
+    a.drag_and_drop("#source", "#target", steps=4)
+    events = [p for m, p in c.sent if m == "Page.dispatchMouseEvent"]
+    pressed = next(i for i, p in enumerate(events) if p["type"] == "mousedown")
+    assert [(p["type"], p["x"], p["y"]) for p in events[pressed + 1:]] == [
+        ("mousemove", 130.0, 87.5), ("mousemove", 200.0, 135.0), ("mousemove", 270.0, 182.5), ("mousemove", 340.0, 230.0),
+        ("mouseup", 340.0, 230.0)]
+
