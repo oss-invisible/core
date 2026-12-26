@@ -1,7 +1,8 @@
 {
  "_meta": {
-  "source": "the share of Windows devices with a platform authenticator ready, per generation and for Firefox on Windows (sources/platform-authenticator.json, Corbado passkey benchmark 2026), redistributed over the declared Windows versions (windows_versions.json) so that their mean is the share of Firefox on Windows",
+  "source": "the share of Windows devices with a platform authenticator ready, per generation and for Firefox on Windows (sources/platform-authenticator.json, Corbado passkey benchmark 2026), redistributed between Windows 10 and 11 by their shares among the users of Firefox (sources/mozilla-hardware-report.json) so that the mean over those users is the share of Firefox on Windows; the sources have different periods: windows: end of 2025; firefox_on_windows: first quarter of 2026; windows_10_and_11_shares: week 2026-12-07",
   "sha256": "f67ddff80c1fde6a2389b1cb86885981300275451308911f1b06893af5fa1500",
+  "sha256 of the report's figures": "b43ef7b4d1974da961416bfbca976e653720a5a56bc295e710971e863f90c6a6",
   "script": "scripts/tables/platform_authenticator.py"
  },
  "kind": "one",
@@ -16,11 +17,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -31,11 +32,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -46,11 +47,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -61,11 +62,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -76,11 +77,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -91,11 +92,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -106,11 +107,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -121,11 +122,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -136,11 +137,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -151,11 +152,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -166,11 +167,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -181,11 +182,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -196,11 +197,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -211,11 +212,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -226,11 +227,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -241,11 +242,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -256,11 +257,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -271,11 +272,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -286,11 +287,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -301,11 +302,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -316,11 +317,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -331,11 +332,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -346,11 +347,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -361,11 +362,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -376,11 +377,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -391,11 +392,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -406,11 +407,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -421,11 +422,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -436,11 +437,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -451,11 +452,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -466,11 +467,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -481,11 +482,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -496,11 +497,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -511,11 +512,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -526,11 +527,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -541,11 +542,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -556,11 +557,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -571,11 +572,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -586,11 +587,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -601,11 +602,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -616,11 +617,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -631,11 +632,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -646,11 +647,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -661,11 +662,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -676,11 +677,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -691,11 +692,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -706,11 +707,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -721,11 +722,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -736,11 +737,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -751,11 +752,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -766,11 +767,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -781,11 +782,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -796,11 +797,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -811,11 +812,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -826,11 +827,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -841,11 +842,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -856,11 +857,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -871,11 +872,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -886,11 +887,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -901,11 +902,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -916,11 +917,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -931,11 +932,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -946,11 +947,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -961,11 +962,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -976,11 +977,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -991,11 +992,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1006,11 +1007,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1021,11 +1022,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1036,11 +1037,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1051,11 +1052,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1066,11 +1067,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1081,11 +1082,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1096,11 +1097,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1111,11 +1112,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1126,11 +1127,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1141,11 +1142,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1156,11 +1157,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1171,11 +1172,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1186,11 +1187,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1201,11 +1202,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1216,11 +1217,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1231,11 +1232,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   },
@@ -1246,11 +1247,11 @@
    "options": [
     {
      "value": false,
-     "weight": 340000
+     "weight": 296108
     },
     {
      "value": true,
-     "weight": 660000
+     "weight": 703892
     }
    ]
   }
