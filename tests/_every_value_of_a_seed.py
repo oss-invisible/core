@@ -142,9 +142,23 @@ ONE_BUILD_PREFS = (
 )
 
 
-def without_the_one_build_prefs(prefs):
-    """The prefs without `ONE_BUILD_PREFS`, each of which has to be there."""
+#: The pref added after the ones of one build so that the browser loads no page outside its context: the same value for every seed.
+NO_PAGE_OUTSIDE_A_CONTEXT_PREFS = ("browser.pagethumbnails.capturing_disabled",)
+
+
+def without_the_prefs_of_no_page_outside_its_context(prefs):
+    """The prefs without `NO_PAGE_OUTSIDE_A_CONTEXT_PREFS`, each of which has to be there."""
     prefs = dict(prefs)
+    for name in NO_PAGE_OUTSIDE_A_CONTEXT_PREFS:
+        del prefs[name]
+    return prefs
+
+
+def without_the_one_build_prefs(prefs):
+    """The prefs without `ONE_BUILD_PREFS`, each of which has to be there.
+
+    What came after them goes first: `NO_PAGE_OUTSIDE_A_CONTEXT_PREFS`."""
+    prefs = without_the_prefs_of_no_page_outside_its_context(prefs)
     for name in ONE_BUILD_PREFS:
         del prefs[name]
     return prefs
