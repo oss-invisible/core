@@ -4,7 +4,7 @@ from __future__ import annotations
 import zipfile
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Tuple, cast
 
 from ..data import RETAIL, read
 from .._webgl_personas import _gfx_devices
@@ -1058,7 +1058,7 @@ def _later_times(table: str) -> Tuple[Option, ...]:
 
 def _later_draws(seed: int, table: str, times: Tuple[Option, ...]) -> Tuple[int, ...]:
     """A draw each, in a stream of its own, over the measured times."""
-    return tuple(pick_option(seed, "hardware.%s.%d" % (table, i), times) for i in range(_LATER_CALLS))
+    return tuple(cast(int, pick_option(seed, "hardware.%s.%d" % (table, i), times)) for i in range(_LATER_CALLS))
 
 
 _UVPAA_LATER_TIMES = _later_times("uvpaa_ms")
