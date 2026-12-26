@@ -1693,6 +1693,17 @@
   "added": "2026-12-26"
  },
  {
+  "test": "tests/test_the_reader_says_where_a_wait_was_decided.py::test_a_command_nobody_asks_about_reaches_send_async_as_it_always_did",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`send_placed` handed `on_done=None` to `send_async` when nobody had asked for it, so a stand-in written for the three arguments `send_async` was always called with, as a consumer's unit test has, raised TypeError",
+  "fix": "oss-invisible/core@33eefc2e8e9199dac1841c2ab7debd55e10d9cb4",
+  "pr": "oss-invisible/core#541",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_behind_an_http_proxy_with_credentials_every_probe_sends_them_as_the_retail_does.py::test_a_password_that_is_not_ascii_reaches_the_proxy_as_the_retail_sends_it_and_every_form_is_accepted",
   "os": [
    "linux",
