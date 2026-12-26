@@ -85,6 +85,24 @@ NOISE_AS_BEFORE = "EVERY_VALUE_OF_A_SEED_NOISE_SEED_OF_EIGHT"
 EIGHT_NOISE_SEEDS = (5, 6, 9, 11, 16, 19, 20, 28)
 
 
+#: With this variable set (or `AS_THREE`), the two codec prefs say HEVC as they did before it was "no" on every seed.
+HEVC_AS_BEFORE = "EVERY_VALUE_OF_A_SEED_HEVC_DECODED"
+
+
+def hevc_of_before(prefs):
+    """The two codec prefs with HEVC decoded in software and hardware and its two rows of decodingInfo all true, as
+    every seed declared it before it was "no" (test_codec_tables_are_retail_on_every_persona.py)."""
+    prefs = dict(prefs)
+    support = prefs["zoom.stealth.media.decode_support"].split(chr(10))
+    support[support.index("video/hevc|no")] = "video/hevc|swhw"
+    info = prefs["zoom.stealth.media.decoding_info"].split(chr(10))
+    for family in ("hev1", "hvc1"):
+        info[info.index("video/mp4|%s|000" % family)] = "video/mp4|%s|111" % family
+    prefs["zoom.stealth.media.decode_support"] = chr(10).join(support)
+    prefs["zoom.stealth.media.decoding_info"] = chr(10).join(info)
+    return prefs
+
+
 def noise_seed_of_before(seed):
     return pick_option(seed, "webgl.render_noise_seed", [option(value, 1) for value in EIGHT_NOISE_SEEDS])
 
@@ -110,6 +128,8 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
+    if os.environ.get(HEVC_AS_BEFORE) or os.environ.get(AS_THREE):
+        prefs = hevc_of_before(prefs)
     if not os.environ.get(AS_THREE):
         return prefs
     before = with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs))))
