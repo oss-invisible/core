@@ -36,6 +36,7 @@ def test_the_release_is_the_port_declaration_s_while_one_is_open_and_the_seal_s_
     assert port_release.served(tmp_path) == "159.0"
     (tmp_path / port_release.PORT).write_text(json.dumps({"upstream_version": "162.0.2"}), encoding="utf-8")
     assert port_release.served(tmp_path) == "162.0.2"
+    assert port_release.released(tmp_path) == "159.0"  # the release a port leaves stays the seal's
 
 
 def test_one_command_writes_the_release_into_the_requests_and_nothing_else(tmp_path, capsys):

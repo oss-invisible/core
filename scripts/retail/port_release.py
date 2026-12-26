@@ -3,6 +3,8 @@
 
     python scripts/retail/port_release.py                      prints the release: engine_port.json while a port is
                                                                open, else the bundled seal
+    python scripts/retail/port_release.py --released           prints the release of the bundled seal, the one a
+                                                               port leaves
     python scripts/retail/port_release.py --captures 162.0.2   writes that release into captures/REQUEST.json
                                                                (add --geometry for WINDOW_GEOMETRY_REQUEST.json
                                                                too, --gfx for GFX_REQUEST.json)
@@ -30,10 +32,16 @@ GFX = Path("captures") / "GFX_REQUEST.json"
 FIELD = re.compile(r'("firefox_version"\s*:\s*")[^"]*(")')
 
 
+def released(root: Path = ROOT) -> str:
+    """The release of the engine the bundled seal names: the one a port leaves."""
+    return json.loads((root / SEAL).read_text(encoding="utf-8"))["upstream_version"]
+
+
 def served(root: Path = ROOT) -> str:
     """The release the branch is for: engine_port.json's while a port is open, else the bundled seal's."""
-    source = root / PORT if (root / PORT).is_file() else root / SEAL
-    return json.loads(source.read_text(encoding="utf-8"))["upstream_version"]
+    if (root / PORT).is_file():
+        return json.loads((root / PORT).read_text(encoding="utf-8"))["upstream_version"]
+    return released(root)
 
 
 def write_request(path: Path, version: str) -> None:
@@ -48,12 +56,13 @@ def write_request(path: Path, version: str) -> None:
 
 def main(argv: Optional[List[str]] = None, root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(prog="port_release.py")
+    parser.add_argument("--released", action="store_true")
     parser.add_argument("--captures", metavar="VERSION")
     parser.add_argument("--geometry", action="store_true")
     parser.add_argument("--gfx", action="store_true")
     args = parser.parse_args(argv)
     if args.captures is None:
-        print(served(root))
+        print(released(root) if args.released else served(root))
         return 0
     paths = [root / REQUEST] + ([root / GEOMETRY] if args.geometry else []) + ([root / GFX] if args.gfx else [])
     for path in paths:
