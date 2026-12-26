@@ -51,6 +51,12 @@ def test_a_table_is_what_its_script_writes(tmp_path, script, tables):
         _same(tmp_path / f"{name}.json", DATA / f"{name}.json")
 
 
+def test_the_table_of_a_hidden_place_is_what_its_script_writes(tmp_path):
+    """Known-bad: a weight of hidden_location.json changed by hand, or its figures changed without the table."""
+    _script("hidden_location").write(tmp_path)
+    _same(tmp_path / "hidden_location.json", DATA.parent / "exit" / "hidden_location.json")
+
+
 def _sum_of_python_3_11(values, start=0):
     """The builtin sum before Python 3.12: left to right, with no compensation of the floats' rounding."""
     total = start
@@ -106,12 +112,12 @@ def test_every_table_names_its_script_and_the_script_writes_it():
 def test_the_sources_and_the_tables_have_lf_line_ends_in_every_checkout():
     """A table names the sha256 of its source, so the bytes are the same everywhere: LF as written, and no conversion
     by git (.gitattributes). Known-bad: a Windows checkout with core.autocrlf, which rewrote both with CRLF."""
-    for path in sorted((SCRIPTS / "sources").glob("*.json")) + sorted(DATA.glob("*.json")):
+    for path in sorted((SCRIPTS / "sources").glob("*.json")) + sorted(DATA.glob("*.json")) + sorted(DATA.parent.glob("exit/*.json")):
         assert b"\r\n" not in path.read_bytes(), path.name
         json.loads(path.read_text(encoding="utf-8"))
     for path in sorted((SCRIPTS / "sources").glob("*.csv")):
         assert b"\r\n" not in path.read_bytes(), path.name
     rules = [line.split() for line in (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.startswith("#")]
-    for folder in ("src/invisible_core/data/machine/**", "scripts/tables/sources/**"):
+    for folder in ("src/invisible_core/data/machine/**", "src/invisible_core/data/exit/**", "scripts/tables/sources/**"):
         assert [folder, "-text"] in rules, folder
