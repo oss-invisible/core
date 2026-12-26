@@ -163,9 +163,7 @@ name: retail-window-geometry
 # `push` only for main, a new push to a pull request replaces the run it supersedes.
 on:
   push:
-    branches: [main]
-    paths: [captures/WINDOW_GEOMETRY_REQUEST.json]
-  pull_request:
+    branches: [study/geometry175-162]
     paths: [captures/WINDOW_GEOMETRY_REQUEST.json]
 
 permissions:
