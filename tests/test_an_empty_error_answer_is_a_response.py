@@ -61,8 +61,13 @@ def requested(frame, navigation, url=URL, rid="R1"):
             {"requestId": rid, "frameId": frame, "navigationId": navigation, "url": url, "method": "GET"})
 
 
-def answered(status, rid="R1"):
-    return ("Network.responseReceived", {"requestId": rid, "status": status})
+def answered(status, rid="R1", encoding=None):
+    headers = [{"name": "content-encoding", "value": encoding}] if encoding else []
+    return ("Network.responseReceived", {"requestId": rid, "status": status, "headers": headers})
+
+
+def finished(size=0, rid="R1"):
+    return ("Network.requestFinished", {"requestId": rid, "encodedBodySize": size, "transferSize": size})
 
 
 def failed(error, rid="R1"):
@@ -172,3 +177,59 @@ def test_a_navigation_after_the_answer_that_is_not_its_error_page_stays_its_own(
     frame = v.frames["F1"]
     assert (frame.navigation, frame.url, frame.aborted["N1"]) == ("N2", url, EMPTY)
     assert frame.states >= {"commit", "load"}
+
+
+def unsized_answer(status, size=0, encoding=None, late=False):
+    """No Content-Length: the request ends well and the empty document commits. `late` is the other order the
+    parent and the content process may deliver it in, the commit before the end of the request."""
+    end = finished(size)
+    document = (committed("F1", "N1", URL), fired("F1", "DOMContentLoaded"))
+    return ((started("F1", "N1"), requested("F1", "N1"), answered(status, encoding=encoding))
+            + (document + (end,) if late else (end,) + document))
+
+
+def error_page_over():
+    """The error page the engine loads over the empty document: a navigation with no request."""
+    return (started("F1", "N2"), committed("F1", "N2", URL), fired("F1", "DOMContentLoaded"))
+
+
+def watch(v):
+    told = []
+    v.announce = lambda what, frame_id, url=None, **detail: told.append((what, detail.get("navigation")))
+    return told
+
+
+@pytest.mark.parametrize("status, size, encoding, late", [
+    (404, 0, None, False), (500, 0, None, False), (404, 0, None, True), (503, 20, "gzip", False)])
+def test_an_answer_with_no_length_ends_on_its_error_page_and_is_told_once(status, size, encoding, late):
+    c, v = page()
+    told = watch(v)
+    c.after_navigate = unsized_answer(status, size, encoding, late) + error_page_over()
+    result = v.goto(URL)
+    assert (result["navigationId"], result["landed"], result["url"]) == ("N1", "N1", URL)
+    frame = v.frames["F1"]
+    assert frame.error_page and frame.states >= {"commit", "domcontentloaded", "load"}
+    assert [t for t in told if t[0] == "commit"] == [("commit", "N1")]
+
+
+@pytest.mark.parametrize("status, size", [(404, 0), (404, 9), (200, 0)])
+def test_a_document_that_loads_keeps_what_comes_after_its_own(status, size):
+    """A fulfilled body has no size either: once the document loaded, a navigation with no request is its own."""
+    c, v = page()
+    told = watch(v)
+    c.feed(*unsized_answer(status, size), fired("F1", "load"), *error_page_over())
+    frame = v.frames["F1"]
+    assert (frame.navigation, frame.error_page) == ("N2", False)
+    assert [t for t in told if t[0] == "commit"] == [("commit", "N1"), ("commit", "N2")]
+    assert "load" not in frame.states
+
+
+def test_a_request_of_the_page_after_an_answer_with_no_length_stays_its_own():
+    c, v = page()
+    told = watch(v)
+    c.feed(*unsized_answer(404), started("F1", "N2"), requested("F1", "N2", URL, "R2"), answered(200, "R2"),
+           finished(9, "R2"), committed("F1", "N2", URL), fired("F1", "DOMContentLoaded"))
+    frame = v.frames["F1"]
+    assert (frame.navigation, frame.error_page) == ("N2", False)
+    assert [t for t in told if t[0] == "commit"] == [("commit", "N1"), ("commit", "N2")]
+    assert "load" not in frame.states
