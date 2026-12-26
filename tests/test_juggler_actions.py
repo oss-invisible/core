@@ -300,7 +300,7 @@ def test_an_option_named_by_its_node_reaches_the_injected_script_as_a_node():
     first one is picked."""
     a, rec = _recording_actions(
         retarget="the-select", selectOptions={"indices": [1], "values": ["b"]})
-    assert a.select_option("#s", [], elements=["the-option"], timeout=2.0) == ["b"]
+    assert a.select_option("#s", [], elements=["the-option"]) == ["b"]
     [(declaration, args)] = [(d, args) for d, args in rec.calls if "injected.selectOptions(" in d]
     assert args == ({"objectId": "the-select"}, [], {"objectId": "the-option"})
     assert "[...nodes, ...o]" in declaration
@@ -396,15 +396,15 @@ def test_a_first_attempt_that_hits_scrolls_nothing_of_its_own():
 
 
 @pytest.mark.parametrize("act, expected", [
-    (lambda a: a.focus("#x", timeout=2.0),
+    (lambda a: a.focus("#x"),
      ["(injected, el) => injected.focusNode(el, true)"]),
-    (lambda a: a.blur("#x", timeout=2.0),
+    (lambda a: a.blur("#x"),
      ["(injected, el) => injected.blurNode(el)"]),
-    (lambda a: a.select_text("#x", timeout=2.0),
+    (lambda a: a.select_text("#x"),
      ["(injected, el) => injected.selectText(el)"]),
-    (lambda a: a.press("#x", "Enter", timeout=2.0),
+    (lambda a: a.press("#x", "Enter"),
      ["(injected, el) => injected.focusNode(el, true)"]),
-    (lambda a: a.fill("#d", "2026-01-15", timeout=2.0),
+    (lambda a: a.fill("#d", "2026-01-15"),
      ["(injected, el) => injected.focusNode(el, true)",
       "(injected, el, v) => injected.fill(el, v)"]),
 ], ids=["focus", "blur", "select_text", "press", "fill"])
