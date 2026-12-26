@@ -237,3 +237,51 @@ def test_a_request_of_the_page_after_an_answer_with_no_length_stays_its_own():
     assert [t for t in told if t[0] == "commit"] == [("commit", "N1"), ("commit", "N2")]
     assert "load" not in frame.states
     assert not v.answered_empty("R1")
+
+
+def decided_wait(c, v, state, frame_id="F1"):
+    """A wait on N1 the reader answers (`decided`), and what a listener behind the lifecycle heard, with the place the wait
+    was decided at. The reader reads a wait again only when a message changed what it reads: nothing else wakes it."""
+    heard = []
+    c.add_listener(lambda method, params, session: heard.append(method))
+    wait = v.state_wait(frame_id, state, navigation="N1", decided=lambda: heard.append("decided"))
+    wait.arm()
+    return wait, heard
+
+
+@pytest.mark.parametrize("steps", [
+    main_answer(404, EMPTY), unsized_answer(404) + error_page_over()], ids=["no-body", "no-length"])
+def test_the_reader_decides_at_the_domcontentloaded_of_the_error_page(steps):
+    c, v = page()
+    wait, heard = decided_wait(c, v, "load")
+    c.feed(*steps, ("Page.ready", {}))
+    assert heard[-3:] == ["Page.eventFired", "decided", "Page.ready"] and heard.count("decided") == 1
+    assert wait.result() == "N1"
+
+
+def test_the_reader_decides_the_answered_navigation_when_one_of_its_own_starts_in_its_place():
+    """The request of the next navigation was said before its start: it is not the error page, so the answered one
+    ends at that start."""
+    c, v = page()
+    wait, heard = decided_wait(c, v, "load")
+    c.feed(started("F1", "N1"), requested("F1", "N1"), answered(404), failed(EMPTY), aborted("F1", "N1", EMPTY),
+           requested("F1", "N2", "http://h/b", "R2"), started("F1", "N2"), ("Page.ready", {}))
+    assert heard[-3:] == ["Page.navigationStarted", "decided", "Page.ready"] and heard.count("decided") == 1
+    with pytest.raises(NavigationError) as error:
+        wait.result()
+    assert str(error.value) == EMPTY
+
+
+@pytest.mark.parametrize("frame, steps", [
+    ("F1", (started("F1", "N1"), requested("F1", "N1"), failed("NS_ERROR_PROXY_BAD_GATEWAY"),
+            aborted("F1", "N1", ERROR))),
+    ("F2", (started("F2", "N1"), requested("F2", "N1"), failed("NS_ERROR_PROXY_BAD_GATEWAY"), started("F2", "N2"),
+            aborted("F2", "N2", ERROR)))], ids=["top", "below"])
+def test_the_reader_decides_at_the_abort_that_takes_the_error_of_the_request(frame, steps):
+    c, v = page()
+    wait, heard = decided_wait(c, v, "load", frame)
+    c.feed(*steps, ("Page.ready", {}))
+    assert heard[-3:] == ["Page.navigationAborted", "decided", "Page.ready"] and heard.count("decided") == 1
+    with pytest.raises(NavigationError) as error:
+        wait.result()
+    assert str(error.value) == "NS_ERROR_PROXY_BAD_GATEWAY"
