@@ -100,6 +100,7 @@ from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequ
 
 from ._exit import Exit, UdpProbe, udp_verdict_of
 from ._proxy import UDP_EXIT_VALUES, ProxyEndpoint, parse_proxy, road_of
+from ._waits import about_to_wait
 
 log = logging.getLogger(__name__)
 
@@ -567,6 +568,7 @@ class UdpVerdict:
     def wait(self, timeout: Optional[float] = None) -> Optional[str]:
         """Block until the verdict is final (``timeout`` is the CALLER's, for a test or a client that gives up; the
         exchange itself has none); the final value, or None if the caller's timeout ended first."""
+        about_to_wait()
         self._done.wait(timeout)
         return self._value
 
@@ -604,6 +606,7 @@ def measure_udp_exit(proxy: Optional[Dict[str, Any]], v4: Optional[str], v6: Opt
     if endpoint is None:
         return None
     need = _families(v4, v6)
+    about_to_wait()
     probe = probe_udp_exit(endpoint, servers, budget, schedule, lambda: need)
     verdict = udp_verdict_of(probe, v4, v6)
     log.debug("the UDP exit through the proxy: %s", verdict)
@@ -654,6 +657,7 @@ class PendingMeasurement:
     def probe(self) -> UdpProbe:
         """What the exchange saw. Waits for it to end: it ends by itself (the answers the exit needs, a refusal, the control
         connection closing, the end of nICEr's schedule)."""
+        about_to_wait()
         self._finished.wait()
         return self._probe
 
@@ -761,6 +765,7 @@ class ExitCache:
             if kept is not None:
                 return kept
             flight = self._flights.setdefault(key, threading.Lock())
+        about_to_wait()
         with flight:
             with self._lock:
                 kept = self._exits.get(key)

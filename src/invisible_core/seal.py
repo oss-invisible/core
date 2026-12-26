@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 from . import environment
+from ._waits import about_to_wait
 
 # 1 -> 2 (2026-07-25): BuildID moved into the per-asset record. A schema-1 seal
 # cannot be read forward, because its single BuildID matches at most one leg
@@ -788,5 +789,6 @@ def _replace_stamp(tmp: Path, dst: Path, seal: Seal) -> None:
             current = read_stamp(dst.parent)
             if current and current.get("seal_digest") == seal.digest:
                 return
+            about_to_wait()
             time.sleep(_STAMP_REPLACE_PAUSE)
     raise last  # type: ignore[misc]

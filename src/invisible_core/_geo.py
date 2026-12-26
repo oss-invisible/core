@@ -59,6 +59,7 @@ from ._locale import SessionLocale, _decide, _from_tag, _is_auto
 from ._proxy import ProxyEndpoint, Road, clean_cause, parse_proxy, road_of, without_credentials
 from ._trust import Trust as _SharedTrust
 from ._zone_name import given_zone
+from ._waits import about_to_wait
 
 
 class GeoTimezoneError(RuntimeError):
@@ -434,6 +435,7 @@ def _lookup_as_the_retail_does(host: str, port: int) -> "List[Any]":
     ``getaddrinfo`` with ``AI_ADDRCONFIG`` (none of the four names of :data:`_NO_ADDRCONFIG_FOR`), no canonical name, ``AF_UNSPEC`` and
     ``SOCK_STREAM``, and a system that answers ``EAI_BADFLAGS`` is asked again without the flag (``nsprpub/pr/src/misc/prnetdb.c``,
     ``PR_GetAddrInfoByName``)."""
+    about_to_wait()
     flags = getattr(socket, "AI_ADDRCONFIG", 0) if host not in _NO_ADDRCONFIG_FOR else 0
     try:
         return socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM, flags=flags)
@@ -1335,6 +1337,7 @@ def measure_exit(
         if leader:
             flight = _egress_flight = _Flight()
     if not leader:
+        about_to_wait()
         flight.done.wait()
         if flight.error is not None:
             raise flight.error
@@ -1726,6 +1729,7 @@ def _probe_the_road(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], ro
                for index, probe in enumerate(probes) for target, label in targets]
     for thread in threads:
         thread.start()
+    about_to_wait()
     for thread in threads:
         thread.join()
     answers = [_Answer(p.form, p.question, p.order, got[i][0], twins[i], got[i][1] is not None and got[i][1].kind == "proxy_rejected")
@@ -1777,6 +1781,7 @@ def _measure_exit(proxy: Optional[Dict[str, str]], stun_servers: Sequence[Any], 
                    for question in questions]
         for thread in threads:
             thread.start()
+        about_to_wait()
         for thread in threads:
             thread.join()
         v4 = answers.get("v4", (None, []))[0]

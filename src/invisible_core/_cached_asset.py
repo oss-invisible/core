@@ -22,6 +22,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Optional
 
+from ._waits import about_to_wait
+
 #: Where the time of the last good check is kept: a file of the asset's root, not inside a version directory (nothing that lists the versions sees it).
 CHECK_STATE_NAME = ".last-check.json"
 
@@ -43,6 +45,7 @@ class Flight:
         self.error = None
 
     def wait(self):
+        about_to_wait()
         self.done.wait()
         if self.error is not None:
             raise self.error
@@ -197,6 +200,7 @@ def machine_lock(root: Path, wait_s: float):
                 locked = False
                 if time.monotonic() >= deadline:
                     break
+                about_to_wait()
                 time.sleep(0.05)
     try:
         yield locked

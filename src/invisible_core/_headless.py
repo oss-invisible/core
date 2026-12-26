@@ -52,6 +52,7 @@ from typing import Optional
 
 from . import _linux_deps, environment
 from ._owned_dirs import LOCK_NAME, owned_dir, release_owned_dir, sweep_owned_dirs
+from ._waits import about_to_wait
 
 
 # Inherited from WSLg / GNOME / etc. these env vars make Firefox prefer a
@@ -199,6 +200,7 @@ def _read_ready_line(fd: int, timeout: float) -> str | None:
     buf = b""
     while not buf.endswith(b"\n"):
         left = deadline - time.monotonic()
+        about_to_wait()
         if left <= 0 or not select.select([fd], [], [], left)[0]:
             raise TimeoutError
         chunk = os.read(fd, 64)
@@ -211,6 +213,7 @@ def _read_ready_line(fd: int, timeout: float) -> str | None:
 def _recv_exactly(sock: socket.socket, size: int) -> bytes:
     data = b""
     while len(data) < size:
+        about_to_wait()
         chunk = sock.recv(size - len(data))
         if not chunk:
             raise ConnectionError("the server closed the connection")
@@ -235,6 +238,7 @@ def _hold_display(number: str, cookie: bytes, timeout: float) -> socket.socket:
     try:
         sock.settimeout(timeout)
         # The leading NUL names the abstract socket, the one Xvfb listens on.
+        about_to_wait()
         sock.connect("\0/tmp/.X11-unix/X" + number)
         sock.sendall(request)
         head = _recv_exactly(sock, 8)
@@ -393,6 +397,7 @@ class _LinuxVirtualDisplay:
             line = _read_ready_line(read_end, _READY_TIMEOUT)
             if line is None:
                 try:
+                    about_to_wait()
                     status = self._proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     status = None
@@ -436,6 +441,7 @@ class _LinuxVirtualDisplay:
             return
         if self._proc.poll() is None:
             self._proc.kill()
+        about_to_wait()
         self._proc.wait()
         self._proc = None
 
@@ -488,6 +494,7 @@ class _LinuxVirtualDisplay:
         if self._proc is not None and self._proc.poll() is None:
             self._proc.terminate()
             try:
+                about_to_wait()
                 self._proc.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 pass        # ``_reap`` kills it and waits for its end, which

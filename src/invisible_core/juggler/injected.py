@@ -46,7 +46,7 @@ import json
 import pathlib
 import threading
 from collections import OrderedDict
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from . import waiting
 from .connection import PendingReply, ProtocolError, ReplyTimeout
@@ -452,7 +452,7 @@ class InjectedScript:
             self._handle = {}
 
     def _send_in(self, method: str, params: dict, *,
-                 timeout: Optional[float]) -> Any:
+                 timeout: Optional[float], on_done: Optional[Callable] = None) -> Any:
         """Every command aimed at ONE execution context goes through here.
 
         ⛔ ONE PLACE KNOWS WHAT A VANISHED CONTEXT LOOKS LIKE. The id was read
@@ -464,8 +464,11 @@ class InjectedScript:
         Whether the command ran is NOT known here (see `ContextDestroyed`).
         """
         try:
-            return self.c.send(method, params, session=self.session,
-                               timeout=timeout)
+            if on_done is None:
+                return self.c.send(method, params, session=self.session,
+                                   timeout=timeout)
+            return self.c.send_placed(method, params, session=self.session,
+                                      timeout=timeout, on_done=on_done)[0]
         except ReplyTimeout:
             raise
         except ProtocolError as exc:
@@ -601,18 +604,18 @@ class InjectedScript:
         return self.in_current_world(attempt, timeout=timeout)
 
     def _evaluate_in(self, context: str, expression: str, *, by_value: bool,
-                     timeout: Optional[float]) -> Any:
-        r = self._remote_in(context, expression, by_value=by_value, timeout=timeout)
+                     timeout: Optional[float], on_done: Optional[Callable] = None) -> Any:
+        r = self._remote_in(context, expression, by_value=by_value, timeout=timeout, on_done=on_done)
         return r.get("value") if by_value else r.get("objectId")
 
     def _remote_in(self, context: str, expression: str, *, by_value: bool,
-                   timeout: Optional[float]) -> dict:
+                   timeout: Optional[float], on_done: Optional[Callable] = None) -> dict:
         """The engine's whole RemoteObject for `expression` in `context`."""
         return self._result(self._send_in(
             "Runtime.evaluate",
             {"executionContextId": context,
              "expression": expression, "returnByValue": by_value},
-            timeout=timeout))
+            timeout=timeout, on_done=on_done))
 
     def call(self, frame_id: str, declaration: str, *arguments,
              by_value: bool = True, timeout: Optional[float] = 30.0,
@@ -766,7 +769,7 @@ class InjectedScript:
 
     def evaluate_in_caller(self, frame_id: str, expression: str, *,
                            by_value: bool = True, timeout: Optional[float] = 30.0,
-                           repeatable: bool = False):
+                           repeatable: bool = False, on_done: Optional[Callable] = None):
         """Evaluate the CALLER's code, in the caller's world [B322].
 
         ⛔ THE CALLER'S CODE NEVER RUNS IN THE UTILITY WORLD. Two reasons. The
@@ -790,11 +793,15 @@ class InjectedScript:
         `repeatable=True` is for a library's fixed read that has no effect (the
         MCP's snapshot), which the caller declares: made again in the frame's
         current world, as `call` makes this package's own reads.
+
+        `on_done`: the `send_placed` one of the command that runs the code, for
+        a wait that follows it (`Lifecycle.state_wait`).
         """
         def attempt(deadline):
             return self._evaluate_in(
                 self.caller_context(frame_id, timeout=deadline.left()),
-                expression, by_value=by_value, timeout=deadline.left())
+                expression, by_value=by_value, timeout=deadline.left(),
+                on_done=on_done)
         if repeatable:
             return self.in_current_world(attempt, timeout=timeout)
         return attempt(Deadline(timeout))
