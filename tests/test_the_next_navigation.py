@@ -18,7 +18,7 @@ import time
 
 import pytest
 
-from invisible_core.juggler.lifecycle import Lifecycle, NavigationMark
+from invisible_core.juggler.lifecycle import Lifecycle, NavigationError, NavigationMark
 from invisible_core.juggler.connection import EventListeners
 
 pytestmark = pytest.mark.unit
@@ -50,12 +50,12 @@ def later(c, delay, *pairs):
     threading.Thread(target=run, daemon=True).start()
 
 
-def test_the_mark_is_the_navigation_and_the_same_document_count():
+def test_the_mark_is_the_navigation_the_same_document_count_and_the_documents():
     c, v = loaded_frame()
-    assert v.mark("F1") == NavigationMark("N1", 0)
+    assert v.mark("F1") == NavigationMark("N1", 0, commits=1)
     c.dispatch_event("Page.sameDocumentNavigation",
                      {"frameId": "F1", "url": "http://x/#a"}, "S1")
-    assert v.mark("F1") == NavigationMark("N1", 1)
+    assert v.mark("F1") == NavigationMark("N1", 1, commits=1)
 
 
 def test_a_same_document_navigation_ends_the_wait_at_once():
@@ -93,3 +93,118 @@ def test_no_navigation_is_a_timeout():
     since = v.mark("F1")
     with pytest.raises(TimeoutError, match="no new navigation on frame F1"):
         v.wait_for_new_navigation("F1", since, "load", timeout=0.3)
+
+
+def _nav(kind, navigation, **more):
+    return ("Page.navigation" + kind, dict({"frameId": "F1", "navigationId": navigation}, **more))
+
+
+def _committed(navigation, url="about:blank"):
+    return _nav("Committed", navigation, url=url)
+
+
+HISTORY = ["reload", "go_back", "go_forward"]
+LOAD = ("Page.eventFired", {"frameId": "F1", "name": "load"})
+
+
+@pytest.mark.parametrize("command", HISTORY)
+def test_a_navigation_replaced_before_it_commits_decides_nothing(command):
+    """The browser's own order for a `reload` of the error page of an offline
+    load (Firefox 77 on Windows): two navigations start and only the second
+    commits, after a commit without an id. The three commands wait in
+    `wait_for_new_navigation`."""
+    c, v = loaded_frame()
+    c.dispatch_event(*_nav("Started", "nav-64"), "S1")
+    c.dispatch_event(*_nav("Aborted", "nav-64", errorText="NS_ERROR_OFFLINE"), "S1")
+    since = v.mark("F1")
+    later(c, 0.1, _nav("Started", "nav-42949672961"))
+    later(c, 0.3, _nav("Started", "nav-42949672962"),
+          ("Page.navigationCommitted", {"frameId": "F1", "url": "about:blank"}),
+          _committed("nav-42949672962"), LOAD)
+    assert v.wait_for_new_navigation("F1", since, "load") == "nav-42949672962"
+
+
+@pytest.mark.parametrize("command", HISTORY)
+def test_the_abort_of_a_replaced_navigation_decides_nothing(command):
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    later(c, 0.1, _nav("Started", "N2"))
+    later(c, 0.3, _nav("Started", "N3"), _nav("Aborted", "N2", errorText="NS_BINDING_ABORTED"),
+          _committed("N3"), LOAD)
+    assert v.wait_for_new_navigation("F1", since, "load") == "N3"
+
+
+@pytest.mark.parametrize("becomes", ["a download", "a 204"])
+def test_a_navigation_that_ends_with_no_document_ends_the_wait_at_once(becomes):
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    later(c, 0.1, _nav("Started", "N2"), _nav("Aborted", "N2", errorText="NS_BINDING_ABORTED"))
+    with pytest.raises(NavigationError, match="NS_BINDING_ABORTED"):
+        v.wait_for_new_navigation("F1", since, "load")
+    # And the first read of a wait goes from the abort straight to the one round trip with the page that a stopped
+    # navigation gets (`_ask_the_page`): it never sleeps on to its deadline.
+    wait = v.new_navigation_wait("F1", since, "load")
+    wait.look()
+    assert wait._question is not None and wait._until is None, becomes
+
+
+def test_a_navigation_that_never_commits_is_named_by_the_timeout():
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    c.dispatch_event(*_nav("Started", "N2"), "S1")
+    with pytest.raises(TimeoutError, match="N2 started and has neither committed nor been aborted"):
+        v.wait_for_new_navigation("F1", since, "load", timeout=0)
+
+
+MOVE = ("Page.sameDocumentNavigation", {"frameId": "F1", "url": "http://x/#moved"})
+
+
+@pytest.mark.parametrize("first, then", [
+    ((MOVE,), (_nav("Started", "N2"), _committed("N2"), LOAD)),
+    ((_nav("Started", "N2"), MOVE), (_committed("N2"), LOAD)),
+    ((_nav("Started", "N2"), _committed("N2"), MOVE), (LOAD,)),
+], ids=["before its start", "while it loads", "after its commit"])
+def test_a_reload_is_not_answered_by_a_move_of_the_page(first, then):
+    """`reload` asks for a new document: a `pushState` or a hash change of the
+    page being left, in `beforeunload`, `pagehide` or a timer, decides
+    nothing."""
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    later(c, 0.1, *first)
+    later(c, 0.4, *then)
+    assert v.wait_for_new_navigation("F1", since, "load", new_document=True) == "N2"
+
+
+def test_a_move_of_the_new_document_does_not_end_a_go_back():
+    """The first of the two decides: a router that calls `replaceState` as it
+    boots is the new document moving, not a same-document history entry."""
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    for method, params in (_nav("Started", "N2"), _committed("N2"), MOVE, LOAD):
+        c.dispatch_event(method, params, "S1")
+    assert v.wait_for_new_navigation("F1", since, "load") == "N2"
+
+
+def test_a_move_before_the_commit_ends_a_go_back():
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    for method, params in (_nav("Started", "N2"), MOVE, _committed("N2"), LOAD):
+        c.dispatch_event(method, params, "S1")
+    assert v.wait_for_new_navigation("F1", since, "load") is None
+
+
+def test_the_reader_decides_a_reload_on_its_document_not_on_a_move():
+    """The wait as the server's `reload` takes it (`new_navigation_wait`), read
+    by the reader at the end of each message."""
+    c, v = loaded_frame()
+    said = []
+    wait = v.new_navigation_wait("F1", v.mark("F1"), "load", new_document=True,
+                                 decided=lambda: said.append("decided"))
+    wait.arm()
+    for method, params in (MOVE, _nav("Started", "N2"), MOVE):
+        c.dispatch_event(method, params, "S1")
+    assert said == []
+    c.dispatch_event(*_committed("N2"), "S1")
+    c.dispatch_event(*LOAD, "S1")
+    assert said == ["decided"]
+    assert wait.result() == "N2"

@@ -46,11 +46,16 @@ import json
 import pathlib
 import threading
 from collections import OrderedDict
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from . import waiting
 from .connection import PendingReply, ProtocolError, ReplyTimeout
 from .deadline import Deadline
+from .protocol import COMMANDS
+
+# The parameters the engine of this package's mirror declares for a call. An engine refuses a
+# parameter it does not declare, so `inATaskOfItsOwn` is sent only when it is one of these.
+_CALL_FIELDS = COMMANDS["Runtime.callFunction"]["params"]["fields"]
 
 #: ⛔ Must stay equal to the driver's `UTILITY_WORLD_NAME` and to the name
 #: that `31-client-fork.md` §3.5 declares. This is not a cosmetic detail:
@@ -452,7 +457,7 @@ class InjectedScript:
             self._handle = {}
 
     def _send_in(self, method: str, params: dict, *,
-                 timeout: Optional[float]) -> Any:
+                 timeout: Optional[float], on_done: Optional[Callable] = None) -> Any:
         """Every command aimed at ONE execution context goes through here.
 
         ⛔ ONE PLACE KNOWS WHAT A VANISHED CONTEXT LOOKS LIKE. The id was read
@@ -464,8 +469,11 @@ class InjectedScript:
         Whether the command ran is NOT known here (see `ContextDestroyed`).
         """
         try:
-            return self.c.send(method, params, session=self.session,
-                               timeout=timeout)
+            if on_done is None:
+                return self.c.send(method, params, session=self.session,
+                                   timeout=timeout)
+            return self.c.send_placed(method, params, session=self.session,
+                                      timeout=timeout, on_done=on_done)[0]
         except ReplyTimeout:
             raise
         except ProtocolError as exc:
@@ -601,22 +609,22 @@ class InjectedScript:
         return self.in_current_world(attempt, timeout=timeout)
 
     def _evaluate_in(self, context: str, expression: str, *, by_value: bool,
-                     timeout: Optional[float]) -> Any:
-        r = self._remote_in(context, expression, by_value=by_value, timeout=timeout)
+                     timeout: Optional[float], on_done: Optional[Callable] = None) -> Any:
+        r = self._remote_in(context, expression, by_value=by_value, timeout=timeout, on_done=on_done)
         return r.get("value") if by_value else r.get("objectId")
 
     def _remote_in(self, context: str, expression: str, *, by_value: bool,
-                   timeout: Optional[float]) -> dict:
+                   timeout: Optional[float], on_done: Optional[Callable] = None) -> dict:
         """The engine's whole RemoteObject for `expression` in `context`."""
         return self._result(self._send_in(
             "Runtime.evaluate",
             {"executionContextId": context,
              "expression": expression, "returnByValue": by_value},
-            timeout=timeout))
+            timeout=timeout, on_done=on_done))
 
     def call(self, frame_id: str, declaration: str, *arguments,
              by_value: bool = True, timeout: Optional[float] = 30.0,
-             repeatable: bool = True) -> Any:
+             repeatable: bool = True, own_task: bool = False) -> Any:
         """`declaration` is a JS declaration; the FIRST argument passed
         is always the InjectedScript, the way the driver does it.
 
@@ -629,7 +637,15 @@ class InjectedScript:
         ⛔ `repeatable=False` WHEN THE DECLARATION CARRIES THE CALLER'S CODE
         (`$$eval`): it is sent once, and a world that went under it is
         `ContextDestroyed`. Only the caller knows which kind of declaration it
-        passes; this package's own reads are the default. [B285]"""
+        passes; this package's own reads are the default. [B285]
+
+        `own_task=True` is for the calls that focus, blur or select: the
+        engine makes them in a task of their own, not inside the message
+        that carries them, so the page's listeners run as they do after a
+        user's gesture, with a microtask checkpoint between one and the
+        next. Asked only of an engine whose protocol declares it, and the
+        answer must be awaited: the call runs after whatever is queued at
+        that moment."""
         values = [a if isinstance(a, dict) and ("objectId" in a or "value" in a)
                   else {"value": a} for a in arguments]
 
@@ -637,13 +653,14 @@ class InjectedScript:
             # The context the script was built in, not one read again: the
             # objectId means something only there.
             context, script = self._script(frame_id)
+            params = {"executionContextId": context,
+                      "functionDeclaration": declaration,
+                      "args": [{"objectId": script}] + values,
+                      "returnByValue": by_value}
+            if own_task and "inATaskOfItsOwn" in _CALL_FIELDS:
+                params["inATaskOfItsOwn"] = True
             return self._result(self._send_in(
-                "Runtime.callFunction",
-                {"executionContextId": context,
-                 "functionDeclaration": declaration,
-                 "args": [{"objectId": script}] + values,
-                 "returnByValue": by_value},
-                timeout=deadline.left()))
+                "Runtime.callFunction", params, timeout=deadline.left()))
 
         if not repeatable or any("objectId" in a for a in values):
             r = attempt(Deadline(timeout))
@@ -766,7 +783,7 @@ class InjectedScript:
 
     def evaluate_in_caller(self, frame_id: str, expression: str, *,
                            by_value: bool = True, timeout: Optional[float] = 30.0,
-                           repeatable: bool = False):
+                           repeatable: bool = False, on_done: Optional[Callable] = None):
         """Evaluate the CALLER's code, in the caller's world [B322].
 
         ⛔ THE CALLER'S CODE NEVER RUNS IN THE UTILITY WORLD. Two reasons. The
@@ -790,11 +807,15 @@ class InjectedScript:
         `repeatable=True` is for a library's fixed read that has no effect (the
         MCP's snapshot), which the caller declares: made again in the frame's
         current world, as `call` makes this package's own reads.
+
+        `on_done`: the `send_placed` one of the command that runs the code, for
+        a wait that follows it (`Lifecycle.state_wait`).
         """
         def attempt(deadline):
             return self._evaluate_in(
                 self.caller_context(frame_id, timeout=deadline.left()),
-                expression, by_value=by_value, timeout=deadline.left())
+                expression, by_value=by_value, timeout=deadline.left(),
+                on_done=on_done)
         if repeatable:
             return self.in_current_world(attempt, timeout=timeout)
         return attempt(Deadline(timeout))
