@@ -40,19 +40,20 @@ def _signature(signed: str, secret: str) -> str:
     return _encoded(Ed25519PrivateKey.from_private_bytes(seed).sign(signed.encode("ascii")))
 
 
-def lab_key(server: str = NOWHERE) -> tracking.Key:
-    """A laboratory key for the server at `server`, a loopback address."""
+def lab_key(server: str = NOWHERE, kind: str = "lab") -> tracking.Key:
+    """A laboratory key for the server at `server`, a loopback address. `kind="paid"` is the key of a session that records
+    and sends nothing, signed with the same laboratory key: what a test compares a tracked session with."""
     now = int(time.time())
-    payload = json.dumps({"p": "0" * 32, "k": "lab", "i": now, "e": now + LIFETIME, "s": server}, separators=(",", ":"))
+    payload = json.dumps({"p": "0" * 32, "k": kind, "i": now, "e": now + LIFETIME, "s": server}, separators=(",", ":"))
     signed = "tk1." + _encoded(payload.encode("ascii"))
     secret = os.environ.get(SECRET, "").strip()
     return tracking.parse_key("%s.%s" % (signed, _signature(signed, secret) if secret else "not-signed"))
 
 
-def write_lab_key(folder: str, server: str = NOWHERE) -> str:
+def write_lab_key(folder: str, server: str = NOWHERE, kind: str = "lab") -> str:
     """`folder` as a tracking directory that holds a laboratory key; its absolute path."""
     folder = os.path.abspath(folder)
-    tracking.save_key(folder, lab_key(server))
+    tracking.save_key(folder, lab_key(server, kind))
     return folder
 
 
