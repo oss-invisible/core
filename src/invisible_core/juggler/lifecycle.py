@@ -92,13 +92,15 @@ class NavigationInterrupted(NavigationError):
 class NavigationMark(NamedTuple):
     """Where a frame stood before a command that navigates (`Lifecycle.mark`):
     the navigation then current, and the count of same-document navigations.
-    The next navigation of either kind moves one of the two. And how many
+    The next navigation of either kind moves one of the two. How many
     events had ended the page's waits (`Connection.end_waits_when`), so one
-    that arrives after the mark ends the wait for that navigation."""
+    that arrives after the mark ends the wait for that navigation. And how many
+    documents the frame had committed: the next one is the new document."""
 
     navigation: Optional[str]
     same_document: int
     interruptions: int = 0
+    commits: int = 0
 
 
 def _millis(seconds: float):
@@ -201,6 +203,14 @@ class Frame:
             if nav == navigation or (since is not None and place > since):
                 return nav, url
         return None
+
+    def committed_after(self, commits: int):
+        """The first document committed after the frame's first `commits`, as
+        (place, navigation), or None. The id committed last among those is the
+        same document announced again, not a new one."""
+        last = self._commits[commits - 1][1] if commits else None
+        return next(((place, nav) for place, nav, _ in self._commits[commits:]
+                     if nav != last), None)
 
     @property
     def started_loading(self) -> bool:
@@ -1031,7 +1041,7 @@ class Lifecycle:
             if f is None:
                 return NavigationMark(None, 0, self._interruptions)
             return NavigationMark(f.navigation, f.same_document,
-                                  self._interruptions)
+                                  self._interruptions, len(f._commits))
 
     def wait_for_new_navigation(self, frame_id: str, since: "NavigationMark",
                                 state: Optional[str] = "load",
@@ -1044,6 +1054,16 @@ class Lifecycle:
         as in `wait_for_state`; with `replaced="follow"` the answer is the
         document the wait ended on.
 
+        ⛔ THE NEW DOCUMENT IS THE FIRST ONE COMMITTED AFTER THE MARK, as in
+        upstream Playwright (`_waitForNavigation`, a new document required),
+        not the first navigation started. A navigation can start and give its
+        place to another before it commits: a `reload` of an error page starts
+        two, and only the second commits (Firefox 77 on Windows, offline).
+        Anchored on the first, the command raised "interrupted by another
+        navigation" where Playwright answers. A navigation that ends with no
+        document (a download, a 204, a failure) is the frame's current one,
+        aborted, and decides the wait at once.
+
         ⛔ A SAME-DOCUMENT NAVIGATION ENDS THE WAIT AT ONCE (B290). History has
         same-document entries - a hash, a `pushState` - and going to one starts
         no navigation: there is no id and no document to load. Until 41.38.0
@@ -1054,7 +1074,7 @@ class Lifecycle:
         `hashchange` and `popstate`. The frame counts those navigations
         (`Page.sameDocumentNavigation`), so the mark carries the count.
 
-        With `state` None the answer comes when the new document's navigation
+        With `state` None the answer comes when the next navigation
         has started, which is what Selenium's "none" strategy waits for.
 
         ⛔ THE ID IS RETURNED BECAUSE ONLY THIS FUNCTION KNOWS IT. The caller
@@ -1075,7 +1095,7 @@ class Lifecycle:
 
         `goto` does not need this because `Page.navigate` hands back the
         navigationId to wait on. History gives no id, so the only thing to
-        anchor on is that the frame's CURRENT navigation has changed.
+        anchor on is what the frame does after the mark.
         """
         return self.new_navigation_wait(frame_id, since, state, timeout,
                                         replaced=replaced,
@@ -1096,11 +1116,25 @@ class Lifecycle:
                      state: Optional[str], timeout: Optional[float],
                      replaced: str, children: bool):
         deadline = wait.deadline
+        # Where `Frame.outcome` starts counting documents, when not from the
+        # navigation's own start.
+        after = None
         while True:
             f = self.frames.get(frame_id)
             if f is not None and f.same_document != since.same_document:
                 return None
-            if f is not None and f.navigation != since.navigation:
+            started = f is not None and f.navigation != since.navigation
+            committed = (f.committed_after(since.commits)
+                         if f is not None and state is not None else None)
+            if committed is not None:
+                place, navigation = committed
+                after = place - 1
+                break
+            # No state asked: its start answers. Else an abort decides it; at
+            # the deadline `_state_steps` says what the navigation that
+            # started has not done.
+            if started and (state is None or f.navigation in f.aborted
+                            or deadline.passed()):
                 navigation = f.navigation
                 break
             self._check_alive("the next navigation of frame %s" % frame_id,
@@ -1114,7 +1148,7 @@ class Lifecycle:
         if state is not None:
             left = deadline.left(floor=0.05)
             landed = yield from self._state_steps(
-                frame_id, state, navigation, left, None, None,
+                frame_id, state, navigation, left, after, None,
                 since.interruptions, replaced, children, None, Deadline(left))
             if replaced == "follow":
                 return landed
