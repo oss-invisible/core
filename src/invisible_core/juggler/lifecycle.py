@@ -791,6 +791,12 @@ class Lifecycle:
                         # The empty document already announced gives way to the error page: the same navigation,
                         # told once. Only its `load` is still to say.
                         f.empty_answer, f.error_page = None, True
+                        # Only an empty body is given way to the error page: known here, whatever the length of the
+                        # request said (a compressed empty body has one). The engine drops the body it held for the
+                        # document that gave way, so a client asks `answered_empty`.
+                        hops = self._hops.get(held["nav"])
+                        if hops:
+                            hops[-1]["answered_empty"] = True
                         self._last_activity = self._last_crowded = time.monotonic()
                         return f
                     # The error page of the answered navigation is that navigation's document.
@@ -1076,8 +1082,9 @@ class Lifecycle:
                           "finished": True, "committed": committed}
 
     def answered_empty(self, request_id: str) -> bool:
-        """Whether this request is a document the server answered with an error status and no body. The engine ends
-        it with `Network.requestFailed`; for a client it is a request that finished, with an empty body."""
+        """Whether this request is a document the server answered with an error status and no body: for a client it
+        is a request that finished, with an empty body. The engine ends it with `Network.requestFailed`; with no
+        Content-Length it ends it well, and this is true once the error page has taken the document's place."""
         with self._cv:
             return bool(self._hop_of.get(request_id, {}).get("answered_empty"))
 
