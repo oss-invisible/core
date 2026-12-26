@@ -3,7 +3,8 @@
 `data/machine/` is what a machine is drawn from: the tables of draws (`_fpforge/tables.py`, each written by a script
 of `scripts/tables/` from a pinned public source) and the measures beside them. `data/retail/` is what a capture of
 retail Firefox decides, written by `scripts/retail/gen_tables.py` from a dated capture under `captures/` (see
-`docs/retail-captures.md` and `captures/pinned.json`) and never edited by hand.
+`docs/retail-captures.md` and `captures/pinned.json`) and never edited by hand. `data/exit/` is where a session is when
+its exit says no place (`_exit_place`), written by `scripts/tables/hidden_location.py`.
 
 Every file says where it comes from (`_provenance`). Every call reads the file (the core keeps no cache), and a module that needs a value at import reads it once into its
 own constant. `read` gives the value frozen: a JSON object is a read-only mapping and a JSON array a tuple.
@@ -18,6 +19,7 @@ from typing import Any
 DATA = Path(__file__).resolve().parent / "data"
 MACHINE = DATA / "machine"
 RETAIL = DATA / "retail"
+EXIT = DATA / "exit"
 
 
 def frozen(value: Any) -> Any:
