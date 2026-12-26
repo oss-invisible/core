@@ -11,6 +11,7 @@ import threading
 import pytest
 
 from invisible_core.juggler.connection import EventListeners, ProtocolError, TargetClosedError
+from invisible_core.juggler.deadline import Deadline
 from invisible_core.juggler.lifecycle import Lifecycle
 
 # The limit only ends a hang: a wait that nothing ends is a failure, never an outcome.
@@ -173,6 +174,52 @@ def test_a_wait_that_ends_on_its_deadline_was_decided_by_nothing():
         wait.result()
     page.say(started("N2"), committed("N2"), LOAD)
     assert "decided" not in page.heard
+
+
+def test_a_wait_bounded_by_a_deadline_reads_what_is_left_of_it():
+    """`set_content` makes the wait before its command: the time the command takes is not given to the wait a second time."""
+    page = Page()
+    deadline = Deadline(30.0)
+    deadline._start -= 20.0  # twenty of its seconds are gone before the wait is first read
+    with page.lifecycle.state_wait("F1", "load", navigation="N2", timeout=None, deadline=deadline) as wait:
+        wait.look()
+        assert wait._until.seconds <= 10.0
+
+
+def test_a_command_s_reply_is_where_a_wait_counts_what_interrupts_it():
+    """What ended the page's waits while the command ran is not counted against the wait the command's reply arms."""
+    page = Page()
+    page.end_waits_when(SESSION, lambda method, params: method == "Page.dialogOpened")
+    with page.lifecycle.state_wait("F1", "load", navigation="N2", decided=page.decided) as wait:
+        page.say(("Page.dialogOpened", {"dialogId": "d1", "type": "alert", "message": "x"}))
+        wait.arm()
+        page.say(started("N2"), committed("N2"), LOAD)
+        assert page.heard[-1] == "decided"
+        assert wait.result() == "N2"
+
+
+def test_a_wait_the_reader_has_is_not_read_again_by_who_looks_at_it():
+    """`look` after `arm`, while the message that decides is still being heard: the reader's answer stands."""
+    page = Page()
+    wait = page.lifecycle.state_wait("F1", "load", navigation="N2", decided=page.decided)
+    wait.arm()
+    heard_it, go_on = threading.Event(), threading.Event()
+
+    def slow(method, params, session):
+        if method == "Page.eventFired":
+            heard_it.set()
+            go_on.wait()
+
+    page.add_listener(slow)
+    page.say(started("N2"), committed("N2"))
+    reader = threading.Thread(target=page.say, args=(LOAD,), daemon=True)
+    reader.start()
+    assert heard_it.wait(30)
+    wait.look()
+    go_on.set()
+    reader.join()
+    assert page.heard[-1] == "decided"
+    assert wait.result() == "N2"
 
 
 def test_a_wait_that_ends_with_the_connection_was_decided_by_nothing():

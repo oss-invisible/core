@@ -276,10 +276,10 @@ class Wait:
             self.heard()
 
     def look(self) -> None:
-        """For a wait nothing was sent for, which may be over already: read it once on the caller's thread, and leave it to the reader
-        if it is not."""
+        """For a wait the reader does not have, nothing sent for it or its command failed, which may be over already: read it once on
+        the caller's thread, and leave it to the reader if it is not."""
         with self._lifecycle._cv:
-            if not self._over and self._question is None:
+            if not self._over and self._question is None and self not in self._lifecycle._watches:
                 self._resume()
                 self._hand_to_the_reader()
 
@@ -1224,11 +1224,10 @@ class Lifecycle:
                    decided: Optional[Callable[[], None]] = None,
                    ready: Optional[Callable[[], bool]] = None) -> Wait:
         """`wait_for_state` as a `Wait`. With `decided`, its `arm` is the `on_done` of the command whose effect it waits for (`look`
-        when there is none); `ready` says from when a reached state is that effect and not what the frame already had (`set_content`
-        and its console marker)."""
-        if began is None:
-            with self._cv:
-                began = self._interruptions
+        when there is none, or when that command failed); `ready` says from when a reached state is that effect and not what the frame
+        already had (`set_content` and its console marker). `began` not given is read at the wait's first read: with `arm`, at the reply
+        of the command, so what ended the page's waits while the command ran is not counted against this one. `timeout` None with a
+        `deadline` bounds the wait by that deadline, whenever its first read comes."""
         wait = Wait(self, timeout=timeout, deadline=deadline, decided=decided,
                     ready=ready)
         return wait.follow(self._state_steps(
@@ -1240,7 +1239,10 @@ class Lifecycle:
                      after: Optional[int], url: Optional[str], began: int,
                      replaced: str, children: bool, asked: Optional[int],
                      deadline: Deadline):
-        left = timeout
+        if began is None:
+            began = self._interruptions
+        # With no timeout of its own the first read gets what is left of the deadline then, as a later one does.
+        left = timeout if timeout is not None else deadline.left()
         while True:
             try:
                 return (yield from self._reach(
