@@ -64,7 +64,7 @@ def test_a_machine_with_windows_hello_takes_the_times_the_pc_measured():
         assert abs(drawn[ms] / sum(drawn.values()) - count / calls) < 0.01, ms
 
 
-def test_a_pin_names_the_times_the_later_calls_take_in_turn():
+def test_a_pin_names_the_times_of_the_later_calls():
     profile = generate_profile(42, pin={"hardware.platform_authenticator": True, "hardware.uvpaa_ms": [200, 1200]})
     assert translate_profile_to_prefs(profile, timezone="America/New_York")[NEXT] == "200,1200"
 
