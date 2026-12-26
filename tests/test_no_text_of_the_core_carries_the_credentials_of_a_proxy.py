@@ -56,7 +56,7 @@ ADDRESSES = [
     "u:%s" % PLAIN,
     "h:8080:u:%s" % PLAIN,
     "http://h:8080:u:%s" % PLAIN,
-    "1.2.3.4:8080@u:%s" % PLAIN,
+    "203.0.113.7:8080@u:%s" % PLAIN,
     "http://u:pa@%s@h:8080" % PLAIN,
     "http://u:1/%s@h:8080" % PLAIN,
     "http://u:1?%s@h:8080" % PLAIN,
