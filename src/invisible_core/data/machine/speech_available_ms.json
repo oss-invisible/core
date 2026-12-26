@@ -1,0 +1,25 @@
+{
+ "_meta": {
+  "source": "every HEAD on an open connection, in whole milliseconds; the HEAD that Firefox 162 sends to Mozilla's model hub for SpeechRecognition.available(), timed with curl -I on the same URL, no browser: 20 on a new connection each (name lookup, TCP, TLS, request and answer) and 20 on one connection already open, total times in ms; one home PC, Windows 11 build 26300, one home line; curl 8.23.0 (Windows) libcurl/8.23.0 Schannel zlib/1.3.2 WinIDN WinLDAP; limit: one PC on one home line, one day; curl and not Firefox (HTTP/1.1, while Firefox asks over HTTP/2); the name lookup goes through the system's cache (sources/speech-available-time.json)",
+  "sha256": "0e49b2a6d0aa8905ab92c8507438e27c876e92fff342c45ec62735a7c924b468",
+  "script": "scripts/tables/speech_available_time.py"
+ },
+ "times": [
+  {
+   "ms": 7,
+   "calls": 6
+  },
+  {
+   "ms": 8,
+   "calls": 12
+  },
+  {
+   "ms": 9,
+   "calls": 1
+  },
+  {
+   "ms": 11,
+   "calls": 1
+  }
+ ]
+}

@@ -106,12 +106,20 @@ VIEWPORT, BOX = (1280.0, 720.0), (620.0, 240.0, 180.0, 40.0)
 
 # ── the values ─────────────────────────────────────────────────────────────
 
+#: The prefs of the times a page's call takes when the engine answers it (F447, F459), added after the GPU pref.
+PLATFORM_AUTHENTICATOR_PREFS = ("zoom.stealth.webauthn.platform_authenticator",
+                                "zoom.stealth.webauthn.uvpaa_first_ms", "zoom.stealth.webauthn.uvpaa_ms")
+SPEECH_TIME_PREFS = ("zoom.stealth.speech.available_first_ms", "zoom.stealth.speech.available_ms")
+
+
 def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
     if not os.environ.get(AS_THREE):
         return prefs
+    prefs = {k: v for k, v in prefs.items() if k not in PLATFORM_AUTHENTICATOR_PREFS + SPEECH_TIME_PREFS}
+    prefs = without_the_data_of_engine_162(prefs)
     before = with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs))))
     return with_the_ladder_of_before(lambda profile, platform: before)(profile, platform)
 
@@ -147,6 +155,20 @@ def without_the_one_build_prefs(prefs):
     prefs = dict(prefs)
     for name in ONE_BUILD_PREFS:
         del prefs[name]
+    return prefs
+
+
+def without_the_data_of_engine_162(prefs):
+    """The prefs without what reading Firefox 162.0.2 changed in them: the build has compression dictionaries on by
+    itself, so the core declares that rollout no more, and the release has one graphics feature more,
+    WEBRENDER_ANGLE_GL, on in the row of every card. Each has to be there to be taken back."""
+    prefs = dict(prefs)
+    assert "network.http.dictionaries.enable" not in prefs
+    prefs["network.http.dictionaries.enable"] = True
+    name = "zoom.stealth.gfx.feature_status"
+    features = prefs[name].split(",")
+    features.remove("WEBRENDER_ANGLE_GL|1")
+    prefs[name] = ",".join(features)
     return prefs
 
 
