@@ -1,0 +1,63 @@
+# PROBE, never merged: runs the step "a change of the persona file reaches the pages (the real engine)" of wrapper-on-this-core
+# on the engine of one candidate of the series, to see the new e2e of Page.clickLandedOn run before it enters a line.
+name: probe-press-again
+on:
+  push:
+    branches: [probe/80-press-again-e2e]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: linux, runner: ubuntu-24.04}
+          - {os: windows, runner: windows-2025}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      RUN_ID: "51991355337"
+      CORE_SHA: "904bb95c92668b1a33d72bc7774ada55d00a20ea"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]" playwright==1.61.0
+      - name: what the browser needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          python -m playwright install-deps firefox
+          sudo apt-get install -y -q xvfb
+      - name: the engine of the candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"
+          if command -v cygpath > /dev/null 2>&1; then T="$(cygpath -m "$RUNNER_TEMP")"; fi
+          python scripts/ci_engine_candidate.py set --run-id "$RUN_ID" --line probe --core-sha "$CORE_SHA" --pointer "$T/pointer.json"
+          python scripts/ci_engine_candidate.py resolve --os "${{ matrix.os }}" --event push --ref-type branch --wrapper-branch probe \
+            --core-ref HEAD --pointer "$T/pointer.json" --out "$T/plan.json" | tee "$T/resolve.out"
+          TAG="$(sed -n 's/^seal_tag=//p' "$T/resolve.out" | tr -d '\r')"
+          FF="$(python scripts/ci_engine_candidate.py download --plan "$T/plan.json" --dest "$T/engine" | tail -n 1 | tr -d '\r')"
+          [ -f "$FF" ]
+          python -m invisible_core seal --binary "$FF" --tag "$TAG" -o "$T/seal.json"
+          { echo "INVPW_BINARY_PATH=$FF"; echo "INVISIBLE_SEAL_FILE=$T/seal.json"; } >> "$GITHUB_ENV"
+      - name: the step of wrapper-on-this-core, as the workflow has it
+        shell: bash
+        run: |
+          set -o pipefail
+          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py tests/test_the_engine_answers_the_policy_of_a_frame.py tests/test_the_engine_reads_and_writes_the_local_storage_of_an_origin.py tests/test_a_context_init_script_runs_once_e2e.py tests/test_the_engine_says_whether_a_click_reached_an_element_e2e.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            RUN=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}")
+          fi
+          "${RUN[@]}" | tee report.txt
+          grep -q " 11 passed" report.txt
+      - name: the press-again cases
+        run: python -m pytest -q -p no:cacheprovider tests/test_a_press_the_page_took_the_element_from_is_not_lost.py
