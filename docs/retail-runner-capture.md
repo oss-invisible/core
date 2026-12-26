@@ -106,6 +106,21 @@ Windows 11, a GPU or another display scale (R19 encode, R22, R23) are reported a
 `tests/test_a_runner_capture_regenerates_the_runner_tables.py` runs it on every runner capture committed under
 `captures/`.
 
+## The graphics feature statuses of a release
+
+`data/machine/win_gfx_devices.json` holds, per device, the status official Firefox gives each graphics feature. It is
+that release's blocklist, so a new release reads it again. `.github/workflows/retail-gfx-features.yml` runs when
+`captures/GFX_REQUEST.json` changes (`{"firefox_version": "162.0.2"}`; `port_release.py --captures <version> --gfx`
+writes it) and, on a GitHub Windows runner, measures twice: the release the table was read on, which shows the method
+gives the committed values, and the requested one. `scripts/retail/gfx_features.py measure` declares each device to
+official Firefox with the `MOZ_GFX_SPOOF_*` variables its release builds read, asks `nsIGfxInfo.getFeatureStatusStr`
+for every feature of the tag's `GfxInfoFeatureDefs.inc`, and fails when an entry differs from the table. The table of
+a new release is written from the artifact:
+
+```
+python scripts/retail/gfx_features.py write --raw <artifact>/gfx_features.json
+```
+
 ## Committing a runner capture
 
 A pull request copies the artifact's `captures/` directory into the repository, names the capture as a source of the

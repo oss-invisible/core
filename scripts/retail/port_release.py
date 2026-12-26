@@ -4,7 +4,8 @@
     python scripts/retail/port_release.py                      prints the release: engine_port.json while a port is
                                                                open, else the bundled seal
     python scripts/retail/port_release.py --captures 162.0.2   writes that release into captures/REQUEST.json
-                                                               (add --geometry for WINDOW_GEOMETRY_REQUEST.json too)
+                                                               (add --geometry for WINDOW_GEOMETRY_REQUEST.json
+                                                               too, --gfx for GFX_REQUEST.json)
 
 The retail captures run when a request file changes, so a port changes the release there once, with this command;
 the tests refuse a request of any release other than the one the branch serves once engine_port.json names it.
@@ -25,6 +26,7 @@ SEAL = Path("src") / "invisible_core" / "seal.json"
 PORT = Path("engine_port.json")
 REQUEST = Path("captures") / "REQUEST.json"
 GEOMETRY = Path("captures") / "WINDOW_GEOMETRY_REQUEST.json"
+GFX = Path("captures") / "GFX_REQUEST.json"
 FIELD = re.compile(r'("firefox_version"\s*:\s*")[^"]*(")')
 
 
@@ -48,11 +50,12 @@ def main(argv: Optional[List[str]] = None, root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(prog="port_release.py")
     parser.add_argument("--captures", metavar="VERSION")
     parser.add_argument("--geometry", action="store_true")
+    parser.add_argument("--gfx", action="store_true")
     args = parser.parse_args(argv)
     if args.captures is None:
         print(served(root))
         return 0
-    paths = [root / REQUEST] + ([root / GEOMETRY] if args.geometry else [])
+    paths = [root / REQUEST] + ([root / GEOMETRY] if args.geometry else []) + ([root / GFX] if args.gfx else [])
     for path in paths:
         write_request(path, args.captures)
         print(f"{path.relative_to(root).as_posix()}: {args.captures}")
