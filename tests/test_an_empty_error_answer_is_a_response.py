@@ -210,6 +210,8 @@ def test_an_answer_with_no_length_ends_on_its_error_page_and_is_told_once(status
     frame = v.frames["F1"]
     assert frame.error_page and frame.states >= {"commit", "domcontentloaded", "load"}
     assert [t for t in told if t[0] == "commit"] == [("commit", "N1")]
+    # The body the engine held went with the document: the client is told it was empty.
+    assert v.answered_empty("R1")
 
 
 @pytest.mark.parametrize("status, size", [(404, 0), (404, 9), (200, 0)])
@@ -222,6 +224,7 @@ def test_a_document_that_loads_keeps_what_comes_after_its_own(status, size):
     assert (frame.navigation, frame.error_page) == ("N2", False)
     assert [t for t in told if t[0] == "commit"] == [("commit", "N1"), ("commit", "N2")]
     assert "load" not in frame.states
+    assert not v.answered_empty("R1")
 
 
 def test_a_request_of_the_page_after_an_answer_with_no_length_stays_its_own():
@@ -233,3 +236,4 @@ def test_a_request_of_the_page_after_an_answer_with_no_length_stays_its_own():
     assert (frame.navigation, frame.error_page) == ("N2", False)
     assert [t for t in told if t[0] == "commit"] == [("commit", "N1"), ("commit", "N2")]
     assert "load" not in frame.states
+    assert not v.answered_empty("R1")
