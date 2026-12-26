@@ -53,6 +53,9 @@ of a double click whose two draws reached 400 ms is drawn again, 64 of the 2,000
 200,000. Against the core before the change, the whole hand compared seed by seed over the 2,000 moves in that pair only;
 over the 200,000 the pair was compared seed by seed, and only the digest of the hand moves.
 
+The prefs moved for HEVC, "no" on every seed where it was decoded: the same value for every one of the seeds. Only
+`prefs` and `prefs on Linux` moved, and `BEFORE_THE_HEVC_NO` holds the digests of before.
+
 The last changes of the 78 moved `prefs` for every set, and `prefs on Linux` and `font.manifest` with no pin, and
 `profile` with a pin: the two bars of the restored window (b417843f), the touch points under Firefox's pref
 (adecef47), no readback noise (b22e410f), the other family names at birth (40b96da5, 17de0bc8), Candara Light at 300
@@ -556,6 +559,7 @@ def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name
     three, and the generic-family table and font manifest of before put back, without the prefs added since, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU,
     and no other pref moved."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
     _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real = judge.with_the_ladder_of_before(judge._prefs)
@@ -577,6 +581,7 @@ def test_without_the_prefs_of_one_build_the_prefs_are_the_ones_of_before(pins, m
     _without_the_platform_authenticator(monkeypatch)
     _without_the_data_of_engine_162(monkeypatch)
     real = judge._prefs
+    monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
 
     def as_before(profile, platform):
         return judge.without_the_one_build_prefs(judge.prefs_with_the_manifest_of_before_the_optical_names(real(profile, platform)))
@@ -596,6 +601,7 @@ def test_without_the_prefs_of_the_windows_build_the_prefs_are_the_ones_of_before
     no seed became another machine. The two codec prefs are put back as of before F136 too (`judge.av1_of_before`): its
     commit (6ee54375) took the digests of `HELD` again and not these."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
     _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real = judge.with_the_ladder_of_before(judge._prefs)
@@ -629,6 +635,7 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
     one flag they were (all four are the same value for every seed of the gate, which this asserts), the digest is the one of K5: only those
     keys moved, no seed has another value of any other field. The generic-family table and the font manifest of before are put back the same way."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
     _without_the_platform_authenticator(monkeypatch)
     real = judge.values
 
@@ -657,6 +664,7 @@ def test_without_the_last_changes_of_the_78_every_digest_is_the_one_of_before(pi
     had before them: they are the whole difference, and each is one value for every seed or a formula of the panel and
     the scale."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
     _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real_prefs, real_values = judge.with_the_ladder_of_before(judge._prefs), judge.values
@@ -687,6 +695,7 @@ def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before
     """The render-noise seed is the whole difference: with the one of eight each seed had put back, every surface of every
     set has the digest `HELD` had before. The prefs and the profile of then had the manifest without the localized names."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
     _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real_prefs, real_values = judge.with_the_ladder_of_before(judge._prefs), judge.values
@@ -757,6 +766,29 @@ def test_without_the_named_instances_of_the_variable_fonts_every_digest_is_the_o
     monkeypatch.setattr(judge, "_prefs", prefs)
     monkeypatch.setattr(judge, "values", values)
     assert judge.digests(judge.SEEDS, pins) == judge.on_this_system({**HELD[pins], **BEFORE_THE_OPTICAL_NAMES[pins]})
+
+
+#: The `prefs` surfaces of `HELD` as they were before HEVC was "no" on every seed: `judge.hevc_of_before` puts it back and
+#: the test below finds every digest of then, so no other value of any seed moved. `HELD_WIDE` is taken again with them:
+#: `prefs` and `prefs on Linux`.
+BEFORE_THE_HEVC_NO = {
+    "no pin": {"prefs": "6c96b207cfa9887824ad5fffd5b4dc240cec794589035d8f6db85884fdd426da", "prefs on Linux": "d9ac70501c7b239a255b2c5889ae22f49881ba3ef8b0238d02e7fcef7db2f41c"},
+    "gpu.renderer": {"prefs": "8cbfc141f2cf5b459bbed7ff1ddebdeb5e0937379a11187159e035f29824a5c7"},
+    "screen": {"prefs": "a0745e26d14830cb6b0b8773f65a009a77a9f9b18189e778507a811f5322f483"},
+    "gpu.device": {"prefs": "c65be81bcb6d55e7ad7ca8ee7e22e62f58ac1d60dc4b2fad15f8db56513e880d"},
+    "screen.taskbar_px": {"prefs": "6b4efef8bd39ed533198d25f5da12d7ea44a2e8c6238e11f00a5bdff19efcccf"},
+    "codec": {"prefs": "539fcd2948334386bead479c68ea71215a1ae7adcc61d6020e11e3b219ddf619"},
+    "hardware.concurrency": {"prefs": "e36a56deabdbad18656d2692a6bfd9e9cb1e9b7b3a4f32ee9a509bbc6dfb6a3b"},
+    "font": {"prefs": "32eddf545d37e866d4808ce1bfdde4a750f9dc0860f0be182a042c79b0e5c1e3"},
+}
+
+
+@pytest.mark.parametrize("pins", judge.PINS)
+def test_with_hevc_put_back_every_digest_is_the_one_of_before(pins, monkeypatch):
+    """HEVC is the whole difference: with the codec prefs saying it as they did (`judge.hevc_of_before`), every surface of
+    every set has the digest `HELD` had before."""
+    monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
+    assert judge.digests(judge.SEEDS, pins) == judge.on_this_system({**HELD[pins], **BEFORE_THE_HEVC_NO[pins]})
 
 
 @pytest.mark.parametrize("pins", judge.PINS)
