@@ -59,7 +59,7 @@ The last changes of the 78 moved `prefs` for every set, and `prefs on Linux` and
 (c6a4230a) and the seven optical-size aliases out (0d81955d). `BEFORE_THE_FINALE` holds the digests of before.
 
 The disk moved once more: its sizes follow the capacity of the C: drive (data/machine/disk_sizes.json) and not the total
-drive space of a PC, so 1216 of the 2,000 seeds have a disk of another size: `hardware.disk_size_gb` and
+drive space of a PC, so 1209 of the 2,000 seeds have a disk of another size: `hardware.disk_size_gb` and
 `.disk_capacity_kib`, and the volume in `prefs`, `prefs on Linux` and `profile`. The quota a page reads without the
 persistent permission is the cap of 10 GiB on every size, as before. `BEFORE_THE_C_DRIVE` holds the digests of before,
 and a test finds every one again with the old table.
@@ -81,7 +81,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "03e7bbe3231ea193c08b6aba5ac06675e26e26d96021cd6d99aa5919da467f27",
+        "prefs": "9d7b9354a12580fb63052be017924e26fe54d859039520128a2bd20ce9f1fbcd",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -100,9 +100,9 @@ HELD = {
         "hardware.cpu_family": "c57f6a3825eecb0c00e01106f89fc0f92c6278dc7212931cfb71f898182fd968",
         "hardware.concurrency": "911411e7a9fb2953b5591a87ff8ad26364eeb7eb1284e2549f4826b4c3f1ce85",
         "hardware.storage_quota_mb": "e9a077dc3c5ad7619a566691e37250e6c1b44fe0b7013799b2870731ec2c096c",
-        "hardware.disk_size_gb": "edcb957fbc0448b2e59e84ca011aedee101b0dfd0026cb792cdfa13c4c146cca",
+        "hardware.disk_size_gb": "d7d301c350688a856dd1c99aa299f4c21d044ae61c1ebd20a84da40e8a4c8e2f",
         "hardware.disk_reserved_mib": "6b820d7622ba554d017e95955dc5784822dcc71959a63ff8eeb92676161cdde1",
-        "hardware.disk_capacity_kib": "20098edfe56a3882ae68aed86972d13c764fb814f6516e6fae9e7f6f71379908",
+        "hardware.disk_capacity_kib": "485adb4f2a8c4393ef4b31c2dfeaf594ef972d0b2b1164fda7bb9579af7db198",
         "hardware.max_touch_points": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "hardware.voices": "e4254b85b91934a487db572876a3b63d3b7c855b5911f5a81d418b0e4b2f27c4",
         "hardware.fake_media_devices": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
@@ -155,7 +155,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "d4a287f74fac8826cb297b0beb142621ea7fd0f9815dbeadb166b41383240223",
+        "prefs on Linux": "351ccfda168270da827148d74401ab12917e75e1cd52c16ee8b14c11723f94d4",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
@@ -163,32 +163,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "44254c6b34751998c17455f2b3e2652a185ad792975601711477bc49380b3f3f",
-        "profile": "064b0c1c0e98783f67b88e3fa6b3e3579790880c32f785a5c07c79864bb7315b",
+        "prefs": "049e3fcd6a1583afe36fb2446aed9d26e54985d60baf37e447fc008085f8b490",
+        "profile": "5ab081119db72da6f0e3d6dd696eef65798284bd7dd70bf6439f904f5681f35f",
     },
     "screen": {
-        "prefs": "8ae98de943756968f7235298ce1b4a7e3d9520126d46f389edb3f978300619d4",
-        "profile": "f86d42d85006f3e3db7f28f04f1809b0b6b73362627df7ef8f460a3a891b2bbb",
+        "prefs": "8d087f9b494cb33a99982c066baf1093dfb0415c15d7467d4c2b1614348832bb",
+        "profile": "c8401ef8f5a8c048a49625729605b71dd2324bf5fcb29804b115f0c3c0e75e7c",
     },
     "gpu.device": {
-        "prefs": "b87449d3b878af5fe18f563d07bc1c888b5f5b91efb172129f38b08eb04811c0",
-        "profile": "f98a3ee8e26282e71d95d6d46258870327e9e3f343e5c0f7daf9d82de5a0d764",
+        "prefs": "1ade81dbb3ff262ee9648a1daa59ee154073bfdabe61c446b7029bbd472df4d7",
+        "profile": "29d6624877ba4c00d431d7f72e85323eb3c9c6675913e5978830aaa4948d86a2",
     },
     "screen.taskbar_px": {
-        "prefs": "6f8d5bc33252bca64e579923af2b52d331b9a6e71e000e62c7177ebc7cdaa42f",
-        "profile": "532798c8416971d955fae7041448eead3a1d59f4dc4fa501dfcd22d2e254584b",
+        "prefs": "a53fd9ec28424b91b5ceccf08703108c856e6c8b50f38301742ce8adf8e2ff7f",
+        "profile": "8e02843e5cc0b180d33fe10d6be17151dd0ab2e70ce1aabb7ff907cee13b48ff",
     },
     "codec": {
-        "prefs": "14b1f974a071c00ba2db8081648595a9422c984cc8ae2a33435675dac29f2f23",
-        "profile": "4c6a4bb9420d6a8cd80be1dc9d0ce318f3cf3c833ac781105afc6bc44db6408e",
+        "prefs": "1a08253cae8fa1fdd48b98994785d6b309d02b0d6c754c6f9251571ae9755ea4",
+        "profile": "42afd52e4d9543ff93923e3f9350d4a87447d96a932139193763aad13a89139d",
     },
     "hardware.concurrency": {
-        "prefs": "7573da25ee1adb051e93679501f1587521355ff1ffe5e8ec028edde4f01dd08e",
-        "profile": "c8f4dfcea8f1cb073a9df7ec5812d412e3aae1a5120ed9fd16c6dac00a982da8",
+        "prefs": "e89e350e2caa1658239be2814cbe964ff9cfff57cccfc0dc37d535adf6fe75a9",
+        "profile": "eb367598d855c32f08dd2ca019e60ffd4e7b45418d4393e110d2eebc54275f4c",
     },
     "font": {
-        "prefs": "37d21330696c9551fa42014916df6fd33320b0de3f040d61b02946e759c0952c",
-        "profile": "ffc6b8f78cf75e1125e6f58c0437209c9152b18fc118888ec6972fbd4e94b8ea",
+        "prefs": "f41c59396c7d4568da9cb4f53094833599ed25db759fe3c0b0feb541f83b1453",
+        "profile": "d48ab8fe3108daf3a3b45e6055ae1dab2fa40440f3c97e0c57795603d2f9e0c1",
     },
 }
 

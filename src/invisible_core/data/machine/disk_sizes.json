@@ -1,7 +1,7 @@
 {
  "_meta": {
   "source": "the C: drive capacity of sources/easeus-windows-storage-2026-h1.json, each class given to the disk sizes that read inside it",
-  "sha256": "333713e66c0995e1da2aef90a06d9961bdfbc67f5b220b0f3bd437ee4db52d48",
+  "sha256": "0f2d6ce9951df4294ee848893c1dfc37fc48b448a715388c7a8c4dc51f72e163",
   "script": "scripts/tables/disk_volume.py"
  },
  "kind": "one",
@@ -9,27 +9,27 @@
  "rows": [
   {
    "value": 128,
-   "weight": 0.1773
+   "weight": 0.1807
   },
   {
    "value": 256,
-   "weight": 0.3259
+   "weight": 0.3133
   },
   {
    "value": 512,
-   "weight": 0.2835
+   "weight": 0.2895
   },
   {
    "value": 1000,
-   "weight": 0.0816
+   "weight": 0.08395
   },
   {
    "value": 1024,
-   "weight": 0.0816
+   "weight": 0.08395
   },
   {
    "value": 2000,
-   "weight": 0.0501
+   "weight": 0.0486
   }
  ]
 }

@@ -807,7 +807,7 @@ def test_the_disks_of_the_seeds_have_the_sizes_of_windows_c_drives():
     weigh what the source says of it."""
     source = Path(__file__).resolve().parents[1] / "scripts" / "tables" / "sources" / "easeus-windows-storage-2026-h1.json"
     percent = json.loads(source.read_bytes())["percent"]
-    bounds = {"< 120GB": (0, 120), "120GB - 250GB": (120, 250), "250GB - 500GB": (250, 500),
+    bounds = {"<120GB": (0, 120), "120GB - 250GB": (120, 250), "250GB - 500GB": (250, 500),
               "500GB - 1TB": (500, 1024), "≥1TB": (1024, 1 << 20)}
     weights = dict.fromkeys(bounds, 0.0)
     for row in TABLES["disk_sizes"].options[()]:
