@@ -131,7 +131,7 @@ HELD = {
         "font.ui_size": "99579d04b268ab80e69b74b02c8b2a8ef390809d58f016dedadc50b0455f082a",
         "font.dialog_family": "1a54fa23f1ee9324c1ca7283fe27931f8446bfb4658c61a2f0616e9e447f4558",
         "font.monospace_size": "f83326e47e6c2b4641a38044266303925c326cadc6bab50785948c0aa23fe16b",
-        "font.manifest": "e9bcb8c67a6de4a1dcd2a3e951e8a6053ec6ff8139a37de1208d271f03d07959",
+        "font.manifest": "faa5c115b008dfb32853a050a2b2611202af0709c7e6ad204af5c86ce3a92495",
         "font.cleartype_gamma": "0252f3a9ad2dd2dbc32328495fd0d533c8093151c053517a24a407c2c869e31a",
         "font.cleartype_contrast": "cc9ad5bb37739267b91537021d92beb3e154af050cc37871830b0b5b2d098df0",
         "font.alpha_ladder": "b0aa9c50410c68f050ca27c28b9a58da073d251ae4e59e874b65221915570e06",
@@ -577,7 +577,11 @@ def test_without_the_prefs_of_one_build_the_prefs_are_the_ones_of_before(pins, m
     _without_the_platform_authenticator(monkeypatch)
     _without_the_data_of_engine_162(monkeypatch)
     real = judge._prefs
-    monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.without_the_one_build_prefs(real(profile, platform)))
+
+    def as_before(profile, platform):
+        return judge.without_the_one_build_prefs(judge.prefs_with_the_manifest_of_before_the_optical_names(real(profile, platform)))
+
+    monkeypatch.setattr(judge, "_prefs", as_before)
     got = judge.digests(judge.SEEDS, pins)
     held = judge.on_this_system(BEFORE_THE_ONE_BUILD_PREFS[pins])
     assert {surface: got[surface] for surface in held} == held
@@ -729,6 +733,30 @@ def test_without_the_platform_authenticator_every_digest_is_the_one_of_before(pi
     _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     assert judge.digests(judge.SEEDS, pins) == judge.on_this_system(_held_before_the_platform_authenticator(pins))
+
+
+@pytest.mark.parametrize("pins", judge.PINS)
+def test_without_the_named_instances_of_the_variable_fonts_every_digest_is_the_one_of_before(pins, monkeypatch):
+    """F357 is the whole difference: with the manifest of before put back, the same for every seed, every surface of
+    every set has the digest `HELD` had before."""
+    real_prefs, real_values = judge._prefs, judge.values
+
+    def prefs(profile, platform):
+        return judge.prefs_with_the_manifest_of_before_the_optical_names(real_prefs(profile, platform))
+
+    def values(seed, pins="no pin"):
+        out = real_values(seed, pins)
+        if "font.manifest" in out:
+            out["font.manifest"] = judge.manifest_before_the_optical_names(out["font.manifest"])
+        if "profile" in out:
+            profile = dict(out["profile"])
+            profile["font.manifest"] = judge.manifest_before_the_optical_names(profile["font.manifest"])
+            out["profile"] = profile
+        return out
+
+    monkeypatch.setattr(judge, "_prefs", prefs)
+    monkeypatch.setattr(judge, "values", values)
+    assert judge.digests(judge.SEEDS, pins) == judge.on_this_system({**HELD[pins], **BEFORE_THE_OPTICAL_NAMES[pins]})
 
 
 @pytest.mark.parametrize("pins", judge.PINS)
