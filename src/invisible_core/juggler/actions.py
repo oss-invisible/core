@@ -952,7 +952,7 @@ class Actions:
         def run(f, element, point):
             return self.inj.call(
                 f, "(injected, el) => injected.focusNode(el, true)",
-                {"objectId": element})
+                {"objectId": element}, own_task=True)
         return self._retry(selector, run, states=[], timeout=timeout, frame_id=frame_id,
                            element_id=element_id, needs_point=False, **opts)
 
@@ -960,10 +960,8 @@ class Actions:
              frame_id: Optional[str] = None, **opts):
         def run(f, element, point):
             return self.inj.call(
-                f,
-                "(injected, el) => { if (!el.isConnected) return "
-                "'error:notconnected'; el.blur(); return 'done'; }",
-                {"objectId": element})
+                f, "(injected, el) => injected.blurNode(el)",
+                {"objectId": element}, own_task=True)
         return self._retry(selector, run, states=[], timeout=timeout, frame_id=frame_id,
                            needs_point=False, **opts)
 
@@ -971,7 +969,7 @@ class Actions:
                     frame_id: Optional[str] = None, **opts):
         def run(f, element, point):
             r = self.inj.call(f, "(injected, el) => injected.selectText(el)",
-                              {"objectId": element})
+                              {"objectId": element}, own_task=True)
             if isinstance(r, str) and r.startswith("error:"):
                 raise EvaluationError("selectText: %s" % r)
             return r
@@ -1058,7 +1056,7 @@ class Actions:
         """
         def run(f, element, point):
             self.inj.call(f, "(injected, el) => injected.focusNode(el, true)",
-                          {"objectId": element})
+                          {"objectId": element}, own_task=True)
             self.keyboard.press(key, dwell_ms=dwell_ms)
             return key
         return self._retry(selector, run,
@@ -1655,7 +1653,7 @@ class Actions:
             self._reach_field(f, element, deadline)
             result = self.inj.call(
                 f, "(injected, el, v) => injected.fill(el, v)",
-                {"objectId": element}, text)
+                {"objectId": element}, text, own_task=True)
             if isinstance(result, str) and result.startswith("error:"):
                 raise EvaluationError("fill: %s" % result)
             if isinstance(result, dict) and "setUserInput" in result:
@@ -1734,7 +1732,7 @@ class Actions:
             return got
 
         self.inj.call(f, "(injected, el) => injected.focusNode(el, true)",
-                      {"objectId": element})
+                      {"objectId": element}, own_task=True)
         if self.typing_persona is None:
             return
         from ._behaviour import plan_hesitation

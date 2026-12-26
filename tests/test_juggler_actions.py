@@ -13,8 +13,14 @@ pointer modes (`engine_approach` False and True).
 """
 from __future__ import annotations
 
+import ast
+import pathlib
+import re
+import types
+
 import pytest
 
+import invisible_core.juggler as juggler
 from invisible_core.juggler._behaviour import PageActs
 from invisible_core.juggler.actions import Actions
 
@@ -191,6 +197,7 @@ class _Recorder:
         self.answers = answers
         self.sent = []
         self.calls = []
+        self.own_task = []
         self.disposed = []
 
     # the connection
@@ -210,6 +217,8 @@ class _Recorder:
 
     def call(self, frame, declaration, *args, **kw):
         self.calls.append((declaration, args))
+        if kw.get("own_task"):
+            self.own_task.append(declaration)
         for needle, answer in self.answers.items():
             if "injected.%s(" % needle in declaration:
                 return answer
@@ -367,3 +376,49 @@ def test_a_first_attempt_that_hits_scrolls_nothing_of_its_own():
     rec.scroll_element = lambda frame, element, align: scrolled.append(align)
     a.click("#x", trial=True)
     assert scrolled == []
+
+
+@pytest.mark.parametrize("act, expected", [
+    (lambda a: a.focus("#x", timeout=2.0),
+     ["(injected, el) => injected.focusNode(el, true)"]),
+    (lambda a: a.blur("#x", timeout=2.0),
+     ["(injected, el) => injected.blurNode(el)"]),
+    (lambda a: a.select_text("#x", timeout=2.0),
+     ["(injected, el) => injected.selectText(el)"]),
+    (lambda a: a.press("#x", "Enter", timeout=2.0),
+     ["(injected, el) => injected.focusNode(el, true)"]),
+    (lambda a: a.fill("#d", "2026-01-15", timeout=2.0),
+     ["(injected, el) => injected.focusNode(el, true)",
+      "(injected, el, v) => injected.fill(el, v)"]),
+], ids=["focus", "blur", "select_text", "press", "fill"])
+def test_a_call_that_moves_the_focus_asks_for_a_task_of_its_own(act, expected):
+    """A call made inside the message that carries it runs the page's listeners
+    for focus, input and change with no microtask checkpoint between one and the
+    next, which no gesture of a user does. These calls ask the engine for a task
+    of their own, and no other call of the action does."""
+    a, rec = _recording_actions(fill={"setUserInput": "2026-01-15"})
+    a.keyboard = types.SimpleNamespace(press=lambda key, dwell_ms=None: None)
+    act(a)
+    assert rec.own_task == expected
+
+
+def test_no_declaration_that_moves_the_focus_is_made_inside_the_message():
+    """The rule, for the next call that is written: a declaration that focuses,
+    blurs, selects or fills is made with `own_task=True`."""
+    moves = re.compile(r"injected\.(focusNode|blurNode|selectText|fill)\(|\.(focus|blur|select)\(\)")
+    seen, missing = 0, []
+    for source in sorted(pathlib.Path(juggler.__file__).parent.rglob("*.py")):
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "call"):
+                continue
+            texts = [a.value for a in node.args if isinstance(a, ast.Constant)
+                     and isinstance(a.value, str) and moves.search(a.value)]
+            if not texts:
+                continue
+            seen += 1
+            if not any(k.arg == "own_task" and isinstance(k.value, ast.Constant) and k.value.value is True
+                       for k in node.keywords):
+                missing.append("%s:%d %s" % (source.name, node.lineno, texts[0]))
+    assert seen >= 6, "the walk found only %d of the six calls: it no longer reads them" % seen
+    assert not missing, "made inside the message: %s" % missing
