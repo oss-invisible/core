@@ -6,13 +6,15 @@ has read meanwhile, so the reader judges the wait itself: once every listener of
 """
 from __future__ import annotations
 
+import functools
 import math
 import threading
+from types import SimpleNamespace
 
 import pytest
 
 from invisible_core.juggler import waiting
-from invisible_core.juggler.connection import EventListeners, ProtocolError, TargetClosedError
+from invisible_core.juggler.connection import Connection, EventListeners, ProtocolError, TargetClosedError
 from invisible_core.juggler.deadline import Deadline
 from invisible_core.juggler.lifecycle import Interrupted, Lifecycle
 
@@ -597,3 +599,16 @@ def test_the_end_of_a_page_or_of_the_connection_ends_every_wait(end):
     for wait in waits:
         with pytest.raises(TargetClosedError):
             wait.result()
+
+
+def test_a_command_nobody_asks_about_reaches_send_async_as_it_always_did():
+    """A stand-in for `send_async` written for the three arguments it was always called with, as a consumer's tests have, is handed no
+    `on_done`."""
+    class Reply:
+        def wait(self, timeout):
+            return {"ok": True}, 3
+
+    pipe = SimpleNamespace(send_async=lambda method, params=None, session=None: Reply())
+    pipe.send_placed = functools.partial(Connection.send_placed, pipe)
+    assert Connection.send_placed(pipe, "Page.reload") == ({"ok": True}, 3)
+    assert Connection.send(pipe, "Page.reload") == {"ok": True}

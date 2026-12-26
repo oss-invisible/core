@@ -874,7 +874,10 @@ class Connection(EventListeners):
         the page's process. The engine now ends that wait itself, inside the
         dispatch. [B230])
         """
-        return self.send_async(method, params, session, on_done=on_done).wait(timeout)
+        # `on_done` is handed down only when somebody asks for it: a stand-in for `send_async` written for the three arguments it was
+        # always called with, as a consumer's tests have, is not handed one it never took.
+        asked = {} if on_done is None else {"on_done": on_done}
+        return self.send_async(method, params, session, **asked).wait(timeout)
 
     def send_async(self, method: str, params: Optional[dict] = None,
                    session: Optional[str] = None, on_done: Optional[Callable[["PendingReply"], None]] = None,
