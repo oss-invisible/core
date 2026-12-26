@@ -44,7 +44,8 @@ def _same(written: Path, kept: Path) -> None:
                                             ("disk_volume", ("disk_sizes", "disk_reserved")),
                                             ("audio_output", ("audio_output_latency",)),
                                             ("video_decode", ("video_decode",)),
-                                            ("platform_authenticator", ("platform_authenticator",))])
+                                            ("platform_authenticator", ("platform_authenticator",)),
+                                            ("uvpaa_time", ("uvpaa_first_ms", "uvpaa_ms"))])
 def test_a_table_is_what_its_script_writes(tmp_path, script, tables):
     """Known-bad: a weight of gpu_devices.json changed by hand, or the processors file changed without threads.json
     and cpu_families.json."""
@@ -67,7 +68,8 @@ def _sum_of_python_3_11(values, start=0):
                                             ("disk_volume", ("disk_sizes", "disk_reserved")),
                                             ("audio_output", ("audio_output_latency",)),
                                             ("video_decode", ("video_decode",)),
-                                            ("platform_authenticator", ("platform_authenticator",))])
+                                            ("platform_authenticator", ("platform_authenticator",)),
+                                            ("uvpaa_time", ("uvpaa_first_ms", "uvpaa_ms"))])
 def test_a_table_is_the_same_bytes_on_every_python(tmp_path, script, tables):
     """A sum of floats is not the same on every Python: 3.12 compensates it and 3.11 does not. A script computes with
     exact fractions, so the sum it is given changes nothing. Known-bad: the shares of the report added as floats,

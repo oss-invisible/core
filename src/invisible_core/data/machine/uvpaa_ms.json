@@ -1,0 +1,51 @@
+{
+ "_meta": {
+  "source": "every whole millisecond between the two medians of the later calls; WebAuthNIsUserVerifyingPlatformAuthenticatorAvailable called directly (ctypes), no browser: two rounds of 10 new processes, each process the first call and 20 more, times in ms; one home PC, Windows 11 build 26300, Windows Hello set up (the call answers true), WebAuthn API version 9; 10.0.26100.9278, sha256 eb26028900e805b5fc6f6d2415f0636abccaea616d5eaf1922360f7bc274ab51; limit: one PC with Windows Hello, with other work running on it; the runners of GitHub have no TPM and no Windows Hello; a PC with a TPM and no Windows Hello is not measured (sources/uvpaa-time.json)",
+  "sha256": "7b54a8c3a26ec1b5c725dea10f133e3710cafb812c1434e245e40ae45075e871",
+  "script": "scripts/tables/uvpaa_time.py"
+ },
+ "kind": "one",
+ "parents": [
+  "hardware.platform_authenticator"
+ ],
+ "rows": [
+  {
+   "when": {
+    "hardware.platform_authenticator": false
+   },
+   "options": [
+    {
+     "value": 0,
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "when": {
+    "hardware.platform_authenticator": true
+   },
+   "options": [
+    {
+     "value": 1,
+     "weight": 1
+    },
+    {
+     "value": 2,
+     "weight": 1
+    },
+    {
+     "value": 3,
+     "weight": 1
+    },
+    {
+     "value": 4,
+     "weight": 1
+    },
+    {
+     "value": 5,
+     "weight": 1
+    }
+   ]
+  }
+ ]
+}

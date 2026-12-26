@@ -1082,6 +1082,10 @@ class HardwareProfile:
     #: PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(): Windows Hello set up on the machine. The
     #: parent is the declared Windows version; the table holds the formula.
     platform_authenticator: bool = drawn("platform_authenticator", parents=("windows_version",), domain=_FLAG)
+    #: How long that answer takes, in ms: the first call of a session, then the later ones. The engine waits as long
+    #: before it answers; 0 and 0, no wait, on a machine without Windows Hello. scripts/tables/uvpaa_time.py.
+    uvpaa_first_ms: int = drawn("uvpaa_first_ms", parents=("hardware.platform_authenticator",), domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
+    uvpaa_ms: int = drawn("uvpaa_ms", parents=("hardware.platform_authenticator",), domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
     #: The speechSynthesis voices, "name|lang|default|localService" records. Empty is the voices of the session's
     #: language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
     voices: str = constant("", source="voices_for, from data/retail/voices.json (R36)",
