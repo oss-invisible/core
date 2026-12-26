@@ -1913,6 +1913,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_regressions_registry.py::test_a_line_the_console_has_no_byte_for_is_printed_escaped_and_the_rows_stay_proved",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proof job on a Windows runner ended red with every row proved: the checker printed what a test had written, its console was cp1252, and a character with no byte there raised UnicodeEncodeError",
+  "fix": "oss-invisible/core@d9cb46fc34886bc24d35f7321c92ea735a531caf",
+  "pr": "oss-invisible/core#545",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_declares_v4_none_on_a_road_without_a_udp_that_leaves_by_the_exit",
   "os": [
    "linux",

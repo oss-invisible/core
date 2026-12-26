@@ -4,6 +4,7 @@ is still collected, on an id that pytest does not collect, on a row that no suit
 only then; `candidate` is red on a row with no result, a failed or skipped case, and ignores a row of the other os. The test files are small
 real trees in tmp_path (pytest really collects them); the junit files are written by hand. No network."""
 import importlib.util
+import io
 import json
 import re
 import subprocess
@@ -911,3 +912,14 @@ def test_no_test_of_the_registry_imports_through_the_tests_package():
     files = {root / row["test"].split("::")[0] for row in rows} | set((root / "tests").glob("_*.py"))
     through = re.compile(r"^[ \t]*(?:from tests[. ]|import tests\b)", re.MULTILINE)
     assert [f.name for f in sorted(files) if f.is_file() and through.search(f.read_text(encoding="utf-8"))] == []
+
+
+def test_a_line_the_console_has_no_byte_for_is_printed_escaped_and_the_rows_stay_proved(monkeypatch):
+    """A line of the checker carries what a test printed, and the console of a Windows runner is cp1252: a character it
+    has no byte for ended the proof of the rows in a traceback, with every row proved."""
+    console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", console)
+    monkeypatch.setattr(reg, "prove", lambda *args: (["OK %s: it fails on the parent (as required): \ufffd" % X], []))
+    assert reg.main(["prove", "--registry", "r.json", "--repo", "oss-invisible/core"]) == 0
+    console.flush()
+    assert b"\\ufffd" in console.buffer.getvalue()
