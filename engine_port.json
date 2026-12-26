@@ -1,6 +1,6 @@
 {
   "upstream_version": "162.0.2",
-  "source_commit": "d39d5da364f4686416a5aa95e70566957e8723f3",
-  "series_commit": "791807ddc64155ab16f822f66bf2029fd2513068",
-  "why": "The port to Firefox 162.0.2 (series latitude/80-port-162 @ 791807d, materialized on FIREFOX_162_0_2_RELEASE as source_commit): the rollouts, the graphics feature statuses, the branding source and the capture requests of this branch are of 162.0.2, while it still bundles the firefox-79 seal. CI's branding-is-retail rebuilds the tree from series_commit. Delete this file when the branch's seal pins that engine's release."
+  "source_commit": "bc31b86927c1d145b0c8a014cc6518fdc4bb9b32",
+  "series_commit": "9cd30f2ea98a20ca346417187d8574993b555655",
+  "why": "The port to Firefox 162.0.2 (series latitude/80-port-162 @ 9cd30f2, materialized on FIREFOX_162_0_2_RELEASE as source_commit): the rollouts, the graphics feature statuses, the branding source and the capture requests of this branch are of 162.0.2, while it still bundles the firefox-79 seal. CI's branding-is-retail rebuilds the tree from series_commit. Delete this file when the branch's seal pins that engine's release."
 }
