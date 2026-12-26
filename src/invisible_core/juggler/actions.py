@@ -67,7 +67,15 @@ class ActionMissed(RuntimeError):
     `mouseup`, the two landed on different nodes and no `click` was ever
     born. Nothing after the commit looked, for a reason that is right (see
     `_act_on_target`), so the caller was told "done". [B217]
+
+    A miss the loop may start over from is its own class, `_PressAgain`.
     """
+
+
+class _PressAgain(ActionMissed):
+    """A press gave no click because the page took the element away while the button was down: nothing was clicked, and the
+    loop may start over (`_after_a_press_without_a_click`). Raised only for a click whose caller can start over, so a
+    caller never sees it; where one did, it would be the miss it is."""
 
 
 #: How the element is scrolled when an attempt ended with the point on something else, in the order Playwright's server takes them
@@ -572,6 +580,12 @@ class Actions:
                 # must never be handed a reason to press one twice.
                 misses += 1
                 reason = "the event would have landed elsewhere (%s)" % e
+            except _PressAgain as e:
+                # ⛔ THE ONE START OVER AFTER A PRESS. The engine says the element left its document while the button was
+                # down and that the page had no click of any element since: nothing was clicked, and a person presses
+                # again. Anything else that went out stays `ActionMissed`.
+                reason = "no click was born, the page took the element away (%s)" % e
+                self._pause_before_pressing_again(deadline)
             finally:
                 # Only what this loop resolved. Disposing the caller's handle
                 # here would make `handle.click()` destroy the handle, and the
@@ -641,7 +655,9 @@ class Actions:
 
     def _act_on_target(self, f, element, point, *, approach, commit,
                        force: bool = False,
-                       lands: tuple = ("mousedown", "mouseup")):
+                       lands: tuple = ("mousedown", "mouseup"),
+                       selector: Optional[str] = None, strict: bool = False,
+                       again: bool = False):
         """Approach, check that the point still belongs to the element, and
         only then do the thing that cannot be taken back.
 
@@ -715,6 +731,13 @@ class Actions:
         `force` skips this as it skips the check before: the caller has said
         the event is to go wherever the pointer is, and an overlay receiving it
         is then not a miss but the request. [B217]
+
+        ⛔ A PRESS WHOSE RELEASE MISSED IS NOT ALWAYS A MISS, because a page
+        changes under a held button (a menu that opens over its trigger, a
+        button drawn again). `_after_a_press_without_a_click` says which is
+        which, from what the engine adds to each verdict (`kept`, `clicked`,
+        `clickBase`, `covered`). `selector` is what names the element, None for
+        a caller's handle; `again` says the caller can press once more.
         """
         approach()
         if not force:
@@ -746,10 +769,61 @@ class Actions:
                   for kind in lands
                   if kind not in landings or not landings[kind]["landed"]]
         if missed:
-            raise ActionMissed(
-                "the action went out but did not reach the element: "
-                + "; ".join(missed))
+            message = "the action went out but did not reach the element: " + "; ".join(missed)
+            down = landings.get("mousedown")
+            if lands != ("mousedown", "mouseup") or not down or "kept" not in down:
+                raise ActionMissed(message)
+            self._after_a_press_without_a_click(f, down, landings.get("mouseup") or {}, message,
+                                                selector=selector, strict=strict, again=again)
         return result
+
+    def _after_a_press_without_a_click(self, f, down, up, message: str, *,
+                                       selector: Optional[str], strict: bool, again: bool) -> None:
+        """A press went out and its release was not heard by the element. Returns when the action is done all the same.
+
+        Done: the press landed and had its effect, taking the element from its document or putting something over it,
+        as it does for a person. Done: the page had a click and it reached the element the selector names now (a page
+        that draws its button again gives the click to the new one). Otherwise a page that had a click is not clicked a
+        second time: `ActionMissed`. With no click and the element gone, `_PressAgain` where the caller can.
+        """
+        if down["landed"] and (not down["kept"] or up.get("covered")):
+            return
+        if up.get("clicked"):
+            if selector is not None and self._click_reached(f, selector, strict, up.get("clickBase", 0)):
+                return
+        elif again and not up.get("kept", True):
+            raise _PressAgain(message)
+        raise ActionMissed(message)
+
+    def _click_reached(self, f, selector: str, strict: bool, since: int) -> bool:
+        """Did a click the page had after the `since`th reach the element `selector` names now? Whatever goes wrong on
+        the way (a navigation, a selector that names two elements now) is a no: the press is already out, so there is
+        nothing to do but report the miss."""
+        try:
+            element = self.inj.query_selector(f, selector, strict=strict)
+            if not element:
+                return False
+            try:
+                answer = self.c.send("Page.clickLandedOn", {"frameId": f, "objectId": element, "since": since},
+                                     session=self.session)
+            finally:
+                self.inj.dispose(f, element)
+        except (EvaluationError, ContextDestroyed, ProtocolError, ReplyTimeout):
+            return False
+        return bool((answer or {}).get("landed"))
+
+    def _pause_before_pressing_again(self, deadline: Deadline) -> None:
+        """The hand stops before it presses a second time: one hesitation of the session's typist, never past the
+        action's time. Nothing without a persona."""
+        if self.typing_persona is None:
+            return
+        from ._behaviour import plan_hesitation
+        pause = plan_hesitation(self.typing_persona, "press-again", self.acts.next("press-again")) / 1000.0
+        left = deadline.left()
+        if left is not None:
+            pause = min(pause, left)
+        waiting.about_to_wait(False)
+        time.sleep(pause)
 
     # ── waiting ─────────────────────────────────────────────────────────────
     def wait_for_selector(self, selector: str, *, state: str = "visible",
@@ -872,11 +946,16 @@ class Actions:
             # `event.shiftKey` on `mouseover` - menus do - would otherwise
             # see an unmodified approach followed by a modified click,
             # which no real input device produces.
+            # One click of a selector is what can be looked up again and pressed again: the second press of a double
+            # click and a caller's handle are neither.
+            named = clicks == 1 and element_id is None
             return self._act_on_target(
                 f, element, point,
                 approach=lambda: self._approach_to_press(point, modifiers=modifiers),
                 commit=act,
-                force=bool(opts.get("force")))
+                force=bool(opts.get("force")),
+                selector=selector if named else None, strict=bool(opts.get("strict")),
+                again=named and not opts.get("once"))
         return self._retry(selector, run, timeout=timeout, frame_id=frame_id,
                            position=position, element_id=element_id, **opts)
 
@@ -935,7 +1014,9 @@ class Actions:
                 f, element, point,
                 approach=lambda: self._approach_to_press(point),
                 commit=lambda: self._click_at_point(point),
-                force=bool(opts.get("force")))
+                force=bool(opts.get("force")),
+                selector=selector if element_id is None else None, strict=bool(opts.get("strict")),
+                again=element_id is None and not opts.get("once"))
             if not self.inj.element_state(f, element, state):
                 raise EvaluationError(
                     "clicked but the box stayed %s: someone intercepted "
