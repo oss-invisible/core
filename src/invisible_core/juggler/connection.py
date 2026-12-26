@@ -305,6 +305,16 @@ class DeadlineClock:
                 pass
 
 
+class _Answered:
+    """What `on_done` gets from a stand-in connection, whose `send` has already answered: a `PendingReply` whose reply is in."""
+
+    def __init__(self, result: Any, place: int) -> None:
+        self._reply = result, place
+
+    def outcome(self) -> tuple:
+        return self._reply
+
+
 class EventListeners:
     """Who is subscribed to a connection's events, and how one is delivered.
 
@@ -334,6 +344,8 @@ class EventListeners:
         #: Playwright's own suite hit it at 63% and every one of the ~150 tests
         #: past that point failed identically.
         self._listeners: list = []
+        #: Those that hear each event after all of the above have (`add_listener(last=True)`).
+        self._last_listeners: list = []
         self._listeners_lock = threading.Lock()
         #: Every exception a listener raised, as "method: message". Bounded at
         #: 32 so a handler that raises on every event cannot eat memory.
@@ -444,7 +456,7 @@ class EventListeners:
 
     def send_placed(self, method: str, params: Optional[dict] = None,
                     session: Optional[str] = None,
-                    timeout: Optional[float] = 30.0) -> tuple:
+                    timeout: Optional[float] = 30.0, on_done: Optional[Callable] = None) -> tuple:
         """`send`, and the number of events dispatched before its reply.
 
         The connection reads both from one stream and knows the reply's place
@@ -452,15 +464,21 @@ class EventListeners:
         answers with what it has dispatched when `send` returns: its events
         sent from inside `send` count as before the reply."""
         result = self.send(method, params, session=session, timeout=timeout)
+        if on_done is not None:
+            on_done(_Answered(result, self.delivered))
         return result, self.delivered
 
-    def add_listener(self, fn) -> None:
+    def add_listener(self, fn, *, last: bool = False) -> None:
         """Subscribe to every event. Registering twice is a no-op, not two
         deliveries: a handler called twice for one event announces a frame
-        twice, and that reads as the browser having sent it twice."""
+        twice, and that reads as the browser having sent it twice.
+
+        `last=True`: `fn` hears each event once every subscriber without it has, whenever they registered. It is for whoever judges
+        what the event has CHANGED, after all of them have said it upward (`Lifecycle._heard_by_all`)."""
         with self._listeners_lock:
-            if fn not in self._listeners:
-                self._listeners.append(fn)
+            into = self._last_listeners if last else self._listeners
+            if fn not in into:
+                into.append(fn)
 
     def remove_listener(self, fn) -> None:
         """Unsubscribe. ⛔ CALLING THIS IS NOT OPTIONAL HOUSEKEEPING: it is
@@ -468,10 +486,11 @@ class EventListeners:
         and a subscriber that forgets it leaks for the life of the browser -
         which is the defect this registry exists to close, reintroduced."""
         with self._listeners_lock:
-            try:
-                self._listeners.remove(fn)
-            except ValueError:
-                pass
+            for held in (self._listeners, self._last_listeners):
+                try:
+                    held.remove(fn)
+                except ValueError:
+                    pass
 
     def dispatch_event(self, method: str, params: dict,
                        session: Optional[str]) -> None:
@@ -484,14 +503,15 @@ class EventListeners:
         isolated: the failure is recorded and the loop carries on.
         """
         self.delivered += 1
-        with self._listeners_lock:
-            subscribers = list(self._listeners)
-        for fn in subscribers:
-            try:
-                fn(method, params, session)
-            except Exception as failure:
-                if len(self.handler_errors) < 32:
-                    self.handler_errors.append("%s: %s" % (method, failure))
+        for held in (self._listeners, self._last_listeners):
+            with self._listeners_lock:
+                subscribers = list(held)
+            for fn in subscribers:
+                try:
+                    fn(method, params, session)
+                except Exception as failure:
+                    if len(self.handler_errors) < 32:
+                        self.handler_errors.append("%s: %s" % (method, failure))
 
 
 #: `sys.platform == "win32"`, a name of its own so that a test can stand on either side.
@@ -579,15 +599,19 @@ class PendingReply:
 
         ``timeout=None`` waits without a bound of its own: it still ends, because a closed pipe wakes every waiter at once with
         TargetClosedError."""
-        conn = self._connection
-        method, msg_id, ready, box = self.method, self._msg_id, self._ready, self._box
+        ready = self._ready
         if not ready.is_set():
             waiting.about_to_wait(True)
-        arrived = ready.wait(timeout)
-        if not arrived:
-            conn._expire(msg_id, timeout)
-            raise _no_response(method, timeout)
-        response, place = box[0]
+        if not ready.wait(timeout):
+            self._connection._expire(self._msg_id, timeout)
+            raise _no_response(self.method, timeout)
+        return self.outcome()
+
+    def outcome(self) -> tuple:
+        """What `wait` gives, or raises, for a reply that is in. It never waits, so a callback of the reader may call it (``on_done``):
+        of a reply that is not in, it raises IndexError."""
+        conn, method = self._connection, self.method
+        response, place = self._box[0]
         if "timeout" in response:
             raise _no_response(method, response["timeout"])
         if "closed" in response:
@@ -825,7 +849,7 @@ class Connection(EventListeners):
 
     def send_placed(self, method: str, params: Optional[dict] = None,
                     session: Optional[str] = None,
-                    timeout: Optional[float] = 30.0) -> tuple:
+                    timeout: Optional[float] = 30.0, on_done: Optional[Callable] = None) -> tuple:
         """Send a command and wait for its reply: the result, and how many
         events the reader had delivered when the reply arrived.
 
@@ -846,7 +870,7 @@ class Connection(EventListeners):
         the page's process. The engine now ends that wait itself, inside the
         dispatch. [B230])
         """
-        return self.send_async(method, params, session).wait(timeout)
+        return self.send_async(method, params, session, on_done=on_done).wait(timeout)
 
     def send_async(self, method: str, params: Optional[dict] = None,
                    session: Optional[str] = None, on_done: Optional[Callable[["PendingReply"], None]] = None,
