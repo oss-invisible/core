@@ -178,23 +178,29 @@ def test_a_malformed_request_is_dropped_without_stopping_the_server(running):
 
 
 def test_the_page_carries_the_wire_block_and_no_extra_item():
-    """host-gate-2 is host-gate-1 plus the block that makes the requests: the result's format and items are the same."""
+    """host-gate-2 is host-gate-1 plus the block that makes the requests and the items between their own markers: the
+    result's format is the same, and nothing else differs."""
     one = (ROOT / "captures" / "pages" / "host-gate-1.html").read_text(encoding="utf-8")
     two = PAGE.read_text(encoding="utf-8")
     block_start = two.index("// ================================================================= WIRE")
     block_end = two.index("window.__hostGate = G;")
     assert "format: 'host-gate/1'" in two
     added = ("// host-gate-2 = ", "// other, so the capture", "// changes none: the result")
-    # the stencil-mask item sits between its two markers: the one item host-gate-1 (named by the hashes of the
-    # existing captures) does not have
+    # each item host-gate-1 (named by the hashes of the existing captures) does not have sits between its own two markers
     lines = [ln for ln in (two[:block_start] + two[block_end:]).split(chr(10)) if not ln.startswith(added)]
-    inside, rest, stencil = False, [], []
+    items = {"stencil-masks": "surface.webgl_stencil_masks", "port-reads": "surface.port_reads"}
+    inside, rest, blocks = None, [], {name: [] for name in items}
     for ln in lines:
-        inside = inside or ln == "// stencil-masks:begin"
-        (stencil if inside else rest).append(ln)
-        inside = inside and ln != "// stencil-masks:end"
-    assert chr(10).join(rest) == one, "host-gate-2 differs from host-gate-1 outside the wire block, the stencil block and its header"
-    assert stencil[-1] == "// stencil-masks:end" and "await safe('surface.webgl_stencil_masks'" in chr(10).join(stencil)
+        inside = inside or next((name for name in items if ln == "// %s:begin" % name), None)
+        (blocks[inside] if inside else rest).append(ln)
+        if inside and ln == "// %s:end" % inside:
+            inside = None
+    assert chr(10).join(rest) == one, "host-gate-2 differs from host-gate-1 outside the wire block, the marked blocks and the header"
+    for name, item in items.items():
+        body = chr(10).join(blocks[name])
+        assert blocks[name][-1] == "// %s:end" % name, "%s is not closed" % name
+        assert re.findall(r"await safe\('([^']+)'", body) == [item], "%s stores one item, %s" % (name, item)
+        assert "put(" not in body and "noise(" not in body and "G." not in body, "%s stores nothing else" % name
     # nothing in the block stores an item or a noise key
     block = two[block_start:block_end]
     assert "put(" not in block and "noise(" not in block and "G." not in block

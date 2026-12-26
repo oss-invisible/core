@@ -265,6 +265,39 @@ await safe('surface.webgpu', async () => { if (!navigator.gpu) return 'absent'; 
     try { const r = await navigator.mediaCapabilities.decodingInfo({type: 'file', audio: {contentType: ct, channels: '2', bitrate: 128000, samplerate: 48000}}); D['audio.' + n] = [r.supported, r.smooth, r.powerEfficient]; }
     catch (e) { D['audio.' + n] = errs(e); } }
   put('surface.media.capabilities', D); }
+// port-reads:begin
+// What a Firefox port asks a page about. Kept in the raw result of the run: a table that needs it adds it to KEEP with its capture.
+// decodingInfo asks the content types of the core's table and the same codecs named without a profile, in a size a page is told is
+// efficient with any decoder (640x360) and in one that only a hardware decoder makes efficient.
+await safe('surface.port_reads', async () => {
+  const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r('timeout'), ms))]);
+  const ask = async f => { try { return await within(f(), 10000); } catch (e) { return errs(e); } };
+  const decoding = c => ask(async () => { const r = await navigator.mediaCapabilities.decodingInfo(c); return [r.supported, r.smooth, r.powerEfficient]; });
+  const R = {types: {}, decodingInfo: {}};
+  const video = document.createElement('video');
+  const sound = ['flac', 'mp3', 'pcm'].map(c => `audio/x-matroska; codecs="${c}"`).concat('audio/matroska; codecs="flac"');
+  for (const t of ['audio/x-matroska', 'audio/matroska', ...sound, 'video/x-matroska; codecs="flac"', 'video/mp4; codecs="vp8"', 'video/mp4; codecs="vp9"',
+      'video/mp4; codecs="av1"', 'video/webm; codecs="av1"'])
+    R.types[t] = [video.canPlayType(t), window.MediaSource ? MediaSource.isTypeSupported(t) : 'absent', window.MediaRecorder ? MediaRecorder.isTypeSupported(t) : 'absent'];
+  const rows = [['mp4', 'avc1.640028'], ['mp4', 'avc3.640028'], ['mp4', 'hev1.1.6.L93.B0'], ['mp4', 'hvc1.1.6.L93.B0'], ['mp4', 'av01.0.05M.08'], ['mp4', 'vp09.00.10.08'],
+    ['webm', 'av01.0.05M.08'], ['webm', 'vp09.00.10.08'], ['webm', 'vp8'], ['webm', 'vp9'], ['mp4', 'vp8'], ['mp4', 'vp9'], ['mp4', 'av1'], ['webm', 'av1']];
+  for (const [box, codec] of rows) for (const type of ['file', 'media-source']) for (const [width, height] of [[640, 360], [1920, 1080]])
+    R.decodingInfo[`${type}.${box}.${codec}.${height}`] = await decoding({type, video: {contentType: `video/${box}; codecs="${codec}"`, width, height, bitrate: 4e6, framerate: 30}});
+  for (const t of sound) R.decodingInfo[`file.${t}`] = await decoding({type: 'file', audio: {contentType: t, channels: '2', bitrate: 128000, samplerate: 48000}});
+  R.speech = {SpeechRecognition: typeof window.SpeechRecognition, webkitSpeechRecognition: typeof window.webkitSpeechRecognition};
+  if (window.SpeechRecognition && SpeechRecognition.available)
+    for (const lang of ['en-US', 'it-IT', 'de-DE', 'ja-JP', 'xx-XX']) for (const processLocally of [true, false])
+      R.speech[`${lang}.${processLocally}`] = await ask(() => SpeechRecognition.available({langs: [lang], processLocally}));
+  R.clipboard_supports = window.ClipboardItem && ClipboardItem.supports
+    ? Object.fromEntries(['text/plain', 'text/html', 'image/png', 'image/svg+xml', 'web text/plain', 'web text/x-test'].map(t => [t, ClipboardItem.supports(t)])) : 'absent';
+  // a fixed text with repeats at many distances: a compressor of another version may encode it in other bytes
+  let text = ''; for (let i = 0, x = 7; i < 4000; i++) { x = (x * 75 + 74) % 65537; text += ['port', 'reading', 'window', 'frame', ' ', ',', '.', '\n'][x % 8] + (x % 97 === 0 ? String(x) : ''); }
+  R.compression = {};
+  for (const format of ['gzip', 'deflate', 'deflate-raw'])
+    R.compression[format] = await ask(async () => [...new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream(format))).arrayBuffer())]
+      .map(b => b.toString(16).padStart(2, '0')).join(''));
+  return R; });
+// port-reads:end
 await safe('surface.audio', async () => { const c = new AudioContext(); const o = {sampleRate: c.sampleRate, baseLatency: c.baseLatency, state: c.state,
     destination: plain(c.destination, 0), listener: Object.keys(plain(c.listener, 0)).length}; await c.close();
   const oc = new OfflineAudioContext(1, 5000, 44100), an = oc.createAnalyser(), os = oc.createOscillator(), dc = oc.createDynamicsCompressor();
