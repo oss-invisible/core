@@ -30,8 +30,12 @@ a proxied session can still leak through (``network.proxy.allow_bypass``,
 """
 from __future__ import annotations
 
+import base64
+import ipaddress
+import json
+import re
 from typing import Any, Dict, NamedTuple, Optional, Tuple
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 
 #: What a caller may write on the left, the four names the engine's
@@ -136,6 +140,92 @@ def road_of(endpoint: Optional[ProxyEndpoint]) -> Road:
     return ROADS[endpoint.type if endpoint is not None else None]
 
 
+# ── no credential leaves in words ──────────────────────────────────────────
+# A message of the core is pasted into public reports, so no message, log line or repr of it carries the username or the
+# password of a proxy, whichever way they came in (in the URL, as two fields, percent-encoded or not).
+
+#: A scheme a message may write back: it holds no ":", so a password, which follows a ":" in a userinfo, cannot be in it.
+_SCHEME_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*\Z")
+#: A plain ``host[:port]``: no userinfo, no path, one colon at most (an IPv6 literal keeps its brackets).
+_HOST_PORT = re.compile(r"(\[[0-9A-Fa-f:.%]*\]|[^\s:/?#@\[\]]*)(?::([0-9]{1,5}))?\Z")
+#: What a text carries that is a credential whatever the proxy is: the userinfo of a URL, the ``username`` and ``password``
+#: of the JSON Juggler quotes of a command it refuses (``protocol/Dispatcher.js``), and the Proxy-Authorization header.
+_URL_USERINFO = re.compile(r"""\b([A-Za-z][A-Za-z0-9+.-]*://)[^\s/?#'"<>]*@""")
+_JSON_CREDENTIAL = re.compile(r'("(?:username|password)"\s*:\s*)"(?:\\.|[^"\\\r\n])*"')
+_AUTHORIZATION = re.compile(r"""(?i)(proxy-authorization["']?\s*[:=]\s*["']?)(?:basic\s+)?[A-Za-z0-9+/_.~=-]+""")
+
+
+def shown_server(server: str) -> str:
+    """The address of a proxy as a message may write it: the one function that takes the credentials out of an address.
+
+    What stands before the last "@" is ``***``. What is left is written only when it is plainly ``host:port``; anything
+    that cannot be told apart from a credential (``host:port:user:password``, ``user:password`` with no host, a password
+    where the port should be) is ``***`` as a whole, with the scheme kept when it is one."""
+    text = str(server)
+    scheme, separator, rest = text.partition("://")
+    if not separator:
+        scheme, rest = "", text
+    elif not _SCHEME_TOKEN.match(scheme):
+        return "***"
+    prefix = scheme + separator
+    head, at, tail = rest.rpartition("@")
+    if tail.endswith("/"):
+        tail = tail[:-1]
+    plain = _HOST_PORT.match(tail)
+    if not at:
+        return prefix + (tail if plain else "***")
+    # ``host:port@user:password``, the other way round: what follows the "@" would be the credentials.
+    before = _HOST_PORT.match(head)
+    reversed_form = bool(before and before.group(2) and ("." in before.group(1) or before.group(1).startswith("[")))
+    if plain and plain.group(1) and plain.group(2) and not reversed_form:
+        return prefix + "***@" + tail
+    return prefix + "***"
+
+
+def without_credentials(text: str, proxy: Optional[Dict[str, Any]] = None) -> str:
+    """``text`` with every credential as ``***``: the shapes that are one whatever the proxy is (above), and, given the
+    ``proxy`` dict, the strings it holds, as written, percent-encoded or decoded, JSON-escaped and as a Basic token.
+
+    For a text somebody else wrote (an exception of ``requests``, the engine's answer, its output) before the core
+    repeats it."""
+    if proxy:
+        server = str(proxy.get("server") or "").strip()
+        pairs = [(str(proxy.get("username") or ""), str(proxy.get("password") or ""))]
+        rest = server.partition("://")[2] if "://" in server else server
+        userinfo, at, _ = rest.rpartition("@")
+        if at:
+            user, _, password = userinfo.partition(":")
+            pairs.append((user, password))
+        if server and shown_server(server) != server:
+            text = text.replace(server, shown_server(server))
+        together, alone, names = set(), set(), set()
+        spellings = (str, unquote, lambda s: quote(s, safe=""), lambda s: json.dumps(s)[1:-1])
+        for user, password in pairs:
+            if not (user or password):
+                continue
+            for spell in spellings:
+                name, secret = spell(user), spell(password)
+                together.add("%s:%s@" % (name, secret))
+                alone.add(secret)
+                names.add(name)
+                basic = "%s:%s" % (unquote(user), unquote(password))
+                alone.add(base64.b64encode(basic.encode("utf-8", "replace")).decode("ascii"))
+                alone.add(base64.b64encode(basic.encode("latin-1", "replace")).decode("ascii"))
+        # The longest first: a spelling holds a shorter one.
+        for held in sorted(together, key=len, reverse=True):
+            text = text.replace(held, "***@")
+        for held in sorted(alone - {""}, key=len, reverse=True):
+            text = text.replace(held, "***")
+        # A username on its own, as a whole word, and not a piece of a host name. A very short one would eat the words
+        # of the message and says nothing by itself.
+        for name in sorted(names, key=len, reverse=True):
+            if len(name) >= 4:
+                text = re.sub(r"(?<![A-Za-z0-9._-])%s(?![A-Za-z0-9_-]|\.[A-Za-z0-9])" % re.escape(name), "***", text)
+    text = _URL_USERINFO.sub(r"\1***@", text)
+    text = _JSON_CREDENTIAL.sub(r'\1"***"', text)
+    return _AUTHORIZATION.sub(r"\1***", text)
+
+
 class ProxyEndpoint(NamedTuple):
     """One proxy, in the terms the engine uses. ``type`` is one of the four."""
 
@@ -145,6 +235,10 @@ class ProxyEndpoint(NamedTuple):
     username: str
     password: str
     bypass: tuple
+
+    def __repr__(self) -> str:
+        return "ProxyEndpoint(type=%r, host=%r, port=%r, username=%r, password=%r, bypass=%r)" % (
+            self.type, self.host, self.port, "***" if self.username else "", "***" if self.password else "", self.bypass)
 
     @property
     def has_credentials(self) -> bool:
@@ -191,9 +285,16 @@ def parse_proxy(proxy: Optional[Dict[str, Any]]) -> Optional[ProxyEndpoint]:
         raise ValueError(
             "proxy server %r uses scheme %r, which the engine cannot express. "
             "It takes one of: %s"
-            % (server, scheme, ", ".join(sorted(_PROXY_TYPES))))
+            % (shown_server(server), scheme if _SCHEME_TOKEN.match(scheme) else "***", ", ".join(sorted(_PROXY_TYPES))))
     kind = _PROXY_TYPES[scheme]
 
+    # ⛔ A "/", "?" or "#" ENDS THE AUTHORITY OF A URL (the URL standard): the userinfo of `http://u:12/34@h:8080` is
+    # none, and the proxy would be "u" on port 12 with no credentials. Refused, never guessed: in a URL it is written
+    # percent-encoded (%2F, %3F, %23).
+    if any(mark in rest.rpartition("@")[0] for mark in "/?#"):
+        raise ValueError(
+            "proxy server %r: the password has a character that must be percent-encoded, or pass username and "
+            "password apart" % shown_server(server))
     rest = rest.split("/", 1)[0]
     # Credentials in the URL (`http://user:pass@host:port`), percent-decoded
     # as a URL's userinfo is. They were read as part of the host, the colon of
@@ -206,7 +307,7 @@ def parse_proxy(proxy: Optional[Dict[str, Any]]) -> Optional[ProxyEndpoint]:
         if username or password:
             raise ValueError(
                 "proxy server %r carries credentials and so do the username "
-                "and password fields: give them in one place" % server)
+                "and password fields: give them in one place" % shown_server(server))
         user_text, _, password_text = userinfo.partition(":")
         username, password = unquote(user_text), unquote(password_text)
     if rest.startswith("["):            # an IPv6 literal keeps its brackets
@@ -219,20 +320,30 @@ def parse_proxy(proxy: Optional[Dict[str, Any]]) -> Optional[ProxyEndpoint]:
         # port, which is a proxy nobody wrote. Caught by the known-bad case,
         # not by review.
         host, _, port_text = rest.rpartition(":")
+        # ⛔ A COLON LEFT IN THE HOST IS AN IPv6 ADDRESS OR NOT A HOST: `user:password:host:port`, as providers write it, was
+        # read as the host "user:password:host", and the password went into the repr and into a network error.
+        if ":" in host:
+            try:
+                ipaddress.ip_address(host)
+            except ValueError:
+                raise ValueError(
+                    "proxy server %r is not host:port: an IPv6 address goes between brackets, and credentials go before "
+                    '"@" or into username and password' % shown_server(server)) from None
     else:
         host, port_text = rest, ""
     if not host:
-        raise ValueError("proxy server %r names no host" % server)
+        raise ValueError("proxy server %r names no host" % shown_server(server))
 
     if port_text:
         try:
             port = int(port_text)
         except ValueError:
+            # From None: the error of int() quotes what it read, which can be a password.
             raise ValueError(
-                "proxy server %r has a port that is not a number" % server)
+                "proxy server %r has a port that is not a number" % shown_server(server)) from None
         if not 1 <= port <= 65535:
             raise ValueError(
-                "proxy server %r has a port outside 1-65535" % server)
+                "proxy server %r has a port outside 1-65535" % shown_server(server))
     else:
         port = _DEFAULT_PORT[kind]
 
