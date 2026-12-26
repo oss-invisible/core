@@ -6,6 +6,8 @@ the context took away a page's own copy of the same source. What the real engine
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from invisible_core.juggler.connection import EventListeners
@@ -32,6 +34,10 @@ class _Engine(EventListeners):
         if method == "Browser.createBrowserContext":
             return {"browserContextId": "CTX"}
         return {}
+
+    def send_async(self, method, params=None, session=None):
+        result = self.send(method, params, session)
+        return SimpleNamespace(wait=lambda timeout=None: (result, 0))
 
     def startup_send(self, method, params=None):
         return self.send(method, params)
