@@ -44,6 +44,9 @@ def quota_of_volume_kib(volume_kib: int) -> int:
 
 NODES = (
     pref("zoom.stealth.hw_concurrency", ("hardware.concurrency",), live="processors"),
+    # The answer of isUserVerifyingPlatformAuthenticatorAvailable(), 0 or 1 (-1, not declared, is what the engine refuses to
+    # start with). It holds from the next start: a Windows Hello is not set up while a browser runs.
+    pref("zoom.stealth.webauthn.platform_authenticator", ("hardware.platform_authenticator",), int),
     pref("zoom.stealth.storage.disk_capacity_kib", ("hardware.storage_quota_mb", "hardware.disk_capacity_kib"),
          lambda _quota_mb, volume_kib: volume_kib, live="storage_quota_mb"),
     # Touch is one declaration for three surfaces: maxTouchPoints, the Touch interfaces and `any-pointer: coarse`.

@@ -1,0 +1,16 @@
+{
+ "_meta": {
+  "what": "Share of the devices with a platform authenticator ready (Windows Hello set up), per Windows generation and for Firefox on Windows",
+  "sources": [
+   "https://www.corbado.com/passkey-benchmark-2026/web-passkey-readiness"
+  ],
+  "read": "2026-12-26",
+  "period": "windows: end of 2025; firefox_on_windows: first quarter of 2026",
+  "limit": "readiness measured on completed web logins: a device counts only if the browser API answers yes and a platform authenticator is set up; no sample sizes are published"
+ },
+ "firefox_on_windows_percent": 66,
+ "windows_percent": {
+  "10": 70,
+  "11": 85
+ }
+}

@@ -105,6 +105,7 @@ DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
     "cores": (P + "hw_concurrency",),
     "render_noise": (P + "fpp.hw_seed",),
     "audio_latency": (P + "audio.output_latency_ms",),
+    "platform_authenticator": (P + "webauthn.platform_authenticator",),
 }
 
 #: group -> the prefs that are read together and have one value for every seed.

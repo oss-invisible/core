@@ -1079,6 +1079,9 @@ class HardwareProfile:
                                             "beside the volume and one 4096-byte sector", domain=_INT32)
     #: navigator.maxTouchPoints: a desktop Windows machine reports 0, and no share of touchscreens is measured.
     max_touch_points: int = constant(0, source="a desktop Windows machine", domain=between(0, 255, source='our limit on the pin: a desktop reports 0, and a number above it is a digitizer that no PC has'))
+    #: PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(): Windows Hello set up on the machine. The
+    #: parent is the declared Windows version; the table holds the formula.
+    platform_authenticator: bool = drawn("platform_authenticator", parents=("windows_version",), domain=_FLAG)
     #: The speechSynthesis voices, "name|lang|default|localService" records. Empty is the voices of the session's
     #: language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
     voices: str = constant("", source="voices_for, from data/retail/voices.json (R36)",
