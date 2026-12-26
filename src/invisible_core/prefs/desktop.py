@@ -99,6 +99,7 @@ NODES = (
 _MIDDLE = "the Windows default of all.js and firefox.js; the Linux build keeps the X11 habit"
 _XP_WIN = "the XP_WIN default of StaticPrefList.yaml, all.js and firefox.js"
 _CACHE = "netwerk/cache2 CacheFileIOManager.cpp SmartCacheSize and CacheObserver.cpp MemoryCacheCapacity on a PC with room"
+_MIME_FILES = "uriloader/exthandler/unix/nsOSHelperAppService.cpp reads these files; the Windows handler reads none, and empty means no file"
 
 BASELINE = (
     # The middle button as on Windows. The Linux build defaults to the X11 habit (modules/libpref/init/all.js
@@ -126,4 +127,16 @@ BASELINE = (
     fixed("browser.cache.disk.smart_size.enabled", False, source=_CACHE),
     fixed("browser.cache.disk.capacity", 1048576, source=_CACHE),
     fixed("browser.cache.memory.capacity", 32768, source=_CACHE),
+    # A drag that leaves the block it started in: all.js of the Linux build sets this to 1, the Windows build has no such
+    # preference and layout/generic/nsIFrame.cpp (Preferences::GetInt) then uses 0. A page reads which from getSelection().
+    fixed("browser.drag_out_of_frame_style", 0, source="no XP_WIN default in all.js: layout/generic/nsIFrame.cpp reads 0"),
+    # The type of a chosen file (File.type, and the Content-Type of its part in an upload) for an extension Firefox does not
+    # list itself: the Linux build looks it up in /etc/mime.types and ~/.mime.types of the host.
+    fixed("helpers.global_mime_types_file", "", source=_MIME_FILES),
+    fixed("helpers.private_mime_types_file", "", source=_MIME_FILES),
+    # What a server reads from the connection. A silent connection gets ten keepalive probes on Windows, whatever is asked
+    # (netwerk/base/nsSocketTransportService2.h kDefaultTCPKeepCount), and all.js of the Linux build asks for four. An HTTP/3
+    # upload leaves the Windows build one datagram per send (bug 1979279) and the Linux build up to 64 segments at once.
+    fixed("network.tcp.keepalive.probe_count", 10, source="netwerk/base/nsSocketTransportService2.h kDefaultTCPKeepCount, XP_WIN"),
+    fixed("network.http.http3.max_gso_segments", 1, source=_XP_WIN),
 )

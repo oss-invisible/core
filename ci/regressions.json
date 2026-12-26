@@ -3218,6 +3218,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_prefs.py::test_a_preference_a_page_reads_has_the_value_of_the_windows_build[browser.drag_out_of_frame_style-0]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a preference that only one build has was worth something else in the other: on the Linux build a drag past a block selected as on X11, File.type of a chosen file came from the mime.types files of the host, and a server read other keepalive probes and HTTP/3 datagrams than from a Windows Firefox (F374)",
+  "fix": "oss-invisible/core@86f11433bbe788f96e52d1d328de50b0cee0422c",
+  "pr": "oss-invisible/core#538",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_a_hand_on_the_control_presses_where_it_is.py::test_the_second_press_on_the_same_point_sends_no_move",
   "os": [
    "linux",
