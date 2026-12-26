@@ -6,11 +6,12 @@ has read meanwhile, so the reader judges the wait itself: once every listener of
 """
 from __future__ import annotations
 
+import math
 import threading
-import time
 
 import pytest
 
+from invisible_core.juggler import waiting
 from invisible_core.juggler.connection import EventListeners, ProtocolError, TargetClosedError
 from invisible_core.juggler.deadline import Deadline
 from invisible_core.juggler.lifecycle import Interrupted, Lifecycle, Wait
@@ -76,7 +77,7 @@ class Page(EventListeners):
         self.say(("Page.frameAttached", {"frameId": "F1"}), started("N1"), committed("N1"), LOAD)
         del self.heard[:]
 
-    def send(self, method, params=None, session=None, timeout=30):
+    def send(self, method, params=None, session=None, timeout=None):
         self.asked_by.append((method, threading.current_thread()))
         self.say(*self.before_the_reply.get(method, ()))
         reply = self.replies.get(method)
@@ -206,8 +207,10 @@ def test_a_page_that_goes_away_decides_its_waits_when_the_consumer_says(told_fir
 
 def test_a_wait_that_ends_on_its_deadline_was_decided_by_nothing():
     page = Page()
-    wait = page.lifecycle.state_wait("F1", "load", navigation="N2", timeout=0.2, decided=page.decided)
+    deadline = Deadline(30.0)
+    wait = page.lifecycle.state_wait("F1", "load", navigation="N2", timeout=None, deadline=deadline, decided=page.decided)
     wait.arm()
+    deadline._start -= 31.0  # the reader has the wait; now all of its seconds are gone
     with pytest.raises(TimeoutError):
         wait.result()
     page.say(started("N2"), committed("N2"), LOAD)
@@ -252,7 +255,7 @@ def test_a_wait_the_reader_has_is_not_read_again_by_who_looks_at_it():
     page.say(started("N2"), committed("N2"))
     reader = threading.Thread(target=page.say, args=(LOAD,), daemon=True)
     reader.start()
-    assert heard_it.wait(30)
+    heard_it.wait()
     wait.look()
     go_on.set()
     reader.join()
@@ -304,7 +307,7 @@ def test_the_engine_is_asked_on_the_caller_s_thread_and_never_by_the_reader():
     assert "decided" not in page.heard
 
 
-def test_the_caller_takes_no_answer_the_reader_has_not_given():
+def test_the_caller_takes_no_answer_the_reader_has_not_given(monkeypatch):
     """A waiter that wakes while a message is still being heard by the other listeners would answer before them."""
     page = Page()
     wait = page.lifecycle.state_wait("F1", "load", navigation="N2", decided=page.decided)
@@ -317,18 +320,34 @@ def test_the_caller_takes_no_answer_the_reader_has_not_given():
             go_on.wait()
 
     page.add_listener(slow)
-    given = []
-    caller = threading.Thread(target=lambda: given.append(wait.result()), daemon=True)
+    cv, given, sleeps = page.lifecycle._cv, [], []
+
+    def call():
+        given.append(wait.result())
+        with cv:
+            cv.notify_all()
+
+    caller = threading.Thread(target=call, daemon=True)
+    sleep = waiting.Sleeps.sleep
+
+    def said(sleeping, seconds):
+        if threading.current_thread() is caller:
+            sleeps.append(seconds)
+            cv.notify_all()
+        sleep(sleeping, seconds)
+
+    monkeypatch.setattr(waiting.Sleeps, "sleep", said)
     caller.start()
     page.say(started("N2"), committed("N2"))
     reader = threading.Thread(target=page.say, args=(LOAD,), daemon=True)
     reader.start()
-    assert heard_it.wait(30)
-    # Whatever wakes it now, the load is not yet said to every listener.
-    with page.lifecycle._cv:
-        page.lifecycle._cv.notify_all()
-    caller.join(0.2)
-    assert caller.is_alive() and given == []
+    heard_it.wait()
+    # Whatever wakes it now, the load is not yet said to every listener: it has looked again once it goes back to sleep.
+    with cv:
+        before = len(sleeps)
+        cv.notify_all()
+        cv.wait_for(lambda: len(sleeps) > before or given)
+    assert given == []
     go_on.set()
     reader.join()
     caller.join()
@@ -432,7 +451,7 @@ def family(page):
 
 
 def waiting_for_the_frames_below(page, frame, **more):
-    wait = page.lifecycle.state_wait(frame, "load", children=True, decided=page.decided, timeout=10, **more)
+    wait = page.lifecycle.state_wait(frame, "load", children=True, decided=page.decided, timeout=None, **more)
     wait.arm()
     assert wait in page.lifecycle._watches
     return wait
@@ -490,7 +509,7 @@ def test_the_clock_of_the_silence_decides_the_waits_it_gives_the_quiet_to(monkey
     def silent(since):
         page.lifecycle._last_activity = page.lifecycle._last_crowded = since
 
-    silent(time.monotonic() + 3600)
+    silent(math.inf)
     page.say(("Page.ready", {}))
     if below:
         # The main frame has had its quiet before the frame below it loads.
@@ -509,7 +528,7 @@ def test_the_clock_of_the_silence_decides_the_waits_it_gives_the_quiet_to(monkey
 def test_a_quiet_given_at_a_message_of_something_else_decides_at_that_message(monkeypatch):
     page = Page()
     held_clock(page, monkeypatch)
-    page.lifecycle._last_activity = page.lifecycle._last_crowded = time.monotonic() + 3600
+    page.lifecycle._last_activity = page.lifecycle._last_crowded = math.inf
     wait = page.lifecycle.state_wait("F1", "networkidle", decided=page.decided)
     wait.arm()
     page.lifecycle._last_activity = page.lifecycle._last_crowded = 0
@@ -518,7 +537,7 @@ def test_a_quiet_given_at_a_message_of_something_else_decides_at_that_message(mo
 
 
 def quiet(page, since):
-    """Say when the page's network was last busy: `0` is long quiet enough, one in the future is not quiet yet."""
+    """Say when the page's network was last busy: `0` is long quiet enough, `math.inf` is not quiet yet."""
     page.lifecycle._last_activity = page.lifecycle._last_crowded = since
 
 
@@ -527,7 +546,7 @@ def test_the_clock_of_the_silence_answers_no_wait_while_a_message_of_the_page_is
     """The clock fires between the page's listeners: a wait answered then would be answered before what they have still to say."""
     page = Page()
     held_clock(page, monkeypatch)
-    quiet(page, time.monotonic() + 3600)
+    quiet(page, math.inf)
     waits = []
 
     def take():
@@ -553,7 +572,7 @@ def test_the_clock_of_the_silence_answers_by_itself_once_the_message_has_been_he
     """Nobody waiting at the end of a message leaves it just as heard: the clock answers a wait taken after it."""
     page = Page()
     held_clock(page, monkeypatch)
-    quiet(page, time.monotonic() + 3600)
+    quiet(page, math.inf)
     page.say(("Runtime.console", {}))
     wait = page.lifecycle.state_wait("F1", "networkidle", decided=page.decided)
     wait.look()
