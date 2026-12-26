@@ -6,7 +6,7 @@ name: pixel-records-retail
 # the capture script, the page and those two records from the wrapper, so the run is kept with what it ran.
 on:
   push:
-    branches: [study/pixel-records-162]
+    branches: [study/pixel-records-162, study/retail-162-warm]
     paths:
       - .github/workflows/pixel-records-retail.yml
       - scripts/pixels/**
@@ -23,7 +23,7 @@ jobs:
         release: ["159.0", "162.0.2"]
         parts: ["fallback,rest", "rest,fallback"]
     runs-on: windows-2025
-    timeout-minutes: 100
+    timeout-minutes: 120
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
@@ -39,12 +39,14 @@ jobs:
       - name: fetch, verify and extract the official build of this job
         timeout-minutes: 12
         run: python scripts/retail/firefox_build.py fetch --version "${{ matrix.release }}" --platform win64 --work "$RUNNER_TEMP/ff"
-      - name: read it, one release per runner, in the order of the parts of this job
-        timeout-minutes: 40
+      - name: read it three times, one release per runner, in the order of the parts of this job; the first visit of the job is this retail's first launch here
+        timeout-minutes: 75
         env:
           PIXEL_PARTS: ${{ matrix.parts }}
         run: |
-          python scripts/pixels/scripts/capture_retail_pixels.py read "$RUNNER_TEMP/ff/extracted/core" "$RUNNER_TEMP/out/read"
+          for turn in first second third; do
+            python scripts/pixels/scripts/capture_retail_pixels.py read "$RUNNER_TEMP/ff/extracted/core" "$RUNNER_TEMP/out/$turn"
+          done
           cp "$RUNNER_TEMP/ff/build.json" "$RUNNER_TEMP/out/build.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
