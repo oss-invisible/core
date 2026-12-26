@@ -1031,7 +1031,14 @@ class Lifecycle:
         if f is None or any(committed == navigation for _, committed, _ in f._commits):
             return False
         f.empty_answer = {"nav": navigation, "url": hop["url"], "abort": None, "page": None, "place": None}
+        hop["answered_empty"] = True
         return True
+
+    def answered_empty(self, request_id: str) -> bool:
+        """Whether this request is a document the server answered with an error status and no body. The engine ends
+        it with `Network.requestFailed`; for a client it is a request that finished, with an empty body."""
+        with self._cv:
+            return bool(self._hop_of.get(request_id, {}).get("answered_empty"))
 
     def _release_empty_answer(self, f: Frame) -> None:
         """No error page took the answered navigation's place: it ends as the engine said, and the navigation held
@@ -1432,6 +1439,8 @@ class Lifecycle:
                 return
             self._forget_requests({f.id}, keep_navigation=f.navigation)
             f.states = {"commit"}
+            # The content written next is the script's own, and it says its `load`.
+            f.error_page = False
             self._change(f.id)
             self._last_activity = self._last_crowded = time.monotonic()
             self._tell("documentOpened", f.id, f.url)

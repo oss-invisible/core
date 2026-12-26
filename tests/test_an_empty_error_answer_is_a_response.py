@@ -100,6 +100,15 @@ def test_goto_answers_the_navigation_of_an_error_status_with_no_body(status, tex
     result = v.goto(URL, timeout=NET)
     assert (result["navigationId"], result["landed"], result["url"]) == ("N1", "N1", URL)
     assert v.frames["F1"].states >= {"commit", "domcontentloaded", "load"}
+    assert v.frames["F1"].error_page and v.answered_empty("R1")
+
+
+def test_the_content_written_over_the_error_page_says_its_own_load():
+    c, v = page()
+    c.feed(*main_answer(404, EMPTY))
+    v.document_opened("F1")
+    c.feed(fired("F1", "DOMContentLoaded"))
+    assert not v.frames["F1"].error_page and "load" not in v.frames["F1"].states
 
 
 def test_goto_of_a_frame_below_ends_on_the_error_page_of_an_error_status_with_no_body():
@@ -131,6 +140,7 @@ def test_a_network_error_page_with_no_answer_still_raises(text):
     assert str(error.value) == text
     c.feed(*steps[4:])
     assert "load" not in v.frames["F1"].states
+    assert not v.frames["F1"].error_page and not v.answered_empty("R1")
 
 
 @pytest.mark.parametrize("real", ["NS_ERROR_PROXY_BAD_GATEWAY", "NS_ERROR_PROXY_FORBIDDEN"])
