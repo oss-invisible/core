@@ -70,6 +70,11 @@ NODES = (
     pref("zoom.stealth.audio.start_delay_max_ms", ("audio.start_delay_max_ms",)),
     pref("zoom.stealth.audio.max_channel_count", ("audio.max_channel_count",)),
 
+    # While a context has a proxy of its own the engine answers SpeechRecognition.available() itself, after the time of
+    # a request to Mozilla's model hub: the first call of a browser, then a list each later call takes one of at random.
+    pref("zoom.stealth.speech.available_first_ms", ("hardware.speech_available_first_ms",)),
+    pref("zoom.stealth.speech.available_ms", ("hardware.speech_available_ms",), lambda times: ",".join(map(str, times))),
+
     pref("media.navigator.streams.fake", ("hardware.fake_media_devices",), bool),
     # With the fake devices the enumeration is declared: the engine takes this long on the first one and does not ask
     # the host's audio stack for its speakers. 0, stock Firefox, when the devices are real.

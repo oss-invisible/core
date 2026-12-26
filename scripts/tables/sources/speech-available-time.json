@@ -1,0 +1,12 @@
+{
+ "_meta": {
+   "what": "the HEAD that Firefox 162 sends to Mozilla's model hub for SpeechRecognition.available(), timed with curl -I on the same URL, no browser: 20 on a new connection each (name lookup, TCP, TLS, request and answer) and 20 on one connection already open, total times in ms",
+   "url": "https://model-hub.mozilla.org/speech-recognition/parakeet/main/realtime_eou_120m-v1-q5_k.gguf?download=true",
+   "machine": "one home PC, Windows 11 build 26300, one home line",
+   "tool": "curl 8.23.0 (Windows) libcurl/8.23.0 Schannel zlib/1.3.2 WinIDN WinLDAP",
+   "period": "2026-12-26",
+   "limit": "one PC on one home line, one day; curl and not Firefox (HTTP/1.1, while Firefox asks over HTTP/2); the name lookup goes through the system's cache"
+ },
+ "new_connection_ms": [40.59, 39.72, 36.474, 37.958, 57.823, 40.769, 44.7, 44.699, 46.086, 40.643, 52.208, 48.001, 37.211, 63.342, 33.38, 35.932, 44.179, 60.772, 38.457, 38.465],
+ "open_connection_ms": [7.514, 7.27, 7.332, 7.985, 8.465, 8.378, 7.83, 7.612, 7.06, 7.259, 7.736, 8.156, 7.279, 8.932, 7.579, 7.1, 10.89, 7.802, 7.997, 7.516]
+}
