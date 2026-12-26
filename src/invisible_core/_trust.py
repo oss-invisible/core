@@ -17,6 +17,7 @@ import urllib3.util.ssl_
 
 from . import environment
 from ._proxy import clean_cause, without_credentials
+from ._waits import about_to_wait
 
 
 def chosen_bundle() -> Optional[str]:
@@ -118,6 +119,7 @@ class Adapter(requests.adapters.HTTPAdapter):
 
 def _request(method: str, url: str, trust: Optional[Trust], kwargs: "dict[str, Any]") -> "requests.Response":
     """``requests.request`` with the trust of this module."""
+    about_to_wait()
     with requests.Session() as session:
         adapter = Adapter(trust or Trust.of_requests())
         session.mount("https://", adapter)

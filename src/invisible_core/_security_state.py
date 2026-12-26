@@ -100,6 +100,7 @@ from .constants import (
     SECURITY_STATE_RESULT_NAME,
 )
 from .seal import active_seal
+from ._waits import about_to_wait
 
 __all__ = ["Ready", "SecurityStateError", "ensure_security_state", "place_security_state", "update_security_state"]
 
@@ -254,6 +255,7 @@ def _say_renewal_once(message: str) -> None:
 def _finish_generating() -> None:
     """At exit a renewal thread is ended where it is; one that is running the engine is waited for, so that no engine process and no work profile outlives the program."""
     _EXITING.set()
+    about_to_wait()
     if _GENERATING.acquire(timeout=GENERATE_TIMEOUT_S + 10):
         _GENERATING.release()
 
@@ -659,6 +661,7 @@ def _renew_if_old(root: Path, eng: _Engine, ready: Ready, now: datetime) -> Read
         return ready
     started = time.monotonic()
     waited = RENEW_ANSWER_S
+    about_to_wait()
     if answered.wait(RENEW_ANSWER_S):
         thread.join(max(0.0, RENEW_TOTAL_S - (time.monotonic() - started)))
         if not thread.is_alive():

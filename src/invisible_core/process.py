@@ -89,6 +89,7 @@ from collections import OrderedDict
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from . import environment
+from ._waits import about_to_wait
 
 # Named in the environment of every process in the tree, read back through
 # psutil. The browser itself never looks at it.
@@ -228,6 +229,7 @@ def terminate(procs: Iterable[Any], *, timeout: float = 5.0,
     """
     procs = list(procs)
     if procs and grace > 0:
+        about_to_wait()
         try:
             _, procs = psutil.wait_procs(procs, timeout=grace)
         except Exception:
@@ -240,6 +242,7 @@ def terminate(procs: Iterable[Any], *, timeout: float = 5.0,
         except Exception:
             pass
     alive = procs
+    about_to_wait()
     try:
         _, alive = psutil.wait_procs(procs, timeout=timeout)
     except Exception:
@@ -250,6 +253,7 @@ def terminate(procs: Iterable[Any], *, timeout: float = 5.0,
         except Exception:
             pass
     if alive:
+        about_to_wait()
         try:
             psutil.wait_procs(alive, timeout=1.0)
         except Exception:
@@ -315,6 +319,7 @@ def wait_until_gone(token: SessionToken, timeout: float = 10.0) -> bool:
     while time.monotonic() < deadline:
         if not find_processes(token):
             return True
+        about_to_wait()
         time.sleep(0.2)
     return not find_processes(token)
 
@@ -485,6 +490,7 @@ class JobObjectGuard(LifetimeGuard):
                     quiet_since = now
                 elif now - quiet_since >= settle:
                     break
+            about_to_wait()
             time.sleep(0.25)
         return bound
 
@@ -824,6 +830,7 @@ class EngineJob:
                 return True
             if time.monotonic() >= deadline:
                 return False
+            about_to_wait()
             time.sleep(0.01)
 
     def wait_empty(self, deadline: float) -> bool:
@@ -835,6 +842,7 @@ class EngineJob:
                 return self.wait_ended(self.held(), deadline)
             if time.monotonic() >= deadline:
                 return False
+            about_to_wait()
             time.sleep(0.02)
 
     def pids(self) -> List[int]:
@@ -1198,6 +1206,7 @@ class EngineTree:
         while self._group_alive():
             if time.monotonic() >= deadline:
                 return False
+            about_to_wait()
             time.sleep(0.02)
         return True
 
@@ -1246,6 +1255,7 @@ class EngineTree:
                 return job.wait_ended([pid for pid in job.held() if pid not in pids], deadline)
             if time.monotonic() >= deadline:
                 return False
+            about_to_wait()
             time.sleep(0.01)
 
     def _group_pids(self) -> Optional[List[int]]:
@@ -1324,6 +1334,7 @@ class EngineTree:
         if job is not None and job.handle:
             job.wait_empty(time.monotonic() + timeout)
             return self.members()
+        about_to_wait()
         try:
             _, left = psutil.wait_procs(procs, timeout=timeout)
         except Exception:
