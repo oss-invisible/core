@@ -828,7 +828,7 @@ class Actions:
 
     # ── the actions ─────────────────────────────────────────────────────────
     def hover(self, selector: str, *, timeout: Optional[float] = 30.0, frame_id: Optional[str] = None,
-              position=None, element_id: Optional[str] = None, walked: bool = False, **opts):
+              position=None, modifiers: int = 0, element_id: Optional[str] = None, walked: bool = False, **opts):
         """`walked`: the caller's own cursor has sent at least one event on the way to the element in this action. The element
         then has the pointer, and there is nothing to step aside for (`_step_aside`). False, the default, is a hand that stood still."""
         def run(f, element, point):
@@ -836,16 +836,16 @@ class Actions:
             # first: the check sits immediately before the only event.
             def approach():
                 nonlocal walked
-                drawn = self._approach(point, stop_short=True)
+                drawn = self._approach(point, modifiers=modifiers, stop_short=True)
                 if not walked and not drawn:
-                    self._step_aside(f, element, point, force=bool(opts.get("force")))
+                    self._step_aside(f, element, point, force=bool(opts.get("force")), modifiers=modifiers)
                 # A second attempt means the point was not the element's: the walk's events reached something else.
                 walked = False
 
             return self._act_on_target(
                 f, element, point,
                 approach=approach,
-                commit=lambda: self._mouse_event("mousemove", point) or point,
+                commit=lambda: self._mouse_event("mousemove", point, modifiers=modifiers) or point,
                 force=bool(opts.get("force")),
                 # The one event a hover emits. Without this the check after
                 # the commit would ask about a press that never went out.
@@ -856,7 +856,8 @@ class Actions:
     def click(self, selector: str, *, timeout: Optional[float] = 30.0, frame_id: Optional[str] = None, button: int = 0,
               delay_ms: Optional[float] = None,
               clicks: int = 1, position=None, modifiers: int = 0,
-              element_id: Optional[str] = None, **opts):
+              element_id: Optional[str] = None, steps: Optional[int] = None, **opts):
+        """`steps` above 1 is Playwright's: the pointer goes to the point in that many events on a straight line, and no path is drawn (`_approach`)."""
         def run(f, element, point):
             def act():
                 self._click_at_point(point, button=button, clicks=clicks,
@@ -872,7 +873,7 @@ class Actions:
             # which no real input device produces.
             return self._act_on_target(
                 f, element, point,
-                approach=lambda: self._approach_to_press(point, modifiers=modifiers),
+                approach=lambda: self._approach_to_press(point, modifiers=modifiers, steps=steps),
                 commit=act,
                 force=bool(opts.get("force")))
         return self._retry(selector, run, timeout=timeout, frame_id=frame_id,
@@ -880,7 +881,7 @@ class Actions:
 
     def dblclick(self, selector: str, *, timeout: Optional[float] = 30.0, frame_id: Optional[str] = None,
                  delay_ms: Optional[float] = None,
-                 button: int = 0, position=None, modifiers: int = 0, **opts):
+                 button: int = 0, position=None, modifiers: int = 0, steps: Optional[int] = None, **opts):
         """⛔ These are NOT two `click`s in a row: the second one must carry
         `clickCount: 2`, and it's that field - not the interval between the
         two - that gives birth to the `dblclick` event. Two clicks with
@@ -895,7 +896,7 @@ class Actions:
         argument was honoured; nothing else did."""
         return self.click(selector, timeout=timeout, button=button,
                           clicks=2, frame_id=frame_id, position=position,
-                          modifiers=modifiers, delay_ms=delay_ms, **opts)
+                          modifiers=modifiers, delay_ms=delay_ms, steps=steps, **opts)
 
     def check(self, selector: str, *, timeout: Optional[float] = 30.0, frame_id: Optional[str] = None,
               position=None, element_id: Optional[str] = None, **opts):
@@ -1161,7 +1162,7 @@ class Actions:
                            frame_id=frame_id, position=position, **opts)
 
     def _approach(self, point, *, buttons: Optional[int] = None, modifiers: int = 0,
-                  stop_short: bool = False) -> int:
+                  stop_short: bool = False, steps: Optional[int] = None) -> int:
         """Bring the pointer to *point* before an action.
 
         With `engine_approach` False the client has already walked its cursor
@@ -1174,7 +1175,11 @@ class Actions:
         `stop_short` leaves the LAST event to the caller: a hover's commit is
         the move onto the point, and emitting it here as well would put two
         identical events back to back, a pair no device produces.
+
+        `steps` above 1 is the caller's own path: that many events on a straight line, whoever draws the paths of the session (`move`).
         """
+        if steps is not None and steps > 1:
+            return self._line(point, steps, buttons=buttons, modifiers=modifiers)
         if not self.engine_approach:
             if stop_short or self._already_at(point):
                 return 0
@@ -1184,7 +1189,7 @@ class Actions:
         return self._glide(point, buttons=buttons, modifiers=modifiers,
                            stop_short=stop_short)
 
-    def _step_aside(self, f, element, point, *, force: bool = False) -> None:
+    def _step_aside(self, f, element, point, *, force: bool = False, modifiers: int = 0) -> None:
         """Before a hover: when the move onto `point` would stay on the pixel of the screen of the last one, move beside it first.
 
         `hover()` promises that the pointer is on the element now. The engine drops a move that stays on its pixel, as Windows does for
@@ -1216,10 +1221,10 @@ class Actions:
         if onto is None:
             return
         if self.motion is None:
-            self._mouse_event("mousemove", onto)
+            self._mouse_event("mousemove", onto, modifiers=modifiers)
             return
         # The second instant is the caller's: `walk` waits for it and leaves the move back to the commit.
-        self.walk([_pacing.Ev(0.0, *onto), _pacing.Ev(self.motion.style.step_ms, *point)], emit_last=False)
+        self.walk([_pacing.Ev(0.0, *onto), _pacing.Ev(self.motion.style.step_ms, *point)], emit_last=False, modifiers=modifiers)
 
     def pointer_rest_ms(self) -> Optional[float]:
         """Milliseconds since the last pointer event, None before the first one or while a button is held (`presses_where_it_is`)."""
@@ -1353,6 +1358,7 @@ class Actions:
                       timeout: Optional[float] = 30.0,
                       frame_id: Optional[str] = None,
                       source_position=None, target_position=None,
+                      steps: Optional[int] = None,
                       **opts):
         """`drag_and_drop`, in four beats.
 
@@ -1403,7 +1409,11 @@ class Actions:
                           click_count=1)
 
         def run(f, element, point):
-            self._glide(point, buttons=BUTTON_MASK[0])
+            # `steps` above 1 is Playwright's, on the travel to the target only, as there
+            if steps is not None and steps > 1:
+                self._line(point, steps, buttons=BUTTON_MASK[0])
+            else:
+                self._glide(point, buttons=BUTTON_MASK[0])
             self._mouse_event("mouseup", point, buttons=0, click_count=1)
             return point
         try:
@@ -1420,12 +1430,16 @@ class Actions:
         """`mouse.move`. With `steps > 1` it interpolates, like Playwright
         does: the caller's explicit call with stock Playwright's meaning, single commands in a row, each waiting for its reply. It is
         not a human path: the humanised cursor's path goes through `walk`."""
+        self._line((x, y), max(1, steps), buttons=self._pressed)
+
+    def _line(self, to_point, steps: int, *, buttons: Optional[int] = None, modifiers: int = 0) -> int:
+        """`steps` events evenly spaced on the straight line from the pointer to `to_point`: what Playwright's `steps` asks for."""
         x0, y0 = self.position
-        for i in range(1, max(1, steps) + 1):
-            self._mouse_event("mousemove",
-                              (x0 + (x - x0) * i / steps,
-                               y0 + (y - y0) * i / steps),
-                              buttons=self._pressed)
+        x, y = to_point
+        for i in range(1, steps + 1):
+            self._mouse_event("mousemove", (x0 + (x - x0) * i / steps, y0 + (y - y0) * i / steps),
+                              buttons=buttons, modifiers=modifiers)
+        return steps
 
     def mouse_down(self, *, button: int = 0, clicks: int = 1) -> None:
         pressed = self._pressed | BUTTON_MASK[button]
@@ -1579,14 +1593,14 @@ class Actions:
                 at += max(gap_ms, 0.0)
             stroke.hold_until(at)
 
-    def _approach_to_press(self, point, *, modifiers: int = 0) -> int:
+    def _approach_to_press(self, point, *, modifiers: int = 0, steps: Optional[int] = None) -> int:
         """`_approach`, then the hand's pause before it presses (B271).
 
         ⛔ THE PAUSE BELONGS TO THE APPROACH, NOT TO THE PRESS: `_act_on_target`
         checks the target between the two, and a pause after that check would
         be a window in which the element can move under a press already
         decided ([B217])."""
-        sent = self._approach(point, modifiers=modifiers)
+        sent = self._approach(point, modifiers=modifiers, steps=steps)
         self._settle_before_press()
         return sent
 

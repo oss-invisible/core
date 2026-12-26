@@ -13,6 +13,8 @@ pointer modes (`engine_approach` False and True).
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from invisible_core.juggler._behaviour import PageActs
@@ -242,6 +244,7 @@ def _recording_actions(**answers):
     a.c = rec
     a.session = "s"
     a.keyboard = None
+    a.position = (0.0, 0.0)  # where `__init__` puts the pointer
     return a, rec
 
 
@@ -382,3 +385,25 @@ def test_a_first_attempt_that_hits_scrolls_nothing_of_its_own():
     rec.scroll_element = lambda frame, element, align: scrolled.append(align)
     a.click("#x", trial=True)
     assert scrolled == []
+
+
+def _mouse(rec):
+    return [(p["type"], p["x"], p["y"], p["modifiers"]) for m, p in rec.sent if m == "Page.dispatchMouseEvent"]
+
+
+def test_every_move_of_a_hover_carries_the_modifiers_it_was_given():
+    a, rec = _recording_actions()
+    a.hover("#x", modifiers=4)
+    moves = _mouse(rec)
+    assert moves and {(kind, mask) for kind, _x, _y, mask in moves} == {("mousemove", 4)}, moves
+
+
+@pytest.mark.parametrize("act", ["click", "dblclick"])
+def test_the_steps_of_a_click_are_a_straight_line_to_the_point(act):
+    a, rec = _recording_actions()
+    a.keyboard = SimpleNamespace(modifier_mask=lambda: 0)  # no modifier held: a click asks its keyboard
+    a.pointer_persona = None  # humanising off: no rest before the press
+    getattr(a, act)("#x", steps=4)
+    moves = [(x, y) for kind, x, y, _mask in _mouse(rec) if kind == "mousemove"]
+    assert moves == [(100.0, 75.0), (200.0, 150.0), (300.0, 225.0), (400.0, 300.0)]
+
