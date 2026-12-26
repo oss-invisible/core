@@ -1,9 +1,9 @@
 """The gfx blocklist outcome is declared per real device, not asked of the host adapter.
 
 A pool renderer is a SanitizeRenderer bucket, and inside three buckets official
-Firefox 159 answers GetFeatureStatus differently per real device (video decoder
+Firefox answers GetFeatureStatus differently per real device (video decoder
 reuse, zero-copy decode, hardware encode, native GL WebGL). So every Windows persona
-declares one real device of its bucket and that device's 63 outcomes, measured on the
+declares one real device of its bucket and that device's outcome for every live feature, measured on the
 retail build with Mozilla's own MOZ_GFX_SPOOF_* variables (coord/gfxinfo):
 `zoom.stealth.gfx.feature_status` = "NAME|STATUS[|failureId],...".
 
@@ -211,7 +211,9 @@ def test_every_device_sanitizes_to_its_bucket():
 
 
 def test_feature_status_lists_every_live_feature():
-    assert len(_FEATURES) == 63
+    # retail 162.0.2 lists 64 (159.0 listed 63): WEBRENDER_ANGLE_GL, read on the retail build
+    # (scripts/retail/gfx_features.py) and declared by widget/GfxInfoFeatureDefs.inc of that tag
+    assert len(_FEATURES) == 64
     for devs in _DATA["by_renderer"].values():
         for d in devs:
             parts = [p.split("|") for p in d["feature_status"].split(",")]
@@ -303,7 +305,7 @@ def contract_violations(value):
         if fail is not None and not _FAILURE.fullmatch(fail):
             out.append("%s: failure %r" % (name, fail))
     if sorted(names) != sorted(_FEATURES) or len(set(names)) != len(names):
-        out.append("not each of the 63 live features exactly once")
+        out.append("not each of the %d live features exactly once" % len(_FEATURES))
     return out
 
 
