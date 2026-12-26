@@ -194,7 +194,14 @@ def js_truthy(remote: dict) -> bool:
 #: `31-client-fork.md`.
 _READS = {
     "textContent": "(injected, el) => el.textContent || ''",
-    "innerText": "(injected, el) => el.innerText",
+    # ⛔ `innerText` is a property of HTMLElement only: on an SVG or MathML
+    # element it is `undefined`, which reached the caller as a silent nothing.
+    # Refused as the server of Playwright refuses it (`server/frames.ts`).
+    "innerText": (
+        "(injected, el) => {"
+        "  if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml')"
+        "    throw injected.createStacklessError('Node is not an HTMLElement');"
+        "  return el.innerText; }"),
     "innerHTML": "(injected, el) => el.innerHTML",
     # ⛔ Only valid on input, textarea and select: on a div it would silently
     # return `undefined`, so it REFUSES instead.
@@ -214,6 +221,12 @@ _READS = {
     # a description off every node.
     "ariaSnapshot": "(injected, el, o) => injected.ariaSnapshot(el, o)",
 }
+
+#: The same reads on EVERY match (`read_all`), where they differ from the read
+#: of one: `allInnerTexts` of Playwright is `e.innerText` mapped over the
+#: matches by its client, so a match that has none answers None and is not an
+#: error.
+_READS_OF_EVERY_MATCH = {**_READS, "innerText": "(injected, el) => el.innerText"}
 
 
 class PendingRemote:
@@ -996,7 +1009,7 @@ class InjectedScript:
 
     def read_all(self, frame_id: str, selector: str, what: str, *args,
                  timeout: Optional[float] = 30.0) -> list:
-        """One of `_READS` on every element `selector` matches NOW, in
+        """One of `_READS_OF_EVERY_MATCH` on every element `selector` matches NOW, in
         document order (`locator.all_inner_texts()`, `all_text_contents()`).
 
         ⛔ A READ OF THIS PACKAGE, NOT THE CALLER'S CODE, and that is why it
@@ -1013,7 +1026,7 @@ class InjectedScript:
             frame_id,
             "(injected, sel, ...args) => injected.querySelectorAll("
             "  injected.parseSelector(sel), document)"
-            "  .map(el => (%s)(injected, el, ...args))" % _READS[what],
+            "  .map(el => (%s)(injected, el, ...args))" % _READS_OF_EVERY_MATCH[what],
             selector, *args, timeout=timeout) or []
 
     def _check_read(self, what: str, args: tuple) -> None:
