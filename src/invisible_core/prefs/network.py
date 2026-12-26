@@ -10,6 +10,7 @@ _PROXY = "one proxy endpoint and no road around it (core-11)"
 _DOH = "the DoH provider of the core (core-19)"
 _TLS = "the ClientHello of retail Firefox (JA3/JA4 measured on tls.peet.ws)"
 _PREFETCH = "the DNS times of a retail Firefox connected directly (nsHttpChannel.cpp)"
+_CONTEXT = "the browser loads no page outside its context (PageThumbs._prefEnabled)"
 
 
 class Rollout(NamedTuple):
@@ -74,5 +75,8 @@ BASELINE = (
     # site. `network.dns.disablePrefetch*` stay at the engine default: do not declare them.
     fixed("network.dns.prefetch_via_proxy", True, source=_PREFETCH),
     fixed("privacy.partition.network_state.connection_with_proxy", True, source=_PREFETCH),
+    # The browser loads no page outside its context: the thumbnails of Top Sites and Places are such loads, so their
+    # capture is off (both entry points of BackgroundPageThumbs read this pref).
+    fixed("browser.pagethumbnails.capturing_disabled", True, source=_CONTEXT),
 ) + tuple(fixed(rollout.pref, rollout.value, source="the Mozilla rollout %s (%s)" % (rollout.slug, rollout.url))
           for rollout in ROLLOUTS)
