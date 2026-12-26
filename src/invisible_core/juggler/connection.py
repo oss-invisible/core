@@ -43,6 +43,7 @@ import weakref
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from .. import _engine_env, _linux_deps
+from .._proxy import clean_cause, without_credentials
 from .._offloop import off_the_loop
 from .. import process as _process_module
 from ..process import TOKEN_VAR, TREE_REFRESH, EngineTree, Reaper, SessionToken, register_tree
@@ -167,7 +168,9 @@ class ProcessOutput:
     def _pump(self) -> None:
         try:
             for raw in iter(self._stream.readline, b""):
-                text = raw.decode("utf-8", "replace").rstrip("\r\n")
+                # ⛔ NO CREDENTIAL IS KEPT: the engine dumps the params of a command it refuses, proxy password included,
+                # and these lines go into every message about a browser that stopped.
+                text = without_credentials(raw.decode("utf-8", "replace").rstrip("\r\n"))
                 with self._cv:
                     if text.strip():
                         self._lines.append(text)
@@ -598,7 +601,8 @@ class PendingReply:
             raise Interrupted(*response["interrupted"])
         if "error" in response:
             e = response["error"]
-            raise ProtocolError("%s: %s" % (method, e.get("message", e)))
+            # The engine quotes the params of a command it refuses, and the params of the proxy commands hold its password.
+            raise ProtocolError("%s: %s" % (method, without_credentials(str(e.get("message", e)))))
         return response.get("result"), place
 
 
@@ -1586,7 +1590,7 @@ def _checked_first_command(proxy_command: Any) -> Tuple[str, Dict[str, Any]]:
     try:
         method, params = proxy_command
     except (TypeError, ValueError):
-        raise ValueError("the first command of a session is a (method, params) pair, not %r" % (proxy_command,)) from None
+        raise ValueError("the first command of a session is a (method, params) pair, not a %s" % type(proxy_command).__name__) from None
     if method not in _FIRST_COMMANDS:
         raise ValueError("the first command of a session is one of %s, not %r" % (", ".join(_FIRST_COMMANDS), method))
     if not isinstance(params, dict) or "road" not in params:
@@ -1728,7 +1732,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         raise RuntimeError(
             "the browser exited during startup, before the protocol could be "
             "used.\n  exit code : %s\n  command   : %s\n  it printed:\n%s%s"
-            % (p.returncode, " ".join([executable] + argv), coda, _linux_deps.startup_hint(executable)))
+            % (p.returncode, without_credentials(" ".join([executable] + argv)), coda, _linux_deps.startup_hint(executable)))
     c = Connection(to_browser, from_browser, p)
     c.ready_seen = seen
     c.output = output
@@ -1749,7 +1753,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         what = "the proxy" if first_method == "Browser.setBrowserProxy" else "the session's 'no proxy'"
         raise ProtocolError(
             "the engine refused %s, so the browser was closed "
-            "rather than left running without one: %s" % (what, exc)) from exc
+            "rather than left running without one: %s"
+            % (what, without_credentials(str(exc), first_params))) from clean_cause(exc, first_params)
     except BaseException:
         c.close()
         raise

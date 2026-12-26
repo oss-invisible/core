@@ -45,6 +45,13 @@ def is_self(name: str, own: str) -> bool:
     return name == own or name.endswith(" / " + own)
 
 
+def finished(job: dict) -> bool:
+    """A job ended when it has a `conclusion`, which is null until then. Its `status` does not say it: GitHub can leave it at
+    `in_progress` for good on a job that ended (job 160673846527 of run 51967283305: `success` and a `completed_at` 28 minutes
+    before the verdict read it, still `in_progress` an hour later)."""
+    return job.get("conclusion") is not None
+
+
 def judge(needs: dict, jobs: list[dict], attempt: int, skips: list[str], rerunnable: list[str], own: str) -> tuple[list[str], list[dict]]:
     """(what is wrong, the proofs of this run). Empty first list is green."""
     wrong: list[str] = []
@@ -59,7 +66,7 @@ def judge(needs: dict, jobs: list[dict], attempt: int, skips: list[str], rerunna
     # This job is the one of its name that is still running. Inside a called workflow its name is `caller / gate`, and the
     # jobs beside it are `caller / <job>`: a declaration names them without the caller.
     mine = {job["name"] for job in jobs
-            if job["run_attempt"] == attempt and job.get("status") != "completed" and is_self(job["name"], own)}
+            if job["run_attempt"] == attempt and not finished(job) and is_self(job["name"], own)}
     if len(mine) != 1:
         wrong.append("the verdict cannot tell which job it is: %d running jobs are named %r" % (len(mine), own))
     prefix = min(mine)[:-len(own)] if mine else ""
@@ -73,7 +80,7 @@ def judge(needs: dict, jobs: list[dict], attempt: int, skips: list[str], rerunna
         wrong.append("the API gave no job of attempt %d" % attempt)
     for job in sorted(latest, key=lambda j: j["name"]):
         name, result = job["name"], job.get("conclusion")
-        if job.get("status") != "completed":
+        if not finished(job):
             wrong.append("%s: %s, the verdict did not wait for it" % (name, job.get("status")))
         elif result == SKIPPED:
             if not said(name, skips):
