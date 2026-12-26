@@ -58,6 +58,11 @@ The last changes of the 78 moved `prefs` for every set, and `prefs on Linux` and
 (adecef47), no readback noise (b22e410f), the other family names at birth (40b96da5, 17de0bc8), Candara Light at 300
 (c6a4230a) and the seven optical-size aliases out (0d81955d). `BEFORE_THE_FINALE` holds the digests of before.
 
+The prefs moved once more for the prefs that only the Linux build of Firefox sets (F374 and its class): a drag beyond its block, the
+host's mime.types files, the keepalive probes and the HTTP/3 send segments take the value of the Windows build, the same for every seed,
+so all of them move and none becomes another machine. Only `prefs` and `prefs on Linux` moved, and `BEFORE_THE_ONE_BUILD_PREFS` holds
+the digests of before.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -75,7 +80,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "3e182848980d305d90bfe4613bb75738bc51fc0ec299bd1e500f0361a3ec3fc7",
+        "prefs": "50122c0ac3c189a6bc19d4af73ccecb54d9a86547243c80575f081800585e4ff",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -152,7 +157,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "afda021f62e99f39e800c4d1bb3908372a876cfad82c1ab7f8b702f7c6520590",
+        "prefs on Linux": "4dcc397685b7f25829d9c93e65663111a399a460e5fae318f45993049dffc3d8",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
@@ -160,31 +165,31 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "42a71f45f708ca10c45fdd0827a670ab6374bd738d489d842b3c4ba6c7bba591",
+        "prefs": "d44f48ecfc21df43fe03d817f03b3f116b2c25367914d74e25cb5860da9d8bb9",
         "profile": "05c068449be82aaac3bed98ca04e214aab68d659cc045660508136ffa0b4ff47",
     },
     "screen": {
-        "prefs": "00cf8d5fda7526d39801f7080d48d720bd2294a87f26d89f8b60d63be41c2628",
+        "prefs": "9fb14446423cf1548c45d34f10b7457ce897acabb9318777b9d5da3da7702c1e",
         "profile": "8eda0f5d8979bf35e8853e9d412c6c4ad77e16e850a2d1aed9408704f2c715a3",
     },
     "gpu.device": {
-        "prefs": "c8f34f5b1e69f09989e6c290a3297195af2589306a060c6f2bb6dd43a2ef44ea",
+        "prefs": "212b99cdc38a6324dbe6c89bcb24c70e85a8f43bf0c0e9bb2f267bf95259b1d6",
         "profile": "c59c8c4181c181878e19efe9d503f41d9a7c6693c68a49d4f0f41ada48e886aa",
     },
     "screen.taskbar_px": {
-        "prefs": "6d458b27843556ce52ea207d40f7d5721b9cf486eee3d9de83e8f6b03c3710a7",
+        "prefs": "9e2a631c1050501699341aa5eee14a0431c15226610cc2a5192b32e965fb38b4",
         "profile": "1ccc86e57bcd3b6b0e2c5469e166af8cc3bb1c4323ce49810119e686270b1e61",
     },
     "codec": {
-        "prefs": "5780ac1aefd30ab36d84c70fa668eaaee1f1f62ab0dc788d33c7e5f1ce758a80",
+        "prefs": "11f78cc235d9f86cda48d01aae6fdce576f567a0c15cb99b63d740f9af148914",
         "profile": "f69bbac0febed4240acb05b4d99b50a29d7904dbf3e4f9e3fa5267d451247997",
     },
     "hardware.concurrency": {
-        "prefs": "7b07fb86c36cc8c6b0c77d516d0d5b98e3f8259ea1a2e0f18a9631991e06309d",
+        "prefs": "435fee717125d6fde1562555f3340bd0067a9ae08e2ec862e6cbd778bd51db95",
         "profile": "743f6d3ce3f13d1bf347c51cae94291e13c1ce8d6b0b26a394a3b88205adda93",
     },
     "font": {
-        "prefs": "8eb88b8984fa9416a7fe563f1fc56cc78524d1c97f6a15f63520becacc1f9c83",
+        "prefs": "16f9f1686f88d4feb2b2920b1dcb2c56701ec6fce76a32471625b8f2d1b4ac0c",
         "profile": "1aa082141851c20006cff888f7ac85a65079fb8810341b28654fde3a66dfb9c6",
     },
 }
@@ -196,7 +201,7 @@ HELD = {
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
 HELD_WIDE = {
-    "prefs": "a79862adda3adc33f0a8db9e5e87e6511bdbe086bd5fd35f377f60174cd21efb",
+    "prefs": "82b4cebfac921c211fe46a2ca0c7ff3d9aba4d055620cede57a23adfe1ab4df4",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -270,7 +275,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "48d09d03f451675f4a1ec46f8e0dea5649b2ed6e15e948df1e88012429a31f27",
+    "prefs on Linux": "7214987422a969841c0e12503f65f020467d7d952a00629a964e0f458ebfb354",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
@@ -303,6 +308,21 @@ BEFORE_THE_GPU_PREF = {
 
 #: In 78 the hand moved once, by the wheel: a notch of `plan_scroll` has no size (`dy` was 100 px times a drawn
 #: factor; a mouse has no such thing). Every other byte of the hand is the one of before.
+#: The `prefs` digests of each set as `HELD` had them before the prefs of one build (`judge.ONE_BUILD_PREFS`, F374 and its class): each is one
+#: value for every seed. `HELD_WIDE` is taken again with them: `prefs` and `prefs on Linux`, the two surfaces the wide judge of CI gave as
+#: moved over the 200,000 seeds; `wide-as-before` takes the five out and finds the digests of before, so no other preference of a seed moved.
+BEFORE_THE_ONE_BUILD_PREFS = {
+    "no pin": {"prefs": "85ed935d9c49eed3b567d360498d18c261d606aca72889bd96027478cfe29bf2", "prefs on Linux": "345dba2277af3987c198ece96e7a129c0cbe12de2ec7be12db3ccdd9bfb35d99"},
+    "gpu.renderer": {"prefs": "3b4d67d0df3f4c914f97167350ebb9a54c33bb305a422a4ed230370c5a1041e4"},
+    "screen": {"prefs": "5406d0c2c5450f00a0b6cd28ef28654f2e7c297ea752e38c63007fa9bf6a4e76"},
+    "gpu.device": {"prefs": "4e2d6437b3d2ac4ed6c712635b9fdcdeda9bd481d27cb86a6ad560d9d817b002"},
+    "screen.taskbar_px": {"prefs": "7fd5f9560b0e380b77faa7ac568458c73427439664dd111ef944422f6e50312e"},
+    "codec": {"prefs": "3c3389ee5d035589496dbc1137547da8466a615c541cd3745aa7171c4948db3d"},
+    "hardware.concurrency": {"prefs": "a91958a21779a306b6e8736b29179903236587ba749a0efb3d6072068e0fce64"},
+    "font": {"prefs": "d87970498d087fdd57274fc514c2715cc8c94900da309ff4d5b6cc3861bf97be"},
+}
+
+
 #: The `prefs` digests of each set as they were before the prefs of the Windows build (`judge.WINDOWS_BUILD_PREFS`: F127, F128, F176).
 BEFORE_THE_WINDOWS_BUILD_PREFS = {
     "no pin": {"prefs": "077f25b6855739f99a90efd1abfa077b8a7c17bd960910a0790e6f4f7105bc99", "prefs on Linux": "1854d548279f0261528761f98ce9d4783fbdc901605c3d2824cad20cba705453"},
@@ -489,6 +509,17 @@ def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name
     assert {surface: got[surface] for surface in held} == held
 
 
+@pytest.mark.parametrize("pins", judge.PINS)
+def test_without_the_prefs_of_one_build_the_prefs_are_the_ones_of_before(pins, monkeypatch):
+    """F374 and its class add prefs with one value for every seed: without them the prefs of every seed of the gate are the bytes of before,
+    so no seed became another machine."""
+    real = judge._prefs
+    monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.without_the_one_build_prefs(real(profile, platform)))
+    got = judge.digests(judge.SEEDS, pins)
+    held = judge.on_this_system(BEFORE_THE_ONE_BUILD_PREFS[pins])
+    assert {surface: got[surface] for surface in held} == held
+
+
 #: The fields of the machine's disk, which the profile did not have before.
 DISK_FIELDS = ("hardware.disk_size_gb", "hardware.disk_reserved_mib", "hardware.disk_capacity_kib")
 
@@ -591,7 +622,8 @@ def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before
     real_prefs, real_values = judge.with_the_ladder_of_before(judge._prefs), judge.values
 
     def prefs(profile, platform):
-        return judge.prefs_with_the_manifest_of_before_the_localized_names(real_prefs(profile, platform))
+        return judge.prefs_with_the_manifest_of_before_the_localized_names(
+            judge.without_the_one_build_prefs(real_prefs(profile, platform)))
 
     def values(seed, pins="no pin"):
         out = real_values(seed, pins)

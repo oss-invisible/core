@@ -28,10 +28,13 @@ import importlib.resources
 import ipaddress
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from ._exit import network_identity
 from ._floats import exact_sum
+
+if TYPE_CHECKING:
+    from ._exit_place import Place
 
 #: What "no language asked" means. A requested value of None or "" lands here,
 #: and so does the warned fallback of a failed "auto": Firefox's own default
@@ -526,7 +529,7 @@ def _from_country(country: str, egress_ip: Optional[str]) -> SessionLocale:
 def _decide(requested: Optional[str], *, egress_ip: Optional[str],
             proxy: Optional[Dict[str, str]], may_discover: bool,
             discovery_failure: Optional[BaseException] = None,
-            timezone: Optional[str] = None) -> SessionLocale:
+            timezone: Optional[str] = None, hidden: "Optional[Place]" = None) -> SessionLocale:
     """The decision, with the one switch only :func:`prepare_session_geo` needs.
 
     ``may_discover=False`` is for a caller that has ALREADY tried to discover
@@ -537,9 +540,14 @@ def _decide(requested: Optional[str], *, egress_ip: Optional[str],
     and en-US where there is no such country.
     A geoip database that cannot be obtained or read is not that case: it raises
     :class:`invisible_core._geo.GeoTimezoneError`.
+
+    ``hidden`` is the place of a session whose exit says none (:mod:`invisible_core._exit_place`): "auto" speaks its
+    country's language, and en-US where it has no country.
     """
     if not _is_auto(requested):
         return _from_tag(requested)
+    if hidden is not None:
+        return _from_country(hidden.country, egress_ip) if hidden.country else _from_tag(DEFAULT_LOCALE)
     from ._geo import _egress_country
 
     country = _zone_country(timezone)

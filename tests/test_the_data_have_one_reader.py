@@ -25,9 +25,9 @@ pytestmark = pytest.mark.unit
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "invisible_core"
 READER = "data.py"
 #: The names a path of the data is built from.
-FOLDERS = {"data", "machine", "retail"}
+FOLDERS = {"data", "machine", "retail", "exit"}
 #: The constants of the reader that hold a folder: they go to `read`/`document`, and to nothing else.
-HOLDERS = {"DATA", "MACHINE", "RETAIL", "_RETAIL", "_MACHINE"}
+HOLDERS = {"DATA", "MACHINE", "RETAIL", "EXIT", "_RETAIL", "_MACHINE"}
 #: The data files no script writes. Closed: a new data file comes with its script.
 NO_SCRIPT = {"machine/coverage_ladders.json", "machine/webgl_gpu_pool.json"}
 
