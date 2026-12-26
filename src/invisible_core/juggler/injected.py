@@ -51,6 +51,11 @@ from typing import Any, Callable, Optional
 from . import waiting
 from .connection import PendingReply, ProtocolError, ReplyTimeout
 from .deadline import Deadline
+from .protocol import COMMANDS
+
+# The parameters the engine of this package's mirror declares for a call. An engine refuses a
+# parameter it does not declare, so `inATaskOfItsOwn` is sent only when it is one of these.
+_CALL_FIELDS = COMMANDS["Runtime.callFunction"]["params"]["fields"]
 
 #: ⛔ Must stay equal to the driver's `UTILITY_WORLD_NAME` and to the name
 #: that `31-client-fork.md` §3.5 declares. This is not a cosmetic detail:
@@ -619,7 +624,7 @@ class InjectedScript:
 
     def call(self, frame_id: str, declaration: str, *arguments,
              by_value: bool = True, timeout: Optional[float] = 30.0,
-             repeatable: bool = True) -> Any:
+             repeatable: bool = True, own_task: bool = False) -> Any:
         """`declaration` is a JS declaration; the FIRST argument passed
         is always the InjectedScript, the way the driver does it.
 
@@ -632,7 +637,15 @@ class InjectedScript:
         ⛔ `repeatable=False` WHEN THE DECLARATION CARRIES THE CALLER'S CODE
         (`$$eval`): it is sent once, and a world that went under it is
         `ContextDestroyed`. Only the caller knows which kind of declaration it
-        passes; this package's own reads are the default. [B285]"""
+        passes; this package's own reads are the default. [B285]
+
+        `own_task=True` is for the calls that focus, blur or select: the
+        engine makes them in a task of their own, not inside the message
+        that carries them, so the page's listeners run as they do after a
+        user's gesture, with a microtask checkpoint between one and the
+        next. Asked only of an engine whose protocol declares it, and the
+        answer must be awaited: the call runs after whatever is queued at
+        that moment."""
         values = [a if isinstance(a, dict) and ("objectId" in a or "value" in a)
                   else {"value": a} for a in arguments]
 
@@ -640,13 +653,14 @@ class InjectedScript:
             # The context the script was built in, not one read again: the
             # objectId means something only there.
             context, script = self._script(frame_id)
+            params = {"executionContextId": context,
+                      "functionDeclaration": declaration,
+                      "args": [{"objectId": script}] + values,
+                      "returnByValue": by_value}
+            if own_task and "inATaskOfItsOwn" in _CALL_FIELDS:
+                params["inATaskOfItsOwn"] = True
             return self._result(self._send_in(
-                "Runtime.callFunction",
-                {"executionContextId": context,
-                 "functionDeclaration": declaration,
-                 "args": [{"objectId": script}] + values,
-                 "returnByValue": by_value},
-                timeout=deadline.left()))
+                "Runtime.callFunction", params, timeout=deadline.left()))
 
         if not repeatable or any("objectId" in a for a in values):
             r = attempt(Deadline(timeout))
