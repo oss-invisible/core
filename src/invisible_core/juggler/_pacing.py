@@ -23,6 +23,7 @@ import time
 from typing import Any, Iterable, List, Optional, Tuple
 
 from .. import environment
+from . import waiting
 from ._motion import SAMPLE_FLOOR_MS
 
 #: Two pointer events closer together than this describe a device nobody sells.
@@ -452,6 +453,7 @@ def drive(evs: Iterable[Ev], emit_move: Any, *, emit_wheel: Any = None,
             if what == DONE:
                 break
             if what == SLEEP:
+                waiting.about_to_wait(False)
                 wait(arg)
                 continue
             if arg.is_wheel:

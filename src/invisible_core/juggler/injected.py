@@ -48,7 +48,8 @@ import threading
 from collections import OrderedDict
 from typing import Any, Optional
 
-from .connection import ProtocolError, ReplyTimeout
+from . import waiting
+from .connection import PendingReply, ProtocolError, ReplyTimeout
 from .deadline import Deadline
 
 #: ⛔ Must stay equal to the driver's `UTILITY_WORLD_NAME` and to the name
@@ -381,8 +382,8 @@ class InjectedScript:
                 self.contexts.clear()
 
     # ── the world ───────────────────────────────────────────────────────────
-    def _push_scripts(self, timeout: Optional[float] = 30.0) -> None:
-        """Send the WHOLE list, because the command replaces it.
+    def _push_scripts(self) -> PendingReply:
+        """Write the WHOLE list, because the command replaces it; the caller waits for the reply with `_scripts_lock` free.
 
         ⛔ ONE PLACE OWNS THIS LIST. `Page.setInitScripts` takes the complete
         set and replaces whatever was there, so a second caller that sends only
@@ -390,9 +391,11 @@ class InjectedScript:
         what every selector, every actionability check and every evaluation in
         this package runs in. The failure would not look like a lost init
         script: it would look like the browser having no DOM.
+
+        Called under `_scripts_lock`: the writes leave in the order of the changes of the list.
         """
-        self.c.send("Page.setInitScripts", {"scripts": init_script_list(self._init_scripts)},
-                    session=self.session, timeout=timeout)
+        return self.c.send_async("Page.setInitScripts", {"scripts": init_script_list(self._init_scripts)},
+                                 session=self.session)
 
     def add_init_script(self, source: str) -> None:
         """A script the caller wants run before anything on every document.
@@ -408,7 +411,8 @@ class InjectedScript:
         """
         with self._scripts_lock:
             self._init_scripts.append(source)
-            self._push_scripts()
+            pushed = self._push_scripts()
+        pushed.wait(30.0)
 
     def remove_init_script(self, source: str) -> None:
         """Undo one. Removes ONE occurrence, not every copy.
@@ -417,9 +421,11 @@ class InjectedScript:
         contract, and disposing one handle must leave the other alive.
         """
         with self._scripts_lock:
-            if source in self._init_scripts:
-                self._init_scripts.remove(source)
-                self._push_scripts()
+            if source not in self._init_scripts:
+                return
+            self._init_scripts.remove(source)
+            pushed = self._push_scripts()
+        pushed.wait(30.0)
 
     def set_test_id_attribute(self, name: str) -> None:
         """The client's `selectors.set_test_id_attribute`: scripts built from now on carry `name`.
@@ -535,6 +541,7 @@ class InjectedScript:
         aimed at an iframe that its page removed a moment later read the world,
         found it destroyed and waited for the next one of a frame that was gone."""
         key = (frame_id, world)
+        sleeping = waiting.Sleeps(self._contexts_changed)
         with self._contexts_changed:
             while True:
                 if frame_id in self._gone:
@@ -544,7 +551,7 @@ class InjectedScript:
                     return self.contexts[key]
                 if deadline.passed():
                     return None
-                self._contexts_changed.wait(deadline.left())
+                sleeping.sleep(deadline.left())
 
     # ── evaluation ──────────────────────────────────────────────────────────
     def _result(self, response: dict) -> dict:

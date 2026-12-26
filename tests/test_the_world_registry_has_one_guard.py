@@ -176,7 +176,7 @@ def test_a_destroyed_world_leaves_while_another_is_forgotten():
 #: What the guard may be held around: the registry's own methods and the values
 #: compared. Nothing that waits on the engine.
 _HELD_MAY_CALL = {
-    "self._contexts_changed.notify_all", "self._contexts_changed.wait",
+    "self._contexts_changed.notify_all", "sleeping.sleep",
     "self.contexts.items", "self.contexts.pop", "self.contexts.get",
     "self.contexts.clear", "self._handle.items", "self._handle.pop",
     "self._handle.get", "self._gone.pop", "self._gone.popitem",

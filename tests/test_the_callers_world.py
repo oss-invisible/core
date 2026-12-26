@@ -12,6 +12,8 @@ declaration, and that nothing of the caller's runs in the page's own context.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from _closed_world import check_command
@@ -43,6 +45,10 @@ class _Engine(EventListeners):
         if method == "Page.setInitScripts":
             return {}
         return {"result": {"value": "ran in %s" % (params or {}).get("executionContextId")}}
+
+    def send_async(self, method, params=None, session=None):
+        result = self.send(method, params, session)
+        return SimpleNamespace(wait=lambda timeout=None: (result, 0))
 
 
 def test_the_list_of_a_page_declares_the_callers_world_beside_the_utility_world():
