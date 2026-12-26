@@ -11,12 +11,15 @@
 #
 # `test_no_test_reaches_the_core_through_a_shim` in the wrapper keeps them here.
 import dataclasses
+import json
 import re
 import sys
+from pathlib import Path
 
 import pytest
 
 from invisible_core._fpforge import generate_profile
+from invisible_core._fpforge.generate import TABLES
 from invisible_core._fpforge.palette import _WIN_DARK_COLORS, _WIN_LIGHT_COLORS
 from invisible_core.prefs import translate_profile_to_prefs
 from _gpu_prefs import gpu_of
@@ -794,6 +797,23 @@ def test_each_seed_has_the_volume_of_a_disk_that_is_sold():
         assert 0 < disk - kib * 1024 < 1400 << 20, seed
         volumes.add(kib)
     assert len(volumes) > 40
+
+
+@pytest.mark.unit
+def test_the_disks_of_the_seeds_have_the_sizes_of_windows_c_drives():
+    """The size of the disk follows the capacity of the C: drive, where the profile is, and not the total drive space of
+    a PC, which adds up every disk and gave 2000 GB to 48.8% of the seeds. A size in GB of 10^9 bytes reads smaller in
+    the units Windows shows: each size of `disk_sizes.json` falls in one class of the source, and the sizes of a class
+    weigh what the source says of it."""
+    source = Path(__file__).resolve().parents[1] / "scripts" / "tables" / "sources" / "easeus-windows-storage-2026-h1.json"
+    percent = json.loads(source.read_bytes())["percent"]
+    bounds = {"< 120GB": (0, 120), "120GB - 250GB": (120, 250), "250GB - 500GB": (250, 500),
+              "500GB - 1TB": (500, 1024), "≥1TB": (1024, 1 << 20)}
+    weights = dict.fromkeys(bounds, 0.0)
+    for row in TABLES["disk_sizes"].options[()]:
+        shown = row.value * 10**9 / 2**30
+        weights[next(name for name, (low, high) in bounds.items() if low <= shown < high)] += row.weight
+    assert {name: round(100 * weight, 2) for name, weight in weights.items()} == percent
 
 
 @pytest.mark.unit
