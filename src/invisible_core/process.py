@@ -82,6 +82,7 @@ import os
 import secrets
 import signal
 import struct
+import sys
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -553,18 +554,19 @@ class JobObjectGuard(LifetimeGuard):
             self._kernel32.CloseHandle(handle)
 
 
-def _define_job_structures():
-    """The Win32 layout, built once and only when ctypes is importable."""
+# The Win32 layouts, at module level: a ctypes class declared inside a function is a new type on every call. Under the
+# guard with their import: a Linux Python built without libffi has no `_ctypes` and still imports this module.
+if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
 
-    class IoCounters(ctypes.Structure):
+    class _IoCounters(ctypes.Structure):
         _fields_ = [(n, ctypes.c_ulonglong) for n in
                     ("ReadOperationCount", "WriteOperationCount",
                      "OtherOperationCount", "ReadTransferCount",
                      "WriteTransferCount", "OtherTransferCount")]
 
-    class BasicLimit(ctypes.Structure):
+    class _BasicLimit(ctypes.Structure):
         _fields_ = [
             ("PerProcessUserTimeLimit", ctypes.c_longlong),
             ("PerJobUserTimeLimit", ctypes.c_longlong),
@@ -577,23 +579,25 @@ def _define_job_structures():
             ("SchedulingClass", wintypes.DWORD),
         ]
 
-    class ExtendedLimit(ctypes.Structure):
+    class _ExtendedLimitInformation(ctypes.Structure):
         _fields_ = [
-            ("BasicLimitInformation", BasicLimit),
-            ("IoInfo", IoCounters),
+            ("BasicLimitInformation", _BasicLimit),
+            ("IoInfo", _IoCounters),
             ("ProcessMemoryLimit", ctypes.c_size_t),
             ("JobMemoryLimit", ctypes.c_size_t),
             ("PeakProcessMemoryUsed", ctypes.c_size_t),
             ("PeakJobMemoryUsed", ctypes.c_size_t),
         ]
 
-    return ExtendedLimit
-
-
-try:
-    _ExtendedLimitInformation = _define_job_structures()
-except Exception:  # pragma: no cover - non-Windows, or no ctypes
-    _ExtendedLimitInformation = None  # type: ignore[assignment]
+    class _JobAccounting(ctypes.Structure):
+        _fields_ = [("TotalUserTime", ctypes.c_longlong),
+                    ("TotalKernelTime", ctypes.c_longlong),
+                    ("ThisPeriodTotalUserTime", ctypes.c_longlong),
+                    ("ThisPeriodTotalKernelTime", ctypes.c_longlong),
+                    ("TotalPageFaultCount", wintypes.DWORD),
+                    ("TotalProcesses", wintypes.DWORD),
+                    ("ActiveProcesses", wintypes.DWORD),
+                    ("TotalTerminatedProcesses", wintypes.DWORD)]
 
 
 class EngineJob:
@@ -643,7 +647,7 @@ class EngineJob:
         beats a guarantee that refuses to launch.
         """
         name = os.name if platform is None else platform
-        if name != "nt" or _ExtendedLimitInformation is None:
+        if name != "nt":
             return None
         try:
             import ctypes
@@ -733,16 +737,6 @@ class EngineJob:
         import ctypes
         from ctypes import wintypes
 
-        class Accounting(ctypes.Structure):
-            _fields_ = [("TotalUserTime", ctypes.c_longlong),
-                        ("TotalKernelTime", ctypes.c_longlong),
-                        ("ThisPeriodTotalUserTime", ctypes.c_longlong),
-                        ("ThisPeriodTotalKernelTime", ctypes.c_longlong),
-                        ("TotalPageFaultCount", wintypes.DWORD),
-                        ("TotalProcesses", wintypes.DWORD),
-                        ("ActiveProcesses", wintypes.DWORD),
-                        ("TotalTerminatedProcesses", wintypes.DWORD)]
-
         k = self._kernel32
         k.QueryInformationJobObject.argtypes = [
             wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
@@ -750,7 +744,7 @@ class EngineJob:
         with self._lock:
             if not self.handle:
                 return 0
-            info = Accounting()
+            info = _JobAccounting()
             if not k.QueryInformationJobObject(
                     self.handle, self._BASIC_ACCOUNTING_INFORMATION,
                     ctypes.byref(info), ctypes.sizeof(info), None):
@@ -1572,6 +1566,6 @@ def guard_for(platform: str | None = None) -> LifetimeGuard:
     on Windows.
     """
     name = os.name if platform is None else platform
-    if name != "nt" or psutil is None or _ExtendedLimitInformation is None:
+    if name != "nt" or psutil is None:
         return NullGuard()
     return JobObjectGuard.create()

@@ -1215,6 +1215,38 @@ class _WindowsProcess:
     kill = terminate
 
 
+# The Win32 layouts of the spawn, at module level: a ctypes class declared inside a function is a new type on every
+# call, and `ctypes.POINTER` keeps each one for the life of the process. Under the guard with their import: a Linux
+# Python built without libffi has no `_ctypes` and still imports this module.
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+
+    class _STARTUPINFOW(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR),
+                    ("lpDesktop", wintypes.LPWSTR), ("lpTitle", wintypes.LPWSTR),
+                    ("dwX", wintypes.DWORD), ("dwY", wintypes.DWORD),
+                    ("dwXSize", wintypes.DWORD), ("dwYSize", wintypes.DWORD),
+                    ("dwXCountChars", wintypes.DWORD),
+                    ("dwYCountChars", wintypes.DWORD),
+                    ("dwFillAttribute", wintypes.DWORD),
+                    ("dwFlags", wintypes.DWORD), ("wShowWindow", wintypes.WORD),
+                    ("cbReserved2", wintypes.WORD),
+                    ("lpReserved2", ctypes.c_void_p),
+                    ("hStdInput", wintypes.HANDLE),
+                    ("hStdOutput", wintypes.HANDLE),
+                    ("hStdError", wintypes.HANDLE)]
+
+    class _STARTUPINFOEXW(ctypes.Structure):
+        _fields_ = [("StartupInfo", _STARTUPINFOW),
+                    ("lpAttributeList", ctypes.c_void_p)]
+
+    class _PROCESS_INFORMATION(ctypes.Structure):
+        _fields_ = [("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE),
+                    ("dwProcessId", wintypes.DWORD),
+                    ("dwThreadId", wintypes.DWORD)]
+
+
 def _spawn_windows(executable, argv, env):
     """`CreateProcessW` by hand, for the one field `subprocess` cannot set.
 
@@ -1259,10 +1291,8 @@ def _spawn_windows(executable, argv, env):
     # `invisible_core.testing.world` refuses it outside an e2e test, and a hook
     # that raises stops the spawn before anything is created.
     sys.audit(LAUNCH_EVENT, executable, argv)
-    import ctypes
     import msvcrt
     import _winapi
-    from ctypes import wintypes
 
     from .._headless import DESKTOP_ENV
 
@@ -1310,30 +1340,6 @@ def _spawn_windows(executable, argv, env):
     env["PW_PIPE_READ"] = str(int(its_read))
     env["PW_PIPE_WRITE"] = str(int(its_write))
 
-    class STARTUPINFOW(ctypes.Structure):
-        _fields_ = [("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR),
-                    ("lpDesktop", wintypes.LPWSTR), ("lpTitle", wintypes.LPWSTR),
-                    ("dwX", wintypes.DWORD), ("dwY", wintypes.DWORD),
-                    ("dwXSize", wintypes.DWORD), ("dwYSize", wintypes.DWORD),
-                    ("dwXCountChars", wintypes.DWORD),
-                    ("dwYCountChars", wintypes.DWORD),
-                    ("dwFillAttribute", wintypes.DWORD),
-                    ("dwFlags", wintypes.DWORD), ("wShowWindow", wintypes.WORD),
-                    ("cbReserved2", wintypes.WORD),
-                    ("lpReserved2", ctypes.c_void_p),
-                    ("hStdInput", wintypes.HANDLE),
-                    ("hStdOutput", wintypes.HANDLE),
-                    ("hStdError", wintypes.HANDLE)]
-
-    class STARTUPINFOEXW(ctypes.Structure):
-        _fields_ = [("StartupInfo", STARTUPINFOW),
-                    ("lpAttributeList", ctypes.c_void_p)]
-
-    class PROCESS_INFORMATION(ctypes.Structure):
-        _fields_ = [("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE),
-                    ("dwProcessId", wintypes.DWORD),
-                    ("dwThreadId", wintypes.DWORD)]
-
     k32.InitializeProcThreadAttributeList.argtypes = (
         ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
         ctypes.POINTER(ctypes.c_size_t))
@@ -1343,7 +1349,7 @@ def _spawn_windows(executable, argv, env):
     k32.CreateProcessW.argtypes = (
         wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p,
         wintypes.BOOL, wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR,
-        ctypes.c_void_p, ctypes.POINTER(PROCESS_INFORMATION))
+        ctypes.c_void_p, ctypes.POINTER(_PROCESS_INFORMATION))
 
     inherited = (wintypes.HANDLE * 5)(its_read, its_write, out_write,
                                       err_write, in_read)
@@ -1358,8 +1364,8 @@ def _spawn_windows(executable, argv, env):
             ctypes.sizeof(inherited), None, None):
         raise ctypes.WinError(ctypes.get_last_error())
 
-    si = STARTUPINFOEXW()
-    si.StartupInfo.cb = ctypes.sizeof(STARTUPINFOEXW)
+    si = _STARTUPINFOEXW()
+    si.StartupInfo.cb = ctypes.sizeof(_STARTUPINFOEXW)
     si.StartupInfo.dwFlags = 0x100  # STARTF_USESTDHANDLES
     si.StartupInfo.hStdInput = in_read
     si.StartupInfo.hStdOutput = out_write
@@ -1397,7 +1403,7 @@ def _spawn_windows(executable, argv, env):
     # could not be made) is an ordinary launch.
     from ..process import EngineJob
     job = EngineJob.create()
-    pi = PROCESS_INFORMATION()
+    pi = _PROCESS_INFORMATION()
     ok = k32.CreateProcessW(
         None, cmdline, None, None, True,
         create_unicode_environment | extended_startupinfo_present
