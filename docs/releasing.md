@@ -46,7 +46,7 @@ By hand (`publish.yml` on the release line) it does what is missing and uploads 
 | `noreply-identity.yml` | workflow_call, push (branches-ignore: main, gh-readonly-queue/**; tags: **) | noreply-identity | - | - |
 | `publish.yml` | push (branches: release/**), workflow_dispatch | already-published, gate, upload, on-index, user-install (calls user-install.yml), release | gate: already-published | publishing: `release` after already-published, gate, on-index |
 | `retail-capture.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | capture | - | - |
-| `retail-compare.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | compare | - | - |
+| `retail-compare.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | releases, capture, compare | - | - |
 | `retail-gfx-features.yml` | push (branches: main; paths: captures/GFX_REQUEST.json), pull_request (paths: captures/GFX_REQUEST.json) | request, measure | - | - |
 | `retail-window-geometry.yml` | push (branches: main; paths: captures/WINDOW_GEOMETRY_REQUEST.json), pull_request (paths: captures/WINDOW_GEOMETRY_REQUEST.json) | request, capture, judge | - | - |
 | `sheets.yml` | push (branches: main; paths: scripts/sheets/**, .github/workflows/sheets.yml), pull_request (paths: scripts/sheets/**, .github/workflows/sheets.yml) | tests, bite, verdict | verdict: tests, bite | - |

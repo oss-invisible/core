@@ -124,12 +124,15 @@ python scripts/retail/gfx_features.py write --raw <artifact>/gfx_features.json
 ## What a page reads differently on a new release
 
 While a port is open (`captures/REQUEST.json` names another release than the bundled seal),
-`.github/workflows/retail-compare.yml` runs with the capture: it captures both official builds with the same page in
-one job, so the machine, the image and the day are the same, and prints every leaf that differs, in the job summary
-and in the artifact `retail-compare-<version>` (both raw results and `diff-dpr1.txt`). A difference there is Mozilla's
-and is what the port reads; it is not red. Two captures already made are compared with
-`python scripts/retail/capture_diff.py OLD NEW` (each a `raw/dpr1.json` of an artifact, an `items.json` or a capture
-directory). The raw results are compared, not the public captures: a public capture holds only what a generator
+`.github/workflows/retail-compare.yml` runs with the capture: it captures each of the two official builds with the same
+page on its own fresh runner, the state every reference capture is taken in, and prints every leaf that differs, in the
+job summary and in the artifact `retail-compare-<version>` (both raw results, `diff-dpr1.txt`, and in each result
+`runner.txt` with the runner image: check that the two are the same image before reading a pixel as a change). A
+browser started second on the same runner drew some canvas text with other pixels, so the two are never captured one
+after the other. A difference there is Mozilla's and is what the port reads; it is not red. A media answer that only a
+hardware decoder settles can differ between two runs of one release on a runner, which has no GPU. Two captures already
+made are compared with `python scripts/retail/capture_diff.py OLD NEW` (each a `raw/dpr1.json` of an artifact, an
+`items.json` or a capture directory). The raw results are compared, not the public captures: a public capture holds only what a generator
 reads, so it hides what a page reads on canvas, text and audio.
 
 ## Committing a runner capture
