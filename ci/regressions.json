@@ -1682,6 +1682,28 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_the_reader_says_where_a_wait_was_decided.py::test_it_is_decided_after_every_listener_of_its_message_and_before_the_next",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a wait of a page was read by the thread that waits, which wakes behind whatever the reader has read meanwhile: a consumer that relays the engine to a client of its own could not send the reply of goto or of a load state at the place the engine decided it, and a client could hear the reply after an event the engine sent later",
+  "fix": "oss-invisible/core@1b7f16d5c79318d72ffa22b96c119dbb49b4ab1a",
+  "pr": "oss-invisible/core#541",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_the_reader_says_where_a_wait_was_decided.py::test_a_command_nobody_asks_about_reaches_send_async_as_it_always_did",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`send_placed` handed `on_done=None` to `send_async` when nobody had asked for it, so a stand-in written for the three arguments `send_async` was always called with, as a consumer's unit test has, raised TypeError",
+  "fix": "oss-invisible/core@33eefc2e8e9199dac1841c2ab7debd55e10d9cb4",
+  "pr": "oss-invisible/core#541",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_behind_an_http_proxy_with_credentials_every_probe_sends_them_as_the_retail_does.py::test_a_password_that_is_not_ascii_reaches_the_proxy_as_the_retail_sends_it_and_every_form_is_accepted",
   "os": [
    "linux",
@@ -2996,6 +3018,17 @@
   "fix": "oss-invisible/core@096d1c1a1c596221e4f8c2b7ec8511f329b7235b",
   "pr": "oss-invisible/core#514",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_ci_red_on_main.py::test_a_module_after_the_proof_that_would_not_finish_does_not_take_it_away",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the red-on-main check ran every test module under one deadline even after a module had given the proof it asks for, so a later module that did not finish turned that proof into \"cannot judge\" and a red job (oss-invisible/core#540: the first module holds the proof and the next takes 562 of the 600 seconds; one round passed at 573, the next did not finish)",
+  "fix": "oss-invisible/core@da4d3e0e395276de72959225b0fd88d8817ed388",
+  "pr": "oss-invisible/core#543",
+  "added": "2026-12-26"
  },
  {
   "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_forced_run_on_the_head",

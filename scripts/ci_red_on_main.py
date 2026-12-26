@@ -30,7 +30,11 @@ What it does, from git alone (the working tree of --root is never read: the shas
      (`ci_regressions._files_to_copy`, the same overlay as `prove`). The node ids run there with pytest, one run per test module, each with
      its own junit, all on the same worktree: a module that cannot be collected on main's code (the pull request's version imports a name
      main does not have) makes pytest exit 2 or 4 and run nothing, and that must not hide the proof of another module. The runs share one
-     deadline of `ci_regressions.PROVE_TIMEOUT` seconds. With --junit, the file written holds the testcases of every module that wrote a junit.
+     deadline of `ci_regressions.PROVE_TIMEOUT` seconds and stop at the first module with a test red by assertion: the verdict asks for
+     one, and a module after it that does not finish does not turn a proof already read into a refusal, so the deadline is the error only
+     when no module gave the proof. The modules that a new row of the regression registry names run first (the proof is expected there,
+     and how long a module takes is not known without running it), then the others in the order of their ids. With --junit, the file
+     written holds the testcases of every module that ran and wrote a junit.
   5. THE VERDICT, read from the junits and nothing else. At least one node id must have a <failure> in the call phase. An <error>
      (collection, import, setup), a failure whose message is an ImportError or a ModuleNotFoundError, a skip or a pass is no proof, and
      neither is a module whose pytest exits 2 or 4: its ids are `not collected` and its junit is never read, "an import error is no proof"
@@ -181,10 +185,20 @@ def _merge_junits(paths: list[Path], out: str) -> None:
     ET.ElementTree(merged).write(out, encoding="utf-8", xml_declaration=True)
 
 
+def module_order(files: list[str], head_tree: Path, main_tree: Path) -> list[str]:
+    """The test modules in the order they run: first those that a new row of ci/regressions.json names, then the others, each group in
+    the order given. A registry that is missing or cannot be read orders nothing: the order only says where the proof is looked for first."""
+    rows, _ = reg.load_registry(str(head_tree / "ci" / "regressions.json"))
+    fresh, _ = reg.new_rows(rows or [], str(main_tree / "ci" / "regressions.json"))
+    named = {reg._file_of(row) for row in fresh}
+    return sorted(files, key=lambda file: file not in named)
+
+
 def run_on_main(root: Path, merge_base: str, head: str, rows: list[tuple[str, str]], ids: list[str], python: str,
                 junit_out: str | None) -> tuple[dict[str, str], str]:
     """(the outcome of each id on main's code, a note). Main's worktree holds the head's tests over it; pytest runs once per test module,
-    so a module that cannot be collected there (exit 2 or 4: its ids are `not collected`) hides no other module's proof."""
+    so a module that cannot be collected there (exit 2 or 4: its ids are `not collected`) hides no other module's proof. The runs stop at
+    the first module with an id red by assertion."""
     base = Path(tempfile.mkdtemp(prefix="red-on-main-"))
     trees = [base / "main", base / "head"]
     made: list[Path] = []
@@ -217,7 +231,8 @@ def run_on_main(root: Path, merge_base: str, head: str, rows: list[tuple[str, st
         notes: list[str] = []
         junits: list[Path] = []
         failed = errored = 0
-        for number, (file, wanted) in enumerate(modules.items()):
+        for number, file in enumerate(module_order(list(modules), head_tree, main_tree)):
+            wanted = modules[file]
             left = deadline - time.monotonic()
             if left <= 0:
                 raise CannotJudge("the tests did not finish in %d seconds on main's code" % reg.PROVE_TIMEOUT)
@@ -246,6 +261,8 @@ def run_on_main(root: Path, merge_base: str, head: str, rows: list[tuple[str, st
                 failed += more_failed
                 errored += more_errored
             notes.append(note)
+            if any(outcomes.get(node) == "failed" for node in wanted):
+                break  # the proof the verdict asks for: no later module can take it away
         note = "; ".join(notes)
         if junits:
             note += " (junit: %d failure(s), %d error(s))" % (failed, errored)
