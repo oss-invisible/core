@@ -5,7 +5,7 @@ name: realm-records-retail
 # 159.0 read on the same machine must give the record the wrapper holds. scripts/realm/ holds exact copies of the capture script, realm.js and that record.
 on:
   push:
-    branches: [study/pixel-records-162]
+    branches: [study/ab-realm-162]
     paths:
       - .github/workflows/realm-records-retail.yml
       - scripts/realm/**
