@@ -32,6 +32,8 @@ import itertools
 import time
 from typing import Any, Callable, Optional
 
+from . import waiting
+
 #: One counter for the process: two strokes never share an id, in any session of it.
 _IDS = itertools.count(1)
 
@@ -74,6 +76,7 @@ class Stroke:
         part of an instant further than EARLY_MS: a command that is written without waiting does not come through here."""
         left = self.t0 + at_ms / 1000.0 - self._now()
         if left > 0.0:
+            waiting.about_to_wait(False)
             self._wait(left)
 
     def send(self, method: str, params: dict, at_ms: float, *, paced: bool = False,

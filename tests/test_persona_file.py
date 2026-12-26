@@ -904,13 +904,19 @@ class _Announces:
     def __init__(self, lock, asked, owner):
         self._lock, self._asked, self._owner = lock, asked, owner
 
-    def __enter__(self):
+    def acquire(self, blocking=True):
         if threading.current_thread() is not self._owner:
             self._asked.set()
-        return self._lock.__enter__()
+        return self._lock.acquire(blocking=blocking)
+
+    def release(self):
+        self._lock.release()
+
+    def __enter__(self):
+        return self.acquire()
 
     def __exit__(self, *exc):
-        return self._lock.__exit__(*exc)
+        self.release()
 
 
 @pytest.mark.timeout(60)

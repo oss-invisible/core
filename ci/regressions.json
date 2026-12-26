@@ -1352,6 +1352,28 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_inner_text_of_a_node_that_is_not_html.py::test_the_inner_text_of_a_handle_that_is_not_html_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "inner_text of an element handle that is not HTML (SVG, MathML) answered None in silence: innerText is a property of HTMLElement only, and the server of Playwright refuses the call with Node is not an HTMLElement",
+  "fix": "oss-invisible/core@64d56d0ed26a2ea8bd5ab6211a28627b563d6381",
+  "pr": "oss-invisible/core#535",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_inner_text_of_a_node_that_is_not_html.py::test_the_inner_text_of_a_selector_that_is_not_html_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.inner_text of a selector that matches an SVG or MathML element answered None in silence instead of being refused with Node is not an HTMLElement",
+  "fix": "oss-invisible/core@64d56d0ed26a2ea8bd5ab6211a28627b563d6381",
+  "pr": "oss-invisible/core#535",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
   "os": [
    "linux",
@@ -2538,6 +2560,39 @@
   "fix": "oss-invisible/core@d8de6965985e5fce30e353d87b76ed7b277c7250",
   "pr": "oss-invisible/core#473",
   "added": "2026-12-22"
+ },
+ {
+  "test": "tests/test_no_text_of_the_core_carries_the_credentials_of_a_proxy.py::test_no_refusal_of_the_reader_of_a_proxy_and_no_repr_carries_the_password",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the refusal of a proxy address printed it as written, password included, and the repr of the parsed proxy showed it: whoever pasted the error into a report published the password",
+  "fix": "oss-invisible/core@c414b3e66ad3d56320fa22a03399ae2a8eed9933",
+  "pr": "oss-invisible/core#534",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_no_text_of_the_core_carries_the_credentials_of_a_proxy.py::test_a_password_with_a_character_the_url_standard_ends_the_authority_at_is_refused_and_says_so",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a password with a raw /, ? or # in the proxy URL was read as another proxy with no credentials, and the person saw a network error that said nothing of the password",
+  "fix": "oss-invisible/core@c414b3e66ad3d56320fa22a03399ae2a8eed9933",
+  "pr": "oss-invisible/core#534",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_no_text_of_the_core_carries_the_credentials_of_a_proxy.py::test_a_proxy_of_the_environment_that_requests_cannot_parse_is_not_quoted",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a malformed proxy of the environment was quoted by the error of requests with its password",
+  "fix": "oss-invisible/core@55e7e739e908c31fec764007032d19c6432c6b7a",
+  "pr": "oss-invisible/core#534",
+  "added": "2026-12-26"
  },
  {
   "test": "tests/test_the_two_proxies_are_judged_by_their_order_not_by_the_clock.py::test_a_slow_machine_does_not_make_the_two_proxies_wait_for_each_other",
