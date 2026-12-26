@@ -151,3 +151,58 @@ def test_a_navigation_that_never_commits_is_named_by_the_timeout():
     c.dispatch_event(*_nav("Started", "N2"), "S1")
     with pytest.raises(TimeoutError, match="N2 started and has neither committed nor been aborted"):
         v.wait_for_new_navigation("F1", since, "load", timeout=0.3)
+
+
+MOVE = ("Page.sameDocumentNavigation", {"frameId": "F1", "url": "http://x/#moved"})
+
+
+@pytest.mark.parametrize("first, then", [
+    ((MOVE,), (_nav("Started", "N2"), _committed("N2"), LOAD)),
+    ((_nav("Started", "N2"), MOVE), (_committed("N2"), LOAD)),
+    ((_nav("Started", "N2"), _committed("N2"), MOVE), (LOAD,)),
+], ids=["before its start", "while it loads", "after its commit"])
+def test_a_reload_is_not_answered_by_a_move_of_the_page(first, then):
+    """`reload` asks for a new document: a `pushState` or a hash change of the
+    page being left, in `beforeunload`, `pagehide` or a timer, decides
+    nothing."""
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    later(c, 0.1, *first)
+    later(c, 0.4, *then)
+    assert v.wait_for_new_navigation("F1", since, "load", timeout=10,
+                                     new_document=True) == "N2"
+
+
+def test_a_move_of_the_new_document_does_not_end_a_go_back():
+    """The first of the two decides: a router that calls `replaceState` as it
+    boots is the new document moving, not a same-document history entry."""
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    for method, params in (_nav("Started", "N2"), _committed("N2"), MOVE, LOAD):
+        c.dispatch_event(method, params, "S1")
+    assert v.wait_for_new_navigation("F1", since, "load", timeout=10) == "N2"
+
+
+def test_a_move_before_the_commit_ends_a_go_back():
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    for method, params in (_nav("Started", "N2"), MOVE, _committed("N2"), LOAD):
+        c.dispatch_event(method, params, "S1")
+    assert v.wait_for_new_navigation("F1", since, "load", timeout=10) is None
+
+
+def test_the_reader_decides_a_reload_on_its_document_not_on_a_move():
+    """The wait as the server's `reload` takes it (`new_navigation_wait`), read
+    by the reader at the end of each message."""
+    c, v = loaded_frame()
+    said = []
+    wait = v.new_navigation_wait("F1", v.mark("F1"), "load", new_document=True,
+                                 decided=lambda: said.append("decided"))
+    wait.arm()
+    for method, params in (MOVE, _nav("Started", "N2"), MOVE):
+        c.dispatch_event(method, params, "S1")
+    assert said == []
+    c.dispatch_event(*_committed("N2"), "S1")
+    c.dispatch_event(*LOAD, "S1")
+    assert said == ["decided"]
+    assert wait.result() == "N2"
