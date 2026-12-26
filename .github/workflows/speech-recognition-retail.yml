@@ -1,0 +1,50 @@
+name: speech-recognition-retail
+
+# A measurement on a branch of its own. Question: what does a page read from SpeechRecognition in retail Firefox 162.0.2 on Windows (the interface, available(),
+# install() with and without a gesture, the order and the names of the events and errors of start()), and what does the browser ask of the model catalogue?
+# The catalogue is pointed at a server on the loopback (browser.ml.modelHubRootUrl): no run asks the real one. scripts/speech/ holds exact copies of the capture
+# script, its two servers and its page from the wrapper (scripts/capture_retail_speech.py, tests/_speech_witness.py, tests/data/speech_recognition_page.html), so
+# the run is kept with what it ran.
+on:
+  push:
+    branches: [study/speech-recognition-162]
+    paths:
+      - .github/workflows/speech-recognition-retail.yml
+      - scripts/speech/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FIREFOX_VERSION: "162.0.2"
+
+jobs:
+  capture:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - name: fetch, verify and extract the official build
+        shell: bash
+        run: python scripts/retail/firefox_build.py fetch --version "$FIREFOX_VERSION" --work "$RUNNER_TEMP/ff"
+      - name: capture
+        shell: bash
+        run: |
+          python -m pip install -q psutil
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/ff/build.json" "$RUNNER_TEMP/out/"
+          python scripts/speech/scripts/capture_retail_speech.py "$RUNNER_TEMP/ff/extracted/core" "$RUNNER_TEMP/out/retail_speech_recognition_162.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: always()
+        with:
+          name: speech-recognition-retail
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 90
