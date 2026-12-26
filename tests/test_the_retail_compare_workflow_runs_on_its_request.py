@@ -1,4 +1,4 @@
-"""The retail-compare workflow reads two releases with one page, each on its own fresh runner, only while a port is open.
+"""The retail-compare workflow reads two releases with one page, each on a fresh runner, only while a port is open.
 
 A port asks "what does a page read differently on the new release". Every reference capture is taken by a browser
 started first on a fresh runner: a browser started second on the same runner drew some canvas text with other pixels,
@@ -46,7 +46,8 @@ def test_it_runs_on_a_change_of_the_request_and_on_nothing_else():
 def test_each_release_is_captured_on_its_own_fresh_windows_runner():
     assert list(JOBS) == ["releases", "capture", "compare"]
     job = JOBS["capture"]
-    assert job["runs-on"] == "windows-latest" and job["strategy"] == {"fail-fast": False, "matrix": {"side": ["old", "new"]}}
+    assert job["runs-on"] == "windows-latest"
+    assert job["strategy"] == {"fail-fast": False, "matrix": {"side": ["old", "new"]}}
     assert job["env"]["TEMP"] == D_TEMP and job["env"]["TMP"] == D_TEMP
     assert job["env"]["VERSION"] == ("${{ matrix.side == 'old' && needs.releases.outputs.released "
                                      "|| needs.releases.outputs.firefox_version }}")
