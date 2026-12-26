@@ -17,7 +17,7 @@ from invisible_core import launch
 pytestmark = pytest.mark.unit
 
 MANIFEST = "f|Arial.ttf|0\n"
-RAW = MANIFEST.encode("ascii")
+RAW = MANIFEST.encode("utf-8")
 
 
 @pytest.fixture

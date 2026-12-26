@@ -22,13 +22,13 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from ._retail import table as _retail_table
+from .data import RETAIL as _RETAIL, read as _read_data
 from ._version import CORE_REVISION, __version__ as PKG_VERSION
 from .seal import active_seal, normalize_arch
 from .window_frame import (  # noqa: F401  (re-exported: the frame functions live in window_frame.py)
     CONTENT_BORDER_CSS, NAVBAR_CSS_COMPACT, NAVBAR_CSS_NORMAL, TABSTRIP_CSS_COMPACT,
     TABSTRIP_CSS_NORMAL, WINDOWS_SCALES, apd, border, caption, chrome_height_device, css_of_device, dpi_of_scale,
-    effective_scale, popup_client_top, popup_toolbar, popup_ui,
+    effective_scale, min_track_height, min_track_width, popup_client_top, popup_toolbar, popup_ui,
 )
 
 _SEAL = active_seal()
@@ -50,16 +50,19 @@ BINARY_BASENAME: str = f"firefox-{FIREFOX_UPSTREAM_VERSION}-stealth"
 # answers, generated from a dated capture (data/retail/navigator.json, see
 # docs/retail-captures.md); the only thing this module adds is the version, which is
 # the sealed engine's, never the capture's.
-_NAVIGATOR = _retail_table("navigator")
+_NAVIGATOR = _read_data("navigator", _RETAIL)
 
 # Spoofed User-Agent. Firefox puts only MAJOR.MINOR in the UA (a real 150.0.1
 # build reports "Firefox/150.0"), so the truncation is part of the form.
+# LIMIT: the probes of a proxy (`_geo._connect_head`) send this string too, so a
+# session that changes `general.useragent.override` through `extra_prefs` has
+# probes with the declared user agent and a browser with the other one.
 UA_VERSION: str = ".".join(FIREFOX_UPSTREAM_VERSION.split(".")[:2])
 USER_AGENT: str = _NAVIGATOR["user_agent_template"].format(version=UA_VERSION)
 
 # The other halves of the same claim. They live here, beside the
 # User-Agent they have to agree with, because they used to be written out
-# twice: once in prefs._NAVIGATOR_OVERRIDES and once in the sampler's
+# twice: once in prefs.navigator and once in the sampler's
 # _LOCKED, with nothing tying the two together. USER_AGENT was already
 # centralised; these were not, so they were the ones that could drift.
 #
@@ -87,6 +90,9 @@ WEBDRIVER: bool = False
 # three places - the generator, nsScreen.cpp and nsGlobalWindowOuter.cpp -
 # with nothing tying them together.
 TASKBAR_PX: int = 48
+
+# The MSAA sample count of a WebGL context, 4 on both platforms (page-10): Firefox's default for ANGLE.
+MSAA_SAMPLES: int = 4
 
 # --- The browser chrome above the page, Firefox 159 -------------------------
 #
@@ -143,6 +149,10 @@ class WindowFrame(NamedTuple):
     ui_normal: int
     #: Chrome height above the content with the compact density.
     ui_compact: int
+    #: The smallest window Windows lets one be resized or opened to, border
+    #: included (SM_CXMINTRACK / SM_CYMINTRACK at the scale's dpi).
+    min_track_width: int
+    min_track_height: int
 
 
 def _frame(scale: float) -> WindowFrame:
@@ -150,11 +160,12 @@ def _frame(scale: float) -> WindowFrame:
     return WindowFrame(
         border=border(dpi), popup_ui=popup_ui(scale), popup_client_top=popup_client_top(dpi),
         ui_normal=chrome_height_device(scale, "normal"),
-        ui_compact=chrome_height_device(scale, "compact"))
+        ui_compact=chrome_height_device(scale, "compact"),
+        min_track_width=min_track_width(dpi), min_track_height=min_track_height(dpi))
 
 
 #: The display scales the persona pool SAMPLES today
-#: (_fpforge/data/screens.json): a subset of what is accepted, kept until a
+#: (data/machine/screens.json): a subset of what is accepted, kept until a
 #: sourced frequency exists for the other scales of WINDOWS_SCALES. It limits
 #: what is drawn, never what is accepted.
 FRAME_SCALES: tuple = (1.0, 1.25, 1.5, 2.0)
@@ -281,6 +292,9 @@ CRLITE_FILE_NAME: str = "crlite.json"
 SECURITY_STATE_GENERATE_PREF: str = "zoom.stealth.securitystate.generate"
 ONECRL_PREF: str = "zoom.stealth.onecrl.file"
 CRLITE_PREF: str = "zoom.stealth.crlite.file"
+#: Seconds since the epoch of the generation a launch copied into the profile (the moment of the launch for a ready directory the user gave; 0 = nothing was copied).
+#: Written on every launch by `launch.write_user_js`; the engine keeps the state as ours for seven days from it, then refreshes it with Mozilla's own code.
+SECURITY_STATE_GENERATED_AT_PREF: str = "zoom.stealth.securitystate.generated_at"
 #: What the generate mode leaves in the work profile: cert_storage's directory (copied as is into every profile) and the engine's report.
 SECURITY_STATE_DIR_NAME: str = "security_state"
 SECURITY_STATE_RESULT_NAME: str = "securitystate-result.json"

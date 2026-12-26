@@ -38,8 +38,8 @@ import re
 import subprocess
 import sys
 
-#: The two files of an open release line, the branch of the wrapper and the engine of its candidate: they are added together when a line opens and
-#: deleted together when it is merged (scripts/wrapper_on_this_core.py, `choose_wrapper_ref`), and both decide what the jobs run on.
+#: The two files of an open release line, the branch of the wrapper and, for a line with a new engine, the engine of its candidate (a line of the
+#: published engine has no pointer); both are deleted when the line is merged (scripts/wrapper_on_this_core.py, `choose_wrapper_ref`), and both decide what the jobs run on.
 LINE_FILES = ("ci/wrapper-line", "ci/engine-candidate.json")
 
 #: The files of the jobs themselves: a change of any of them runs the jobs.
@@ -47,7 +47,6 @@ JOB_FILES = (
     ".github/workflows/ci.yml",
     ".github/workflows/wrapper-on-this-core.yml",
     ".github/workflows/wrapper-unit-on-this-core.yml",
-    ".github/workflows/wrapper-proof.yml",
     "scripts/wrapper_on_this_core.py",
     "scripts/wrapper_test_seconds.json",
     "scripts/wrapper_job_needed.py",
@@ -113,7 +112,7 @@ def decide(event: str, head_ref: str = "", body: str | None = None, changed: lis
 
 def _changed_files(base: str, head: str) -> list[str]:
     out = subprocess.run(["git", "diff", "--name-only", f"{base}...{head}"], check=True,
-                         capture_output=True, text=True).stdout
+                         capture_output=True, text=True, encoding="utf-8").stdout
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 

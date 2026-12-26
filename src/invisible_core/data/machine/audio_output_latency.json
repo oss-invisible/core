@@ -1,0 +1,23 @@
+{
+ "_meta": {
+  "source": "the output latency of an AudioContext of retail Firefox 159 on Windows 11 at 48 kHz, one reading per launch (sources/audio-output-latency.json, captured in oss-invisible/RetailCaptures); each option weighs its launches",
+  "sha256": "0c53fa940a9a941532d5fc59a482b3d87fe4f78868d3976f92cc4a8d355fa593",
+  "script": "scripts/tables/audio_output.py"
+ },
+ "kind": "one",
+ "parents": [],
+ "rows": [
+  {
+   "value": 22,
+   "weight": 3
+  },
+  {
+   "value": 32,
+   "weight": 15
+  },
+  {
+   "value": 42,
+   "weight": 2
+  }
+ ]
+}

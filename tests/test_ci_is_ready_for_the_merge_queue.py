@@ -85,8 +85,8 @@ def trigger_problems(spec: dict) -> list[str]:
         out.append("the workflow does not listen to `merge_group`: a merge queue would wait for ever for `gate`")
     elif (merge_group or {}).get("types") != ["checks_requested"]:
         out.append(f"`merge_group` is listened to with types {(merge_group or {}).get('types')!r}, not [checks_requested]")
-    if "pull_request" not in on or (on.get("push") or {}).get("branches") != ["main"]:
-        out.append("the workflow no longer runs on pull requests and on pushes to main")
+    if "pull_request" not in on or (on.get("push") or {}).get("branches") != ["main", "engine/firefox-*"]:
+        out.append("the workflow no longer runs on pull requests and on pushes to main and to an engine line")
     return out
 
 
@@ -138,7 +138,7 @@ CANCEL_EVERYTHING = """
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "engine/firefox-*"]
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -424,7 +424,14 @@ def test_the_list_of_tests_compares_with_main_in_a_queue_run_and_refuses_an_unkn
 def test_gate_names_no_event_and_follows_wrapper_job_needed_in_every_run():
     jobs = _spec()["jobs"]
     gate, job = jobs["gate"], jobs["wrapper-on-this-core"]
-    text = "\n".join(_strings(gate))
+    # One exception, spelled out: the step that decides whether the verdict is SIGNED. Only a round publish.yml may promote from signs
+    # (an engine line or the merge queue, with the wrapper's tests run); what the gate REQUIRES depends on no event.
+    signs = [s for s in gate["steps"] if s.get("id") == "sign"]
+    assert [_flat(s["if"]) for s in signs] == [
+        _flat("needs.wrapper-job-needed.outputs.run == 'true' && (github.event_name == 'merge_group' || "
+              "(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-')))")]
+    rest = dict(gate, steps=[{k: v for k, v in s.items() if not (k == "if" and s.get("id") == "sign")} for s in gate["steps"]])
+    text = "\n".join(_strings(rest))
     assert "event_name" not in text and "pull_request" not in text and "merge_group" not in text
     env = {k: v for s in gate["steps"] for k, v in (s.get("env") or {}).items()}
     assert re.sub(r"^\$\{\{|\}\}$", "", _flat(env["WRAPPER_JOB_REQUIRED"])) == re.sub(r"^\$\{\{|\}\}$", "", _flat(job["if"]))

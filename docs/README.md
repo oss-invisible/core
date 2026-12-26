@@ -7,6 +7,7 @@ when the code breaks it, why, the files, and what not to do. Each rule and each 
 
 | File | What it holds |
 |---|---|
+| [releasing.md](releasing.md) | The rounds, the signed verdict and the promotion to PyPI |
 | [retail-captures.md](retail-captures.md) | The format of a retail capture and the registry that every measured value of the core comes from |
 | [retail-runner-capture.md](retail-runner-capture.md) | Capturing retail Firefox on a GitHub runner |
 | `decisions/` | One file per rule, listed below |
@@ -30,7 +31,7 @@ when the code breaks it, why, the files, and what not to do. Each rule and each 
 | [core-13](decisions/core-13-geo-zone-and-language-from-one-resolution-per-session.md) | Geo, time zone and language come from one resolution per session. |
 | [core-14](decisions/core-14-screen-scale-and-touch-are-declared-by-the-persona.md) | Screen, scale and DPR are declared by the persona, with coherent touch. |
 | [core-15](decisions/core-15-gpu-webgl-webgpu-and-codecs-from-retail-windows.md) | GPU, WebGL, WebGPU and codecs are declared from the retail Windows 11 browser. |
-| [core-16](decisions/core-16-canvas-on-the-cpu-noise-on-webgl-and-declared-text.md) | Canvas 2D on the CPU, noise on WebGL and WebGPU, fonts and text declared. |
+| [core-16](decisions/core-16-canvas-on-the-cpu-noise-on-webgl-and-declared-text.md) | Canvas 2D on the CPU, noise on WebGL only, fonts and text declared. |
 | [core-17](decisions/core-17-keyboard-click-and-drag-persona-and-path-from-the-seed.md) | Keyboard, click and drag come from a persona and a path generated from the seed. |
 | [core-18](decisions/core-18-input-goes-through-the-engine-and-the-bundle-leaves-the-page-alone.md) | Input and mutations go through the engine, and the bundle leaves the page alone. |
 | [core-19](decisions/core-19-names-resolved-by-doh-through-the-proxy.md) | Behind a proxy, names are resolved by the DoH of Firefox through the proxy. |
@@ -50,7 +51,7 @@ Values the core declares and the engine reads. The engine side of each one is in
 | [page-01](decisions/page-01-engine-version-comes-from-the-seal.md) | The engine is a retail release and its version comes from the seal. |
 | [page-02](decisions/page-02-the-core-declares-the-engine-obeys.md) | The core declares finite-domain values, the engine obeys. |
 | [page-03](decisions/page-03-canvas-2d-is-as-drawn.md) | Canvas 2D and its text are read as drawn, with no noise. |
-| [page-04](decisions/page-04-canvas-noise-only-on-read.md) | Canvas noise is applied only on read, only on WebGL and WebGPU. |
+| [page-04](decisions/page-04-webgl-noise-in-the-shaders.md) | The WebGL noise is in the shaders; reading a canvas changes nothing. |
 | [page-05](decisions/page-05-text-is-directwrite-default-mode.md) | Text is DirectWrite of Windows 11, in DEFAULT mode. |
 | [page-06](decisions/page-06-fonts-come-only-from-the-bundle.md) | Fonts come only from the bundle, always on. |
 | [page-07](decisions/page-07-the-gpu-is-one-validated-persona.md) | The GPU is one validated persona. |

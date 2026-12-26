@@ -41,6 +41,7 @@ Changing one here without changing it there breaks the hookup silently.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import pathlib
 import threading
@@ -59,6 +60,18 @@ UTILITY_WORLD = "__ctx_aux__"
 #: The caller's world [B322], declared with `worldKind: 'caller'` (Juggler's
 #: `content/FrameTree.js`, `_createGlobal`). Needs firefox-49.
 CALLER_WORLD = "__ctx_caller__"
+
+#: The declaration of the two worlds, as entries of an init script list. Every list that replaces the engine's
+#: starts with these: the context's (`Browser.setInitScripts`, so that a page is born with its worlds and nothing
+#: has to ask the page for them) and a page's (`Page.setInitScripts`).
+WORLD_SCRIPTS = ({"script": "", "worldName": UTILITY_WORLD},
+                 {"script": "", "worldName": CALLER_WORLD, "worldKind": "caller"})
+
+
+def init_script_list(sources) -> list:
+    """The whole list `Browser.setInitScripts` and `Page.setInitScripts` take, which the command replaces: the two worlds, then
+    the caller's scripts in the order they were added."""
+    return [dict(world) for world in WORLD_SCRIPTS] + [{"script": source} for source in sources]
 
 _SOURCE = pathlib.Path(__file__).with_name("injected.js")
 
@@ -122,6 +135,29 @@ class ContextDestroyed(RuntimeError):
 _CONTEXT_GONE = ("Failed to find execution context with id",
                  "Execution context was destroyed!")
 
+#: Playwright's text for a scope that left the document (`throwElementIsNotAttached`
+#: and `waitForSelector`'s own check in the driver bundle).
+NOT_ATTACHED = "Element is not attached to the DOM"
+
+#: What every call that looks inside a root runs first: the root is judged
+#: before anything is resolved against it, on every turn, in the same command
+#: as the read, so no navigation or removal can fall between the two.
+_ROOT_CHECK = (" if (!root.isConnected) throw new Error(%s);" % json.dumps(NOT_ATTACHED))
+
+
+@contextlib.contextmanager
+def _root_not_attached():
+    """The page's throw for a root that is not connected, as the bare
+    Playwright text: the engine's `exceptionDetails` carries the page's own
+    prefix and stack, and nothing of that is the caller's to read."""
+    try:
+        yield
+    except EvaluationError as failure:
+        if NOT_ATTACHED in str(failure):
+            raise EvaluationError(NOT_ATTACHED) from None
+        raise
+
+
 def js_truthy(remote: dict) -> bool:
     """JavaScript's ToBoolean of a value the engine returned BY REFERENCE.
 
@@ -179,6 +215,40 @@ _READS = {
 }
 
 
+class PendingRemote:
+    """A command aimed at one execution context, written and not yet answered."""
+
+    __slots__ = ("_injected", "_reply", "_context")
+
+    def __init__(self, injected: "InjectedScript", reply: Any, context: str) -> None:
+        self._injected = injected
+        self._reply = reply
+        self._context = context
+
+    def add_done_callback(self, fn, timeout: Optional[float] = None) -> None:
+        """`PendingReply.add_done_callback`, with ``fn(self)``: on the reader thread, never blocking."""
+        self._reply.add_done_callback(lambda _: fn(self), timeout)
+
+    def closed(self) -> bool:
+        """`PendingReply.closed`."""
+        return self._reply.closed()
+
+    def result(self) -> dict:
+        """The RemoteObject, raising what `call_raw` raises. Only once the callback has been called: it does not wait."""
+        if not self._reply.done():
+            raise RuntimeError("%s: no reply yet" % self._reply.method)
+        try:
+            response = self._reply.wait(0)[0]
+        except ReplyTimeout:
+            raise
+        except ProtocolError as exc:
+            gone = self._injected._context_gone(exc, self._reply.method, self._context)
+            if gone is None:
+                raise
+            raise gone from exc
+        return self._injected._result(response)
+
+
 class InjectedScript:
     """One `InjectedScript` per frame, in the utility world."""
 
@@ -187,6 +257,12 @@ class InjectedScript:
         self.session = session
         #: (frameId, worldName) -> executionContextId
         self.contexts: dict = {}
+        #: ⛔ THE ONE GUARD of `contexts`, `_handle` and `_gone`: the reader
+        #: thread writes them as the engine speaks while the threads that run
+        #: commands read them and drop what died. Every write and every walk is
+        #: made under it, and nothing that waits on the engine is: the reader
+        #: would stop behind it, and the reply would never be read.
+        #:
         #: Notified when a context is born: a wait for a frame's world sleeps
         #: on it until the event that makes the world, not in turns.
         self._contexts_changed = threading.Condition()
@@ -223,6 +299,9 @@ class InjectedScript:
         #: engine now draws them unique per session (juggler Runtime.js
         #: `generateId`), which is what makes this comparison an answer.
         self._handle: dict = {}
+        #: The attribute `get_by_test_id` reads, which the InjectedScript names in
+        #: the selectors it prints (`set_test_id_attribute`). Under `_contexts_changed`.
+        self._test_id_attribute = "data-testid"
         #: The caller's own init scripts, in the order they were added. Kept
         #: here because this object is the one that owns the engine's init
         #: script list - see `_push_scripts`.
@@ -255,8 +334,8 @@ class InjectedScript:
                 self._gone.popitem(last=False)
             for key in [k for k in self.contexts if k[0] == frame_id]:
                 self.contexts.pop(key, None)
+            self._handle.pop(frame_id, None)
             self._contexts_changed.notify_all()
-        self._handle.pop(frame_id, None)
 
     def _on_event(self, method: str, p: dict) -> None:
         if method == "Runtime.executionContextCreated":
@@ -273,8 +352,9 @@ class InjectedScript:
             self._on_frame_detached(p.get("frameId"))
         elif method == "Runtime.executionContextDestroyed":
             dead = p["executionContextId"]
-            for k in [k for k, v in self.contexts.items() if v == dead]:
-                self.contexts.pop(k, None)
+            with self._contexts_changed:
+                for k in [k for k, v in self.contexts.items() if v == dead]:
+                    self.contexts.pop(k, None)
             # ⛔ NOTHING IS DISCARDED HERE ANY MORE, and that is the fix rather
             # than an omission. This used to drop a frame's handle when the
             # frame's utility world had just left `contexts`, which is right
@@ -297,17 +377,11 @@ class InjectedScript:
             # until firefox-53, so the dead ids stayed here until a creation
             # overwrote them and the worlds of frames that did not come back
             # stayed for good.
-            self.contexts.clear()
+            with self._contexts_changed:
+                self.contexts.clear()
 
     # ── the world ───────────────────────────────────────────────────────────
-    def install(self) -> None:
-        """Creates the utility world. An EMPTY script is enough: what
-        matters is the `worldName`, which is the only thing that makes
-        the context come into being."""
-        with self._scripts_lock:
-            self._push_scripts()
-
-    def _push_scripts(self) -> None:
+    def _push_scripts(self, timeout: Optional[float] = 30.0) -> None:
         """Send the WHOLE list, because the command replaces it.
 
         ⛔ ONE PLACE OWNS THIS LIST. `Page.setInitScripts` takes the complete
@@ -317,12 +391,8 @@ class InjectedScript:
         this package runs in. The failure would not look like a lost init
         script: it would look like the browser having no DOM.
         """
-        scripts = [{"script": "", "worldName": UTILITY_WORLD},
-                   {"script": "", "worldName": CALLER_WORLD,
-                    "worldKind": "caller"}]
-        scripts += [{"script": s} for s in self._init_scripts]
-        self.c.send("Page.setInitScripts", {"scripts": scripts},
-                    session=self.session)
+        self.c.send("Page.setInitScripts", {"scripts": init_script_list(self._init_scripts)},
+                    session=self.session, timeout=timeout)
 
     def add_init_script(self, source: str) -> None:
         """A script the caller wants run before anything on every document.
@@ -351,6 +421,17 @@ class InjectedScript:
                 self._init_scripts.remove(source)
                 self._push_scripts()
 
+    def set_test_id_attribute(self, name: str) -> None:
+        """The client's `selectors.set_test_id_attribute`: scripts built from now on carry `name`.
+
+        The built ones are forgotten, so the next call builds its own again. Nothing is sent and nothing
+        of it is in the page: the script lives in the utility world."""
+        with self._contexts_changed:
+            if name == self._test_id_attribute:
+                return
+            self._test_id_attribute = name
+            self._handle = {}
+
     def _send_in(self, method: str, params: dict, *,
                  timeout: Optional[float]) -> Any:
         """Every command aimed at ONE execution context goes through here.
@@ -369,19 +450,34 @@ class InjectedScript:
         except ReplyTimeout:
             raise
         except ProtocolError as exc:
-            if not any(shape in str(exc) for shape in _CONTEXT_GONE):
+            gone = self._context_gone(exc, method, params.get("executionContextId"))
+            if gone is None:
                 raise
-            context = params.get("executionContextId")
-            self._forget_context(context)
-            raise ContextDestroyed(
-                "Execution context was destroyed, most likely because of a "
-                "navigation (%s, context %s)" % (method, context)) from exc
+            raise gone from exc
+
+    def _context_gone(self, exc: Exception, method: str, context: Any) -> Optional[ContextDestroyed]:
+        """`ContextDestroyed` when `exc` is the engine's answer for a context that has gone, which leaves the registry here;
+        None for any other refusal."""
+        if not any(shape in str(exc) for shape in _CONTEXT_GONE):
+            return None
+        self._forget_context(context)
+        return ContextDestroyed(
+            "Execution context was destroyed, most likely because of a "
+            "navigation (%s, context %s)" % (method, context))
 
     def _forget_context(self, context: Any) -> None:
-        for k in [k for k, v in self.contexts.items() if v == context]:
-            self.contexts.pop(k, None)
-        for f in [f for f, (c, _) in self._handle.items() if c == context]:
-            self._handle.pop(f, None)
+        # The walk and the pops in one hold: a world announced under the same
+        # key in between would be popped in place of the dead one, and a wait
+        # for it would never end.
+        with self._contexts_changed:
+            for k in [k for k, v in self.contexts.items() if v == context]:
+                self.contexts.pop(k, None)
+            for f in [f for f, (c, _) in self._handle.items() if c == context]:
+                self._handle.pop(f, None)
+
+    def _worlds_seen(self, frame_id: str) -> list:
+        with self._contexts_changed:
+            return sorted(n for f, n in self.contexts if f == frame_id)
 
     def in_current_world(self, attempt, *, timeout: Optional[float]) -> Any:
         """Run `attempt(deadline)`, and again in the frame's CURRENT world if
@@ -419,11 +515,11 @@ class InjectedScript:
     def context_id(self, frame_id: str, *, timeout: Optional[float] = 10.0) -> str:
         context = self._world(frame_id, UTILITY_WORLD, Deadline(timeout))
         if context is None:
-            worlds = sorted(n for f, n in self.contexts if f == frame_id)
+            worlds = self._worlds_seen(frame_id)
             raise TimeoutError(
                 "the utility world (%s) has not been born for frame "
-                "%s in %.0fs. Worlds seen for that frame: %s. Did "
-                "you call install()?" % (UTILITY_WORLD, frame_id,
+                "%s in %.0fs. Worlds seen for that frame: %s. Was "
+                "the context's script list declared?" % (UTILITY_WORLD, frame_id,
                                          timeout, worlds or "none"))
         return context
 
@@ -518,10 +614,9 @@ class InjectedScript:
                   else {"value": a} for a in arguments]
 
         def attempt(deadline):
-            script = self.handle(frame_id)
             # The context the script was built in, not one read again: the
             # objectId means something only there.
-            context = self._handle[frame_id][0]
+            context, script = self._script(frame_id)
             return self._result(self._send_in(
                 "Runtime.callFunction",
                 {"executionContextId": context,
@@ -537,7 +632,13 @@ class InjectedScript:
         return r.get("value") if by_value else r.get("objectId")
 
     def handle(self, frame_id: str) -> str:
-        """The frame's InjectedScript, built once per world it lives in.
+        """The objectId of the frame's InjectedScript (`_script`)."""
+        return self._script(frame_id)[1]
+
+    def _script(self, frame_id: str) -> tuple:
+        """`(context, objectId)` of the frame's InjectedScript, built once per
+        world it lives in. The two come together: read apart, the other thread
+        can drop the entry in between.
 
         ⛔ "Built only once" was the old sentence and it was the bug. Once per
         FRAME is wrong: the script is an object inside one execution context,
@@ -551,10 +652,12 @@ class InjectedScript:
         event had removed it when it went stale; a restore is exactly where
         that trust is misplaced.
         """
-        current = self.contexts.get((frame_id, UTILITY_WORLD))
-        cached = self._handle.get(frame_id)
+        with self._contexts_changed:
+            current = self.contexts.get((frame_id, UTILITY_WORLD))
+            cached = self._handle.get(frame_id)
+            test_id_attribute = self._test_id_attribute
         if cached is not None and current is not None and cached[0] == current:
-            return cached[1]
+            return cached
         options = {
             # ⛔ `isUnderTest` FALSE, always. If true, the InjectedScript
             # plants `window.builtins` and `window.__injectedScript` on
@@ -563,7 +666,7 @@ class InjectedScript:
             # it back on from here would restore it.
             "isUnderTest": False,
             "sdkLanguage": "python",
-            "testIdAttributeName": "data-testid",
+            "testIdAttributeName": test_id_attribute,
             "stableRafCount": 1,
             "browserName": "firefox",
             "shouldPrependErrorPrefix": False,
@@ -591,26 +694,55 @@ class InjectedScript:
             raise EvaluationError(
                 "the InjectedScript did not return an object: "
                 "is the source the right one?")
-        self._handle[frame_id] = (context, oid)
-        return oid
+        with self._contexts_changed:
+            # A name set while this one was built: the next call builds again.
+            if test_id_attribute == self._test_id_attribute:
+                self._handle[frame_id] = (context, oid)
+        return context, oid
 
     # ── the little needed on top ────────────────────────────────────────────
     def query_selector(self, frame_id: str, selector: str,
-                       *, strict: bool = False) -> Optional[str]:
-        """The objectId of the first matching element, or None."""
-        return self.call(
-            frame_id,
-            "(injected, sel, strict) => {"
-            "  const p = injected.parseSelector(sel);"
-            "  return injected.querySelector(p, document, strict) || null; }",
-            selector, strict, by_value=False)
+                       *, strict: bool = False,
+                       root: Optional[str] = None) -> Optional[str]:
+        """The objectId of the first matching element, or None.
 
-    def count(self, frame_id: str, selector: str) -> int:
-        return self.call(
-            frame_id,
-            "(injected, sel) => injected.querySelectorAll("
-            "injected.parseSelector(sel), document).length",
-            selector)
+        `root` is the objectId of an element of this frame's utility world: the
+        selector is then looked for INSIDE it, as Playwright's `scope` does
+        (`ElementHandle.waitForSelector`), and a root that is not connected
+        fails with Playwright's own text, `Element is not attached to the DOM`
+        (`EvaluationError`), before anything is resolved."""
+        if root is None:
+            return self.call(
+                frame_id,
+                "(injected, sel, strict) => {"
+                "  const p = injected.parseSelector(sel);"
+                "  return injected.querySelector(p, document, strict) || null; }",
+                selector, strict, by_value=False)
+        with _root_not_attached():
+            return self.call(
+                frame_id,
+                "(injected, sel, strict, root) => {"
+                + _ROOT_CHECK +
+                "  const p = injected.parseSelector(sel);"
+                "  return injected.querySelector(p, root, strict) || null; }",
+                selector, strict, {"objectId": root}, by_value=False)
+
+    def count(self, frame_id: str, selector: str, *,
+              root: Optional[str] = None) -> int:
+        if root is None:
+            return self.call(
+                frame_id,
+                "(injected, sel) => injected.querySelectorAll("
+                "injected.parseSelector(sel), document).length",
+                selector)
+        with _root_not_attached():
+            return self.call(
+                frame_id,
+                "(injected, sel, root) => {"
+                + _ROOT_CHECK +
+                "  return injected.querySelectorAll("
+                "injected.parseSelector(sel), root).length; }",
+                selector, {"objectId": root})
 
     def evaluate_in_caller(self, frame_id: str, expression: str, *,
                            by_value: bool = True, timeout: Optional[float] = 30.0,
@@ -621,12 +753,13 @@ class InjectedScript:
         caller expects the page's own additions (`window.__APP_STATE__`, a
         node's expandos, the page's functions), which the utility world's Xray
         hides. And `set_content` needs it: the utility world has an EXTENDED
-        principal (deliberately, so closed shadow roots are reachable), and
-        Gecko requires `document.open()` to run under a principal EQUAL to the
-        document's; from the utility world it answers `The operation is
-        insecure` every time (measured on 2026-08-27). The caller's world has
-        the page's principal, so both hold, and its hybrid Xrays keep the
-        page's replacements of standard APIs out of the caller's way.
+        principal (its own view of the DOM, where closed shadow roots are
+        reachable), and Gecko requires `document.open()` to run under a
+        principal EQUAL to the document's; from the utility world it answers
+        `The operation is insecure` every time (measured on 2026-08-27). The
+        caller's world has the page's principal, so both hold, and its hybrid
+        Xrays keep the page's replacements of standard APIs out of the caller's
+        way.
 
         ⛔ SENT ONCE BY DEFAULT. What runs here is the caller's code
         (`page.evaluate`, `evaluate_handle`, `set_content`, a script tag): a
@@ -686,22 +819,35 @@ class InjectedScript:
             self.release(context, remote["objectId"])
         return None
 
-    def query_selector_all(self, frame_id: str, selector: str) -> list:
+    def query_selector_all(self, frame_id: str, selector: str, *,
+                           root: Optional[str] = None) -> list:
         """Every match, as a list of objectIds the caller must dispose.
 
         ⛔ IT RETURNS HANDLES, AND EACH ONE HOLDS A DOM NODE ALIVE. A page with
         a thousand matches leaves a thousand nodes uncollectable until they are
         disposed, which is a leak that grows with the page and not with the
         code. The caller owns them; there is no scope here that could.
+
+        `root` is as in `query_selector`: the matches inside that element.
         """
-        count = self.count(frame_id, selector)
+        count = self.count(frame_id, selector, root=root)
         ids = []
         for index in range(count):
-            object_id = self.call(
-                frame_id,
-                "(injected, sel, i) => injected.querySelectorAll("
-                "injected.parseSelector(sel), document)[i]",
-                selector, index, by_value=False)
+            if root is None:
+                object_id = self.call(
+                    frame_id,
+                    "(injected, sel, i) => injected.querySelectorAll("
+                    "injected.parseSelector(sel), document)[i]",
+                    selector, index, by_value=False)
+            else:
+                with _root_not_attached():
+                    object_id = self.call(
+                        frame_id,
+                        "(injected, sel, i, root) => {"
+                        + _ROOT_CHECK +
+                        "  return injected.querySelectorAll("
+                        "injected.parseSelector(sel), root)[i]; }",
+                        selector, index, {"objectId": root}, by_value=False)
             if object_id:
                 ids.append(object_id)
         return ids
@@ -725,6 +871,15 @@ class InjectedScript:
             params["rect"] = rect
         self.c.send("Page.scrollIntoViewIfNeeded", params,
                     session=self.session)
+
+    def scroll_element(self, frame_id: str, element: str, align: str) -> None:
+        """Scroll the whole element to `align` ("end", "center" or "start") on both axes, instantly, whether or not it is in view:
+        what Playwright's server does from its second attempt at a pointer action on. It is the element's own `scrollIntoView` called
+        from the utility world, whose Xray reaches Gecko's method, so a page that replaced it is not called.
+        """
+        self.call(frame_id,
+                  "(injected, el, at) => { if (el.nodeType === 1) el.scrollIntoView({block: at, inline: at, behavior: 'instant'}); }",
+                  {"objectId": element}, align)
 
     def frame_origin(self, frame_id: str) -> dict:
         """Where this frame's viewport starts, in the css pixels of the MAIN
@@ -768,7 +923,7 @@ class InjectedScript:
             {"objectId": element}, float(point[0]), float(point[1]))
 
     def element_states(self, frame_id: str, element: str,
-                       states: list) -> dict:
+                       states: list, unless_hidden: bool = False) -> dict:
         """Asks the injected script whether the element is actionable.
 
         Returns `{"ok": True}` or `{"ok": False, "missing": "<state>"}`.
@@ -777,15 +932,22 @@ class InjectedScript:
         the function is `async` and the value must be awaited: without
         `await` you would get a Promise and every element would come out
         actionable.
+
+        With `unless_hidden`, a `stable` asked of a hidden document answers
+        `{"ok": False, "hidden": True}` at once, without waiting for frames
+        that a hidden document draws late.
         """
         return self.call(
             frame_id,
-            "async (injected, el, states) => {"
+            "async (injected, el, states, unlessHidden) => {"
+            "  if (unlessHidden && states.includes('stable')"
+            "      && el.ownerDocument.hidden)"
+            "    return { ok: false, hidden: true };"
             "  const r = await injected.checkElementStates(el, states);"
             "  if (r === undefined) return { ok: true };"
             "  if (typeof r === 'string') return { ok: false, missing: r };"
             "  return { ok: false, missing: r.missingState }; }",
-            {"objectId": element}, states)
+            {"objectId": element}, states, bool(unless_hidden))
 
     def read(self, frame_id: str, element: str, what: str, *args) -> Any:
         """One of `_READS` on an element handle."""
@@ -919,10 +1081,12 @@ class InjectedScript:
           serialises roots it is HANDED, or ones the page marked `serializable`,
           so the list has to be collected first.
         - Collecting them is possible because this runs in the UTILITY world,
-          where `element.shadowRoot` answers for a closed root too. That is our
-          C++ patch in `Element::GetShadowRootForBindings`, gated on the
-          ExpandedPrincipal, so the PAGE still gets `null` and nothing about
-          this is observable from content. Measured both ways in the same run.
+          which has `closedShadowRoots()`: a Map of host to root of the
+          document's closed roots, asked once for the whole walk. Juggler
+          gives that world the function when it creates it
+          (juggler/content/FrameTree.js); the engine's own `shadowRoot` getter
+          is Mozilla's, so the PAGE gets `null` and nothing about this is
+          observable from content.
         - The walk is recursive: a shadow root can contain hosts of its own,
           and stopping at depth one would produce a document that looks
           complete and is not.
@@ -930,6 +1094,13 @@ class InjectedScript:
         On the probe page: 508 characters against 433 for the `outerHTML` path,
         and the closed root's text is present in the first and absent in the
         second.
+
+        `getHTML` serialises only what is INSIDE the element, so the root
+        element's own tags come from a shallow copy of it in an inert document,
+        which has no custom element registry (a clone in the page's document
+        runs the page's constructor, and the page counts it); a document with no
+        shadow root is its `outerHTML`, which is upstream's answer byte for
+        byte.
 
         ⛔ NO FALLBACK. If `getHTML` is missing the call raises, and that is
         correct: this package pins its own engine through the seal, so a
@@ -939,20 +1110,47 @@ class InjectedScript:
         return self.evaluate(
             frame_id,
             "(() => {"
+            "  const closed = closedShadowRoots();"
             "  const roots = [];"
             "  const walk = (root) => {"
             "    for (const el of root.querySelectorAll('*')) {"
-            "      const sr = el.shadowRoot;"
+            "      const sr = el.shadowRoot || closed.get(el);"
             "      if (sr) { roots.push(sr); walk(sr); }"
             "    }"
             "  };"
             "  walk(document);"
             "  const doctype = document.doctype"
             "    ? new XMLSerializer().serializeToString(document.doctype) : '';"
-            "  if (!document.documentElement) return doctype;"
-            "  return doctype + document.documentElement.getHTML("
-            "    {serializableShadowRoots: true, shadowRoots: roots});"
+            "  const top = document.documentElement;"
+            "  if (!top) return doctype;"
+            "  if (!roots.length) return doctype + top.outerHTML;"
+            "  const inert = document.contentType === 'text/html'"
+            "    ? document.implementation.createHTMLDocument('')"
+            "    : document.implementation.createDocument(null, null, null);"
+            "  const shell = inert.importNode(top, false).outerHTML"
+            "    .replace(/\\/>$/, '></' + top.nodeName + '>');"
+            "  const end = shell.lastIndexOf('</');"
+            "  return doctype + shell.slice(0, end) + top.getHTML("
+            "    {serializableShadowRoots: true, shadowRoots: roots})"
+            "    + shell.slice(end);"
             "})()")
+
+    def border_widths(self, frame_id: str, element: str) -> tuple:
+        """The element's left and top border in whole css pixels, `(0, 0)` for a node that has no style.
+
+        What `position` is measured from: Playwright's offsets start at the padding box (`getElementBorderWidth`, the same
+        `parseInt` of the computed widths), while the quads are the border box.
+        """
+        widths = self.call(
+            frame_id,
+            "(injected, node) => {"
+            "  const view = node.nodeType === 1 && node.ownerDocument && node.ownerDocument.defaultView;"
+            "  if (!view) return [0, 0];"
+            "  const style = view.getComputedStyle(node);"
+            "  return [parseInt(style.borderLeftWidth || '', 10) || 0,"
+            "          parseInt(style.borderTopWidth || '', 10) || 0]; }",
+            {"objectId": element})
+        return float(widths[0]), float(widths[1])
 
     def bounding_box(self, frame_id: str, element: str):
         """`bounding_box`: x, y, width, height from the quads, or None.
@@ -986,9 +1184,10 @@ class InjectedScript:
         assumed to be in the main frame, which is wrong the moment a form sits
         in an iframe.
         """
-        for (frame_id, _world), value in list(self.contexts.items()):
-            if value == context_id:
-                return frame_id
+        with self._contexts_changed:
+            for (frame_id, _world), value in self.contexts.items():
+                if value == context_id:
+                    return frame_id
         return None
 
     def json_value_in(self, frame_id: str, world: str, element: str):
@@ -1067,17 +1266,16 @@ class InjectedScript:
     def caller_context(self, frame_id: str, *, timeout: Optional[float] = 30.0) -> str:
         """The id of the caller's world for a frame [B322].
 
-        ⛔ IT EXISTS ONLY BECAUSE `install()` DECLARED IT. Until firefox-49 the
+        ⛔ IT EXISTS ONLY BECAUSE `WORLD_SCRIPTS` DECLARES IT. Until firefox-49 the
         caller's code ran in the page's own context, the one with the empty
         name; nothing here asks for that one any more.
         """
         context = self._world(frame_id, CALLER_WORLD, Deadline(timeout))
         if context is None:
             raise TimeoutError(
-                "the caller's world never appeared for frame %s - did "
-                "you call install()? Worlds seen: %s"
-                % (frame_id, sorted(n for f, n in self.contexts
-                                    if f == frame_id)))
+                "the caller's world never appeared for frame %s - was "
+                "the context's script list declared? Worlds seen: %s"
+                % (frame_id, self._worlds_seen(frame_id)))
         return context
 
     def evaluate_raw(self, context_id: str, expression: str, *,
@@ -1107,6 +1305,38 @@ class InjectedScript:
              "functionDeclaration": declaration, "args": args,
              "returnByValue": by_value},
             timeout=timeout))
+
+    def evaluate_raw_async(self, context_id: str, expression: str, *,
+                           by_value: bool = False, on_done=None,
+                           timeout: Optional[float] = None) -> "PendingRemote":
+        """`evaluate_raw` written now and answered later (`PendingRemote`), for a caller that must learn the replies in the
+        order they came (an event loop: ``on_done``, as `Connection.send_async` takes it, called with the `PendingRemote`)."""
+        return self._send_in_async(
+            "Runtime.evaluate",
+            {"executionContextId": context_id, "expression": expression,
+             "returnByValue": by_value}, on_done, timeout)
+
+    def call_raw_async(self, context_id: str, declaration: str, args: list, *,
+                       by_value: bool = False, on_done=None,
+                       timeout: Optional[float] = None) -> "PendingRemote":
+        """`call_raw` written now and answered later (`PendingRemote`), as `evaluate_raw_async`."""
+        return self._send_in_async(
+            "Runtime.callFunction",
+            {"executionContextId": context_id,
+             "functionDeclaration": declaration, "args": args,
+             "returnByValue": by_value}, on_done, timeout)
+
+    def _send_in_async(self, method: str, params: dict, on_done, timeout: Optional[float]) -> "PendingRemote":
+        remote = PendingRemote(self, None, params.get("executionContextId"))
+        if on_done is None:
+            remote._reply = self.c.send_async(method, params, session=self.session)
+        else:
+            # ⛔ THE REPLY CAN BE IN BEFORE `send_async` RETURNS: the callback is what gives `remote` its reply first
+            def answered(reply) -> None:
+                remote._reply = reply
+                on_done(remote)
+            remote._reply = self.c.send_async(method, params, session=self.session, on_done=answered, timeout=timeout)
+        return remote
 
     def properties(self, context_id: str, object_id: str) -> list:
         """The enumerable properties of an object, own and inherited, each as

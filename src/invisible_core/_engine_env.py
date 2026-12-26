@@ -7,12 +7,14 @@ it as raw material: whatever it carries of the host's, `MOZ_*`, the GL and toolk
 the language, does not reach the engine, and what the core declares is written over it.
 
 The lists are `environment`'s (`HOST_FAMILIES`, `HOST_NAMES`, `FAMILIES_PASSED`). What the core writes of the toolkit
-(the theme, the input method, the configuration directories, the session bus) is `away_from_the_host`.
+(the theme, the input method, the configuration directories, the session bus) and where the engine keeps its local
+application data is `away_from_the_host`.
 """
 from __future__ import annotations
 
 import atexit
 import os
+import sys
 import tempfile
 from typing import Dict, Mapping, Optional
 
@@ -54,7 +56,7 @@ NO_CRASH_REPORTER = {"MOZ_CRASHREPORTER_DISABLE": "1"}
 #: the Windows build has no GTK and reads neither, and one environment for both builds is the thing that cannot drift.
 GTK_DECLARED = {"GTK_THEME": "Adwaita", "GTK_IM_MODULE": "gtk-im-context-none"}
 
-#: The folder of the empty directories GTK is pointed at, `<temporary directory>/<prefix><pid>`. A name of the process, so
+#: The folder of the empty directories the engine and GTK are pointed at, `<temporary directory>/<prefix><pid>`. A name of the process, so
 #: that every composition of it (`launch.build_launch_env` and `juggler.connection.launch` compose twice) names the same
 #: folder and the core keeps nothing in memory to find it again; held by the lock of `_owned_dirs`, swept by the next
 #: session if its owner was killed (`juggler._profile.SessionFiles`), removed when the process ends.
@@ -80,23 +82,28 @@ def away_from_the_host() -> Dict[str, str]:
         live as long as the process that composes the environment, which outlives every session it starts);
       * `GTK_THEME` and `GTK_IM_MODULE` (`GTK_DECLARED`);
       * `DBUS_SESSION_BUS_ADDRESS`: a `unix:path=` inside the core's directory that is never created, so there is no
-        session bus to find and no `dbus-launch` to start.
+        session bus to find and no `dbus-launch` to start;
+      * `MOZ_LOCAL_APP_DATA`: an empty directory the core owns, where the engine puts the local application data that is
+        not the profile's (`toolkit/xre/nsXREDirProvider.cpp`, `GetUserDataDirectory` with `aLocal`). Without it the
+        engine creates that folder under `$XDG_CACHE_HOME`, or `~/.cache`, when it starts, and where the home cannot be
+        written and `XDG_CACHE_HOME` is not set it opens a dialog nobody closes and the launch ends at its timeout.
 
     The engine finds its profile by `-profile`, which every launch of the core passes (`launch.build_launch_plan`,
     `juggler.connection.launch`), so an empty configuration directory costs it nothing. `XDG_CACHE_HOME` and `HOME` keep
     passing: the fontconfig cache and the profile-less defaults are theirs.
 
-    Written on every platform, like `DISPLAY_BACKEND`: the directories and the variables are inert on the Windows build,
-    which reads none of them, and a branch on `sys.platform` here is the drift that decision refuses."""
+    Written on every platform, like `DISPLAY_BACKEND`: the toolkit's variables are inert on the Windows build, which
+    reads none of them (`MOZ_LOCAL_APP_DATA` it reads, and keeps its local data there instead of the user's folder), and a branch on `sys.platform` here is the drift that decision refuses."""
     pid = os.getpid()
     root = os.path.join(tempfile.gettempdir(), "%s%d" % (AWAY_PREFIX, pid))
     config_home = os.path.join(root, "config-home")
     config_dirs = os.path.join(root, "config-dirs")
+    local_app_data = os.path.join(root, "local-app-data")
     if _owned_dirs.named_dir(root):
         atexit.register(_remove_at_exit, root, pid)
-    for directory in (config_home, config_dirs):
+    for directory in (config_home, config_dirs, local_app_data):
         os.makedirs(directory, mode=0o700, exist_ok=True)
-    out = {"XDG_CONFIG_HOME": config_home, "XDG_CONFIG_DIRS": config_dirs,
+    out = {"XDG_CONFIG_HOME": config_home, "XDG_CONFIG_DIRS": config_dirs, "MOZ_LOCAL_APP_DATA": local_app_data,
            "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + os.path.join(root, "no-bus", "session")}
     out.update(GTK_DECLARED)
     return out
@@ -171,6 +178,77 @@ def with_the_windows_version(env: Mapping[str, str], declared_version: Optional[
         result[environment.WINDOWS_VERSION] = declared_version
         result[GFX_SPOOF_WINDOWS_VERSION] = gfx_spoof_value(declared_version)
     return result
+
+
+#: Every name the start of the engine adds to its own environment after a second thread lives, with the value it has from the
+#: start instead. A new name makes glibc (before 2.41) move `environ` while another thread walks it, and the browser dies in
+#: `getenv` (the `getenv` calls inside libc, as `iconv_open`'s, do not take the lock of mozglue's interposer); a name that is
+#: already there is replaced in place. Each value is the one the engine reads as "not set", or the one Firefox itself always
+#: writes; the reader that decides it, in the engine's source, is next to it. No page reads any of them.
+AT_START = {
+    # Empty is absent for their readers.
+    "MOZ_APP_SILENT_START": "",  # nsAppStartup.cpp: `strcmp(value, "") != 0`
+    "SELECTABLE_PROFILE_RESET_PATH": "",  # CmdLineAndEnvUtils.cpp GetFileFromEnv: `!*arg` is no file
+    "SELECTABLE_PROFILE_RESET_STORE_ID": "",  # nsToolkitProfileService.cpp: an empty string either way, and writes "" itself
+    environment.PINGSENDER_ROUTE: "",  # StealthPingsenderRoute.sys.mjs: `if (!raw)`
+    "XRE_PROFILE_LOCAL_PATH": "",  # GetFileFromEnv
+    "XRE_START_OFFLINE": "",  # nsAppRunner.cpp: EnvHasValue
+    "XUL_APP_FILE": "",  # nsBrowserApp.cpp: `!appDataFile || !*appDataFile`
+    "XRE_BINARY_PATH": "",  # no reader
+    "XRE_RESTARTED_BY_PROFILE_MANAGER": "",  # nsToolkitProfileService.cpp: EnvHasValue
+    "MOZ_LAUNCHED_CHILD": "",  # nsAppRunner.cpp: EnvHasValue
+    "MOZ_CRASHREPORTER_EVENTS_DIRECTORY": "",  # read only by the crash reporter, which never starts; written before any reader
+    "MOZ_CRASHREPORTER_DATA_DIRECTORY": "",
+    "MOZ_CRASHREPORTER_PING_DIRECTORY": "",
+    # The one reader that tells empty from absent: nsAppStartup.cpp:953 `if (xreProfilePath)`, TrackStartupCrashBegin, which then does not count a
+    # startup crash of a profile whose lock was taken over. Safe mode is off for every session (`max_resumed_crashes` -1).
+    "XRE_PROFILE_PATH": "",
+    # The value Firefox writes.
+    "NO_AT_BRIDGE": "1",  # nsAppRunner.cpp, written on every start
+    "__GL_ALLOW_FXAA_USAGE": "0",  # gfxPlatformGtk.cpp, written on every start
+    "mesa_glthread": "false",  # gfxPlatformGtk.cpp InitMesaThreading: glthread is off on X11 with EGL, which every session is
+}
+
+
+def at_start(headless: bool) -> Dict[str, str]:
+    """What the process about to start carries so that its startup adds no name to `environ` (`AT_START`), on Linux; nothing
+    elsewhere (Windows has no `environ` that moves under a reader). `MOZ_HEADLESS` only with `-headless`, when Firefox writes
+    it itself: its readers ask whether the name is there (gfxPlatform.cpp IsHeadless), so an empty one would mean headless."""
+    if not sys.platform.startswith("linux"):
+        return {}
+    out = dict(AT_START)
+    if headless:
+        out["MOZ_HEADLESS"] = "1"
+    return out
+
+
+def _takes_a_file(folder: str) -> bool:
+    """Whether a file can really be written under `folder`, which is made if it is not there."""
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        with tempfile.TemporaryFile(dir=folder):
+            return True
+    except OSError:
+        return False
+
+
+def a_cache_it_can_write(env: Mapping[str, str]) -> Dict[str, str]:
+    """``XDG_CACHE_HOME`` for a Linux session whose own cache directory cannot be written, else nothing.
+
+    Firefox makes its local data folder under ``$XDG_CACHE_HOME`` (``$HOME/.cache`` when that is not an absolute path) as it starts; when it
+    cannot, the profile service fails and it shows "Profile Missing", a window nobody can answer (a read-only home, #635). The folder is the
+    core's own, next to the empty configuration directories of `away_from_the_host`.
+
+    Asked by `juggler.connection.launch` on the composed environment, and not by `compose`: it makes folders, and only the process about to
+    start has a use for them (the security state generator composes too, and gives the engine directories of its own)."""
+    if not sys.platform.startswith("linux") or not env.get("HOME"):
+        return {}
+    cache = env.get("XDG_CACHE_HOME", "")
+    if _takes_a_file(cache if os.path.isabs(cache) else os.path.join(env["HOME"], ".cache")):
+        return {}
+    ours = os.path.join(tempfile.gettempdir(), "%s%d" % (AWAY_PREFIX, os.getpid()), "cache-home")
+    os.makedirs(ours, mode=0o700, exist_ok=True)
+    return {"XDG_CACHE_HOME": ours}
 
 
 def compose(env: Mapping[str, str], locale_tag: Optional[str] = None,

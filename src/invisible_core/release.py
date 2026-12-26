@@ -270,6 +270,18 @@ def _build_once(root: Path, outdir: Path, isolated: bool) -> tuple[Path, Path]:
     return whls[0], tars[0]
 
 
+def _prebuilt(dist: Path, whl: Path, sdist: Path) -> tuple[Path, Path]:
+    """The wheel and sdist of `dist`, the files a run has already built, proved and signed. They are uploaded instead of the
+    ones just built from this tree, and only when their content is the content of those."""
+    whls, tars = sorted(dist.glob("*.whl")), sorted(dist.glob("*.tar.gz"))
+    if len(whls) != 1 or len(tars) != 1:
+        raise GateBroken(f"expected one wheel and one sdist in {dist}, got {whls} {tars}")
+    for given, built, manifest in ((whls[0], whl, wheel_manifest), (tars[0], sdist, sdist_manifest)):
+        if given.name != built.name or manifest(given) != manifest(built):
+            raise GateBroken(f"{given.name} of {dist} is not what this tree builds ({built.name})")
+    return whls[0], tars[0]
+
+
 def _version_from_wheel(whl: Path) -> str:
     with zipfile.ZipFile(whl) as z:
         name = [n for n in z.namelist() if n.endswith(".dist-info/METADATA")][0]
@@ -853,6 +865,8 @@ def cmd_publish(args) -> int:
         outdir = Path(td)
         try:
             whl, sdist = _build_once(root, outdir, args.isolated)
+            if args.dist:
+                whl, sdist = _prebuilt(Path(args.dist), whl, sdist)
         except GateBroken as e:
             print(f"GATE BROKEN: {e}", file=sys.stderr)
             return EXIT_BROKEN
@@ -1283,6 +1297,9 @@ def main(argv=None) -> int:
                                        "supported way to release")
     _gate_flags(u)
     u.add_argument("--repository", default=None, help="a twine repository alias, e.g. testpypi")
+    u.add_argument("--dist", default=None,
+                   help="upload the wheel and sdist of this folder (built and proved by another run); "
+                        "refused unless their content is what this tree builds")
     u.add_argument("--dry-run", action="store_true",
                    help="run the gate and print the upload it authorises, upload nothing")
     u.set_defaults(fn=cmd_publish)

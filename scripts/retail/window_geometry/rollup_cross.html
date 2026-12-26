@@ -21,5 +21,8 @@ addEventListener('message', e => {
   if (data.kind === 'hello') window.__frameHello = true; else window.__frameReply = data;
 });
 </script><iframe id=f></iframe><div id=top_box>top</div><script src="/rollup_events.js"></script><script>
-document.getElementById('f').src = new URLSearchParams(location.search).get('frame');
+// Of the `frame` parameter only the port is taken: the scheme, the host and the path of the frame are these, so the address of this page
+// cannot make the frame run a script or load anything else.
+const asked = new URL(new URLSearchParams(location.search).get('frame'));
+document.getElementById('f').src = 'http://localhost:' + Number(asked.port) + '/rollup_frame.html';
 </script>

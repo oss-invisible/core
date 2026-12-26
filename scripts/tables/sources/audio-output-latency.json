@@ -1,0 +1,23 @@
+{
+ "_meta": {
+  "retail": "Firefox 159.0 (BuildID 20261022150525) on Windows 11, one shared-mode output at 48 kHz",
+  "reading": "cubeb's stream latency of an AudioContext with no source, one reading per launch, 20 launches",
+  "capture": "oss-invisible/RetailCaptures, branch notes/audio-output-latency-159, commit 8bde7a5",
+  "note": "1990 and 1994 frames, read in two launches, are counted with 2016 (1056 + 2 * 480)"
+ },
+ "sample_rate": 48000,
+ "rows": [
+  {
+   "frames": 1056,
+   "launches": 3
+  },
+  {
+   "frames": 1536,
+   "launches": 15
+  },
+  {
+   "frames": 2016,
+   "launches": 2
+  }
+ ]
+}

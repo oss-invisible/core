@@ -25,7 +25,7 @@ from invisible_core._fpforge.generate import TABLES
 from invisible_core._fpforge.profile import VOICES as _VOICES, VOICES_BY_LANGUAGE
 from invisible_core import _webgl_personas
 from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, compose_webgl_persona, parse_webgl_persona
-from invisible_core._invariants import _CLEAN_RENDER_SEEDS, _family_threads
+from invisible_core._invariants import _family_threads
 from invisible_core._locale import SessionLocale
 from invisible_core.juggler import instance as module
 from invisible_core.juggler.connection import EventListeners
@@ -65,7 +65,7 @@ def _other(options, current):
 #: A value of each machine field that is not the machine's own and that a real machine of this one's kind has.
 OTHER = {
     "processors": _other(_family_threads(_MACHINE.hardware.cpu_family), _MACHINE.hardware.concurrency),
-    "canvas_noise_seed": _other(_CLEAN_RENDER_SEEDS, _MACHINE.webgl.render_noise_seed),
+    "canvas_noise_seed": 1001,
     "media_devices_delay_ms": _other({o.value for o in TABLES["media_enumeration_ms"].rows([])}, _MACHINE.hardware.media_enumeration_ms),
     "storage_quota_mb": 5000,
     "reduced_motion": True,
@@ -108,11 +108,30 @@ def test_the_five_are_one_list_and_every_pref_of_the_message_belongs_to_one_of_t
     # the engine's closed list (`interfaccia.md`, `PersonaLive.js`): exactly these twelve names, written once more where the engine reads them
     assert set(LIVE_PREFS) == {
         "juggler.timezone.override", "juggler.locale.override", "intl.locale.requested", "intl.accept_languages",
-        "zoom.stealth.hw_concurrency", "zoom.stealth.fpp.hw_seed", "zoom.stealth.media.enumeration_ms", "zoom.stealth.storage.quota_mb",
+        "zoom.stealth.hw_concurrency", "zoom.stealth.fpp.hw_seed", "zoom.stealth.media.enumeration_ms", "zoom.stealth.storage.disk_capacity_kib",
         "ui.prefersReducedMotion", "ui.prefersReducedTransparency", "zoom.stealth.voices.list", "zoom.stealth.webgl.persona"}
     assert MACHINE_PINS == {"hardware.concurrency", "webgl.render_noise_seed", "hardware.media_enumeration_ms",
                             "hardware.storage_quota_mb", "hardware.voices", "hardware.reduced_motion", "hardware.reduced_transparency",
                             "gpu.renderer", "gpu.vendor"}
+
+
+def test_the_prefs_marked_live_are_the_ones_decided_one_by_one():
+    """The mark is on the node that computes the pref. The list is the owner's (20/12), no name more and none less."""
+    from invisible_core.prefs import NODES
+    assert {node.name: node.live for node in NODES if getattr(node, "live", "")} == {
+        "juggler.timezone.override": "timezone",
+        "juggler.locale.override": "languages",
+        "intl.accept_languages": "languages",
+        "intl.locale.requested": "firefox_language",
+        "zoom.stealth.hw_concurrency": "processors",
+        "zoom.stealth.fpp.hw_seed": "canvas_noise_seed",
+        "zoom.stealth.media.enumeration_ms": "media_devices_delay_ms",
+        "zoom.stealth.storage.disk_capacity_kib": "storage_quota_mb",
+        "ui.prefersReducedMotion": "reduced_motion",
+        "ui.prefersReducedTransparency": "reduced_transparency",
+        "zoom.stealth.voices.list": "voices",
+        "zoom.stealth.webgl.persona": "gpu",
+    }
 
 
 def test_the_file_a_launch_writes_holds_every_declared_value(tmp_path):
@@ -262,10 +281,10 @@ def test_a_media_time_that_does_not_fit_the_devices_the_pin_keeps_is_a_machine_n
 HAND_WRITTEN_MACHINES = [
     ("zoom.stealth.hw_concurrency", 7, {}),
     ("zoom.stealth.hw_concurrency", "abc", {}),
-    ("zoom.stealth.fpp.hw_seed", 123456789, {}),
+    ("zoom.stealth.fpp.hw_seed", 0, {}),
     ("zoom.stealth.media.enumeration_ms", 0, {}),
     ("zoom.stealth.media.enumeration_ms", 12345, {}),
-    ("zoom.stealth.storage.quota_mb", 10 ** 9, {}),
+    ("zoom.stealth.storage.disk_capacity_kib", 9 * 10240, {}),
     ("zoom.stealth.voices.list", "no voices of a language", {"hardware.voices": VOICES}),
     ("zoom.stealth.webgl.persona", "renderer=a\nvendor=b\nint_params=c", {}),
 ]
@@ -342,7 +361,7 @@ def test_a_change_of_language_never_changes_the_voices_unless_the_file_wrote_the
     assert written.fields == ("voices",) and written.prefs == {"zoom.stealth.voices.list": OTHER["voices"]}
 
 
-def test_the_noise_seed_is_one_for_canvas_webgl_and_audio_and_no_pref_of_its_own_is_made_for_the_audio():
+def test_the_noise_seed_is_one_pref_and_the_audio_has_none_of_its_own():
     change = diff(_values(), dataclasses.replace(_values(), canvas_noise_seed=OTHER["canvas_noise_seed"]))
     assert change.prefs == {"zoom.stealth.fpp.hw_seed": OTHER["canvas_noise_seed"]}
 
@@ -449,7 +468,7 @@ def _refused_texts():
         "processors that are not a number": with_(processors="eight"),
         "a quota over the cap of the group": with_(storage_quota_mb=_MACHINE.hardware.storage_quota_mb + 1),
         "a quota of nothing": with_(storage_quota_mb=0),
-        "a render seed nobody measured clean": with_(canvas_noise_seed=12345),
+        "a render seed of 0, the engine's off-switch": with_(canvas_noise_seed=0),
         "a media time the table has no row for": with_(media_devices_delay_ms=7),
         "reduced motion that is not a flag": with_(reduced_motion="yes"),
         "voices of no language of the table": with_(voices="Nobody|xx|1|1"),
@@ -1120,14 +1139,16 @@ def test_the_pref_holds_the_three_values_of_the_persona_of_the_pool_for_every_pe
 
 
 #: What a GPU of the pool decides besides the composite, and that holds from the NEXT start: the blocklist outcome of the graphics features of the
-#: real device behind the renderer (`gpu.device`). It is the list of `elenco-vivi.md` («gpu.device con lo stato delle funzioni grafiche»).
-GPU_PREFS_FROM_THE_NEXT_START = frozenset({"zoom.stealth.gfx.feature_status"})
+#: real device behind the renderer (`gpu.device`) and what its video engine decodes (data/machine/video_decode.json). It is the list of
+#: `elenco-vivi.md` («gpu.device con lo stato delle funzioni grafiche»).
+GPU_PREFS_FROM_THE_NEXT_START = frozenset({"zoom.stealth.gfx.feature_status", "zoom.stealth.media.decode_support",
+                                           "zoom.stealth.media.decoding_info"})
 
 
 def test_two_gpus_of_the_pool_differ_in_the_prefs_a_running_browser_reads_only_in_the_composite():
     """The composite (`zoom.stealth.webgl.persona`: renderer, vendor, integer parameters) is ALL the GPU a page reads while the browser runs: the
     same machine given any two GPUs of the pool is composed with prefs that differ in it and, from the next start, in the outcome of the
-    graphics features of the device. Any other pref that moves with the GPU (the float and shader parameters, the extension lists, WebGL 2,
+    graphics features and the video decoding of the device. Any other pref that moves with the GPU (the float and shader parameters, the extension lists, WebGL 2,
     the samples) would be a second truth a change of the composite leaves behind, and the change would be seen as two GPUs by a page."""
     base = generate_profile(SEED)
     pool = _webgl_personas._gpu_pool()

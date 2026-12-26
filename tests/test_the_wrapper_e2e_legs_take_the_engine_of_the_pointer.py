@@ -7,11 +7,12 @@ rounds do (`ci/engine-candidate.json` of the wrapper, `scripts/ci_engine_candida
 `tests/test_ci_engine_candidate.py`:
 
 * the caller resolves the wrapper branch once (`wrapper-job-needed` output `wrapper-branch`) and hands it to the e2e legs (`wrapper-branch` input); the release path
-  (`wrapper-proof.yml`) hands nothing and runs on the published engine;
+  (a tag, a manual run) hands nothing and runs on the published engine;
 * the leg asks `ci_engine_candidate.py resolve` which engine, and has the published step and the candidate step under that answer: no step takes the published engine without
   the answer (no silent return to the published engine);
 * the candidate step downloads from the pointer, seals the browser with the tag of the candidate and sets FF and INVISIBLE_SEAL_FILE;
-* the pointer of this tree is what `set` writes (the script reads it), and it is there together with `ci/wrapper-line`: the line and its engine are named together.
+* the pointer of this tree is what `set` writes (the script reads it), and it goes with `ci/wrapper-line` as the script says: a line of the engine the seal names
+  has no pointer, every other line has one that names it, and no line means no pointer.
 """
 import importlib.util
 from pathlib import Path
@@ -56,9 +57,7 @@ def test_the_caller_resolves_the_wrapper_branch_once_and_hands_it_to_the_e2e_leg
     assert "wrapper-branch" in declared and declared["wrapper-branch"].get("required") is False and declared["wrapper-branch"].get("default") == ""
 
 
-def test_a_release_hands_no_wrapper_branch_and_the_unit_leg_has_no_engine():
-    proof = _workflow("wrapper-proof.yml")["jobs"]["wrapper-on-this-core"]
-    assert "with" not in proof, "wrapper-proof.yml passes nothing to the legs of a release (the engine is the published one): it passes %r" % proof.get("with")
+def test_the_unit_leg_has_no_engine():
     unit = (WORKFLOWS / "wrapper-unit-on-this-core.yml").read_text(encoding="utf-8")
     assert "ci_engine_candidate" not in unit and "INVISIBLE_SEAL_FILE" not in unit, "the unit leg launches no browser: it takes no engine"
 
@@ -100,8 +99,12 @@ def test_the_pointer_of_this_tree_is_what_set_writes_and_comes_with_the_wrapper_
     spec.loader.exec_module(module)
     pointer = ROOT / "ci" / "engine-candidate.json"
     wrapper_line = ROOT / "ci" / "wrapper-line"
-    assert pointer.is_file() == wrapper_line.is_file(), \
-        "ci/engine-candidate.json and ci/wrapper-line are there together (the line and the engine of its candidate), or neither is: pointer %s, line %s" % (pointer.is_file(), wrapper_line.is_file())
+    # which lines go without a pointer is the script's rule, asked here and not written again
+    published = module._line_of_the_published_engine(wrapper_line, ROOT / "src" / "invisible_core" / "seal.json", "ci/wrapper-line")
+    needs_pointer = wrapper_line.is_file() and published is None
+    assert pointer.is_file() == needs_pointer, \
+        "ci/engine-candidate.json is there for a line of another engine than the seal's, and only then: pointer %s, line %s, line of the published engine %r" % (
+            pointer.is_file(), wrapper_line.is_file(), published)
     if pointer.is_file():
         data = module.read_pointer(pointer, "ci/engine-candidate.json")
         lines = [x.strip() for x in wrapper_line.read_text(encoding="utf-8").splitlines() if x.strip() and not x.strip().startswith("#")]

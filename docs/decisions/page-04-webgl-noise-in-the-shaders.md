@@ -1,0 +1,17 @@
+# page-04: the WebGL noise is in the shaders, and reading a canvas changes nothing
+
+**Rule.** The engine changes no byte when a page reads a canvas. Its only noise on drawing is in the WebGL shaders: it moves the values a shader interpolates, as a function of the position on screen and of the seed, so it is part of what is drawn. *Question:* Is the noise only in the WebGL shaders, with no change of bytes on any read of a canvas (file:line, test)?
+- A clear, a uniform, a constant varying, a framebuffer copy and a one to one texture read exactly; two varyings with the same values stay equal; a pixel moves by one level at most. Every road that reads one canvas gives the same bytes. *Question:* Do the exact scenes read exactly, does no pixel move by more than one level, and do all the roads agree (tests)?
+- Canvas 2D and WebGPU have no noise. *Question:* Is there no noise on canvas 2D or on WebGPU (test)?
+- The core declares one input, `zoom.stealth.fpp.hw_seed` (from `webgl.render_noise_seed`, see [page-07](page-07-the-gpu-is-one-validated-persona.md)). A seed changed live applies to the shaders compiled after the change. The switch `zoom.stealth.webgl.interpolator_noise` is on in the engine and the core does not declare it; the tests turn it off for their control launch. *Question:* Does the core declare `zoom.stealth.fpp.hw_seed` from `webgl.render_noise_seed` and no pref of a readback noise (file:line, test)?
+- The core keeps `privacy.baselineFingerprintingProtection` on with only its canvas target, as retail ships it. The PNG `deBG` chunk therefore stays as in retail: its key is random per session in retail and in this product, and the pixels are untouched. *Question:* Is `privacy.baselineFingerprintingProtection` on with only its canvas target, as in retail, with the PNG `deBG` chunk random per session and the pixels untouched (retail capture, test)?
+
+**Enforced by.** `tests/test_prefs.py::test_no_pref_of_a_readback_noise_is_emitted` fails when a pref of a readback noise is emitted. `tests/test_cleartype_tuning.py::test_baseline_protection_is_on_with_only_its_canvas_target` fails when the baseline protection, which keeps the PNG `deBG` chunk as in retail, is off or has another target. `tests/test_prefs_surface.py::test_the_same_seed_produces_byte_identical_prefs` and `::test_the_emitted_hardware_seed_is_positive_for_every_seed` fail when the seed is not deterministic or is zero. In the wrapper, `invisible_playwright: tests/test_webgl_noise_active.py` and `invisible_playwright: tests/test_canvas_reads_as_drawn.py` fail when the noise or the reads of a canvas break the rule.
+
+**Why.** A page knows what it cleared and what it drew with exact values, and it can read one canvas by several roads. A change made at the read is found by both comparisons. A difference between two GPUs shows in interpolated values, inside the drawing.
+
+**Files.** `src/invisible_core/prefs/gpu.py` (`zoom.stealth.fpp.hw_seed`), `src/invisible_core/prefs/privacy.py` (`privacy.baselineFingerprintingProtection`).
+
+**Don't.**
+- Change pixels when they are read, or add a noise to canvas 2D or WebGPU. *Question:* Are pixels changed on a read, or a noise added to canvas 2D or WebGPU (grep result, test)?
+- Make the displacement of the noise depend on anything but the position and the seed. *Question:* Does the displacement depend on anything but the position and the seed (file:line)?

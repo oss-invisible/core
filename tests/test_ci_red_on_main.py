@@ -229,6 +229,15 @@ def test_the_value_is_the_one_in_the_file():
 # -------------------------------------------------------------------- red: no test that fails on main by assertion
 
 
+def test_the_callers_pytest_addopts_does_not_reach_the_run_on_main(toy, capsys, monkeypatch):
+    """-k of the caller would deselect the new test and the run on main would prove nothing."""
+    repo, main = toy
+    head = pull_request(repo, {**FIX, "tests/test_new.py": NEW_TWO})
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k no_such_test")
+    code, out, err = run(repo, main, head, capsys)
+    assert code == 0, out + err
+
+
 def test_a_new_test_that_passes_on_main_is_red(toy, capsys):
     repo, main = toy
     head = pull_request(repo, {**FIX, "tests/test_new.py": NEW_NUMBER})

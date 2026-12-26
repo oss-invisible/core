@@ -48,7 +48,7 @@ def repo_index():
     files, dirs = set(), set()
     for name, clone in CLONES:
         out = subprocess.run(['git', '-C', clone, 'ls-tree', '-r', '--name-only', 'origin/main'],
-                             capture_output=True, text=True, check=True).stdout.split('\n')
+                             capture_output=True, text=True, encoding="utf-8", check=True).stdout.split('\n')
         for f in filter(None, out):
             files.add(f'{name}/{f}')
             files.add(f)

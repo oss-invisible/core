@@ -61,7 +61,7 @@ UNIT_JOB = "wrapper-unit-on-this-core"
 CALLED = {"wrapper-on-this-core": ROOT / ".github" / "workflows" / "wrapper-on-this-core.yml",
           "wrapper-unit-on-this-core": ROOT / ".github" / "workflows" / "wrapper-unit-on-this-core.yml"}
 JOB_FILES = (".github/workflows/ci.yml", ".github/workflows/wrapper-on-this-core.yml",
-             ".github/workflows/wrapper-unit-on-this-core.yml", ".github/workflows/wrapper-proof.yml",
+             ".github/workflows/wrapper-unit-on-this-core.yml",
              "scripts/wrapper_on_this_core.py",
              "scripts/wrapper_test_seconds.json", "scripts/wrapper_job_needed.py",
              "tests/test_the_wrapper_job_runs_on_the_core.py", "tests/test_wrapper_job_needed.py")
@@ -249,7 +249,7 @@ def unit_job_problems(spec: dict) -> list[str]:
         out.append("the selection is not the one the wrapper's `ci_verdict.py args` prints for wrapper.unit.all.<os>")
     run_step = next((s for s in steps if "-m pytest" in str(s.get("run", ""))), {})
     for needle, what in (("-p no:rerunfailures", "pytest does not run with -p no:rerunfailures"),
-                         ("--junitxml=", "pytest writes no junit"), ('"${ARGS[@]}"', "pytest does not take the selection of `args`"),
+                         ("--junitxml=", "pytest writes no junit"), ('pytest "@$RUNNER_TEMP/unit_args.txt" ', "pytest does not take the selection of `args` from its file, and only from there"),
                          ("-o addopts=''", "pytest keeps the addopts of the wrapper"),
                          (UNIT_WORKERS, "pytest does not run on four workers, one file to a worker, as in the wrapper's own leg")):
         if needle not in str(run_step.get("run", "")):
@@ -265,7 +265,7 @@ def unit_job_problems(spec: dict) -> list[str]:
         jt = str(judge["run"])
         if judge.get("working-directory") != "wrapper" or judge.get("if") != "always()":
             out.append("the judge does not run (always) in the wrapper's checkout")
-        for needle, what in (('git show origin/main:scripts/ci_verdict.py', "the judge is not the wrapper main's ci_verdict.py"),
+        for needle, what in (('git show "$MAIN_PIN:scripts/ci_verdict.py"', "the judge is not the wrapper main's ci_verdict.py"),
                              ('git show "$JUDGE_REF:ci/required-suites.json"', "the list is not the required-suites.json of the ref the judge is read from"),
                              ('--main-required "$RUNNER_TEMP/main/required-suites.json"', "the judge is not told the list of main"),
                              ('--suite "wrapper.unit.all.$SUITE_OS"', "the judge does not judge wrapper.unit.all.<os>"),
@@ -395,7 +395,7 @@ def test_the_core_ci_runs_the_wrappers_unit_suite_on_this_core():
 def test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg():
     """One process took 26 minutes on Windows, and a slower runner was cut at the 30 of the job (run 50995512958, 80% of the suite done)."""
     runs = [line.strip() for s in _spec()["jobs"][UNIT_JOB]["steps"] for line in str(s.get("run", "")).splitlines() if "-m pytest" in line]
-    assert len(runs) == 1 and f'python -m pytest "${{ARGS[@]}}" {UNIT_WORKERS} ' in runs[0], runs
+    assert len(runs) == 1 and f'python -m pytest "@$RUNNER_TEMP/unit_args.txt" {UNIT_WORKERS} ' in runs[0], runs
 
 
 def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
@@ -415,8 +415,11 @@ def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
         run=step(j, "-m pytest")["run"].replace("--max-worker-restart 0", ""))))
     assert any("selection" in p for p in broken(lambda j: step(j, "ci_verdict.py args").update(
         run=step(j, "ci_verdict.py args")["run"].replace("wrapper.unit.all.", "wrapper.unit.udp."))))
+    # The selection grows with every test file: on the command line Windows refuses it past 32767 characters.
+    assert any("from its file" in p for p in broken(lambda j: step(j, "-m pytest").update(
+        run=step(j, "-m pytest")["run"].replace('"@$RUNNER_TEMP/unit_args.txt"', '"${ARGS[@]}"'))))
     assert any("main's ci_verdict" in p for p in broken(lambda j: step(j, 'ci_verdict.py" judge').update(
-        run=step(j, 'ci_verdict.py" judge')["run"].replace('git show origin/main:scripts/ci_verdict.py', "cat scripts/ci_verdict.py"))))
+        run=step(j, 'ci_verdict.py" judge')["run"].replace('git show "$MAIN_PIN:scripts/ci_verdict.py"', "cat scripts/ci_verdict.py"))))
     assert any("list of main" in p or "required-suites" in p for p in broken(lambda j: step(j, 'ci_verdict.py" judge').update(
         run=step(j, 'ci_verdict.py" judge')["run"].replace("--main-required", "--ignored"))))
     assert any("`if:`" in p for p in broken(lambda j: j.update({"if": "github.event_name == 'push'"})))
@@ -1119,9 +1122,10 @@ def test_a_workflow_that_checks_out_main_or_interpolates_the_body_is_caught():
     assert any("resolve the wrapper commit exactly once" in p for p in job_problems(spec))
 
 
-def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path):
-    """Runs the real step: a body full of shell syntax is written to the file byte for byte, and what the
-    script makes of it is a refusal (a malformed line), never an execution."""
+@pytest.mark.parametrize("line", ["release/9.x", None], ids=["a-tree-with-a-wrapper-line", "a-tree-with-no-wrapper-line"])
+def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path, line):
+    """Runs the real step, in a tree prepared with or without ci/wrapper-line (the outcome does not depend on the line the real tree has): a body
+    full of shell syntax is written to the file byte for byte, and what the script makes of it is a refusal (a malformed line), never an execution."""
     import shutil
     import subprocess
     bash = shutil.which("bash")
@@ -1129,7 +1133,13 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
         pytest.skip("no bash on this machine")
     step = next(s for s in _spec()["jobs"]["wrapper-job-needed"]["steps"] if s.get("id") == "wrapper")
     assert "${{" not in step["run"]
-    # The step is run as written, with the script behind a launcher that answers the one question it asks the network (the head of main).
+    # The step is run as written, with the script behind a launcher that answers the question it asks the network (the head of main and of the line).
+    tree = tmp_path / "tree"
+    (tree / "ci").mkdir(parents=True)
+    heads = {"main": "3" * 40}
+    if line:
+        heads[line] = "4" * 40
+        (tree / "ci" / "wrapper-line").write_text(line + "\n", encoding="utf-8")
     launcher = tmp_path / "launcher.py"
     launcher.write_text(
         "import importlib.util, sys\n"
@@ -1137,7 +1147,8 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
         "mod = importlib.util.module_from_spec(spec)\n"
         "sys.modules['w'] = mod\n"
         "spec.loader.exec_module(mod)\n"
-        "mod._ls_remote_heads = lambda branch: ('3' * 40 + '\\trefs/heads/' + branch + '\\n') if branch == 'main' else ''\n"
+        f"heads = {heads!r}\n"
+        "mod._ls_remote_heads = lambda branch: (heads[branch] + '\\trefs/heads/' + branch + '\\n') if branch in heads else ''\n"
         "sys.exit(mod.main(sys.argv[1:]))\n", encoding="utf-8")
     script = tmp_path / "step.sh"
     script.write_text(step["run"].replace("python3 scripts/wrapper_on_this_core.py", f'"{Path(sys.executable).as_posix()}" "{launcher.as_posix()}"'),
@@ -1146,7 +1157,7 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
     hostile = f"x'; touch {marker.as_posix()} #\n$(touch {marker.as_posix()})\n`touch {marker.as_posix()}`\nwrapper-ref: a b\n"
     out = tmp_path / "out.txt"
     env = dict(os.environ, EVENT="pull_request", REF_TYPE="branch", PR_BODY=hostile, RUNNER_TEMP=tmp_path.as_posix(), GITHUB_OUTPUT=str(out))
-    done = subprocess.run([bash, str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
+    done = subprocess.run([bash, str(script)], cwd=tree, env=env, capture_output=True, text=True)
     assert done.returncode == 1 and "malformed" in done.stderr, (done.stdout, done.stderr)
     assert (tmp_path / "pr_body.txt").read_bytes() == hostile.encode("utf-8")
     assert not marker.exists()
@@ -1154,8 +1165,14 @@ def test_the_body_reaches_the_script_by_env_and_a_hostile_body_is_inert(tmp_path
     # and a push to main (the only push this workflow runs on its own; a pushed branch follows the twin and the line:
     # tests/test_the_wrapper_a_run_tries_follows_the_line.py), with the same body, gives main
     env.update(EVENT="push", HEAD_REF="main")
-    done = subprocess.run([bash, str(script)], cwd=ROOT, env=env, capture_output=True, text=True)
+    done = subprocess.run([bash, str(script)], cwd=tree, env=env, capture_output=True, text=True)
     assert done.returncode == 0 and out.read_text(encoding="utf-8") == f"sha={'3' * 40}\nmain_sha={'3' * 40}\nbranch=main\n", done.stderr
+    # a pushed branch with no twin tries the line when the tree has one, and main when it has none
+    env.update(HEAD_REF="fix/x")
+    out.unlink()
+    done = subprocess.run([bash, str(script)], cwd=tree, env=env, capture_output=True, text=True)
+    tried = line or "main"
+    assert done.returncode == 0 and out.read_text(encoding="utf-8") == f"sha={heads[tried]}\nmain_sha={'3' * 40}\nbranch={tried}\n", done.stderr
 
 
 def test_a_pull_request_that_declares_a_wrapper_branch_makes_the_job_needed(tmp_path):
@@ -1183,3 +1200,14 @@ def test_the_wrappers_unit_suite_gets_the_regression_checker_of_the_cores_main()
     run = steps[checker[0]]["run"]
     assert "git show origin/main:scripts/ci_regressions.py" in run and "git show origin/main:scripts/ci_skips.py" in run, run
     assert '>> "$GITHUB_ENV"' in run and "core-main/ci_regressions.py" in run, run
+
+
+@pytest.mark.unit
+def test_the_wrapper_job_has_the_retail_firefox_before_the_wrappers_tests():
+    """`wrapper.e2e.stock_twin` compares with the official retail Firefox, and a missing reference is red. A step that runs
+    the wrapper's tests on a Windows runner without it fails three tests of `test_every_road_reads_one_value_e2e`."""
+    called = yaml.safe_load(CALLED[JOB].read_text(encoding="utf-8"))["jobs"][JOB]
+    runs = [step.get("run", "") for step in called["steps"]]
+    fetch = [i for i, run in enumerate(runs) if "firefox_build.py fetch" in run and "retail-env" in run and "GITHUB_ENV" in run]
+    tests = [i for i, step in enumerate(called["steps"]) if step.get("name", "").startswith("the wrapper's tests")]
+    assert fetch and tests and fetch[0] < tests[0]

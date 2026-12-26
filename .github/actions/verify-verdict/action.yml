@@ -1,0 +1,70 @@
+# Red unless every file carries a signed verdict (attest-verdict) that matches what is expected. Cite it by commit,
+#   uses: oss-invisible/core/.github/actions/verify-verdict@<40 hex>
+# The job has `permissions: contents: read, attestations: read`. No checkout is needed.
+name: verify-verdict
+description: Verifies the signed verdict of the files to publish, field by field.
+inputs:
+  repo:
+    description: "owner/name of the repository that signed"
+    required: true
+  workflow:
+    description: "The entry workflow of the run that signed, e.g. .github/workflows/release.yml"
+    required: true
+  signer-workflow:
+    description: "The workflow whose job signed, when it is a reusable one (empty: the entry workflow)"
+    required: false
+    default: ""
+  files:
+    description: "Files to publish, one path or glob per line"
+    required: true
+  tree:
+    description: "Tree that entered (git rev-parse <commit>^{tree})"
+    required: true
+  seal:
+    description: "Path of the seal.json expected: its sha256 and every archive of it"
+    required: false
+    default: ""
+  engine:
+    description: "Expected engine as sha256sum lines, seal.json and the archives (instead of, or beside, seal)"
+    required: false
+    default: ""
+  engine-tag:
+    description: "Expected tag of the engine (empty: not checked)"
+    required: false
+    default: ""
+  events:
+    description: "Allowed events, e.g. push,merge_group (pull_request is refused whatever is said)"
+    required: true
+  refs:
+    description: "Allowed refs as patterns, e.g. refs/heads/engine/firefox-*,refs/heads/gh-readonly-queue/*"
+    required: true
+  token:
+    description: "Token that reads the attestations and the commit of that repository"
+    required: false
+    default: ${{ github.token }}
+outputs:
+  predicate:
+    description: "Path of the predicate that was accepted"
+    value: ${{ steps.verify.outputs.predicate }}
+  run-id:
+    description: "Run that signed it"
+    value: ${{ steps.verify.outputs.run-id }}
+runs:
+  using: composite
+  steps:
+    - id: verify
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        VERIFY_REPO: ${{ inputs.repo }}
+        VERIFY_WORKFLOW: ${{ inputs.workflow }}
+        VERIFY_SIGNER: ${{ inputs.signer-workflow }}
+        VERIFY_FILES: ${{ inputs.files }}
+        VERIFY_TREE: ${{ inputs.tree }}
+        VERIFY_SEAL: ${{ inputs.seal }}
+        VERIFY_ENGINE: ${{ inputs.engine }}
+        VERIFY_ENGINE_TAG: ${{ inputs.engine-tag }}
+        VERIFY_EVENTS: ${{ inputs.events }}
+        VERIFY_REFS: ${{ inputs.refs }}
+        VERIFY_OUT: ${{ runner.temp }}/verified-predicate.json
+      run: python3 "$GITHUB_ACTION_PATH/verify.py"

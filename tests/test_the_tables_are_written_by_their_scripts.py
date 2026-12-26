@@ -3,7 +3,7 @@
 A table edited by hand, a source changed without its tables written again, or a script that writes otherwise than its
 tables say, fails here, on every system: the scripts write LF line ends, and git converts neither the tables nor the
 sources (.gitattributes). mozilla_hardware.py (the GPU tables and the screens, which also reads the StatCounter file of
-sources/), processor_threads.py and windows_version.py read files of the repository and run into a temporary folder.
+sources/), processor_threads.py, windows_version.py, audio_output.py and video_decode.py read files of the repository and run into a temporary folder.
 from_the_tables_of_main.py reads a commit of main, which
 a shallow clone does not have: its tables are checked where the commit is there.
 """
@@ -22,7 +22,7 @@ from invisible_core._fpforge.generate import TABLES
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "src" / "invisible_core" / "_fpforge" / "data"
+DATA = ROOT / "src" / "invisible_core" / "data" / "machine"
 SCRIPTS = ROOT / "scripts" / "tables"
 
 
@@ -39,7 +39,10 @@ def _same(written: Path, kept: Path) -> None:
 
 @pytest.mark.parametrize("script, tables", [("mozilla_hardware", ("gpu_personas", "gpu_devices", "screens")),
                                             ("processor_threads", ("cpu_families", "threads")),
-                                            ("windows_version", ("windows_versions",))])
+                                            ("windows_version", ("windows_versions",)),
+                                            ("disk_volume", ("disk_sizes", "disk_reserved")),
+                                            ("audio_output", ("audio_output_latency",)),
+                                            ("video_decode", ("video_decode",))])
 def test_a_table_is_what_its_script_writes(tmp_path, script, tables):
     """Known-bad: a weight of gpu_devices.json changed by hand, or the processors file changed without threads.json
     and cpu_families.json."""
@@ -58,7 +61,10 @@ def _sum_of_python_3_11(values, start=0):
 
 @pytest.mark.parametrize("script, tables", [("mozilla_hardware", ("gpu_personas", "gpu_devices", "screens")),
                                             ("processor_threads", ("cpu_families", "threads")),
-                                            ("windows_version", ("windows_versions",))])
+                                            ("windows_version", ("windows_versions",)),
+                                            ("disk_volume", ("disk_sizes", "disk_reserved")),
+                                            ("audio_output", ("audio_output_latency",)),
+                                            ("video_decode", ("video_decode",))])
 def test_a_table_is_the_same_bytes_on_every_python(tmp_path, script, tables):
     """A sum of floats is not the same on every Python: 3.12 compensates it and 3.11 does not. A script computes with
     exact fractions, so the sum it is given changes nothing. Known-bad: the shares of the report added as floats,
@@ -82,7 +88,7 @@ def test_the_tables_of_main_are_what_their_script_writes(tmp_path, monkeypatch):
             pytest.fail(why)
         pytest.skip(why)
     monkeypatch.setattr(main, "DATA", tmp_path)
-    for step in ("render_noise_seeds", "media_enumeration", "browsing_history"):
+    for step in ("media_enumeration", "browsing_history"):
         getattr(main, step)()
     for written in tmp_path.iterdir():
         _same(written, DATA / written.name)
@@ -107,5 +113,5 @@ def test_the_sources_and_the_tables_have_lf_line_ends_in_every_checkout():
         assert b"\r\n" not in path.read_bytes(), path.name
     rules = [line.split() for line in (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.startswith("#")]
-    for folder in ("src/invisible_core/_fpforge/data/**", "scripts/tables/sources/**"):
+    for folder in ("src/invisible_core/data/machine/**", "scripts/tables/sources/**"):
         assert [folder, "-text"] in rules, folder

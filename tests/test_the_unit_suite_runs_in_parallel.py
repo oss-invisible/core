@@ -17,6 +17,9 @@ may not move with it:
 
 A test that shares a port or a path with another file is made independent of it, never taken out of the run and never given a longer wait.
 
+The publication (.github/workflows/publish.yml) runs no suite: it promotes the files of a round and verifies the signed verdict of that round. A suite run
+there, in an order no round runs, could turn red only there, after the version number is taken.
+
 Run by: .github/workflows/ci.yml, job `tests` (every leg): `python -m pytest -q -rs` collects tests/.
 """
 from __future__ import annotations
@@ -32,6 +35,10 @@ pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parent.parent
 CI = ROOT / ".github" / "workflows" / "ci.yml"
+PUBLISH = ROOT / ".github" / "workflows" / "publish.yml"
+
+#: the options of the run that only say how it is reported: the publication keeps no junit and reads no skip reasons
+REPORTING = ("-q", "-rs", "-o", "--junitxml")
 
 #: What a speed-up of the run may not add: each of these selects fewer tests (or stops the run early, or turns the parallel run off).
 SELECTS_LESS = ("-k", "-m", "--deselect", "--ignore", "--ignore-glob", "--maxfail", "-x", "--exitfirst", "--lf", "--ff", "--last-failed",
@@ -183,3 +190,9 @@ def test_a_default_selection_that_loses_a_test_or_a_guard_is_found(workflow, nam
     step = next(s for s in changed["jobs"][name]["steps"] if "python -m pytest" in str(s.get("run") or ""))
     step["run"] = edit(step["run"])
     assert any(needle in line for line in twin_problems(changed)), needle
+
+
+def test_the_publication_runs_no_suite_of_its_own():
+    jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+    runs = [str(st.get("run") or "") for job in jobs.values() for st in job.get("steps") or []]
+    assert runs and not [r for r in runs if "pytest" in r]

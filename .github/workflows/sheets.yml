@@ -69,7 +69,7 @@ jobs:
         # Whether main has the file is read from the listing of its tree; a git command that fails is red, never "not there".
         shell: bash
         run: |
-          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          python scripts/ci_git_network.py git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
           d="$RUNNER_TEMP/sheets-judge"
           rm -rf "$d"
           mkdir -p "$d"
@@ -88,9 +88,9 @@ jobs:
         # on a bundle it cannot open.
         shell: bash
         env:
-          BUNDLE_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY }}
+          HAS_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY != '' }}
         run: |
-          if [ -z "$BUNDLE_KEY" ]; then
+          if [ "$HAS_KEY" != "true" ]; then
             echo "these tests need the key of the repository: a maintainer runs them on a branch of ours"
             exit 1
           fi
@@ -174,9 +174,9 @@ jobs:
       - name: the key of the repository is there
         shell: bash
         env:
-          BUNDLE_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY }}
+          HAS_KEY: ${{ secrets.INVISIBLE_SHEETS_BUNDLE_KEY != '' }}
         run: |
-          if [ -z "$BUNDLE_KEY" ]; then
+          if [ "$HAS_KEY" != "true" ]; then
             echo "these tests need the key of the repository: a maintainer runs them on a branch of ours"
             exit 1
           fi

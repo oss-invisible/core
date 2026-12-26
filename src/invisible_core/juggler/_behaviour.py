@@ -84,12 +84,15 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
-from typing import (Any, Callable, Dict, Iterable, List, Optional, Sequence,
+from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence,
                     Tuple)
 
 from .._floats import exact_sum, log2 as exact_log2
 from .._fpforge.draw import check_seed
 from ..seedmix import sub_seed
+
+if TYPE_CHECKING:
+    from ._motion import CursorMotion
 
 __all__ = [
     "Step",
@@ -100,6 +103,8 @@ __all__ = [
     "plan_hesitation",
     "plan_click",
     "act_nonce",
+    "path_index",
+    "session_hand",
     "popup_number",
     "PageActs",
     "PlanStats",
@@ -170,6 +175,44 @@ def popup_number(opener: Optional[int], k: int) -> int:
     """
     tag = "popup:%s:%d" % ("-" if opener is None else int(opener), int(k))
     return (1 << 62) | (sub_seed(0, tag) & ((1 << 62) - 1))
+
+
+def session_hand(session_seed: int, generator=None) -> "Tuple[PointerPersona, CursorMotion]":
+    """The one hand of a session: how it moves and the generator of its shapes.
+
+    One person holds the mouse for the whole session, so every gesture of every
+    page (approach, click, drag, wheel) takes persona and style from the session
+    seed. A page changes only the streams drawn from them (`act_nonce`,
+    `path_index`). `generator` builds the stroke generator from a seed; None
+    is `CursorMotion`. The generator's stream keeps the name it had when only
+    the drag drew from it, so the style a seed already had stays the same.
+    """
+    if generator is None:
+        from ._motion import CursorMotion as generator
+    return PointerPersona.from_seed(session_seed), generator(sub_seed(session_seed, "server:drag"))
+
+
+def presses_where_it_is(persona: PointerPersona, pointer: Point, box: Box,
+                        rest_ms: Optional[float]) -> bool:
+    """Whether the hand acts from where it already is, without moving.
+
+    A user who has just used a control and presses it again does not move the
+    mouse: the pointer is on it. So a pointer that rests inside ``box``, for
+    less than this person's typical pause (``pause_median_ms``), is the point
+    the action takes. ``rest_ms`` is the time since the last pointer event, None
+    when there was none or a button is held (the travel of a drag has to happen).
+    Whether that point hits the element is the caller's question.
+    """
+    if rest_ms is None or rest_ms >= persona.pause_median_ms:
+        return False
+    x, y, w, h = box
+    return x <= pointer[0] < x + w and y <= pointer[1] < y + h
+
+
+def path_index(act: str, nonce: int) -> int:
+    """The `index` of `CursorMotion.path` for one act: a stream per kind of act
+    and nonce, so two pages or two gestures never draw the same curve."""
+    return sub_seed(0, "%s:%d" % (act, nonce))
 
 
 class PageActs:
@@ -625,8 +668,21 @@ def born(params: dict, latency: Optional[InputLatency], acts) -> dict:
     return params
 
 
+#: The default double-click time of Windows (GetDoubleClickTime), in ms: two
+#: presses further apart than this are two single clicks.
+DOUBLE_CLICK_TIME_MS = 500.0
+#: Left for the trips between the client and the engine, which come on top of
+#: the planned dwell and gap before the next press reaches the browser.
+_PRESS_TRAVEL_MS = 100.0
+#: Sigma of the log-normal wait between two presses, and how many of them under
+#: the median the shortest wait of a hand is.
+_PRESS_GAP_SIGMA = 0.30
+_SHORTEST_GAP_SIGMAS = 3.0
+
+
 def plan_click(persona: PointerPersona, clicks: int = 1,
-               nonce: int = 0) -> List[Tuple[float, float]]:
+               nonce: int = 0,
+              held_ms: Optional[float] = None) -> List[Tuple[float, float]]:
     """One `(dwell_ms, gap_ms)` per press of a click or a double click.
 
     `dwell_ms` is how long the button stays down; `gap_ms` is the wait before
@@ -641,6 +697,19 @@ def plan_click(persona: PointerPersona, clicks: int = 1,
     `dblclick` anyway because the event is born from `clickCount` rather than
     from the interval, so the page saw a double click no operating system would
     have accepted as one.
+
+    Every press of a run therefore comes less than
+    `DOUBLE_CLICK_TIME_MS - _PRESS_TRAVEL_MS` after the one before it. The two
+    draws have no upper bound, so a long pair crossed the 500 ms: of 20000
+    seeds 0.4% with no travel, 0.6% with 15 ms and 1.6% with 50 ms. Such a
+    pair is drawn again, from a stream of its own, so a single click and every
+    pair already inside the bound keep their values.
+
+    `held_ms` is how long the FIRST press of the run was already held, for a
+    client that released it before it knew another press follows: the first
+    pair takes it as its dwell and only the wait is drawn again. A press held
+    so long that even the shortest wait does not fit gets the shortest wait:
+    0.03% of single clicks are held that long.
     """
     r = _rng(persona.seed, "click", nonce)
     out: List[Tuple[float, float]] = []
@@ -648,8 +717,29 @@ def plan_click(persona: PointerPersona, clicks: int = 1,
         dwell = _log_normal(r, persona.click_dwell_median_ms,
                             persona.click_dwell_sigma)
         gap = (0.0 if i == clicks - 1
-               else _log_normal(r, persona.dblclick_gap_median_ms, 0.30))
+               else _log_normal(r, persona.dblclick_gap_median_ms,
+                                _PRESS_GAP_SIGMA))
         out.append((dwell, gap))
+    again = _rng(persona.seed, "click-pair", nonce)
+    bound = DOUBLE_CLICK_TIME_MS - _PRESS_TRAVEL_MS
+    shortest = persona.dblclick_gap_median_ms * math.exp(
+        -_SHORTEST_GAP_SIGMAS * _PRESS_GAP_SIGMA)
+    for i in range(len(out) - 1):
+        if i == 0 and held_ms is not None:
+            dwell, gap = held_ms, out[0][1]
+            if dwell + shortest >= bound:
+                gap = shortest
+            while dwell + gap >= bound and gap > shortest:
+                gap = _log_normal(again, persona.dblclick_gap_median_ms,
+                                  _PRESS_GAP_SIGMA)
+        else:
+            dwell, gap = out[i]
+            while dwell + gap >= bound:
+                dwell = _log_normal(again, persona.click_dwell_median_ms,
+                                    persona.click_dwell_sigma)
+                gap = _log_normal(again, persona.dblclick_gap_median_ms,
+                                  _PRESS_GAP_SIGMA)
+        out[i] = (dwell, gap)
     return out
 
 
@@ -1156,7 +1246,6 @@ def plan_scroll(
     viewport: Point,
     *,
     ticks: int,
-    tick_dy: float = 100.0,
     nonce: int = 0,
     render: Renderer,
 ) -> List[Step]:
@@ -1168,9 +1257,11 @@ def plan_scroll(
     A wheel event stream with a byte-identical pointer position throughout is
     a hand that is not attached to the mouse.
 
-    Returns a single interleaved timeline: ``kind == "wheel"`` steps carry the
-    scroll delta in ``dy`` and repeat the current pointer position, everything
-    else is a pointer move.
+    Returns a single interleaved timeline: a ``kind == "wheel"`` step is one notch
+    (its axis and direction are the caller's, `Actions.wheel`) and repeats the
+    current pointer position, everything else is a pointer move. The steps of
+    ``ticks`` notches begin, up to the first notch, as those of one: the caller sends the first
+    before it knows how many follow.
 
     [lit] a notched wheel produces discrete detents, so ticks are discrete and
     the inter-tick gap is short. [judg] 55-115 ms between detents while
@@ -1183,8 +1274,11 @@ def plan_scroll(
     for i in range(max(ticks, 0)):
         gap = r.uniform(55.0, 115.0) if i else r.uniform(90.0, 260.0)
         steps.append(Step(x=pos[0], y=pos[1], delay_ms=gap,
-                          kind=_WHEEL_KIND,
-                          dy=tick_dy * r.uniform(0.85, 1.15)))
+                          kind=_WHEEL_KIND))
+        # The place of the draw of the notch's size, which a mouse does not
+        # have: taken and dropped, so the creep, the gaps and every later plan
+        # of the hand are the ones the seed already had.
+        r.uniform(0.0, 1.0)
         # [judg] the pointer creeps on roughly half the detents.
         if r.random() < 0.5:
             amp = persona.tremor_px * r.uniform(1.0, 4.0)

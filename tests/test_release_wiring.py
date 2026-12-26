@@ -107,27 +107,25 @@ def test_the_upload_job_cannot_start_without_the_gate_job():
 
 @requires_checkout
 def test_the_index_probe_gates_both_other_jobs():
-    """The guard added on 2026-07-26 is only a guard if BOTH jobs honour it.
+    """The guard added on 2026-07-26 is only a guard if the jobs honour it.
 
-    It exists so a tag naming a version already on the index is a no-op rather
-    than a failed upload. If `upload` kept running when the probe says the
-    version is present, the guard would be decoration and the upload would fail
-    on a filename the index has already served.
+    It exists so a release naming a version already on the index is a no-op rather than a failed upload. If `upload` kept running when the probe
+    says the version is present, the guard would be decoration and the upload would fail on a filename the index has already served. `gate` runs
+    either way, so that a release page that failed can be made by hand; its version gate, which refuses a version already there, does not.
     """
     import yaml
 
     jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
     assert "already-published" in jobs, "the index probe job is gone"
     for name in ("gate", "upload"):
-        job = jobs[name]
-        needs = job.get("needs")
+        needs = jobs[name].get("needs")
         needs = [needs] if isinstance(needs, str) else list(needs or [])
-        assert "already-published" in needs, (
-            f"`{name}` does not depend on the index probe, so it runs even when "
-            f"the version is already published")
-        cond = str(job.get("if", ""))
-        assert "already-published" in cond and "present" in cond, (
-            f"`{name}` has no condition on the probe's answer: {cond!r}")
+        assert "already-published" in needs, f"`{name}` does not depend on the index probe"
+    cond = str(jobs["upload"].get("if", ""))
+    assert "needs.already-published.outputs.present != 'yes'" in cond, f"`upload` has no condition on the probe's answer: {cond!r}"
+    gating = [s for s in jobs["gate"]["steps"] if "invisible_core.release check" in str(s.get("run", ""))]
+    assert len(gating) == 1 and "needs.already-published.outputs.present != 'yes'" in str(gating[0].get("if", "")), (
+        "the version gate runs on a version already on the index")
 
 
 @requires_checkout
@@ -387,3 +385,14 @@ def test_the_workflow_asks_the_index_and_runs_the_gate_that_asks_it(tmp_path):
 
     assert "invisible_core.release check --verify-index" in workflow, (
         "the gate job does not ask the index what the ledger claims")
+
+
+def test_the_job_that_builds_the_files_of_a_line_signs_who_built_them():
+    # A line downstream checks this signature before it installs the wheel, without waiting for the verdict of the round.
+    import yaml
+
+    job = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]["package-dist"]
+    assert job["permissions"]["id-token"] == "write" and job["permissions"]["attestations"] == "write"
+    signs = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/attest@")]
+    assert [s["with"] for s in signs] == [{"subject-path": "dist/*"}]
+    assert "merge_group" in signs[0]["if"] and "refs/heads/engine/firefox-" in signs[0]["if"] and "pull_request" not in signs[0]["if"]

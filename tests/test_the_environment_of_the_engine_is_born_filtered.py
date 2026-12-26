@@ -122,6 +122,30 @@ def test_a_fontconfig_name_in_another_case_is_the_same_name():
     assert env["PATH"] == "/usr/bin"
 
 
+#: Read by the engine's WebGPU server (wgpu): instance flags and the trace directory.
+HOST_WGPU = {
+    "WGPU_TRACE": "/tmp/trace-of-the-host",
+    "WGPU_VALIDATION": "1",
+    "WGPU_DEBUG": "1",
+    "WGPU_DISCARD_HAL_LABELS": "1",
+    "WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER": "1",
+    "WGPU_GPU_BASED_VALIDATION": "1",
+    "WGPU_VALIDATION_INDIRECT_CALL": "1",
+    "WGPU_STRICT_WEBGPU_COMPLIANCE": "0",
+    "wgpu_trace": "/tmp/another-spelling",
+}
+
+
+def test_the_wgpu_variables_of_the_host_do_not_reach_the_engine(spawned, monkeypatch):
+    """The engine reads them as they come, so they stop here: from the process's own environment and from a client's."""
+    for name, value in HOST_WGPU.items():
+        monkeypatch.setenv(name, value)
+    assert not [k for k in spawned() if k.upper().startswith("WGPU_")]
+    env = spawned(env=dict(HOST_WGPU, PATH="/usr/bin"))
+    assert not [k for k in env if k.upper().startswith("WGPU_")], sorted(env)
+    assert env["PATH"] == "/usr/bin"
+
+
 # --- the toolkit's configuration: the host's files and bus are not read ---------------------------------------------
 
 #: What GTK reads on a Linux host (settings.ini under the config directories, a theme, ~/.XCompose, the session bus; dbus-launch over
@@ -165,6 +189,19 @@ def test_the_config_directories_are_the_same_in_every_composition_of_the_process
     """`build_launch_env` and `connection.launch` compose twice, and a second composition names the first one's directories."""
     assert _compose()["XDG_CONFIG_HOME"] == _compose()["XDG_CONFIG_HOME"]
     assert _compose()["XDG_CONFIG_DIRS"] == _compose()["XDG_CONFIG_DIRS"]
+
+
+def test_the_local_application_data_of_the_engine_is_an_empty_folder_of_the_core():
+    """Without `MOZ_LOCAL_APP_DATA` the engine creates a folder under `$XDG_CACHE_HOME`, or `~/.cache`, when it starts
+    (`nsXREDirProvider::GetUserDataDirectory`), and where the home cannot be written the launch ends at its timeout."""
+    import os
+
+    env = compose({"HOME": "/srv/read-only-home", "MOZ_LOCAL_APP_DATA": "/srv/desktop/local", "PATH": "/usr/bin"})
+    folder = env.get("MOZ_LOCAL_APP_DATA", "")
+    assert folder and folder != "/srv/desktop/local", "the engine's local data is the host's, or under its home: %r" % folder
+    assert os.path.isdir(folder) and os.listdir(folder) == [], folder
+    assert os.path.dirname(folder) == os.path.dirname(env["XDG_CONFIG_HOME"]), "it lies in the core's own directory: %s" % folder
+    assert compose(env)["MOZ_LOCAL_APP_DATA"] == folder, "a second composition names the first one's folder"
 
 
 def test_the_session_bus_is_a_path_that_does_not_exist():

@@ -10,9 +10,9 @@ There is one list and three readers of it:
 
     `check_possible`   a pin that makes a machine with a broken invariant is refused where it is given
                        (`_fpforge/possible.py`, which `generate_profile` is);
-    the 2,000 seeds of the gate, and the 200,000 of the `wide-judge` job of CI
-                       (`tests/test_no_seed_gives_an_impossible_value.py`, `tests/_no_impossible_value.py wide`):
-                       no seed, without a pin, gives a machine that breaks one.
+    the suite          (`tests/test_every_rule_holds_on_every_combination.py`, and the 2,000 seeds of
+                       `tests/test_no_seed_gives_an_impossible_value.py`): no seed, without a pin, gives a machine
+                       that breaks one.
 
 A value outside the domain of its own field (`_fpforge/declare.py`: `one_of`, `between`, `matching`) is refused earlier,
 by the generator, and so is a screen whose scale its panel does not offer; an invariant is about the machine as a whole,
@@ -31,7 +31,8 @@ import collections
 import re
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Tuple
 
-from . import _retail, _webgl_personas
+from . import _webgl_personas
+from .data import RETAIL as _RETAIL, read as _read_data
 from ._fpforge import generate
 from ._fpforge.generate import TABLES
 from ._fpforge.profile import Profile
@@ -50,7 +51,7 @@ CORE_ULTRA_THREADS = (10, 14, 18, 22)
 WINDOWS_11_BUILD = 22000
 #: The most a quota can be: Firefox caps the group limit at 10 GiB (`storage_quota.json`, capture R37); a small disk
 #: gives less.
-_QUOTA_CAP_MB = _retail.table("storage_quota")["quota_mb"]
+_QUOTA_CAP_MB = _read_data("storage_quota", _RETAIL)["quota_mb"]
 CODECS = ("media.av1.enabled", "media.encoder.webm.enabled", "media.webm.enabled", "media.mp4.enabled")
 
 _ANGLE = re.compile(r"ANGLE \(([^,]+), [^,]+ Direct3D11 vs_5_0 ps_5_0, D3D11\)")
@@ -82,8 +83,6 @@ def _family_threads(family: str) -> FrozenSet[int]:
     `scripts/tables/processor_threads.py` writes from the processors of `integrated-gpu-processors.json`."""
     return frozenset(o.value for o in TABLES["threads"].rows([family]) if o.p)
 
-
-_CLEAN_RENDER_SEEDS: FrozenSet[int] = frozenset(o.value for o in TABLES["webgl_render_noise_seeds"].rows([]))
 
 
 def _screen(prefs: Mapping[str, Any]) -> Tuple[int, int, float]:
@@ -187,16 +186,10 @@ def _msaa(profile, prefs):
 
 
 def _touch(profile, prefs):
-    points, events = prefs[P + "max_touch_points"], prefs["dom.w3c_touch_events.enabled"]
-    coarse = bool(prefs[P + "pointer.all"] & 1)
+    points, events = prefs["dom.maxtouchpoints.testing.value"], prefs["dom.w3c_touch_events.enabled"]
+    coarse = bool(prefs["ui.allPointerCapabilities"] & 1)
     if events != int(points > 0) or coarse != (points > 0):
         return "%d touch points, touch events %r, a coarse pointer %s" % (points, events, coarse)
-
-
-def _render_seed(profile, prefs):
-    seed = prefs.get(P + "fpp.hw_seed")
-    if type(seed) is not int or seed <= 0 or seed not in _CLEAN_RENDER_SEEDS:
-        return "the render-noise seed %r" % (seed,)
 
 
 def _history(profile, prefs):
@@ -206,9 +199,16 @@ def _history(profile, prefs):
 
 
 def _quota(profile, prefs):
-    quota = prefs.get(P + "storage.quota_mb")
-    if type(quota) is not int or not 0 < quota <= _QUOTA_CAP_MB:
-        return "a quota of %r MB, over 0 and at most %d" % (quota, _QUOTA_CAP_MB)
+    quota, volume = profile.hardware.storage_quota_mb, prefs.get(P + "storage.disk_capacity_kib")
+    if type(quota) is not int or not 10 <= quota <= _QUOTA_CAP_MB:
+        # 10 MB: the least Firefox gives one site, std::max<int64_t>(x, 10 MB) in GetGroupLimitForLimit
+        # (dom/quota/ActorsParent.cpp:8389).
+        return ("a quota of %r MB, at least 10, the least Firefox gives one site (GetGroupLimitForLimit), and at most %d"
+                % (quota, _QUOTA_CAP_MB))
+    if type(volume) is not int or min(volume // 10240, _QUOTA_CAP_MB) != quota:
+        return ("a quota of %d MB (hardware.storage_quota_mb) on a volume of %r KiB (hardware.disk_capacity_kib): Firefox "
+                "gives one site a tenth of the volume, at most %d MB, so below that the volume is ten times the quota"
+                % (quota, volume, _QUOTA_CAP_MB))
 
 
 INVARIANTS = (
@@ -267,12 +267,10 @@ INVARIANTS = (
     Invariant("touch", "the touch points, the Touch interfaces and any-pointer: coarse tell one story",
               "docs/decisions/core-14-screen-scale-and-touch-are-declared-by-the-persona.md: a machine has a "
               "touchscreen on the three surfaces or on none", _touch),
-    Invariant("render-seed", "the render-noise seed is one measured as clean, and not 0",
-              "webgl_render_noise_seeds.json, the calibrated list; the engine reads 0 as spoofing off "
-              "(maxTouchPoints, pointer and hover, the audio noise)", _render_seed),
     Invariant("history", "no site is in the browsing history twice",
               "browsing_history.json lists each site once, and a history is the set of the sites visited", _history),
-    Invariant("quota", "the storage quota is over 0 and at most the 10 GiB group cap of Firefox",
+    Invariant("quota", "the storage quota is the one the declared volume gives: a tenth of it, at least 10 MB and "
+              "at most the 10 GiB group cap of Firefox",
               "src/invisible_core/data/retail/storage_quota.json (capture R37): the 10 GiB group cap, "
               "std::min(limit / 5, 10 GB) in dom/quota/ActorsParent.cpp, so a disk under 100 GiB gives less "
               "(tests/test_prefs.py)", _quota),

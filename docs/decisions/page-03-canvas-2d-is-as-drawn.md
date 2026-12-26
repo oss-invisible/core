@@ -5,11 +5,11 @@
 - Canvas text gets no per-session ClearType or gamma offset and no jitter per glyph or per run. Where real machines differ on a 2D canvas, they differ in how they draw (display scale, ClearType tuning, fonts), and those are declared by the profile. *Question:* Is canvas text free of any ClearType or gamma offset and glyph or run jitter, with real differences declared by the profile (grep result, test)?
 - A `bitmaprenderer` canvas used as a source stays as drawn. `measureText` stays consistent on a whole string and on the same string split in pieces. *Question:* Does a `bitmaprenderer` source stay as drawn, and does `measureText` agree on a whole string and on its pieces (test)?
 
-**Enforced by.** `tests/test_canvas_2d_on_the_cpu.py::test_canvas_is_not_accelerated_on_any_host` fails when `gfx.canvas.accelerated` is not `False` on any platform or display mode. `firefox_antidetect_patch: fingerprint/canvas/noise-projection/src/gfx/tests/gtest/TestStealthCanvasProjection.cpp` fails when the projection reaches a 2D canvas.
+**Enforced by.** `tests/test_canvas_2d_on_the_cpu.py::test_canvas_is_not_accelerated_on_any_host` fails when `gfx.canvas.accelerated` is not `False` on any platform or display mode.
 
 **Why.** On a real Firefox the 2D canvas does not change between two reads, so any noise on it is a visible difference. A public test draws random 1x1 pixels and reads them back. Accelerated 2D drawing follows the host's GPU, so the declaration cannot be left to the host. A per-run text offset would break `measureText` on split strings.
 
-**Files.** `src/invisible_core/prefs.py` (`gfx.canvas.accelerated`), `firefox_antidetect_patch: fingerprint/canvas/as-drawn/FEATURE.md`, `firefox_antidetect_patch: fingerprint/canvas/noise-projection/FEATURE.md`, `firefox_antidetect_patch: fingerprint/canvas/text-metrics/FEATURE.md`, `firefox_antidetect_patch: fingerprint/fonts/metrics/FEATURE.md`.
+**Files.** `src/invisible_core/prefs/__init__.py` (`gfx.canvas.accelerated`), `firefox_antidetect_patch: fingerprint/canvas/as-drawn/FEATURE.md`, `firefox_antidetect_patch: fingerprint/canvas/text-metrics/FEATURE.md`, `firefox_antidetect_patch: fingerprint/fonts/metrics/FEATURE.md`.
 
 **Don't.**
 - Add noise, colour thresholds or acceleration to the 2D canvas. *Question:* Is noise, a colour threshold or acceleration added to the 2D canvas (grep result)?

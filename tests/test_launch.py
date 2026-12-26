@@ -16,7 +16,8 @@ def test_write_user_js_float_is_quoted(tmp_path):
     # user.js fails to parse from that line on. Regression: device-pixel-ratio
     # 1.25 was emitted as a bare `1.25` -> "prefs parse error: unexpected char".
     out = write_user_js(tmp_path / "p", {"zoom.stealth.screen.dpr": 1.25})
-    assert out.read_text(encoding="utf-8").strip() == 'user_pref("zoom.stealth.screen.dpr", "1.25");'
+    assert out.read_text(encoding="utf-8") == ('user_pref("zoom.stealth.screen.dpr", "1.25");\n'
+                                               'user_pref("zoom.stealth.securitystate.generated_at", 0);\n')
 
 
 def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
@@ -41,7 +42,7 @@ def test_build_launch_plan_writes_userjs_env_and_argv(tmp_path, monkeypatch):
     monkeypatch.setattr(_geo, "prepare_session_geo", fake_geo)
     # the profile the plan reads holds the Windows version it declares (a row of the table `windows_versions`)
     monkeypatch.setattr(_fp, "generate_profile",
-                        lambda seed, pin=None: types.SimpleNamespace(windows_version="10.0.26300.9711"))
+                        lambda seed, pin=None, viewport=None: types.SimpleNamespace(windows_version="10.0.26300.9711"))
     # include a float pref to exercise the serialization end to end
     monkeypatch.setattr(_prefs, "translate_profile_to_prefs",
                         lambda fp, **kw: {"zoom.stealth.screen.dpr": 1.25})
@@ -111,7 +112,8 @@ def test_write_user_js_writes_lf_bytes_in_insertion_order(tmp_path):
     driver byte for byte, which writes LF and keeps the caller's order."""
     out = write_user_js(tmp_path / "p", {"z.last": 1, "a.first": "x", "m.mid": False})
     assert out.read_bytes() == (b'user_pref("z.last", 1);\nuser_pref("a.first", "x");\n'
-                                b'user_pref("m.mid", false);\n')
+                                b'user_pref("m.mid", false);\n'
+                                b'user_pref("zoom.stealth.securitystate.generated_at", 0);\n')
 
 
 def test_write_user_js_refuses_a_type_firefox_has_no_pref_for(tmp_path):
@@ -128,15 +130,15 @@ def test_write_user_js_creates_dir_and_overwrites(tmp_path):
     write_user_js(d, {"a": 1})
     write_user_js(d, {"b": 2})
     text = (d / "user.js").read_text(encoding="utf-8")
-    assert 'user_pref("b", 2);' in text
-    assert "a" not in text  # overwritten, not appended
+    assert text == ('user_pref("b", 2);\n'
+                    'user_pref("zoom.stealth.securitystate.generated_at", 0);\n')  # overwritten, not appended
 
 
 def test_build_launch_env_no_font_env_but_webrtc():
     # Fonts are handled entirely in the binary (always bundle-only, self-contained),
     # so build_launch_env must NOT set any STEALTHFOX_FONTLIST/SYSTEMUI env - even
     # when legacy font prefs are passed. The declared network is still wired.
-    prefs = {"zoom.stealth.font.fontlist": "Arial,Calibri", "zoom.stealth.font.system_ui": "Segoe UI"}
+    prefs = {"zoom.stealth.font.fontlist": "Arial,Calibri", "zoom.stealth.fonts.generics": ""}
     env = build_launch_env(prefs, network_declared="v4=192.168.1.5;v6=0", base_env={}, exit_has_no_ipv4=False)
     assert "STEALTHFOX_FONTLIST" not in env
     assert "STEALTHFOX_SYSTEMUI" not in env

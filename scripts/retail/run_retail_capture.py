@@ -87,7 +87,7 @@ class ProcessTable:
                       "| ForEach-Object { $_.ProcessId }")
             run = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                                  env=dict(os.environ, CAPTURE_INSTALL_DIR=str(directory) + os.sep),
-                                 capture_output=True, text=True, timeout=120)
+                                 capture_output=True, text=True, encoding="utf-8", timeout=120)
             return [int(line) for line in run.stdout.split() if line.isdigit()]
         found = []
         for entry in Path("/proc").glob("[0-9]*"):

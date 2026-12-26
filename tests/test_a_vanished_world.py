@@ -26,9 +26,10 @@ from __future__ import annotations
 import threading
 
 import pytest
+from _module_time import own_time
 
-from invisible_core.juggler import PageActs
-from invisible_core.juggler.actions import Actions
+from invisible_core.juggler import PageActs, deadline
+from invisible_core.juggler.actions import Actions, ElementNotActionable
 from invisible_core.juggler.connection import EventListeners, ProtocolError
 from invisible_core.juggler.injected import (
     CALLER_WORLD, UTILITY_WORLD, ContextDestroyed, InjectedScript)
@@ -145,7 +146,7 @@ class _Resolver:
     def query_selector(self, frame, selector, strict=False):
         return "element"
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         if self.refuse_states:
             self.refuse_states -= 1
             raise ContextDestroyed("Execution context was destroyed")
@@ -185,6 +186,91 @@ def test_the_action_loop_does_not_act_twice_when_the_world_goes_after_acting():
         actions._retry("#b", run, states=["visible"], needs_point=False,
                        timeout=5)
     assert acted == ["element"]
+
+
+class _Box:
+    """The connection of an action that reads the quad of its element. `at` gives the left edge of each reading, in order; the last one
+    stays. More than `limit` readings are a loop that nothing ends."""
+
+    def __init__(self, at=(10.0,), limit=2000):
+        self.at, self.limit, self.reads = list(at), limit, 0
+
+    def send(self, method, params=None, session=None, timeout=None):
+        assert method == "Page.getContentQuads"
+        self.reads += 1
+        assert self.reads <= self.limit, "the loop reads the box again and again and never looks at its time"
+        x = self.at.pop(0) if len(self.at) > 1 else self.at[0]
+        return {"quads": [{"p1": {"x": x, "y": 0.0}, "p2": {"x": x + 20, "y": 0.0},
+                           "p3": {"x": x + 20, "y": 10.0}, "p4": {"x": x, "y": 10.0}}]}
+
+
+class _Moving(_Box):
+    """An element that is somewhere else at every reading."""
+
+    def send(self, method, params=None, session=None, timeout=None):
+        self.at = [float(self.reads)]
+        return super().send(method, params, session, timeout)
+
+
+class _Scroller(_Resolver):
+    """The injected half whose scroll is refused with each of `refusals`, one a time, and then answered."""
+
+    def __init__(self, *refusals):
+        super().__init__()
+        self.refusals = list(refusals)
+
+    def scroll_into_view(self, frame, element, rect=None):
+        if self.refusals:
+            raise ProtocolError(
+                'Page.scrollIntoViewIfNeeded: error in channel "content::1/2/3": exception while running method '
+                '"scrollIntoViewIfNeeded" in namespace "page": ' + self.refusals.pop(0))
+
+
+def _pointed(box, resolver):
+    return Actions(box, S, _Lifecycle(), resolver, acts=PageActs(1))
+
+
+GONE = ("Node is detached from document", "Node does not have a layout object")
+
+
+@pytest.mark.parametrize("sentence", GONE, ids=("detached", "no-box"))
+def test_the_action_loop_starts_over_when_the_page_takes_the_node_away_before_the_scroll(sentence):
+    """A page that draws its list again puts a new node in the place of the one whose box was just read. The scroll is asked of the engine
+    on every turn, so the refusal can come to any click."""
+    acted = []
+    actions = _pointed(_Box(), _Scroller(sentence, sentence))
+    actions._retry("#b", lambda f, el, p: acted.append(p) or "done")
+    assert acted == [(20.0, 5.0)]
+
+
+@pytest.mark.parametrize("sentence", GONE, ids=("detached", "no-box"))
+def test_a_client_that_tries_once_gets_the_engines_sentence_for_a_node_that_is_gone(sentence):
+    """Selenium turns that sentence into its stale element."""
+    actions = _pointed(_Box(), _Scroller(sentence))
+    with pytest.raises(ProtocolError, match=sentence):
+        actions._retry("#b", lambda f, el, p: "done", once=True)
+
+
+def test_another_refusal_of_the_scroll_is_the_callers():
+    actions = _pointed(_Box(), _Scroller("Failed to find frame with id = frame-1"))
+    with pytest.raises(ProtocolError, match="Failed to find frame"):
+        actions._retry("#b", lambda f, el, p: "done")
+
+
+def test_an_action_that_does_not_wait_for_a_still_element_acts_on_one_that_never_stops():
+    """`select_text` asks for a visible element and nothing else."""
+    acted = []
+    actions = _pointed(_Moving(), _Scroller())
+    actions._retry("#b", lambda f, el, p: acted.append(p) or "done", states=["visible"])
+    assert len(acted) == 1
+
+
+def test_a_turn_that_starts_over_from_its_middle_still_ends_in_time(monkeypatch):
+    """The clock of the deadline goes on by one at every reading of the box: no time of the machine is in the outcome."""
+    box = _Moving()
+    own_time(monkeypatch, deadline, monotonic=lambda: float(box.reads))
+    with pytest.raises(ElementNotActionable, match="scrolled it in and starting over"):
+        _pointed(box, _Scroller())._retry("#b", lambda f, el, p: "done")
 
 
 def test_a_call_interrupted_while_it_waited_is_typed_and_its_world_forgotten():

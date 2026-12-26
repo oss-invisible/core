@@ -15,11 +15,17 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
+import socket
+import subprocess
+import sys
 import tarfile
+import threading
 import zipfile
 from pathlib import Path
 
 import pytest
+from _module_time import own_time
 
 pytestmark = pytest.mark.unit
 
@@ -96,7 +102,7 @@ def world(tmp_path, monkeypatch):
         return github.git_code
 
     monkeypatch.setattr(module, "_git", git)
-    monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
+    own_time(monkeypatch, module, sleep=lambda seconds: None)
     pointer = tmp_path / "ci" / "engine-candidate.json"
     pointer.parent.mkdir()
     pointer.write_text(json.dumps({
@@ -105,6 +111,8 @@ def world(tmp_path, monkeypatch):
     github.answers[github.run()] = json.dumps({"id": RUN, "head_sha": SERIES, "head_branch": "latitude/e77-final7"})
     for system in DIGESTS:
         github.artifact("asset-" + system, IDS[system], "sha256:" + DIGESTS[system])
+    # a candidate has no signed train: the list of the run by that name is empty
+    github.answers[github.listing("release-files")] = json.dumps({"total_count": 0, "artifacts": []})
     github.module = module
     github.pointer = pointer
     github.tmp = tmp_path
@@ -112,7 +120,8 @@ def world(tmp_path, monkeypatch):
 
 
 def resolve(world, capsys, system="linux", wrapper="e77/candidate-2", event="pull_request", ref_type="", out=None):
-    argv = ["resolve", "--os", system, "--event", event, "--ref-type", ref_type, "--wrapper-branch", wrapper, "--core-ref", ROUND_REF, "--pointer", str(world.pointer)]
+    argv = ["resolve", "--os", system, "--event", event, "--ref-type", ref_type, "--wrapper-branch", wrapper, "--core-ref", ROUND_REF, "--pointer", str(world.pointer),
+            "--line-file", str(world.tmp / "ci" / "wrapper-line"), "--seal", str(world.tmp / "seal.json")]
     if out is not None:
         argv += ["--out", str(out)]
     code = world.module.main(argv)
@@ -173,6 +182,30 @@ def test_a_round_whose_wrapper_is_main_that_finds_the_pointer_is_red(world, caps
 
 def test_a_round_of_a_line_without_a_pointer_is_red(world, capsys):
     world.pointer.unlink()
+    code, stdout, err = resolve(world, capsys)
+    assert stdout == ""
+    assert_red(code, err, "ci/engine-candidate.json", "this round tries the wrapper branch e77/candidate-2 but has no ci/engine-candidate.json",
+               "run `python scripts/ci_engine_candidate.py set --run-id N --line NAME --core-sha SHA40`")
+
+
+def line_and_seal(world, line, engine=77):
+    (world.tmp / "ci" / "wrapper-line").write_text("# the wrapper line\n" + line + "\n", encoding="utf-8")
+    (world.tmp / "seal.json").write_text(json.dumps({"tag": "firefox-%d" % engine}), encoding="utf-8")
+
+
+def test_a_line_of_the_published_engine_without_a_pointer_runs_on_the_published_engine(world, capsys):
+    world.pointer.unlink()
+    line_and_seal(world, "release/77.x")
+    code, stdout, err = resolve(world, capsys, wrapper="r77/a-fix")
+    assert code == 0, err
+    assert stdout == "mode=published\n"
+    assert world.calls == [] and world.git_calls == [], "a round on the published engine asks GitHub and git for nothing"
+
+
+@pytest.mark.parametrize("line", ["release/78.x", "e77/candidate-2", "release/77.x.old"], ids=["the next engine", "a candidate line", "another name"])
+def test_a_line_that_is_not_of_the_published_engine_still_needs_the_pointer(world, capsys, line):
+    world.pointer.unlink()
+    line_and_seal(world, line)
     code, stdout, err = resolve(world, capsys)
     assert stdout == ""
     assert_red(code, err, "ci/engine-candidate.json", "this round tries the wrapper branch e77/candidate-2 but has no ci/engine-candidate.json",
@@ -375,6 +408,16 @@ def test_set_writes_the_pointer_of_the_run(run_of_the_series, capsys):
     assert code == 0, "what `set` writes is what `resolve` accepts: %s" % capsys.readouterr().err
 
 
+def test_set_takes_the_signed_files_of_a_train_when_the_run_has_them(run_of_the_series, capsys):
+    """A run of the train with its own tag carries `release-files` (both archives, sealed and signed): that is what gets published, so the pointer names it."""
+    world = run_of_the_series
+    world.artifact("release-files", 4242, "sha256:" + DIGESTS["linux-x86_64"])
+    code, out, err = set_pointer(world, capsys)
+    assert code == 0, err
+    systems = json.loads(world.pointer.read_text(encoding="utf-8"))["systems"]
+    assert systems == {s: {"artifact": "release-files", "sha256": DIGESTS["linux-x86_64"]} for s in DIGESTS}
+
+
 def test_set_refuses_a_run_whose_plan_is_of_another_commit(run_of_the_series, capsys):
     world = run_of_the_series
     world.answers[world.zip(PLAN_ID)] = _plan_zip(series_commit="0" * 40)
@@ -407,3 +450,156 @@ def test_set_refuses_an_artifact_of_another_run_and_a_short_core_sha(run_of_the_
     assert_red(code, err, "scripts/ci_engine_candidate.py set", "is of the run 1 at", "pick the run again")
     code, out, err = set_pointer(world, capsys, core_sha="b477ad6")
     assert_red(code, err, "scripts/ci_engine_candidate.py set", "--core-sha is 'b477ad6', a sha of 40 hexadecimal digits is expected", "give the full commit of the core")
+
+
+# ------------------------------------------------------------------------------------------------------ the true tag, the runs of the lines, `candidate`
+
+def _pointer(world, **changes):
+    data = json.loads(world.pointer.read_text(encoding="utf-8"))
+    data.update(changes)
+    world.pointer.write_text(json.dumps(data), encoding="utf-8")
+    return data
+
+
+@pytest.mark.parametrize("tag", ["firefox-79", "firefox-79-candidate"])
+def test_the_pointer_takes_the_true_tag_of_the_train_and_the_trial_one(world, capsys, tag):
+    _pointer(world, seal_tag=tag, core_run=7, core_commit="c" * 40)
+    code, out, err = resolve(world, capsys)
+    assert code == 0, err
+    assert "seal_tag=" + tag in out.splitlines()
+
+
+@pytest.mark.parametrize("changes,what", [({"seal_tag": "firefox-79-rc"}, "seal_tag is 'firefox-79-rc'"), ({"core_run": 7}, "core_run and core_commit go together"),
+                                         ({"wrapper_run": 7, "wrapper_commit": "abc"}, "wrapper_commit is 'abc'"), ({"other": 1}, "the keys are")])
+def test_a_pointer_with_a_wrong_tag_half_a_pair_or_another_key_is_red(world, capsys, changes, what):
+    _pointer(world, **changes)
+    code, _, err = resolve(world, capsys)
+    assert code == 1 and what in err, err
+
+
+def candidate(world, capsys, *extra):
+    code = world.module.main(["candidate", "--os", "linux", "--pointer", str(world.pointer), "--dest", str(world.tmp / "out")] + list(extra))
+    captured = capsys.readouterr()
+    return code, dict(line.split("=", 1) for line in captured.out.splitlines() if "=" in line), captured.err
+
+
+def test_candidate_without_a_pointer_is_the_published_engine(world, capsys):
+    world.pointer.unlink()
+    code, out, err = candidate(world, capsys)
+    assert (code, out) == (0, {"mode": "published"}), err
+    assert world.calls == []
+
+
+def _line_of_the_core(world, sealed_sha=None, tag="firefox-79"):
+    """An engine in the run of the series, and a core wheel in the run of the core line whose seal names it."""
+    name = "firefox-79-stealth-linux-x86_64.tar.gz"
+    inner = io.BytesIO()
+    with tarfile.open(fileobj=inner, mode="w:gz") as archive:
+        info = tarfile.TarInfo("firefox")
+        info.size = 2
+        archive.addfile(info, io.BytesIO(b"ff"))
+    zipped = io.BytesIO()
+    with zipfile.ZipFile(zipped, "w") as archive:
+        archive.writestr(name, inner.getvalue())
+    digest = hashlib.sha256(zipped.getvalue()).hexdigest()
+    world.artifact("asset-linux-x86_64", IDS["linux-x86_64"], "sha256:" + digest)
+    world.answers[world.zip(IDS["linux-x86_64"])] = zipped.getvalue()
+    seal = {"tag": tag, "assets": {name: {"sha256": sealed_sha or hashlib.sha256(inner.getvalue()).hexdigest()}}}
+    wheel = io.BytesIO()
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("invisible_core/seal.json", json.dumps(seal))
+    dist = io.BytesIO()
+    with zipfile.ZipFile(dist, "w") as archive:
+        archive.writestr("invisible_core-79.93.0-py3-none-any.whl", wheel.getvalue())
+    repo = "repos/oss-invisible/core/actions"
+    world.answers[repo + "/runs/7"] = json.dumps({"head_sha": "c" * 40})
+    world.answers[repo + "/runs/7/artifacts?name=package-dist&per_page=100"] = json.dumps(
+        {"artifacts": [{"name": "package-dist", "id": 70, "digest": "sha256:" + hashlib.sha256(dist.getvalue()).hexdigest(), "expired": False}]})
+    world.answers[repo + "/artifacts/70/zip"] = dist.getvalue()
+    data = _pointer(world, seal_tag="firefox-79", core_run=7, core_commit="c" * 40)
+    data["systems"]["linux-x86_64"]["sha256"] = digest
+    world.pointer.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_candidate_gives_the_core_wheel_the_engine_and_the_seal_of_the_wheel(world, capsys):
+    _line_of_the_core(world)
+    code, out, err = candidate(world, capsys)
+    assert code == 0, err
+    assert out["mode"] == "candidate" and out["ff"].endswith("/engine/ff/firefox") and Path(out["ff"]).is_file()
+    assert [p.name for p in Path(out["core_dist"]).iterdir()] == ["invisible_core-79.93.0-py3-none-any.whl"]
+    assert json.loads(Path(out["seal"]).read_text(encoding="utf-8"))["tag"] == "firefox-79"
+
+
+@pytest.mark.parametrize("changes,what", [({"sealed_sha": "0" * 64}, "the seal of the core says 000000"), ({"tag": "firefox-78"}, "names the engine 'firefox-78'")])
+def test_candidate_is_red_when_the_seal_of_the_core_is_not_of_that_engine(world, capsys, changes, what):
+    _line_of_the_core(world, **changes)
+    code, _, err = candidate(world, capsys)
+    assert code == 1 and what in err, err
+
+
+def test_candidate_is_red_when_the_run_of_the_line_is_of_another_commit_or_is_not_named(world, capsys):
+    _line_of_the_core(world)
+    _pointer(world, core_commit="d" * 40)
+    code, _, err = candidate(world, capsys)
+    assert code == 1 and "the pointer says core_commit=" in err, err
+    code, _, err = candidate(world, capsys, "--core", "false", "--wrapper", "true", "--seal", str(world.tmp / "x.json"))
+    assert code == 1 and "names no wrapper_run" in err, err
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- a download that stops
+
+
+def _fake_gh(tmp_path, monkeypatch, body):
+    """`gh` is the Python program `body`, a real process that writes to its standard output: the module starts it through `subprocess.Popen`."""
+    program = tmp_path / "gh.py"
+    program.write_text(body, encoding="utf-8")
+    real = subprocess.Popen
+
+    def popen(command, *args, **kwargs):
+        if command[0] == "gh":
+            command = [sys.executable, str(program), *command[1:]]
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+
+
+@pytest.mark.timeout(300)
+def test_a_download_that_stops_growing_is_closed_with_its_children_and_is_a_dropped_connection(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "STALL_SECONDS", 10, raising=False)
+    server = socket.create_server(("127.0.0.1", 0))
+    heard = []
+
+    def listen():
+        # The child of gh holds one end of this connection for as long as it lives: the read ends only when it is closed. A child left alive gets
+        # to the end of its own sleep and says so, so it is seen in what was heard. That sleep ends inside the time limit of this test: code that
+        # waits for the child ends in a failed test, not in a killed test process (on Windows pytest-timeout ends the process, with no report).
+        connection, _ = server.accept()
+        with connection:
+            try:
+                while chunk := connection.recv(16):
+                    heard.append(chunk)
+            except ConnectionResetError:
+                pass
+        heard.append(b" closed")
+
+    reader = threading.Thread(target=listen, daemon=True)
+    reader.start()
+    child = "import socket,time\nheld = socket.create_connection(('127.0.0.1', %d))\nheld.sendall(b'up')\ntime.sleep(150)\nheld.sendall(b' slept')\n" % server.getsockname()[1]
+    _fake_gh(tmp_path, monkeypatch, "import subprocess,sys,time\nsys.stdout.write('PK')\nsys.stdout.flush()\nsubprocess.Popen([sys.executable, '-c', %r])\ntime.sleep(120)\n" % child)
+    with server:
+        with pytest.raises(module.GhError) as failure:
+            module._gh("repos/x/y/actions/artifacts/1/zip", str(tmp_path / "out.zip"))
+        assert failure.value.status is None and module.NETWORK.search(failure.value.text), failure.value.text
+        assert "the download stalled" in failure.value.text, failure.value.text
+        reader.join()
+    assert b"".join(heard) == b"up closed", heard
+
+
+def test_a_slow_download_that_keeps_growing_is_not_closed(tmp_path, monkeypatch):
+    module = _module()
+    monkeypatch.setattr(module, "STALL_SECONDS", 10, raising=False)
+    _fake_gh(tmp_path, monkeypatch, "import sys,time\nfor _ in range(24):\n    sys.stdout.write('x')\n    sys.stdout.flush()\n    time.sleep(0.5)\n")
+    out = tmp_path / "out.zip"
+    assert module._gh("repos/x/y/actions/artifacts/1/zip", str(out)) is None
+    assert out.read_bytes() == b"x" * 24

@@ -42,7 +42,7 @@ import time
 import weakref
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from .. import _engine_env
+from .. import _engine_env, _linux_deps
 from .._offloop import off_the_loop
 from .. import process as _process_module
 from ..process import TOKEN_VAR, TREE_REFRESH, EngineTree, Reaper, SessionToken, register_tree
@@ -177,6 +177,13 @@ class ProcessOutput:
         except (OSError, ValueError):
             pass
         finally:
+            # ⛔ THE STREAM IS CLOSED BY THE THREAD THAT READS IT, once it has stopped reading: nobody else owns it (it was
+            # left open, one pipe per launch), and on Windows a close from another thread waits for the read in flight.
+            # Before `_eof`, so whoever waited for the end of the output finds the pipe released.
+            try:
+                self._stream.close()
+            except OSError:
+                pass
             with self._cv:
                 self._eof = True
                 self._cv.notify_all()
@@ -486,6 +493,11 @@ class EventListeners:
 
 #: `sys.platform == "win32"`, a name of its own so that a test can stand on either side.
 _IS_WINDOWS = sys.platform == "win32"
+#: The longest profile folder, in UTF-16 units of its full path, that Firefox on Windows starts with. With one more
+#: it exits with code 1 about two seconds in and prints nothing that says why. Measured on 2026-12-23, halving the
+#: length until both sides held 3 times out of 3: retail Firefox 159.0 and this engine (firefox-77) give the same
+#: number on Windows builds 20348 and 26100, headed, with ASCII paths (oss-invisible/playwright run 51393131038).
+_WINDOWS_PROFILE_PATH_LIMIT = 208
 #: How long a write that failed with EINVAL on Windows waits for the proof that the engine is gone (seconds).
 _GONE_WAIT = 1.0
 
@@ -504,6 +516,16 @@ def _is_a_closed_pipe(exc: OSError) -> bool:
 #: it never finished starting, so it is not a browser that is exiting (`process.BROWSER_EXIT_LIMIT` is for those).
 STARTUP_CLOSE_WAIT = 5.0
 
+#: What a command of a page that is gone raises: the words Playwright's own client uses, on every client of this core.
+TARGET_GONE = "Target page, context or browser has been closed"
+
+
+def _no_response(method: str, timeout: float) -> "ReplyTimeout":
+    return ReplyTimeout(
+        "%s: no response in %.0fs. If this is the FIRST command, "
+        "look at the readiness signal before the pipe."
+        % (method, timeout))
+
 
 class PendingReply:
     """The reply of a command already written (`Connection.send_async`), waited on whenever the caller chooses."""
@@ -517,6 +539,38 @@ class PendingReply:
         self._ready = ready
         self._box = box
 
+    def done(self) -> bool:
+        """Whether the reply, or what ends the wait for it, is in: `wait(0)` then answers without waiting."""
+        return self._ready.is_set()
+
+    def closed(self) -> bool:
+        """Whether the wait ended because the pipe closed. `wait` then builds its error with the browser's last lines, which can
+        take `ProcessOutput.DRAIN`: a caller that must not wait (an event loop) calls it from a thread of its own."""
+        return self._ready.is_set() and "closed" in self._box[0][0]
+
+    def add_done_callback(self, fn: Callable[["PendingReply"], None], timeout: Optional[float] = None) -> None:
+        """Call ``fn(self)`` once, when the wait for this reply ends: the reply, an engine error, an interruption, a page that
+        left, a closed pipe, or ``timeout`` seconds without any of them. ``fn`` then reads the outcome with ``wait(0)``, which
+        raises what `send` raises.
+
+        ⛔ ``fn`` RUNS ON THE READER THREAD, in the order the replies came: the one place where that order exists (a thread per
+        caller woken by an Event loses it). That order holds for the callbacks in place when the reply is read, so a caller that
+        needs it passes ``fn`` to `send_async` (``on_done``), not here. So it must never block, and never call `send` (the reader would wait for itself):
+        hand the news to the thread or loop that wants it (`loop.call_soon_threadsafe`). What it raises is recorded in
+        `handler_errors` and stops neither the reader nor the other callbacks. A timeout calls it from the connection's clock
+        (`DeadlineClock`), and a callback added after the wait ended is called at once, on the caller's thread."""
+        conn = self._connection
+        with conn._lock:
+            # ⛔ THE EVENT, NOT `_pending`: the reader takes the entry out before it settles it, and `_settle` sets the event and
+            # takes the callbacks in one hold of this lock, so each callback is called once, by it or here
+            waiting = not self._ready.is_set()
+            if waiting:
+                conn._callbacks.setdefault(self._msg_id, []).append((fn, self))
+        if not waiting:
+            conn._call_back(fn, self)
+        elif timeout is not None:
+            conn.deadlines().set(("reply", self._msg_id), timeout, lambda: conn._expire(self._msg_id, timeout))
+
     def wait(self, timeout: Optional[float] = 30.0) -> tuple:
         """The result and the place of the reply (see `Connection.send_placed`), raising what `send` raises.
 
@@ -526,15 +580,15 @@ class PendingReply:
         method, msg_id, ready, box = self.method, self._msg_id, self._ready, self._box
         arrived = ready.wait(timeout)
         if not arrived:
-            with conn._lock:
-                conn._pending.pop(msg_id, None)
-            raise ReplyTimeout(
-                "%s: no response in %.0fs. If this is the FIRST command, "
-                "look at the readiness signal before the pipe."
-                % (method, timeout))
+            conn._expire(msg_id, timeout)
+            raise _no_response(method, timeout)
         response, place = box[0]
+        if "timeout" in response:
+            raise _no_response(method, response["timeout"])
         if "closed" in response:
             raise conn._closed_error(method)
+        if "gone" in response:
+            raise TargetClosedError(TARGET_GONE)
         if "interrupted" in response:
             raise Interrupted(*response["interrupted"])
         if "error" in response:
@@ -565,6 +619,10 @@ class Connection(EventListeners):
         self._next_id = 0
         #: msg id -> (woken when the reply is in, the reply's box, session)
         self._pending: dict[int, tuple] = {}
+        #: msg id -> [(fn, its PendingReply)] of `PendingReply.add_done_callback`, under `_lock` as `_pending` is
+        self._callbacks: dict[int, list] = {}
+        #: the sessions of the targets the browser has detached: nothing sent there is ever answered
+        self._ended_sessions: set = set()
         self._lock = threading.Lock()
         # ⛔ ONE WRITER AT A TIME ON THE PIPE. `send` used to write outside
         # `_lock`, which was fine while every command came from one thread.
@@ -615,17 +673,16 @@ class Connection(EventListeners):
             # timeout: a closed pipe is information, and delivering it
             # thirty seconds later as "no response" hides what happened.
             with self._lock:
-                pending = list(self._pending.values())
+                pending = list(self._pending.items())
                 self._pending.clear()
-            for ready, box, _ in pending:
+            for msg_id, (ready, box, _) in pending:
                 # A mark, not a message: `send_placed` raises the closed-target
                 # class with the same `_closed_error` as a call made after the
                 # close, so the command in flight names why too. Building the
                 # sentence here, on this thread, would read the browser's
                 # output before it has arrived (`ProcessOutput.settle`), and
                 # would be a second place that knows what a closed pipe says.
-                box.append(({"closed": True}, self.delivered))
-                ready.set()
+                self._settle(msg_id, ready, box, {"closed": True})
             # And the waits on an event, which no reply would ever wake.
             self.announce_closed()
             # The read end is this thread's alone (see `__init__`).
@@ -670,10 +727,10 @@ class Connection(EventListeners):
                                  if v[2] == session]
                         for k, _ in ended:
                             del self._pending[k]
-                    for _, (ready, box, _) in ended:
-                        box.append(({"interrupted": [method, params]},
-                                    self.delivered))
-                        ready.set()
+                    for msg_id, (ready, box, _) in ended:
+                        self._settle(msg_id, ready, box, {"interrupted": [method, params]})
+                if method == "Browser.detachedFromTarget":
+                    self._end_session(params.get("sessionId"))
             return
         with self._lock:
             entry = self._pending.pop(msg_id, None)
@@ -681,8 +738,53 @@ class Connection(EventListeners):
             ready, box, _ = entry
             # Its place in the stream, read HERE, on the reader thread, before
             # the next message is delivered (`send_placed`).
-            box.append((msg, self.delivered))
+            self._settle(msg_id, ready, box, msg)
+
+    def _settle(self, msg_id: int, ready: threading.Event, box: list, response: dict) -> None:
+        """End the wait for `msg_id`, whose entry the caller has taken out of `_pending`: wake the thread in `wait` and call
+        the callbacks, in that order."""
+        box.append((response, self.delivered))
+        with self._lock:
             ready.set()
+            callbacks = self._callbacks.pop(msg_id, None)
+        if callbacks:
+            if self._deadlines is not None:
+                self._deadlines.cancel(("reply", msg_id))
+            for fn, reply in callbacks:
+                self._call_back(fn, reply)
+
+    def _call_back(self, fn, reply: "PendingReply") -> None:
+        try:
+            fn(reply)
+        except BaseException as failure:  # noqa: BLE001 - the reader outlives a caller's callback
+            if len(self.handler_errors) < 32:
+                self.handler_errors.append("reply of %s: %s" % (reply.method, failure))
+
+    def _expire(self, msg_id: int, timeout: float) -> None:
+        """The bound of a wait for `msg_id` has passed: whoever takes the entry out of `_pending` ends the wait."""
+        with self._lock:
+            entry = self._pending.pop(msg_id, None)
+        if entry is not None:
+            ready, box, _ = entry
+            self._settle(msg_id, ready, box, {"timeout": timeout})
+
+    def _end_session(self, session: Optional[str]) -> None:
+        """The target of `session` is gone: what waits for a reply from it ends now with TargetClosedError, and so does
+        what is sent to it afterwards (the release of a press whose page closed on the press).
+
+        The engine does not answer a command whose page went away under it (`window.close()` inside the click that is
+        being dispatched): it lets its own limit run out and answers an error about the page not handling the event.
+        Playwright's client rejects what a session still waits for when the session is disposed; this is that.
+        `Browser.detachedFromTarget` arrives on the browser's session, so `ends_waits` cannot see it."""
+        if not session:
+            return
+        with self._lock:
+            self._ended_sessions.add(session)
+            ended = [(k, v) for k, v in self._pending.items() if v[2] == session]
+            for k, _ in ended:
+                del self._pending[k]
+        for msg_id, (ready, box, _) in ended:
+            self._settle(msg_id, ready, box, {"gone": True})
 
     def _why_closed(self) -> str:
         """The exit code and the browser's last lines, when there are any.
@@ -742,14 +844,20 @@ class Connection(EventListeners):
         return self.send_async(method, params, session).wait(timeout)
 
     def send_async(self, method: str, params: Optional[dict] = None,
-                   session: Optional[str] = None) -> "PendingReply":
+                   session: Optional[str] = None, on_done: Optional[Callable[["PendingReply"], None]] = None,
+                   timeout: Optional[float] = None) -> "PendingReply":
         """Write a command and return at once, with the handle its reply is waited on later (`PendingReply.wait`).
 
         ⛔ FOR A CALLER THAT SCHEDULES ON ITS OWN CLOCK (`_stroke.Stroke`): a command that must leave at an instant of its own plan
         cannot wait for the reply of the one before it, because under load the engine answers late and everything behind the late
         reply slips with it. `send` is this and the wait, in that order, and behaves exactly as it did; the wait of a handle that is
         never waited on is simply not made (its pending entry is dropped with the reply, `_deliver`). A failure to write is raised
-        here, as in `send`; a closed pipe, an engine error or an interruption is raised by `wait`."""
+        here, as in `send`; a closed pipe, an engine error or an interruption is raised by `wait`.
+
+        ``on_done`` is `PendingReply.add_done_callback` (with ``timeout``), put in place BEFORE the command is written: only so is
+        it called in the order the replies came. Added after the write, the reply of the last command written can be read before
+        its callback is there, and that callback is then called after those of replies that came later. A failure to write is
+        raised here and ``on_done`` is not called."""
         if self._closed:
             raise self._closed_error()
         with self._lock:
@@ -772,7 +880,14 @@ class Connection(EventListeners):
             # the transport.
             box: list = []
             ready = threading.Event()
+            if session and session in self._ended_sessions:
+                raise TargetClosedError(TARGET_GONE)
             self._pending[msg_id] = (ready, box, session)
+            reply = PendingReply(self, method, msg_id, ready, box)
+            if on_done is not None:
+                self._callbacks[msg_id] = [(on_done, reply)]
+        if on_done is not None and timeout is not None:
+            self.deadlines().set(("reply", msg_id), timeout, lambda: self._expire(msg_id, timeout))
         msg: dict = {"id": msg_id, "method": method, "params": params or {}}
         if session:
             msg["sessionId"] = session
@@ -780,15 +895,23 @@ class Connection(EventListeners):
             written = self._write(msg)
         except BaseException:
             # A write that fails for another reason than a closed pipe leaves nothing pending either.
-            with self._lock:
-                self._pending.pop(msg_id, None)
+            self._forget(msg_id)
             raise
         if not written:
             # `close` ran between the check above and the write, or the browser closed its end.
-            with self._lock:
-                self._pending.pop(msg_id, None)
+            if not self._forget(msg_id) and on_done is not None:
+                return reply                    # `close` has already told ``on_done``: one outcome, told once
             raise self._closed_error()
-        return PendingReply(self, method, msg_id, ready, box)
+        return reply
+
+    def _forget(self, msg_id: int) -> bool:
+        """Drop what waits for `msg_id`, a command that did not leave. False if its callback has already been taken."""
+        with self._lock:
+            self._pending.pop(msg_id, None)
+            callbacks = self._callbacks.pop(msg_id, None)
+        if callbacks and self._deadlines is not None:
+            self._deadlines.cancel(("reply", msg_id))
+        return callbacks is not None
 
     def startup_send(self, method: str, params: Optional[dict] = None) -> Any:
         """A command that belongs to starting the browser: bounded by what is
@@ -1468,6 +1591,17 @@ def _checked_first_command(proxy_command: Any) -> Tuple[str, Dict[str, Any]]:
 LAUNCH_EVENT = "invisible_core.engine.launch"
 
 
+def _refuse_a_profile_firefox_cannot_start_with(profile_dir: str) -> None:
+    """On Windows, a ``ValueError`` BEFORE any process exists for a profile folder whose full path is past the limit."""
+    if not _IS_WINDOWS:
+        return
+    path = os.path.abspath(profile_dir)
+    length = len(path.encode("utf-16-le", "surrogatepass")) // 2
+    if length > _WINDOWS_PROFILE_PATH_LIMIT:
+        raise ValueError("Firefox on Windows does not start with a profile folder whose path is longer than %d "
+                         "characters; this one is %d: %s" % (_WINDOWS_PROFILE_PATH_LIMIT, length, path))
+
+
 def launch(executable: str, profile_dir: str, *, headless: bool = True,
           argv_extra: Optional[list] = None, env: Optional[dict] = None,
           ready_timeout: Optional[float] = 60.0,
@@ -1512,6 +1646,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     this command itself, with the same 10 s and the same message.
     """
     first_method, first_params = _checked_first_command(proxy_command)
+    _refuse_a_profile_firefox_cannot_start_with(profile_dir)
     deadline = Deadline(ready_timeout)
     argv = ["-no-remote"]
     if headless:
@@ -1531,10 +1666,19 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     argv.append("-silent")
 
     full_env = _engine_env.compose(os.environ if env is None else env, locale, windows_version)
+    full_env.update(_engine_env.a_cache_it_can_write(full_env))
+    full_env.update(_engine_env.at_start(headless))
     spawn = _spawn_windows if sys.platform == "win32" else _spawn_posix
-    to_browser, from_browser, p = spawn(executable, argv, full_env)
+    try:
+        to_browser, from_browser, p = spawn(executable, argv, full_env)
+    except FileNotFoundError as error:
+        # The file is there and the kernel does not find what runs it: the loader of another C library (Alpine).
+        if not sys.platform.startswith("linux") or not os.path.exists(executable):
+            raise
+        raise RuntimeError("the browser cannot run on this system. %s"
+                           % _linux_deps.install_advice(_linux_deps.read_os_release())) from error
     # The security state (intermediates, OneCRL, CRLite) is NOT placed here: `launch.write_user_js` copies it into the profile, before this function is called, from the
-    # cache, and writes no pref for it. A launch starts no check of a newer one (that is `fetch`'s job: `_security_state.update_security_state`).
+    # cache, and writes no pref for it. A newer one is looked for by the age of the generation: see RENEWAL in `_security_state`.
     # ⛔ THE SESSION'S TOKEN MEANS THIS LAUNCH'S TREE from here on: `find_processes` and `reap` list and end it from the
     # tree (its job, its engine's descendants) instead of searching the machine for the processes that carry the token.
     tree = getattr(p, "tree", None)
@@ -1574,8 +1718,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         coda = "\n".join(("    " + r) for r in output.tail()) or "    (nothing)"
         raise RuntimeError(
             "the browser exited during startup, before the protocol could be "
-            "used.\n  exit code : %s\n  command   : %s\n  it printed:\n%s"
-            % (p.returncode, " ".join([executable] + argv), coda))
+            "used.\n  exit code : %s\n  command   : %s\n  it printed:\n%s%s"
+            % (p.returncode, " ".join([executable] + argv), coda, _linux_deps.startup_hint(executable)))
     c = Connection(to_browser, from_browser, p)
     c.ready_seen = seen
     c.output = output

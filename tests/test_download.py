@@ -36,14 +36,15 @@ the release's own checksums.txt and the cache key off the bare tag:
 import hashlib
 import io
 import tarfile
+import threading
+import time
 from pathlib import Path
 
-import time
-from types import SimpleNamespace
 import pytest
 import requests
 import responses
 
+from _download_clock import fake_download_clock
 from invisible_core import download
 from invisible_core.constants import RELEASE_URL_TEMPLATE
 from invisible_core.download import (
@@ -190,7 +191,7 @@ def test_resolve_asset_urls_public_url_format_is_stable(monkeypatch, no_waiting)
     Guard against accidental drift."""
     monkeypatch.delenv("STEALTHFOX_GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    monkeypatch.setattr(download.requests, "get",
+    monkeypatch.setattr(download._trust, "get",
                         lambda *a, **k: (_ for _ in ()).throw(requests.ConnectionError("off")))
     assert _resolve_asset_urls("firefox-4", "abc.tar.gz")[-1] == (
         "https://github.com/oss-invisible/firefox_antidetect_patch/releases/"
@@ -545,43 +546,20 @@ class _FakeResponse:
             yield c
 
 
-def _the_clock_of_the_download(monkeypatch, clock):
-    """The fake clock is the download module's `time` and nothing else's. Set on
-    the `time` module itself it is the clock of the whole process, and a thread
-    another test left running takes one of the readings: the download then starts
-    on the second one and no deadline ever passes."""
-    monkeypatch.setattr(download, "time", SimpleNamespace(monotonic=clock))
-
-
 def test_the_fake_clock_is_read_by_the_download_and_by_nothing_else(monkeypatch):
-    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 10**9]))
+    fake_download_clock(monkeypatch, [0, 10**9])
     time.monotonic()  # any other reader in the process
     assert [download.time.monotonic(), download.time.monotonic()] == [0.0, 10.0**9]
-
-
-def _fake_clock(readings):
-    """A monotonic() returning `readings` in order, ABSOLUTE seconds, holding
-    the last one once they run out. Absolute rather than per-call increments:
-    the first version accumulated, so the seconds a test asserted on were not
-    the seconds it had written down, and the test failed against correct code."""
-    state = {"i": 0}
-
-    def clock():
-        i = min(state["i"], len(readings) - 1)
-        state["i"] = state["i"] + 1
-        return float(readings[i])
-
-    return clock
 
 
 def test_a_trickling_download_is_refused_when_it_passes_the_deadline(
         tmp_path, monkeypatch):
     monkeypatch.setattr(download, "_github_token", lambda: None)
     monkeypatch.setattr(
-        download.requests, "get",
+        download._trust, "get",
         lambda *a, **k: _FakeResponse([b"a", b"b", b"c"], total=3))
     # started=0, first chunk at 5s (under the bound), second at 25s (over it)
-    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 5, 25]))
+    fake_download_clock(monkeypatch, [0, 5, 25])
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
     dst = tmp_path / "engine.zip"
     with pytest.raises(RuntimeError) as exc:
@@ -594,12 +572,40 @@ def test_a_trickling_download_is_refused_when_it_passes_the_deadline(
     assert not dst.exists(), "a partial file must not be left where a cache looks"
 
 
+class _ResponseReadElsewhere(_FakeResponse):
+    """Before its first chunk, another thread reads the clock."""
+
+    def iter_content(self, chunk_size):
+        other = threading.Thread(target=time.monotonic)
+        other.start()
+        other.join()
+        yield from super().iter_content(chunk_size)
+
+
+def test_another_threads_clock_read_takes_no_reading_of_the_download(
+        tmp_path, monkeypatch):
+    """The fake clock belongs to the module under test. Set on the `time`
+    module itself, any thread of the process takes a reading from the list and
+    the download sees the next one: "1 of 3 bytes" for "2 of 3"."""
+    monkeypatch.setattr(download, "_github_token", lambda: None)
+    monkeypatch.setattr(
+        download._trust, "get",
+        lambda *a, **k: _ResponseReadElsewhere([b"a", b"b", b"c"], total=3))
+    fake_download_clock(monkeypatch, [0, 5, 25])
+    monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
+    with pytest.raises(RuntimeError) as exc:
+        download._download_file(
+            "https://example.com/engine.zip", tmp_path / "engine.zip")
+    assert "2 of 3 bytes" in str(exc.value)
+    assert "25s" in str(exc.value)
+
+
 def test_a_download_inside_the_deadline_completes(tmp_path, monkeypatch):
     monkeypatch.setattr(download, "_github_token", lambda: None)
     monkeypatch.setattr(
-        download.requests, "get",
+        download._trust, "get",
         lambda *a, **k: _FakeResponse([b"ab", b"cd"], total=4))
-    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 1, 1, 1]))
+    fake_download_clock(monkeypatch, [0, 1, 1, 1])
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
     dst = tmp_path / "engine.zip"
     download._download_file("https://example.com/engine.zip", dst)
@@ -612,9 +618,9 @@ def test_a_keepalive_that_sends_no_payload_still_trips_the_deadline(
     # `if chunk:` this stream would hold the socket open forever.
     monkeypatch.setattr(download, "_github_token", lambda: None)
     monkeypatch.setattr(
-        download.requests, "get",
+        download._trust, "get",
         lambda *a, **k: _FakeResponse([b"", b"", b""], total=99))
-    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 99, 99, 99]))
+    fake_download_clock(monkeypatch, [0, 99, 99, 99])
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "10")
     with pytest.raises(RuntimeError, match="deadline"):
         download._download_file("https://example.com/e.zip", tmp_path / "e.zip")
@@ -623,9 +629,9 @@ def test_a_keepalive_that_sends_no_payload_still_trips_the_deadline(
 def test_deadline_zero_removes_the_bound(tmp_path, monkeypatch):
     monkeypatch.setattr(download, "_github_token", lambda: None)
     monkeypatch.setattr(
-        download.requests, "get",
+        download._trust, "get",
         lambda *a, **k: _FakeResponse([b"x"], total=1))
-    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 10**9]))
+    fake_download_clock(monkeypatch, [0, 10**9])
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "0")
     dst = tmp_path / "e.zip"
     download._download_file("https://example.com/e.zip", dst)
@@ -790,9 +796,9 @@ def test_the_deadline_is_a_bound_and_not_a_failure_to_repeat(tmp_path, monkeypat
     """Per attempt, and never asked again. A link slow enough to run out the
     deadline is not one a second full download beats, and repeating it would
     multiply the wait the bound exists to cap: 3 x 1800s instead of 1800s."""
-    monkeypatch.setattr(download.requests, "get",
+    monkeypatch.setattr(download._trust, "get",
                         lambda *a, **k: _FakeResponse([b"x"] * 10, total=10))
-    _the_clock_of_the_download(monkeypatch, _fake_clock([0, 10**9]))
+    fake_download_clock(monkeypatch, [0, 10**9])
     monkeypatch.setenv(download.DOWNLOAD_DEADLINE_ENV, "1800")
 
     with pytest.raises(RuntimeError) as exc:

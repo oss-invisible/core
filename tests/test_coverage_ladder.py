@@ -3,7 +3,7 @@
 Until 50.48.0 the core declared ClearType gamma 2200 and, beside it, a ladder as
 a constant of its own; measured on retail Firefox 151, that constant is the one
 gamma 1800 draws, so the two described different machines. Now the ladder is a
-row of `_fpforge/data/coverage_ladders.json`, keyed by (gamma, contrast) and
+row of `data/machine/coverage_ladders.json`, keyed by (gamma, contrast) and
 generated from captures (no formula reproduces the bytes), and a key without a
 measured row is refused at birth.
 """
@@ -16,9 +16,16 @@ import pytest
 
 from invisible_core._fpforge import profile as P
 from invisible_core._fpforge.generate import generate_profile
+from invisible_core import prefs as prefs_module
 from invisible_core.prefs import translate_profile_to_prefs
 
-_DATA = Path(P.__file__).resolve().parent / "data" / "coverage_ladders.json"
+_DATA = Path(P.__file__).resolve().parent.parent / "data" / "machine" / "coverage_ladders.json"
+
+
+@pytest.fixture(autouse=True)
+def _the_freetype_engine(monkeypatch):
+    """The table is what the FreeType engine of Linux snaps to; Windows takes none."""
+    monkeypatch.setattr(prefs_module.sys, "platform", "linux")
 
 
 def _prefs(pin=None):
@@ -79,7 +86,7 @@ def test_a_pinned_gamma_takes_its_own_ladder():
 
 @pytest.mark.parametrize("pin", [{"font.cleartype_gamma": 2000},
                                  {"font.cleartype_contrast": 75},
-                                 {"font.cleartype_gamma": 1800, "font.cleartype_contrast": 101}])
+                                 {"font.cleartype_gamma": 1800, "font.cleartype_contrast": 99}])
 def test_a_key_that_was_never_measured_is_refused(pin):
     with pytest.raises(ValueError, match="no measured coverage ladder"):
         generate_profile(42, pin=pin)
@@ -89,6 +96,15 @@ def test_a_pinned_ladder_still_wins():
     """How a caller measures the unsnapped edge: an empty ladder disables the snap."""
     prefs = _prefs({"font.alpha_ladder": ()})
     assert prefs["zoom.stealth.text.coverage_ladder"] == ""
+
+
+@pytest.mark.parametrize("seed", [0, 42, 0xC0FFEE])
+def test_on_windows_no_byte_of_a_glyph_mask_is_moved(monkeypatch, seed):
+    """DirectWrite draws there, as in retail: the snap to the table of black text
+    left 14 to 34 alpha values that retail Firefox 159 on Windows 11 never draws."""
+    monkeypatch.setattr(prefs_module.sys, "platform", "win32")
+    prefs = translate_profile_to_prefs(generate_profile(seed), timezone="America/New_York")
+    assert prefs["zoom.stealth.text.coverage_ladder"] == ",".join(str(v) for v in range(256))
 
 
 def test_the_text_quality_is_declared_and_only_one_the_engine_reads():

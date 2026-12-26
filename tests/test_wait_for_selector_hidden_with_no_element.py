@@ -23,6 +23,7 @@ from invisible_core.juggler import PageActs, deadline as deadline_module
 from invisible_core.juggler.actions import Actions, ElementNotActionable
 
 from test_no_limit_is_none import _Clock
+from _module_time import own_time
 
 
 class _SlowClock:
@@ -67,19 +68,19 @@ def _actions(injected):
 def one_turn(monkeypatch):
     """A clock that expires any finite wait after a few readings, and a sleep that is a failure."""
     clock = _Clock()
-    monkeypatch.setattr(deadline_module.time, "monotonic", clock.monotonic)
+    own_time(monkeypatch, deadline_module, monotonic=clock.monotonic)
 
     def no_second_turn(seconds):
         raise AssertionError("the wait went round again: a second turn sleeps first")
 
-    monkeypatch.setattr("invisible_core.juggler.actions.time.sleep", no_second_turn)
+    own_time(monkeypatch, "invisible_core.juggler.actions", sleep=no_second_turn)
 
 
 @pytest.fixture
 def jumping_clock(monkeypatch):
     clock = _SlowClock()
-    monkeypatch.setattr(deadline_module.time, "monotonic", clock.monotonic)
-    monkeypatch.setattr("invisible_core.juggler.actions.time.sleep", lambda s: None)
+    own_time(monkeypatch, deadline_module, monotonic=clock.monotonic)
+    own_time(monkeypatch, "invisible_core.juggler.actions", sleep=lambda s: None)
 
 
 @pytest.mark.unit

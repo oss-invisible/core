@@ -10,7 +10,8 @@ on:
   # workflow (`workflow_call`) only when the branch has no open pull request. The
   # suite runs on GitHub, never in the pre-push hook.
   push:
-    branches: [main]
+    # main, and the line of an engine (engine/firefox-<N>): its round is the one whose signed verdict publish.yml asks for.
+    branches: [main, "engine/firefox-*"]
   pull_request:
   # Called by branch.yml for a pushed branch that has no pull request. The jobs below are the same text in every round.
   workflow_call:
@@ -42,8 +43,8 @@ concurrency:
 # anonymous on purpose: it is the user's path.
 env:
   GITHUB_TOKEN: ${{ github.token }}
-  # The security state every job launches with: ci/security-state, a fixed directory of this repository (a result with no data and no security_state/, the sha256 in
-  # ci/security-state.pin.json). With the variable set the core neither downloads Mozilla's collections nor runs the engine's generate mode, and a launch copies nothing,
+  # The security state every job launches with: ci/security-state, a fixed directory of this repository (a result with no data and a security_state/ with no file cert_storage reads, the sha256 in
+  # ci/security-state.pin.json). With the variable set the core neither downloads Mozilla's collections nor runs the engine's generate mode, and a launch copies and dates the state (so no browser syncs it from Mozilla),
   # so no job here asks Mozilla for anything - wrapper-on-this-core included, which tests the wrapper's MAIN and its workflows' own fixed directory. user-install.yml is
   # the user's path and has none.
   STEALTHFOX_SECURITY_STATE: ${{ github.workspace }}/ci/security-state
@@ -51,6 +52,8 @@ env:
 jobs:
   tests:
     runs-on: ${{ matrix.os }}
+    # A hung leg without a ceiling lasts six hours. A test still running after 300 s writes its stacks to the log (pyproject.toml).
+    timeout-minutes: 35
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
@@ -221,6 +224,12 @@ jobs:
       # The BASE interpreter, never a venv: a venv's python.exe starts the base
       # one as a child, and the child leaves the package.
       - run: python -m pip install -e .
+      # On a line of a new engine (ci/engine-candidate.json) the engine has no release yet: the probe is served the archive of the
+      # train, whose sha256 the seal of this core names. Without the pointer this step does nothing.
+      - id: engine
+        uses: ./.github/actions/engine-candidate
+        with:
+          core: "false"
       - name: register the probe package in developer mode
         shell: pwsh
         run: |
@@ -240,7 +249,9 @@ jobs:
           $py = (Get-Command python).Source
           $out = Join-Path $env:RUNNER_TEMP "msix-probe.json"
           $probe = (Resolve-Path tests/msix/host_probe.py).Path
-          Invoke-CommandInDesktopPackage -PackageFamilyName $env:PFN -AppId Probe -Command $py -Args "`"$probe`" `"$out`""
+          $line = "`"$probe`" `"$out`""
+          if ("${{ steps.engine.outputs.mode }}" -eq "candidate") { $line += " `"$env:RUNNER_TEMP\engine-candidate\engine\art`"" }
+          Invoke-CommandInDesktopPackage -PackageFamilyName $env:PFN -AppId Probe -Command $py -Args $line
           $deadline = (Get-Date).AddMinutes(20)
           while ((Get-Date) -lt $deadline -and -not (Test-Path $out)) { Start-Sleep -Seconds 5 }
           if (-not (Test-Path $out)) { throw "the probe wrote no verdict in 20 minutes" }
@@ -281,20 +292,22 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: uv, from its own installer (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+          curl.exe -LsSf --retry 5 --retry-all-errors https://astral.sh/uv/install.ps1 -o "$env:RUNNER_TEMP\uv-install.ps1"
+          if ($LASTEXITCODE -ne 0) { throw "the installer of uv did not download" }
+          powershell -ExecutionPolicy ByPass -File "$env:RUNNER_TEMP\uv-install.ps1"
           "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: the repair, in a venv uv built and in one pip built
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_repair_through_the_installer_e2e.py -m e2e \
-            -o addopts="" -v -rs | tee repair-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs | tee repair-report.txt
       # Both directions or nothing: a run where one of them skipped is the
       # half that used to be broken going unasked.
       - name: Refuse a run in which the two directions did not both run
@@ -341,7 +354,7 @@ jobs:
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_the_wheel_carries_the_retail_tables_e2e.py -m e2e \
-            -o addopts="" -v -rs | tee wheel-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs | tee wheel-report.txt
       # Both cases or nothing: a run in which one of them skipped is the half that went unasked.
       - name: Refuse a run in which the two cases did not both run
         shell: bash
@@ -385,7 +398,7 @@ jobs:
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest tests/test_the_engine_is_born_in_the_job.py -m e2e \
-            -o addopts="" -v -rs | tee job-report.txt
+            -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs | tee job-report.txt
       # The seven stand-in cases (two shapes of engine, two launches in one
       # process, a killed client, and the three of a client already inside a
       # job) or nothing: a run in which they skipped checked nothing.
@@ -403,14 +416,23 @@ jobs:
           print(f"{passed} cases ran")
           PY
 
-  # THE HEADLESS DISPLAY IS A REAL Xvfb, AND THIS IS WHERE IT IS RUN. The six e2e cases of tests/test_headless.py start the real X
+  # THE HEADLESS DISPLAY IS A REAL Xvfb, AND THIS IS WHERE IT IS RUN. The eight e2e cases of tests/test_headless.py start the real X
   # server the headless launch spawns (no browser): sessions racing for a display, a stop right after a start, a display that is not on
-  # the network, one that does not outlive a killed owner, one that refuses a client without the session's cookie, and a dual-stack
+  # the network, one that does not outlive a killed owner, one that refuses a client without the session's cookie, one that a client coming and going does not end, one whose killed owner had no other client, and a dual-stack
   # listener on the X port. `tests` leaves them out (its addopts exclude e2e) and the gate of the series takes only the files that
   # name INVPW_BINARY_PATH, which this file does not, so before this job nothing ran them. `_headless.py` starts only `Xvfb` (it
   # writes the cookie itself, with no `xauth`), so that is the only package. A case that skips (no Xvfb on the PATH) checked
-  # nothing, so fewer than six passes is red.
+  # nothing, so fewer than eight passes is red.
+  # THE LINUX PACKAGES ARE READ FROM UBUNTU'S ARCHIVE BY ONE JOB, never by a leg: a slow mirror took a leg past its time limit with no step red. The wrapper's
+  # linux-deps.yml is called (not copied): it keeps the .deb files in a cache and hands them to this run as the artifact of a repository apt reads from disk.
+  linux-deps-headless:
+    uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 # release/77.x
+    with:
+      name: headless
+      packages: xvfb
+
   headless-display:
+    needs: [linux-deps-headless]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -420,17 +442,31 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
+      - name: The Linux packages (the run's linux-deps-headless job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-headless.outputs.artifact }}
+          path: /tmp/linux-deps
       - name: the real Xvfb, from the distribution
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
           command -v Xvfb
-      - name: the six cases that start a real Xvfb
+      - name: the eight cases that start a real Xvfb
         shell: bash
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest tests/test_headless.py -m e2e -o addopts="" -p no:rerunfailures -v -rs | tee headless-report.txt
-      # The six cases or nothing: a run in which one of them skipped checked nothing.
+          python -m pytest tests/test_headless.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -p no:rerunfailures -v -rs | tee headless-report.txt
+      # The eight cases or nothing: a run in which one of them skipped checked nothing.
       - name: Refuse a run in which the real-Xvfb cases did not all run
         shell: bash
         run: |
@@ -439,8 +475,8 @@ jobs:
           text = pathlib.Path("headless-report.txt").read_text(encoding="utf-8", errors="ignore")
           m = re.search(r"(\d+) passed", text)
           passed = int(m.group(1)) if m else 0
-          if passed < 6:
-              print(f"only {passed} of the 6 real-Xvfb cases ran", file=sys.stderr)
+          if passed < 8:
+              print(f"only {passed} of the 8 real-Xvfb cases ran", file=sys.stderr)
               sys.exit(1)
           print(f"{passed} cases ran")
           PY
@@ -461,8 +497,60 @@ jobs:
           python-version: "3.12"
           architecture: arm64
       - run: python -m pip install -e .
+      - id: engine
+        uses: ./.github/actions/engine-candidate
+        with:
+          core: "false"
       - name: an ARM64 Python gets the engine and the engine starts
-        run: python tests/arm64/host_probe.py
+        shell: bash
+        run: |
+          if [ "${{ steps.engine.outputs.mode }}" = "candidate" ]; then
+            python tests/arm64/host_probe.py "$RUNNER_TEMP/engine-candidate/engine/art"
+          else
+            python tests/arm64/host_probe.py
+          fi
+
+  # The workflows and the Markdown that describes them agree (docs/releasing.md).
+  docs-match-workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: ./.github/actions/workflow-map
+
+  # THE WHEEL AND THE SDIST ARE BUILT ONCE, HERE. The gate signs these files, publish.yml uploads these files, and a
+  # repository downstream installs them (.github/actions/engine-candidate, `core_run`).
+  package-dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write       # the signature of who built these files
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip build hatchling
+      - run: python -m build --wheel --sdist --no-isolation --outdir dist .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: package-dist
+          path: dist/
+          if-no-files-found: error
+      # WHO BUILT THESE FILES, signed as soon as they exist: a line downstream (Selenium, Puppeteer, MCP) does not wait for the verdict
+      # of this round, it checks this signature (`gh attestation verify`, signer this file, source digest this commit). It says nothing
+      # about the tests: the verdict `gate` signs does. Never on a pull request, which signs nothing.
+      - if: github.event_name == 'merge_group' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-'))
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      # publish.yml refuses a ledger that misses a version the index serves, and it asks after the browser of the release is
+      # public. Last, so a red here keeps the files and their signature.
+      - name: the ledger of the line records every version the index serves
+        if: startsWith(github.ref, 'refs/heads/engine/firefox-')
+        run: python scripts/release_line.py covered
 
   # ONE CONTEXT FOR THE BRANCH PROTECTION, and that is the reason this job
   # exists. The protection used to list `tests (windows-latest)` and
@@ -494,6 +582,7 @@ jobs:
   # for every platform the seal ships.
   branding-is-retail:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
@@ -531,7 +620,7 @@ jobs:
             # A seal from the patch series: the sealed commit is the Mozilla tag with
             # the series applied, on no remote. Rebuild it the way the engine's CI did.
             git init -q series
-            git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
+            python scripts/ci_git_network.py git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
             git -C series checkout -q FETCH_HEAD
             python series/tools/engine.py materialize --into engine
             # A series with closed directories (a CLOSED.json in a folder, tools/closed.py of the series) builds the sealed commit only with their files, which
@@ -555,7 +644,7 @@ jobs:
           cd engine
           git remote add origin https://github.com/oss-invisible/firefox_antidetect_patch
           git sparse-checkout set --no-cone /scripts/ /python/mozbuild/
-          git fetch -q --depth 1 --filter=blob:none origin "${{ steps.seal.outputs.source }}"
+          python ../scripts/ci_git_network.py git fetch -q --depth 1 --filter=blob:none origin "${{ steps.seal.outputs.source }}"
           git checkout -q FETCH_HEAD
           cd ..
           fi
@@ -601,7 +690,7 @@ jobs:
             *[!A-Za-z0-9._/-]*) echo "ci/engine-line names '$ref', which is not a ref"; exit 1 ;;
           esac
           git init -q series-line
-          git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "$ref" || {
+          python scripts/ci_git_network.py git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "$ref" || {
             echo "ci/engine-line names '$ref' and the patch series has no such ref: change the line to the branch of the engine line of the release"
             exit 1; }
           git -C series-line checkout -q FETCH_HEAD
@@ -833,7 +922,7 @@ jobs:
           fetch-depth: 0
       # THE WRAPPER A TAG IS PROVED WITH (ci/wrapper-proof.json) is checked here, on every pull request, push and merge group, so an error in
       # a release-next pull request shows at review time and not on the tag: the file is well formed (40 hex), the commit exists in the
-      # wrapper's repository, and its pyproject pins exactly invisible_core==<this tree's version>. The tag repeats the checks (wrapper-proof.yml).
+      # wrapper's repository, and its pyproject pins exactly invisible_core==<this tree's version>. publish.yml's `gate` repeats the checks.
       # Steps of this light job, not a job of their own: the account is capped at 20 jobs. The commit is fetched by actions/checkout with the
       # job's token, never anonymously (anonymous calls share 60 an hour per runner address: a red for a reason that is not ours).
       - id: proof
@@ -849,8 +938,7 @@ jobs:
           path: wrapper-proof
       - name: the wrapper commit it names pins this core
         run: |
-          # The version proof is judged where a release is (`proof-scope`: a release/* pull request, a push to main, a merge group; the tag has its own text
-          # in wrapper-proof.yml). Elsewhere the file is the previous release's and cannot pin this tree: the form and the commit above are still checked.
+          # The version proof is judged where a release is (`proof-scope`: a release/* pull request, a push to main, a merge group, and publish.yml). Elsewhere the file is the previous release's and cannot pin this tree: the form and the commit above are still checked.
           # The check is skipped only when `proof-scope` prints exactly `not-judged`: a script that dies or prints nothing leaves the check to run.
           if [ "$(python3 scripts/wrapper_on_this_core.py proof-scope)" = "not-judged" ]; then
             echo "the version proof is not judged in this run (see the line above)"
@@ -859,8 +947,8 @@ jobs:
           fi
       # THE SERIES RUN THE FILE NAMES (`series_run`, written by `write-wrapper-proof` from the `release-plan` artifact of the series' candidate run
       # or of its published-gate run) must have concluded success, and its plan must name the same wrapper commit and the seal's series commit:
-      # the wrapper this core is proved with is the one that run proved. The text is scripts/verify_series_run.sh, the same file the `series-run`
-      # job of wrapper-proof.yml runs on the tag, so the tag repeats this check word for word. Downloaded with the job's token; a download
+      # the wrapper this core is proved with is the one that run proved. The text is scripts/verify_series_run.sh, the same file publish.yml's `gate`
+      # runs, so a release repeats this check word for word. Downloaded with the job's token; a download
       # that fails is red, never a pass. A run with no plan is red.
       - name: the series run it names ran that wrapper commit
         env:
@@ -921,16 +1009,24 @@ jobs:
 
   # THE WIDE JUDGE (#419). tests/test_every_value_of_a_seed_is_held.py holds the digests of every value 2,000 seeds give, on every leg of
   # `tests`; `python tests/_every_value_of_a_seed.py wide` takes them over 200,000 seeds and compares them with its HELD_WIDE, which reaches
-  # the rare seeds 2,000 do not. Before it, `python tests/_no_impossible_value.py wide` checks on the same 200,000 seeds that none gives a
-  # value no real machine has (the invariants of tests/_no_impossible_value.py, each with its source). It runs where a value of a seed can move: on every push to main, and on a pull request or a merge group that
+  # the rare seeds 2,000 do not. The invariants of a seed's machine are not taken here: tests/test_every_rule_holds_on_every_combination.py
+  # reads each one, in the suite, on every combination of the fields it reads. It runs where a value of a seed can move: on every push to main, and on a pull request or a merge group that
   # touches the package (src/), its build, the judge or this job. scripts/wide_judge_needed.py decides, with its reason in the step summary
   # (tested by tests/test_wide_judge_needed.py); an event it does not know is red. Anywhere else the job says so and is green, so `gate`
   # requires `success` and a skip is never a pass. One leg, on Linux: the hand, read whole, has a digest for each system (the last bit of its
-  # floats is the libm's), and every other surface is the same on Linux and Windows. The step summary gives the seconds it took and the
-  # processors it had: 200,000 seeds took 6 to 9 minutes on 16 processors.
-  wide-judge:
+  # floats is the libm's), and every other surface is the same on Linux and Windows. The seeds are cut in intervals: `wide-judge-piece`
+  # judges a fifth of them on each runner (in one job these steps took 56 minutes) and `wide-judge`, the one verdict, is red unless the
+  # pieces cover every seed once. A piece that fails leaves `wide-judge` skipped, which `gate` counts as red.
+  wide-judge-piece:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        judge:
+          - {name: wide, command: tests/_every_value_of_a_seed.py wide-piece wide}
+          - {name: wide-as-before, command: tests/_every_value_of_a_seed.py wide-piece wide-as-before}
+        piece: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -947,27 +1043,58 @@ jobs:
           python-version: "3.12"
       - if: steps.decide.outputs.run == 'true'
         run: python -m pip install -e ".[dev]"
-      - name: no impossible value over 200,000 seeds
+      - name: a fifth of the 200,000 seeds
         if: steps.decide.outputs.run == 'true'
         shell: bash
         run: |
           start=$SECONDS
-          python tests/_no_impossible_value.py wide
-          echo "the invariants took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+          python ${{ matrix.judge.command }} ${{ matrix.piece }} 5 wide-judge-piece.json
+          echo "${{ matrix.judge.name }} ${{ matrix.piece }} took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: steps.decide.outputs.run == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: wide-judge-${{ matrix.judge.name }}--${{ matrix.piece }}
+          path: wide-judge-piece.json
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  wide-judge:
+    needs: wide-judge-piece
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: python3 scripts/wide_judge_needed.py
+      - if: steps.decide.outputs.run == 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - if: steps.decide.outputs.run == 'true'
+        run: python -m pip install -e ".[dev]"
+      - if: steps.decide.outputs.run == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          pattern: wide-judge-wide--*
+          path: pieces/wide
+      - if: steps.decide.outputs.run == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          pattern: wide-judge-wide-as-before--*
+          path: pieces/wide-as-before
       - name: every value of 200,000 seeds, against HELD_WIDE
         if: steps.decide.outputs.run == 'true'
-        shell: bash
-        run: |
-          start=$SECONDS
-          python tests/_every_value_of_a_seed.py wide
-          echo "the wide judge took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python tests/_every_value_of_a_seed.py wide-verdict wide pieces/wide
       - name: the prefs of 200,000 seeds with the GPU pref put back as three, against the digests of before
         if: steps.decide.outputs.run == 'true'
-        shell: bash
-        run: |
-          start=$SECONDS
-          python tests/_every_value_of_a_seed.py wide-as-before
-          echo "the wide judge as before took $((SECONDS - start)) s on $(nproc) processors" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python tests/_every_value_of_a_seed.py wide-verdict wide-as-before pieces/wide-as-before
 
   # RULE ci-14: A NEW ROW OF ci/regressions.json IS PROVED RED ON OLD BY GITHUB, NOT BY A PERSON. For every row this branch adds against main (a test id that main's
   # registry does not have), the job checks out the parent of the row's `fix` commit, runs only that row's test there (the test file from the head, over the old
@@ -1068,6 +1195,29 @@ jobs:
             git show "origin/main:scripts/$f" > "$d/$f"
           done
           python "$d/ci_red_on_main.py" --root . --base "$BASE_SHA" --head "$HEAD_SHA" --junit "$d/red-on-main.xml"
+      # A TEST THAT EXISTS IS NOT WEAKENED (.claude/rules/test.md). scripts/ci_tests_not_weakened.py reads from git the test files the pull request
+      # changes. The judge is read from origin/main: while main has none, the step accepts and warns that the check is off. The only way
+      # out is the label `test-corrected-from-source`, which only the pm sets.
+      - name: a pull request does not weaken a test that exists
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "a $EVENT run (a push to main, or a merge_group) has no labels of its own: its pull request was judged by this step"
+            exit 0
+          fi
+          d="$RUNNER_TEMP/notweak"
+          mkdir -p "$d"
+          if ! git show origin/main:scripts/ci_tests_not_weakened.py > "$d/ci_tests_not_weakened.py" 2>/dev/null; then
+            echo "::warning::the check is off: main's judge has no script (scripts/ci_tests_not_weakened.py), so no test of this pull request was checked"
+            exit 0
+          fi
+          python "$d/ci_tests_not_weakened.py" --root . --base "$BASE_SHA" --head "$HEAD_SHA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
         with:
@@ -1080,13 +1230,46 @@ jobs:
   noreply-identity:
     uses: ./.github/workflows/noreply-identity.yml
 
+  # The zone name the core declares for a pair (zone, country) is the one the official Firefox shows on a Windows PC of
+  # that pair: the machine's time zone and region are set, the build is started plain and a page reads the zone.
+  zone-names-are-the-ones-of-windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    # The profile of the browser is made in TEMP: on D:, like every Windows job that launches a browser
+    # (tests/test_ci_windows_temp_is_on_d.py).
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - name: read captures/REQUEST.json
+        id: request
+        shell: bash
+        run: python scripts/retail/capture_request.py | tee -a "$GITHUB_OUTPUT"
+      - name: fetch, verify and extract the official build
+        shell: bash
+        run: python scripts/retail/firefox_build.py fetch --version "${{ steps.request.outputs.firefox_version }}" --work "$RUNNER_TEMP/ff"
+      - name: set each time zone and region, read the zone from a page
+        shell: bash
+        run: python scripts/retail/zone_names_on_windows.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/zones"
+
   gate:
-    needs: [noreply-identity, tests, regressions-prove, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
+    needs: [noreply-identity, tests, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge]
+            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, docs-match-workflows, package-dist]
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      actions: read          # the jobs of every attempt of the run
+      contents: read
+      id-token: write        # to sign the verdict
+      attestations: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - name: refuse unless every matrix job succeeded
         env:
           # The same condition as the `if:` of wrapper-on-this-core and wrapper-unit-on-this-core
@@ -1104,11 +1287,19 @@ jobs:
           echo "default-selection-stays-inside: ${{ needs.default-selection-stays-inside.result }}"
           echo "default-selection-stays-inside-windows: ${{ needs.default-selection-stays-inside-windows.result }}"
           echo "engine-born-in-the-job: ${{ needs.engine-born-in-the-job.result }}"
+          echo "linux-deps-headless: ${{ needs.linux-deps-headless.result }}"
           echo "headless-display: ${{ needs.headless-display.result }}"
           echo "wrapper-job-needed: ${{ needs.wrapper-job-needed.result }}"
           echo "wrapper-on-this-core: ${{ needs.wrapper-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
           echo "wrapper-unit-on-this-core: ${{ needs.wrapper-unit-on-this-core.result }} (required: $WRAPPER_JOB_REQUIRED)"
+          echo "wide-judge-piece: ${{ needs.wide-judge-piece.result }}"
           echo "wide-judge: ${{ needs.wide-judge.result }}"
+          echo "docs-match-workflows: ${{ needs.docs-match-workflows.result }}"
+          test "${{ needs.docs-match-workflows.result }}" = "success"
+          echo "package-dist: ${{ needs.package-dist.result }}"
+          test "${{ needs.package-dist.result }}" = "success"
+          echo "zone-names-are-the-ones-of-windows: ${{ needs.zone-names-are-the-ones-of-windows.result }}"
+          test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "success"
           test "${{ needs.noreply-identity.result }}" = "success"
           test "${{ needs.tests.result }}" = "success"
           # Never skipped, so never waved through: a leg with nothing to prove is green by saying "no new row".
@@ -1121,8 +1312,10 @@ jobs:
           test "${{ needs.default-selection-stays-inside.result }}" = "success"
           test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
           test "${{ needs.engine-born-in-the-job.result }}" = "success"
+          test "${{ needs.linux-deps-headless.result }}" = "success"
           test "${{ needs.headless-display.result }}" = "success"
           # Never skipped: where nothing can move a value of a seed, the job says so and is green.
+          test "${{ needs.wide-judge-piece.result }}" = "success"
           test "${{ needs.wide-judge.result }}" = "success"
           # The decision itself must have been made: without it the job below would
           # read as "not needed" and a skip would pass.
@@ -1139,3 +1332,37 @@ jobs:
             test "${{ needs.wrapper-on-this-core.result }}" = "skipped"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "skipped"
           fi
+      # Red for a job run again until green, a skip nobody declared or a cancel (the rows above see only the last attempt).
+      - id: verdict
+        uses: ./.github/actions/verdict
+        with:
+          needs: ${{ toJSON(needs) }}
+          declared-skips: ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
+      # THE SIGNED VERDICT publish.yml asks for: only of a round of an engine line or of the merge queue, and only when the
+      # wrapper's tests ran on this core. A pull request never signs.
+      - name: the version and the engine of the files to sign
+        id: sign
+        if: needs.wrapper-job-needed.outputs.run == 'true' && (github.event_name == 'merge_group' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-')))
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, pathlib, re
+          seal = json.loads(pathlib.Path("src/invisible_core/seal.json").read_text(encoding="utf-8"))["tag"]
+          revision = re.search(r"^CORE_REVISION = (\d+)", pathlib.Path("src/invisible_core/_version.py").read_text(encoding="utf-8"), re.M).group(1)
+          print("engine-tag=%s" % seal)
+          print("version=%s.%s.0" % (seal.split("-")[1], revision))
+          PY
+      - if: steps.sign.outcome == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          name: package-dist
+          path: dist
+      - if: steps.sign.outcome == 'success'
+        uses: ./.github/actions/attest-verdict
+        with:
+          report: ${{ steps.verdict.outputs.report }}
+          seal: src/invisible_core/seal.json
+          engine-tag: ${{ steps.sign.outputs.engine-tag }}
+          package-name: invisible-core
+          package-version: ${{ steps.sign.outputs.version }}
+          package-files: |
+            dist/*

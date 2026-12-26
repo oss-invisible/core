@@ -51,12 +51,12 @@ def test_the_order_of_the_personas_moves_no_seed():
         assert pick_option(seed, "gpu.persona", personas) == pick_option(seed, "gpu.persona", personas[::-1])
 
 
-def test_the_clean_render_seed_list_is_exact():
-    """The calibrated clean values, each as likely as the others. 0 is not one: three C++ sites read
-    `zoom.stealth.fpp.hw_seed` as off when it is 0 (maxTouchPoints, pointer and hover, the audio noise)."""
-    rows = TABLES["webgl_render_noise_seeds"].rows([])
-    assert sorted(o.value for o in rows) == [5, 6, 9, 11, 16, 19, 20, 28]
-    assert len({o.p * 1000 // o.q for o in rows}) == 1
+def test_the_render_noise_seed_of_every_seed_is_its_own():
+    """Any positive int32, from the seed's own stream: 2000 seeds give 2000 different values, none 0, so two machines
+    with the same GPU do not draw the same noise. Known-bad: a list of eight values, shared by every user."""
+    values = [generate_profile(seed).webgl.render_noise_seed for seed in range(2000)]
+    assert len(set(values)) == 2000
+    assert all(0 < value < 2**31 for value in values)
 
 
 def test_the_browsing_table_stays_a_credible_history_length():

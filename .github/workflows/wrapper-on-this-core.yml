@@ -1,7 +1,6 @@
 name: wrapper-on-this-core
 
-# THE WRAPPER'S E2E ON THIS CORE, as a reusable workflow: ci.yml calls it (where `wrapper-job-needed` says) and
-# wrapper-proof.yml calls it for publish.yml, on the tagged commit. One text, two callers. The checkout of the core is the
+# THE WRAPPER'S E2E ON THIS CORE, as a reusable workflow: ci.yml calls it, where `wrapper-job-needed` says. The checkout of the core is the
 # default one: the commit of the caller's event (the merge of a pull request, a push, the commit a tag names).
 # Why the job exists, when it is required and what it checks: the comment above `wrapper-job-needed` in ci.yml.
 
@@ -9,12 +8,12 @@ on:
   workflow_call:
     inputs:
       wrapper-sha:
-        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where wrapper-proof.yml passes nothing and each leg reads ci/wrapper-proof.json."
+        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where the caller passes nothing and each leg reads ci/wrapper-proof.json."
         type: string
         required: false
         default: ""
       wrapper-branch:
-        description: "The branch of the wrapper that commit is the head of (`main`, or the branch of the line), resolved once by the caller (ci.yml: `wrapper-job-needed`). `main` runs the e2e on the published engine, any other branch on the engine of the candidate that ci/engine-candidate.json names. Empty only on a release, where wrapper-proof.yml passes nothing and the engine is the published one."
+        description: "The branch of the wrapper that commit is the head of (`main`, or the branch of the line), resolved once by the caller (ci.yml: `wrapper-job-needed`). `main` runs the e2e on the published engine, any other branch on the engine of the candidate that ci/engine-candidate.json names. Empty only on a release, where the caller passes nothing and the engine is the published one."
         type: string
         required: false
         default: ""
@@ -28,7 +27,16 @@ env:
   STEALTHFOX_SECURITY_STATE: ${{ github.workspace }}/ci/security-state
 
 jobs:
+  # THE LINUX PACKAGES ARE READ FROM UBUNTU'S ARCHIVE BY ONE JOB, never by a leg: a slow mirror took a leg past its time limit with no step red. The wrapper's
+  # linux-deps.yml is called (not copied): it keeps the .deb files in a cache and hands them to this run as the artifact of a repository apt reads from disk.
+  linux-deps:
+    uses: oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53 # release/77.x
+    with:
+      name: wrapper-on-this-core
+      packages: xvfb
+      playwright_wrapper_ref: ${{ inputs.wrapper-sha || 'main' }}
   wrapper-on-this-core:
+    needs: [linux-deps]
     name: wrapper-on-this-core (${{ matrix.os }}, part ${{ matrix.part }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -79,7 +87,7 @@ jobs:
       # pull request declares with ONE line, `wrapper-ref: <branch>`). A leg never asks the network for a branch, so a call that fails
       # cannot take one leg down, and a branch that moves in the middle of the run cannot give two legs different commits. The step below
       # takes the input as it is (40 lower-case hex; empty or malformed is red, never a fallback to a branch). On a tag or a manual run
-      # (a release) wrapper-proof.yml passes nothing and it is the commit ci/wrapper-proof.json declares: the wrapper release that pins
+      # (a release) the caller passes nothing and it is the commit ci/wrapper-proof.json declares: the wrapper release that pins
       # THIS core, because the wrapper's main pins the previous core until the wrapper is released and would be red by construction.
       - id: wrapper_sha
         name: which commit of the wrapper this leg checks out (the one the caller resolved)
@@ -130,7 +138,7 @@ jobs:
           if [ -n "$RELEASE" ]; then
             VERSION="$(python scripts/wrapper_on_this_core.py proof-version --event "$EVENT" --ref-type "$REF_TYPE" --ref-name "$REF_NAME")"
             BASE="$(python scripts/wrapper_on_this_core.py previous-release --published PUBLISHED.json --version "$VERSION")"
-            git rev-parse --verify -q "refs/tags/$BASE^{commit}" > /dev/null || git fetch --no-tags origin "refs/tags/$BASE:refs/tags/$BASE"
+            git rev-parse --verify -q "refs/tags/$BASE^{commit}" > /dev/null || python scripts/ci_git_network.py git fetch --no-tags origin "refs/tags/$BASE:refs/tags/$BASE"
           fi
           if ! git rev-parse --verify -q "$BASE^{commit}" > /dev/null; then
             echo "cannot read $BASE: it is not known what the base has" >&2
@@ -159,12 +167,26 @@ jobs:
           python -m pip install "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
           python -m pip install --force-reinstall --no-deps .
           python -c "import invisible_core; print('core under test:', invisible_core.__file__)"
+      - name: The Linux packages (the run's linux-deps job, no mirror)
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
       - name: system libraries and a virtual display (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb
-          sudo "$(which python)" -m playwright install-deps firefox
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
       # THE ENGINE OF THE ROUND. A round whose wrapper is a branch of a line (`wrapper-branch` is not `main`) runs the e2e on the engine of the candidate that
       # ci/engine-candidate.json names (decision of 20/12): the zip of the artifact of the candidate's run is downloaded, its sha256 is checked against the pointer BEFORE anything
       # is unpacked, the browser is sealed with the tag of the candidate (the seal the gate of the series gives its binary under test) and FF, INVPW_BINARY_PATH and
@@ -212,6 +234,17 @@ jobs:
       - name: the GeoIP database (made by the wrapper, same bytes every run)
         working-directory: wrapper
         run: python scripts/ci_lab_geoip.py build
+      # The rows wrapper.e2e.stock_twin compare the browser with the official retail Firefox of the same version, and a missing
+      # reference is red (tests/_retail_reference.py of the wrapper). The wrapper's own action assumes the wrapper is the
+      # root of the workspace, so its two commands are here: the fetch of this core (signature and sha256) and where it is.
+      - name: the retail Firefox 159.0 (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/retail"
+          python scripts/retail/firefox_build.py fetch --version 159.0 --work "$work"
+          python wrapper/scripts/dualstack_probe.py retail-env --work "$work" >> "$GITHUB_ENV"
       - name: the wrapper's tests that stand on the core, part ${{ matrix.part }}
         timeout-minutes: 12
         run: |
@@ -242,7 +275,7 @@ jobs:
           set -o pipefail   # or tee would swallow pytest's exit code
           CASES="test_a_killed_client_leaves_no_engine_process or test_after_close_no_process_of_the_session_is_left"
           WANT=2
-          RUN=(python -m pytest tests/test_the_engine_is_born_in_the_job.py -m e2e -o addopts="" -v -rs -p no:cacheprovider)
+          RUN=(python -m pytest tests/test_the_engine_is_born_in_the_job.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
           if [ "$RUNNER_OS" = "Linux" ]; then
             CASES="$CASES or test_an_interrupted_client_leaves_no_engine_process"
             WANT=3
@@ -270,7 +303,7 @@ jobs:
           INVPW_BINARY_PATH: ${{ env.FF }}
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          python -m pytest tests/test_a_launch_registers_nothing_to_start_at_sign_in.py -m e2e -o addopts="" -v -rs -p no:cacheprovider | tee signin-report.txt
+          python -m pytest tests/test_a_launch_registers_nothing_to_start_at_sign_in.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider | tee signin-report.txt
           python - <<'PY'
           import pathlib, re, sys
           text = pathlib.Path("signin-report.txt").read_text(encoding="utf-8", errors="ignore")
@@ -283,7 +316,7 @@ jobs:
       # A CHANGE OF THE PERSONA FILE REACHES THE PAGES OF THE REAL ENGINE (both OSes). `Browser.applyPersonaLive` is the one message that
       # carries the zone and the languages of the contexts and the prefs of the closed list; only the engine of the round can say that a page
       # reads the new values afterwards and that a message with anything wrong in it writes nothing (rule T90: every new surface of the binary
-      # has an e2e that calls it). One part only: the answer is the same on all. The five cases (two reads after a change, three refusals) or nothing: a
+      # has an e2e that calls it). One part only: the answer is the same on all. The persona file's cases, the two of the policy, the one of the storage and the one of a context's init script, or nothing: a
       # run in which they skipped checked nothing. An engine that does not know the command answers each with a protocol error: red, as it must be.
       - name: a change of the persona file reaches the pages (the real engine)
         # `!cancelled()`: the proof of the persona runs after a red of the step before it too (a red of another test of the part must not hide whether the persona
@@ -294,7 +327,7 @@ jobs:
           INVPW_BINARY_PATH: ${{ env.FF }}
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
-          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py -m e2e -o addopts="" -v -rs -p no:cacheprovider)
+          RUN=(python -m pytest tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py tests/test_the_engine_answers_the_policy_of_a_frame.py tests/test_the_engine_reads_and_writes_the_local_storage_of_an_origin.py tests/test_a_context_init_script_runs_once_e2e.py -m e2e -o addopts="" -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -v -rs -p no:cacheprovider)
           if [ "$RUNNER_OS" = "Linux" ]; then
             RUN=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${RUN[@]}")
           fi
@@ -304,8 +337,8 @@ jobs:
           text = pathlib.Path("persona-live-report.txt").read_text(encoding="utf-8", errors="ignore")
           m = re.search(r"(\d+) passed", text)
           passed = int(m.group(1)) if m else 0
-          if passed < 5:
-              print(f"only {passed} of the 5 persona-live cases passed (a skip checked nothing)", file=sys.stderr)
+          if passed < 9:
+              print(f"only {passed} of the 9 cases of the persona file, of the policy, of the storage and of the init script passed (a skip checked nothing)", file=sys.stderr)
               sys.exit(1)
           print(f"{passed} cases passed")
           PY

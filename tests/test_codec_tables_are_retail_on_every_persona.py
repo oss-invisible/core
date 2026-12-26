@@ -1,12 +1,9 @@
-"""The declared media tables are retail Windows's on every persona.
+"""The declared media tables are retail Windows's on every persona, for the card the persona declares.
 
-Each GPU name the pool presents covers generations with and without VP8, VP9
-and AV1 hardware decoders (SanitizeRenderer.cpp: "GeForce GTX 980" is every
-GeForce 900 and later), so the page cannot tell, and every persona keeps retail
-Windows's answer. Until 2026-11-01 the pool also had Direct3D 10 class
-personas (vs_4_0 / vs_4_1, GeForce 8800 GTX, Intel 945GM), whose renderer said
-they had no such decoders, and those answered software only; they left the pool
-(no Windows 11 driver) and the branch for them with it.
+Retail Windows answers the same for every codec on every persona but one: AV1 is decoded by the video block of the
+device, and a card without an AV1 decoder (the makers' matrices, data/machine/video_decode.json) decodes it in
+software. Its decode_support says "sw" and its AV1 rows of decodingInfo are not power efficient, so the page reads
+what `gpu.device` can do. Every other persona keeps retail Windows's answer.
 """
 from __future__ import annotations
 
@@ -17,18 +14,24 @@ from types import SimpleNamespace
 import pytest
 
 import invisible_core
-from invisible_core.prefs import _WIN_DECODING_INFO, _apply_codecs
+from invisible_core.prefs import compose
+from invisible_core.prefs.media import NODES, _WIN_DECODING_INFO
 
 pytestmark = pytest.mark.unit
 
-POOL = Path(invisible_core.__file__).parent / "_fpforge" / "data" / "webgl_gpu_pool.json"
+MACHINE = Path(invisible_core.__file__).parent / "data" / "machine"
+POOL = MACHINE / "webgl_gpu_pool.json"
+#: The devices whose maker's matrix gives no AV1 decoder (NVIDIA NVDEC matrix: GeForce 900 and GTX 16; Intel
+#: media-driver: Kaby Lake, Coffee Lake and Ice Lake; AMD: Polaris and Renoir).
+NO_AV1 = {"gtx980_58278", "gtx1650_62101", "uhd620_2145", "uhd630_2145", "icl_2145", "rx580_21925", "renoir_21925"}
+AV1_INFO = ("video/mp4|av01|", "video/webm|av01|")
 
 
-def tables(renderer, av1=True):
+def tables(renderer, device="rtx3060_62101", av1=True):
     codec = SimpleNamespace(av1_enabled=av1, webm_encoder_enabled=True,
                             mediasource_webm=True, mediasource_mp4=True)
-    prefs = {}
-    _apply_codecs(prefs, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
+    codecs = [n for n in NODES if all(p.startswith(("codec.", "gpu.")) for p in n.parents)]
+    prefs = compose(codecs, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer, device=device)))
     support = dict(l.split("|", 1) for l in prefs["zoom.stealth.media.decode_support"].split(chr(10)))
     return support, prefs["zoom.stealth.media.decoding_info"]
 
@@ -38,14 +41,31 @@ def windows_renderers():
     return sorted({e["prefs"]["zoom.stealth.webgl.renderer"] for e in pool["win"]})
 
 
-@pytest.mark.parametrize("renderer", windows_renderers())
-def test_every_persona_keeps_retail_windows_answers(renderer):
-    support, info = tables(renderer)
-    for mime in ("video/avc", "video/vp8", "video/vp9", "video/av1"):
-        assert support[mime] == "swhw", (renderer, mime)
-    assert info == _WIN_DECODING_INFO
+def persona_devices():
+    by_renderer = json.loads((MACHINE / "win_gfx_devices.json").read_text(encoding="utf-8"))["by_renderer"]
+    return [(r, d["label"]) for r in windows_renderers() for d in by_renderer[r]]
 
 
-def test_av1_off_is_no():
-    support, _ = tables("ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)", av1=False)
+def test_the_devices_without_av1_are_of_the_pool():
+    assert NO_AV1 < {label for _, label in persona_devices()}
+
+
+@pytest.mark.parametrize("renderer, device", persona_devices())
+def test_av1_is_what_the_declared_card_decodes(renderer, device):
+    support, info = tables(renderer, device)
+    for mime in ("video/avc", "video/hevc", "video/vp8", "video/vp9"):
+        assert support[mime] == "swhw", (device, mime)
+    rows = info.split(chr(10))
+    retail = _WIN_DECODING_INFO.split(chr(10))
+    if device in NO_AV1:
+        assert support["video/av1"] == "sw", device
+        assert rows == [r[:-3] + "110" if r.startswith(AV1_INFO) else r for r in retail], device
+    else:
+        assert support["video/av1"] == "swhw", device
+        assert rows == retail, device
+
+
+@pytest.mark.parametrize("device", ["rtx3060_62101", "gtx980_58278"])
+def test_av1_off_is_no(device):
+    support, _ = tables("ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)", device, av1=False)
     assert support["video/av1"] == "no"

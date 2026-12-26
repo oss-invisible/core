@@ -283,6 +283,22 @@ def test_an_engine_that_hangs_is_ended_with_its_whole_tree(run, tmp_path, monkey
     assert not run.out_dir.exists() and list(run.work_root.iterdir()) == []
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("mode", ["ok", "hang"])
+def test_the_engine_of_a_generation_is_ended_from_its_launch_and_no_environment_of_the_machine_is_read(run, tmp_path, monkeypatch, mode):
+    monkeypatch.setenv("FAKE_ENGINE_PIDFILE", str(tmp_path / "launch.pids"))
+    read = []
+    real_environ = psutil.Process.environ
+    monkeypatch.setattr(psutil.Process, "environ", lambda self: (read.append(self.pid), real_environ(self))[1])
+    if mode == "hang":
+        monkeypatch.setattr(gen, "_wait_for_exit", lambda proc, timeout_s: None)
+        with pytest.raises(gen.GenerationError, match="did not finish"):
+            run(mode)
+    else:
+        assert run(mode)["ok"] is True
+    assert read == [], "the machine was searched for the engine's tree: the environment of %d processes was read" % len(read)
+
+
 class _Proc:
     def __init__(self, raises=None, code=0):
         self.raises, self.code = raises, code
@@ -481,10 +497,11 @@ def test_just_under_ten_days_is_not_a_warning():
 
 
 @pytest.mark.unit
-def test_ten_days_exactly_is_a_warning_that_says_the_engine_ignores_the_crlite_filter_until_its_first_sync():
-    """cert_storage/src/lib.rs:464-481: the engine ignores a CRLite filter installed ten days ago or more and falls back to OCSP until its first sync."""
+def test_ten_days_exactly_is_a_warning_that_says_the_engine_ignores_the_crlite_filter():
+    """cert_storage/src/lib.rs:464-481: the engine ignores a CRLite filter installed ten days ago or more and falls back to OCSP."""
     text = gen.age_warning(_updated(CRLITE_MAX_AGE_S), NOW)
-    assert text and "10 days ago" in text and "ignores the CRLite filter until its first sync" in text and "invisible-playwright fetch" in text
+    assert text and "10 days ago" in text and "ignores the CRLite filter" in text and "invisible-playwright fetch" in text
+    assert "first sync" not in text, "nothing in this engine syncs the collections"
     assert "another engine build" not in text
     assert "10 days ago" in gen.age_warning(_updated(CRLITE_MAX_AGE_S + 1), NOW)
     assert "15 days ago" in gen.age_warning(_updated(15 * 86400 + 5), NOW)
@@ -496,7 +513,7 @@ def test_a_generation_made_by_another_engine_build_is_a_warning_only_when_it_is_
     for age in (3 * 86400, CRLITE_MAX_AGE_S - 1, -3600):
         assert gen.age_warning(_updated(age), NOW, made_by_another_build=True) is None, age
     both = gen.age_warning(_updated(12 * 86400), NOW, made_by_another_build=True)
-    assert both and "12 days ago" in both and "another engine build" in both and "ignores the CRLite filter until its first sync" in both and "invisible-playwright fetch" in both
+    assert both and "12 days ago" in both and "another engine build" in both and "ignores the CRLite filter" in both and "invisible-playwright fetch" in both
     assert "another engine build" in gen.age_warning(_updated(CRLITE_MAX_AGE_S), NOW, made_by_another_build=True)
 
 
@@ -514,7 +531,7 @@ def test_a_generation_records_the_moment_it_was_made_in_its_result_file_and_noth
 @pytest.mark.parametrize("garbage", ["", "yesterday", "2026-13-45T00:00:00Z", None, 17])
 def test_a_date_that_cannot_be_read_is_a_warning(garbage):
     text = gen.age_warning(garbage, NOW)
-    assert text and "age is unknown" in text and "ignores the CRLite filter until its first sync" in text and "invisible-playwright fetch" in text
+    assert text and "age is unknown" in text and "ignores the CRLite filter" in text and "invisible-playwright fetch" in text
 
 
 # --- the launch line is the caller's -----------------------------------------------------------------------------------------------------------------

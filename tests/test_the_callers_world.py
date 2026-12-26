@@ -45,10 +45,9 @@ class _Engine(EventListeners):
         return {"result": {"value": "ran in %s" % (params or {}).get("executionContextId")}}
 
 
-def test_install_declares_the_callers_world_beside_the_utility_world():
+def test_the_list_of_a_page_declares_the_callers_world_beside_the_utility_world():
     engine = _Engine()
     inj = InjectedScript(engine, S)
-    inj.install()
     inj.add_init_script("window.stub = 1")
     scripts = [p["scripts"] for m, p in engine.sent if m == "Page.setInitScripts"][-1]
     assert scripts == [

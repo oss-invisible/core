@@ -266,24 +266,17 @@ def test_a_commit_the_repository_does_not_have_is_a_skip_reason(tmp_path):
 def test_no_seed_ever_produces_a_zero_hardware_seed():
     """`zoom.stealth.fpp.hw_seed` is not only a seed - it is a gate.
 
-    Three C++ sites read it and act only when it is > 0: maxTouchPoints
-    (Navigator.cpp), pointer/hover (nsMediaFeatures.cpp) and the audio noise
-    (AnalyserNode.cpp). A session whose value is 0 therefore keeps a clean
+    Two C++ sites read it and act only when it is > 0: maxTouchPoints
+    (Navigator.cpp) and pointer/hover (nsMediaFeatures.cpp). A session whose value is 0 therefore keeps a clean
     render hash AND silently reverts to the host's real touch, pointer and
-    audio behaviour - on touch-capable Windows hardware, a capability appearing
+    behaviour - on touch-capable Windows hardware, a capability appearing
     where the persona says there is none.
 
-    0 is genuinely clean for the render hash, and it is not in the table of
-    the render-noise seeds: a value cannot be both a seed and an off-switch.
+    So 0 is never a seed: a value cannot be both a seed and an off-switch.
     """
-    from invisible_core._fpforge.pick import pick_option
-    from invisible_core._fpforge.generate import TABLES
+    from invisible_core._fpforge.profile import _render_noise_seed_of
 
-    rows = TABLES["webgl_render_noise_seeds"].rows([])
-    assert 0 not in {o.value for o in rows}, (
-        "0 is in the table; every seed drawing it loses touch, pointer "
-        "and audio spoofing while looking perfectly configured")
-    zeros = [s for s in range(3000) if pick_option(s, "webgl.render_noise_seed", rows) == 0]
+    zeros = [s for s in range(3000) if _render_noise_seed_of(s) == 0]
     assert not zeros, f"{len(zeros)} seeds produce hw_seed 0, e.g. {zeros[:5]}"
 
 
@@ -313,17 +306,6 @@ def test_the_emitted_hardware_seed_is_positive_for_every_seed():
         assert isinstance(value, int) and value > 0, (
             f"seed {seed} emits hw_seed {value!r}; the C++ guards read that as "
             f"'spoofing off' for touch, pointer and audio")
-
-
-def test_the_pool_still_offers_real_per_session_diversity():
-    """Removing a value must not collapse the pool to something that stops
-    separating sessions."""
-    from invisible_core._fpforge.pick import pick_option
-    from invisible_core._fpforge.generate import TABLES
-
-    rows = TABLES["webgl_render_noise_seeds"].rows([])
-    seen = {pick_option(s, "webgl.render_noise_seed", rows) for s in range(3000)}
-    assert len(seen) >= 6, f"only {len(seen)} distinct hardware seeds: {sorted(seen)}"
 
 
 # ── the Windows system-font surface (a Profile field, not a constant) ───────
@@ -452,7 +434,16 @@ def test_the_font_manifest_travels_with_the_profile():
     from invisible_core._fpforge import generate_profile
     manifest = generate_profile(42).font.manifest
     assert manifest.count("\nF|") >= 60, "famiglie assenti dal manifest"
-    assert manifest.count("\nA|") >= 40, "the alias table is missing"
+    #: 55: the 17 localized names of the bundled fonts and 38 of the FontSubstitutes of the reference registry, sDirectWriteSubs and
+    #: the optical sizes. The same Firefox 159 retail (BuildID 20261022150525, Windows 11 26200) answers the seven
+    #: optical-size names (Segoe UI Variable Display/Small, five Sitka sizes) when a page asks for them before their
+    #: family, and draws the fallback only after the family was asked for; the engine answers them always (2a769b85).
+    #: The difference is compared with retail by the family_first reading of the wrapper's
+    #: tests/test_the_font_names_are_those_of_retail_e2e.py, where it is declared (F357).
+    #: kFontSubstitutes of StandardFonts-win10.inc is not
+    #: one of the sources: gfxDWriteFontList applies it only under
+    #: resistFingerprinting (RFPTarget::UseHardcodedFontSubstitutes).
+    assert manifest.count("\nA|") == 55, "the alias table is not the one of retail"
     assert manifest.count("\nS|") >= 100, "the per-script fallback table is missing"
     #: ⛔ The `L|` row is NOT asserted any more, and it was taken out of the
     #: manifest on 2026-08-17. It was dead data protected by a test: the
@@ -466,14 +457,22 @@ def test_the_font_manifest_travels_with_the_profile():
     assert prefs["zoom.stealth.fonts.manifest"] == manifest
 
 
-def test_the_manifest_is_ascii_and_carries_no_control_bytes():
+def test_the_manifest_is_ascii_but_for_the_localized_names_and_carries_no_control_bytes():
     """The C++ reader is a getline plus a split, kept deliberately trivial, and
     the manifest is now a Python literal rather than a file - which is exactly
     where this project has corrupted text before, by letting an escape sequence
     through. A raw string keeps the two backslashes in the alias comment as
-    backslashes; this checks the result rather than trusting the prefix."""
+    backslashes; this checks the result rather than trusting the prefix.
+
+    The one non-ASCII text is the name of an `A|` record: the localized family
+    name of a bundled font, as its name table carries it, in UTF-8."""
     from invisible_core._fpforge.profile import FONT_MANIFEST
-    assert FONT_MANIFEST.isascii()
+    for line in FONT_MANIFEST.splitlines():
+        parts = line.split("|")
+        if parts[0] == "A" and len(parts) == 3:
+            assert parts[1].isprintable() and parts[2].isascii(), line
+        else:
+            assert line.isascii(), line
     # chr(), not escapes: a literal like the one this line used to hold
     # EVALUATES to a control character, and test_marker_vocabulary rejects that
     # on sight - correctly, because it cannot tell a test naming the byte from a

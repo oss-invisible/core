@@ -58,7 +58,7 @@ the run the day it is written; nobody keeps a list.
         request, a push and a tag): that run concluded success, and its `release-plan` names the same wrapper commit and the
         seal's series commit; a 'published' plan also comes from published-gate.yml on main, by hand, and names the seal's tag.
     wrapper_on_this_core.py proof-scope
-        reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REF_TYPE and GITHUB_HEAD_REF (the variables every step has) and says whether the
+        reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REF_TYPE, GITHUB_HEAD_REF and GITHUB_BASE_REF (the variables every step has) and says whether the
         version of ci/wrapper-proof.json is judged HERE (see `proof_scope`): prints `strict` or `not-judged` on stdout and the
         reason on stderr (and in the step summary). Exit 0 either way; an event it does not know is `strict`.
     wrapper_on_this_core.py check-wrapper-proof --file PATH --wrapper DIR --version V
@@ -361,7 +361,7 @@ def collect_nodes(wrapper: Path, env: dict):
         # deselect every e2e node: the legs list what they run, all of it.
         cmd = [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
                "-m", "e2e or not e2e", rel]
-        done = subprocess.run(cmd, cwd=wrapper, env=env, capture_output=True, text=True)
+        done = subprocess.run(cmd, cwd=wrapper, env=dict(env, PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8")
         nodes = [ln.strip() for ln in done.stdout.splitlines() if ln.startswith(rel + "::")]
         if done.returncode != 0 or not nodes:
             # A leg that fell back to the whole file would run what another leg runs too.
@@ -478,7 +478,7 @@ def _ls_remote_heads(branch: str) -> str:
     failed = []
     for attempt in range(1, LS_REMOTE_ATTEMPTS + 1):
         try:
-            done = subprocess.run(cmd, capture_output=True, text=True, timeout=LS_REMOTE_TIMEOUT_SECONDS)
+            done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=LS_REMOTE_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             failed.append(f"attempt {attempt}: did not answer within {LS_REMOTE_TIMEOUT_SECONDS} s")
             continue
@@ -637,7 +637,7 @@ def leg_sha(name: str, event: str, ref_type: str | None, given: str | None, proo
 
     Outside a release the caller hands the commit and the leg takes it as it is: empty or not 40 lower-case hex
     characters is red, and there is never a fallback to a branch. A release (``is_release_event``) hands nothing
-    (wrapper-proof.yml has no `needs:`): `wrapper-sha` is the commit of ``proof_file``."""
+    (no job before the legs resolves it): `wrapper-sha` is the commit of ``proof_file``."""
     if name not in _LEG_INPUTS:
         raise WrapperRefError(f"`{name}` is not an input of the wrappers' legs ({', '.join(_LEG_INPUTS)})")
     given = given or ""
@@ -648,8 +648,8 @@ def leg_sha(name: str, event: str, ref_type: str | None, given: str | None, proo
                              "call it only outside a release (the `else` of the step that says where the judge is read from)")
         if given:
             raise _leg_error(name, f"on a release (event `{event}`) the commit is read from {PROOF_FILE}, and the caller passed one as well "
-                                   "(two sources); wrapper-proof.yml passes no input",
-                             "remove the `with:` from the job of wrapper-proof.yml that calls this workflow")
+                                   "(two sources); a release passes no input",
+                             "remove the `with:` from the job that calls this workflow")
         # The rule of a release has one text: `choose_wrapper_ref` (the commit the proof file declares).
         return choose_wrapper_ref(event, None, ref_type=ref_type, proof_file=proof_file)
     if not given:
@@ -723,15 +723,45 @@ PROOF_NOT_JUDGED = ("the version proof is judged in the release/* pull request, 
                     "ci/wrapper-proof.json is written by step 4c of the release")
 
 
-def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "") -> tuple[bool, str]:
+#: The files whose change by a pull request makes it a release, whatever its branch is called (release_proof.py refuses to run on a `release/*` one).
+RELEASE_FILES = ("ci/wrapper-proof.json", "src/invisible_core/_version.py")
+
+
+def changed_release_files(cwd=".") -> tuple[str, ...] | None:
+    """The RELEASE_FILES this pull request changes: HEAD is the merge commit the checkout of a pull request is on, its first parent the base.
+    None when HEAD is not a merge commit or git cannot say: the caller judges."""
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+
+    if git("rev-parse", "-q", "--verify", "HEAD^2").returncode != 0:
+        return None
+    done = git("diff", "--name-only", "HEAD^1", "HEAD", "--", *RELEASE_FILES)
+    return tuple(done.stdout.split()) if done.returncode == 0 else None
+
+
+def line_ahead_of_the_seal(base_ref: str, seal_tag: str | None) -> str | None:
+    """Why no proof of a version can exist on this base: it is the line `release/<N>.x` and the seal still names an engine older than N, which is
+    published only by the release itself. None for any other base (`main` has no number), for the line of the sealed engine and for a seal whose
+    tag cannot be read: the caller judges."""
+    line = re.fullmatch(r"release/(\d+)\.x", base_ref or "")
+    engine = re.fullmatch(r"firefox-(\d+)(?:-candidate)?", seal_tag or "")
+    if line is None or engine is None or int(line[1]) <= int(engine[1]):
+        return None
+    return f"the base is `{base_ref}` and the seal still names {seal_tag}: no proof of this line can exist before firefox-{line[1]} is published"
+
+
+def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "",
+                changed: tuple[str, ...] | None = (), base_ref: str = "", seal_tag: str | None = None) -> tuple[bool, str]:
     """(strict, why): does this run judge the version of ci/wrapper-proof.json (the wrapper commit pins THIS core, and the series run it
     names ran THIS seal)?
 
     The file is written by step 4c of the release, from the release-plan of a green run of the series, and a proof of a version exists only
     after that version's seal: between the seal and the release the file is the PREVIOUS release's and cannot pin this tree. So it is judged
     where a release is: a tag or a manual run (``is_release_event``), a merge group, a push to main, and a pull request whose head branch is
-    `release/*`. Anywhere else (a pull request from another branch, a push of another branch) the form of the file and the existence of its
-    commit are still checked, and the version proof is not. An event this function does not know is strict: it is red, never skipped."""
+    `release/*` or that changes one of RELEASE_FILES (``changed``; None, when that cannot be read, is judged too). Anywhere else (a pull
+    request from another branch that leaves both alone, a push of another branch) the form of the file and the existence of its
+    commit are still checked, and the version proof is not. Nor is it in a pull request into a line that is ahead of the seal
+    (``line_ahead_of_the_seal``), whatever it changes. An event this function does not know is strict: it is red, never skipped."""
     if is_release_event(event, ref_type or None):
         return True, f"event `{event}` is a release"
     if event == "merge_group":
@@ -739,10 +769,19 @@ def proof_scope(event: str, ref: str = "", ref_type: str = "", head_ref: str = "
     if event == "push":
         if ref == "refs/heads/main":
             return True, "a push to main"
+        if ref.startswith("refs/heads/release/"):
+            return True, "a push to a release line (publish.yml promotes it)"
         return False, PROOF_NOT_JUDGED
     if event == "pull_request":
+        ahead = line_ahead_of_the_seal(base_ref, seal_tag)
+        if ahead:
+            return False, ahead
         if (head_ref or "").startswith("release/"):
             return True, f"the head branch `{head_ref}` is a release branch"
+        if changed is None:
+            return True, "the files of the pull request cannot be read: judged, never skipped"
+        if changed:
+            return True, f"the pull request changes {', '.join(changed)}"
         return False, PROOF_NOT_JUDGED
     return True, f"the event `{event}` has no rule: judged as a release, never skipped"
 
@@ -925,6 +964,15 @@ def previous_release(published, version: str) -> str:
     return "v" + max(lower, key=_version_key)
 
 
+def release_of_declared_commit(published, version: str) -> str:
+    """The tag of the release a declared commit is compared with. A commit whose own version is already in ``published["released"]`` still says the number of
+    the last release, so that release is the one; a commit with a number of its own is compared with the highest one below it."""
+    released = published.get("released") if isinstance(published, dict) else None
+    if isinstance(released, list) and any(isinstance(e, dict) and e.get("version") == version for e in released) and _VERSION.fullmatch(version):
+        return "v" + version
+    return previous_release(published, version)
+
+
 def project_version(pyproject_text: str) -> str:
     import tomllib
     version = tomllib.loads(pyproject_text).get("project", {}).get("version")
@@ -985,8 +1033,10 @@ def proof_version(event: str, ref_type: str | None, ref_name: str, root: Path | 
 def _cmd_previous_release(args) -> int:
     try:
         published = json.loads(Path(args.published).read_text(encoding="utf-8"))
-        version = args.version or project_version(Path(args.pyproject).read_text(encoding="utf-8"))
-        print(previous_release(published, version))
+        if args.version:
+            print(previous_release(published, args.version))
+        else:
+            print(release_of_declared_commit(published, project_version(Path(args.pyproject).read_text(encoding="utf-8"))))
     except (OSError, ValueError, ProofError) as exc:
         print(f"previous-release: {exc}", file=sys.stderr)
         return 1
@@ -1008,8 +1058,15 @@ def _cmd_tree_version(_args) -> int:
 
 
 def _cmd_proof_scope(_args) -> int:
-    strict, why = proof_scope(os.environ.get("GITHUB_EVENT_NAME", ""), os.environ.get("GITHUB_REF", ""),
-                              os.environ.get("GITHUB_REF_TYPE", ""), os.environ.get("GITHUB_HEAD_REF", ""))
+    event = os.environ.get("GITHUB_EVENT_NAME", "")
+    try:
+        seal = json.loads((Path(__file__).resolve().parents[1] / "src" / "invisible_core" / "seal.json").read_text(encoding="utf-8"))
+        seal_tag = str(seal["tag"])
+    except (OSError, ValueError, KeyError, TypeError):
+        seal_tag = None
+    strict, why = proof_scope(event, os.environ.get("GITHUB_REF", ""), os.environ.get("GITHUB_REF_TYPE", ""),
+                              os.environ.get("GITHUB_HEAD_REF", ""), changed_release_files() if event == "pull_request" else (),
+                              os.environ.get("GITHUB_BASE_REF", ""), seal_tag)
     if strict:
         print(f"proof-scope: the version of ci/wrapper-proof.json is judged here ({why})", file=sys.stderr)
     else:
@@ -1034,7 +1091,7 @@ def _cmd_check_wrapper_proof(args) -> int:
         declared = read_wrapper_proof(args.file)
         pyproject = wrapper / "pyproject.toml"
         text = pyproject.read_text(encoding="utf-8") if pyproject.is_file() else None
-        done = subprocess.run(["git", "-C", str(wrapper), "rev-parse", "HEAD"], capture_output=True, text=True)
+        done = subprocess.run(["git", "-C", str(wrapper), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8")
         head = done.stdout.strip() if done.returncode == 0 else None
         problems = proof_problems(declared, text, head, args.version)
     except (OSError, ValueError, ProofError) as exc:  # a file that cannot be read or parsed is red, never a pass

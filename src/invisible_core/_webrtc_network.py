@@ -13,10 +13,8 @@ all, IPv4 included, so what the core writes must be exactly what that parser acc
 THE IPv6 ADDRESS OF THE HOST IS NOT A FIELD OF THIS DECLARATION. With ``v6=1`` the engine puts a placeholder in the interface list and
 replaces it with the IPv6 address of the exit that the core measured (:attr:`invisible_core._exit.Exit.v6`), which the ``road`` of the
 proxy commands carries as ``exit.v6`` (the address, or ``None`` when the exit has none), with or without UDP. A home host's temporary
-IPv6 address IS the address of its exit, so this is what a retail Windows PC has, and the core draws nothing for it. The engine still
-asks once per exit for a STUN binding, from the servers the core writes in the pref ``stealthfox.network.exit_stun_servers``
-(:data:`invisible_core.prefs.EXIT_STUN_SERVERS_PREF`, the list of the UDP measurement, :mod:`invisible_core._udp_exit`); the answer is
-not the host address. The exit of a context that has a proxy of its own is told to the engine with ``Browser.setContextProxy`` (its
+IPv6 address IS the address of its exit, so this is what a retail Windows PC has, and the core draws nothing for it. The engine
+asks no server for it. The exit of a context that has a proxy of its own is told to the engine with ``Browser.setContextProxy`` (its
 ``road``: ``exit.v6`` is the IPv6 address of the exit of that context, or ``None`` when it has none; ``Exit.families`` reads the family from it).
 
 IPv6 IS ONE FACT FOR THE WHOLE BROWSER, AND IT IS THE EXIT'S. ``v6=1`` means the exit of the session has IPv6 on the road the

@@ -11,6 +11,7 @@ import pytest
 
 from invisible_core._fpforge import profile as P
 from invisible_core._fpforge.generate import REGISTRY, generate_profile
+from invisible_core import prefs as prefs_module
 from invisible_core.prefs import translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
@@ -32,7 +33,8 @@ def test_every_persona_is_the_untuned_machine():
     assert fonts == {UNTUNED + (P.COVERAGE_LADDERS[UNTUNED],)}
 
 
-def test_a_pinned_key_reaches_the_prefs_with_its_own_ladder():
+def test_a_pinned_key_reaches_the_prefs_with_its_own_ladder(monkeypatch):
+    monkeypatch.setattr(prefs_module.sys, "platform", "linux")  # the engine that snaps to the table
     prefs = _prefs(pin={"font.cleartype_gamma": 1400, "font.cleartype_contrast": 50})
     assert prefs["gfx.font_rendering.cleartype_params.gamma"] == 1400
     assert prefs["gfx.font_rendering.cleartype_params.enhanced_contrast"] == 50
@@ -51,4 +53,4 @@ def test_baseline_protection_is_on_with_only_its_canvas_target():
     prefs = _prefs()
     assert prefs["privacy.baselineFingerprintingProtection"] is True
     assert prefs["privacy.baselineFingerprintingProtection.overrides"] == (
-        "-ScreenAvailToResolution,-MaxTouchPointsCollapse")
+        "-ScreenAvailToResolution,-MaxTouchPointsCollapse,+DeviceSensors")  # +DeviceSensors: no motion event of the host

@@ -1,13 +1,8 @@
 {
-  "_generated": {
-    "generator": "scripts/retail/gen_tables.py:webgpu",
-    "captures": [
-      "firefox-159.0/windows-11-desktop/2026-10-31-dpr1",
-      "firefox-159.0/windows-11-desktop/2026-10-31-dpr1.25",
-      "firefox-159.0/windows-11-desktop/2026-10-31-dpr1.5",
-      "firefox-159.0/windows-11-desktop/2026-10-31-dpr1.75",
-      "firefox-159.0/windows-11-desktop/2026-10-31-dpr2"
-    ],
+  "_meta": {
+    "source": "captures/firefox-159.0/windows-11-desktop/2026-10-31-dpr1, captures/firefox-159.0/windows-11-desktop/2026-10-31-dpr1.25, captures/firefox-159.0/windows-11-desktop/2026-10-31-dpr1.5, captures/firefox-159.0/windows-11-desktop/2026-10-31-dpr1.75, captures/firefox-159.0/windows-11-desktop/2026-10-31-dpr2",
+    "sha256": "79acf8bf1b33047250464688ba1891f4bcb42232a973274e64583bdbbb3eed4a",
+    "script": "scripts/retail/gen_tables.py",
     "edit": "never by hand"
   },
   "features": [

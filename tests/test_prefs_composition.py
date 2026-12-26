@@ -93,6 +93,11 @@ DELIBERATE = {
     # declared it and the engine used its own compiled default of 10 ms, which
     # measured gave 79% of the intervals tighter than a real 60 Hz can deliver.
     "stealthfox.humanize.stepMs",
+    # public API only, and not a pref of the browser: the machine these prefs
+    # declare (persona_file.MACHINE_PREF), which the wrapper's server reads from
+    # a plain Playwright launch given them. The direct launch starts Firefox
+    # itself, with no server to tell.
+    "invisible.server.machine",
 }
 
 

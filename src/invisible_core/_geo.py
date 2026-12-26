@@ -29,18 +29,15 @@ import base64
 import copy
 import functools
 import ipaddress
-import os
 import queue
 import re
 import socket
-import ssl
 import sys
 import threading
 import time
-import types
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 from urllib.parse import quote, urlsplit
-# At import, as in prefs.py: zoneinfo resolves its search path from the real
+# At import, as in prefs: zoneinfo resolves its search path from the real
 # platform the first time it is imported.
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -51,14 +48,16 @@ import urllib3.connectionpool
 import urllib3.contrib.socks
 import urllib3.exceptions
 import urllib3.util.connection
-import urllib3.util.ssl_
 
-from . import _udp_exit, environment
+from . import _trust, _udp_exit
+from .constants import USER_AGENT
 from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
 from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
 from ._locale import SessionLocale, _decide
 from ._proxy import ProxyEndpoint, Road, parse_proxy, road_of
+from ._trust import Trust as _SharedTrust
+from ._zone_name import exit_zone_name, given_zone
 
 
 class GeoTimezoneError(RuntimeError):
@@ -558,9 +557,8 @@ def _proxies_for(endpoint: ProxyEndpoint, road: Road, by_name: bool = False, add
     given a URL whose host is an address or a name, so ``requests`` writes ``CONNECT <host>:443``. The endpoint is what
     :func:`invisible_core._proxy.parse_proxy` read, the one reader of what the caller wrote, so the measurement and the browser cannot
     disagree on the host, the port or the credentials. Credentials are URL-encoded. The userinfo is there whenever the endpoint has credentials
-    (``ProxyEndpoint.has_credentials``: a username or a password). On a SOCKS road an empty username still offers no authentication, as in
-    Firefox (``netwerk/socket/nsSOCKSIOLayer.cpp``, the method 0x02 only with a username) and in PySocks (``username and password``), so the
-    bytes to a SOCKS proxy do not change."""
+    (``ProxyEndpoint.has_credentials``: a username or a password). On a SOCKS road the greeting is Firefox's (:class:`_FirefoxSocks`):
+    a username asks for authentication, a password with no username does not."""
     scheme = road.name_scheme if by_name else road.scheme
     assert scheme is not None, "this road has no probe of that form"
     named = endpoint.host if address is None else address
@@ -586,6 +584,25 @@ def _proxy_authorization(username: str, password: str) -> Dict[str, str]:
     return {"Proxy-Authorization": "Basic " + base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")}
 
 
+# ⛔ THE ``CONNECT`` OF A PROBE IS BUILT IN ONE PLACE, for the tunnel to port 443 (:class:`_TimedTunnel`) and to port 80
+# (:func:`_connect_to_port_80`), and it is the one the browser of the session sends: ``nsHttpConnection::MakeConnectString``
+# (``netwerk/protocol/http/nsHttpConnection.cpp``), HTTP/1.1 with these headers in this order. ``http.client`` writes another one (no
+# ``User-Agent``, no ``Proxy-Connection``, and before Python 3.12 ``HTTP/1.0`` with no ``Host``), which a proxy may refuse to the probe
+# and not to the browser.
+def _connect_head(host: str, port: int, authorization: Optional[str]) -> bytes:
+    """The bytes of the ``CONNECT`` to ``host`` (an IPv6 literal without its brackets) and ``port``; ``authorization`` is the value of
+    ``Proxy-Authorization`` (:func:`_proxy_authorization`), ``None`` when the proxy has no credentials."""
+    authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    lines = [f"CONNECT {authority} HTTP/1.1",
+             f"User-Agent: {USER_AGENT}",
+             "Proxy-Connection: keep-alive",
+             "Connection: keep-alive",
+             f"Host: {authority}"]
+    if authorization is not None:
+        lines.append(f"Proxy-Authorization: {authorization}")
+    return ("\r\n".join(lines) + "\r\n\r\n").encode("ascii")
+
+
 # ⛔ THE ADDRESS FAMILY OF AN ECHO IS FORCED ON THE REQUEST'S OWN SOCKET, never on
 # the process. Until this change a direct echo swapped urllib3's GLOBAL
 # `allowed_gai_family` for its whole duration under one process-wide lock, so N
@@ -599,57 +616,7 @@ _V4_SOURCE = ("0.0.0.0", 0)
 _V6_SOURCE = ("::", 0)
 
 
-# ⛔ THE FILE OF CERTIFICATE AUTHORITIES A MEASURE TRUSTS IS READ ONCE PER MEASURE, BEFORE THE CLOCK OF ANY PROBE STARTS, and every probe of the
-# measure verifies against that one context (:class:`_SharedTrust`). ``urllib3`` makes a TLS context and reads the whole bundle into it (the
-# ``certifi`` file, about 140 authorities) for EVERY connection: a measure makes about ten TLS connections to the echoes at once, so the
-# first measure of a process (the first use of TLS in it: nothing is warm) had every probe wait for ten reads of the file taking turns under
-# the GIL (measured: 10 contexts at once 0.53 s, each one held up to 0.53 s, on a PC; a runner with two processors goes past the 1.5 s that
-# is half of the slice of a probe, and a probe that waited that long is ``unmeasured``). The context is the one ``urllib3`` makes for
-# ``verify=<bundle>``, with the arguments it gives (``create_urllib3_context`` of the default protocol and a required certificate) and the
-# bundle ``requests`` itself picks for the pool (``cert_verify``): the same options, ciphers, versions and protocols, so the ClientHello that
-# reaches the proxy and the echo is the one it was (a retail Firefox does not read a file for each connection either).
-class _SharedTrust:
-    """One TLS context that trusts the bundle ``requests`` hands every pool of a measure (``REQUESTS_CA_BUNDLE``, ``CURL_CA_BUNDLE`` or its own
-    file), made once by :meth:`of_requests`. :meth:`apply` hands it to the pool of a request (the TLS to the destination) and
-    :attr:`context` to the proxy manager of an HTTPS proxy (the TLS to the proxy): the pool then reads no file."""
-
-    def __init__(self, bundle: str, context: "ssl.SSLContext") -> None:
-        self.bundle = bundle
-        self.context = context
-
-    @classmethod
-    def of_requests(cls) -> "Optional[_SharedTrust]":
-        """The context of the bundle ``requests`` is about to use for a ``verify=True`` request, or ``None`` when that trust is not one
-        readable file (a directory, a path that is not there): the requests then keep what they do on their own."""
-        try:
-            with requests.Session() as session:
-                verify = session.merge_environment_settings("https://echo.invalid/", {}, None, None, None)["verify"]
-            pool = types.SimpleNamespace()   # what ``cert_verify`` writes the trust of a pool on
-            requests.adapters.HTTPAdapter().cert_verify(pool, "https://echo.invalid/", verify, None)
-            bundle = getattr(pool, "ca_certs", None)   # a directory of authorities is set as ``ca_cert_dir``, not here
-            if not isinstance(bundle, str) or not os.path.isfile(bundle):
-                return None
-            # The arguments with which ``urllib3.connection._ssl_wrap_socket_and_match_hostname`` makes the context of a connection that was
-            # given none, then what ``ssl_wrap_socket`` does with ``ca_certs``.
-            context = urllib3.util.ssl_.create_urllib3_context(
-                ssl_version=urllib3.util.ssl_.resolve_ssl_version(None), ssl_minimum_version=None, ssl_maximum_version=None,
-                cert_reqs=urllib3.util.ssl_.resolve_cert_reqs("CERT_REQUIRED"))
-            context.load_verify_locations(cafile=bundle)
-        except (OSError, ssl.SSLError, ValueError, TypeError):
-            return None
-        return cls(bundle, context)
-
-    def apply(self, pool: Any) -> None:
-        """Make ``pool`` (an ``HTTPSConnectionPool`` whose trust ``cert_verify`` just wrote) verify with the shared context: only when its
-        trust is the bundle of this one; any other pool is left as it is."""
-        conn_kw = getattr(pool, "conn_kw", None)
-        if conn_kw is None or getattr(pool, "ca_certs", None) != self.bundle or getattr(pool, "ca_cert_dir", None):
-            return
-        pool.ca_certs = None   # ``ssl_wrap_socket`` reads the file again for a context that is given a ``ca_certs``
-        conn_kw["ssl_context"] = self.context
-
-
-class _BoundAdapter(requests.adapters.HTTPAdapter):
+class _BoundAdapter(_trust.Adapter):
     """An adapter whose pool opens every socket bound to ``source_address`` (when given), and whose tunnels through an HTTP or HTTPS proxy
     wait for the reply to the ``CONNECT`` under the time left of the question (``until``, see :class:`_Bounds`).
 
@@ -665,13 +632,7 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
         self._source_address = source_address
         self._until = until
         self._addresses = addresses
-        self._trust = trust
-        super().__init__(**kwargs)
-
-    def cert_verify(self, conn, url, verify, cert):
-        super().cert_verify(conn, url, verify, cert)
-        if self._trust is not None:
-            self._trust.apply(conn)
+        super().__init__(trust, **kwargs)
 
     def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
         if self._source_address is not None:
@@ -684,10 +645,6 @@ class _BoundAdapter(requests.adapters.HTTPAdapter):
         return _proxy_authorization(*requests.utils.get_auth_from_url(proxy))
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
-        if self._trust is not None:
-            # urllib3 reads ``proxy_ssl_context`` only to open TLS to the proxy itself (urllib3/connection.py:834-836, 875-876 and 943-955, 2.8.0): for an
-            # HTTP proxy the context is kept and never used, so the proxy is not told apart by its scheme here, and the TLS to an HTTPS proxy reads no file either
-            proxy_kwargs.setdefault("proxy_ssl_context", self._trust.context)
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
         if self._until is not None:   # the adapter is made only for a road spoken to by HTTP CONNECT (``Road.http_connect``), whose proxy this is
             manager.pool_classes_by_scheme = {"http": functools.partial(_TimedHTTPPool, until=self._until, addresses=self._addresses),
@@ -739,20 +696,54 @@ def _wait_for_the_connect_reply(until: Optional[float]) -> Optional[float]:
     return left
 
 
+# ⛔ AND ITS ANSWER IS READ IN ONE PLACE, for both ports, by the rule of the browser: the tunnel is open on status 200 and on no other,
+# whatever the HTTP version of the status line (``nsHttpConnection.cpp``, ``responseHead.Status() == 200``); an interim ``1xx`` answer other
+# than 101 is skipped (``nsHttpTransaction.cpp``, ``ParseHead``'s caller). ``http.client`` refuses ``HTTP/2.0 200``, which the browser takes.
+def _open_tunnel(sock: Any, head: bytes) -> None:
+    """Send the ``CONNECT`` ``head`` on ``sock`` and read the answer; ``OSError`` naming the status when it opens no tunnel."""
+    sock.sendall(head)
+    data = b""
+    try:
+        while True:
+            while b"\r\n\r\n" not in data:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+                if len(data) > 65536:
+                    raise ValueError("the head of the answer is too long")
+            status = _status_of(data)
+            if status // 100 != 1 or status == 101 or b"\r\n\r\n" not in data:
+                break
+            data = data.split(b"\r\n\r\n", 1)[1]
+    except ValueError as exc:
+        raise OSError(f"Tunnel connection failed: {exc}") from exc
+    if status != 200:
+        reason = data.split(b"\r\n", 1)[0].decode("latin-1").split(" ", 2)[2:]
+        raise OSError(" ".join([f"Tunnel connection failed: {status}", *reason]))
+
+
 class _TimedTunnel:
-    """The mixin of a connection of urllib3: the socket waits for the reply to the ``CONNECT`` (``_tunnel``, which urllib3 calls once the TCP
-    connection to the proxy, and the TLS one of an HTTPS proxy, are open) for the time left of the question, and has the bound it had before
-    once the tunnel is open. ``_tunnel`` is an internal method of ``http.client`` and urllib3, accepted because no public point sits between the open TCP connection and the read of the reply to the ``CONNECT``; the test of the late CONNECT is the guard (a version of the library that no longer calls ``_tunnel`` leaves the read at half of the slice, and the test turns red)."""
+    """The mixin of a connection of urllib3: its ``_tunnel`` (which urllib3 calls once the TCP connection to the proxy, and the TLS one of
+    an HTTPS proxy, are open) writes the ``CONNECT`` of the browser (:func:`_connect_head`) and waits for the reply for the time left of
+    the question; the socket has the bound it had before once the tunnel is open. ``_tunnel`` is an internal method of ``http.client`` and
+    urllib3, accepted because no public point sits between the open TCP connection and the ``CONNECT``; the tests of the late CONNECT and
+    of the bytes of the CONNECT are the guard (a version of the library that no longer calls ``_tunnel`` turns them red)."""
 
     until: Optional[float] = None
 
     def _tunnel(self) -> None:
         left = _wait_for_the_connect_reply(self.until)
-        if left is None:
-            return super()._tunnel()  # type: ignore[misc]
         bound = self.sock.gettimeout()  # type: ignore[attr-defined]
-        self.sock.settimeout(left)  # type: ignore[attr-defined]
-        super()._tunnel()  # type: ignore[misc]
+        if left is not None:
+            self.sock.settimeout(left)  # type: ignore[attr-defined]
+        headers = self._tunnel_headers  # type: ignore[attr-defined]
+        try:
+            _open_tunnel(self.sock, _connect_head(self._tunnel_host.strip("[]"), self._tunnel_port,  # type: ignore[attr-defined]
+                                                  headers.get("Proxy-Authorization")))
+        except OSError:
+            self.close()  # type: ignore[attr-defined]
+            raise
         self.sock.settimeout(bound)  # type: ignore[attr-defined]
 
 
@@ -861,6 +852,53 @@ def _set_timeout(sock: Any, value: Optional[float]) -> None:
     super(socks.socksocket, sock).settimeout(value)
 
 
+class _FirefoxSocks(socks.socksocket):
+    """A ``socks.socksocket`` whose SOCKS5 greeting is the one of Firefox (``netwerk/socket/nsSOCKSIOLayer.cpp``,
+    ``WriteV5AuthRequest`` and ``ReadV5AuthResponse``): ONE method, ``0x02`` with a username (an empty password included) and ``0x00``
+    without one, and the proxy must choose that one. PySocks offers ``00 02`` when it has a username and a password, and only ``00`` for a
+    username with an empty password, which a proxy that asks for credentials refuses to the probe and not to the browser. The rest of the
+    request, and the errors, are the ones of PySocks (``socksocket._SOCKS5_request``)."""
+
+    def _SOCKS5_request(self, conn: Any, cmd: bytes, dst: Any) -> Any:
+        _type, _addr, _port, _rdns, username, password = self.proxy
+        username, password = username or b"", password or b""
+        method = b"\x02" if username else b"\x00"
+        writer = conn.makefile("wb")
+        reader = conn.makefile("rb", 0)
+        try:
+            writer.write(b"\x05\x01" + method)
+            writer.flush()
+            chosen = self._readall(reader, 2)
+            if chosen[0:1] != b"\x05":
+                raise socks.GeneralProxyError("SOCKS5 proxy server sent invalid data")
+            if chosen[1:2] != method:
+                raise socks.SOCKS5AuthError("All offered SOCKS5 authentication methods were rejected")
+            if username:
+                if len(username) > 255 or len(password) > 255:
+                    raise socks.SOCKS5AuthError("SOCKS5 authentication failed")
+                writer.write(b"\x01" + bytes([len(username)]) + username + bytes([len(password)]) + password)
+                writer.flush()
+                status = self._readall(reader, 2)
+                if status[0:1] != b"\x01":
+                    raise socks.GeneralProxyError("SOCKS5 proxy server sent invalid data")
+                if status[1:2] != b"\x00":
+                    raise socks.SOCKS5AuthError("SOCKS5 authentication failed")
+            writer.write(b"\x05" + cmd + b"\x00")
+            resolved = self._write_SOCKS5_address(dst, writer)
+            writer.flush()
+            reply = self._readall(reader, 3)
+            if reply[0:1] != b"\x05":
+                raise socks.GeneralProxyError("SOCKS5 proxy server sent invalid data")
+            if reply[1] != 0x00:
+                raise socks.SOCKS5Error("{:#04x}: {}".format(reply[1], socks.SOCKS5_ERRORS.get(reply[1], "Unknown error")))
+            bound = self._read_SOCKS5_address(reader)
+            super(socks.socksocket, self).settimeout(self._timeout)
+            return resolved, bound
+        finally:
+            reader.close()
+            writer.close()
+
+
 def _open_through_socks(options: "Dict[str, Any]", destination: "Tuple[str, int]", connect_timeout: Optional[float], until: Optional[float],
                         source_address: "Optional[Tuple[str, int]]", socket_options: Any, register: Any) -> Any:
     """ONE connection through a SOCKS proxy: the TCP connection to the proxy (under ``connect_timeout``, and one address of the name of
@@ -875,7 +913,7 @@ def _open_through_socks(options: "Dict[str, Any]", destination: "Tuple[str, int]
         proxy_host = proxy_host.strip("[]")
     failure: "Optional[BaseException]" = None
     for family, kind, proto, _canonical, address in socket.getaddrinfo(proxy_host, proxy_port, 0, socket.SOCK_STREAM):
-        sock = socks.socksocket(family, kind, proto)
+        sock = _FirefoxSocks(family, kind, proto)
         try:
             register(sock)
             for option in socket_options or ():
@@ -1027,7 +1065,7 @@ class _SocksHTTPSPool(_TimedPool, urllib3.contrib.socks.SOCKSHTTPSConnectionPool
     ConnectionCls = _SocksHTTPSConnection
 
 
-class _SocksAdapter(requests.adapters.HTTPAdapter):
+class _SocksAdapter(_trust.Adapter):
     """An adapter whose requests through a SOCKS proxy are connected as Firefox connects (:class:`_SocksBackup`) under the time left of the
     question (``until``, see :class:`_Bounds`). Made only for a road that is not spoken to by HTTP ``CONNECT``."""
 
@@ -1035,13 +1073,7 @@ class _SocksAdapter(requests.adapters.HTTPAdapter):
                  **kwargs: Any) -> None:
         self._until = until
         self._addresses = addresses
-        self._trust = trust
-        super().__init__(**kwargs)
-
-    def cert_verify(self, conn, url, verify, cert):
-        super().cert_verify(conn, url, verify, cert)
-        if self._trust is not None:
-            self._trust.apply(conn)
+        super().__init__(trust, **kwargs)
 
     def proxy_manager_for(self, proxy, **proxy_kwargs):
         manager = super().proxy_manager_for(proxy, **proxy_kwargs)
@@ -1090,7 +1122,7 @@ def _http_get(url: str, proxies: Optional[Dict[str, str]] = None,
         # roads spoken to by HTTP CONNECT): connected as Firefox connects (:class:`_SocksBackup`).
         return _get_through_socks(url, proxies, timeout)
     if proxies or family == socket.AF_UNSPEC:
-        return requests.get(url, proxies=proxies, timeout=timeout)
+        return _trust.get(url, trust=getattr(timeout, "trust", None), proxies=proxies, timeout=timeout)
     source = _V6_SOURCE if family == socket.AF_INET6 else _V4_SOURCE
     with requests.Session() as session:
         adapter = _BoundAdapter(source, trust=getattr(timeout, "trust", None))
@@ -1148,8 +1180,8 @@ def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Ro
     proxy tunnels to port 80, and a redirect leads to another host.
 
     A road that is spoken to by HTTP ``CONNECT`` (``Road.http_connect``) is spoken to by hand, because ``requests`` sends a plain
-    ``GET <absolute-URL>`` for an ``http://`` URL and never a ``CONNECT``: this one writes ``CONNECT host:80``, and only a ``2xx`` answer
-    to it opens the tunnel. Any other road goes through ``requests`` with the redirect off. ``timeout`` is the pair of ``requests``:
+    ``GET <absolute-URL>`` for an ``http://`` URL and never a ``CONNECT``: this one writes ``CONNECT host:80``, and only a ``200`` answer
+    to it opens the tunnel (:func:`_open_tunnel`). Any other road goes through ``requests`` with the redirect off. ``timeout`` is the pair of ``requests``:
     connecting, then each read. The proxy of the ``CONNECT`` is the ``endpoint`` that ``parse_proxy`` read, never the URL that
     :func:`_proxies_for` built from it. Any other road is a SOCKS one, and ``requests`` opens its tunnel through the connection of
     :class:`_SocksBackup` (``allow_redirects`` is off whatever the connection)."""
@@ -1159,7 +1191,7 @@ def _tunnel_to_port_80(url: str, proxies: Dict[str, str], timeout: Any, road: Ro
     if getattr(timeout, "until", None) is not None:
         resp = _get_through_socks(url, proxies, timeout, allow_redirects=False)     # a SOCKS road: connected as Firefox connects
     else:
-        resp = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=False)
+        resp = _trust.get(url, trust=getattr(timeout, "trust", None), proxies=proxies, timeout=timeout, allow_redirects=False)
     return _TunnelStatus(resp.status_code)
 
 
@@ -1167,11 +1199,7 @@ def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: 
     """The status of ``GET <path>`` on port 80 of ``host`` through the HTTP or HTTPS proxy ``endpoint`` (see
     :func:`_tunnel_to_port_80`). Raises ``OSError`` or ``ValueError`` when no tunnel opens or no status line comes back."""
     connect_timeout, read_timeout = timeout if isinstance(timeout, tuple) else (timeout, timeout)
-    authority = f"[{host}]:80" if ":" in host else f"{host}:80"
-    head = f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n"
-    # the same header as the probes on 443 send, from the same function (`_proxy_authorization`)
-    for name, value in _proxy_authorization(endpoint.username, endpoint.password).items():
-        head += f"{name}: {value}\r\n"
+    head = _connect_head(host, 80, _proxy_authorization(endpoint.username, endpoint.password).get("Proxy-Authorization"))
     addresses = getattr(timeout, "addresses", None)    # those of the name of the proxy, looked up once by the measure (`_proxy_addresses`)
     if addresses is None:
         sock = socket.create_connection((endpoint.host, endpoint.port), timeout=connect_timeout)
@@ -1179,17 +1207,12 @@ def _connect_to_port_80(endpoint: ProxyEndpoint, host: str, path: str, timeout: 
         sock = _udp_exit.connect_in_turn(addresses, lambda address: socket.create_connection((address, endpoint.port), timeout=connect_timeout))
     try:
         if tls_to_proxy:
-            bundle = os.environ.get(environment.CA_BUNDLE) or requests.certs.where()
-            sock = ssl.create_default_context(cafile=bundle).wrap_socket(sock, server_hostname=endpoint.host)
+            sock = _trust.socket_context().wrap_socket(sock, server_hostname=endpoint.host)
         # The reply to the CONNECT is waited for under the time left of the question (`_wait_for_the_connect_reply`); the status line of the
         # origin, after it, under the read half.
         left = _wait_for_the_connect_reply(getattr(timeout, "until", None))
         sock.settimeout(read_timeout if left is None else left)
-        sock.sendall((head + "\r\n").encode("ascii"))
-        answer = _read_head(sock)
-        opened = _status_of(answer)
-        if not 200 <= opened < 300:
-            raise OSError(f"Tunnel connection failed: {opened}")
+        _open_tunnel(sock, head)
         sock.settimeout(read_timeout)
         origin = f"[{host}]" if ":" in host else host     # an IPv6 literal is a Host between brackets (RFC 9110 §7.2)
         sock.sendall(f"GET {path} HTTP/1.1\r\nHost: {origin}\r\nConnection: close\r\n\r\n".encode("ascii"))
@@ -1520,7 +1543,7 @@ class _Probe(NamedTuple):
 class _Answer(NamedTuple):
     """What one probe got, as :func:`judge_probes` reads it: ``address`` is what the echo reported (``None``: the probe failed), ``twin``
     whether the twin of the probe, the same destination on port 80, was tunnelled, and ``refused`` whether the PROXY answered the request
-    without opening the tunnel (a status of HTTP other than a 2xx and a 407, a reply of SOCKS other than 0: the attempt of kind
+    without opening the tunnel (a status of HTTP other than 200 and a 407, a reply of SOCKS other than 0: the attempt of kind
     ``proxy_rejected``). A time that ran out is not a refusal, and neither is a 407 (the credentials)."""
 
     form: str
@@ -1958,10 +1981,10 @@ def ip_to_coordinates(ip: str, mmdb_path: Any) -> "tuple[float, float]":
 
 
 def ip_to_timezone(ip: str, mmdb_path: Any) -> str:
-    """Map ``ip`` to its IANA timezone using the offline mmdb.
+    """Map ``ip`` to the zone name a Windows PC of its country shows, using the offline mmdb.
 
-    Reads the standard MaxMind ``location.time_zone`` field and validates it
-    against the system tz database. Raises :class:`GeoTimezoneError` if the IP
+    Reads the standard MaxMind ``location.time_zone`` field, validates it against the
+    system tz database and names it as Windows does (:mod:`invisible_core._zone_name`). Raises :class:`GeoTimezoneError` if the IP
     is absent from the DB or the zone is missing / not a valid IANA name.
     """
     record = _geo_record(ip, mmdb_path)
@@ -1980,7 +2003,8 @@ def ip_to_timezone(ip: str, mmdb_path: Any) -> str:
         raise GeoTimezoneError(
             f"geoip returned an invalid IANA zone {tz!r} for {ip}: {exc}",
             kind="invalid_timezone") from exc
-    return tz
+    country = ((record.get("country") or {}).get("iso_code") or "").upper() or None
+    return exit_zone_name(tz, country)
 
 
 def ip_to_country(ip: str, mmdb_path: Any) -> Optional[str]:
@@ -2007,7 +2031,8 @@ class _Egress(NamedTuple):
 
 def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
                     *, may_discover: bool = True,
-                    discovery_failure: Optional[BaseException] = None) -> Optional[_Egress]:
+                    discovery_failure: Optional[BaseException] = None,
+                    zone: "Optional[Tuple[str, str]]" = None) -> Optional[_Egress]:
     """The egress address and country, for ``locale="auto"``; None when the
     egress address or its country cannot be known.
 
@@ -2023,8 +2048,9 @@ def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
 
     Two things are NOT the same failure. No address (discovery failed, or there
     is nothing to discover from) and an address the database has no country for
-    return None and say so on stderr; the decision then takes en-US, as a
-    session with no country has no other language to declare. A geoip database
+    return None and say so on stderr, naming the fallback the decision then
+    takes: the language of the country of ``zone`` (the declared timezone and its
+    country), and en-US where there is none. A geoip database
     that cannot be obtained or read RAISES :class:`GeoTimezoneError`
     (``geoip_unavailable``, ``geoip_unreadable``) with the remedy the timezone
     gives: the exit is known, so a language declared without the database would
@@ -2051,24 +2077,25 @@ def _egress_country(egress_ip: Optional[str], proxy: Optional[Dict[str, str]],
                 raise found.seen_error
             ip = found.seen
     except Exception as exc:  # noqa: BLE001
-        _warn_locale_fallback(proxy, f"{type(exc).__name__}: {exc}")
+        _warn_locale_fallback(proxy, f"{type(exc).__name__}: {exc}", zone)
         return None
     if ip is None:
         why = (f"{type(discovery_failure).__name__}: {discovery_failure}"
                if discovery_failure is not None
                else "no egress IP was resolved")
-        _warn_locale_fallback(proxy, why)
+        _warn_locale_fallback(proxy, why, zone)
         return None
     # The address is known: from here on a failure is the DATABASE's, and it
     # refuses like the timezone (`_geoip_database`, `_geo_record`), never en-US.
     country = ip_to_country(ip, _geoip_database(ip, _proxy_is_set(proxy)))
     if country is None:
-        _warn_locale_fallback(proxy, f"the geo DB has no country for {ip}")
+        _warn_locale_fallback(proxy, f"the geo DB has no country for {ip}", zone)
         return None
     return _Egress(ip, country)
 
 
-def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
+def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str,
+                          zone: "Optional[Tuple[str, str]]" = None) -> None:
     """Say that the locale was NOT resolved, on stderr, every time.
 
     Only for a session with no country to declare a language from: no egress
@@ -2076,10 +2103,11 @@ def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
     that cannot be obtained or read is not this case: it refuses the launch
     (:func:`_egress_country`).
 
-    The OUTCOME is en-US, and the timezone is resolved from the SAME egress IP,
-    so with an explicit timezone this can pair a non-US timezone with a US
-    language - recoverable by passing `locale=` explicitly. That is why the
-    signal is loud and never silent.
+    ``zone`` is the declared timezone and its country: the session then takes the
+    language of that country. Without it (no declared zone yet, or a zone that
+    is in no country, like UTC) the outcome is en-US. Either way the language is
+    not measured from the exit, and `locale=` sets it explicitly: that is why
+    the signal is loud and never silent.
     """
     import sys
 
@@ -2090,11 +2118,11 @@ def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str) -> None:
     # the middle it left the warning's own advice glued to the last endpoint line,
     # where neither a reader nor a log grep expects to find it.
     detail = "\n".join("    " + line for line in why.split("\n"))
+    outcome = (f"using the language of {zone[1]}, the country of the timezone {zone[0]}" if zone
+               else "falling back to en-US")
     print(
         f"invisible-core: could not resolve the session locale {where}; "
-        f"falling back to en-US. The timezone is still resolved from the egress "
-        f"IP, so this session may pair a non-US timezone with a US language - "
-        f"pass locale=\"xx-XX\" to set it explicitly.\n"
+        f"{outcome} - pass locale=\"xx-XX\" to set it explicitly.\n"
         f"{detail}",
         file=sys.stderr,
     )
@@ -2215,15 +2243,15 @@ def prepare_session_geo(
     ``udp_stun_servers`` is where a SOCKS5 proxy's UDP exit is measured from: a list of ``"ip:port"`` IPv4
     literals and ``"[ipv6]:port"`` IPv6 literals, ``None`` for the public defaults
     (:data:`invisible_core._udp_exit.DEFAULT_STUN_SERVERS`). A name or
-    a bad port raises ``ValueError`` naming the parameter, with or without a proxy. The Python process measures with it, and the
-    launch writes the same list to the pref the engine reads its servers from, ``stealthfox.network.exit_stun_servers``
-    (``prefs.py``); the browser's environment, argv and pipe never carry it.
+    a bad port raises ``ValueError`` naming the parameter, with or without a proxy. The Python process measures with it; the
+    browser's environment, argv, pipe and prefs never carry it.
 
     ``SessionGeo.exit.udp_verdict`` is always FINAL: this call waits for the UDP exchange, which has no deadline of its own (it ends
     by an answer, a refusal, the control connection closing or the end of nICEr's schedule, 11.1 s:
     :mod:`invisible_core._udp_exit`), so what a page sees of the proxy never depends on the host's speed.
     """
     stun_servers = _udp_exit.stun_servers(udp_stun_servers)
+    timezone = given_zone((timezone or "").strip())  # refused before the network is asked
     proxy_set = _proxy_is_set(proxy)
 
     # ⛔ ONE MEASUREMENT OF THE EXIT, WITH A PROXY OR WITHOUT ONE, reused by the zone, the language, the position, the declared
@@ -2249,7 +2277,7 @@ def session_geo_of(
     where it may not look. An explicit zone does not need the address, so a failure to see one is kept and the zone wins, a proxy
     that answered every echo without opening the tunnel (``kind="proxy_rejected"``) included; the ``"auto"`` branch raises with it
     (:class:`GeoTimezoneError`)."""
-    tz = (timezone or "").strip()
+    tz = given_zone((timezone or "").strip())
     proxy_set = _proxy_is_set(proxy)
     refusal = refusal_of(exit, proxy_set)
     if refusal is not None:
@@ -2283,7 +2311,7 @@ def session_geo_of(
                           where.latitude if where else None,
                           where.longitude if where else None,
                           _decide(locale, egress_ip=egress_ip, proxy=proxy,
-                                  may_discover=False, discovery_failure=egress_err),
+                                  may_discover=False, discovery_failure=egress_err, timezone=tz),
                           where.accuracy if where else None)
     ip: Optional[str] = egress_ip
     try:
@@ -2299,5 +2327,5 @@ def session_geo_of(
     return SessionGeo(zone, exit,
                       where.latitude if where else None,
                       where.longitude if where else None,
-                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False),
+                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False, timezone=zone),
                       where.accuracy if where else None)

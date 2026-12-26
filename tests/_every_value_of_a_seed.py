@@ -5,6 +5,13 @@ module takes them, and is the command that takes them wider or says what moved:
     python tests/_every_value_of_a_seed.py wide-as-before       the same, with the GPU pref put back as the three prefs of before, against the digests of before
     python tests/_every_value_of_a_seed.py against <checkout>   how many seeds differ from that checkout's, and in what
 
+The 200,000 seeds are taken in intervals of 10,000, so several machines can share them: the digest of a surface over the
+200,000 is the sha256 of the sha256 of each interval, in order. The wide judge of CI runs one piece on each machine and
+one verdict over what the pieces wrote, red if the intervals are not every seed once:
+
+    python tests/_every_value_of_a_seed.py wide-piece <wide|wide-as-before> <piece> <pieces> <out.json>
+    python tests/_every_value_of_a_seed.py wide-verdict <wide|wide-as-before> <folder of the pieces' files>
+
 It calls only what the rest of the package and its clients call (`generate_profile`, `translate_profile_to_prefs`,
 `persona_cookies`, `network_to_declare`, `declared_position`, the hand as `Actions` builds it), so the generator can be
 rebuilt under it (`generate_profile` here is the generator's loop: the package's refuses some of the pins below). And
@@ -21,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import random
 import subprocess
 import sys
@@ -37,6 +45,7 @@ from invisible_core import translate_profile_to_prefs  # noqa: E402
 # The loop of the generator and not `generate_profile` of the package, which refuses a pin that makes an impossible
 # machine: the pins below hold what each pin reaches, the taskbar, a codec and the thread count among them.
 from invisible_core._fpforge.generate import REGISTRY, generate_profile  # noqa: E402
+from invisible_core._fpforge.pick import option, pick_option  # noqa: E402
 from invisible_core._cookies import persona_cookies  # noqa: E402
 from invisible_core._exit import Exit, Forms, UNMEASURED  # noqa: E402
 from invisible_core._geoposition import declared_position  # noqa: E402
@@ -70,6 +79,23 @@ PINS = {
     "font": {"font.cleartype_gamma": 2200},
 }
 
+#: The eight values the render-noise seed was drawn from before it was any positive int32 of the seed's own stream. With this variable
+#: set (or `AS_THREE`), every seed gets back the one of those eight it had, pinned: `values` then gives the bytes of before.
+NOISE_AS_BEFORE = "EVERY_VALUE_OF_A_SEED_NOISE_SEED_OF_EIGHT"
+EIGHT_NOISE_SEEDS = (5, 6, 9, 11, 16, 19, 20, 28)
+
+
+def noise_seed_of_before(seed):
+    return pick_option(seed, "webgl.render_noise_seed", [option(value, 1) for value in EIGHT_NOISE_SEEDS])
+
+
+def pins_of(seed, pins):
+    pin = dict(PINS[pins])
+    if os.environ.get(NOISE_AS_BEFORE) or os.environ.get(AS_THREE):
+        pin["webgl.render_noise_seed"] = noise_seed_of_before(seed)
+    return pin
+
+
 LOCALE, ZONE, NOW = "en-US", "America/New_York", 1_700_000_000
 #: An exit with IPv4 alone, measured on no form of destination and no stability: the WebRTC network of a direct launch.
 EXIT = Exit(seen="198.51.100.7", v4="198.51.100.7", v6=None, udp=None, seen_error=None,
@@ -84,19 +110,184 @@ def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
-    return gpu_pref_as_three(prefs) if os.environ.get(AS_THREE) else prefs
+    if not os.environ.get(AS_THREE):
+        return prefs
+    before = with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs))))
+    return with_the_ladder_of_before(lambda profile, platform: before)(profile, platform)
 
 
-#: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref: `wide-as-before` sets it, and the processes of the pool inherit it.
+#: The prefs added after the GPU pref so that a Linux build behaves as the Windows one (F127, F128, F132, F176): the same value for every seed.
+WINDOWS_BUILD_PREFS = (
+    "middlemouse.paste", "middlemouse.scrollbarPosition", "general.autoScroll", "clipboard.autocopy", "middlemouse.openNewWindow",
+    "layout.scrollbars.click_and_hold_track.continue_to_end", "slider.snapMultiplier",
+    "full-screen-api.transition-duration.enter", "full-screen-api.transition-duration.leave", "gfx.font_loader.delay",
+    "content.sink.pending_event_mode", "dom.webgpu.service-workers.enabled",
+    "browser.cache.disk.smart_size.enabled", "browser.cache.disk.capacity", "browser.cache.memory.capacity",
+)
+
+
+def without_the_windows_build_prefs(prefs):
+    """The prefs without `WINDOWS_BUILD_PREFS`, each of which has to be there: a name that is not puts nothing back."""
+    prefs = dict(prefs)
+    for name in WINDOWS_BUILD_PREFS:
+        del prefs[name]
+    return prefs
+
+
+#: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref, without the prefs added since: `wide-as-before` sets it, and the processes of the pool inherit it.
 AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
 
 
+def prefs_of_before(prefs):
+    """The prefs as they were named before: the GPU as three prefs, and the quota in place of the volume it gives."""
+    from invisible_core.prefs.desktop import quota_of_volume_kib
+    prefs = gpu_pref_as_three(prefs)
+    prefs["zoom.stealth.storage.quota_mb"] = quota_of_volume_kib(prefs.pop("zoom.stealth.storage.disk_capacity_kib"))
+    return prefs
+
+
+#: The output latency of every seed before it was drawn from the seed.
+LATENCY_BEFORE_ITS_DRAW = 20
+
+
+def av1_of_before(prefs):
+    """The two codec prefs with AV1 decoded in hardware by every card, which they said before they followed the card
+    (F136, 6ee54375; data/machine/video_decode.json)."""
+    prefs = dict(prefs)
+    support = prefs["zoom.stealth.media.decode_support"]
+    if support.split(chr(10))[-1].split("|") == ["video/av1", "sw"]:
+        prefs["zoom.stealth.media.decode_support"] = support[:-len("sw")] + "swhw"
+    prefs["zoom.stealth.media.decoding_info"] = prefs["zoom.stealth.media.decoding_info"].replace("|av01|110", "|av01|111")
+    return prefs
+
+
 def gpu_pref_as_three(prefs):
-    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`)."""
+    """The prefs with `zoom.stealth.webgl.persona` put back as the three it replaced (`.renderer`, `.vendor`, `.int_params`),
+    with the `force_srgb` pref the core wrote until the engine declared the output colour profile, with the output latency
+    before it was drawn, without the two bounds of the start delay, which did not exist, and without the two prefs of the
+    minimum track size, which the core declared after (their values: tests/test_window_frame_formulas.py).
+    The two pointer capabilities get back the names they had before Firefox's prefs carried them (a3886f47).
+    So do the sample rate, under its name before Firefox's pref (61039d29), the audio noise switch, off and gone with
+    the noise (b7edc1ca), and the overrides of the baseline protection without the motion sensors (333e1224).
+    The card decoding AV1 in hardware is put back too, which the two codec prefs said before they followed the card
+    (data/machine/video_decode.json)."""
     from invisible_core._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, parse_webgl_persona
     prefs = dict(prefs)
+    prefs["gfx.color_management.force_srgb"] = True
+    for name in ("zoom.stealth.screen.min_track_width", "zoom.stealth.screen.min_track_height"):
+        del prefs[name]
     gpu = parse_webgl_persona(prefs.pop(WEBGL_PERSONA_PREF))
     prefs.update(zip(PERSONA_RECORD_KEYS, (gpu["renderer"], gpu["vendor"], gpu["int_params"])))
+    prefs["zoom.stealth.audio.output_latency_ms"] = LATENCY_BEFORE_ITS_DRAW
+    del prefs["zoom.stealth.audio.start_delay_min_ms"], prefs["zoom.stealth.audio.start_delay_max_ms"]
+    for part in ("primary", "all"):
+        prefs["zoom.stealth.pointer." + part] = prefs.pop("ui.%sPointerCapabilities" % part)
+    prefs["zoom.stealth.audio.sample_rate"] = prefs.pop("media.cubeb.force_sample_rate")
+    prefs["zoom.stealth.audio.fp_noise"] = False
+    name = "privacy.baselineFingerprintingProtection.overrides"
+    assert prefs[name].endswith(",+DeviceSensors"), prefs[name]
+    prefs[name] = prefs[name][:-len(",+DeviceSensors")]
+    return av1_of_before(prefs)
+
+
+#: The generic-family table the core declared until the 78, as the pref `zoom.stealth.fonts.generics` and the profile field `hardware.generics`: the
+#: CSS generics now come from the Windows font prefs of the engine's all.js. Kept here only to find the digests of before again: it was the same for
+#: every seed.
+GENERICS = chr(10).join([
+    "-moz-default||Arial",
+    "cursive||Comic Sans MS",
+    "serif|x-math|Cambria Math",
+    "sans-serif|ja|Yu Gothic UI",
+    "serif|ja|Yu Gothic UI",
+    "monospace|ja|Yu Gothic UI",
+    "sans-serif|ko|Malgun Gothic",
+    "serif|ko|Malgun Gothic",
+    "monospace|ko|Malgun Gothic",
+    "sans-serif|zh-CN|Microsoft YaHei UI",
+    "serif|zh-CN|Microsoft YaHei UI",
+    "monospace|zh-CN|Microsoft YaHei UI",
+    "sans-serif|zh-TW|Microsoft JhengHei UI",
+    "serif|zh-TW|Microsoft JhengHei UI",
+    "monospace|zh-TW|Microsoft JhengHei UI",
+    "sans-serif|zh-HK|Microsoft JhengHei UI",
+    "serif|zh-HK|Microsoft JhengHei UI",
+    "monospace|zh-HK|Microsoft JhengHei UI",
+    "serif||Times New Roman",
+    "sans-serif||Arial",
+    "monospace||Consolas",
+])
+
+
+#: The font manifest the core declared until the 78, when it listed the fonts of an older Windows: the same for every seed. Kept only to find the
+#: digests of before again.
+MANIFEST_BEFORE = (HERE / "_font_manifest_before.list").read_bytes().decode("utf-8")
+
+
+def with_the_fonts_of_before(prefs):
+    """The prefs with the generic-family table and the font manifest of before put back."""
+    return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS, "zoom.stealth.fonts.manifest": MANIFEST_BEFORE})
+
+
+def manifest_before_the_localized_names(manifest):
+    """The font manifest without what `e7da90bb` gave it, the same for every seed: the seven optical-size aliases of
+    Sitka and Segoe UI Variable, the names the bundled files declare in other languages (the only rows that are not
+    ascii), and the two lines of the header that say so."""
+    header = ("#   the optical sizes of the bundled variable fonts and their localized names\n"
+              "#   (name table, UTF-8).\n")
+    assert manifest.count(header) == 1
+    manifest = manifest.replace(header, "#   and the optical sizes of the bundled variable fonts.\n")
+    optical = ["A|Segoe UI Variable %s|Segoe UI Variable" % s for s in ("Display", "Small")]
+    optical += ["A|Sitka %s|Sitka" % s for s in ("Banner", "Display", "Heading", "Small", "Subheading")]
+    rows = manifest.split("\n")
+    assert all(rows.count(row) == 1 for row in optical), optical
+    return "\n".join(row for row in rows if row not in optical and not (row.startswith("A|") and not row.isascii()))
+
+
+def prefs_with_the_manifest_of_before_the_localized_names(prefs):
+    name = "zoom.stealth.fonts.manifest"
+    return dict(prefs, **{name: manifest_before_the_localized_names(prefs[name])})
+
+
+def with_the_ladder_of_before(prefs_of):
+    """`prefs_of` with the coverage ladder Windows had before 400ad180 put back: the one of the declared ClearType, which
+    the Linux engine still takes; on Windows each byte keeps its value now."""
+    def prefs(profile, platform):
+        ladder = ",".join(str(int(v)) for v in profile.font.alpha_ladder)
+        return dict(prefs_of(profile, platform), **{"zoom.stealth.text.coverage_ladder": ladder})
+    return prefs
+
+
+def manifest_before_the_finale(manifest):
+    """The font manifest as it was before two changes of the fonts, both the same for every seed: Candara Light said
+    weight 400 (c6a4230a declares the 300 DirectWrite gives it), and the seven optical-size aliases retail does not
+    resolve were listed (0d81955d)."""
+    manifest = manifest_before_the_localized_names(manifest)
+    manifest, weights = re.subn(r"(?m)^(f\|Candarali?\.ttf\|0)\|300\|300\|", r"\1|400|400|", manifest)
+    assert weights == 4, weights
+    for before, rows in (("A|Segoe UI Variable Text|", [("Segoe UI Variable %s" % s, "Segoe UI Variable") for s in ("Display", "Small")]),
+                         ("A|Small Fonts|", [("Sitka %s" % s, "Sitka") for s in ("Banner", "Display", "Heading", "Small", "Subheading")])):
+        assert manifest.count("\n" + before) == 1, before
+        manifest = manifest.replace("\n" + before, "".join("\nA|%s|%s" % row for row in rows) + "\n" + before)
+    return manifest
+
+
+def prefs_before_the_finale(prefs):
+    """The prefs with what the last changes of the 78 did taken back, each the same for every seed or a formula of
+    the panel and the scale that no draw enters:
+
+    - b417843f declares the two bars of the restored browser window (`screen.normal_ui`, `screen.compact_ui`);
+    - adecef47 declares the touch points with Firefox's pref in place of ours, 0 both;
+    - b22e410f takes the readback noise out: no edge tolerance, no switch of the pixel substitution;
+    - 40b96da5 and 17de0bc8 load the other family names at birth (`gfx.font_loader.delay` 0 in place of 60000);
+    - the two changes of the fonts (`manifest_before_the_finale`)."""
+    prefs = dict(prefs)
+    for name in ("zoom.stealth.screen.normal_ui", "zoom.stealth.screen.compact_ui", "dom.maxtouchpoints.testing.value"):
+        del prefs[name]
+    prefs["zoom.stealth.max_touch_points"] = 0
+    prefs["zoom.stealth.canvas.edge_tolerance"] = 4
+    prefs["zoom.stealth.canvas.substitute_pixels"] = True
+    prefs["gfx.font_loader.delay"] = 60000
+    prefs["zoom.stealth.fonts.manifest"] = manifest_before_the_finale(prefs["zoom.stealth.fonts.manifest"])
     return prefs
 
 
@@ -139,7 +330,7 @@ def values(seed, pins="no pin"):
     """{surface: its value} for a seed. The fields are read from their declarations: with no pin each is a surface of
     its own, so a red names the field, with the prefs of the Linux engine, which differ from Windows' by the platform
     alone, and what a seed gives outside its profile; with a pin the fields are one surface, the profile."""
-    profile = generate_profile(seed, pin=PINS[pins])
+    profile = generate_profile(seed, pin=pins_of(seed, pins))
     fields = {f.key: _field(profile, f) for f in REGISTRY.fields}
     out = {"prefs": _prefs(profile, "win32")}
     if pins == "no pin":
@@ -202,22 +393,91 @@ def digests(seeds, pins="no pin", jobs=1):
 
 # ── the command ────────────────────────────────────────────────────────────
 
-def wide():
-    from test_every_value_of_a_seed_is_held import HELD_WIDE
-    got, held = digests(_seeds(200_000), jobs=None), on_this_system(HELD_WIDE)
-    for surface, digest in got.items():
-        print("%-15s %s  %s" % (surface, digest, "as held" if held.get(surface) == digest else "MOVED"))
-    return got == held
+WIDE_SEEDS = 200_000
+INTERVAL = 10_000
+INTERVALS = WIDE_SEEDS // INTERVAL
+MODES = ("wide", "wide-as-before")
 
 
-def wide_as_before():
-    """The 200,000 seeds with the GPU pref put back as three: the two surfaces of the prefs are the digests of before the GPU pref, so no seed gives a page another GPU."""
-    from test_every_value_of_a_seed_is_held import BEFORE_THE_GPU_PREF_WIDE
-    os.environ[AS_THREE] = "1"
-    got, held = digests(_seeds(200_000), jobs=None), on_this_system(BEFORE_THE_GPU_PREF_WIDE)
-    for surface, digest in held.items():
-        print("%-15s %s  %s" % (surface, got[surface], "as before" if got[surface] == digest else "MOVED"))
+def piece_of(piece, pieces):
+    """The intervals of piece `piece` (from 0) of `pieces`: contiguous, and each interval in one piece."""
+    if not 0 <= piece < pieces:
+        raise SystemExit("there is no piece %d of %d" % (piece, pieces))
+    return range(INTERVALS * piece // pieces, INTERVALS * (piece + 1) // pieces)
+
+
+def interval_seeds(seeds, index):
+    return seeds[index * INTERVAL:(index + 1) * INTERVAL]
+
+
+def write_record(out, judged, intervals):
+    """What a piece writes: what it judged and {interval: entry}."""
+    Path(out).write_text(json.dumps({"judged": judged, "intervals": intervals}), encoding="ascii")
+
+
+def covered(folder, judged):
+    """[the entry of every interval, in order] from the files under `folder`. Red unless each of the 200,000 seeds was
+    judged exactly once: every interval from 0 is in one file, no other one is, and each says it hashed its seeds."""
+    seen = {}
+    for path in sorted(Path(folder).rglob("*.json")):
+        record = json.loads(path.read_text(encoding="ascii"))
+        if record["judged"] != judged:
+            raise SystemExit("%s judged %s, not %s" % (path, record["judged"], judged))
+        for index, entry in record["intervals"].items():
+            if int(index) in seen:
+                raise SystemExit("the seeds of interval %s were judged twice" % index)
+            seen[int(index)] = entry
+    missing = sorted(set(range(INTERVALS)) - seen.keys())
+    if missing or len(seen) != INTERVALS:
+        raise SystemExit("not the %d intervals of %d seeds: missing %s, unknown %s"
+                         % (INTERVALS, WIDE_SEEDS, missing, sorted(seen.keys() - set(range(INTERVALS)))))
+    short = [index for index in range(INTERVALS) if seen[index]["seeds"] != INTERVAL]
+    if short:
+        raise SystemExit("intervals %s did not judge their %d seeds" % (short, INTERVAL))
+    return [seen[index] for index in range(INTERVALS)]
+
+
+def joined(entries):
+    """{surface: the sha256 of the sha256 of each interval, in order}."""
+    surfaces = entries[0]["digests"].keys()
+    if any(entry["digests"].keys() != surfaces for entry in entries):
+        raise SystemExit("the intervals do not have the same surfaces")
+    return {surface: hashlib.sha256(b"".join(bytes.fromhex(entry["digests"][surface]) for entry in entries)).hexdigest()
+            for surface in surfaces}
+
+
+def wide_intervals(mode, indexes, jobs=None):
+    """{interval: {"seeds": how many were hashed, "digests": {surface: sha256}}}; `wide-as-before` puts the GPU pref, the generic-family table and the font manifest back."""
+    if mode not in MODES:
+        raise SystemExit("%r is none of %s" % (mode, ", ".join(MODES)))
+    if mode == "wide-as-before":
+        os.environ[AS_THREE] = "1"
+    seeds = _seeds(WIDE_SEEDS)
+    out = {}
+    for index in indexes:
+        shas = _each(interval_seeds(seeds, index), "no pin", jobs)
+        out[index] = {"seeds": min(len(v) for v in shas.values()) // 32,
+                      "digests": {surface: hashlib.sha256(v).hexdigest() for surface, v in shas.items()}}
+    return out
+
+
+def wide_compare(mode, got):
+    """True where the digests of the 200,000 seeds are the held ones; prints each surface."""
+    import test_every_value_of_a_seed_is_held as held_by
+    if mode == "wide":
+        held = on_this_system(held_by.HELD_WIDE)
+        for surface, digest in got.items():
+            print("%-15s %s  %s" % (surface, digest, "as held" if held.get(surface) == digest else "MOVED"))
+        return got == held
+    held = on_this_system(held_by.BEFORE_THE_GPU_PREF_WIDE)
+    for surface in held:
+        print("%-15s %s  %s" % (surface, got[surface], "as before" if got[surface] == held[surface] else "MOVED"))
     return all(got[surface] == digest for surface, digest in held.items())
+
+
+def wide_whole(mode):
+    entries = wide_intervals(mode, range(INTERVALS))
+    return wide_compare(mode, joined([entries[index] for index in range(INTERVALS)]))
 
 
 def each():
@@ -270,10 +530,14 @@ def _flat(value, at=""):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["wide"]:
-        raise SystemExit(not wide())
-    if sys.argv[1:] == ["wide-as-before"]:
-        raise SystemExit(not wide_as_before())
+    if sys.argv[1:] in [[mode] for mode in MODES]:
+        raise SystemExit(not wide_whole(sys.argv[1]))
+    if sys.argv[1:2] == ["wide-piece"] and len(sys.argv) == 6:
+        mode, piece, pieces, out = sys.argv[2:]
+        write_record(out, mode, wide_intervals(mode, piece_of(int(piece), int(pieces))))
+        raise SystemExit(0)
+    if sys.argv[1:2] == ["wide-verdict"] and len(sys.argv) == 4:
+        raise SystemExit(not wide_compare(sys.argv[2], joined(covered(sys.argv[3], sys.argv[2]))))
     if sys.argv[1:2] == ["against"] and len(sys.argv) == 3:
         raise SystemExit(not against(sys.argv[2]))
     raise SystemExit(__doc__)

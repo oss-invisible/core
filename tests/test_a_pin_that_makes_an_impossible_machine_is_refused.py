@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from invisible_core import _retail, generate_profile
+from invisible_core import data as core_data, generate_profile
 from invisible_core._fpforge.generate import TABLES
 
 pytestmark = pytest.mark.unit
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.unit
 NVIDIA = "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
 HD_400 = "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0, D3D11)"
 #: The most a quota can be: Firefox's 10 GiB group cap, from the retail table (capture R37, `storage_quota.json`).
-QUOTA_CAP_MB = _retail.table("storage_quota")["quota_mb"]
+QUOTA_CAP_MB = core_data.read("storage_quota", core_data.RETAIL)["quota_mb"]
 #: An integrated device of the table `gpu_devices` behind the renderer HD_400: its family has the thread counts of
 #: `threads` (4 and 8 for this one), and 32 is not among them.
 INTEGRATED = TABLES["gpu_devices"].rows([HD_400])[0].value
@@ -28,7 +28,6 @@ INTEGRATED = TABLES["gpu_devices"].rows([HD_400])[0].value
 @pytest.mark.parametrize("pin, key, invariant", [
     ({"codec.webm_encoder_enabled": False}, "codec.webm_encoder_enabled", "codecs"),
     ({"codec.av1_enabled": False}, "codec.av1_enabled", "codecs"),
-    ({"webgl.render_noise_seed": 12345}, "webgl.render_noise_seed", "render-seed"),
     ({"hardware.concurrency": 7}, "hardware.concurrency", "even"),
     ({"gpu.renderer": NVIDIA, "hardware.concurrency": 7}, "hardware.concurrency", "even"),
     ({"screen.taskbar_px": 60}, "screen.taskbar_px", "work-area"),

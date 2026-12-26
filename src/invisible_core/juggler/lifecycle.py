@@ -46,9 +46,11 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
-from .connection import Interrupted, TargetClosedError
+from .connection import (Interrupted, ProtocolError, ReplyTimeout,
+                         TargetClosedError)
 from .deadline import Deadline
 from .favicon import FaviconRequests
+from .injected import FrameDetached
 
 #: How much silence the network needs before it counts as "still". It is
 #: Playwright's value: shorter, and a pause between two requests would read
@@ -97,6 +99,17 @@ class NavigationMark(NamedTuple):
     interruptions: int = 0
 
 
+def _millis(seconds: float):
+    """A timeout in the milliseconds the caller gave it in: 5000, not 5000.0."""
+    ms = round(seconds * 1000, 6)
+    return int(ms) if ms == int(ms) else ms
+
+
+def _navigating(url: str, until: Optional[str]) -> str:
+    """The line of Playwright's call log for a navigation."""
+    return '  - navigating to "%s", waiting until "%s"' % (url, until or "commit")
+
+
 class Frame:
     def __init__(self, frame_id: str, parent: Optional[str]):
         self.id = frame_id
@@ -109,12 +122,29 @@ class Frame:
         #: the aborted navigations, with their text, for whoever was
         #: waiting on them
         self.aborted: dict = {}
+        #: navigations whose document request failed before their commit, with
+        #: the error (`_apply`): Firefox commits the empty document before it
+        #: reports such a stop.
+        self.failed_document: dict = {}
+        #: HTTPS-First's fall back to http (`Lifecycle._successor`): the count
+        #: of `asked` when each navigation started, the successor the engine
+        #: named on an abort (Firefox 78), and the successor a wait moved on to.
+        self._asked_when: dict = {}
+        self._named: dict = {}
+        self.fallback: dict = {}
         #: Where in the connection's event stream (`EventListeners.delivered`)
         #: each navigation was first reported started, and every document the
         #: frame has committed, in order, as (place, navigation, url). Kept
         #: across a re-announcement of the frame; read by `outcome`.
         self._started: dict = {}
         self._commits: list = []
+        #: "over with a load above it": where in that stream a document above
+        #: this frame loaded after its latest navigation began, and the quiets
+        #: reached since by a document that sent no `load`. Kept apart from
+        #: `states`, which only say what the frame's own document said; read by
+        #: a wait on the frames below (`Lifecycle._children_behind`) alone.
+        self.ended_by_load: Optional[int] = None
+        self.idle_over: set = set()
         #: how many same-document navigations the browser has reported, so a
         #: `goto` that creates no document can wait for the one it caused.
         self.same_document = 0
@@ -176,6 +206,20 @@ class Frame:
         `loading=lazy` iframe below the fold never starts one."""
         return bool(self._started)
 
+    @property
+    def over(self) -> bool:
+        """Whether this frame's document will say nothing more: the navigation
+        it carries was aborted, or a document above it has loaded since that
+        navigation began."""
+        return self.ended_by_load is not None or self.navigation in self.aborted
+
+    def _begins(self, navigation: str) -> None:
+        """A navigation never reported before takes the frame: whatever was
+        over is the old one's."""
+        if navigation not in self._started:
+            self.ended_by_load = None
+            self.idle_over = set()
+
 
 class Lifecycle:
     """Follows a single page. Hooks into a `Connection`'s events."""
@@ -201,6 +245,9 @@ class Lifecycle:
         # navigationId for a main document and its redirects). `goto` checks
         # its commit against it (`_check_landed`). Bounded: the oldest go.
         self._went = {}
+        # Every hop of each navigation's document request and how it ended, for `_successor`. Bounded as `_went`.
+        self._hops = {}
+        self._hop_of: dict = {}
         self._last_activity = time.monotonic()
         #: The last moment more than two requests were in flight, which is
         #: where networkidle2's quiet is measured from.
@@ -346,7 +393,12 @@ class Lifecycle:
                                    ("networkidle2", 2, self._last_crowded)):
             waiting = [f for f in self.frames.values()
                        if "load" in f.states and state not in f.states]
-            if not waiting or len(self._open) > most:
+            # A document over without `load` gets the same quiet, apart: it
+            # closes a wait on the frames below and is told to nobody.
+            ended = [f for f in self.frames.values()
+                     if "load" not in f.states and f.over
+                     and state not in f.idle_over]
+            if not (waiting or ended) or len(self._open) > most:
                 continue
             quiet_for = now - since
             if quiet_for < IDLE_QUIET:
@@ -356,6 +408,8 @@ class Lifecycle:
             for f in waiting:
                 f.states.add(state)
                 self._tell(state, f.id)
+            for f in ended:
+                f.idle_over.add(state)
             self._cv.notify_all()
         if later is not None and not self._settle_pending:
             self._settle_pending = True
@@ -423,10 +477,16 @@ class Lifecycle:
             if f is None:
                 return None
             f.navigation = p["navigationId"]
+            f._begins(f.navigation)
             f._started.setdefault(f.navigation, self.c.delivered)
-            # ⛔ THIS is where the correctness of the whole file lives: the
-            # states of the previous document do NOT count for this one.
-            f.states = set()
+            f._asked_when.setdefault(f.navigation, f.asked)
+            # ⛔ The states stay: they are the COMMITTED document's, and the
+            # commit is what replaces them (Playwright's `_onClearLifecycle`).
+            # Cleared here too, a `location.replace` started by `load` erased
+            # `domcontentloaded` in the millisecond the engine delivered it,
+            # before the goto waiting for it had read it (F295). A wait anchored
+            # on a navigation does not read the old document's states:
+            # `Frame.outcome` wants its own commit first.
             return f
 
         if method == "Page.navigationCommitted":
@@ -461,7 +521,13 @@ class Lifecycle:
             # by a new PageAgent (its constructor), not a new one.
             if nav is not None:
                 f.navigation = nav
+                f._begins(nav)
                 f._commits.append((self.c.delivered, nav, f.url))
+                # The document request of this navigation failed (below):
+                # Firefox commits the empty document before it reports such a
+                # stop, so this commit aborts the navigation.
+                if nav in f.failed_document:
+                    f.aborted.setdefault(nav, f.failed_document.pop(nav))
                 # A new document's states start HERE. Cleared at the start
                 # only, an event of the document being left that arrived
                 # between our start and our commit - its `load`, when our
@@ -470,6 +536,7 @@ class Lifecycle:
                 # (C7 of the event-filter audit, [B302]). Playwright clears
                 # the lifecycle at the commit too.
                 f.states = set()
+                f.idle_over = set()
                 # Its quiet starts here too, as Playwright's idle timer restarts at the commit (`_onClearLifecycle`):
                 # the silence before it (a process swap after the parent ended the request) is not this document's.
                 self._last_activity = self._last_crowded = time.monotonic()
@@ -488,6 +555,11 @@ class Lifecycle:
             if f is None:
                 return None
             f.aborted[p["navigationId"]] = p.get("errorText", "aborted")
+            # The engine's abort decides, with its own text and fall back.
+            f.failed_document.pop(p["navigationId"], None)
+            named = p.get("httpsFirstFallbackNavigationId")
+            if named:
+                f._named[p["navigationId"]] = named
             return f
 
         if method == "Page.sameDocumentNavigation":
@@ -510,6 +582,11 @@ class Lifecycle:
             name = p.get("name")
             if name == "load":
                 f.states.add("load")
+                # ⛔ A document's `load` waits for the frames below it: what
+                # had started loading there is finished, loaded or stopped.
+                for c in self.frames.values():
+                    if c.started_loading and self._descendants(c.id, f.id):
+                        c.ended_by_load = self.c.delivered
                 # `load` implies `domcontentloaded`: if an unexpected event
                 # order meant the second one never arrived, whoever is
                 # waiting for it would be stuck in front of a page that is
@@ -535,6 +612,7 @@ class Lifecycle:
             nav = p.get("navigationId")
             if nav:
                 self._record_went(nav, p.get("url"))
+                self._record_hop(nav, p)
             frame_id = p.get("frameId")
             replaced = p.get("redirectedFrom")
             if replaced:
@@ -550,15 +628,39 @@ class Lifecycle:
             self._last_activity = time.monotonic()
             if len(self._open) > 2:
                 self._last_crowded = self._last_activity
+        elif method == "Network.responseReceived":
+            hop = self._hop_of.get(p.get("requestId"))
+            if hop is not None:
+                hop["status"] = p.get("status")
         elif method in ("Network.requestFinished", "Network.requestFailed"):
+            hop = self._hop_of.get(p.get("requestId"))
+            if hop is not None and method == "Network.requestFailed":
+                hop["failed"] = True
             if len(self._open) > 2:
                 self._last_crowded = time.monotonic()
             # An end for a request not held is nothing: a response without its request does arrive for real (a load
             # that started before we hooked in), an end can come twice, and a request may already have been forgotten
             # with its document. It can neither close another request nor make the count negative.
-            self._open.pop(p.get("requestId"), None)
+            ended = self._open.pop(p.get("requestId"), None)
+            if ended is not None and method == "Network.requestFailed":
+                self._remember_failed_document(*ended, p.get("errorCode"))
             self._last_activity = time.monotonic()
         return None
+
+    def _remember_failed_document(self, frame_id: Optional[str], navigation: Optional[str],
+                                  error: Optional[str]) -> None:
+        """Keep the error of a document request that failed before its navigation committed.
+
+        ⛔ AS PLAYWRIGHT'S OWN SERVER (frames.ts `_requestFailed`): a failed request of the pending document abandons
+        the navigation. Firefox commits the empty document before it reports such a stop (a corrupted gzip body), so
+        the engine sends no `navigationAborted` and `goto` timed out. Nothing is decided here: an HTTPS-First
+        navigation that falls back fails its request too, and the engine's abort, which follows, names the successor.
+        `NS_BINDING_ABORTED` is a cut request, which the engine ends itself."""
+        f = self.frames.get(frame_id or self.main_frame)
+        if f is None or not navigation or not error or error == "NS_BINDING_ABORTED":
+            return
+        if not any(committed == navigation for _, committed, _ in f._commits):
+            f.failed_document[navigation] = error
 
     def _forget_requests(self, frame_ids, keep_navigation=None) -> None:
         """Drop the requests of these frames, except the one of `keep_navigation` (the new document's own request,
@@ -589,6 +691,9 @@ class Lifecycle:
         for k in gone:
             self.frames.pop(k, None)
             self._left_frames.add(k)
+        if gone:
+            # A wait on a frame that left ends on this, and `_on_event` wakes nobody for a detach.
+            self._cv.notify_all()
         for k in gone:
             self._tell("frameDetached", k)
 
@@ -641,16 +746,37 @@ class Lifecycle:
         # others at event intake, and all of them live in `f.states`.
         return state in f.states
 
-    def _children_reached(self, f: Frame, state: str) -> bool:
-        """`state` on every descendant of `f` that has started loading:
-        pyppeteer's `_checkLifecycle`, with puppeteer's later rule that a
-        frame which never started (a lazy iframe out of view) is not waited
-        for, since it never would be."""
+    def _children_behind(self, f: Frame, state: str):
+        """Every descendant of `f` that has started loading and has not reached
+        `state`, with whether its document closes the wait without it:
+        pyppeteer's `_checkLifecycle`, with puppeteer's later rule that a frame
+        which never started (a lazy iframe out of view) is not waited for,
+        since it never would be.
+
+        ⛔ A STOPPED DOCUMENT NEVER SENDS `load`: a child that called
+        `window.stop()` after it committed kept every such wait to its
+        timeout. Such a child is over (`Frame.over`) once it is fetching
+        nothing: HTML lets a `loading=lazy` iframe fetch on after its parent's
+        `load`. For the two quiets it must have had them too (`_settle`)."""
+        quiet = state in ("networkidle", "networkidle2")
         for c in self.frames.values():
-            if c.parent == f.id and c.started_loading and not (
-                    self._reached(c, state) and self._children_reached(c, state)):
-                return False
-        return True
+            if c.parent == f.id and c.started_loading:
+                if not self._reached(c, state):
+                    yield c, (c.over and not self._fetching(c.id)
+                              and (not quiet or state in c.idle_over))
+                yield from self._children_behind(c, state)
+
+    def _fetching(self, frame_id: str) -> bool:
+        return any(owner == frame_id for owner, _ in self._open.values())
+
+    def _hear_out(self, frame_ids, deadline: Deadline) -> bool:
+        """`_ask_the_page` for each frame, with the lock released: what their
+        processes had already said is taken in before this returns."""
+        self._cv.release()
+        try:
+            return all(self._ask_the_page(i, deadline) for i in frame_ids)
+        finally:
+            self._cv.acquire()
 
     def mark(self, frame_id: str) -> "NavigationMark":
         """Where `frame_id` stands now: its current navigation, and how many
@@ -732,6 +858,9 @@ class Lifecycle:
                                          replaced=replaced, children=children)
             if replaced == "follow":
                 return landed
+            f = self.frames.get(frame_id)
+            if f is not None:
+                navigation = f.fallback.get(navigation, navigation)
         return navigation
 
     def wait_for_navigation_start(self, frame_id: str, previous: Optional[str],
@@ -783,7 +912,7 @@ class Lifecycle:
                 if self._link_clicks == 0:
                     if (f is None or f.navigation == since.navigation
                             or f.same_document != since.same_document
-                            or "commit" in f.states
+                            or (f._commits and f._commits[-1][1] == f.navigation)
                             or f.navigation in f.aborted):
                         return
                 self._check_alive("the navigation started by an action on frame %s"
@@ -839,6 +968,24 @@ class Lifecycle:
                 self._cv.wait(deadline.slice(0.05))
             return self.main_frame
 
+    def document_opened(self, frame_id: str) -> None:
+        """The document of `frame_id` was opened again by `document.open()`, with no navigation and no event of the engine for it.
+
+        The states of the frame start again at "commit", the requests of the old content are forgotten (the frame's own
+        document request stays), and the quiet of networkidle starts here, as at a commit. Playwright's server does the same
+        on the marker its `setContent` logs between `open()` and `write()` (`_onClearLifecycle`); the client of this class
+        calls it on that marker and then waits for the state it wants."""
+        with self._cv:
+            f = self._frame(frame_id)
+            if f is None:
+                return
+            self._forget_requests({f.id}, keep_navigation=f.navigation)
+            f.states = {"commit"}
+            self._last_activity = self._last_crowded = time.monotonic()
+            self._tell("documentOpened", f.id, f.url)
+            self._settle()
+            self._cv.notify_all()
+
     def wait_for_state(self, frame_id: str, state: str, *,
                         navigation: Optional[str] = None,
                         timeout: Optional[float] = 30.0,
@@ -847,7 +994,8 @@ class Lifecycle:
                         began: Optional[int] = None,
                         replaced: str = "raise",
                         children: bool = False,
-                        asked: Optional[int] = None) -> Optional[str]:
+                        asked: Optional[int] = None,
+                        deadline: Optional[Deadline] = None) -> Optional[str]:
         """Wait until `frame_id` reaches `state`, and answer with the
         navigation of the document it was reached on. Given a `navigation`,
         only once its document has committed, and from then on on whichever
@@ -859,15 +1007,110 @@ class Lifecycle:
         `replaced="follow"` waits on the replacing document instead, as
         pyppeteer's `NavigatorWatcher` does: it completes on whatever document
         the frame carries once one has committed after the wait began, and
-        never says interrupted. `children=True` wants `state` on every
-        descendant frame that has started loading too, its `_checkLifecycle`
-        (`Lifecycle._children_reached`). Both are the defaults' opposite only
+        never says interrupted. A stop is decided only after
+        the page has answered one question (`_ask_the_page`): with nothing in the
+        stopped navigation's place it is the error, else the wait goes on there,
+        within the same `timeout`. `children=True` wants `state` on every
+        descendant frame that has started loading too, its `_checkLifecycle`;
+        one whose document is over without it holds nothing
+        (`Lifecycle._children_behind`). Both are the defaults' opposite only
         for the client that asks.
 
         `began`: the count of events that ended this page's waits, read
         before the command whose outcome this waits for (a `NavigationMark`
         carries it); an event after it ends the wait with `Interrupted`.
-        Not given, it is read now."""
+        Not given, it is read now.
+
+        `deadline`: the caller's own, when the wait is one step of a longer
+        call (`goto`). It bounds the one question asked after a navigation
+        that was stopped (`_ask_the_page`); not given, the wait's
+        own does."""
+        deadline = deadline or Deadline(timeout)
+        if began is None:
+            with self._cv:
+                began = self._interruptions
+        left = timeout
+        while True:
+            try:
+                return self._wait_for_state(
+                    frame_id, state, navigation, left, after, url, began,
+                    replaced, children, asked)
+            except NavigationInterrupted:
+                raise
+            except NavigationError as stopped:
+                if str(stopped) != "NS_BINDING_ABORTED":
+                    raise
+                # What stopped it, or took its place, may not have been told
+                # yet (`_ask_the_page`); the answer is decided after it has.
+                answered = self._ask_the_page(frame_id, deadline)
+                with self._cv:
+                    f = self.frames.get(frame_id)
+                    if f is None or stopped.navigation is None:
+                        raise
+                    took_its_place = (replaced == "follow"
+                                      and f.navigation != stopped.navigation)
+                    if (not took_its_place and self._successor(
+                            f, stopped.navigation) == (None, False)):
+                        if replaced == "follow":
+                            # A dialog that opened meanwhile ends the wait.
+                            self._check_alive(
+                                "%s on frame %s" % (state, frame_id), began)
+                            if not answered:
+                                raise TimeoutError(
+                                    "the page did not answer after a stopped "
+                                    "navigation") from None
+                        raise
+            left = deadline.left()
+
+    def mark_after_a_stop(self, frame_id: str,
+                          timeout: Optional[float] = 30.0, *,
+                          began: Optional[int] = None) -> "NavigationMark":
+        """Where `frame_id` stands once everything its page did to stop a
+        navigation has been reported: `mark`, after one round trip with the
+        page's process (`_ask_the_page`). For a client with its own rule for a
+        stopped navigation (Selenium's `get`, which waits on for a later one);
+        `replaced="follow"` asks the same by itself. `began`: as in
+        `wait_for_state`."""
+        if began is None:
+            with self._cv:
+                began = self._interruptions
+        answered = self._ask_the_page(frame_id, Deadline(timeout))
+        with self._cv:
+            self._check_alive("the page after a stopped navigation", began)
+            if not answered:
+                raise TimeoutError(
+                    "the page did not answer after a stopped navigation")
+            return self.mark(frame_id)
+
+    def _ask_the_page(self, frame_id: str, deadline: Deadline) -> bool:
+        """One round trip with the page's process: False if `deadline` ran out
+        before it answered. A barrier, never a wait for a time.
+
+        ⛔ THE ENGINE SAYS A STOP BEFORE ITS CAUSE. The browser's own process
+        reports `navigationAborted` as the document request is cut; what cut
+        it - the navigation that takes its place, HTTPS-First's fall back, the
+        same-document change of a `document.open()` - is told by the page's
+        process, or reaches it, afterwards. A command that process answers
+        is answered after everything it had already said. A page that was
+        closing never answers, and the detach ends the command
+        (`Connection._end_session`): `TargetClosedError`, which is what
+        Playwright answers for a navigation stopped that way. A page that is
+        there refuses the unknown object, in no world the page can see."""
+        try:
+            self.c.send("Page.describeNode",
+                        {"frameId": frame_id, "objectId": "none"},
+                        session=self.session, timeout=deadline.left())
+        except ReplyTimeout:
+            return False
+        except (ProtocolError, Interrupted):
+            pass
+        return True
+
+    def _wait_for_state(self, frame_id: str, state: str,
+                        navigation: Optional[str], timeout: Optional[float],
+                        after: Optional[int], url: Optional[str],
+                        began: Optional[int], replaced: str, children: bool,
+                        asked: Optional[int]) -> Optional[str]:
         if state not in STATES:
             raise ValueError("unknown state: %r (the states are %s)"
                               % (state, ", ".join(STATES)))
@@ -875,39 +1118,66 @@ class Lifecycle:
             raise ValueError("replaced is 'raise' or 'follow', not %r"
                              % (replaced,))
         deadline = Deadline(timeout)
+        # The children found over whose processes have answered since.
+        heard: set = set()
         with self._cv:
             if began is None:
                 began = self._interruptions
             while True:
                 f = self.frames.get(frame_id)
+                if f is None and frame_id in self._left_frames:
+                    raise FrameDetached("Frame was detached")
                 decided = None
                 if f is not None:
-                    if (navigation and navigation in f.aborted
+                    if (navigation and f.aborted.get(navigation) == "NS_BINDING_ABORTED"
                             and replaced == "follow"
                             and f.navigation != navigation):
                         # Following: another navigation took the frame after
-                        # ours was stopped (the page's own, which the engine
-                        # starts before it reports the stop, [B302]), and
-                        # pyppeteer's NavigatorWatcher waits on the document
-                        # in its place; `outcome` finds it once it commits.
-                        pass
-                    elif navigation and navigation in f.aborted:
+                        # ours was stopped, and pyppeteer's NavigatorWatcher
+                        # waits on the document in its place; if that one is
+                        # stopped too, it is judged as ours was. `outcome`
+                        # keeps counting the documents from where ours began.
+                        if after is None:
+                            after = f._started.get(navigation)
+                        navigation = f.navigation
+                        continue
+                    if navigation and navigation in f.aborted:
+                        # A document that committed and is the fall back decides it, whatever has
+                        # been told of the loads between the two.
+                        decided = f.outcome(navigation, after)
+                        successor, undecided = (self._successor(f, navigation, decided[0])
+                                                if decided else (None, False))
+                        if successor is None:
+                            successor, undecided = self._successor(f, navigation)
+                        if successor is not None:
+                            f.fallback[navigation] = successor
+                            navigation = successor
+                            continue
                         # Stopped by a navigation the caller asked for after
                         # this one (`asked`, the frame's count when this one
                         # was sent): upstream Playwright calls that
                         # interrupted, naming the new address, and not an
                         # error page (`second_goto_probe.py upstream`).
-                        if asked is not None and f.asked > asked:
+                        if undecided:
+                            pass
+                        elif asked is not None and f.asked > asked:
                             raise NavigationInterrupted(
                                 'Navigation %s is interrupted by another '
                                 'navigation to "%s"'
                                 % ('to "%s"' % url if url else navigation,
                                    f.asked_url), navigation)
-                        raise NavigationError(f.aborted[navigation], navigation)
+                        if not undecided:
+                            raise NavigationError(f.aborted[navigation], navigation)
                     if navigation is not None:
                         decided = f.outcome(navigation, after)
                         if (decided is not None and decided[0] != navigation
                                 and replaced == "raise"):
+                            # HTTPS-First's http document can commit before the abort of the load it replaces is told: the
+                            # engine holds that cut until the parent's https request ends (`FrameNavigations`, `_carried`).
+                            later = self._successor(f, navigation, landed=decided[0])[0]
+                            if later is not None:
+                                f.fallback[navigation] = navigation = later
+                                continue
                             raise NavigationInterrupted(
                                 'Navigation %s is interrupted by another '
                                 'navigation to "%s"'
@@ -933,10 +1203,26 @@ class Lifecycle:
                     # document count too). A document from BEFORE ours is
                     # not ours, no matter what it says.
                     if ((navigation is None or decided is not None)
-                            and self._reached(f, state)
-                            and (not children
-                                 or self._children_reached(f, state))):
-                        return f.navigation
+                            and self._reached(f, state)):
+                        behind = (list(self._children_behind(f, state))
+                                  if children else [])
+                        if all(closed for _, closed in behind):
+                            unheard = [c for c, _ in behind
+                                       if (c.id, c.navigation) not in heard]
+                            if not unheard:
+                                return f.navigation
+                            # ⛔ OVER IS TAKEN ONLY AFTER ITS PROCESS HAS
+                            # ANSWERED: the `load` of a frame of another site can
+                            # still be on its way, and a stop is told before what
+                            # takes its place (`_ask_the_page`). The parents
+                            # too, after them: Juggler holds a frame's commit
+                            # back until its name is read where its <iframe> is.
+                            keys = {(c.id, c.navigation) for c in unheard}
+                            ids = [c.id for c in unheard]
+                            ids += sorted({c.parent for c in unheard})
+                            if self._hear_out(ids, deadline):
+                                heard |= keys
+                                continue
                 self._check_alive("%s on frame %s" % (state, frame_id), began)
                 if deadline.passed():
                     if f is None:
@@ -985,6 +1271,9 @@ class Lifecycle:
         navigation has started, `navigate.sys.mjs`), which a client offers and
         Playwright does not. A same-document navigation is still waited for:
         it has no document to wait on, and the engine reports it at once.
+
+        A deadline that runs out and a frame that leaves are answered in
+        Playwright's words, with its call log as the error's `log`.
         """
         if until is not None and until not in STATES:
             raise ValueError("unknown state: %r (the states are %s)"
@@ -993,6 +1282,22 @@ class Lifecycle:
         if fid is None:
             raise RuntimeError("no frame: the page has not announced its "
                                 "main frame yet")
+        try:
+            return self._goto(url, fid, until, timeout, referer, replaced,
+                              children)
+        except TimeoutError as late:
+            if timeout is None:
+                raise
+            error = TimeoutError("Timeout %sms exceeded." % _millis(timeout))
+            error.log = [_navigating(url, until)]
+            raise error from late
+        except FrameDetached as gone:
+            gone.log = [_navigating(url, until)]
+            raise
+
+    def _goto(self, url: str, fid: str, until: Optional[str],
+              timeout: Optional[float], referer: Optional[str], replaced: str,
+              children: bool) -> dict:
         params = {"frameId": fid, "url": url}
         if referer:
             params["referer"] = referer
@@ -1003,8 +1308,7 @@ class Lifecycle:
         with self._cv:
             f = self._frame(fid)
             if f is None:
-                raise RuntimeError("Frame was detached: %s is not attached to the "
-                                   "page" % fid)
+                raise FrameDetached("Frame was detached")
             before = f.same_document
             began = self._interruptions
             f.asked += 1
@@ -1033,8 +1337,7 @@ class Lifecycle:
                 while True:
                     f = self._frame(fid)
                     if f is None:
-                        raise RuntimeError("Frame was detached during the "
-                                           "same-document navigation to %s" % url)
+                        raise FrameDetached("Frame was detached")
                     if f.same_document != before:
                         break
                     self._check_alive("the same-document navigation to %s" % url,
@@ -1052,7 +1355,10 @@ class Lifecycle:
             landed = self.wait_for_state(fid, until, navigation=nav,
                                          timeout=timeout, after=after, url=url,
                                          began=began, replaced=replaced,
-                                         children=children, asked=asked)
+                                         children=children, asked=asked,
+                                         deadline=deadline)
+            # HTTPS-First's fall back: the navigation that went on to the http address is the one this command made.
+            nav = self.frames[fid].fallback.get(nav, nav)
             if landed == nav:
                 self._check_landed(fid, nav, url)
         return {"navigationId": nav, "landed": landed,
@@ -1108,6 +1414,84 @@ class Lifecycle:
         self._went[navigation_id] = url
         while len(self._went) > _WENT_KEPT:
             del self._went[next(iter(self._went))]
+
+    def _record_hop(self, navigation_id: str, p: dict) -> None:
+        """One hop of a navigation's document request. Under `_cv`."""
+        hop = {"url": p.get("url") or "", "first": not p.get("redirectedFrom"),
+               "status": None, "failed": False, "rid": p.get("requestId")}
+        self._hops.setdefault(navigation_id, []).append(hop)
+        self._hop_of[hop["rid"]] = hop
+        while len(self._hops) > _WENT_KEPT:
+            for old in self._hops.pop(next(iter(self._hops))):
+                self._hop_of.pop(old["rid"], None)
+
+    def _successor(self, f: Frame, navigation: str, landed: Optional[str] = None):
+        """Whether the aborted `navigation` is HTTPS-First's upgrade, which
+        the browser gave up to load the http address: `(successor, False)` if
+        so, `(None, True)` while an event that decides it has not arrived, and
+        `(None, False)` if not, so the abort stands.
+
+        Firefox 78 names the successor on the abort event
+        (`httpsFirstFallbackNavigationId`), a fact of the engine. Without that
+        name (Firefox 77, or the abort not told yet) all of these must hold:
+        the abort, if it has arrived, is NS_BINDING_ABORTED
+        and `navigation` never committed; the caller has asked for no other
+        address since it started; `navigation` was upgraded, that is its last
+        two hops are http://X and then https://X (the upgrade is an internal
+        redirect of the channel, `NS_ShouldSecureUpgrade`, so the hop before
+        it is always the http one); that https request failed (cancelled
+        included: the engine cancels it when http answers first), was
+        answered 400 or more, or is still unanswered when the successor's
+        document has committed (http answered first, and the end of the https
+        request can be told after it); and, of the navigations started after it, in the
+        order they started, one has X as the first request: the first such is
+        the successor. A navigation of the page to another address is passed
+        over.
+
+        With `landed`, the document that committed, only that navigation is
+        asked about: the engine's own fall back or the page's own navigation to
+        X, it is the document the caller asked for.
+
+        ⛔ One false positive is left, and accepted: a `goto` of http://X
+        while the page's script goes to http://X too. The wait may then follow
+        the page's navigation, to the very page the caller asked for.
+        """
+        named = f._named.get(navigation)
+        if named:
+            return named, False
+        no = (None, False)
+        if (f.aborted.get(navigation) not in (None, "NS_BINDING_ABORTED")
+                or navigation not in f._started
+                or f._asked_when.get(navigation) != f.asked
+                or any(c[1] == navigation for c in f._commits)):
+            return no
+        hops = self._hops.get(navigation, ())
+        if len(hops) < 2:
+            return no
+        url = hops[-2]["url"].split("#", 1)[0]
+        upgraded = hops[-1]
+        if (not url.startswith("http://")
+                or upgraded["url"].split("#", 1)[0] != "https://" + url[len("http://"):]):
+            return no
+        order = list(f._started)
+        ahead = order[order.index(navigation) + 1:]
+        for later in ahead if landed is None else [n for n in ahead if n == landed]:
+            # Once a later navigation has ended, a missing event will not come.
+            committed = any(c[1] == later for c in f._commits)
+            over = later in f.aborted or committed
+            first = next((h for h in self._hops.get(later, ()) if h["first"]), None)
+            if first is None:
+                if not over:
+                    return None, True
+                continue
+            if first["url"].split("#", 1)[0] != url:
+                continue
+            if upgraded["failed"] or (upgraded["status"] or 0) >= 400 or (committed and upgraded["status"] is None):
+                return later, False
+            if upgraded["status"] is None and not over:
+                return None, True
+            return no
+        return no
 
     # ── inspection ──────────────────────────────────────────────────────────
     def frame_tree(self) -> dict:

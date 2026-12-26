@@ -51,7 +51,7 @@ socket and nowhere else: not logged, not in the environment, not on a command li
 
 How it asks, and why
 --------------------
-TCP connect to the proxy, the greeting (method 0x02 offered with the credentials when there are any), UDP ASSOCIATE
+TCP connect to the proxy, the greeting (one method, 0x02 with a username and 0x00 without, as Firefox), UDP ASSOCIATE
 (CMD 0x03, DST 0.0.0.0:0), then a STUN Binding request (RFC 5389/8489: the 20-byte header, the magic cookie
 0x2112A442, a random 96-bit transaction id, no attributes) wrapped in the SOCKS5 UDP header (RSV 0x0000, FRAG 0x00,
 ATYP 0x01 and an IPv4 address, or ATYP 0x04 and an IPv6 one, then the port) and sent to the relay. The control connection stays open for the whole exchange: the
@@ -81,14 +81,12 @@ is how a hermetic test points the measurement at a fake STUN only the relay can 
 ``prepare_session_geo``, ``build_launch_plan``, ``get_default_stealth_prefs``, ``invisible_core.juggler.launch`` and, in the
 Playwright wrapper, of ``InvisiblePlaywright(...)`` and ``launch_server(...)``, which keep it on the session so the
 launch and every later ``new_context(proxy=...)`` measure with the SAME list. A name, an unbracketed IPv6 literal or a bad
-port raises ``ValueError`` naming ``udp_stun_servers``. The Python process measures with the list, and the launch also
-writes it to the one pref the engine reads it from, ``stealthfox.network.exit_stun_servers`` (``prefs.py``: the engine asks
-its first observation of an exit from those servers); the environment, the argv and the pipe never carry it.
+port raises ``ValueError`` naming ``udp_stun_servers``. The list is the Python process's alone: the environment, the argv,
+the pipe and the prefs of the browser never carry it.
 """
 from __future__ import annotations
 
 import copy
-import hashlib
 import ipaddress
 import logging
 import os
@@ -97,6 +95,7 @@ import socket
 import struct
 import threading
 import time
+from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
 from ._exit import Exit, UdpProbe, udp_verdict_of
@@ -309,21 +308,21 @@ def _associate(ctl: socket.socket, endpoint: ProxyEndpoint, budget: _Budget) -> 
     """Greeting, authentication and UDP ASSOCIATE on the control connection; the relay's (address, port)."""
     user = endpoint.username.encode("utf-8")
     password = endpoint.password.encode("utf-8")
-    with_credentials = bool(user or password)
+    method = 0x02 if user else 0x00   # ONE method, as Firefox offers it (nsSOCKSIOLayer.cpp, WriteV5AuthRequest)
     ctl.settimeout(max(budget.left(), 0.001))
-    ctl.sendall(b"\x05\x02\x00\x02" if with_credentials else b"\x05\x01\x00")
-    version, method = _read(ctl, 2, budget)
+    ctl.sendall(bytes([0x05, 0x01, method]))
+    version, chosen = _read(ctl, 2, budget)
     if version != 5:
         raise ValueError("not a SOCKS5 proxy")
-    if method == 0x02 and with_credentials:
+    if chosen != method:
+        raise _Refused()
+    if method == 0x02:
         if len(user) > 255 or len(password) > 255:
             raise ValueError("credentials too long for the method")
         ctl.sendall(b"\x01" + bytes([len(user)]) + user + bytes([len(password)]) + password)
         _, status = _read(ctl, 2, budget)
         if status != 0:
             raise _Refused()
-    elif method != 0x00:
-        raise _Refused()
     ctl.sendall(b"\x05\x03\x00\x01\x00\x00\x00\x00\x00\x00")
     version, reply, _rsv, atyp = _read(ctl, 4, budget)
     if version != 5:
@@ -416,13 +415,14 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
     It ends by a refusal, the control connection closing, the end of the schedule (``budget`` seconds after it began:
     :data:`END`, nICEr's, unless a test gives a shorter one with its own ``schedule``), or the answers: ``wanted`` says which
     families the exit has (``None`` from it: not known yet, keep going), and the exchange is complete when every family a
-    server was asked for has answered (at once), or when every family the exit has has answered and the next transmission of the
-    schedule is due. Without ``wanted`` the first answer completes it. An end with at least one answer is ``mapped``, whatever was
+    server was asked for has answered (at once), or when every family the exit has has answered and the transmission that follows
+    the round of those answers is due. Without ``wanted`` the first answer completes it. An end with at least one answer is ``mapped``, whatever was
     missing: what is missing is the verdict's to judge.
 
     HOW LONG A FAMILY THE EXIT DOES NOT HAVE IS WAITED FOR (a server of that family was asked and has not answered, and the exit
     lacks it). The transmissions are at 0, 0.1, 0.3, 0.7, 1.5, 3.1 and 6.3 s from the start (:data:`SCHEDULE`), so the wait is
-    until the NEXT transmission of the schedule, measured from the start of the exchange and not from the answer: an exit
+    until the transmission that follows the round in which the last family the exit has answered, measured from the start of the
+    exchange and not from the answer, however late the exit is told: an exit
     that answers to the first transmission is complete at 0.1 s (the wait is under 100 ms), one that answers after the first
     retransmission at 0.3 s (under 200 ms), after the second at 0.7 s (under 400 ms), and so on up to under 3.2 s after the
     sixth; after the seventh transmission there is no next one and it is complete at once. When every family asked for answers
@@ -432,13 +432,14 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
     clock = _Budget(END if budget is None else budget)
     requested = frozenset(_family(host) for host, _port in servers)
     answers: Dict[int, str] = {}
+    answered_in: Dict[int, int] = {}          # family -> the transmissions made when its answer came
     ctl: Optional[socket.socket] = None
     udp: Optional[socket.socket] = None
 
-    def complete(elapsed: float, sent: int) -> bool:
+    def complete(elapsed: float) -> bool:
         """Nothing more can be learned: every family a server was asked for has answered (at once), or every family the exit has
-        has answered and the next transmission of the schedule is due, which is ``schedule[sent]`` counted from the start of the
-        exchange: under 100 ms after the start when the answers came to the first transmission, under 200 ms after the
+        has answered and the transmission that follows the round of those answers is due, ``schedule[after]`` counted from the start
+        of the exchange and not from the moment the exit was told: under 100 ms after the start when the answers came to the first transmission, under 200 ms after the
         retransmission at 0.1 s, under 400 ms after the one at 0.3 s, and so on; with every transmission made there is no next
         one and the answers complete it at once. That is how long a family the exit lacks is waited for, and the time the answer
         of a family it has to the same round has to come in. Without ``wanted`` the first answer completes."""
@@ -449,7 +450,8 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
         need = wanted()
         if need is None or not (need & requested) <= answers.keys():
             return False
-        return sent >= len(schedule) or elapsed >= schedule[sent]
+        after = max(answered_in[family] for family in (need & requested) or answers)
+        return after >= len(schedule) or elapsed >= schedule[after]
 
     def ended(outcome: str) -> UdpProbe:
         return _mapped(answers) if answers else UdpProbe(outcome)
@@ -474,7 +476,7 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
         sent = 0
         while True:
             elapsed = _monotonic() - clock.start
-            if complete(elapsed, sent):
+            if complete(elapsed):
                 return _mapped(answers)
             left = clock.left()
             if left <= 0:
@@ -498,7 +500,9 @@ def probe_udp_exit(endpoint: ProxyEndpoint, servers: Sequence[Server], budget: O
                     continue   # (Windows reports an ICMP port-unreachable of an earlier send as a reset)
                 address = _parse_reply(datagram, transaction_ids)
                 if address is not None:
-                    answers.setdefault(_family(address), address)
+                    family = _family(address)
+                    answers.setdefault(family, address)
+                    answered_in.setdefault(family, sent)
                     continue
             if ctl in ready:
                 # The control connection is readable: the proxy closed it (the association dies with it), or said
@@ -685,10 +689,16 @@ def start_measurement(proxy: Optional[Dict[str, Any]],
 
 
 # ── what a context's proxy costs ────────────────────────────────────────────
+@dataclass(frozen=True)
+class _Credentials:
+    """The identity of an endpoint's credentials: equal and hashed by value, and neither is in its ``repr``."""
+
+    username: str = field(repr=False)
+    password: str = field(repr=False)
+
+
 def _key_of(endpoint: ProxyEndpoint) -> Tuple[Any, ...]:
-    identity = hashlib.sha256(
-        endpoint.username.encode("utf-8") + b"\x00" + endpoint.password.encode("utf-8")).hexdigest()
-    return (endpoint.type, endpoint.host, endpoint.port, identity)
+    return (endpoint.type, endpoint.host, endpoint.port, _Credentials(endpoint.username, endpoint.password))
 
 
 class ExitCache:
@@ -698,7 +708,7 @@ class ExitCache:
     object a browser owns, never a module's). A context with a proxy of its own shows its page the exit of THAT proxy (its zone,
     language and position, its IPv6, its UDP verdict), and those are one fact (:class:`invisible_core._exit.Exit`), so what is
     kept is the whole fact and not one field of it. The key is the endpoint's scheme, host and port and the IDENTITY of its
-    credentials (a digest: the secret itself is never a key, a log line or a repr). Only an exit that SAW an address is kept
+    credentials (:class:`_Credentials`: the secret is never in a log line or a repr). Only an exit that SAW an address is kept
     for the contexts born later (``seen`` is not ``None``): one that saw none says nothing of the proxy and the next context
     asks again. The exit the LAUNCH measured is kept apart, whatever it saw, for the one context that is the launch's own (the
     default one): it lives in the same instant, behind the same proxy, so it takes that exit and does not measure it again. Two
@@ -712,7 +722,7 @@ class ExitCache:
 
     @staticmethod
     def key(proxy: Optional[Dict[str, Any]]) -> Optional[Tuple[Any, ...]]:
-        """``(scheme, host, port, credentials digest)`` of ``proxy``; None when it names none. ValueError for one that cannot
+        """``(scheme, host, port, credentials)`` of ``proxy``; None when it names none. ValueError for one that cannot
         be read (``parse_proxy`` raises, it never guesses)."""
         endpoint = parse_proxy(proxy)
         return None if endpoint is None else _key_of(endpoint)

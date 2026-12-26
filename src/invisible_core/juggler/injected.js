@@ -2758,6 +2758,28 @@ function parentElementOrShadowHost(element) {
   if (element.parentNode.nodeType === 11 && element.parentNode.host)
     return element.parentNode.host;
 }
+// MODIFIED by invisible_playwright: closed shadow roots. `element.shadowRoot` is Mozilla's getter, null on a closed
+// root. The utility world, the only one this bundle runs in, has two functions of its own (juggler,
+// content/FrameTree.js): `closedShadowRoots()`, a Map of host to root of the closed roots connected in this document,
+// and `openOrClosedShadowRoot(element)` for one element. The Map is asked once per synchronous walk and dropped when
+// the task ends: never one question per element.
+var closedShadowRootMap = null;
+function shadowRootOf(element) {
+  const open = element.shadowRoot;
+  if (open)
+    return open;
+  if (!closedShadowRootMap) {
+    closedShadowRootMap = closedShadowRoots();
+    Promise.resolve().then(() => closedShadowRootMap = null);
+  }
+  return closedShadowRootMap.size && closedShadowRootMap.get(element) || null;
+}
+// The reader of one walk, decided once at its root: the Map holds no root of a detached tree or of another document.
+function shadowRootReader(walkRoot) {
+  if (walkRoot.isConnected && (walkRoot.ownerDocument || walkRoot) === document)
+    return shadowRootOf;
+  return openOrClosedShadowRoot;
+}
 function enclosingShadowRootOrDocument(element) {
   let node = element;
   while (node.parentNode)
@@ -3189,11 +3211,12 @@ function isElementHiddenForAria(element) {
     return true;
   return belongsToDisplayNoneOrAriaHiddenOrNonSlotted(element);
 }
-function belongsToDisplayNoneOrAriaHiddenOrNonSlotted(element) {
+function belongsToDisplayNoneOrAriaHiddenOrNonSlotted(element, rootOf) {
   let hidden = cacheIsHidden == null ? void 0 : cacheIsHidden.get(element);
   if (hidden === void 0) {
     hidden = false;
-    if (element.parentElement && element.parentElement.shadowRoot && !element.assignedSlot)
+    rootOf = rootOf || shadowRootReader(element);
+    if (element.parentElement && rootOf(element.parentElement) && !element.assignedSlot)
       hidden = true;
     if (!hidden) {
       const style = getElementComputedStyle(element);
@@ -3202,7 +3225,7 @@ function belongsToDisplayNoneOrAriaHiddenOrNonSlotted(element) {
     if (!hidden) {
       const parent = parentElementOrShadowHost(element);
       if (parent)
-        hidden = belongsToDisplayNoneOrAriaHiddenOrNonSlotted(parent);
+        hidden = belongsToDisplayNoneOrAriaHiddenOrNonSlotted(parent, rootOf);
     }
     cacheIsHidden == null ? void 0 : cacheIsHidden.set(element, hidden);
   }
@@ -3651,8 +3674,9 @@ function innerAccumulatedElementText(element, options) {
     } else {
       for (let child = element.firstChild; child; child = child.nextSibling)
         visit(child, true);
-      if (element.shadowRoot) {
-        for (let child = element.shadowRoot.firstChild; child; child = child.nextSibling)
+      const shadow = shadowRootReader(element)(element);
+      if (shadow) {
+        for (let child = shadow.firstChild; child; child = child.nextSibling)
           visit(child, true);
       }
       for (const owned of getIdRefs(element, element.getAttribute("aria-owns")))
@@ -3901,6 +3925,7 @@ function generateAriaTree(rootElement, publicOptions) {
     iframeRefs: []
   };
   setAriaNodeElement(snapshot.root, rootElement);
+  const rootOf = shadowRootReader(rootElement);
   const visit = (ariaNode, node, parentElementVisible) => {
     if (visited.has(node))
       return;
@@ -3961,8 +3986,9 @@ function generateAriaTree(rootElement, publicOptions) {
         if (!child.assignedSlot)
           visit(ariaNode, child, parentElementVisible);
       }
-      if (element.shadowRoot) {
-        for (let child = element.shadowRoot.firstChild; child; child = child.nextSibling)
+      const shadow = rootOf(element);
+      if (shadow) {
+        for (let child = shadow.firstChild; child; child = child.nextSibling)
           visit(ariaNode, child, parentElementVisible);
       }
     }
@@ -4934,7 +4960,7 @@ function shouldSkipForTextMatching(element) {
   const document = element.ownerDocument;
   return element.nodeName === "SCRIPT" || element.nodeName === "NOSCRIPT" || element.nodeName === "STYLE" || document.head && document.head.contains(element);
 }
-function elementText(cache, root) {
+function elementText(cache, root, rootOf = shadowRootReader(root)) {
   let value = cache.get(root);
   if (value === void 0) {
     value = { full: "", normalized: "", immediate: [] };
@@ -4954,13 +4980,14 @@ function elementText(cache, root) {
               value.immediate.push(currentImmediate);
             currentImmediate = "";
             if (child.nodeType === Node.ELEMENT_NODE)
-              value.full += elementText(cache, child).full;
+              value.full += elementText(cache, child, rootOf).full;
           }
         }
         if (currentImmediate)
           value.immediate.push(currentImmediate);
-        if (root.shadowRoot)
-          value.full += elementText(cache, root.shadowRoot).full;
+        const shadow = rootOf(root);
+        if (shadow)
+          value.full += elementText(cache, shadow, rootOf).full;
         if (value.full)
           value.normalized = normalizeWhiteSpace(value.full);
       }
@@ -4972,13 +4999,15 @@ function elementText(cache, root) {
 function elementMatchesText(cache, element, matcher) {
   if (shouldSkipForTextMatching(element))
     return "none";
-  if (!matcher(elementText(cache, element)))
+  const rootOf = shadowRootReader(element);
+  if (!matcher(elementText(cache, element, rootOf)))
     return "none";
   for (let child = element.firstChild; child; child = child.nextSibling) {
-    if (child.nodeType === Node.ELEMENT_NODE && matcher(elementText(cache, child)))
+    if (child.nodeType === Node.ELEMENT_NODE && matcher(elementText(cache, child, rootOf)))
       return "selfAndChildren";
   }
-  if (element.shadowRoot && matcher(elementText(cache, element.shadowRoot)))
+  const shadow = rootOf(element);
+  if (shadow && matcher(elementText(cache, shadow, rootOf)))
     return "selfAndChildren";
   return "self";
 }
@@ -5135,14 +5164,17 @@ function queryRole(scope, options, internal) {
     }
     result.push(element);
   };
+  const rootOf = shadowRootReader(scope);
   const query = (root) => {
     const shadows = [];
-    if (root.shadowRoot)
-      shadows.push(root.shadowRoot);
+    const own = rootOf(root);
+    if (own)
+      shadows.push(own);
     for (const element of root.querySelectorAll("*")) {
       match(element);
-      if (element.shadowRoot)
-        shadows.push(element.shadowRoot);
+      const shadow = rootOf(element);
+      if (shadow)
+        shadows.push(shadow);
     }
     shadows.forEach(query);
   };
@@ -5441,15 +5473,18 @@ var SelectorEvaluatorImpl = class {
   _queryCSS(context, css) {
     return this._cached(this._cacheQueryCSS, css, [context.scope, context.pierceShadow, context.originalScope], () => {
       let result = [];
+      const rootOf = shadowRootReader(context.scope);
       function query(root) {
         result = result.concat([...root.querySelectorAll(css)]);
         if (!context.pierceShadow)
           return;
-        if (root.shadowRoot)
-          query(root.shadowRoot);
+        const own = rootOf(root);
+        if (own)
+          query(own);
         for (const element of root.querySelectorAll("*")) {
-          if (element.shadowRoot)
-            query(element.shadowRoot);
+          const shadow = rootOf(element);
+          if (shadow)
+            query(shadow);
         }
       }
       query(context.scope);
@@ -5634,7 +5669,7 @@ function sortInDOMOrder(elements) {
   }
   for (const e of elements)
     append(e).taken = true;
-  function visit(element) {
+  function visit(element, rootOf) {
     const entry = elementToEntry.get(element);
     if (entry.taken)
       result.push(element);
@@ -5647,16 +5682,17 @@ function sortInDOMOrder(elements) {
           entry.children.push(child);
         child = child.nextElementSibling;
       }
-      child = element.shadowRoot ? element.shadowRoot.firstElementChild : null;
+      const shadow = rootOf(element);
+      child = shadow ? shadow.firstElementChild : null;
       while (child && entry.children.length < set.size) {
         if (set.has(child))
           entry.children.push(child);
         child = child.nextElementSibling;
       }
     }
-    entry.children.forEach(visit);
+    entry.children.forEach((next) => visit(next, rootOf));
   }
-  roots.forEach(visit);
+  roots.forEach((root) => visit(root, shadowRootReader(root)));
   return result;
 }
 
@@ -7353,7 +7389,7 @@ var InjectedScript = class {
           elements.unshift(singleElement);
         }
       }
-      if (elements[0] && elements[0].shadowRoot === root && elements[1] === singleElement) {
+      if (elements[0] && shadowRootOf(elements[0]) === root && elements[1] === singleElement) {
         elements.shift();
       }
       const innerElement = elements[0];

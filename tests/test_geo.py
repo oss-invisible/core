@@ -249,6 +249,13 @@ def test_ip_to_timezone_reads_location_time_zone(monkeypatch):
 
 
 @pytest.mark.unit
+def test_ip_to_timezone_names_the_zone_as_a_windows_pc_of_the_country(monkeypatch):
+    """Known-bad: the zone of the record declared as it is, a name no Windows PC of Michigan shows."""
+    _install_fake_maxminddb(monkeypatch, {"location": {"time_zone": "America/Detroit"}, "country": {"iso_code": "us"}})
+    assert ip_to_timezone("198.51.100.4", "x.mmdb") == "America/New_York"
+
+
+@pytest.mark.unit
 def test_ip_to_timezone_ip_absent_raises(monkeypatch):
     _install_fake_maxminddb(monkeypatch, None)
     with pytest.raises(GeoTimezoneError):

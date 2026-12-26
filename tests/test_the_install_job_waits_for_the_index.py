@@ -23,6 +23,7 @@ import sys
 import textwrap
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 
@@ -40,7 +41,7 @@ def _wait_script() -> str:
 
 def _checkout(tmp_path):
     """A checkout named invisible-core whose tree derives 0.99.0 (src/invisible_core/_version.py) while the ledger pull request records 9.9.9
-    (INVCORE_E2E_VERSION, what the step before the wait computes): the wait is about the latter."""
+    (INVCORE_E2E_VERSIONS, what the step before the wait computes): the wait is about the latter."""
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "invisible-core"\ndynamic = ["version"]\n', encoding="utf-8")
     pkg = tmp_path / "src" / "invisible_core"
     pkg.mkdir(parents=True)
@@ -76,7 +77,7 @@ def _run_the_wait(tmp_path, plan, *, seconds=120.0, poll=0.05, call_seconds=None
         sys.exit(1)
     """) % (str(log), plan), encoding="utf-8")
     env = dict(os.environ, INDEX_WAIT_UV=json.dumps([sys.executable, str(shim)]), INDEX_WAIT_SECONDS=str(seconds), INDEX_WAIT_POLL=str(poll),
-               INVCORE_E2E_VERSION="9.9.9")
+               INVCORE_E2E_VERSIONS="9.9.9")
     if call_seconds is not None:
         env["INDEX_WAIT_CALL_SECONDS"] = str(call_seconds)
     if confirmations is not None:
@@ -148,7 +149,7 @@ def test_the_wait_step_still_passes_the_gate_of_the_install_job():
     assert install_job.problems(WORKFLOW.read_text(encoding="utf-8")) == []
 
 
-# ---- the version of a ledger pull request is the one it adds to PUBLISHED.json, not the tree's ------------------------------------------------
+# ---- the versions of a ledger pull request are the ones it adds to PUBLISHED.json, not the tree's --------------------------------------------
 # A ledger PR of a release is merged after this job is green, and main may already declare the next version (seal or CORE_REVISION ahead), which
 # is not published until that ledger is merged: the wait asked the index for the version derived from the tree, which does not exist, and the pull
 # request could never turn green.
@@ -179,13 +180,12 @@ def test_the_version_of_the_pull_request_is_the_one_it_adds_not_the_one_of_the_t
 def test_a_ledger_pull_request_that_adds_nothing_is_an_error_that_says_so():
     module = _added_versions_script()
     with pytest.raises(module.Refused, match="adds no version to PUBLISHED.json"):
-        module.the_version_of_the_pr(_ledger("0.54.0", "0.55.0"), _ledger("0.54.0", "0.55.0"))
+        module.the_versions_of_the_pr(_ledger("0.54.0", "0.55.0"), _ledger("0.54.0", "0.55.0"))
 
 
-def test_a_ledger_pull_request_that_adds_two_versions_is_an_error_naming_both():
+def test_a_ledger_pull_request_that_adds_two_versions_gives_both_in_the_order_of_the_head():
     module = _added_versions_script()
-    with pytest.raises(module.Refused, match=r"adds 2 versions .*0\.56\.0, 0\.57\.0"):
-        module.the_version_of_the_pr(_ledger("0.55.0"), _ledger("0.55.0", "0.56.0", "0.57.0"))
+    assert module.the_versions_of_the_pr(_ledger("0.55.0"), _ledger("0.55.0", "0.56.0", "0.57.0")) == ["0.56.0", "0.57.0"]
 
 
 def test_a_version_the_head_dropped_is_not_an_addition():
@@ -203,8 +203,8 @@ def test_the_install_job_takes_the_version_of_a_pull_request_from_the_ledger_and
     block = text[step:wait]
     assert "if: github.event_name == 'pull_request'" in block
     assert "github.event.pull_request.base.sha" in block and "scripts/ci_ledger_added_versions.py" in block
-    assert 'INVCORE_E2E_VERSION=$version" >> "$GITHUB_ENV"' in block
-    assert 'os.environ["INVCORE_E2E_VERSION"]' in text[wait:]
+    assert 'INVCORE_E2E_VERSIONS=$versions" >> "$GITHUB_ENV"' in block
+    assert 'os.environ["INVCORE_E2E_VERSIONS"]' in text[wait:]
 
 
 def test_the_install_test_adds_exactly_the_version_of_the_pull_request(monkeypatch):
@@ -214,3 +214,23 @@ def test_the_install_test_adds_exactly_the_version_of_the_pull_request(monkeypat
     assert e2e._pinned_to_the_ledger(lines) == lines, "a run with no pull request installs what the README's line installs"
     monkeypatch.setenv("INVCORE_E2E_VERSION", "67.78.0")
     assert e2e._pinned_to_the_ledger(lines) == ["uv init", "uv add invisible-core==67.78.0"]
+
+
+def _workflow_jobs(name):
+    return yaml.safe_load((pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / name).read_text(encoding="utf-8"))["jobs"]
+
+
+def test_the_publication_waits_for_the_simple_index_after_the_upload():
+    runs = [str(st.get("run") or "") for st in _workflow_jobs("publish.yml")["on-index"]["steps"]]
+    assert any('ci_index_wait.py "invisible-core==$VERSION"' in r for r in runs), runs
+
+
+def test_the_install_after_the_upload_waits_for_and_installs_the_version_uploaded():
+    call = _workflow_jobs("publish.yml")["user-install"]
+    assert call["with"] == {"version": "${{ needs.already-published.outputs.version }}"}
+    steps = _workflow_jobs("user-install.yml")["install"]["steps"]
+    named = [i for i, st in enumerate(steps) if "ci_index_wait.py" in str(st.get("run") or "")]
+    install = [i for i, st in enumerate(steps) if st.get("name") == "The user path, end to end"]
+    assert len(named) == 1 and len(install) == 1 and named[0] < install[0]
+    assert steps[named[0]]["if"] == "inputs.version != ''"
+    assert 'INVCORE_E2E_VERSION=$VERSION" >> "$GITHUB_ENV"' in steps[named[0]]["run"]

@@ -7,6 +7,8 @@ drives (ok1 to ok3, the dry-run publish, the record no-op) are named in the peri
   * the index cross-check of `check --verify-index` had no test at all, neither its pass nor its two refusals;
   * `publish` past the gate: the upload it forms, the record that follows it, and the failed upload that records nothing;
   * `record` writing a first entry;
+  * `publish --dist`: the files a run already built, taken when their content is what this tree builds, refused otherwise;
+  * the steps of the promotion's `gate` job (publish.yml) that nothing else drives, run as the scripts they are;
   * the `gate` job of ci.yml, run as the shell script it is: green when every job it needs is green, red for each job that is not,
     and the wrapper jobs required to run or to be skipped as the decision says.
 
@@ -15,10 +17,12 @@ No build, no network, no twine: the pieces under the gate are replaced where the
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -90,7 +94,7 @@ class _Done:
 
 def _publish_args(tmp_path: Path) -> argparse.Namespace:
     return argparse.Namespace(project_root=str(tmp_path), ledger=None, isolated=False, single_build=False, repository=None,
-                              dry_run=False, verify_index=False, first_release=False, index_json_url=None)
+                              dry_run=False, verify_index=False, first_release=False, index_json_url=None, dist=None)
 
 
 def _stub_publish(monkeypatch, tmp_path: Path, twine_rc: int) -> dict:
@@ -159,7 +163,9 @@ def _bash() -> str:
 
 def _gate_script() -> tuple[str, list[str]]:
     gate = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["gate"]
-    return "\n".join(str(s.get("run", "")) for s in gate["steps"]), list(gate["needs"])
+    # The step `sign` is no part of the verdict: it runs after it, on the rounds publish.yml may promote from
+    # (test_publish_proves_the_wrapper_on_the_tag.py holds its condition), and writes to the file the runner gives it.
+    return "\n".join(str(s.get("run", "")) for s in gate["steps"] if s.get("id") != "sign"), list(gate["needs"])
 
 
 def _run_gate(results: dict[str, str], required: bool) -> subprocess.CompletedProcess:
@@ -200,10 +206,143 @@ def test_the_ci_gate_is_red_when_the_wrapper_jobs_run_but_are_not_required():
 
 # ---------------------------------------------------------------- the gate job of publish.yml, in order
 
-def test_the_publish_gate_runs_the_hooks_check_then_the_suite_then_the_version_gate():
-    steps = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]["gate"]["steps"]
-    runs = [str(s.get("run", "")) for s in steps]
-    hooks = next(i for i, r in enumerate(runs) if "invisible_core.hooks install --check" in r)
-    suite = next(i for i, r in enumerate(runs) if "python -m pytest" in r)
-    gate = next(i for i, r in enumerate(runs) if "invisible_core.release check --verify-index" in r)
-    assert hooks < suite < gate, f"the order of the gate job's checks is {hooks}, {suite}, {gate}"
+def _publish_steps() -> list[dict]:
+    return yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]["gate"]["steps"]
+
+
+def _publish_step(**want) -> dict:
+    found = [s for s in _publish_steps() if all(s.get(k) == v for k, v in want.items())]
+    assert len(found) == 1, f"publish.yml, job gate: {len(found)} steps with {want}"
+    return found[0]
+
+
+def test_the_promotion_gate_finds_the_round_verifies_it_and_then_asks_the_version_gate():
+    steps = _publish_steps()
+
+    def at(predicate) -> int:
+        found = [i for i, s in enumerate(steps) if predicate(s)]
+        assert len(found) == 1, f"publish.yml, job gate: steps {found}"
+        return found[0]
+
+    line = at(lambda s: s.get("id") == "line")
+    verified = at(lambda s: s.get("uses") == "./.github/actions/verify-verdict")
+    defects = at(lambda s: s.get("name") == "no known defect is open")
+    engine = at(lambda s: s.get("name") == "the engine is published")
+    version = at(lambda s: s.get("name") == "version gate")
+    assert line < verified < defects < engine < version
+    assert steps[verified]["with"]["tree"] == "${{ steps.line.outputs.tree }}" and steps[verified]["with"]["files"].split() == ["dist/*"]
+    assert "python -m build" not in " ".join(str(s.get("run", "")) for s in steps), "a promotion builds nothing"
+
+
+def _run_step(script: str, env: dict[str, str], cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run([_bash(), "--noprofile", "--norc", "-eo", "pipefail", "-c", script], check=False, cwd=cwd,
+                          env={**os.environ, **env}, capture_output=True, text=True)
+
+
+def test_the_promotion_asks_the_known_defects_of_the_engine_that_goes_out(tmp_path):
+    # `python` is a function of the shell: what the step asks of the series' tool when the seal names firefox-79.
+    step = _publish_step(name="no known defect is open")
+    assert step.get("env") == {"TAG": "${{ steps.engine.outputs.tag }}"}
+    r = _run_step('python() { echo "$@" > asked; }\n' + step["run"], {"TAG": "firefox-79"}, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tmp_path / "asked").read_text().split()[-4:] == ["--kind", "release", "--release", "79"]
+
+
+def test_a_version_already_on_the_index_asks_again_without_deciding(tmp_path):
+    out = tmp_path / "out"
+    r = _run_step(_publish_step(id="asked")["run"], {"PRESENT": "yes", "GITHUB_OUTPUT": out.as_posix()}, tmp_path)
+    assert r.returncode == 0 and out.read_text().split() == ["asked=yes"], r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("found", ["41", ""])
+def test_the_promotion_takes_the_round_of_its_own_tree_or_stops(tmp_path, found):
+    # `git` and `gh` are functions of the shell: the step asks the runs of ci.yml for the tree of HEAD and takes that round's files.
+    fake = ('git() { echo abc123; }\n'
+            'gh() { if [ "$1" = api ]; then printf "%%s" "%s"; else echo "$@" > downloaded; fi; }\n' % found)
+    out = tmp_path / "out"
+    r = _run_step(fake + _publish_step(id="line")["run"], {"GITHUB_OUTPUT": out.as_posix(), "GITHUB_REPOSITORY": "o/core"}, tmp_path)
+    if found:
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert out.read_text().split() == ["tree=abc123", "run=41"]
+        assert (tmp_path / "downloaded").read_text().split() == "run download 41 --repo o/core --name package-dist --dir dist".split()
+    else:
+        assert r.returncode != 0 and not (tmp_path / "downloaded").exists(), r.stdout + r.stderr
+
+
+def _heredoc(step: dict) -> str:
+    return step["run"].split("<<'PY'", 1)[1].split("\n", 1)[1].rsplit("\nPY", 1)[0]
+
+
+@pytest.mark.parametrize("version, passes", [("79.93.0", True), ("78.93.0", False)])
+def test_the_promotion_takes_a_version_of_the_sealed_engine_only(tmp_path, version, passes):
+    (tmp_path / "src" / "invisible_core").mkdir(parents=True)
+    (tmp_path / "src" / "invisible_core" / "seal.json").write_text('{"tag": "firefox-79"}', encoding="utf-8")
+    code = _heredoc(_publish_step(id="engine")).replace("${{ needs.already-published.outputs.version }}", version)
+    r = subprocess.run([sys.executable, "-c", code], check=False, cwd=tmp_path, capture_output=True, text=True)
+    assert (r.returncode == 0) is passes, r.stdout + r.stderr
+    assert (r.stdout.split() == ["tag=firefox-79"]) is passes
+
+
+@pytest.mark.parametrize("theirs, digest, passes", [("a", "sha256:a", True), ("b", "sha256:a", False), ("a", "sha256:c", False)])
+def test_the_promotion_asks_for_the_published_engine_with_the_sealed_bytes(tmp_path, theirs, digest, passes):
+    def seal(sha):
+        return json.dumps({"tag": "firefox-79", "assets": {"e.zip": {"sha256": sha}}})
+
+    (tmp_path / "src" / "invisible_core").mkdir(parents=True)
+    (tmp_path / "published").mkdir()
+    (tmp_path / "src" / "invisible_core" / "seal.json").write_text(seal("a"), encoding="utf-8")
+    (tmp_path / "published" / "seal.json").write_text(seal(theirs), encoding="utf-8")
+    (tmp_path / "published" / "assets.json").write_text(json.dumps([{"name": "e.zip", "digest": digest}]), encoding="utf-8")
+    code = _heredoc(_publish_step(name="the engine is published"))
+    r = subprocess.run([sys.executable, "-c", code], check=False, cwd=tmp_path, capture_output=True, text=True)
+    assert (r.returncode == 0) is passes, r.stdout + r.stderr
+
+
+def _prebuilt_case(tmp_path: Path, monkeypatch, content: str, names=("invisible_core-1.0.0-py3-none-any.whl", "invisible_core-1.0.0.tar.gz")):
+    given, built = tmp_path / "given", tmp_path / "built"
+    given.mkdir(), built.mkdir()
+    for n in names:
+        (given / n).write_text(content, encoding="utf-8")
+    whl, sdist = built / "invisible_core-1.0.0-py3-none-any.whl", built / "invisible_core-1.0.0.tar.gz"
+    whl.write_text("same", encoding="utf-8"), sdist.write_text("same", encoding="utf-8")
+    for manifest in ("wheel_manifest", "sdist_manifest"):
+        monkeypatch.setattr(R, manifest, lambda p: {"f": p.read_text(encoding="utf-8")})
+    return R._prebuilt(given, whl, sdist)
+
+
+def test_prebuilt_files_with_the_content_of_the_tree_are_the_ones_uploaded(tmp_path, monkeypatch):
+    whl, sdist = _prebuilt_case(tmp_path, monkeypatch, "same")
+    assert whl.parent.name == sdist.parent.name == "given"
+
+
+@pytest.mark.parametrize("content, names", [("other", ("invisible_core-1.0.0-py3-none-any.whl", "invisible_core-1.0.0.tar.gz")),
+                                            ("same", ("invisible_core-1.0.0-py3-none-any.whl",)),
+                                            ("same", ("invisible_core-2.0.0-py3-none-any.whl", "invisible_core-1.0.0.tar.gz"))])
+def test_prebuilt_files_that_are_not_what_the_tree_builds_are_refused(tmp_path, monkeypatch, content, names):
+    with pytest.raises(R.GateBroken):
+        _prebuilt_case(tmp_path, monkeypatch, content, names)
+
+
+@pytest.mark.parametrize("draft,leaves", [("true", ["delete", "create", "edit"]), ("false", [])])
+def test_a_draft_left_by_a_refused_tag_is_made_again_and_a_published_page_is_left(tmp_path, draft, leaves):
+    # `gh release edit --draft=false` refused (the tag ruleset) leaves a draft: running the job again must publish it, not say it exists.
+    jobs = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"]
+    found = [s for s in jobs["release"]["steps"] if s.get("name") == "create the release page for this version"]
+    assert len(found) == 1
+    script = found[0]["run"].replace("${{ github.event.repository.name }}", "core").replace("/tmp/notes.md", "notes.md")
+    fake = ('gh() { if [ "$2" = view ]; then case " $* " in *" --json "*) echo ' + draft + ';; esac; return 0; fi;'
+            ' echo "$2" >> calls; }\n')
+    r = _run_step(fake + script, {"SHA": "a" * 40, "VERSION": "79.93.0"}, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = tmp_path / "calls"
+    assert (calls.read_text().split() if calls.exists() else []) == leaves
+
+
+def test_the_round_of_the_line_is_found_when_two_green_rounds_tested_the_tree(tmp_path):
+    # Under `-o pipefail` a reader that closes the pipe at the first line makes `gh` fail on the rest of its answer.
+    fake = ('git() { echo tree1; }\n'
+            'gh() { if [ "$1" = api ]; then seq 11 200000; fi; }\n')
+    out = tmp_path / "out"
+    r = _run_step(fake + _publish_step(id="line")["run"], {"GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": out.as_posix()}, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "run=11\n" in out.read_text(encoding="utf-8")

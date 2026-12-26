@@ -44,14 +44,16 @@ from invisible_core._fpforge.draw import check_seed
 from invisible_core.windows_version import windows_version_to_declare
 from invisible_core._geo import GeoTimezoneError
 from invisible_core._offloop import off_the_loop
+from invisible_core._geo import _proxy_is_set
 from invisible_core._udp_exit import ExitCache, launch_proxy_command, own_proxy_context
+from invisible_core._zone_name import given_zone
 
 from invisible_core.juggler import connection
 from invisible_core import write_user_js
 from invisible_core.juggler import PageActs, SessionFiles, read_version
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.deadline import Deadline
-from invisible_core.juggler.injected import InjectedScript
+from invisible_core.juggler.injected import InjectedScript, init_script_list
 from invisible_core.juggler.lifecycle import Lifecycle
 from invisible_core.persona_file import (LiveContext, LiveState, PersonaWatcher, follows, live_commands, persona_path,
                                          take_persona, values_from_declaration, write_persona)
@@ -164,8 +166,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
 
     `udp_stun_servers` (`"ip:port"` IPv4 literals and `"[ipv6]:port"` IPv6 literals; None = the public defaults) is where a
     SOCKS5 proxy's UDP exit is measured from, for the session's proxy and for every context proxy it is later given. This
-    call measures with it; the browser's environment, argv and pipe never carry it (the launch's prefs carry it to the engine,
-    in `stealthfox.network.exit_stun_servers`, composed by `prefs.py`).
+    call measures with it; the browser's environment, argv, pipe and prefs never carry it.
 
     `exit` is the exit the launch's geo step measured (`SessionGeo.exit`), keyword-only and with no default: a caller that has
     none says `None`, and the session's first command is then built from `Exit.unmeasured` (`_udp_exit.launch_proxy_command`). The
@@ -204,12 +205,12 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
         # profile sees the prefs: it names no pref of the browser (`persona_file.PERSONA_PREF`).
         browser_prefs, declared = take_persona(browser_prefs)
         # The persona's keyboards, out of the prefs like the seed: declared by
-        # `prefs._apply_locale`; from the language alone when a caller wrote
+        # `prefs.session`; from the language alone when a caller wrote
         # its prefs without it.
         from .keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
         layout = browser_prefs.pop(KEYBOARD_LAYOUT_PREF, None) or profiles_pref(
             browser_prefs.get("intl.accept_languages") or "")
-        write_user_js(files.profile, browser_prefs, engine=executable, engine_argv=engine_argv)
+        write_user_js(files.profile, browser_prefs, engine=executable, engine_argv=engine_argv, proxied=_proxy_is_set(proxy))
         # The persona file, written with the values this launch declares: the file a person edits to change the values that change while the
         # session runs (`persona_file`). A launch that declares no seed has no machine to describe, and writes none.
         persona = values_from_declaration(browser_prefs, declared, seed=seed, keyboard=layout)
@@ -524,6 +525,7 @@ class Browser:
         context_id = result["browserContextId"]
         with self._values_held():
             follow = self._follows(options)
+            self._declare_worlds(context_id)
             self.apply_context_options(context_id, options)
             context = Context(self, options, context_id)
             context.follows = follow
@@ -548,17 +550,28 @@ class Browser:
         options = dict(options or {})
         with self._values_held():
             follow = self._follows(options)
+            self._declare_worlds(None)
             self.apply_context_options(None, options)
             context = Context(self, options, None)
             context.follows = follow
             self.contexts.append(context)
         return context
 
+    def _declare_worlds(self, context_id: Optional[str]) -> None:
+        """⛔ AT THE BIRTH OF A CONTEXT, before its options (the proxy stays the last command about it): every page is born
+        with the two worlds, so adopting one asks the page for nothing. A window whose script opened a prompt answers no
+        command until the prompt is closed, and only a caller that holds the page can close it."""
+        self.context_send("Browser.setInitScripts", {"browserContextId": context_id, "scripts": init_script_list(())})
+
     # ── the persona file ────────────────────────────────────────────────────
     def _values_held(self):
         """The session's values stay as they are while a context is made, from the values it follows to its place in `contexts`: a change of the
         persona file is applied before the context or after it, never between (`LiveState.exclusive`). No lock without a persona file."""
         return contextlib.nullcontext() if self.live is None else self.live.exclusive
+
+    def _session_position(self) -> Optional[Dict[str, float]]:
+        """The position the session declares now, as a ``geolocation`` option, or nothing when the session declares none."""
+        return None if self.live is None else self.live.defaults().get("geolocation")
 
     def _follows(self, options: Dict) -> frozenset:
         """Which of the session's values a context made with `options` follows: those its caller did not write for it, whatever the value it
@@ -617,8 +630,16 @@ class Browser:
         # verdict are that exit's, measured ONCE here, before the first command about the context and so before its first
         # page. What the caller wrote for the context wins; what it did not write comes from the exit of THIS proxy, never
         # from the launch's (a context that kept the launch's zone behind another proxy is two truths a page can compare).
+        if options.get("bypassCSP"):
+            # The engine has no switch for a page's policy (a page can tell that one is off), and this client writes no
+            # element past it: the option is refused, never dropped.
+            raise EngineError("bypassCSP is not served by this client: it does not switch a page's Content-Security-Policy off")
+        # A zone no Windows PC shows is refused before the first command about the context.
+        if options.get("timezoneId"):
+            options = dict(options, timezoneId=given_zone(options["timezoneId"]))
         own_proxy_command = None
-        if options.get("proxy"):
+        own_proxy = bool(options.get("proxy"))
+        if own_proxy:
             own_proxy_command, options = _own_proxy_exit(
                 options, getattr(self, "udp_stun_servers", None), getattr(self, "exit_cache", None),
                 getattr(self, "session_seed", None), launch_context=context_id is None)
@@ -662,6 +683,11 @@ class Browser:
                               {"browserContextId": context_id,
                                "override": "offline"})
         geolocation = options.get("geolocation")
+        # A context whose caller wrote no position has the session's: the zone and the language are declared by the launch's
+        # prefs, the position only by this command. A context behind a proxy of its own never takes it, its exit's is
+        # the only one it may declare.
+        if geolocation is None and "geolocation" not in options and not own_proxy:
+            geolocation = self._session_position()
         if geolocation:
             self.context_send("Browser.setGeolocationOverride",
                               {"browserContextId": context_id,
@@ -675,10 +701,6 @@ class Browser:
             self.context_send("Browser.setIgnoreHTTPSErrors",
                               {"browserContextId": context_id,
                                "ignoreHTTPSErrors": True})
-        if options.get("bypassCSP"):
-            self.context_send("Browser.setBypassCSP",
-                              {"browserContextId": context_id,
-                               "bypassCSP": True})
         # Downloads are opt-in in the engine: Juggler intercepts one only when
         # the context has download options ({behavior: saveToDisk|cancel,
         # downloadsDir}). Given here they hold from the context's first page;
@@ -869,34 +891,22 @@ class Context:
     def add_init_script(self, source: str) -> None:
         """A script for every page of this context - present and future.
 
-        ⛔ BOTH SIDES, and that is not belt and braces. `Browser.setInitScripts`
-        covers pages this context opens LATER; the pages already open have
-        their own list in the engine and do not re-read the context's, so they
-        are told directly. A version that did only the first works in every
-        test that adds the script before opening a page, which is most of them.
+        ⛔ ONE LIST, HELD BY THE ENGINE. `Browser.setInitScripts` gives the context's list to every page of the
+        context, the open ones included, and each runs it in its next document before the page's own scripts
+        (`pushInitScripts`, `TargetRegistry.js`). The script is in no page's list as well: an open page would run
+        it twice.
         """
         self._init_scripts.append(source)
         self._push_init_scripts()
-        for page in list(self.pages):
-            try:
-                page.injected.add_init_script(source)
-            except Exception:
-                pass
 
     def remove_init_script(self, source: str) -> None:
-        """Undo one context-level init script, on both sides it was added to."""
+        """Undo one context-level init script. The same source in a page's own list stays."""
         if source in self._init_scripts:
             self._init_scripts.remove(source)
         self._push_init_scripts()
-        for page in list(self.pages):
-            try:
-                page.injected.remove_init_script(source)
-            except Exception:
-                pass
 
     def _push_init_scripts(self) -> None:
-        self.send("Browser.setInitScripts",
-                  {"scripts": [{"script": s} for s in self._init_scripts]})
+        self.send("Browser.setInitScripts", {"scripts": init_script_list(self._init_scripts)})
 
     # ── cookies ─────────────────────────────────────────────────────────────
     def cookies(self) -> List[Dict]:
@@ -958,7 +968,6 @@ class Page:
         conn = context.conn
         self.lifecycle = Lifecycle(conn, session)
         self.injected = InjectedScript(conn, session)
-        self.injected.install()
         browser = context.browser
         # ⛔ engine_approach: this client has no cursor of its own, so the
         # engine side draws every pointer approach - without it every click

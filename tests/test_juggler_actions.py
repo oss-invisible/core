@@ -121,7 +121,7 @@ def test_a_key_that_does_not_exist_never_comes_out_empty():
     c = _Fake()
     t = Keyboard(c, "S", acts=PageActs(1))
     t.type(chr(0x4E2D))
-    assert c.events == [{"text": chr(0x4E2D)}], (
+    assert [(sorted(e), e["text"]) for e in c.events] == [(["at", "stroke", "text"], chr(0x4E2D))], (
         "a character with no key went out as something other than its text")
     with pytest.raises(UnknownKey):
         t.press(chr(0x4E2D))
@@ -215,13 +215,19 @@ class _Recorder:
                 return answer
         return "done"
 
+    def border_widths(self, frame, element):
+        return (0.0, 0.0)
+
     def query_selector(self, frame, selector, strict=False):
         return "element"
 
-    def element_states(self, frame, element, states):
+    def element_states(self, frame, element, states, unless_hidden=False):
         return {"ok": True}
 
     def scroll_into_view(self, frame, element, rect=None):
+        return None
+
+    def scroll_element(self, frame, element, align):
         return None
 
     def dispose(self, frame, element):
@@ -309,9 +315,55 @@ def test_a_click_in_a_frame_asks_the_engine_to_scroll_even_when_the_point_is_ins
     assert scrolled and scrolled[0][0] == "child-frame", scrolled
 
 
-def test_a_click_in_the_main_frame_still_scrolls_only_outside_the_viewport():
+def test_a_click_in_a_frame_asks_for_the_whole_element_not_for_a_point_in_main_frame_pixels():
+    """The quad is in the main frame's pixels and the engine reads the rect in the element's frame: under a scaled iframe the two
+    differ, and the engine can judge another point, say "in view" and let the click run out of time."""
     a, rec = _recording_actions()
     scrolled = []
-    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append((frame, element))
-    a.click("#x", timeout=1.0, trial=True)         # the recorder's quad is inside its 1280x800 viewport
+    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append((frame, rect))
+    rec.frame_origin = lambda frame: {"x": 0, "y": 0}
+    a.click("#x", frame_id="child-frame", trial=True)
+    assert scrolled == [("child-frame", None)], scrolled
+
+
+def test_a_click_in_the_main_frame_asks_the_engine_to_bring_its_point_in_view_every_time():
+    """A container that scrolls (overflow auto, scroll, hidden) can hide an element whose point is inside the viewport: the check of
+    the point against the viewport alone never scrolled it and the click ran out of time. The engine's command is "only if needed"
+    (Playwright's `_performPointerAction` calls it before every click), so it is asked for the main frame too, with the point as a
+    rect of size 0 of the element's box: here the centre of the recorder's 20x10 quad."""
+    a, rec = _recording_actions()
+    scrolled = []
+    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append((frame, rect))
+    a.click("#x", trial=True)
+    assert scrolled == [("main", {"x": 10.0, "y": 5.0, "width": 0, "height": 0})], scrolled
+
+
+def test_a_position_is_the_point_the_engine_is_asked_to_bring_in_view():
+    a, rec = _recording_actions()
+    scrolled = []
+    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append(rect)
+    a.click("#x", position={"x": 3, "y": 4}, trial=True)
+    assert scrolled == [{"x": 3.0, "y": 4.0, "width": 0, "height": 0}], scrolled
+
+
+def test_a_new_attempt_after_a_point_on_something_else_turns_the_alignment_as_playwright_does():
+    """A point in view can still be under an overlay scrollbar or a sticky header: the engine's "only if needed" scroll moves nothing and
+    the same attempt would repeat until the timeout. Playwright's server takes the whole element to the end, the centre and the start on
+    the attempts that follow, then asks for the protocol scroll again."""
+    a, rec = _recording_actions()
+    scrolled = []
+    verdicts = ["<html></html>"] * 5 + ["done"]
+    rec.check_hit_target = lambda frame, element, point: verdicts.pop(0)
+    rec.frame_origin = lambda frame: {"x": 0, "y": 0}
+    rec.scroll_into_view = lambda frame, element, rect=None: scrolled.append("protocol")
+    rec.scroll_element = lambda frame, element, align: scrolled.append(align)
+    a.click("#x", frame_id="child-frame", trial=True)
+    assert scrolled == ["protocol", "end", "center", "start", "protocol", "end"]
+
+
+def test_a_first_attempt_that_hits_scrolls_nothing_of_its_own():
+    a, rec = _recording_actions()
+    scrolled = []
+    rec.scroll_element = lambda frame, element, align: scrolled.append(align)
+    a.click("#x", trial=True)
     assert scrolled == []

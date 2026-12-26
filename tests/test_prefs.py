@@ -151,6 +151,51 @@ def test_translate_has_stealth_baseline_constants():
     assert "media.peerconnection.enabled" in prefs
 
 
+@pytest.mark.unit
+def test_webgpu_is_in_a_service_worker_as_on_windows():
+    """A Linux release build has `navigator.gpu` in a window and not in a service
+    worker; retail 159.0.1 on Windows has it in both."""
+    prefs = translate_profile_to_prefs(generate_profile(7), timezone="Europe/Rome")
+    assert prefs["dom.webgpu.enabled"] is True
+    assert prefs["dom.webgpu.service-workers.enabled"] is True
+
+
+@pytest.mark.unit
+def test_the_middle_button_is_the_one_of_windows():
+    """The Linux build pastes the host's selection on a middle click and does not
+    autoscroll; a page reads both. Windows: all.js `middlemouse.*` false,
+    firefox.js `general.autoScroll` true."""
+    prefs = translate_profile_to_prefs(generate_profile(7), timezone="Europe/Rome")
+    assert prefs["middlemouse.paste"] is False
+    assert prefs["middlemouse.scrollbarPosition"] is False
+    assert prefs["general.autoScroll"] is True
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("name, windows", [
+    ("clipboard.autocopy", False),
+    ("middlemouse.openNewWindow", False),
+    ("layout.scrollbars.click_and_hold_track.continue_to_end", False),
+    ("slider.snapMultiplier", 6),
+    ("full-screen-api.transition-duration.enter", "200 200"),
+    ("full-screen-api.transition-duration.leave", "200 200"),
+    ("content.sink.pending_event_mode", 1),
+])
+def test_a_preference_a_page_reads_has_the_value_of_the_windows_build(name, windows):
+    """Each of these has another default on the Linux build and a page reads it through behaviour (the reading of each one, and where the
+    Windows value comes from, is in the comment of ``_BASELINE``)."""
+    prefs = translate_profile_to_prefs(generate_profile(7), timezone="Europe/Rome")
+    assert prefs[name] == windows and type(prefs[name]) is type(windows)
+
+
+def test_the_http_cache_is_sized_as_on_a_pc_with_room_and_not_by_the_host():
+    """Firefox sizes the cache from the free disk and the RAM of the host (netwerk/cache2: SmartCacheSize, MemoryCacheCapacity)."""
+    prefs = translate_profile_to_prefs(generate_profile(7), timezone="Europe/Rome")
+    assert prefs["browser.cache.disk.smart_size.enabled"] is False
+    assert prefs["browser.cache.disk.capacity"] == 1048576
+    assert prefs["browser.cache.memory.capacity"] == 32768
+
+
 def test_a_launch_never_registers_its_binary_to_start_at_login():
     """157's first run writes a Windows Run key for the binary unless the
     first-run decision is already recorded; every launch here is a first run,
@@ -510,21 +555,19 @@ def test_msaa_on_linux_is_what_windows_emits(monkeypatch):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("platform", ["win32", "linux"])
-def test_the_canvas_noise_spares_two_colour_blends_on_both_builds(monkeypatch, platform):
-    # [B169], form B: the engine refuses a launch without edge_tolerance and a
-    # value outside 0..255. 4, measured: no text pixel touched at any contrast,
-    # none on a two-colour gradient. The step band it replaced is not emitted:
-    # the engine no longer reads it.
+def test_no_pref_of_a_readback_noise_is_emitted(monkeypatch, platform):
+    # The engine noises a WebGL canvas in its shaders and changes no pixel
+    # that a page reads back: it reads none of these, and nothing may write them.
     monkeypatch.setattr(sys, "platform", platform)
     prefs = translate_profile_to_prefs(generate_profile(seed=42), timezone="America/New_York")
-    assert prefs["zoom.stealth.canvas.edge_tolerance"] == 4
-    assert "zoom.stealth.canvas.edge_step" not in prefs
+    for gone in ("substitute_pixels", "edge_tolerance", "edge_step"):
+        assert "zoom.stealth.canvas." + gone not in prefs
 
 
 @pytest.mark.unit
 def test_webgl_extensions_preserved_on_linux(monkeypatch):
-    # WE1: on Linux the curated WebGL1/2 extension lists from _BASELINE
-    # remain in the prefs dict so the patched binary publishes them
+    # WE1: on Linux the persona's WebGL1/2 extension lists
+    # are in the prefs dict so the patched binary publishes them
     # instead of native Mesa's set.
     monkeypatch.setattr(sys, "platform", "linux")
     p = generate_profile(seed=42)
@@ -641,24 +684,26 @@ def test_the_three_touch_surfaces_come_from_one_declaration():
     Hover 4.
     """
     desktop = translate_profile_to_prefs(generate_profile(42), timezone="America/New_York")
-    assert desktop["zoom.stealth.max_touch_points"] == 0
+    assert desktop["dom.maxtouchpoints.testing.value"] == 0
+    # The count is declared through Firefox's own pref only.
+    assert "zoom.stealth.max_touch_points" not in desktop
     # NEVER 2 - at 2 the engine calls PlatformSupportsTouch() and answers with
     # whatever machine it is running on.
     assert desktop["dom.w3c_touch_events.enabled"] == 0
-    assert desktop["zoom.stealth.pointer.primary"] == 6
-    assert desktop["zoom.stealth.pointer.all"] == 6
+    assert desktop["ui.primaryPointerCapabilities"] == 6
+    assert desktop["ui.allPointerCapabilities"] == 6
 
     # And pinning the count alone has to move all three, or they are not one
     # declaration - they are three that happen to agree today.
     laptop = translate_profile_to_prefs(
         generate_profile(42, pin={"hardware.max_touch_points": 10}), timezone="America/New_York")
-    assert laptop["zoom.stealth.max_touch_points"] == 10
+    assert laptop["dom.maxtouchpoints.testing.value"] == 10
     assert laptop["dom.w3c_touch_events.enabled"] == 1
     # The primary pointer of a touch laptop is still the mouse; only the union
     # gains Coarse. That distinction is the whole reason `pointer` and
     # `any-pointer` are two different media features.
-    assert laptop["zoom.stealth.pointer.primary"] == 6
-    assert laptop["zoom.stealth.pointer.all"] == 7
+    assert laptop["ui.primaryPointerCapabilities"] == 6
+    assert laptop["ui.allPointerCapabilities"] == 7
 
 
 @pytest.mark.unit
@@ -695,11 +740,11 @@ def test_the_storage_quota_is_a_value_firefox_can_actually_report():
     Asserted on the declaration, not over samples, so a value that would be
     merely rare cannot hide: the quota is one constant, the retail table's.
     """
-    from invisible_core import _retail
+    from invisible_core import data as core_data
     from invisible_core._fpforge.generate import REGISTRY
 
     # The cap is the retail table's (generated from the captures, R37).
-    cap = _retail.table("storage_quota")
+    cap = core_data.read("storage_quota", core_data.RETAIL)
     field = REGISTRY.field("hardware.storage_quota_mb")
     assert (field.declared.kind, field.value) == ("constant", cap["quota_mb"])
 
@@ -707,15 +752,48 @@ def test_the_storage_quota_is_a_value_firefox_can_actually_report():
     # broken translation is still the wrong number on the wire.
     for seed in (1, 42, 1234, 99999):
         prefs = translate_profile_to_prefs(generate_profile(seed), timezone="America/New_York")
-        mb = prefs["zoom.stealth.storage.quota_mb"]
-        assert mb == cap["quota_mb"], seed
-        assert mb * 1024 * 1024 == cap["quota_bytes"], seed
+        # the engine gets the volume, and Firefox answers a tenth of it, at most the cap
+        volume = prefs["zoom.stealth.storage.disk_capacity_kib"]
+        assert min(volume * 1024 // 10, cap["quota_bytes"]) == cap["quota_bytes"], seed
+        assert "zoom.stealth.storage.quota_mb" not in prefs
 
     # Still a field and still pinnable: on a genuinely small disk the real rule
     # is disk/10, and that persona has to remain expressible.
     pinned = translate_profile_to_prefs(
         generate_profile(42, pin={"hardware.storage_quota_mb": 6553}), timezone="America/New_York")
-    assert pinned["zoom.stealth.storage.quota_mb"] == 6553
+    assert pinned["zoom.stealth.storage.disk_capacity_kib"] == 6553 * 10 * 1024
+
+
+@pytest.mark.unit
+def test_the_quota_and_the_volume_of_a_pin_are_one_machine():
+    """10 MB is the least Firefox gives one site (GetGroupLimitForLimit, dom/quota/ActorsParent.cpp), and it gives a
+    tenth of the volume: two pins that say two machines are refused, one pin gives the other."""
+    quota, volume = "hardware.storage_quota_mb", "hardware.disk_capacity_kib"
+    with pytest.raises(ValueError, match="at least 10"):
+        generate_profile(42, pin={quota: 9})
+    assert generate_profile(42, pin={quota: 10}).hardware.disk_capacity_kib == 10 * 10 * 1024
+    with pytest.raises(ValueError, match="(?s)6553.*104857600"):
+        generate_profile(42, pin={quota: 6553, volume: 104857600})
+    assert generate_profile(42, pin={quota: 6553, volume: 6553 * 10240}).hardware.disk_capacity_kib == 6553 * 10240
+    assert generate_profile(42, pin={volume: 6553 * 10240}).hardware.storage_quota_mb == 6553
+    large = generate_profile(42, pin={volume: 2 * 104857600}).hardware
+    assert (large.storage_quota_mb, large.disk_capacity_kib) == (10240, 2 * 104857600)
+
+
+@pytest.mark.unit
+def test_each_seed_has_the_volume_of_a_disk_that_is_sold():
+    """The volume Firefox starts its limits from: the partition of a disk of one of the sizes of
+    `disk_sizes.json`, one 4096-byte sector under a whole number of MiB (persisted() pages read half of it)."""
+    volumes = set()
+    for seed in range(50):
+        hardware = generate_profile(seed).hardware
+        kib = translate_profile_to_prefs(generate_profile(seed), timezone="America/New_York")[
+            "zoom.stealth.storage.disk_capacity_kib"]
+        disk = (97696368 + 1953504 * (hardware.disk_size_gb - 50)) * 512
+        assert (kib + 4) % 1024 == 0, seed
+        assert 0 < disk - kib * 1024 < 1400 << 20, seed
+        volumes.add(kib)
+    assert len(volumes) > 40
 
 
 @pytest.mark.unit

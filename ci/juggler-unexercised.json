@@ -61,11 +61,6 @@
  },
  {
   "kind": "command",
-  "name": "Browser.setBypassCSP",
-  "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
- },
- {
-  "kind": "command",
   "name": "Browser.setCacheDisabled",
   "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
  },
@@ -298,11 +293,6 @@
   "kind": "command",
   "name": "Page.navigate",
   "why": "the core's client sends it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
- },
- {
-  "kind": "command",
-  "name": "Page.reload",
-  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
  },
  {
   "kind": "command",

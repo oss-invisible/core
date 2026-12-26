@@ -10,9 +10,11 @@ through small wrappers, so a test that patches a name of the user's module still
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
+import stat
 import tempfile
 import threading
 import time
@@ -98,6 +100,36 @@ def check_and_fetch(lock, *, cached: Callable, state_due: Callable, fetch_locked
         return fetch_locked(have)
 
 
+def can_write(root: Path) -> bool:
+    """True when a file can really be created in `root`, which is made if missing. Asked by writing one: a read-only mount, a home nobody can write and a
+    full disk all say no here, whatever the path is called."""
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=root):
+            pass
+    except OSError:
+        return False
+    return True
+
+
+def writable_root(root: Path) -> Path:
+    """`root`, or when it cannot be written the same directory under the system's temporary one: a cache that is read-only never stops a launch. The temporary
+    one belongs to this user alone: a directory somebody else made under that name is refused, never read."""
+    if can_write(root):
+        return root
+    uid = os.getuid() if hasattr(os, "getuid") else None
+    base = Path(tempfile.gettempdir()) / ("invisible-playwright-state" + ("" if uid is None else "-%d" % uid))
+    try:
+        base.mkdir(mode=0o700)
+    except FileExistsError:
+        pass
+    if uid is not None:
+        info = os.lstat(base)
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o022:
+            raise PermissionError("%s cannot be used for the state the cache cannot hold: it is not a directory of this user alone" % base)
+    return base / root.name
+
+
 def check_state_path(root: Path) -> Path:
     return root / CHECK_STATE_NAME
 
@@ -130,17 +162,22 @@ def record_check(root: Path) -> None:
             pass
 
 
+#: What a lock call raises when another process holds the lock. Any other error says that a lock cannot be taken here at all.
+_HELD_ERRNOS = frozenset((errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK))
+
+
 @contextmanager
 def machine_lock(root: Path, wait_s: float):
-    """Held while the source is asked and the asset downloaded: one process at a time, the others wait and then read what it left. Best effort by design - a
-    root that cannot be written, or a holder that does not let go within `wait_s`, means going on without it, not failing the launch."""
+    """Held while the source is asked and the asset downloaded: one process at a time, the others wait and then read what it left. Best effort by design - it
+    never fails the launch. What it gives: True, the lock is taken; False, another process still held it after `wait_s`; None, a lock cannot be taken here (a root
+    that cannot be written, a filesystem with no locks), found at once. A caller that must not download beside another stops only on False."""
     handle = None
     try:
         root.mkdir(parents=True, exist_ok=True)
         handle = open(root / LOCK_NAME, "a+b")
     except OSError:
         handle = None
-    locked = False
+    locked: Optional[bool] = None
     if handle is not None:
         deadline = time.monotonic() + wait_s
         while True:
@@ -154,12 +191,15 @@ def machine_lock(root: Path, wait_s: float):
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 locked = True
                 break
-            except OSError:
+            except OSError as exc:
+                if exc.errno not in _HELD_ERRNOS:
+                    break
+                locked = False
                 if time.monotonic() >= deadline:
                     break
                 time.sleep(0.05)
     try:
-        yield
+        yield locked
     finally:
         if handle is not None:
             try:

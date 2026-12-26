@@ -4,8 +4,7 @@ The invariants, each with its source, are in `src/invisible_core/_invariants.py`
 for a pin. Here they are checked on the 2,000 seeds of the gate, and each one is shown red on a machine that breaks
 it, made with a pin on the loop of the generator (the package refuses it, `test_a_pin_that_makes_an_impossible_
 machine_is_refused.py`) or by changing what a page reads: an
-invariant that has only ever said "it holds" is not known to be able to say anything else. The 200,000 seeds are the
-`wide-judge` job's (`python tests/_no_impossible_value.py wide`).
+invariant that has only ever said "it holds" is not known to be able to say anything else.
 
 The seeds are a sample. The exhaustive proof is the other way round: `generate._worlds` lists every combination of
 values that the fields drawn from a table can take together, parents before children, and each of them is a machine
@@ -65,8 +64,7 @@ BROKEN = {
     "codecs": lambda: _machine({"codec.av1_enabled": False}),
     "msaa": lambda: _machine(prefs={"webgl.msaa-samples": 8}),
     "touch": lambda: _machine(prefs={"dom.w3c_touch_events.enabled": 1}),
-    "render-seed": lambda: _machine(prefs={P + "fpp.hw_seed": 0}),
-    "quota": lambda: _machine(prefs={P + "storage.quota_mb": 0}),
+    "quota": lambda: _machine(prefs={P + "storage.disk_capacity_kib": 0}),
     "history": lambda: _machine(profile=lambda p: replace(p, browsing_history=[*p.browsing_history,
                                                                                p.browsing_history[0]])),
 }
@@ -104,7 +102,7 @@ def test_a_pin_can_make_an_impossible_machine_and_the_sweep_names_it(monkeypatch
 def test_every_invariant_names_its_source_and_a_file_it_names_is_there():
     """A source is where a reader checks the invariant. A file of this repository it names is looked for under the
     root, the package and its tables; a file of Firefox or of Windows is not here to be found."""
-    places = (ROOT, ROOT / "src" / "invisible_core" / "_fpforge" / "data")
+    places = (ROOT, ROOT / "src" / "invisible_core" / "data" / "machine")
     for invariant in invariants.INVARIANTS:
         assert len(invariant.source) > 20 and invariant.what, invariant.name
         for named in re.findall(r"[\w./-]+\.(?:json|py|md)\b", invariant.source):

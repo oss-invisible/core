@@ -1,13 +1,12 @@
 name: wrapper-unit-on-this-core
 
-# THE WRAPPER'S UNIT SUITE ON THIS CORE, as a reusable workflow: ci.yml calls it (where `wrapper-job-needed` says) and
-# wrapper-proof.yml calls it for publish.yml, on the tagged commit. One text, two callers.
+# THE WRAPPER'S UNIT SUITE ON THIS CORE, as a reusable workflow: ci.yml calls it, where `wrapper-job-needed` says.
 
 on:
   workflow_call:
     inputs:
       wrapper-sha:
-        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where wrapper-proof.yml passes nothing and each leg reads ci/wrapper-proof.json."
+        description: "The wrapper commit (40 lower-case hex) every leg checks out, resolved once by the caller (ci.yml: `wrapper-job-needed`). Empty only on a release, where the caller passes nothing and each leg reads ci/wrapper-proof.json."
         type: string
         required: false
         default: ""
@@ -66,7 +65,7 @@ jobs:
           python-version: "3.11"
       # The same commit as `wrapper-on-this-core`: resolved ONCE for the run by the caller (ci.yml: `wrapper-job-needed`) and passed as the input
       # `wrapper-sha`; a leg never asks the network for a branch. On a tag or a manual run the wrapper is the commit of ci/wrapper-proof.json
-      # (wrapper-proof.yml passes nothing), not its main.
+      # (the caller passes nothing), not its main.
       - id: wrapper_sha
         name: which commit of the wrapper this leg checks out (the one the caller resolved)
         env:
@@ -92,8 +91,8 @@ jobs:
           python scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper --version "$VERSION"
       # Where the judge and the list are read from (the checkout is one commit deep). The JUDGE SCRIPT is always the wrapper's main (origin/main,
       # fetched on every event: outside a release at the commit `wrapper-job-needed` resolved with the rest, on a release by name). The LIST (required-suites.json and its fragments) is main's on a pull request and a push; on a RELEASE (a tag, a
-      # manual run) the wrapper's previous PUBLISHED release, the highest version of `released` in the declared commit's PUBLISHED.json below the
-      # declared commit's own version, read at its tag. None, or a tag that cannot be fetched, is red. The RETIRED tests (retired-tests.json) are
+      # manual run) the wrapper's previous PUBLISHED release, the declared commit's own version when `released` of its PUBLISHED.json holds it, else the highest one below it,
+      # read at its tag. None, or a tag that cannot be fetched, is red. The RETIRED tests (retired-tests.json) are
       # main's on every event: a test main retired after the previous release is in main's list only, and each entry counts only while the floor
       # it is compared with is still its `from_min_tests`, so main's list is right against an older release's list too.
       - name: the wrapper's judge from main, its list from main or from its previous release on a tag
@@ -104,19 +103,24 @@ jobs:
           MAIN_GIVEN: ${{ inputs.wrapper-main-sha }}
         run: |
           if [ "$EVENT" = "workflow_dispatch" ] || [ "$REF_TYPE" = "tag" ]; then
-            # A release: wrapper-proof.yml has no `needs:`, so no job before the legs can hand them main's commit: the judge's main is fetched by name here.
-            git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+            # A release: no job before the legs hands them main's commit: the judge's main is fetched by name here.
+            python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
             TAG="$(python ../scripts/wrapper_on_this_core.py previous-release --published PUBLISHED.json --pyproject pyproject.toml)"
-            git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+            python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
             JUDGE_REF="refs/tags/$TAG"
           else
             # The commit of the wrapper's main the caller resolved with the commit under test: a main that moved in the middle of the run is not read.
             MAIN="$(python ../scripts/wrapper_on_this_core.py leg-sha --input wrapper-main-sha --given "$MAIN_GIVEN" --event "$EVENT" --ref-type "$REF_TYPE")"
-            git fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"
-            JUDGE_REF="origin/main"
+            python ../scripts/ci_git_network.py git fetch --no-tags --depth=1 origin "$MAIN:refs/remotes/origin/main"
+            JUDGE_REF="$MAIN"
           fi
-          echo "the judge is read from origin/main, the list from $JUDGE_REF"
+          # main is read ONCE, here, and by sha from now on: the suite below runs for minutes inside this checkout and whatever fetches main
+          # there moves origin/main, so a judge step that read it by name compared this run with a main that did not exist when it started
+          # (job 157501500053: a wrapper pull request merged during the suite raised two floors, red with 0 failed tests).
+          MAIN_PIN="$(git rev-parse --verify origin/main)"
+          echo "the judge is read from main at $MAIN_PIN, the list from $JUDGE_REF"
           echo "JUDGE_REF=$JUDGE_REF" >> "$GITHUB_ENV"
+          echo "MAIN_PIN=$MAIN_PIN" >> "$GITHUB_ENV"
       - name: the wrapper with its dev extra, then THIS core over its pin
         run: |
           python -m pip install --upgrade pip
@@ -147,8 +151,8 @@ jobs:
         run: |
           unset PYTEST_ADDOPTS
           python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
-          mapfile -t ARGS < "$RUNNER_TEMP/unit_args.txt"
-          python -m pytest "${ARGS[@]}" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
+          # The selection goes to pytest in a file (`@file`, one argument to a line): on the command line it passes the 32767 characters of Windows.
+          python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
       - name: the leg ran with the pinned GeoIP database
         if: always()
         working-directory: wrapper
@@ -165,10 +169,11 @@ jobs:
           SUITE_OS: ${{ matrix.os }}
         run: |
           : "${JUDGE_REF:?the step that says where the judge is read from did not run}"
+          : "${MAIN_PIN:?the step that says where the judge is read from did not run}"
           mkdir -p "$RUNNER_TEMP/main"
-          git show origin/main:scripts/ci_verdict.py > "$RUNNER_TEMP/main/ci_verdict.py"
+          git show "$MAIN_PIN:scripts/ci_verdict.py" > "$RUNNER_TEMP/main/ci_verdict.py"
           git show "$JUDGE_REF:ci/required-suites.json" > "$RUNNER_TEMP/main/required-suites.json"
-          if git cat-file -e origin/main:ci/retired-tests.json; then git show origin/main:ci/retired-tests.json > "$RUNNER_TEMP/main/retired-tests.json"; fi
+          if git cat-file -e "$MAIN_PIN:ci/retired-tests.json"; then git show "$MAIN_PIN:ci/retired-tests.json" > "$RUNNER_TEMP/main/retired-tests.json"; fi
           # The fragments of the floors (ci/required-suites.d) sit next to the list, and main's judge reads them there. The ref has the folder: it is
           # copied (a failed archive or extract is red, never "no folder"). It has none (a release older than the fragments): main's judge is told
           # so, when it knows the option; a judge that does not know fragments yet gets nothing, as before them.

@@ -12,10 +12,14 @@ Each field of a group of `Profile` (gpu, screen, ...) and each field of `Profile
 - `the_seed()`: the seed itself.
 
 Each of them takes `domain=`, the values the field can take on a real Windows machine: `one_of(...)`, `between(lo, hi)`
-or `matching(pattern)`. A value outside it, given by a pin, a table, a derivation or a constant, is refused by the
+or `matching(pattern)`. Each says in `source=` where its limits are known from; a limit with no source is "our limit on the
+pin", with what a value beyond it would do. A value outside it, given by a pin, a table, a derivation or a constant, is refused by the
 generator with the field and the domain in the message (`generate._typed`, `generate.check_tables`). Every field a pin
 may name has one (`tests/test_a_value_outside_its_domain_is_refused.py`). A field of a tuple has the domain of each
 element. `check=` is for what a domain cannot say: a record's `check` reads the whole record.
+
+A pref is declared apart, by `pref(name, parents, fn)` or `fixed(name, value, source=...)`, in the modules of
+`invisible_core.prefs`, which compose the prefs from them.
 
 The declarations are the registry: the order of the computation, the keys a pin may name, the construction of the
 profile and the judge's list of fields come from them. `pref=False` declares a field no pref reads; it is not pinned.
@@ -51,6 +55,8 @@ class Domain:
     lo: Optional[float] = None
     hi: Optional[float] = None
     pattern: str = ""
+    #: Where the limits are known from, or what a value beyond them would do.
+    source: str = ""
 
     def holds(self, value: object) -> bool:
         """Whether `value` is in the domain; for a tuple or a list, whether each element is."""
@@ -71,25 +77,31 @@ class Domain:
         return f"a text that matches {self.pattern!r}"
 
 
-def one_of(*values: Any) -> Domain:  # noqa: ANN401
+def _sourced(source: str) -> str:
+    if not source.strip():
+        raise ValueError("a domain says where its limits are known from")
+    return source
+
+
+def one_of(*values: Any, source: str) -> Domain:  # noqa: ANN401
     """The domain of the listed values, and only them."""
     if not values:
         raise ValueError("one_of names at least one value")
-    return Domain("one_of", values=tuple(values))
+    return Domain("one_of", values=tuple(values), source=_sourced(source))
 
 
-def between(lo: float, hi: float) -> Domain:
+def between(lo: float, hi: float, *, source: str) -> Domain:
     """The domain of the numbers from `lo` to `hi`, both included."""
     if not lo <= hi:
         raise ValueError(f"between {lo!r} and {hi!r}: the first is not above the second")
-    return Domain("between", lo=lo, hi=hi)
+    return Domain("between", lo=lo, hi=hi, source=_sourced(source))
 
 
-def matching(pattern: str) -> Domain:
+def matching(pattern: str, *, source: str) -> Domain:
     """The domain of the texts that `pattern` matches whole (a newline is matched by `.`). For a text that has a
     format and no list of values: a manifest, a palette, a list of voices."""
     re.compile(pattern)
-    return Domain("matching", pattern=pattern)
+    return Domain("matching", pattern=pattern, source=_sourced(source))
 
 
 @dataclass(frozen=True)
@@ -150,6 +162,51 @@ def constant(value: T, *, source: str, pref: bool = True, check: Optional[Check]
 def the_seed() -> Any:  # noqa: ANN401
     """The field that holds the seed of the profile."""
     return field(metadata={_KEY: Declared("seed", pref=False)})
+
+
+# ── a pref: a node that is not a field ─────────────────────────────────────
+
+def _unchanged(value: T) -> T:
+    return value
+
+
+@dataclass(frozen=True)
+class Pref:
+    """A pref of the browser: `fn` of the values of the fields `parents`, in that order, and of nothing else."""
+    name: str
+    parents: Tuple[str, ...]
+    fn: Callable[..., Any]
+    source: str = ""
+    #: "linux" or "win32" for a pref only one engine reads; None for both.
+    on: Optional[str] = None
+    #: The field of the persona file that changes this pref while the browser runs; "" for a pref that holds from the
+    #: next start. `persona_file` reads the list of the prefs that change from here and nowhere else.
+    live: str = ""
+
+
+def pref(name: str, parents: Sequence[str], fn: Callable[..., Any] = _unchanged, *, on: Optional[str] = None,
+         live: str = "") -> Pref:
+    """The pref `name`, computed from the fields `parents`; with one parent and no `fn`, the field itself."""
+    return Pref(name, tuple(parents), fn, on=on, live=live)
+
+
+def fixed(name: str, value: Any, *, source: str, on: Optional[str] = None) -> Pref:  # noqa: ANN401
+    """A pref with one truth, `value`, from `source`."""
+    return Pref(name, (), lambda: value, source, on)
+
+
+@dataclass(frozen=True)
+class PrefBlock:
+    """Prefs whose names are in the value of their parents: `fn` of those values gives {name: value}. Every name starts
+    with one of `names`, and none is the name of a node or of a pref of the baseline."""
+    parents: Tuple[str, ...]
+    fn: Callable[..., Mapping[str, Any]]
+    names: Tuple[str, ...]
+
+
+def pref_block(parents: Sequence[str], fn: Callable[..., Mapping[str, Any]], *, names: Sequence[str]) -> PrefBlock:
+    """The prefs `fn` names under the prefixes `names`, computed from the fields `parents`."""
+    return PrefBlock(tuple(parents), fn, tuple(names))
 
 
 @dataclass(frozen=True)

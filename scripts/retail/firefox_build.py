@@ -213,7 +213,7 @@ def download(url: str, dest: Path, attempts: int = 3) -> None:
 def extract(installer: Path, dest: Path, sevenzip: Optional[str] = None) -> None:
     """Unpack the installer with 7z. Nothing is run and nothing is installed."""
     sevenzip = sevenzip or find_tool(SEVENZIP_CANDIDATES, "7z")
-    run = subprocess.run([sevenzip, "x", "-y", f"-o{dest}", str(installer)], capture_output=True, text=True, timeout=600)
+    run = subprocess.run([sevenzip, "x", "-y", f"-o{dest}", str(installer)], capture_output=True, text=True, encoding="utf-8", timeout=600)
     if run.returncode != 0:
         raise VerifyError(f"7z failed ({run.returncode}): {run.stdout[-300:]}{run.stderr[-300:]}")
 

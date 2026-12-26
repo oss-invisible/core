@@ -21,7 +21,8 @@ from types import SimpleNamespace
 import pytest
 
 from _engine_source import EngineSource
-from invisible_core.prefs import _apply_codecs
+from invisible_core.prefs import compose
+from invisible_core.prefs.media import NODES
 
 pytestmark = pytest.mark.unit
 _SOURCE = EngineSource.pinned()
@@ -32,15 +33,17 @@ WEBRTC_VIDEO = {"video/avc", "video/vp8", "video/vp9", "video/av1"}
 
 #: The commonest Windows persona's renderer (webgl_gpu_pool.json).
 MODERN = "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11)"
+#: A device of that renderer whose video engine decodes AV1 (video_decode.json).
+AV1_CARD = "rtx3060_62101"
 
 
-def composed(av1_enabled=True, renderer=MODERN):
-    """The prefs _apply_codecs writes for an identity with AV1 on or off."""
+def composed(av1_enabled=True, renderer=MODERN, device=AV1_CARD):
+    """The prefs the codec nodes compose for an identity with AV1 on or off."""
     codec = SimpleNamespace(av1_enabled=av1_enabled, webm_encoder_enabled=True,
                             mediasource_webm=True, mediasource_mp4=True)
-    prefs = {}
-    _apply_codecs(prefs, SimpleNamespace(codec=codec, gpu=SimpleNamespace(renderer=renderer)))
-    return prefs
+    nodes = [n for n in NODES if all(p.startswith(("codec.", "gpu.")) for p in n.parents)]
+    return compose(nodes, SimpleNamespace(codec=codec,
+                                          gpu=SimpleNamespace(renderer=renderer, device=device)))
 
 
 def declared(av1_enabled=True, renderer=MODERN):

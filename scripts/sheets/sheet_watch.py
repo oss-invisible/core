@@ -34,7 +34,7 @@ ELLIPSIS = " " + chr(0x2026)
 
 
 def gh_json(args):
-    out = subprocess.run(["gh"] + args, capture_output=True, text=True, timeout=90)
+    out = subprocess.run(["gh"] + args, capture_output=True, text=True, encoding="utf-8", timeout=90)
     if out.returncode != 0:
         raise RuntimeError("gh %s: %s" % (" ".join(args), out.stderr.strip()))
     return json.loads(out.stdout or "[]")
