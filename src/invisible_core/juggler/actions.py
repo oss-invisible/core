@@ -31,7 +31,7 @@ from contextlib import contextmanager
 from typing import Optional
 
 from .. import _floats
-from . import _pacing
+from . import _pacing, waiting
 from .connection import ProtocolError, ReplyTimeout
 from .deadline import Deadline
 from .injected import ContextDestroyed, EvaluationError
@@ -584,6 +584,7 @@ class Actions:
                 raise ElementNotActionable(
                     "%r not actionable: %s" % (selector, reason))
             end_in_time()
+            waiting.about_to_wait(False)
             time.sleep(0.05)
 
     # ── the hit target ──────────────────────────────────────────────────────
@@ -824,6 +825,7 @@ class Actions:
                 raise ElementNotActionable(
                     "%r did not become %s in %.0fs. Last reason: %s"
                     % (selector, state, timeout, reason))
+            waiting.about_to_wait(False)
             time.sleep(0.05)
 
     # ── the actions ─────────────────────────────────────────────────────────
@@ -1127,6 +1129,7 @@ class Actions:
                 from ._behaviour import plan_hesitation
                 pause = plan_hesitation(self.typing_persona, "file",
                                         self.acts.next("file"), times=2) / 1000.0
+                waiting.about_to_wait(False)
                 time.sleep(deadline.slice(pause))
                 paused.append(pause)
             self.c.send("Page.setFileInputFiles",
@@ -1509,6 +1512,7 @@ class Actions:
             guess = plan(_notches(d, NOTCH_PX), number)
             total = _floats.exact_sum(max(0.0, s.delay_ms) for s in guess) / 1000.0
             squeeze = share / total if share and total > share else 1.0
+            waiting.about_to_wait(False)
             wait(next(s for s in guess if s.kind == "wheel").delay_ms / 1000.0 * squeeze)
             count = _notches(d, self._notch(*notch))
             steps = plan(count, number)
@@ -1601,6 +1605,7 @@ class Actions:
         from ._behaviour import plan_press_settle
         pause_ms = plan_press_settle(self.pointer_persona,
                                      nonce=self.acts.next("press-settle"))
+        waiting.about_to_wait(False)
         time.sleep(pause_ms / 1000.0)
 
     def _click_plan(self, clicks: int, delay_ms: Optional[float] = None,
@@ -1748,6 +1753,7 @@ class Actions:
                 return
             # Read eight times per pause, so a change is seen within an eighth
             # of it and the restarted pause is never late by more than that.
+            waiting.about_to_wait(False)
             time.sleep(min(left, pause / 8))
             seen = text()
             if seen != held:
