@@ -3476,7 +3476,7 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_coverage_ladder.py::test_on_windows_no_byte_of_a_glyph_mask_is_moved",
+  "test": "tests/test_cleartype_tuning.py::test_no_coverage_ladder_is_declared",
   "os": [
    "linux",
    "windows"

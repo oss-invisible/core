@@ -901,7 +901,7 @@
       "status": "none-page",
       "produced_today": {
         "kind": "by-hand",
-        "ref": "profile.py: 1800/100 is the ladder retail 151 draws with the Avalon.Graphics registry key absent (re-measured 2026-10-24); rendering mode 0 chosen by comparing the grey levels of ten drawings with a privileged screenshot on a signed 151.0, six modes swept"
+        "ref": "profile.py: the glyph-edge levels retail 151 draws with the Avalon.Graphics registry key absent are those of 1800/100 (re-measured 2026-10-24); rendering mode 0 chosen by comparing the grey levels of ten drawings with a privileged screenshot on a signed 151.0, six modes swept"
       },
       "note": "the registry setting and the privileged screenshot are not page-visible (the effect is, see R35); no share of the users' tunings is measured, so every persona is the untuned machine (#419)"
     },
@@ -909,23 +909,17 @@
       "id": "R35",
       "m5": "R35",
       "repos": [
-        "core"
+        "series"
       ],
-      "what": "Glyph-edge coverage ladders per ClearType setting: 12 (gamma, contrast) settings x 17 levels",
+      "what": "Glyph-edge coverage per ClearType setting: idwr computes it from the declared gamma and contrast, and no table of the core holds it",
       "targets": [
         {
-          "file": "src/invisible_core/data/machine/coverage_ladders.json",
-          "symbol": "$"
+          "file": "fingerprint/fonts/idwr/src/gfx/idwr/src/idwr/",
+          "symbol": null
         }
       ],
-      "status": "by-hand",
-      "measurement": {
-        "file": null,
-        "missing": true,
-        "evidence": "generated from captures of retail 151.0 (BuildID 20260516144017), 12 captures, one per ClearType setting changed by hand in the OS; the generator lives in a workbench outside this repository. The private raw 159 capture holds one setting, the untuned machine's: its canvas text of Arial at 20px has the 17 levels of the (1800, 100) ladder, level for level; the other 11 settings are not decided by it, and the public capture keeps only the hash of those pixels"
-      },
-      "host_needed": "Windows 11 desktop (the ClearType setting of the OS changed by hand, 12 captures)",
-      "note": "the ladder is what the OS setting does to a glyph edge; a page capture reads one setting per host"
+      "status": "elsewhere",
+      "repo": "series"
     },
     {
       "id": "R36",

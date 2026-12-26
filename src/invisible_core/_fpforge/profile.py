@@ -24,8 +24,8 @@ from .palette import PALETTE
 #: of the users' tunings are measured (#419).
 #:
 #: 1800 and 100 are the key of the untuned machine, measured on retail Firefox
-#: 151 with its ClearType untuned: its coverage ladder is the 1800/100 one
-#: ([B361]). 2200 is DirectWrite's API default, not a machine's.
+#: 151 with its ClearType untuned: the coverage levels of its glyph edges are
+#: those of 1800/100 ([B361]). 2200 is DirectWrite's API default, not a machine's.
 FONT_CLEARTYPE_GAMMA = 1800
 FONT_CLEARTYPE_CONTRAST = 100
 FONT_CLEARTYPE_LEVEL = 100
@@ -172,32 +172,6 @@ FONT_MONOSPACE_SIZE = _SYSTEM_FONTS["monospace_size"]
 FONT_SYSTEM_TEXT_QUALITY = 5
 #: The values the engine accepts for it; anything else is refused at its read.
 SYSTEM_TEXT_QUALITIES = (0, 4, 5)
-
-#: DirectWrite's grayscale coverage ladder, 17 levels, per (gamma, contrast).
-#: Lives here rather than in the binary's font manifest because it is not a
-#: property of any font file: it is what the Windows rasteriser does to a glyph
-#: edge. MEASURED, not computed: no formula reproduces these bytes (the closest
-#: model misses by 1 on a quarter of the values), so the file is generated from
-#: captures of retail Firefox and never edited by hand ([B361]).
-COVERAGE_LADDERS = {
-    (int(row["gamma"]), int(row["contrast"])): tuple(int(v) for v in row["ladder"])
-    for row in read("coverage_ladders")["ladders"]
-}
-
-
-def coverage_ladder(gamma: int, contrast: int) -> Tuple[int, ...]:
-    """The ladder (gamma, contrast) draws, refused when it was never measured.
-
-    The domain is finite and known: a key without a measured row has no ladder
-    to send, and inventing one would be the second source this replaced.
-    """
-    key = (int(gamma), int(contrast))
-    if key not in COVERAGE_LADDERS:
-        raise ValueError(
-            "no measured coverage ladder for ClearType gamma %d, contrast %d; "
-            "the measured keys are %s" % (key[0], key[1], sorted(COVERAGE_LADDERS)))
-    return COVERAGE_LADDERS[key]
-
 
 def branding_archive(branding: str) -> Path:
     """The zip archive holding the files of a declared branding."""
@@ -1193,11 +1167,6 @@ class FontProfile:
     #: (nsLookAndFeel.cpp, GetLookAndFeelFont), which the bundle resolves to Tahoma.
     dialog_family: str = constant(FONT_DIALOG_FAMILY, source=_SYSTEM_FONTS_SOURCE, domain=matching(_NAME, source="one field of a `|`-separated record"))
     monospace_size: int = constant(FONT_MONOSPACE_SIZE, source=_SYSTEM_FONTS_SOURCE, domain=between(6, 72, source="our limit on the pin: Firefox's monospace default is 13 (font.size.monospace in all.js); outside it, code is unreadable or fills the screen"))
-    #: The grayscale coverage levels a Windows glyph edge produces, ascending, for the ClearType gamma and contrast
-    #: ([B361]). An empty tuple disables the snap.
-    alpha_ladder: Tuple[int, ...] = derived(coverage_ladder, parents=("font.cleartype_gamma", "font.cleartype_contrast"),
-                                  source="data/coverage_ladders.json, measured on retail Firefox 151",
-                                  domain=between(0, 255, source='8-bit coverage'))
     #: The font manifest the binary parses: families, per-face metrics, aliases and fallback lists.
     manifest: str = constant(FONT_MANIFEST, source="scripts/gen_bundle_font_manifest.py over the bundled fonts",
                              domain=matching(r"# bundle-fonts\.list v3.*", source="the header of the manifest format the binary parses"))
@@ -1326,7 +1295,6 @@ _PREFS_DICT_FIELDS = {
     "font_ui_size": "font.ui_size",
     "font_dialog_family": "font.dialog_family",
     "font_monospace_size": "font.monospace_size",
-    "font_alpha_ladder": "font.alpha_ladder",
     "font_manifest": "font.manifest",
     "font_cleartype_gamma": "font.cleartype_gamma",
     "font_cleartype_contrast": "font.cleartype_contrast",

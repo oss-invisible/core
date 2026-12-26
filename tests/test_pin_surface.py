@@ -14,7 +14,7 @@ import sys
 import pytest
 
 from invisible_core._fpforge.generate import REGISTRY, TABLES, generate_profile, pin_keys
-from invisible_core._fpforge.profile import BRANDING_SETS, COVERAGE_LADDERS, SYSTEM_TEXT_QUALITIES
+from invisible_core._fpforge.profile import BRANDING_SETS, SYSTEM_TEXT_QUALITIES
 from invisible_core._webgl_personas import gfx_device_for
 from invisible_core.prefs import translate_profile_to_prefs
 
@@ -78,10 +78,6 @@ def _perturb(key, profile):
         return _another_option(key, profile)
     if key == "branding":
         return next(b for b in BRANDING_SETS if b != value)
-    if key == "font.cleartype_gamma":
-        return next(g for g, c in sorted(COVERAGE_LADDERS) if c == profile.font.cleartype_contrast and g != value)
-    if key == "font.cleartype_contrast":
-        return next(c for g, c in sorted(COVERAGE_LADDERS) if g == profile.font.cleartype_gamma and c != value)
     if key == "font.system_text_quality":
         return next(q for q in SYSTEM_TEXT_QUALITIES if q != value)
     declared = REGISTRY.field(key).declared.domain
@@ -114,10 +110,8 @@ def test_every_pinnable_field_reaches_the_browser(key, monkeypatch):
     profile = generate_profile(seed)
     after = _perturb(key, profile)
     assert after != _current(profile, key), "the probe failed to change %s" % key
-    # A pin has to reach the browser on each of the two builds. One field is read by one only: font.alpha_ladder is the
-    # FreeType ladder of src/invisible_core/prefs/fonts.py:37 (on="linux"), and on Windows that pref is the fixed
-    # identity of fonts.py:39 (on="win32"), where DirectWrite draws as retail does.
-    for platform in ("linux",) if key == "font.alpha_ladder" else ("linux", "win32"):
+    # A pin has to reach the browser on each of the two builds.
+    for platform in ("linux", "win32"):
         monkeypatch.setattr(sys, "platform", platform)
         moved = _moved(translate_profile_to_prefs(profile, timezone=ZONE),
                        translate_profile_to_prefs(generate_profile(seed, pin={key: after}), timezone=ZONE))

@@ -20,10 +20,6 @@ _DIALOG_FONT_ELEMENTS = ("-moz-button", "-moz-list", "-moz-field")
 _MONOSPACE_LANG_GROUPS = ("ar", "el", "he", "x-cyrillic", "x-unicode", "x-western")
 
 
-def _ladder(steps: tuple) -> str:
-    return ",".join(str(int(v)) for v in steps)
-
-
 NODES = (
     *(pref(f"ui.font.{element}",
            ("font.dialog_family" if element in _DIALOG_FONT_ELEMENTS else "font.ui_family",))
@@ -32,13 +28,6 @@ NODES = (
     *(pref(f"ui.font.{element}.size", ("font.ui_size",)) for element in _UI_FONT_ELEMENTS),
     *(pref(f"font.size.monospace.{lang}", ("font.monospace_size",)) for lang in _MONOSPACE_LANG_GROUPS),
     fixed("font.minimum-size.th", 10, source="Firefox all.js, XP_WIN block; the Unix block says 13"),
-    # The glyph-edge coverage ladder of the declared ClearType gamma and contrast, for the FreeType engine: it leaves
-    # 256 levels where DirectWrite leaves a few. An empty string disables the snap, and the engine refuses one.
-    pref("zoom.stealth.text.coverage_ladder", ("font.alpha_ladder",), _ladder, on="linux"),
-    # On Windows DirectWrite draws as in retail and nothing may follow it: each byte keeps its value.
-    fixed("zoom.stealth.text.coverage_ladder", ",".join(map(str, range(256))), on="win32",
-          source="DWrite.dll 10.0.26100.9711, ApplyGrayscaleFilter 0x180015bbc: coverage (n*255+N/2)/N, then Skia's "
-                 "preblend for the luminance of the paint; one ladder for black text is not that function"),
     # Families, per-face vertical metrics, aliases and per-script fallbacks, in place of the binary's own copy.
     pref("zoom.stealth.fonts.manifest", ("font.manifest",), lambda manifest: manifest or None),
     # Linux only: it scans <GRE>/fonts with fontconfig (gfxFcPlatformFontList.cpp:1763, :1945), which a page cannot
