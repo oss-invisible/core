@@ -79,6 +79,14 @@ def test_a_job_it_did_not_wait_for_is_red():
     assert red({"tests": OK}, [job("tests"), job("late", None, status="in_progress")])
 
 
+def test_a_job_that_ended_is_judged_by_its_conclusion_whatever_its_status_says():
+    """GitHub left `in_progress` on a job that had ended green, and the merge of a green change was refused."""
+    assert red({"tests": OK}, [job("tests"), job("debs", "success", status="in_progress")]) == []
+    assert red({"tests": OK}, [job("tests"), job("debs", "failure", status="in_progress")]) == ["debs: failure"]
+    assert red({"tests": OK}, [job("tests"), job("debs", None, status="in_progress")]) == [
+        "debs: in_progress, the verdict did not wait for it"]
+
+
 def test_nothing_to_judge_is_red():
     assert v.judge({}, [], 1, [], [], "gate")[0]
     assert red({"tests": OK}, [])
