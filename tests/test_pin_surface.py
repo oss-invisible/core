@@ -13,6 +13,7 @@ import sys
 
 import pytest
 
+from invisible_core._fpforge import generate_profile as a_machine  # the package's, which judges a pin
 from invisible_core._fpforge.generate import REGISTRY, TABLES, generate_profile, pin_keys
 from invisible_core._fpforge.profile import BRANDING_SETS, COVERAGE_LADDERS, SYSTEM_TEXT_QUALITIES
 from invisible_core._webgl_personas import gfx_device_for
@@ -114,11 +115,15 @@ def test_every_pinnable_field_reaches_the_browser(key, monkeypatch):
     profile = generate_profile(seed)
     after = _perturb(key, profile)
     assert after != _current(profile, key), "the probe failed to change %s" % key
-    # A pin has to reach the browser on each of the two builds. One field is read by one only: font.alpha_ladder is the
-    # FreeType ladder of src/invisible_core/prefs/fonts.py:37 (on="linux"), and on Windows that pref is the fixed
-    # identity of fonts.py:39 (on="win32"), where DirectWrite draws as retail does.
-    for platform in ("linux",) if key == "font.alpha_ladder" else ("linux", "win32"):
+    # A pin has to reach the browser on each of the two builds, or be refused. One field is read by one only:
+    # font.alpha_ladder is the FreeType ladder of src/invisible_core/prefs/fonts.py:37 (on="linux"), and on Windows that
+    # pref is the fixed identity of fonts.py:39 (on="win32"), where DirectWrite draws as retail does.
+    for platform in ("linux", "win32"):
         monkeypatch.setattr(sys, "platform", platform)
+        if key == "font.alpha_ladder" and platform == "win32":
+            with pytest.raises(ValueError, match="only the linux engine reads it"):
+                a_machine(seed, pin={key: after})
+            continue
         moved = _moved(translate_profile_to_prefs(profile, timezone=ZONE),
                        translate_profile_to_prefs(generate_profile(seed, pin={key: after}), timezone=ZONE))
         assert moved, ("pin %r changes nothing the browser is told on %s: declare the field pref=False, which takes it "
