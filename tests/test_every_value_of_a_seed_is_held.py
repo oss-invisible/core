@@ -75,7 +75,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "3e182848980d305d90bfe4613bb75738bc51fc0ec299bd1e500f0361a3ec3fc7",
+        "prefs": "44651cecb7796eaab63c8ac2514086675b58ce662ba95090f1e8b88382a9ba68",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -101,6 +101,8 @@ HELD = {
         "hardware.platform_authenticator": "fb61b299386858e70ee85f80c18095663f1fe11ea0632f01fc449e05d9288511",
         "hardware.uvpaa_first_ms": "58bea3e9871eb41edc194885e1864bc1c98d3d9adc455dd1327be0372b340a6d",
         "hardware.uvpaa_ms": "76502066bc1b14a582e951f8e995c61b12edb9f0075778ed4c5579e7ab865138",
+        "hardware.speech_available_first_ms": "91d3bb7a1ed7206f161139b262706a9caa77aaee5d2a966d64f0163630ed54e7",
+        "hardware.speech_available_ms": "39f96752a9f7309791d0ae3d4255b56d46d62b74f21e3ead78ca77f785150bf3",
         "hardware.voices": "e4254b85b91934a487db572876a3b63d3b7c855b5911f5a81d418b0e4b2f27c4",
         "hardware.fake_media_devices": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "hardware.media_enumeration_ms": "66ac82398aaed77b31bcbd08a5fb08f820e2299f2e9efcd536bc7a5cb5a0e945",
@@ -152,7 +154,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "afda021f62e99f39e800c4d1bb3908372a876cfad82c1ab7f8b702f7c6520590",
+        "prefs on Linux": "542f98d2a3aa155d68bc8e96125a9b8043f7bb435d83e16ed51c0132bec61892",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
@@ -160,32 +162,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "42a71f45f708ca10c45fdd0827a670ab6374bd738d489d842b3c4ba6c7bba591",
-        "profile": "05c068449be82aaac3bed98ca04e214aab68d659cc045660508136ffa0b4ff47",
+        "prefs": "d00bff87bfc3df4d144fc95b6f0ab996b13fd2337c3178a35ec14f23077f0bfd",
+        "profile": "4f63954a2cb642efc9d95cedb8cacb29c763be763212b7fe38964805bdab95d3",
     },
     "screen": {
-        "prefs": "00cf8d5fda7526d39801f7080d48d720bd2294a87f26d89f8b60d63be41c2628",
-        "profile": "8eda0f5d8979bf35e8853e9d412c6c4ad77e16e850a2d1aed9408704f2c715a3",
+        "prefs": "9a03f29110082c1c7347adef050ea55a1838d33b02f4ee721949439a9cd6938b",
+        "profile": "0d42655b81729a419990679d58c562c01ac2241f3d045b3bc739daa8cd62849f",
     },
     "gpu.device": {
-        "prefs": "c8f34f5b1e69f09989e6c290a3297195af2589306a060c6f2bb6dd43a2ef44ea",
-        "profile": "c59c8c4181c181878e19efe9d503f41d9a7c6693c68a49d4f0f41ada48e886aa",
+        "prefs": "eb9765bc8c98da7eb2e5b09bcb6fd643de94619a18561675b4e45cfbbc7efc28",
+        "profile": "e47e0a15dff56d5a2eb1fc562916fcc69a5b285c69659cfd494567e884b94256",
     },
     "screen.taskbar_px": {
-        "prefs": "6d458b27843556ce52ea207d40f7d5721b9cf486eee3d9de83e8f6b03c3710a7",
-        "profile": "1ccc86e57bcd3b6b0e2c5469e166af8cc3bb1c4323ce49810119e686270b1e61",
+        "prefs": "c97f48db44358f3c306ce447e9be554c7a1c9f8fb7ac9765513339e68ac489bd",
+        "profile": "b11a97e247a5d85a280a68f05a1a4b6156fc95b0ca733c1bc2e99f04f6c8ef8e",
     },
     "codec": {
-        "prefs": "5780ac1aefd30ab36d84c70fa668eaaee1f1f62ab0dc788d33c7e5f1ce758a80",
-        "profile": "f69bbac0febed4240acb05b4d99b50a29d7904dbf3e4f9e3fa5267d451247997",
+        "prefs": "b4a022b397ccddcd5efaba01613ef20f49dceb4189a5910c9ee9a5ca1e9002e0",
+        "profile": "29aab92112f4e537e81206f17a54e8357a1d2760ac56abba2161bd3cc949173b",
     },
     "hardware.concurrency": {
-        "prefs": "7b07fb86c36cc8c6b0c77d516d0d5b98e3f8259ea1a2e0f18a9631991e06309d",
-        "profile": "743f6d3ce3f13d1bf347c51cae94291e13c1ce8d6b0b26a394a3b88205adda93",
+        "prefs": "91e85df7c92498f6383852975d4aaa9bd404790dc228f37b85da973bbecb725d",
+        "profile": "2973f27f01cb84c5f1ea00622b3999af8e542a0943f7fefb262f287e5276464a",
     },
     "font": {
-        "prefs": "8eb88b8984fa9416a7fe563f1fc56cc78524d1c97f6a15f63520becacc1f9c83",
-        "profile": "1aa082141851c20006cff888f7ac85a65079fb8810341b28654fde3a66dfb9c6",
+        "prefs": "559a08b45d1c12a9c82c368c8b93e10e15afd6d11aa0ea65c6ddf100eecb5c47",
+        "profile": "b4736549df1cd481717e171351f87093be2a5f8b85315f117652837534cc8486",
     },
 }
 
@@ -430,20 +432,20 @@ BEFORE_THE_PLATFORM_AUTHENTICATOR = {
 }
 
 
-def _without_the_platform_authenticator(monkeypatch):
-    """The judge without the fields and the prefs of F447."""
+def _without(monkeypatch, field_names, pref_names):
+    """The judge without these fields and these prefs."""
     real_prefs, real_values = judge._prefs, judge.values
 
     def prefs(profile, platform):
-        return {k: v for k, v in real_prefs(profile, platform).items() if k not in PLATFORM_AUTHENTICATOR_PREFS}
+        return {k: v for k, v in real_prefs(profile, platform).items() if k not in pref_names}
 
     def values(seed, pins="no pin"):
         out = real_values(seed, pins)
-        for name in PLATFORM_AUTHENTICATOR_FIELDS:
+        for name in field_names:
             out.pop(name, None)
         if "profile" in out:
             profile = dict(out["profile"])
-            for name in PLATFORM_AUTHENTICATOR_FIELDS:
+            for name in field_names:
                 del profile[name]
             out["profile"] = profile
         return out
@@ -452,8 +454,40 @@ def _without_the_platform_authenticator(monkeypatch):
     monkeypatch.setattr(judge, "values", values)
 
 
+#: F459 (the 80): the time `SpeechRecognition.available()` takes when the engine answers it. The profile has two fields
+#: more and the prefs two prefs more; `HELD` was taken again for the surfaces below and this holds what they were.
+SPEECH_TIME_FIELDS = ("hardware.speech_available_first_ms", "hardware.speech_available_ms")
+SPEECH_TIME_PREFS = ("zoom.stealth.speech.available_first_ms", "zoom.stealth.speech.available_ms")
+BEFORE_THE_SPEECH_TIMES = {
+    "no pin": {"prefs": "3e182848980d305d90bfe4613bb75738bc51fc0ec299bd1e500f0361a3ec3fc7", "prefs on Linux": "afda021f62e99f39e800c4d1bb3908372a876cfad82c1ab7f8b702f7c6520590"},
+    "gpu.renderer": {"prefs": "42a71f45f708ca10c45fdd0827a670ab6374bd738d489d842b3c4ba6c7bba591", "profile": "05c068449be82aaac3bed98ca04e214aab68d659cc045660508136ffa0b4ff47"},
+    "screen": {"prefs": "00cf8d5fda7526d39801f7080d48d720bd2294a87f26d89f8b60d63be41c2628", "profile": "8eda0f5d8979bf35e8853e9d412c6c4ad77e16e850a2d1aed9408704f2c715a3"},
+    "gpu.device": {"prefs": "c8f34f5b1e69f09989e6c290a3297195af2589306a060c6f2bb6dd43a2ef44ea", "profile": "c59c8c4181c181878e19efe9d503f41d9a7c6693c68a49d4f0f41ada48e886aa"},
+    "screen.taskbar_px": {"prefs": "6d458b27843556ce52ea207d40f7d5721b9cf486eee3d9de83e8f6b03c3710a7", "profile": "1ccc86e57bcd3b6b0e2c5469e166af8cc3bb1c4323ce49810119e686270b1e61"},
+    "codec": {"prefs": "5780ac1aefd30ab36d84c70fa668eaaee1f1f62ab0dc788d33c7e5f1ce758a80", "profile": "f69bbac0febed4240acb05b4d99b50a29d7904dbf3e4f9e3fa5267d451247997"},
+    "hardware.concurrency": {"prefs": "7b07fb86c36cc8c6b0c77d516d0d5b98e3f8259ea1a2e0f18a9631991e06309d", "profile": "743f6d3ce3f13d1bf347c51cae94291e13c1ce8d6b0b26a394a3b88205adda93"},
+    "font": {"prefs": "8eb88b8984fa9416a7fe563f1fc56cc78524d1c97f6a15f63520becacc1f9c83", "profile": "1aa082141851c20006cff888f7ac85a65079fb8810341b28654fde3a66dfb9c6"},
+}
+
+
+def _without_the_speech_times(monkeypatch):
+    """The judge without the fields and the prefs of F459."""
+    _without(monkeypatch, SPEECH_TIME_FIELDS, SPEECH_TIME_PREFS)
+
+
+def _held_before_the_speech_times(pins):
+    held = {k: v for k, v in HELD[pins].items() if k not in SPEECH_TIME_FIELDS}
+    return {**held, **BEFORE_THE_SPEECH_TIMES[pins]}
+
+
+def _without_the_platform_authenticator(monkeypatch):
+    """The judge without the fields and the prefs of F447 and of what came after it."""
+    _without_the_speech_times(monkeypatch)
+    _without(monkeypatch, PLATFORM_AUTHENTICATOR_FIELDS, PLATFORM_AUTHENTICATOR_PREFS)
+
+
 def _held_before_the_platform_authenticator(pins):
-    held = {k: v for k, v in HELD[pins].items() if k not in PLATFORM_AUTHENTICATOR_FIELDS}
+    held = {k: v for k, v in _held_before_the_speech_times(pins).items() if k not in PLATFORM_AUTHENTICATOR_FIELDS}
     return {**held, **BEFORE_THE_PLATFORM_AUTHENTICATOR[pins]}
 
 
@@ -605,6 +639,14 @@ def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before
     monkeypatch.setattr(judge, "values", values)
     assert judge.digests(judge.SEEDS, pins) == judge.on_this_system(
         {**_held_before_the_platform_authenticator(pins), **BEFORE_THE_NOISE_OF_ANY_SEED[pins]})
+
+
+@pytest.mark.parametrize("pins", judge.PINS)
+def test_without_the_speech_times_every_digest_is_the_one_of_before(pins, monkeypatch):
+    """The fields and the prefs of F459 are the whole difference: without them, every surface of every set has the
+    digest `HELD` had before. No other value of any seed moved."""
+    _without_the_speech_times(monkeypatch)
+    assert judge.digests(judge.SEEDS, pins) == judge.on_this_system(_held_before_the_speech_times(pins))
 
 
 @pytest.mark.parametrize("pins", judge.PINS)
