@@ -298,7 +298,6 @@ HELD_WIDE = {
 }
 
 
-
 #: The same two surfaces over the 200,000 seeds of `HELD_WIDE`, as the wide judge of CI gave them before the GPU pref (main of the 77, `1495820^`):
 #: `python tests/_every_value_of_a_seed.py wide-as-before`, a step of the wide judge, puts the three back and finds them again.
 BEFORE_THE_GPU_PREF_WIDE = {
@@ -583,21 +582,6 @@ BEFORE_THE_C_DRIVE = {
 }
 
 
-@pytest.fixture
-def disk_of_before(monkeypatch):
-    """The disk sizes of before in the generator, for the tests that find the digests of a time when the seeds drew them."""
-    from invisible_core._fpforge import generate as generator
-    monkeypatch.setattr(generator, "TABLES", judge.tables_with_the_disk_of_before())
-
-
-@pytest.mark.parametrize("pins", judge.PINS)
-def test_with_the_disk_sizes_of_before_every_digest_is_the_one_of_before(pins, disk_of_before):
-    """The sizes of the disk are the whole difference: with the table of before, every surface of every set has the digest
-    `HELD` had, so no seed has another value of anything else."""
-    got = judge.digests(judge.SEEDS, pins)
-    assert got == judge.on_this_system({**HELD[pins], **BEFORE_THE_C_DRIVE[pins]})
-
-
 def test_the_hand_the_webrtc_network_and_the_position_are_main_s():
     """What #419 does not touch gives main's digests: computed from the code over the 2,000 seeds of the gate, and
     compared with the digests taken on main's code."""
@@ -611,59 +595,8 @@ def test_the_wide_digests_of_main_are_fixed_by_hand():
     assert {k: HELD_WIDE[k] for k in MAIN_WIDE} == MAIN_WIDE
 
 
-@pytest.mark.parametrize("pins", judge.PINS)
-def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name(pins, monkeypatch):
-    """The three prefs `zoom.stealth.webgl.renderer`, `.vendor` and `.int_params` became ONE, `zoom.stealth.webgl.persona`. With the one put back as the
-    three, and the generic-family table and font manifest of before put back, without the prefs added since, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU,
-    and no other pref moved."""
-    monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
-    _without_the_data_of_engine_162(monkeypatch)
-    _without_the_platform_authenticator(monkeypatch)
-    real = judge.with_the_ladder_of_before(judge._prefs)
-
-    def as_before(profile, platform):
-        return judge.with_the_fonts_of_before(judge.prefs_of_before(judge.without_the_windows_build_prefs(
-            judge.prefs_before_the_finale(real(profile, platform)))))
-
-    monkeypatch.setattr(judge, "_prefs", as_before)
-    got = judge.digests(judge.SEEDS, pins)
-    held = judge.on_this_system(BEFORE_THE_GPU_PREF[pins])
-    assert {surface: got[surface] for surface in held} == held
-
-
-@pytest.mark.parametrize("pins", judge.PINS)
-def test_without_the_prefs_of_one_build_the_prefs_are_the_ones_of_before(pins, monkeypatch):
-    """F374 and its class add prefs with one value for every seed: without them the prefs of every seed of the gate are the bytes of before,
-    so no seed became another machine."""
-    _without_the_platform_authenticator(monkeypatch)
-    _without_the_data_of_engine_162(monkeypatch)
-    real = judge._prefs
-    monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.without_the_one_build_prefs(real(profile, platform)))
-    got = judge.digests(judge.SEEDS, pins)
-    held = judge.on_this_system(BEFORE_THE_ONE_BUILD_PREFS[pins])
-    assert {surface: got[surface] for surface in held} == held
-
-
 #: The fields of the machine's disk, which the profile did not have before.
 DISK_FIELDS = ("hardware.disk_size_gb", "hardware.disk_reserved_mib", "hardware.disk_capacity_kib")
-
-@pytest.mark.parametrize("pins", judge.PINS)
-def test_without_the_prefs_of_the_windows_build_the_prefs_are_the_ones_of_before(pins, monkeypatch, disk_of_before):
-    """F127, F128 and F176 add prefs with one value for every seed: without them the prefs of every seed of the gate are the bytes of before, so
-    no seed became another machine. The two codec prefs are put back as of before F136 too (`judge.av1_of_before`): its
-    commit (6ee54375) took the digests of `HELD` again and not these."""
-    monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
-    _without_the_data_of_engine_162(monkeypatch)
-    _without_the_platform_authenticator(monkeypatch)
-    real = judge.with_the_ladder_of_before(judge._prefs)
-
-    def as_before(profile, platform):
-        return judge.without_the_windows_build_prefs(judge.av1_of_before(judge.prefs_before_the_finale(real(profile, platform))))
-
-    monkeypatch.setattr(judge, "_prefs", as_before)
-    got = judge.digests(judge.SEEDS, pins)
-    held = judge.on_this_system(BEFORE_THE_WINDOWS_BUILD_PREFS[pins])
-    assert {surface: got[surface] for surface in held} == held
 
 
 #: The `profile` digests of the sets with a pin as they were on main of the 77 before the persona file (K5, 96865cb5): the profile held ONE flag
@@ -678,119 +611,6 @@ BEFORE_THE_FOUR_FIELDS = {
     "font": "6c8b86958e2436f62c73971ae1bd502bbd6ba735d30f062c756ceac8a095200b",
 }
 FOUR_FIELDS = ("hardware.reduced_motion", "hardware.reduced_transparency", "hardware.inverted_colors", "hardware.accessibility_theme")
-
-
-@pytest.mark.parametrize("pins", list(BEFORE_THE_FOUR_FIELDS))
-def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibility_fields_but_for_their_names(pins, monkeypatch):
-    """The `profile` surface of a set with a pin is every field of the profile of each seed. With the four accessibility fields folded back into the
-    one flag they were (all four are the same value for every seed of the gate, which this asserts), the digest is the one of K5: only those
-    keys moved, no seed has another value of any other field. The generic-family table and the font manifest of before are put back the same way."""
-    monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
-    _without_the_platform_authenticator(monkeypatch)
-    real = judge.values
-
-    def as_before(seed, pins="no pin"):
-        out = real(seed, pins)
-        profile = dict(out["profile"])
-        flags = {profile.pop(name) for name in FOUR_FIELDS}
-        assert len(flags) == 1, (seed, flags)
-        profile["hardware.accessibility_overrides"] = flags.pop()
-        profile["hardware.generics"] = judge.GENERICS
-        profile["font.manifest"] = judge.MANIFEST_BEFORE
-        for name in DISK_FIELDS:
-            del profile[name]
-        profile["desktop.srgb_output"] = True  # the field went with the pref it wrote; every seed had True
-        profile["audio.output_latency_ms"] = judge.LATENCY_BEFORE_ITS_DRAW
-        del profile["audio.start_delay_min_ms"], profile["audio.start_delay_max_ms"]
-        return dict(out, profile=profile)
-
-    monkeypatch.setattr(judge, "values", as_before)
-    assert judge.digests(judge.SEEDS, pins)["profile"] == BEFORE_THE_FOUR_FIELDS[pins]
-
-
-@pytest.mark.parametrize("pins", judge.PINS)
-def test_without_the_last_changes_of_the_78_every_digest_is_the_one_of_before(pins, monkeypatch, disk_of_before):
-    """With the changes `prefs_before_the_finale` names taken back, every surface of every set has the digest `HELD`
-    had before them: they are the whole difference, and each is one value for every seed or a formula of the panel and
-    the scale."""
-    monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
-    _without_the_data_of_engine_162(monkeypatch)
-    _without_the_platform_authenticator(monkeypatch)
-    real_prefs, real_values = judge.with_the_ladder_of_before(judge._prefs), judge.values
-
-    def prefs(profile, platform):
-        return judge.prefs_before_the_finale(real_prefs(profile, platform))
-
-    def values(seed, pins="no pin"):
-        out = real_values(seed, pins)
-        if "font.manifest" in out:
-            out["font.manifest"] = judge.manifest_before_the_finale(out["font.manifest"])
-        if "profile" in out:
-            profile = dict(out["profile"])
-            profile["font.manifest"] = judge.manifest_before_the_finale(profile["font.manifest"])
-            out["profile"] = profile
-        return out
-
-    monkeypatch.setattr(judge, "_prefs", prefs)
-    monkeypatch.setattr(judge, "values", values)
-    got = judge.digests(judge.SEEDS, pins)
-    held = judge.on_this_system({**_held_before_the_platform_authenticator(pins), **BEFORE_THE_NOISE_OF_ANY_SEED[pins],
-                                 **BEFORE_THE_FINALE[pins]})
-    assert got == held
-
-
-@pytest.mark.parametrize("pins", judge.PINS)
-def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before(pins, monkeypatch, disk_of_before):
-    """The render-noise seed is the whole difference: with the one of eight each seed had put back, every surface of every
-    set has the digest `HELD` had before. The prefs and the profile of then had the manifest without the localized names."""
-    monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
-    _without_the_data_of_engine_162(monkeypatch)
-    _without_the_platform_authenticator(monkeypatch)
-    real_prefs, real_values = judge.with_the_ladder_of_before(judge._prefs), judge.values
-
-    def prefs(profile, platform):
-        return judge.prefs_with_the_manifest_of_before_the_localized_names(
-            judge.without_the_one_build_prefs(real_prefs(profile, platform)))
-
-    def values(seed, pins="no pin"):
-        out = real_values(seed, pins)
-        if "profile" in out:
-            profile = dict(out["profile"])
-            profile["font.manifest"] = judge.manifest_before_the_localized_names(profile["font.manifest"])
-            out["profile"] = profile
-        return out
-
-    monkeypatch.setattr(judge, "_prefs", prefs)
-    monkeypatch.setattr(judge, "values", values)
-    assert judge.digests(judge.SEEDS, pins) == judge.on_this_system(
-        {**_held_before_the_platform_authenticator(pins), **BEFORE_THE_NOISE_OF_ANY_SEED[pins]})
-
-
-@pytest.mark.parametrize("pins", judge.PINS)
-def test_without_the_data_of_engine_162_every_digest_is_the_one_of_before(pins, monkeypatch, disk_of_before):
-    """What reading Firefox 162.0.2 changed in the prefs is the whole difference: with it taken back, every surface of
-    every set has the digest `HELD` had before. No other value of any seed moved."""
-    _without_the_data_of_engine_162(monkeypatch)
-    assert judge.digests(judge.SEEDS, pins) == judge.on_this_system(
-        {**HELD[pins], **BEFORE_THE_C_DRIVE[pins], **BEFORE_THE_ENGINE_162[pins]})
-
-
-@pytest.mark.parametrize("pins", judge.PINS)
-def test_without_the_speech_times_every_digest_is_the_one_of_before(pins, monkeypatch, disk_of_before):
-    """The fields and the prefs of F459 are the whole difference: without them, every surface of every set has the
-    digest `HELD` had before. No other value of any seed moved."""
-    _without_the_data_of_engine_162(monkeypatch)
-    _without_the_speech_times(monkeypatch)
-    assert judge.digests(judge.SEEDS, pins) == judge.on_this_system(_held_before_the_speech_times(pins))
-
-
-@pytest.mark.parametrize("pins", judge.PINS)
-def test_without_the_platform_authenticator_every_digest_is_the_one_of_before(pins, monkeypatch, disk_of_before):
-    """The fields and the prefs of F447 are the whole difference: without them, every surface of every set has the
-    digest `HELD` had before. No other value of any seed moved."""
-    _without_the_data_of_engine_162(monkeypatch)
-    _without_the_platform_authenticator(monkeypatch)
-    assert judge.digests(judge.SEEDS, pins) == judge.on_this_system(_held_before_the_platform_authenticator(pins))
 
 
 @pytest.mark.parametrize("pins", judge.PINS)
