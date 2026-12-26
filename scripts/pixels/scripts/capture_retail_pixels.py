@@ -37,6 +37,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -82,6 +83,9 @@ def sha_of(value) -> str:
 def page(section: str) -> bytes:
     source = PAGE_FILE.read_text(encoding="utf-8")
     head = source[: source.index(_BANNER + "TEXT")]
+    # Diagnosis only: every item the page puts is told to the server, so a page that never posts shows where it stopped.
+    head = head.replace("const put = (k, v) => { G.items[k] = v; };",
+                        "const put = (k, v) => { G.items[k] = v; navigator.sendBeacon('/progress', k); };\nnavigator.sendBeacon('/progress', 'script started');")
     body = source[source.index(_BANNER + section) : source.index(_BANNER + SECTIONS[section])]
     tail = (
         "await fetch('/out', {method: 'POST', body: JSON.stringify(G)});\n"
@@ -100,13 +104,14 @@ def windows() -> str:
 
 def visit(firefox: Path, files: dict, prefs: dict, headers: dict) -> bytes:
     """What the page of `files` posts, in a retail Firefox on a new profile with `prefs`."""
-    posted, done = [], threading.Event()
+    posted, done, progress, started = [], threading.Event(), [], time.monotonic()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def do_GET(self):
+            print("GET %s after %.0f s" % (self.path, time.monotonic() - started), flush=True)
             kind, body = files.get(self.path, files["/"])
             self.send_response(200)
             self.send_header("Content-Type", kind)
@@ -117,9 +122,13 @@ def visit(firefox: Path, files: dict, prefs: dict, headers: dict) -> bytes:
             self.wfile.write(body)
 
         def do_POST(self):
-            posted.append(self.rfile.read(int(self.headers["Content-Length"])))
+            data = self.rfile.read(int(self.headers["Content-Length"]))
             self.send_response(204)
             self.end_headers()
+            if self.path == "/progress":
+                progress.append((time.monotonic() - started, data.decode("utf-8", "replace")))
+                return
+            posted.append(data)
             done.set()
 
     profile = tempfile.mkdtemp(prefix="retail-pixels-")
@@ -136,6 +145,7 @@ def visit(firefox: Path, files: dict, prefs: dict, headers: dict) -> bytes:
         server.shutdown()
         server.server_close()
         shutil.rmtree(profile, ignore_errors=True)
+    print("items told: %d; last ones: %s" % (len(progress), [(round(s), k) for s, k in progress[-4:]]), flush=True)
     if not arrived:
         raise SystemExit("the page posted nothing in 900 s")
     return posted[0]
