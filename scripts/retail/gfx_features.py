@@ -28,13 +28,13 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "window_geometry")]
 import capture_request  # noqa: E402
+import firefox_build  # noqa: E402
 import marionette  # noqa: E402
 import run_retail_capture as launcher  # noqa: E402
 
@@ -99,8 +99,10 @@ def definitions(version: str, folder: Optional[Path] = None) -> Tuple[List[Tuple
     def text(name: str) -> str:
         if folder is not None:
             return (folder / name).read_text(encoding="utf-8")
-        with urllib.request.urlopen(DEFS_URL.format(tag=tag(version), name=name), timeout=60) as response:
-            return response.read().decode("utf-8")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            target = Path(tmp) / name
+            firefox_build.download(DEFS_URL.format(tag=tag(version), name=name), target)  # it tries three times
+            return target.read_text(encoding="utf-8")
     return parse_features(text(FEATURE_DEFS)), parse_statuses(text(STATUS_DEFS))
 
 
