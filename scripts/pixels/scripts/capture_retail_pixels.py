@@ -85,7 +85,7 @@ def page(section: str) -> bytes:
     head = source[: source.index(_BANNER + "TEXT")]
     # Diagnosis only: every item the page puts is told to the server, so a page that never posts shows where it stopped.
     head = head.replace("const put = (k, v) => { G.items[k] = v; };",
-                        "const put = (k, v) => { G.items[k] = v; navigator.sendBeacon('/progress', k); };\nnavigator.sendBeacon('/progress', 'script started');")
+                        "let told = 0;\nconst put = (k, v) => { G.items[k] = v; navigator.sendBeacon('/progress', (++told) + ' ' + k); };\nnavigator.sendBeacon('/progress', '0 script started');")
     body = source[source.index(_BANNER + section) : source.index(_BANNER + SECTIONS[section])]
     tail = (
         "await fetch('/out', {method: 'POST', body: JSON.stringify(G)});\n"
@@ -138,14 +138,23 @@ def visit(firefox: Path, files: dict, prefs: dict, headers: dict) -> bytes:
     url = "http://127.0.0.1:%d/" % server.server_address[1]
     browser = subprocess.Popen([str(firefox), "-no-remote", "-wait-for-browser", "-profile", profile, url])
     try:
-        arrived = done.wait(900)
+        arrived = done.wait(300)
+        if not arrived:
+            ask = "Get-Process firefox | ForEach-Object { '{0} cpu={1} ws={2}MB responding={3}' -f $_.Id, $_.CPU, [int]($_.WorkingSet64/1MB), $_.Responding }"
+            for turn in (1, 2):
+                print(subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True).stdout, flush=True)
+                time.sleep(20)
+            print("dumps: %s" % [str(p.relative_to(profile)) for p in Path(profile).rglob("*.dmp")], flush=True)
     finally:
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(browser.pid)], capture_output=True)
         browser.wait(30)
         server.shutdown()
         server.server_close()
         shutil.rmtree(profile, ignore_errors=True)
-    print("items told: %d; last ones: %s" % (len(progress), [(round(s), k) for s, k in progress[-4:]]), flush=True)
+    numbered = sorted((int(k.split(" ", 1)[0]), round(s), k.split(" ", 1)[1]) for s, k in progress)
+    seen = {n for n, _, _ in numbered}
+    top = numbered[-1][0] if numbered else 0
+    print("items told: %d, highest number %d; highest ones: %s; numbers never told: %s" % (len(progress), top, numbered[-4:], [n for n in range(top) if n not in seen][:10]), flush=True)
     if not arrived:
         raise SystemExit("the page posted nothing in 900 s")
     return posted[0]
