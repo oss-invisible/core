@@ -14,7 +14,7 @@ import pytest
 from invisible_core.juggler import waiting
 from invisible_core.juggler.connection import EventListeners, ProtocolError, TargetClosedError
 from invisible_core.juggler.deadline import Deadline
-from invisible_core.juggler.lifecycle import Interrupted, Lifecycle, Wait
+from invisible_core.juggler.lifecycle import Interrupted, Lifecycle
 
 # The limit only ends a hang: a wait that nothing ends is a failure, never an outcome.
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
@@ -50,6 +50,9 @@ def aborted(navigation, frame="F1"):
 @pytest.fixture
 def resumed(monkeypatch):
     """The waits the generator of which was resumed, in order."""
+    # Imported here: the other tests of this file then collect on code that has no `Wait`, and fail where they call it.
+    from invisible_core.juggler.lifecycle import Wait
+
     waits = []
     resume = Wait._resume
 
