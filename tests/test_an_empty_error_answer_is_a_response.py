@@ -22,8 +22,6 @@ pytestmark = pytest.mark.unit
 
 URL = "http://h/a"
 EMPTY, ERROR = "NS_ERROR_NET_EMPTY_RESPONSE", "NS_ERROR_NET_ERROR_RESPONSE"
-#: The limit of every wait below is a safety net: each one ends on an event.
-NET = 10
 
 
 class FakeConnection(EventListeners):
@@ -31,7 +29,7 @@ class FakeConnection(EventListeners):
         super().__init__()
         self.after_navigate = ()
 
-    def send(self, method, params=None, session=None, timeout=30):
+    def send(self, method, params=None, session=None, timeout=None):
         if method != "Page.navigate":
             return None
         threading.Timer(0.1, self.feed, self.after_navigate).start()
@@ -97,7 +95,7 @@ def frame_answer(status, text):
 def test_goto_answers_the_navigation_of_an_error_status_with_no_body(status, text):
     c, v = page()
     c.after_navigate = main_answer(status, text)
-    result = v.goto(URL, timeout=NET)
+    result = v.goto(URL)
     assert (result["navigationId"], result["landed"], result["url"]) == ("N1", "N1", URL)
     assert v.frames["F1"].states >= {"commit", "domcontentloaded", "load"}
     assert v.frames["F1"].error_page and v.answered_empty("R1")
@@ -114,7 +112,7 @@ def test_the_content_written_over_the_error_page_says_its_own_load():
 def test_goto_of_a_frame_below_ends_on_the_error_page_of_an_error_status_with_no_body():
     c, v = page()
     c.after_navigate = frame_answer(500, ERROR)
-    result = v.goto(URL, frame_id="F2", timeout=NET)
+    result = v.goto(URL, frame_id="F2")
     assert (result["navigationId"], result["landed"], result["url"]) == ("N1", "N1", URL)
 
 
@@ -126,7 +124,7 @@ def test_a_click_that_navigates_ends_on_the_error_page_of_an_error_status_with_n
     steps = main_answer(500, ERROR)
     c.feed(*steps[:-1])
     threading.Timer(0.1, c.feed, steps[-1:]).start()
-    assert v.wait_for_new_navigation("F1", since, "load", timeout=NET) == "N1"
+    assert v.wait_for_new_navigation("F1", since, "load") == "N1"
 
 
 @pytest.mark.parametrize("text", ["NS_ERROR_CONNECTION_REFUSED", EMPTY])
@@ -136,7 +134,7 @@ def test_a_network_error_page_with_no_answer_still_raises(text):
              started("F1", "N2"), committed("F1", "N2", URL), fired("F1", "DOMContentLoaded"))
     c.after_navigate = steps[:4]
     with pytest.raises(NavigationError) as error:
-        v.goto(URL, timeout=NET)
+        v.goto(URL)
     assert str(error.value) == text
     c.feed(*steps[4:])
     assert "load" not in v.frames["F1"].states
@@ -149,7 +147,7 @@ def test_a_tunnel_a_proxy_refused_raises_the_error_of_the_request(real):
     c.after_navigate = (started("F1", "N1"), requested("F1", "N1"), failed(real), aborted("F1", "N1", ERROR),
                         started("F1", "N2"), committed("F1", "N2", URL), fired("F1", "DOMContentLoaded"))
     with pytest.raises(NavigationError) as error:
-        v.goto(URL, timeout=NET)
+        v.goto(URL)
     assert str(error.value) == real
 
 
@@ -158,7 +156,7 @@ def test_a_frame_below_with_no_answer_raises_the_error_of_the_request():
     c.after_navigate = (started("F2", "N1"), requested("F2", "N1"), failed("NS_ERROR_UNKNOWN_HOST"),
                         started("F2", "N2"), aborted("F2", "N2", ERROR), fired("F2", "DOMContentLoaded"))
     with pytest.raises(NavigationError) as error:
-        v.goto(URL, frame_id="F2", timeout=NET)
+        v.goto(URL, frame_id="F2")
     assert str(error.value) == "NS_ERROR_UNKNOWN_HOST"
 
 
