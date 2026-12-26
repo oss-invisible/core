@@ -216,7 +216,7 @@ def show_cursor_prefs(show_cursor: Any) -> Dict[str, Any]:
 
 
 #: Whether the engine uses the libraries this project rebuilt, when the caller does not say. The engine reads the pref
-#: below; in this release nothing a page reads depends on it (only the engine's own gtest does).
+#: below: with it on, canvas and SVG text is drawn and measured by the rebuilt text library; off, by Firefox's own code for the system.
 DEFAULT_INVISIBLE_LIBRARIES = True
 
 #: The one pref that carries the choice, declared here and nowhere else.
