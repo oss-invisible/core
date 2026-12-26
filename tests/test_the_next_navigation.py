@@ -52,10 +52,10 @@ def later(c, delay, *pairs):
 
 def test_the_mark_is_the_navigation_the_same_document_count_and_the_documents():
     c, v = loaded_frame()
-    assert v.mark("F1") == NavigationMark("N1", 0, commits=1)
+    assert v.mark("F1") == NavigationMark("N1", 0, commits=1, started=1)
     c.dispatch_event("Page.sameDocumentNavigation",
                      {"frameId": "F1", "url": "http://x/#a"}, "S1")
-    assert v.mark("F1") == NavigationMark("N1", 1, commits=1)
+    assert v.mark("F1") == NavigationMark("N1", 1, commits=1, started=1)
 
 
 def test_a_same_document_navigation_ends_the_wait_at_once():
@@ -221,3 +221,76 @@ def test_the_reader_decides_a_reload_on_its_document_not_on_a_move():
     c.dispatch_event(*LOAD, "S1")
     assert said == ["decided"]
     assert wait.result() == "N2"
+
+
+def a_goto_over_a_command(command, messages, *, started=("N2",)):
+    """A history command's wait, the navigations in `started` its own, and a `goto` sent over it: the engine reports `messages` before it
+    answers the goto's `Page.navigate` with N3. A callable among them is called there with the command's wait. Returns the number of
+    messages heard at each decision of that wait by the reader, and the wait."""
+    c, v = loaded_frame()
+    since = v.mark("F1")
+    heard, said = [], []
+    wait = v.new_navigation_wait("F1", since, "load", new_document=command == "reload",
+                                 decided=lambda: said.append(len(heard)))
+    wait.arm()
+    for navigation in started:
+        c.dispatch_event(*_nav("Started", navigation), "S1")
+
+    def engine(method, params=None, session=None, **bound):
+        if method != "Page.navigate":
+            return None
+        for message in messages:
+            if callable(message):
+                message(wait)
+                continue
+            heard.append(message)
+            c.dispatch_event(*message, "S1")
+        return {"navigationId": "N3"}
+
+    c.send = engine
+    v.goto("http://y/", frame_id="F1")
+    return said, wait
+
+
+GOTO_STARTED = _nav("Started", "N3")
+GOTO_COMMITTED = _committed("N3", "http://y/")
+STOPPED = _nav("Aborted", "N2", errorText="NS_BINDING_ABORTED")
+
+
+@pytest.mark.parametrize("command", HISTORY)
+def test_a_history_command_stopped_by_a_goto_raises_before_the_gotos_document(command):
+    """The engine reports the goto's navigation before it says that it stopped the command's: the command raises there, and the goto's
+    document, committed afterwards, is not its answer."""
+    ended = []
+
+    def read(wait):
+        try:
+            ended.append(wait.result())
+        except NavigationError as error:
+            ended.append(str(error))
+
+    a_goto_over_a_command(command, (GOTO_STARTED, STOPPED, read, GOTO_COMMITTED, LOAD))
+    assert ended == ["NS_BINDING_ABORTED"]
+
+
+@pytest.mark.parametrize("command", HISTORY)
+def test_a_goto_that_commits_before_the_abort_is_told_interrupts_the_command(command):
+    said, wait = a_goto_over_a_command(command, (GOTO_STARTED, GOTO_COMMITTED, STOPPED, LOAD))
+    assert said == [2]
+    with pytest.raises(NavigationError, match='is interrupted by another navigation to "http://y/"'):
+        wait.result()
+
+
+@pytest.mark.parametrize("command", HISTORY)
+def test_a_command_that_committed_before_the_goto_keeps_its_document(command):
+    said, wait = a_goto_over_a_command(command, (_committed("N2"), LOAD, GOTO_STARTED, GOTO_COMMITTED, LOAD))
+    assert said == [2]
+    assert wait.result() == "N2"
+
+
+@pytest.mark.parametrize("command", HISTORY)
+def test_a_goto_with_no_navigation_of_the_command_before_it_takes_nothing(command):
+    """The command's navigation was never reported started: the goto's is the first after the mark, and nothing was taken from it."""
+    said, wait = a_goto_over_a_command(command, (GOTO_STARTED, GOTO_COMMITTED, LOAD), started=())
+    assert said == [3]
+    assert wait.result() == "N3"
