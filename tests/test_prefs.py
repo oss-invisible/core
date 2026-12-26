@@ -190,7 +190,7 @@ def test_a_preference_a_page_reads_has_the_value_of_the_windows_build(name, wind
     """Each of these is another value on the Linux build and a page, or the server it talks to, reads it through behaviour (the reading of each one, and where
     the Windows value comes from, is in the comment of ``_BASELINE``)."""
     prefs = translate_profile_to_prefs(generate_profile(7), timezone="Europe/Rome")
-    assert prefs[name] == windows and type(prefs[name]) is type(windows)
+    assert prefs.get(name) == windows and type(prefs.get(name)) is type(windows)
 
 
 def test_the_http_cache_is_sized_as_on_a_pc_with_room_and_not_by_the_host():
