@@ -48,7 +48,7 @@ from invisible_core._geo import _proxy_is_set
 from invisible_core._udp_exit import ExitCache, launch_proxy_command, own_proxy_context
 from invisible_core._zone_name import given_zone
 
-from invisible_core.juggler import connection
+from invisible_core.juggler import connection, waiting
 from invisible_core import write_user_js
 from invisible_core.juggler import PageActs, SessionFiles, read_version
 from invisible_core.juggler.actions import Actions
@@ -513,6 +513,7 @@ class Browser:
                     raise EngineError(
                         "no session was attached for target %s in %.0fs"
                         % (target_id, timeout))
+                waiting.about_to_wait(False)
                 self._sessions_ready.wait(deadline.left())
             return self._sessions[target_id]
 

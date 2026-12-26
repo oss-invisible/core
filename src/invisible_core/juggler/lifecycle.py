@@ -46,6 +46,7 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
+from . import waiting
 from .connection import (Interrupted, ProtocolError, ReplyTimeout,
                          TargetClosedError)
 from .deadline import Deadline
@@ -850,6 +851,7 @@ class Lifecycle:
                         "no new navigation on frame %s in %.0fs: the previous "
                         "one (%s) is still current"
                         % (frame_id, timeout, since.navigation))
+                waiting.about_to_wait(False)
                 self._cv.wait(deadline.slice(0.05))
         if state is not None:
             landed = self.wait_for_state(frame_id, state, navigation=navigation,
@@ -886,6 +888,7 @@ class Lifecycle:
                                   began)
                 if deadline.passed():
                     return None
+                waiting.about_to_wait(False)
                 self._cv.wait(deadline.slice(0.05))
 
     def wait_for_action_signals(self, frame_id: str, since: "NavigationMark",
@@ -923,6 +926,7 @@ class Lifecycle:
                         "navigation(s) not started, frame %s at %s"
                         % (timeout, self._link_clicks, frame_id,
                            f.navigation if f else None))
+                waiting.about_to_wait(False)
                 self._cv.wait(deadline.slice(0.05))
 
     def wait_for_page_ready(self, timeout: Optional[float] = 20.0) -> None:
@@ -945,6 +949,7 @@ class Lifecycle:
                     raise TimeoutError(
                         "the page was not ready in %.0fs: the engine never said Page.ready (frames seen: %s)"
                         % (timeout, sorted(self.frames)))
+                waiting.about_to_wait(False)
                 self._cv.wait(deadline.slice(0.05))
 
     def wait_for_main_frame(self, timeout: Optional[float] = 20.0) -> str:
@@ -965,6 +970,7 @@ class Lifecycle:
                     raise TimeoutError(
                         "no main frame in %.0fs: the page never announced one. "
                         "Frames seen: %s" % (timeout, sorted(self.frames)))
+                waiting.about_to_wait(False)
                 self._cv.wait(deadline.slice(0.05))
             return self.main_frame
 
@@ -1252,6 +1258,7 @@ class Lifecycle:
                 # networkidle comes true on a SILENCE DEADLINE, when nothing
                 # happens; `_settle`'s timer notifies then, so every state
                 # can sleep until the next notify.
+                waiting.about_to_wait(False)
                 self._cv.wait(deadline.left())
 
     # ── navigation ──────────────────────────────────────────────────────────
@@ -1346,6 +1353,7 @@ class Lifecycle:
                         raise TimeoutError(
                             "the same-document navigation to %s was not "
                             "reported in %.0fs" % (url, timeout))
+                    waiting.about_to_wait(False)
                     self._cv.wait(deadline.left())
                 return {"navigationId": None, "landed": None,
                         "url": self.frames[fid].url}

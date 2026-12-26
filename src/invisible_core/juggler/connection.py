@@ -46,7 +46,7 @@ from .. import _engine_env, _linux_deps
 from .._offloop import off_the_loop
 from .. import process as _process_module
 from ..process import TOKEN_VAR, TREE_REFRESH, EngineTree, Reaper, SessionToken, register_tree
-from . import _profile
+from . import _profile, waiting
 from .deadline import Deadline
 
 NUL = b"\x00"
@@ -205,6 +205,7 @@ class ProcessOutput:
                     break
                 if deadline.passed():
                     break
+                waiting.about_to_wait(False)
                 self._cv.wait(deadline.slice(0.05))
             return self._ready
 
@@ -214,6 +215,7 @@ class ProcessOutput:
     def _drain_locked(self) -> None:
         drain = time.monotonic() + self.DRAIN
         while not self._eof and time.monotonic() < drain:
+            waiting.about_to_wait(False)
             self._cv.wait(0.05)
 
     def settle(self) -> None:
@@ -578,6 +580,8 @@ class PendingReply:
         TargetClosedError."""
         conn = self._connection
         method, msg_id, ready, box = self.method, self._msg_id, self._ready, self._box
+        if not ready.is_set():
+            waiting.about_to_wait(True)
         arrived = ready.wait(timeout)
         if not arrived:
             conn._expire(msg_id, timeout)
@@ -1028,6 +1032,7 @@ class Connection(EventListeners):
                     pass
             if time.monotonic() >= deadline:
                 return False
+            waiting.about_to_wait(False)
             time.sleep(0.01)
 
     def close(self, timeout: Optional[float] = None) -> None:
@@ -1094,6 +1099,7 @@ class Connection(EventListeners):
         deadline = time.monotonic() + timeout
         refreshed = time.monotonic()
         while p.poll() is None and time.monotonic() < deadline:
+            waiting.about_to_wait(False)
             time.sleep(0.01)
             if tree is not None and time.monotonic() - refreshed >= TREE_REFRESH:
                 tree.remember()
@@ -1199,6 +1205,7 @@ class _WindowsProcess:
         from ctypes import wintypes
         if self.returncode is None and self._handle:
             ms = 0xFFFFFFFF if timeout is None else int(timeout * 1000)
+            waiting.about_to_wait(False)
             self._kernel32().WaitForSingleObject(wintypes.HANDLE(self._handle),
                                                  wintypes.DWORD(ms))
         code = self.poll()
@@ -1475,6 +1482,7 @@ class _PosixProcess:
                 return code
             if end is not None and time.monotonic() >= end:
                 raise subprocess.TimeoutExpired(str(self.pid), timeout or 0)
+            waiting.about_to_wait(False)
             time.sleep(delay)
             delay = min(delay * 2, 0.05)
 

@@ -36,6 +36,7 @@ import time
 from typing import Optional
 
 from .. import _floats
+from . import waiting
 from ._graphemes import graphemes
 from ._stroke import Stroke
 from .keylayout import LAYOUT
@@ -77,6 +78,7 @@ def _now() -> float:
 
 
 def _wait(seconds: float) -> None:
+    waiting.about_to_wait(False)
     time.sleep(seconds)
 
 

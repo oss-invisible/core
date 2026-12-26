@@ -48,6 +48,7 @@ import threading
 from collections import OrderedDict
 from typing import Any, Optional
 
+from . import waiting
 from .connection import ProtocolError, ReplyTimeout
 from .deadline import Deadline
 
@@ -544,6 +545,7 @@ class InjectedScript:
                     return self.contexts[key]
                 if deadline.passed():
                     return None
+                waiting.about_to_wait(False)
                 self._contexts_changed.wait(deadline.left())
 
     # ── evaluation ──────────────────────────────────────────────────────────
