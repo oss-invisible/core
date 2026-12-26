@@ -80,7 +80,7 @@ def sha_of(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def page(section: str) -> bytes:
+def page(section: str, part: str = "") -> bytes:
     source = PAGE_FILE.read_text(encoding="utf-8")
     head = source[: source.index(_BANNER + "TEXT")]
     # Diagnosis only: every item the page puts is told to the server, so a page that never posts shows where it stopped.
@@ -88,6 +88,12 @@ def page(section: str) -> bytes:
     head = head.replace("const put = (k, v) => { G.items[k] = v; };",
                         "let told = 0;\nconst put = (k, v) => { G.items[k] = v; tell((++told) + ' ' + k); };\nfunction tell(line) { const x = new XMLHttpRequest(); x.open('POST', '/progress', false); x.send(line); }\ntell('0 script started');")
     body = source[source.index(_BANNER + section) : source.index(_BANNER + SECTIONS[section])]
+    # Diagnosis: the page stops at the same item whatever script follows it. The fallback loop is read in a visit of its own ("fallback"), and the
+    # rest of the section in another ("rest"): a script whose draw never returns hangs the short visit too; something that builds up over the draws does not.
+    if part:
+        start = body.index("const SCRIPTS = {")
+        end = body.index("width); }\n", start) + len("width); }\n")
+        body = body[: body.index("for (const f of FONTS)")] + body[start:end] if part == "fallback" else body[:start] + body[end:]
     tail = (
         "await fetch('/out', {method: 'POST', body: JSON.stringify(G)});\n"
         "} )().catch(e => fetch('/out', {method: 'POST', body: JSON.stringify({error: String(e && e.stack || e)})}));\n</script>\n"
@@ -187,12 +193,20 @@ def read(folder: Path, out: Path) -> None:
         reading = {"header": header}
         for section in SECTIONS:
             prefs = {**PREFS, "layout.css.devPixelsPerPx": scale}
-            posted = visit(folder / "firefox.exe", {"/": ("text/html; charset=utf-8", page(section))}, prefs, {})
-            data = json.loads(posted)
-            if "error" in data:
-                raise SystemExit("the page failed (%s at %s): %s" % (section, scale, data["error"]))
-            if data["meta"]["devicePixelRatio"] != float(scale):
-                raise SystemExit("asked scale %s, the page read %s" % (scale, data["meta"]["devicePixelRatio"]))
+            posted, data = b"", None
+            for part in ("fallback", "rest") if section == "TEXT" else ("",):
+                print("%s at %s, part %s" % (section, scale, part or "whole"), flush=True)
+                one = visit(folder / "firefox.exe", {"/": ("text/html; charset=utf-8", page(section, part))}, prefs, {})
+                read_one = json.loads(one)
+                if "error" in read_one:
+                    raise SystemExit("the page failed (%s at %s): %s" % (section, scale, read_one["error"]))
+                if read_one["meta"]["devicePixelRatio"] != float(scale):
+                    raise SystemExit("asked scale %s, the page read %s" % (scale, read_one["meta"]["devicePixelRatio"]))
+                posted += one
+                if data is None:
+                    data = read_one
+                else:
+                    data["items"].update(read_one["items"])
             reading[section] = {"sha256_of_the_posted_bytes": hashlib.sha256(posted).hexdigest(), "meta": data["meta"], "items": data["items"]}
             print("%s at %s: %d leaves" % (section, scale, len(data["items"])), flush=True)
         (out / (scale + ".json")).write_text(json.dumps(reading, ensure_ascii=False), encoding="utf-8")
