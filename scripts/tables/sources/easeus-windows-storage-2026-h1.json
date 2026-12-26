@@ -1,0 +1,14 @@
+{
+ "_meta": {
+  "source": "EaseUS, Windows Storage Trends 2026 H1, section 5.1, the capacity of the C: drive, https://www.easeus.com/whitepapers/windows-storage-trends-2026-h1.html",
+  "sample": "3796254 samples, February to July 2026, users of the vendor's partition manager",
+  "sha256 of the page": "e5bb7c9b492e3572daf7a52f2e6867dafd369ce8e5a9c5bec657d22529849650"
+ },
+ "percent": {
+  "<120GB": 18.07,
+  "120GB - 250GB": 31.33,
+  "250GB - 500GB": 28.95,
+  "500GB - 1TB": 16.79,
+  "≥1TB": 4.86
+ }
+}

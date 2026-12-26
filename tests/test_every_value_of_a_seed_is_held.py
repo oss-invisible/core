@@ -63,6 +63,13 @@ host's mime.types files, the keepalive probes and the HTTP/3 send segments take 
 so all of them move and none becomes another machine. Only `prefs` and `prefs on Linux` moved, and `BEFORE_THE_ONE_BUILD_PREFS` holds
 the digests of before.
 
+The disk moved once more: its sizes follow the capacity of the C: drive (data/machine/disk_sizes.json) and not the total
+drive space of a PC, so 1209 of the 2,000 seeds have a disk of another size: `hardware.disk_size_gb` and
+`.disk_capacity_kib`, and the volume in `prefs`, `prefs on Linux` and `profile`. The quota a page reads without the
+persistent permission is the cap of 10 GiB on every size, as before. `BEFORE_THE_C_DRIVE` holds the digests of before,
+and a test finds every one again with the old table. `HELD_WIDE` is taken again from the wide judge of CI, where only those
+four surfaces moved (the two of the disk, `prefs` and `prefs on Linux`).
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -80,7 +87,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "50122c0ac3c189a6bc19d4af73ccecb54d9a86547243c80575f081800585e4ff",
+        "prefs": "9b66a7f47c025aec9968686dbb54bc4e1eae3ab933502efbd83c67d5ae215a18",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -99,9 +106,9 @@ HELD = {
         "hardware.cpu_family": "c57f6a3825eecb0c00e01106f89fc0f92c6278dc7212931cfb71f898182fd968",
         "hardware.concurrency": "911411e7a9fb2953b5591a87ff8ad26364eeb7eb1284e2549f4826b4c3f1ce85",
         "hardware.storage_quota_mb": "e9a077dc3c5ad7619a566691e37250e6c1b44fe0b7013799b2870731ec2c096c",
-        "hardware.disk_size_gb": "f6a7f54cc793a6fe5755edbbedf806de7c8fab7c934beed58401bafeac18c9c2",
+        "hardware.disk_size_gb": "d7d301c350688a856dd1c99aa299f4c21d044ae61c1ebd20a84da40e8a4c8e2f",
         "hardware.disk_reserved_mib": "6b820d7622ba554d017e95955dc5784822dcc71959a63ff8eeb92676161cdde1",
-        "hardware.disk_capacity_kib": "472e869e46b2b345105b259c3fedbcf79ab911d2e720a1540c11ffdeaca17452",
+        "hardware.disk_capacity_kib": "485adb4f2a8c4393ef4b31c2dfeaf594ef972d0b2b1164fda7bb9579af7db198",
         "hardware.max_touch_points": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "hardware.platform_authenticator": "fb61b299386858e70ee85f80c18095663f1fe11ea0632f01fc449e05d9288511",
         "hardware.uvpaa_first_ms": "58bea3e9871eb41edc194885e1864bc1c98d3d9adc455dd1327be0372b340a6d",
@@ -157,7 +164,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "4dcc397685b7f25829d9c93e65663111a399a460e5fae318f45993049dffc3d8",
+        "prefs on Linux": "3ac8d6bbca08a1149b0471eff01427f71378a42f769e741d43b5630663b8d392",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
@@ -165,32 +172,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "d44f48ecfc21df43fe03d817f03b3f116b2c25367914d74e25cb5860da9d8bb9",
-        "profile": "05c068449be82aaac3bed98ca04e214aab68d659cc045660508136ffa0b4ff47",
+        "prefs": "7c85bb6491dc6d8182c83e9ae416b9c8fb393a3f9142f730a9ca8f4dfe2fd898",
+        "profile": "df0730ca3bdfb5c3528faa5a50780a208c14c95d6a54f58868e2238b81c420a4",
     },
     "screen": {
-        "prefs": "9fb14446423cf1548c45d34f10b7457ce897acabb9318777b9d5da3da7702c1e",
-        "profile": "8eda0f5d8979bf35e8853e9d412c6c4ad77e16e850a2d1aed9408704f2c715a3",
+        "prefs": "bc00d27bbeced09d958ff6004a31643e4612014d33d4ebad649eae3d0e2f4971",
+        "profile": "307cbd8c6adce848253916d816d936bb4efa81abdf8624d668e83755d9faeee3",
     },
     "gpu.device": {
-        "prefs": "212b99cdc38a6324dbe6c89bcb24c70e85a8f43bf0c0e9bb2f267bf95259b1d6",
-        "profile": "c59c8c4181c181878e19efe9d503f41d9a7c6693c68a49d4f0f41ada48e886aa",
+        "prefs": "037f799b70c65bb4e20e1be0a7562a74c54a085a4aec8e8f85c3fe99bd4763b3",
+        "profile": "3d8546ddf59d9385dead898e258f96236a8ed82ab67ee3bddde581cadb31bb58",
     },
     "screen.taskbar_px": {
-        "prefs": "9e2a631c1050501699341aa5eee14a0431c15226610cc2a5192b32e965fb38b4",
-        "profile": "1ccc86e57bcd3b6b0e2c5469e166af8cc3bb1c4323ce49810119e686270b1e61",
+        "prefs": "c9c74bd9675e2835f734915927b0189cc72257a942807711b5c4b8fceb98da6d",
+        "profile": "5af8fce2fc2d101116c4fd0109589e90a8a857da3b63334aafe48382f16635ab",
     },
     "codec": {
-        "prefs": "11f78cc235d9f86cda48d01aae6fdce576f567a0c15cb99b63d740f9af148914",
-        "profile": "f69bbac0febed4240acb05b4d99b50a29d7904dbf3e4f9e3fa5267d451247997",
+        "prefs": "90d5d533320896fd533e0ab3858b0f809d1df8c802683bc8083b733b7a177651",
+        "profile": "bfb0477c576436a274ee37021df394bc913496fb68e75ad0496dea4622773889",
     },
     "hardware.concurrency": {
-        "prefs": "435fee717125d6fde1562555f3340bd0067a9ae08e2ec862e6cbd778bd51db95",
-        "profile": "743f6d3ce3f13d1bf347c51cae94291e13c1ce8d6b0b26a394a3b88205adda93",
+        "prefs": "104a07f6d87add1809d751f617100d86126229d4ffb4ddf50adeb2b6208ea1ff",
+        "profile": "54cf8f665556ce5bd8f540d4fbf8fd321c0bf13625c2334477b2e6a972b757ce",
     },
     "font": {
-        "prefs": "16f9f1686f88d4feb2b2920b1dcb2c56701ec6fce76a32471625b8f2d1b4ac0c",
-        "profile": "1aa082141851c20006cff888f7ac85a65079fb8810341b28654fde3a66dfb9c6",
+        "prefs": "cbfe199bcf670331d26b594484fea4355e922e5bb08e3ca2b31c163a3df3545c",
+        "profile": "e8c2b61e5c7ad5aaabe42e01046a2a9de476c1953a0e31a32b9280605bd15213",
     },
 }
 
@@ -201,7 +208,7 @@ HELD = {
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
 HELD_WIDE = {
-    "prefs": "82b4cebfac921c211fe46a2ca0c7ff3d9aba4d055620cede57a23adfe1ab4df4",
+    "prefs": "e37a35d70fc4cc6c5b700afe54e75b1beb78c09057855a28d516bd90219fbbc2",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -220,9 +227,9 @@ HELD_WIDE = {
     "hardware.cpu_family": "cc977bb4d6e82ccab2f5c74234432db84ef8f40c7cd6dc5084047eeda19c6071",
     "hardware.concurrency": "e3f332e02167fc97d6a36b9662a570869b8d1f1aad3b91a9ed9965962d3a55c3",
     "hardware.storage_quota_mb": "1ee1ffb1a15a09d885d66b5ebe2ef450e5e98e842803a4e3759f6368a13ad2c8",
-    "hardware.disk_capacity_kib": "8fbcaf7c51af8ba52b4487ec0e5660317fecc9d0bb7237ac8bc45b10c2526c99",
+    "hardware.disk_capacity_kib": "3b5dd5348f48d0e281c61870964297bc07d652c3b7af1e755924e5e8de3d5438",
     "hardware.disk_reserved_mib": "9cf96c7ea962e580e4573b3040517afd1ec517dd3d96e3b38d058f85f1f87745",
-    "hardware.disk_size_gb": "8c43d87997bc55a213c0b614f7791cf70fd207ba2bfd34abaf5ff60d723c85e3",
+    "hardware.disk_size_gb": "7c75c755f313d94c35c7b8fc8dca72e3f01219cd14897801a562b8f9ba3d5afd",
     "hardware.max_touch_points": "b6538a393ef74feb290bda8eb5154c628f0763b295ad6bd33d60206313744dc6",
     "hardware.voices": "51f6f09f9cb26d382a0b19722195f302da3f8b2a83b62da0b462a73557b6df4c",
     "hardware.fake_media_devices": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
@@ -275,7 +282,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "7214987422a969841c0e12503f65f020467d7d952a00629a964e0f458ebfb354",
+    "prefs on Linux": "757ffd86afd01b6478f800f49f72edceab4d64c6ad210f8f23258e5086f7c4d8",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
@@ -312,14 +319,14 @@ BEFORE_THE_GPU_PREF = {
 #: value for every seed. `HELD_WIDE` is taken again with them: `prefs` and `prefs on Linux`, the two surfaces the wide judge of CI gave as
 #: moved over the 200,000 seeds; `wide-as-before` takes the five out and finds the digests of before, so no other preference of a seed moved.
 BEFORE_THE_ONE_BUILD_PREFS = {
-    "no pin": {"prefs": "85ed935d9c49eed3b567d360498d18c261d606aca72889bd96027478cfe29bf2", "prefs on Linux": "345dba2277af3987c198ece96e7a129c0cbe12de2ec7be12db3ccdd9bfb35d99"},
-    "gpu.renderer": {"prefs": "3b4d67d0df3f4c914f97167350ebb9a54c33bb305a422a4ed230370c5a1041e4"},
-    "screen": {"prefs": "5406d0c2c5450f00a0b6cd28ef28654f2e7c297ea752e38c63007fa9bf6a4e76"},
-    "gpu.device": {"prefs": "4e2d6437b3d2ac4ed6c712635b9fdcdeda9bd481d27cb86a6ad560d9d817b002"},
-    "screen.taskbar_px": {"prefs": "7fd5f9560b0e380b77faa7ac568458c73427439664dd111ef944422f6e50312e"},
-    "codec": {"prefs": "3c3389ee5d035589496dbc1137547da8466a615c541cd3745aa7171c4948db3d"},
-    "hardware.concurrency": {"prefs": "a91958a21779a306b6e8736b29179903236587ba749a0efb3d6072068e0fce64"},
-    "font": {"prefs": "d87970498d087fdd57274fc514c2715cc8c94900da309ff4d5b6cc3861bf97be"},
+    "no pin": {"prefs": "9d7b9354a12580fb63052be017924e26fe54d859039520128a2bd20ce9f1fbcd", "prefs on Linux": "351ccfda168270da827148d74401ab12917e75e1cd52c16ee8b14c11723f94d4"},
+    "gpu.renderer": {"prefs": "049e3fcd6a1583afe36fb2446aed9d26e54985d60baf37e447fc008085f8b490"},
+    "screen": {"prefs": "8d087f9b494cb33a99982c066baf1093dfb0415c15d7467d4c2b1614348832bb"},
+    "gpu.device": {"prefs": "1ade81dbb3ff262ee9648a1daa59ee154073bfdabe61c446b7029bbd472df4d7"},
+    "screen.taskbar_px": {"prefs": "a53fd9ec28424b91b5ceccf08703108c856e6c8b50f38301742ce8adf8e2ff7f"},
+    "codec": {"prefs": "1a08253cae8fa1fdd48b98994785d6b309d02b0d6c754c6f9251571ae9755ea4"},
+    "hardware.concurrency": {"prefs": "e89e350e2caa1658239be2814cbe964ff9cfff57cccfc0dc37d535adf6fe75a9"},
+    "font": {"prefs": "f41c59396c7d4568da9cb4f53094833599ed25db759fe3c0b0feb541f83b1453"},
 }
 
 
@@ -473,8 +480,62 @@ def _without_the_platform_authenticator(monkeypatch):
 
 
 def _held_before_the_platform_authenticator(pins):
-    held = {k: v for k, v in HELD[pins].items() if k not in PLATFORM_AUTHENTICATOR_FIELDS}
+    held = {k: v for k, v in {**HELD[pins], **BEFORE_THE_C_DRIVE[pins]}.items() if k not in PLATFORM_AUTHENTICATOR_FIELDS}
     return {**held, **BEFORE_THE_PLATFORM_AUTHENTICATOR[pins]}
+
+
+#: The digests of the surfaces the disk moved, as they were when the sizes were those of the total drive space of a PC.
+BEFORE_THE_C_DRIVE = {
+    "no pin": {
+        "hardware.disk_capacity_kib": "472e869e46b2b345105b259c3fedbcf79ab911d2e720a1540c11ffdeaca17452",
+        "hardware.disk_size_gb": "f6a7f54cc793a6fe5755edbbedf806de7c8fab7c934beed58401bafeac18c9c2",
+        "prefs": "50122c0ac3c189a6bc19d4af73ccecb54d9a86547243c80575f081800585e4ff",
+        "prefs on Linux": "4dcc397685b7f25829d9c93e65663111a399a460e5fae318f45993049dffc3d8",
+    },
+    "gpu.renderer": {
+        "prefs": "d44f48ecfc21df43fe03d817f03b3f116b2c25367914d74e25cb5860da9d8bb9",
+        "profile": "05c068449be82aaac3bed98ca04e214aab68d659cc045660508136ffa0b4ff47",
+    },
+    "screen": {
+        "prefs": "9fb14446423cf1548c45d34f10b7457ce897acabb9318777b9d5da3da7702c1e",
+        "profile": "8eda0f5d8979bf35e8853e9d412c6c4ad77e16e850a2d1aed9408704f2c715a3",
+    },
+    "gpu.device": {
+        "prefs": "212b99cdc38a6324dbe6c89bcb24c70e85a8f43bf0c0e9bb2f267bf95259b1d6",
+        "profile": "c59c8c4181c181878e19efe9d503f41d9a7c6693c68a49d4f0f41ada48e886aa",
+    },
+    "screen.taskbar_px": {
+        "prefs": "9e2a631c1050501699341aa5eee14a0431c15226610cc2a5192b32e965fb38b4",
+        "profile": "1ccc86e57bcd3b6b0e2c5469e166af8cc3bb1c4323ce49810119e686270b1e61",
+    },
+    "codec": {
+        "prefs": "11f78cc235d9f86cda48d01aae6fdce576f567a0c15cb99b63d740f9af148914",
+        "profile": "f69bbac0febed4240acb05b4d99b50a29d7904dbf3e4f9e3fa5267d451247997",
+    },
+    "hardware.concurrency": {
+        "prefs": "435fee717125d6fde1562555f3340bd0067a9ae08e2ec862e6cbd778bd51db95",
+        "profile": "743f6d3ce3f13d1bf347c51cae94291e13c1ce8d6b0b26a394a3b88205adda93",
+    },
+    "font": {
+        "prefs": "16f9f1686f88d4feb2b2920b1dcb2c56701ec6fce76a32471625b8f2d1b4ac0c",
+        "profile": "1aa082141851c20006cff888f7ac85a65079fb8810341b28654fde3a66dfb9c6",
+    },
+}
+
+
+@pytest.fixture
+def disk_of_before(monkeypatch):
+    """The disk sizes of before in the generator, for the tests that find the digests of a time when the seeds drew them."""
+    from invisible_core._fpforge import generate as generator
+    monkeypatch.setattr(generator, "TABLES", judge.tables_with_the_disk_of_before())
+
+
+@pytest.mark.parametrize("pins", judge.PINS)
+def test_with_the_disk_sizes_of_before_every_digest_is_the_one_of_before(pins, disk_of_before):
+    """The sizes of the disk are the whole difference: with the table of before, every surface of every set has the digest
+    `HELD` had, so no seed has another value of anything else."""
+    got = judge.digests(judge.SEEDS, pins)
+    assert got == judge.on_this_system({**HELD[pins], **BEFORE_THE_C_DRIVE[pins]})
 
 
 def test_the_hand_the_webrtc_network_and_the_position_are_main_s():
@@ -524,7 +585,7 @@ def test_without_the_prefs_of_one_build_the_prefs_are_the_ones_of_before(pins, m
 DISK_FIELDS = ("hardware.disk_size_gb", "hardware.disk_reserved_mib", "hardware.disk_capacity_kib")
 
 @pytest.mark.parametrize("pins", judge.PINS)
-def test_without_the_prefs_of_the_windows_build_the_prefs_are_the_ones_of_before(pins, monkeypatch):
+def test_without_the_prefs_of_the_windows_build_the_prefs_are_the_ones_of_before(pins, monkeypatch, disk_of_before):
     """F127, F128 and F176 add prefs with one value for every seed: without them the prefs of every seed of the gate are the bytes of before, so
     no seed became another machine. The two codec prefs are put back as of before F136 too (`judge.av1_of_before`): its
     commit (6ee54375) took the digests of `HELD` again and not these."""
@@ -584,7 +645,7 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
 
 
 @pytest.mark.parametrize("pins", judge.PINS)
-def test_without_the_last_changes_of_the_78_every_digest_is_the_one_of_before(pins, monkeypatch):
+def test_without_the_last_changes_of_the_78_every_digest_is_the_one_of_before(pins, monkeypatch, disk_of_before):
     """With the changes `prefs_before_the_finale` names taken back, every surface of every set has the digest `HELD`
     had before them: they are the whole difference, and each is one value for every seed or a formula of the panel and
     the scale."""
@@ -614,7 +675,7 @@ def test_without_the_last_changes_of_the_78_every_digest_is_the_one_of_before(pi
 
 
 @pytest.mark.parametrize("pins", judge.PINS)
-def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before(pins, monkeypatch):
+def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before(pins, monkeypatch, disk_of_before):
     """The render-noise seed is the whole difference: with the one of eight each seed had put back, every surface of every
     set has the digest `HELD` had before. The prefs and the profile of then had the manifest without the localized names."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
@@ -640,7 +701,7 @@ def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before
 
 
 @pytest.mark.parametrize("pins", judge.PINS)
-def test_without_the_platform_authenticator_every_digest_is_the_one_of_before(pins, monkeypatch):
+def test_without_the_platform_authenticator_every_digest_is_the_one_of_before(pins, monkeypatch, disk_of_before):
     """The fields and the prefs of F447 are the whole difference: without them, every surface of every set has the
     digest `HELD` had before. No other value of any seed moved."""
     _without_the_platform_authenticator(monkeypatch)

@@ -105,6 +105,8 @@ def make_core(
     shutil.copy2(REAL_PKG / "environment.py", pkg / "environment.py")
     # jar.py reads omni.ja in Mozilla's optimized layout for seal.py (2026-10-27).
     shutil.copy2(REAL_PKG / "jar.py", pkg / "jar.py")
+    # _waits.py says a wait to the hook before it starts; seal.py imports it.
+    shutil.copy2(REAL_PKG / "_waits.py", pkg / "_waits.py")
     if with_version:
         text = (REAL_PKG / "_version.py").read_text(encoding="utf-8")
         text = re.sub(r"(?m)^CORE_REVISION\s*=\s*\d+", f"CORE_REVISION = {revision}", text)
