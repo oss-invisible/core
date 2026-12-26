@@ -55,7 +55,7 @@ from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity,
 from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
 from ._locale import SessionLocale, _decide
-from ._proxy import ProxyEndpoint, Road, parse_proxy, road_of
+from ._proxy import ProxyEndpoint, Road, clean_cause, parse_proxy, road_of, without_credentials
 from ._trust import Trust as _SharedTrust
 from ._zone_name import exit_zone_name, given_zone
 
@@ -409,27 +409,9 @@ def _classify(exc: BaseException) -> "tuple[str, str]":
     # stopped at 70 and 110 characters, and a diagnosis exists to be read for
     # its cause, which an exception chain names at its end. No constraint asked
     # for the cut (D87: a cap only where one does). The proxy's credentials,
-    # which a longer text could carry, are taken out by `_without_credentials`
+    # which a longer text could carry, are taken out by `_proxy.without_credentials`
     # where the attempt is recorded - a cut was never what kept them out.
     return "unknown", repr(exc)
-
-
-def _without_credentials(text: str, proxy: Optional[Dict[str, str]]) -> str:
-    """`text` with the proxy's password, and its `user:password@`, as `***`.
-
-    The proxy URL handed to requests carries the credentials
-    (`_proxies_for`), and an exception may quote that URL back. Both
-    spellings are taken out, as typed and as the URL quotes them."""
-    if not proxy:
-        return text
-    user = proxy.get("username") or ""
-    pwd = proxy.get("password") or ""
-    for u, w in ((user, pwd), (quote(user, safe=""), quote(pwd, safe=""))):
-        if u or w:
-            text = text.replace(f"{u}:{w}@", "***@")
-        if w:
-            text = text.replace(w, "***")
-    return text
 
 
 def _proxy_is_set(proxy: Optional[Dict[str, str]]) -> bool:
@@ -1479,7 +1461,7 @@ def _ask_one(question: str, url: str, by_literal: bool, proxies: "Optional[Dict[
             raise ValueError(f"the reply is an IPv{parsed.version} address, and this echo is asked for IPv{wanted}")
     except Exception as exc:  # noqa: BLE001 - one failed attempt
         kind, detail = _classify(exc)
-        return None, _Attempt(url, time.monotonic() - started, kind, _without_credentials(detail, proxy))
+        return None, _Attempt(url, time.monotonic() - started, kind, without_credentials(detail, proxy))
 
     if any(parsed in net for net in _NOT_ROUTABLE):
         # A well-formed answer that cannot be an egress IP. Recorded as a failed attempt rather than returned, because
@@ -1843,7 +1825,7 @@ def _proxy_rejected(endpoint: ProxyEndpoint, proxy: Optional[Dict[str, str]], at
         "the launch goes on",
     ]
     lines.extend(a.line() for a in attempts)
-    return GeoTimezoneError(_without_credentials("\n".join(lines), proxy), kind="proxy_rejected", attempts=tuple(attempts))
+    return GeoTimezoneError(without_credentials("\n".join(lines), proxy), kind="proxy_rejected", attempts=tuple(attempts))
 
 
 def _unseen(attempts: "List[_Attempt]", total: int, proxy: Optional[Dict[str, str]], proxied: bool, budget: float,
@@ -2117,7 +2099,7 @@ def _warn_locale_fallback(proxy: Optional[Dict[str, str]], why: str,
     # the egress failure started listing one line per endpoint, and spliced into
     # the middle it left the warning's own advice glued to the last endpoint line,
     # where neither a reader nor a log grep expects to find it.
-    detail = "\n".join("    " + line for line in why.split("\n"))
+    detail = "\n".join("    " + line for line in without_credentials(why, proxy).split("\n"))
     outcome = (f"using the language of {zone[1]}, the country of the timezone {zone[0]}" if zone
                else "falling back to en-US")
     print(
@@ -2205,8 +2187,8 @@ def _geoip_database(ip: str, proxied: bool) -> Any:
         found = (f"the egress IP is {ip}, so the network path is fine, but "
                  if proxied else f"the egress IP is {ip}, but ")
         raise GeoTimezoneError(
-            f"{found}{_remedy('geoip_unavailable', proxied)}: {exc}",
-            kind="geoip_unavailable") from exc
+            f"{found}{_remedy('geoip_unavailable', proxied)}: {without_credentials(str(exc))}",
+            kind="geoip_unavailable") from clean_cause(exc)
 
 
 def prepare_session_geo(
@@ -2322,8 +2304,8 @@ def session_geo_of(
     except GeoTimezoneError:
         raise  # "auto" could not be honoured: see the module docstring
     except Exception as exc:  # noqa: BLE001
-        raise GeoTimezoneError(f"the egress timezone could not be resolved: {exc}",
-                               kind="geoip_unavailable") from exc
+        raise GeoTimezoneError(f"the egress timezone could not be resolved: {without_credentials(str(exc), proxy)}",
+                               kind="geoip_unavailable") from clean_cause(exc, proxy)
     return SessionGeo(zone, exit,
                       where.latitude if where else None,
                       where.longitude if where else None,

@@ -16,6 +16,7 @@ import requests
 import urllib3.util.ssl_
 
 from . import environment
+from ._proxy import clean_cause, without_credentials
 
 
 def chosen_bundle() -> Optional[str]:
@@ -121,7 +122,15 @@ def _request(method: str, url: str, trust: Optional[Trust], kwargs: "dict[str, A
         adapter = Adapter(trust or Trust.of_requests())
         session.mount("https://", adapter)
         session.mount("http://", adapter)
-        return session.request(method, url, **kwargs)
+        try:
+            return session.request(method, url, **kwargs)
+        except (requests.RequestException, ValueError) as exc:
+            # requests quotes a proxy of the environment it cannot parse, password and all: said again without it, as
+            # an error of the same kind, so whoever catches it still does.
+            if clean_cause(exc) is not None:
+                raise
+            kind = type(exc) if isinstance(exc, requests.RequestException) else ValueError
+            raise kind(without_credentials(str(exc))) from None
 
 
 def get(url: str, *, trust: Optional[Trust] = None, **kwargs: Any) -> "requests.Response":
