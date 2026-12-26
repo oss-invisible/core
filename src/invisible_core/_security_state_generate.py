@@ -75,6 +75,7 @@ from .constants import (
 from .launch import _pref_literal
 from .process import EngineJob, EngineTree, SessionToken, find_processes, reap_session, register_tree, wait_until_gone
 from .seal import EngineMismatch, read_engine_identity
+from ._waits import about_to_wait
 
 __all__ = ["GENERATE_TIMEOUT_S", "GenerationError", "EngineId", "Expected", "Inputs", "engine_id_of", "default_argv", "generate", "validate_result", "place_in_profile", "age_warning", "is_stale"]
 
@@ -244,6 +245,7 @@ def _remove_tree(path: Path) -> None:
             if attempt == REMOVE_ATTEMPTS - 1:
                 shutil.rmtree(path, ignore_errors=True)
                 return
+            about_to_wait()
             time.sleep(0.1)
 
 
@@ -254,6 +256,7 @@ def _end_the_tree(proc: "subprocess.Popen[bytes]", token: SessionToken) -> None:
     if proc.poll() is None:  # no psutil, or the engine was not found by its token: it is ours, so it is ended by its handle
         proc.kill()
     try:
+        about_to_wait()
         proc.wait(timeout=TREE_GONE_WAIT_S)
     except subprocess.TimeoutExpired:
         pass
@@ -268,6 +271,7 @@ def _wait_for_exit(proc: "subprocess.Popen[bytes]", timeout_s: float) -> Optiona
     """The engine's exit code, or None when it has not exited within `timeout_s` seconds. The one place the core waits for the engine: a test replaces it to reach the timeout path
     deterministically, with no clock involved."""
     try:
+        about_to_wait()
         return proc.wait(timeout=timeout_s)
     except subprocess.TimeoutExpired:
         return None
@@ -308,6 +312,7 @@ def _start(argv: Sequence[str], env: dict, token: SessionToken) -> "tuple[subpro
             job.adopt_suspended_process(int(proc._handle))  # type: ignore[attr-defined]
         except BaseException:
             proc.kill()
+            about_to_wait()
             proc.wait()
             job.close()
             raise

@@ -1,8 +1,10 @@
-"""Every wait of the client says so first, through `juggler.waiting.about_to_wait`, on the thread that is about to wait.
+"""Every wait of the core says so first, through `juggler.waiting.about_to_wait`, on the thread that is about to wait.
 
 The wrapper orders the replies of its client among the events: it keeps a place for the reply of a call where the engine answered the
-call's last command, and gives it up before the call waits for anything. It can only do that when the client tells it. A wait that does
-not is a place held across it, so the first test reads every source of the client for one.
+call's last command, and gives it up before the call waits for anything. It can only do that when the core tells it: a wait that does
+not is a place held across it, and everything the engine says after is held back with it, for every page. A call of a consumer can
+wait anywhere in the core (a context with a proxy of its own waits for the exchange with that proxy, a launch for a download), so the
+first test reads every source of the core for a wait, but the tools of the repository and of the release, which no session runs.
 """
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from invisible_core._udp_exit import FINAL_VALUES, ExitCache, UdpVerdict
 from invisible_core.juggler import _stroke, connection, injected, instance, lifecycle
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.deadline import Deadline
@@ -21,17 +24,47 @@ from invisible_core.juggler.deadline import Deadline
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
 CLIENT = pathlib.Path(connection.__file__).parent
-#: The names a wait is called by in the client.
-WAITS = {"sleep", "wait", "_wait", "wait_for", "WaitForSingleObject"}
-#: The waits that say nothing themselves, by file and function, with the reason. A wait is added to the client with its saying, not here.
+CORE = CLIENT.parent
+#: The names a wait is called by, beside a thread's `join`, a queue's `get` and a process run to its end (`_is_wait`).
+WAITS = {"sleep", "wait", "_wait", "wait_for", "WaitForSingleObject", "result", "acquire", "communicate", "recv", "select",
+         "getaddrinfo", "create_connection", "connect", "connect_in_turn", "urlopen", "request", "wait_procs"}
+#: `subprocess.<name>` waits for the end of the process.
+RUN_TO_THE_END = {"run", "call", "check_call", "check_output"}
+#: The methods of `Lifecycle` that give a `Wait`.
+LIFECYCLE_WAITS = {"state_wait", "new_navigation_wait"}
+#: The modules no session of a browser runs: the tools of the repository and of the release, and what only the tests import.
+TOOLS = ("claims.py", "english.py", "hooks.py", "install_job.py", "release.py", "testing/", "way_in.py")
+_PENDING = "`PendingReply.wait`, which says it itself"
+_LIFECYCLE = "`Wait.result`, which says it itself"
+_PROBE = "a connection of a probe of the exit, on the thread of the probe: the call waits for the probe and says it (`_geo`, the joins)"
+_EXCHANGE = "the exchange with the proxy: on its own thread, or under `measure_udp_exit`, which says it first"
+#: The waits that say nothing themselves, by file and function, with the reason. A wait is added to the core with its saying, not here.
 UNSAID = {
-    ("connection.py", "_run"): "the thread of the connection's clock: no call runs on it",
-    ("connection.py", "send_placed"): "`PendingReply.wait`, which says it itself",
-    ("_stroke.py", "finish"): "`PendingReply.wait`, which says it itself",
-    ("injected.py", "result"): "a reply that is already there: the line above raises when it is not",
-    ("injected.py", "add_init_script"): "`PendingReply.wait`, which says it itself",
-    ("injected.py", "remove_init_script"): "`PendingReply.wait`, which says it itself",
-    ("actions.py", "_stroking"): "the clock of a stroke: `Stroke.hold_until` says it before it calls it",
+    ("juggler/connection.py", "_run"): "the thread of the connection's clock: no call runs on it",
+    ("juggler/connection.py", "send_placed"): _PENDING,
+    ("juggler/_stroke.py", "finish"): _PENDING,
+    ("juggler/injected.py", "add_init_script"): _PENDING,
+    ("juggler/injected.py", "remove_init_script"): _PENDING,
+    ("process.py", "end"): "`EngineTree._wait`, which says it itself",
+    ("juggler/actions.py", "_stroking"): "the clock of a stroke: `Stroke.hold_until` says it before it calls it",
+    ("juggler/lifecycle.py", "result"): "takes the condition back after the question, which said its own wait; the reader holds it only to write",
+    ("juggler/lifecycle.py", "wait_for_new_navigation"): _LIFECYCLE,
+    ("juggler/lifecycle.py", "wait_for_state"): _LIFECYCLE,
+    ("juggler/lifecycle.py", "_goto"): _LIFECYCLE,
+    ("_cached_asset.py", "ensure_once"): "`Flight.wait`, which says it itself",
+    ("_geo.py", "_open_tunnel"): _PROBE,
+    ("_geo.py", "_open_through_socks"): _PROBE,
+    ("_geo.py", "_connect_with_backup"): _PROBE,
+    ("_geo.py", "_connect_to_port_80"): _PROBE,
+    ("_geo.py", "_read_head"): _PROBE,
+    ("_geo.py", "_bind_refused_the_family"): _PROBE,
+    ("_geo.py", "_new_conn"): _PROBE,
+    ("_udp_exit.py", "connect_in_turn"): "the connection of the exchange, or of a probe: who waits for it has said it",
+    ("_udp_exit.py", "_read"): _EXCHANGE,
+    ("_udp_exit.py", "probe_udp_exit"): _EXCHANGE,
+    ("_udp_exit.py", "result"): "`UdpVerdict.wait`, which says it itself",
+    ("persona_file.py", "_run"): "the thread that watches the persona file: no call runs on it",
+    ("pin.py", "_run_installer"): "the installer of a core that does not match, run from the first line of a consumer's import: no session yet",
 }
 
 
@@ -40,21 +73,40 @@ def _called(node: ast.Call) -> str:
     return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
 
 
+def _is(node: ast.AST, value: object) -> bool:
+    return isinstance(node, ast.Constant) and node.value is value
+
+
 def _is_wait(node: ast.Call) -> bool:
-    if _called(node) != "join":
-        return _called(node) in WAITS
-    # A thread's `join` takes nothing, a `timeout` or a number; a joined string always has an argument that is not a number.
-    return (all(k.arg == "timeout" for k in node.keywords)
-            and all(isinstance(a, ast.Constant) and isinstance(a.value, (int, float)) for a in node.args))
+    name = _called(node)
+    if name == "join":
+        # A thread's `join` takes nothing, a `timeout` or a number; a joined string always has an argument that is not a number.
+        return (all(k.arg == "timeout" for k in node.keywords)
+                and all(isinstance(a, ast.Constant) and isinstance(a.value, (int, float)) for a in node.args))
+    if name == "get":
+        # A queue's `get` takes nothing, or how long. A dict's names a key, and a context variable is a constant, in capitals.
+        return (isinstance(node.func, ast.Attribute) and not node.args
+                and all(k.arg in ("block", "timeout") for k in node.keywords)
+                and not ast.unparse(node.func.value).split(".")[-1].isupper())
+    if name in RUN_TO_THE_END and isinstance(node.func, ast.Attribute) and ast.unparse(node.func.value) == "subprocess":
+        return True
+    if name == "acquire" and any(k.arg == "blocking" and _is(k.value, False) for k in node.keywords):
+        return False
+    # `wait(0)` and `WaitForSingleObject(handle, 0)` read what is there and wait for nothing.
+    last = node.args[-1] if node.args and name in ("wait", "WaitForSingleObject") else None
+    if isinstance(last, ast.Constant) and last.value == 0:
+        return False
+    return name in WAITS
 
 
 def _waits_of(source: pathlib.Path):
     """(function, line of the wait, whether it is said), for every wait of a module. Said: an `about_to_wait` of that function stands
-    before it, or it is the `sleep` of a `waiting.Sleeps` made in that function, which says it itself."""
+    before it, or it is the `sleep` of a `waiting.Sleeps` made in that function, which says it itself, or the `result` of a wait of the
+    lifecycle made there (`with ... as wait`), which says it itself when it sleeps (`Wait.result`)."""
     for function in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
         if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-        calls, sleeps, todo = [], set(), list(function.body)
+        calls, sleeps, lifecycle_waits, todo = [], set(), set(), list(function.body)
         while todo:
             node = todo.pop()
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -63,25 +115,38 @@ def _waits_of(source: pathlib.Path):
                 calls.append(node)
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and _called(node.value) == "Sleeps":
                 sleeps.update(ast.unparse(target) for target in node.targets)
+            if isinstance(node, ast.withitem) and isinstance(node.context_expr, ast.Call) \
+                    and _called(node.context_expr) in LIFECYCLE_WAITS and node.optional_vars is not None:
+                lifecycle_waits.add(ast.unparse(node.optional_vars))
             todo.extend(ast.iter_child_nodes(node))
         said = [c.lineno for c in calls if _called(c) == "about_to_wait"]
         for call in calls:
             if _is_wait(call):
-                slept = _called(call) == "sleep" and isinstance(call.func, ast.Attribute) and ast.unparse(call.func.value) in sleeps
-                yield function.name, call.lineno, slept or any(line < call.lineno for line in said)
+                receiver = ast.unparse(call.func.value) if isinstance(call.func, ast.Attribute) else None
+                slept = _called(call) == "sleep" and receiver in sleeps
+                awaited = _called(call) == "result" and receiver in lifecycle_waits
+                yield function.name, call.lineno, slept or awaited or any(line < call.lineno for line in said)
 
 
-def test_every_wait_of_the_client_says_so_before_it_waits():
+def _sources():
+    """(name in the core, path) of every source a session can run; `juggler/waiting.py` and `_waits.py` are the saying itself."""
+    for source in sorted(CORE.rglob("*.py")):
+        name = source.relative_to(CORE).as_posix()
+        if not name.startswith(TOOLS) and name not in ("juggler/waiting.py", "_waits.py"):
+            yield name, source
+
+
+def test_every_wait_of_the_core_says_so_before_it_waits():
     silent, exempted = [], set()
-    for source in sorted(CLIENT.glob("*.py")):
+    for name, source in _sources():
         for function, line, said in _waits_of(source):
             if said:
                 continue
-            if (source.name, function) in UNSAID:
-                exempted.add((source.name, function))
+            if (name, function) in UNSAID:
+                exempted.add((name, function))
             else:
-                silent.append("%s:%d in %s" % (source.name, line, function))
-    assert not silent, "a wait of the client that no consumer hears of: %s" % ", ".join(silent)
+                silent.append("%s:%d in %s" % (name, line, function))
+    assert not silent, "a wait of the core that no consumer hears of: %s" % ", ".join(silent)
     assert exempted == set(UNSAID), "an exemption no wait needs: %s" % sorted(set(UNSAID) - exempted)
 
 
@@ -101,6 +166,26 @@ def told(monkeypatch):
 
     monkeypatch.setattr(waiting, "about_to_wait", hook)
     return heard
+
+
+def test_the_measurement_of_the_exit_of_a_proxy_is_said_before_it_starts(told):
+    """A context with a proxy of its own is measured after the engine has made it, with the place of the reply taken."""
+    heard_by_then = []
+
+    def measure():
+        heard_by_then.append(list(told))
+        raise LookupError("measured")
+
+    with pytest.raises(LookupError):
+        ExitCache().exit_for({"server": "socks5://127.0.0.1:1080"}, measure)
+    assert heard_by_then == [[(False, threading.current_thread())]]
+
+
+def test_a_verdict_of_the_udp_exit_is_said_before_it_is_waited_for(told):
+    verdict = UdpVerdict()
+    told.then = lambda: verdict.finish(FINAL_VALUES[0])    # said after the wait, the wait would end by its bound
+    assert verdict.wait() == FINAL_VALUES[0]
+    assert told == [(False, threading.current_thread())]
 
 
 def test_a_reply_that_has_not_arrived_is_said_before_it_is_waited_for(told):
@@ -192,7 +277,7 @@ NO_LOCK = {("_pacing.py", "fine_timer()"): "the resolution of the Windows timer,
 def test_no_hook_is_called_under_a_lock():
     """A consumer that gives up a place delivers messages, and what is delivered may need any lock of the client."""
     held, exempted = set(), set()
-    for source in sorted(CLIENT.glob("*.py")):
+    for _, source in _sources():
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             if not isinstance(node, (ast.With, ast.AsyncWith)):
                 continue

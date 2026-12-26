@@ -70,6 +70,7 @@ def _refuse_a_profile_in_use(profile_dir: Path) -> None:
         if time.monotonic() >= until:
             raise ProfileInUse("Firefox is already running on the profile %s. Close that browser, or give this launch a profile directory "
                                "of its own." % profile_dir)
+        about_to_wait()
         time.sleep(PROFILE_ASK_EVERY_S)
 
 
@@ -337,6 +338,7 @@ from ._cached_asset import writable_root
 from .download import state_dir
 
 from .process import SessionToken
+from ._waits import about_to_wait
 
 
 @dataclass
