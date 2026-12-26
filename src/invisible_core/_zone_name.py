@@ -9,8 +9,8 @@ A retail Firefox on Windows takes the Windows time zone and the region of the sy
 2. else the only Windows zone of the country with the same offsets all year;
 3. else the ``001`` entry of the Windows zone of the record's zone.
 
-A zone no Windows entry holds, with no such country zone, keeps its name; an exit in such a zone declares ``Etc/UTC``
-(:func:`exit_zone_name`).
+A zone no Windows entry holds, with no such country zone, keeps its name; :func:`exit_zone_name` gives ``Etc/UTC`` for it,
+and an exit whose record says such a zone takes the place its network picks (:mod:`invisible_core._exit_place`).
 
 A zone the CALLER gives (:func:`given_zone`) is declared only under a name windowsZones writes: that name, or another name of the database
 for the same zone. Any other zone is refused.
