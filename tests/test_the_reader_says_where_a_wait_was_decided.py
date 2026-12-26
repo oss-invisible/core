@@ -207,10 +207,9 @@ def test_a_page_that_goes_away_decides_its_waits_when_the_consumer_says(told_fir
 
 def test_a_wait_that_ends_on_its_deadline_was_decided_by_nothing():
     page = Page()
-    deadline = Deadline(30.0)
-    wait = page.lifecycle.state_wait("F1", "load", navigation="N2", timeout=None, deadline=deadline, decided=page.decided)
+    wait = page.lifecycle.state_wait("F1", "load", navigation="N2", decided=page.decided)
     wait.arm()
-    deadline._start -= 31.0  # the reader has the wait; now all of its seconds are gone
+    wait._until._start -= wait._until.seconds  # the reader has the wait; now all of its seconds are gone
     with pytest.raises(TimeoutError):
         wait.result()
     page.say(started("N2"), committed("N2"), LOAD)
