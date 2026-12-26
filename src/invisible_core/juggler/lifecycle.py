@@ -238,6 +238,8 @@ class Lifecycle:
         #: beacon cancelled with the page, a request closed before the client answered it): one such request kept
         #: `networkidle` away from every later document of a page that is reused. See `_forget_requests`.
         self._open: dict = {}
+        #: The handshakes of web sockets: none of them is a request in flight, and the end of one is nothing.
+        self._socket_handshakes: set = set()
         #: The session's ONE memory of which requests are its favicon: this
         #: lifecycle feeds it, a page's server asks it (`favicon.py`).
         self.favicons = FaviconRequests()
@@ -607,6 +609,17 @@ class Lifecycle:
             # !event.isIntercepted) return;`): an OPTIONS request that no route holds is a CORS preflight the browser makes
             # for the page. The page's frame never learns of it, so `networkidle` does not count it; counting it here made
             # a page with preflighted fetches wait for requests stock Firefox ignores. Its end finds no request and is nothing.
+            return None
+
+        if method == "Network.requestWillBeSent" and p.get("cause") == "TYPE_WEBSOCKET":
+            # ⛔ AS PLAYWRIGHT'S OWN SERVER (ffNetworkManager `_onRequestWillBeSent`): the handshake of a web socket is not
+            # one of the page's requests, so `networkidle` does not count it and its end restarts no quiet. Counted, a
+            # server that never answered it kept `networkidle` away for good.
+            self._socket_handshakes.add(p.get("requestId"))
+            return None
+
+        if method in ("Network.requestFinished", "Network.requestFailed") and p.get("requestId") in self._socket_handshakes:
+            self._socket_handshakes.discard(p.get("requestId"))
             return None
 
         if method == "Network.requestWillBeSent":

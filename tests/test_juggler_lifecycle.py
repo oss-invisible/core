@@ -432,6 +432,27 @@ def test_the_favicon_is_not_a_request_in_flight():
     assert not v.favicons.is_favicon("R")
 
 
+def test_the_handshake_of_a_web_socket_is_not_a_request_in_flight():
+    """Playwright's server leaves it out (`ffNetworkManager`, `cause === "TYPE_WEBSOCKET"`). Known bad: counted, a server that never
+    answered the handshake kept `networkidle` away for good."""
+    c, v = lifecycle()
+    events(v, ("Page.frameAttached", {"frameId": "F1"}),
+           ("Page.eventFired", {"frameId": "F1", "name": "load"}),
+           ("Network.requestWillBeSent", {"requestId": "WS", "frameId": "F1", "cause": "TYPE_WEBSOCKET"}))
+    assert v.inflight == 0
+    v.wait_for_state("F1", "networkidle", timeout=IDLE_QUIET * 4)
+
+
+@pytest.mark.parametrize("end", ["Network.requestFinished", "Network.requestFailed"])
+def test_the_end_of_a_web_socket_handshake_does_not_restart_the_quiet(end):
+    """Playwright's server holds no request for it, so its end is nothing: no timer starts again."""
+    c, v = lifecycle()
+    events(v, ("Network.requestWillBeSent", {"requestId": "WS", "frameId": "F1", "cause": "TYPE_WEBSOCKET"}))
+    v._last_activity = 0.0  # a mark no clock gives: an end that restarts the quiet writes over it
+    events(v, (end, {"requestId": "WS", "errorCode": "NS_ERROR_WEBSOCKET_CONNECTION_REFUSED"}))
+    assert v.inflight == 0 and v._last_activity == 0.0
+
+
 def test_networkidle_wants_SILENCE_not_just_zero():
     c, v = lifecycle()
     # A loaded document: networkidle implies load (see the class test).
