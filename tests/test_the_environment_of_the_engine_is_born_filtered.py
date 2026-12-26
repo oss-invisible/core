@@ -95,6 +95,29 @@ def test_composing_twice_is_composing_once():
     assert _engine_env.compose(once, "de-CH") == once
 
 
+#: What the engine reads the desktop of the host from: the first turns client-side decorations on by itself, all of them
+#: name the desktop the theme and the window code ask for.
+HOST_DESKTOP = {
+    "XDG_CURRENT_DESKTOP": "GNOME",
+    "XDG_SESSION_DESKTOP": "gnome",
+    "DESKTOP_SESSION": "gnome",
+    "GNOME_DESKTOP_SESSION_ID": "this-is-deprecated",
+    "KDE_FULL_SESSION": "true",
+    "MATE_DESKTOP_SESSION_ID": "this-is-deprecated",
+    "LXQT_SESSION_CONFIG": "/etc/xdg/lxqt/session.conf",
+}
+
+
+def test_the_desktop_of_the_host_does_not_reach_the_engine(spawned, monkeypatch):
+    """On a Linux desktop the engine turned client-side decorations on from `XDG_CURRENT_DESKTOP` and took their margins
+    from the host's theme over the frame the core declares. Both roads: the process's own environment and a named one."""
+    for name, value in HOST_DESKTOP.items():
+        monkeypatch.setenv(name, value)
+    for env in (spawned(), spawned(env=dict(HOST_DESKTOP, PATH="/usr/bin", XDG_RUNTIME_DIR="/run/user/1000"))):
+        assert not [k for k in HOST_DESKTOP if k in env], sorted(env)
+    assert env["XDG_RUNTIME_DIR"] == "/run/user/1000", "the desktop goes, the session's places stay"
+
+
 #: Read by libfontconfig itself: the root and the file of its configuration, its folders, its language, its trace.
 HOST_FONTCONFIG = {
     "FONTCONFIG_FILE": "/etc/fonts/host.conf",
