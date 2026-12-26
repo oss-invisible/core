@@ -60,7 +60,7 @@ function surface() {
 const QUERIES = [
   ["en-US", ["en-US"], true],
   ["it-IT", ["it-IT"], true],
-  ["sw-KE", ["sw-KE"], true],
+  ["is-IS", ["is-IS"], true],
   ["en-US and it-IT", ["en-US", "it-IT"], true],
   ["en-US, not on the device", ["en-US"], false],
   ["no language", [], true],
@@ -95,7 +95,7 @@ async function starts() {
   out.english = await waiting(american);
   out.untouched = await waiting(new webkitSpeechRecognition());
   const outside = new SpeechRecognition();
-  outside.lang = "sw-KE";
+  outside.lang = "is-IS";
   const log = record(outside);
   const errored = once(outside, "error");
   const first = attempt(() => outside.start());
@@ -107,9 +107,10 @@ async function starts() {
 
 async function run() {
   const out = {activation: {active: navigator.userActivation.isActive, been: navigator.userActivation.hasBeenActive}};
+  // is-IS (Icelandic) is a language no model of Firefox 162 covers (dom/media/webspeech/recognition/models.yaml).
   // The install() without a gesture goes first, called before anything else can act on the page.
   const withoutGesture = window.SpeechRecognition
-    ? [["en-US", settle(SpeechRecognition.install({langs: ["en-US"]}))], ["sw-KE", settle(SpeechRecognition.install({langs: ["sw-KE"]}))]]
+    ? [["en-US", settle(SpeechRecognition.install({langs: ["en-US"]}))], ["is-IS", settle(SpeechRecognition.install({langs: ["is-IS"]}))]]
     : [];
   out.surface = surface();
   if (out.surface.recognition !== "function") return out;
