@@ -1,0 +1,204 @@
+"""A click on a button the page draws again is one click, not an error and not two.
+
+A page that rebuilds its button on a timer, or opens a menu over its trigger on `mousedown`, leaves the release on another
+element: no click, or a click on the new node, and the driver that asks where each event landed said `ActionMissed` for a
+click a person would have made. The engine now says, with each verdict, whether the element is still in its document
+(`kept`), whether the page had a click since (`clicked`, `clickBase`) and whether the press had put something over the
+element (`covered`); `Page.clickLandedOn` asks whether that click reached the element the selector names now.
+
+The rules, each held here: a press that landed and took the element away, or covered it, did its job; a click that reached
+the element the selector names now did it too; a click that reached anything else is a miss and is never repeated; with no
+click at all and the element gone, the driver presses once more, as a person does.
+
+No call here names a time limit: every case ends on an outcome, and the one that ends because no time is left runs on a
+clock of its own.
+"""
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from invisible_core.juggler import actions as actions_module
+from invisible_core.juggler._behaviour import PageActs, TypingPersona, plan_hesitation
+from invisible_core.juggler.actions import ActionMissed, ElementNotActionable
+from invisible_core.juggler.injected import ContextDestroyed
+
+from test_a_click_is_delivered_once import _Connection, _Injected, _Page, _actions
+
+
+def _down(landed=True, kept=True):
+    return {"type": "mousedown", "landed": landed, "kept": kept, "seen": 1, "on": "" if landed else "body"}
+
+
+def _up(landed=False, kept=True, clicked=False, covered=None):
+    verdict = {"type": "mouseup", "landed": landed, "kept": kept, "seen": 1, "clickBase": 4, "clicked": clicked,
+               "on": "" if landed else "div"}
+    if covered is not None:
+        verdict["covered"] = covered
+    return verdict
+
+
+#: A press and release that reach the element and make its click.
+_A_CLICK = (_down(), _up(landed=True, clicked=True))
+
+
+class _Engine(_Connection):
+    """Answers each press with its scripted verdicts, the last pair for every press after it."""
+
+    def __init__(self, presses, reached=False):
+        super().__init__(None)
+        self.presses_script = list(presses)
+        self.reached = reached
+        self.press_number = 0
+
+    def send(self, method, params=None, session=None, timeout=None):
+        answer = super().send(method, params, session=session, timeout=timeout)
+        if method == "Page.clickLandedOn":
+            if isinstance(self.reached, BaseException):
+                raise self.reached
+            return {"landed": self.reached}
+        if method == "Page.dispatchMouseEvent" and "landsOn" in (params or {}):
+            kind = params["type"]
+            if kind == "mousedown":
+                self.press_number += 1
+            pair = self.presses_script[min(self.press_number, len(self.presses_script)) - 1]
+            return {"landing": pair[0] if kind == "mousedown" else pair[1]}
+        return answer
+
+    def commands(self, name):
+        return [p for m, p in self.sent if m == name]
+
+
+class _Names(_Injected):
+    """Names a new element on every resolution, as a page that drew its button again does, and remembers which were
+    let go."""
+
+    def __init__(self, page):
+        super().__init__(page)
+        self.named = 0
+        self.disposed = []
+
+    def query_selector(self, frame, selector, strict=False):
+        self.named += 1
+        return "element-%d" % self.named
+
+    def dispose(self, frame, element):
+        self.disposed.append(element)
+
+
+def _driver(presses, reached=False):
+    page = _Page()
+    driver = _actions(page)
+    driver.inj = _Names(page)
+    driver.c = _Engine(presses, reached=reached)
+    driver.typing_persona = None
+    return driver
+
+
+@pytest.mark.parametrize("verdicts", [
+    (_down(kept=False), _up(kept=False)),
+    (_down(), _up(covered=True)),
+], ids=["the-press-took-the-element-away", "the-press-put-something-over-it"])
+def test_a_press_that_had_its_effect_is_done_without_a_second_press(verdicts):
+    driver = _driver([verdicts])
+    driver.click("#b")
+    assert driver.c.downs() == 1
+    assert driver.c.commands("Page.clickLandedOn") == []
+
+
+def test_something_over_the_element_says_nothing_of_a_press_that_did_not_land_on_it():
+    driver = _driver([(_down(landed=False), _up(covered=True))])
+    with pytest.raises(ActionMissed, match="mousedown landed on body"):
+        driver.click("#b")
+    assert driver.c.downs() == 1
+
+
+def test_a_click_that_reached_the_element_the_selector_names_now_is_the_click():
+    driver = _driver([(_down(), _up(kept=False, clicked=True))], reached=True)
+    driver.click("#b")
+    assert driver.c.downs() == 1
+    (asked,) = driver.c.commands("Page.clickLandedOn")
+    assert asked == {"frameId": "frame-main", "objectId": "element-2", "since": 4}
+    assert "element-2" in driver.inj.disposed, "the element looked up again is let go"
+
+
+@pytest.mark.parametrize("reached", [False, ContextDestroyed("gone")], ids=["another-element", "the-page-left"])
+def test_a_page_that_had_a_click_elsewhere_is_not_clicked_again(reached):
+    driver = _driver([(_down(), _up(kept=False, clicked=True)), _A_CLICK], reached=reached)
+    with pytest.raises(ActionMissed, match="mouseup landed on div"):
+        driver.click("#b")
+    assert driver.c.downs() == 1
+
+
+def test_an_element_taken_away_with_no_click_is_pressed_once_more():
+    driver = _driver([(_down(), _up(kept=False)), _A_CLICK])
+    driver.click("#b")
+    assert driver.c.downs() == 2
+    assert driver.inj.named == 2, "the second press is aimed at a fresh resolution"
+
+
+def test_an_element_that_stays_and_gets_no_click_is_a_miss():
+    driver = _driver([(_down(), _up(kept=True)), _A_CLICK])
+    with pytest.raises(ActionMissed):
+        driver.click("#b")
+    assert driver.c.downs() == 1
+
+
+def test_an_element_that_is_taken_away_every_time_times_out_saying_so(monkeypatch):
+    # the clock moves when the driver sleeps, and a little each time it is read, so that a loop that never slept ends too
+    now = [0.0]
+
+    def read():
+        now[0] += 0.001
+        return now[0]
+
+    def sleep(seconds):
+        now[0] += seconds
+
+    monkeypatch.setattr(time, "monotonic", read)
+    monkeypatch.setattr(time, "sleep", sleep)
+    driver = _driver([(_down(), _up(kept=False))])
+    with pytest.raises(ElementNotActionable, match="no click was born"):
+        driver.click("#b")
+    assert driver.c.downs() > 1
+
+
+@pytest.mark.parametrize("call, presses", [
+    (lambda driver: driver.click("#b", once=True), 1),
+    (lambda driver: driver.click("#b", element_id="held"), 1),
+    (lambda driver: driver.dblclick("#b"), 2),
+], ids=["one-attempt", "a-handle", "a-double-click"])
+def test_what_cannot_be_started_over_is_a_miss(call, presses):
+    # every press of the one round misses; a round started over would find a click and report success
+    driver = _driver([(_down(), _up(kept=False))] * presses + [_A_CLICK])
+    with pytest.raises(ActionMissed):
+        call(driver)
+    assert driver.c.downs() == presses
+    assert driver.c.commands("Page.clickLandedOn") == []
+
+
+def test_a_handle_is_not_looked_up_by_the_selector():
+    driver = _driver([(_down(), _up(kept=False, clicked=True))], reached=True)
+    with pytest.raises(ActionMissed):
+        driver.click("#b", element_id="held")
+    assert driver.c.commands("Page.clickLandedOn") == []
+
+
+def test_a_verdict_without_what_the_element_did_stays_the_miss_it_was():
+    old = ({"type": "mousedown", "landed": True, "seen": 1, "on": ""},
+           {"type": "mouseup", "landed": False, "seen": 1, "on": "div"})
+    driver = _driver([old, _A_CLICK])
+    with pytest.raises(ActionMissed):
+        driver.click("#b")
+    assert driver.c.downs() == 1
+
+
+def test_the_hand_stops_before_it_presses_again(monkeypatch):
+    slept = []
+    monkeypatch.setattr(actions_module.time, "sleep", slept.append)
+    driver = _driver([(_down(), _up(kept=False)), _A_CLICK])
+    driver.typing_persona = TypingPersona.from_seed(7)
+    driver.click("#b")
+    pause = plan_hesitation(driver.typing_persona, "press-again", PageActs().next("press-again")) / 1000.0
+    assert pause in slept
