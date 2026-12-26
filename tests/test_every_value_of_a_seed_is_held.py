@@ -78,7 +78,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "85ed935d9c49eed3b567d360498d18c261d606aca72889bd96027478cfe29bf2",
+        "prefs": "baf545fd662e4d2ccc2607e18b78f69b7cbe80291f492666ef46f6516e8de017",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -152,7 +152,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "345dba2277af3987c198ece96e7a129c0cbe12de2ec7be12db3ccdd9bfb35d99",
+        "prefs on Linux": "5bfa1ecaa82a82b770358e8ed178b3d2705222d1cb45b2bdd1a8644795fff062",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
@@ -160,31 +160,31 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "3b4d67d0df3f4c914f97167350ebb9a54c33bb305a422a4ed230370c5a1041e4",
+        "prefs": "52f0f063719ec08b88c811bfcf7d14aecaf7413c25735675f235966a593aab9f",
         "profile": "9091ebc953dc4e4e062c3b6d773c5d969268cab7ca248d0c7d603f66cd4d1c19",
     },
     "screen": {
-        "prefs": "5406d0c2c5450f00a0b6cd28ef28654f2e7c297ea752e38c63007fa9bf6a4e76",
+        "prefs": "fe779c872c81a4f0fd0dd53b6219843bc123076c1e38085c4c74d7312867c845",
         "profile": "5dbb70c77d6ded4f47505f7f30b815e55100c9d08d7d907a95c120f1697464b3",
     },
     "gpu.device": {
-        "prefs": "4e2d6437b3d2ac4ed6c712635b9fdcdeda9bd481d27cb86a6ad560d9d817b002",
+        "prefs": "403210b945784a799e39ba7291778234ed31286b9389edbed3bc625f323c0974",
         "profile": "d4c8b7a6f2a3b6f065923a3faf9e617d72ee1bad749ef7819f4c42a5a44d3de1",
     },
     "screen.taskbar_px": {
-        "prefs": "7fd5f9560b0e380b77faa7ac568458c73427439664dd111ef944422f6e50312e",
+        "prefs": "e38408ea204c86811b1c0a97b02367531c9a0303a02d19fec4938c36574a2507",
         "profile": "5c6f45f59a4999df4359dd14bca9d7d2d34a7f4d512f6020b8422c3a06bf8f4b",
     },
     "codec": {
-        "prefs": "3c3389ee5d035589496dbc1137547da8466a615c541cd3745aa7171c4948db3d",
+        "prefs": "6746681ea337428a85645a03d1d28886cc20e8538418da8d4dc1b89d3a88e025",
         "profile": "3edfccfa6850562def25ea6a5dc2e7b9bb161b4dff474b29452aaab1fe88eae8",
     },
     "hardware.concurrency": {
-        "prefs": "a91958a21779a306b6e8736b29179903236587ba749a0efb3d6072068e0fce64",
+        "prefs": "aff7b425b20f5a8cd4ace075c7bc4a2a585572d48d07b570e420ac6374573508",
         "profile": "dbbad5e6553c5d5026a01d40c0db8fb19a5be1ddaddcf136c5e1f82bf57ac84d",
     },
     "font": {
-        "prefs": "d87970498d087fdd57274fc514c2715cc8c94900da309ff4d5b6cc3861bf97be",
+        "prefs": "8e1ec2df2cdf9b4f223018afe6900282feb30d17cd895a87ed91715575948ac0",
         "profile": "ae3213ce5a4724be3a7ee9345ef6799544e02b7ca580e8a8eaabc300c6845b22",
     },
 }
@@ -196,7 +196,7 @@ HELD = {
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
 HELD_WIDE = {
-    "prefs": "a79862adda3adc33f0a8db9e5e87e6511bdbe086bd5fd35f377f60174cd21efb",
+    "prefs": "9b7b8bcbe59bddff1050b5e7343aed3cf6d3589eb763ebf76ea827683cc21a1d",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -270,7 +270,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "48d09d03f451675f4a1ec46f8e0dea5649b2ed6e15e948df1e88012429a31f27",
+    "prefs on Linux": "d95cbe84d40d8820bfbba12225c4fb8f638077bbbd696f908d59b9fe6ddcc1e4",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
