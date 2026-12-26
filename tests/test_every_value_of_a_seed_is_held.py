@@ -450,6 +450,12 @@ BEFORE_THE_PLATFORM_AUTHENTICATOR = {
 }
 
 
+def _without_the_data_of_engine_162(monkeypatch):
+    """The judge without what reading Firefox 162.0.2 changed in the prefs (`judge.without_the_data_of_engine_162`)."""
+    real = judge._prefs
+    monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.without_the_data_of_engine_162(real(profile, platform)))
+
+
 def _without_the_platform_authenticator(monkeypatch):
     """The judge without the fields and the prefs of F447."""
     real_prefs, real_values = judge._prefs, judge.values
@@ -496,6 +502,7 @@ def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name
     three, and the generic-family table and font manifest of before put back, without the prefs added since, the prefs of every seed of the gate are the bytes of before: no seed gives a page another GPU,
     and no other pref moved."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real = judge.with_the_ladder_of_before(judge._prefs)
 
@@ -513,6 +520,7 @@ def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name
 def test_without_the_prefs_of_one_build_the_prefs_are_the_ones_of_before(pins, monkeypatch):
     """F374 and its class add prefs with one value for every seed: without them the prefs of every seed of the gate are the bytes of before,
     so no seed became another machine."""
+    _without_the_data_of_engine_162(monkeypatch)
     real = judge._prefs
     monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.without_the_one_build_prefs(real(profile, platform)))
     got = judge.digests(judge.SEEDS, pins)
@@ -529,6 +537,7 @@ def test_without_the_prefs_of_the_windows_build_the_prefs_are_the_ones_of_before
     no seed became another machine. The two codec prefs are put back as of before F136 too (`judge.av1_of_before`): its
     commit (6ee54375) took the digests of `HELD` again and not these."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real = judge.with_the_ladder_of_before(judge._prefs)
 
@@ -589,6 +598,7 @@ def test_without_the_last_changes_of_the_78_every_digest_is_the_one_of_before(pi
     had before them: they are the whole difference, and each is one value for every seed or a formula of the panel and
     the scale."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real_prefs, real_values = judge.with_the_ladder_of_before(judge._prefs), judge.values
 
@@ -618,6 +628,7 @@ def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before
     """The render-noise seed is the whole difference: with the one of eight each seed had put back, every surface of every
     set has the digest `HELD` had before. The prefs and the profile of then had the manifest without the localized names."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
+    _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real_prefs, real_values = judge.with_the_ladder_of_before(judge._prefs), judge.values
 
@@ -643,6 +654,7 @@ def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before
 def test_without_the_platform_authenticator_every_digest_is_the_one_of_before(pins, monkeypatch):
     """The fields and the prefs of F447 are the whole difference: without them, every surface of every set has the
     digest `HELD` had before. No other value of any seed moved."""
+    _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     assert judge.digests(judge.SEEDS, pins) == judge.on_this_system(_held_before_the_platform_authenticator(pins))
 

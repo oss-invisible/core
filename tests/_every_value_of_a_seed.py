@@ -150,6 +150,20 @@ def without_the_one_build_prefs(prefs):
     return prefs
 
 
+def without_the_data_of_engine_162(prefs):
+    """The prefs without what reading Firefox 162.0.2 changed in them: the build has compression dictionaries on by
+    itself, so the core declares that rollout no more, and the release has one graphics feature more,
+    WEBRENDER_ANGLE_GL, on in the row of every card. Each has to be there to be taken back."""
+    prefs = dict(prefs)
+    assert "network.http.dictionaries.enable" not in prefs
+    prefs["network.http.dictionaries.enable"] = True
+    name = "zoom.stealth.gfx.feature_status"
+    features = prefs[name].split(",")
+    features.remove("WEBRENDER_ANGLE_GL|1")
+    prefs[name] = ",".join(features)
+    return prefs
+
+
 #: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref, without the prefs added since: `wide-as-before` sets it, and the processes of the pool inherit it.
 AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
 
