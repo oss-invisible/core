@@ -264,7 +264,7 @@ def test_a_proxy_of_the_environment_that_requests_cannot_parse_is_not_quoted(mon
     for name in ("HTTPS_PROXY", "https_proxy"):
         monkeypatch.setenv(name, "http://u:%s@h:99999" % password)
     with pytest.raises(requests.RequestException) as caught:
-        _trust.get("https://example.invalid/", timeout=5)
+        _trust.get("https://example.invalid/")
     _clean(_said(caught.value))
     assert "Failed to parse" in str(caught.value)
 
@@ -341,7 +341,7 @@ def _launched(monkeypatch, tmp_path, returncode, printed, proxy_command, argv_ex
 
     monkeypatch.setattr(connection, "_spawn_windows", spawn)
     monkeypatch.setattr(connection, "_spawn_posix", spawn)
-    return connection.launch("firefox", str(tmp_path), proxy_command=proxy_command, argv_extra=argv_extra, ready_timeout=5.0)
+    return connection.launch("firefox", str(tmp_path), proxy_command=proxy_command, argv_extra=argv_extra)
 
 
 def test_a_launch_whose_first_command_the_engine_refuses_names_no_credential(monkeypatch, tmp_path):
