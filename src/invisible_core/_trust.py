@@ -139,6 +139,10 @@ def get(url: str, *, trust: Optional[Trust] = None, **kwargs: Any) -> "requests.
     return _request("GET", url, trust, kwargs)
 
 
+def post(url: str, **kwargs: Any) -> "requests.Response":
+    return _request("POST", url, None, kwargs)
+
+
 def head(url: str, **kwargs: Any) -> "requests.Response":
     kwargs.setdefault("allow_redirects", False)   # as ``requests.head``
     return _request("HEAD", url, None, kwargs)

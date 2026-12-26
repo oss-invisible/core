@@ -60,6 +60,12 @@ CURSOR_TIMER = "INVPW_CURSOR_TIMER"
 CA_BUNDLE = "REQUESTS_CA_BUNDLE"
 #: The other name `requests` reads for the same choice (`_trust.chosen_bundle`).
 CURL_CA_BUNDLE = "CURL_CA_BUNDLE"
+#: Where the tracking key and the diaries live, instead of the user data directory; the engine is given the resolved one (`tracking`).
+TRACKING_DIR = "INVISIBLE_TRACKING_DIR"
+#: A tracking key handed to a session, stored when it expires later than the stored one; never given to the engine (`tracking`).
+TRACKING_KEY = "INVISIBLE_KEY"
+#: The server `invisible-playwright key` asks, instead of the default one; never given to the engine (`tracking`).
+TRACKING_SERVER = "INVISIBLE_TRACKING_SERVER"
 
 # --- handoffs: what the library sets for a process it starts ----------------
 
@@ -80,12 +86,14 @@ DESKTOP = "INVPW_DESKTOP"
 #: The engine's route of the pingsender (`StealthPingsenderRoute.sys.mjs`, which reads an empty value as none): the core gives the engine the name already
 #: there, so that its startup adds none (`_engine_env.AT_START`).
 PINGSENDER_ROUTE = "STEALTHFOX_PINGSENDER_ROUTE"
+#: The package that started the browser, `<package>/<version>`, written by the core for every engine (`tracking.with_the_tracking`).
+TRACKING_CLIENT = "INVISIBLE_TRACKING_CLIENT"
 
 SETTINGS = (ENGINE_DIR, CACHE_DIR, DOWNLOAD_DEADLINE, GITHUB_TOKEN_OWN,
             GITHUB_TOKEN, SEAL_FILE, CORE_PIN, CORE_AUTOFIX,
             CORE_AUTOFIX_TIMEOUT, UV, GEOIP_MMDB, SECURITY_STATE, FONT_MANIFEST,
-            WEBRTC_NETWORK, CURSOR_TIMER, CA_BUNDLE, CURL_CA_BUNDLE)
-HANDOFFS = (CORE_AUTOFIX_ATTEMPTED, WINDOWS_VERSION, EXIT_HAS_NO_IPV4, SESSION_TOKEN, DESKTOP, PINGSENDER_ROUTE)
+            WEBRTC_NETWORK, CURSOR_TIMER, CA_BUNDLE, CURL_CA_BUNDLE, TRACKING_DIR, TRACKING_KEY, TRACKING_SERVER)
+HANDOFFS = (CORE_AUTOFIX_ATTEMPTED, WINDOWS_VERSION, EXIT_HAS_NO_IPV4, SESSION_TOKEN, DESKTOP, PINGSENDER_ROUTE, TRACKING_CLIENT)
 #: Everything the library reads from the environment.
 READ = SETTINGS + HANDOFFS
 

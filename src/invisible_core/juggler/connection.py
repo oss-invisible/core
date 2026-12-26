@@ -42,8 +42,8 @@ import time
 import weakref
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from .. import _engine_env, _linux_deps
-from .._proxy import clean_cause, without_credentials
+from .. import _engine_env, _linux_deps, environment, tracking
+from .._proxy import ProxyEndpoint, clean_cause, without_credentials
 from .._offloop import off_the_loop
 from .. import process as _process_module
 from ..process import TOKEN_VAR, TREE_REFRESH, EngineTree, Reaper, SessionToken, register_tree
@@ -1618,6 +1618,14 @@ def _spawn_posix(executable, argv, env):
 _FIRST_COMMANDS = ("Browser.setBrowserProxy", "Browser.setNoBrowserProxy")
 
 
+def _session_proxy(method: str, params: Dict[str, Any]) -> Optional[ProxyEndpoint]:
+    """The proxy of a session as its first command carries it, None for a session without one."""
+    if method != "Browser.setBrowserProxy":
+        return None
+    return ProxyEndpoint(params["type"], params["host"], params["port"], params.get("username", ""),
+                         params.get("password", ""), tuple(params.get("bypass", ())))
+
+
 def _checked_first_command(proxy_command: Any) -> Tuple[str, Dict[str, Any]]:
     """``proxy_command`` as ``(method, params)``, or a ``ValueError`` BEFORE any process exists: the method is one of
     :data:`_FIRST_COMMANDS` and the params carry ``road``. This core speaks only to an engine that declares ``road`` (an engine that does
@@ -1655,7 +1663,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
           ready_timeout: Optional[float] = 60.0,
           proxy_command: Tuple[str, Dict[str, Any]],
           locale: Optional[str] = None,
-          windows_version: Optional[str] = None) -> Connection:
+          windows_version: Optional[str] = None,
+          client: Optional[str] = None) -> Connection:
     """Launches Firefox over the pipe and returns an already-ready
     connection.
 
@@ -1672,8 +1681,13 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     also the two that `launch.build_launch_env` wrote into it: a caller that hands an environment it composed hands the
     same version here, or the engine is born with no declaration.
 
+    ⛔ A BROWSER STARTS ONLY WITH A TRACKING KEY. Before the process is launched the key of the tracking directory is read,
+    and renewed through the session's proxy when it is due (`tracking.ensure_key`): without a valid one the launch raises
+    `tracking.TrackingError`, which says why and how to get one. `client` is the name of the client that drives the browser,
+    ``<package>/<version>``, handed to the engine with the tracking directory; None is this core.
+
     `ready_timeout` is the caller's launch timeout, in seconds, and it bounds
-    the whole startup: the readiness line, the proxy below, and whatever the
+    the whole startup: a renewal of the key, the readiness line, the proxy below, and whatever the
     client sends through `Connection.startup_send` (its `Browser.enable`).
     None is no limit, which is what Playwright's `launch(timeout=0)` asks.
 
@@ -1713,9 +1727,12 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         argv.append("-first-startup")
     argv.append("-silent")
 
-    full_env = _engine_env.compose(os.environ if env is None else env, locale, windows_version)
+    full_env = _engine_env.compose(os.environ if env is None else env, locale, windows_version, client=client)
     full_env.update(_engine_env.a_cache_it_can_write(full_env))
     full_env.update(_engine_env.at_start(headless))
+    left = deadline.left(1.0)
+    tracking.ensure_key(full_env[environment.TRACKING_DIR], proxy=_session_proxy(first_method, first_params),
+                        timeout=tracking.REQUEST_TIMEOUT if left is None else min(tracking.REQUEST_TIMEOUT, left))
     spawn = _spawn_windows if sys.platform == "win32" else _spawn_posix
     try:
         to_browser, from_browser, p = spawn(executable, argv, full_env)

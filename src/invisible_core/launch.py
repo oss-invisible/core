@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from . import _engine_env
 from . import environment
+from . import tracking
 from ._headless import DESKTOP_ENV
 from ._profile_lock import held_by_a_browser
 from ._webrtc_network import network_to_declare
@@ -155,6 +156,9 @@ def build_launch_env(
     #: desktop or display through `os.environ`; `INVPW_DESKTOP` is removed
     #: unconditionally first for the same reason.
     display_env: Optional[Dict[str, Optional[str]]] = None,
+    #: The package that starts the browser, `<package>/<version>`, written in `INVISIBLE_TRACKING_CLIENT`; None writes the
+    #: core's own name (`tracking.with_the_tracking`).
+    tracking_client: Optional[str] = None,
 ) -> Dict[str, str]:
     """Subprocess env for the patched binary - the ONE place that composes it.
 
@@ -215,7 +219,7 @@ def build_launch_env(
             env.pop(k, None)
         else:
             env[k] = v
-    return env
+    return tracking.with_the_tracking(env, tracking_client)
 
 
 class FontManifestMismatch(RuntimeError):

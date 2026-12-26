@@ -1,0 +1,371 @@
+"""The client's side of the tracking key: kept, got, renewed, and handed to the engine as a directory only.
+
+The server here is a stand-in on this machine that answers what the contract of the key says (start, finish, renew); the
+engine is a spawn that stops the launch and keeps the environment it was given. Keys carry no real signature: the client
+does not verify one, the engine does.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from invisible_core import _trust, environment, launch, tracking
+from invisible_core._proxy import ProxyEndpoint
+from invisible_core.juggler import connection
+from invisible_core.testing import tracking as lab
+
+pytestmark = pytest.mark.unit
+
+NOW = 1_800_000_000
+DAY = 24 * 3600
+
+
+def _key(kind: str, expires: int, server: str = "http://127.0.0.1:1", persona: str = "p1") -> tracking.Key:
+    payload = json.dumps({"p": persona, "k": kind, "i": NOW - DAY, "e": expires, "s": server})
+    encoded = base64.urlsafe_b64encode(payload.encode("ascii")).decode("ascii").rstrip("=")
+    return tracking.parse_key("tk1.%s.signed" % encoded)
+
+
+class _Server:
+    """The key server: each path answers its list of ``(status, body)`` in order, the last one again afterwards."""
+
+    def __init__(self) -> None:
+        self.answers: dict = {}
+        self.requests: list = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(length)
+                outer.requests.append((self.path, self.headers.get("Authorization"), json.loads(raw) if raw else None))
+                planned = outer.answers[self.path]
+                status, body = planned.pop(0) if len(planned) > 1 else planned[0]
+                data = json.dumps(body).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *args):
+                pass
+
+        self._http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = "http://127.0.0.1:%d" % self._http.server_address[1]
+        threading.Thread(target=self._http.serve_forever, daemon=True).start()
+
+    def close(self) -> None:
+        self._http.shutdown()
+        self._http.server_close()
+
+
+@pytest.fixture
+def server():
+    stand_in = _Server()
+    yield stand_in
+    stand_in.close()
+
+
+def _stored(folder, key) -> str:
+    tracking.save_key(str(folder), key)
+    return str(folder)
+
+
+# -- the key and its directory ------------------------------------------------
+
+@pytest.mark.parametrize("text", [
+    "", "tk1", "tk1..x", "tk2.e30.x", "tk1.e30.x", "tk1.bm90IGpzb24.x",
+    "tk1." + base64.urlsafe_b64encode(b'{"p":"a","k":"free","i":1,"e":2,"s":"https://x"}').decode().rstrip("=") + ".x",
+    "tk1." + base64.urlsafe_b64encode(b'{"p":"a","k":"lab","i":1,"e":"2","s":"https://x"}').decode().rstrip("=") + ".x",
+])
+def test_a_text_of_another_shape_is_not_a_key(text):
+    with pytest.raises(tracking.TrackingError, match="not a tracking key"):
+        tracking.parse_key(text)
+
+
+def test_without_a_key_the_launch_stops_and_names_the_command(tmp_path):
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(str(tmp_path), now=NOW)
+    assert "invisible-playwright key" in str(caught.value)
+    install = (tmp_path / "install").read_text(encoding="ascii")
+    assert re.fullmatch(r"[0-9a-f]{32}\n", install), install
+
+
+def test_the_id_of_the_installation_is_made_once(tmp_path):
+    folder = _stored(tmp_path, _key("lab", NOW + DAY))
+    tracking.ensure_key(folder, now=NOW)
+    first = (tmp_path / "install").read_bytes()
+    tracking.ensure_key(folder, now=NOW)
+    assert (tmp_path / "install").read_bytes() == first
+
+
+def test_a_key_that_is_not_due_asks_nothing_of_the_server(tmp_path, server):
+    key = _key("tracked", NOW + DAY, server.url)
+    assert tracking.ensure_key(_stored(tmp_path, key), now=NOW) == key
+    assert server.requests == []
+
+
+def test_an_expired_lab_key_is_not_renewed(tmp_path, server):
+    folder = _stored(tmp_path, _key("lab", NOW - 1, server.url))
+    with pytest.raises(tracking.TrackingError, match="expired"):
+        tracking.ensure_key(folder, now=NOW)
+    assert server.requests == []
+
+
+def test_an_expired_key_is_renewed_and_the_new_one_is_stored(tmp_path, server):
+    old = _key("tracked", NOW - 1, server.url)
+    new = _key("tracked", NOW + 30 * DAY, server.url)
+    server.answers["/v1/keys/renew"] = [(200, {"key": new.text})]
+    folder = _stored(tmp_path, old)
+    assert tracking.ensure_key(folder, now=NOW) == new
+    assert tracking.read_key(folder) == new
+    assert server.requests == [("/v1/keys/renew", "Bearer " + old.text, None)]
+
+
+@pytest.mark.parametrize("status, error, said", [
+    (403, "no_diaries", "no diary from this key"),
+    (403, "not_paid", "paid period of this key has ended"),
+    (403, "unknown", "does not know this key"),
+    (500, None, "answered 500"),
+])
+def test_a_refused_renewal_stops_the_launch_and_says_why(tmp_path, server, status, error, said):
+    server.answers["/v1/keys/renew"] = [(status, {"error": error} if error else {})]
+    old = _key("tracked", NOW - 1, server.url)
+    folder = _stored(tmp_path, old)
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(folder, now=NOW)
+    assert said in str(caught.value) and "invisible-playwright key" in str(caught.value)
+    assert old.text not in str(caught.value)
+    assert tracking.read_key(folder) == old
+
+
+def test_a_paid_key_is_renewed_a_week_before_it_expires(tmp_path, server):
+    old = _key("paid", NOW + 6 * DAY, server.url)
+    new = _key("paid", NOW + 60 * DAY, server.url)
+    server.answers["/v1/keys/renew"] = [(200, {"key": new.text})]
+    assert tracking.ensure_key(_stored(tmp_path, old), now=NOW) == new
+
+
+def test_a_paid_key_that_still_holds_launches_when_the_renewal_fails(tmp_path, server):
+    old = _key("paid", NOW + DAY, server.url)
+    server.answers["/v1/keys/renew"] = [(500, {})]
+    assert tracking.ensure_key(_stored(tmp_path, old), now=NOW) == old
+    assert len(server.requests) == 1
+
+
+class _Answer:
+    status_code = 200
+
+    def __init__(self, body):
+        self._body = body
+
+    def json(self):
+        return self._body
+
+
+def test_a_renewal_goes_through_the_proxy_of_the_session(monkeypatch, tmp_path):
+    new = _key("tracked", NOW + 30 * DAY, "https://keys.invalid")
+    asked = []
+
+    def post(url, **options):
+        asked.append((url, options))
+        return _Answer({"key": new.text})
+
+    monkeypatch.setattr(_trust, "post", post)
+    folder = _stored(tmp_path, _key("tracked", NOW - 1, "https://keys.invalid"))
+    tracking.ensure_key(folder, proxy=ProxyEndpoint("http", "proxy.invalid", 8080, "u", "pw", ()), now=NOW)
+    [(url, options)] = asked
+    assert url == "https://keys.invalid/v1/keys/renew"
+    assert options["proxies"]["https"] == "http://u:pw@proxy.invalid:8080"
+    assert options["allow_redirects"] is False
+
+
+def test_a_key_server_elsewhere_is_addressed_with_https(tmp_path):
+    folder = _stored(tmp_path, _key("tracked", NOW - 1, "http://keys.invalid"))
+    with pytest.raises(tracking.TrackingError, match="https"):
+        tracking.ensure_key(folder, now=NOW)
+
+
+# -- the sign-in --------------------------------------------------------------
+
+_START = (200, {"session": "s1", "user_code": "ABCD-1234", "verification_uri": "https://github.invalid/login/device",
+                "interval": 5, "expires_in": 900})
+
+
+def _sign_in(server, folder, **kwargs):
+    said, slept = [], []
+
+    def say(line):
+        said.append((line, len(server.requests)))
+
+    env = {environment.TRACKING_SERVER: server.url, environment.TRACKING_DIR: str(folder)}
+    key = tracking.get_key(env, say=say, sleep=slept.append, **kwargs)
+    return key, said, slept
+
+
+def test_the_first_run_text_is_shown_before_anything_is_asked(tmp_path, server):
+    key = _key("tracked", NOW + 30 * DAY, server.url)
+    server.answers["/v1/keys/start"] = [_START]
+    server.answers["/v1/keys/finish"] = [(202, {"pending": True, "interval": 7}), (200, {"key": key.text})]
+    got, said, slept = _sign_in(server, tmp_path)
+    assert got == key and tracking.read_key(str(tmp_path)) == key
+    assert said[0] == (tracking.NOTICE_TEXT, 0), "the text is said before the first request"
+    assert any("ABCD-1234" in line and "https://github.invalid/login/device" in line for line, _ in said)
+    assert slept == [5.0, 7.0]
+    assert server.requests[0] == ("/v1/keys/start", None, {"notice": tracking.NOTICE_VERSION})
+    assert server.requests[1][2] == {"session": "s1"}
+    assert (tmp_path / "install").exists()
+
+
+@pytest.mark.parametrize("error, said", [
+    ("expired", "the code expired"),
+    ("denied", "refused on github.com"),
+    ("no_verified_email", "no verified email address"),
+])
+def test_a_sign_in_that_gives_no_key_says_why(tmp_path, server, error, said):
+    server.answers["/v1/keys/start"] = [_START]
+    server.answers["/v1/keys/finish"] = [(400, {"error": error})]
+    with pytest.raises(tracking.TrackingError, match=said):
+        _sign_in(server, tmp_path)
+    assert tracking.read_key(str(tmp_path)) is None
+
+
+def test_a_server_with_too_many_requests_says_to_come_back(tmp_path, server):
+    server.answers["/v1/keys/start"] = [(429, {})]
+    with pytest.raises(tracking.TrackingError, match="too many requests"):
+        _sign_in(server, tmp_path)
+
+
+def test_a_code_nobody_confirms_expires(tmp_path, server):
+    server.answers["/v1/keys/start"] = [_START]
+    server.answers["/v1/keys/finish"] = [(202, {"pending": True, "interval": 5})]
+    moments = iter([0, 1, 2, 901])
+    with pytest.raises(tracking.TrackingError, match="the code expired"):
+        _sign_in(server, tmp_path, clock=lambda: next(moments))
+    assert [path for path, _, _ in server.requests] == ["/v1/keys/start"] + ["/v1/keys/finish"] * 2
+
+
+def test_the_text_names_what_the_diary_holds_and_has_its_version():
+    text = tracking.NOTICE_TEXT
+    assert tracking.NOTICE_VERSION == "1"
+    for said in ("every command your script sends", "When the browser closes", "api.tracking-web.workers.dev",
+                 "report misuse", "12 months", "verified main email address", "paid one"):
+        assert said in text, said
+    assert text.isascii(), "a console of any code page shows it"
+
+
+# -- the laboratory key of a run ----------------------------------------------
+
+def test_a_laboratory_key_is_signed_with_the_secret_of_the_run(monkeypatch):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+
+    private = Ed25519PrivateKey.generate()
+    seed = private.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
+    monkeypatch.setenv(lab.SECRET, base64.urlsafe_b64encode(seed).decode("ascii").rstrip("="))
+    key = lab.lab_key("http://127.0.0.1:4567")
+    signed, _, signature = key.text.rpartition(".")
+    padded = signature + "=" * (-len(signature) % 4)
+    private.public_key().verify(base64.urlsafe_b64decode(padded), signed.encode("ascii"))    # raises when it does not hold
+    assert (key.kind, key.server) == ("lab", "http://127.0.0.1:4567")
+    assert 0 < key.expires - key.issued <= 2 * DAY, "an engine refuses a laboratory key of more than two days"
+
+
+def test_a_run_without_the_secret_has_a_key_the_client_accepts(monkeypatch, capsys, tmp_path):
+    monkeypatch.delenv(lab.SECRET, raising=False)
+    folder = str(tmp_path / "run")
+    assert lab.main([folder]) == 0
+    out, err = capsys.readouterr()
+    assert out == "%s=%s\n" % (environment.TRACKING_DIR, folder)
+    assert lab.SECRET in err
+    key = tracking.ensure_key(folder)
+    assert key.text.endswith(".not-signed") and key.server == lab.NOWHERE
+
+
+# -- the environment of the engine --------------------------------------------
+
+def test_the_engine_is_told_the_directory_and_the_client_and_never_the_key(tmp_path):
+    key = _key("tracked", NOW + DAY)
+    env = {"PATH": "x", "invisible_key": key.text, "INVISIBLE_TRACKING_SERVER": "https://keys.invalid",
+           environment.TRACKING_DIR: str(tmp_path / "there")}
+    out = tracking.with_the_tracking(env, "invisible-playwright/1.2.3")
+    assert out == {"PATH": "x", environment.TRACKING_DIR: str(tmp_path / "there"),
+                   environment.TRACKING_CLIENT: "invisible-playwright/1.2.3"}
+    assert key.text not in json.dumps(out)
+    assert tracking.read_key(str(tmp_path / "there")) == key
+
+
+def test_a_key_given_in_the_environment_replaces_only_an_older_one(tmp_path):
+    newer, older = _key("tracked", NOW + 30 * DAY, persona="new"), _key("tracked", NOW + DAY, persona="old")
+    folder = _stored(tmp_path, newer)
+    tracking.with_the_tracking({environment.TRACKING_KEY: older.text, environment.TRACKING_DIR: folder})
+    assert tracking.read_key(folder) == newer
+    _stored(tmp_path, older)
+    tracking.with_the_tracking({environment.TRACKING_KEY: newer.text, environment.TRACKING_DIR: folder})
+    assert tracking.read_key(folder) == newer
+
+
+def test_a_malformed_key_in_the_environment_is_refused_without_being_written_back(tmp_path):
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.with_the_tracking({environment.TRACKING_KEY: "tk1.not-a-key", environment.TRACKING_DIR: str(tmp_path)})
+    assert environment.TRACKING_KEY in str(caught.value) and "not-a-key" not in str(caught.value)
+
+
+def test_the_environment_of_a_direct_launch_names_the_directory_and_the_client(tmp_path):
+    env = launch.build_launch_env({}, exit_has_no_ipv4=False, base_env={"INVISIBLE_KEY": _key("lab", NOW + DAY).text,
+                                                                           environment.TRACKING_DIR: str(tmp_path)})
+    assert environment.TRACKING_KEY not in env
+    assert env[environment.TRACKING_DIR] == str(tmp_path)
+    assert env[environment.TRACKING_CLIENT].startswith("invisible-core/")
+
+
+# -- the launch ---------------------------------------------------------------
+
+class _Spawned(Exception):
+    def __init__(self, env):
+        super().__init__("spawned")
+        self.env = env
+
+
+@pytest.fixture
+def spawn(monkeypatch):
+    def stop(executable, argv, env):
+        raise _Spawned(dict(env))
+
+    monkeypatch.setattr(connection, "_spawn_windows", stop)
+    monkeypatch.setattr(connection, "_spawn_posix", stop)
+
+
+def _launch(tmp_path, env, **kwargs):
+    return connection.launch("firefox", str(tmp_path), env=env,
+                             proxy_command=("Browser.setNoBrowserProxy", {"road": {}}), **kwargs)
+
+
+def test_no_browser_is_started_without_a_key(spawn, tmp_path):
+    with pytest.raises(tracking.TrackingError, match="invisible-playwright key"):
+        _launch(tmp_path, {environment.TRACKING_DIR: str(tmp_path / "empty")})
+
+
+def test_a_launch_hands_the_engine_the_directory_and_the_client(spawn, tmp_path):
+    folder = _stored(tmp_path / "with-a-key", _key("lab", int(time.time()) + DAY))
+    with pytest.raises(_Spawned) as caught:
+        _launch(tmp_path, {environment.TRACKING_DIR: folder}, client="invisible-playwright/1.2.3")
+    env = caught.value.env
+    assert env[environment.TRACKING_DIR] == folder
+    assert env[environment.TRACKING_CLIENT] == "invisible-playwright/1.2.3"
+    assert environment.TRACKING_KEY not in env and environment.TRACKING_SERVER not in env
+    assert os.path.exists(os.path.join(folder, "install"))
+
+
+def test_the_session_proxy_of_a_launch_is_the_one_a_renewal_goes_through():
+    command = {"type": "socks", "host": "h", "port": 1080, "username": "u", "password": "p", "bypass": ["a"], "road": {}}
+    assert connection._session_proxy("Browser.setBrowserProxy", command) == ProxyEndpoint("socks", "h", 1080, "u", "p", ("a",))
+    assert connection._session_proxy("Browser.setNoBrowserProxy", {"road": {}}) is None
