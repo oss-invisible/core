@@ -323,6 +323,9 @@ CONTRACT = {
         # Since the release after 39.34.0: the files of one browser session,
         # which the three clients made and removed each in its own way (B223).
         "SessionFiles",
+        # F429: the wrapper assigns `waiting.about_to_wait`, so that the reply of a call keeps its place among the events only
+        # until the call waits for something.
+        "waiting",
     },
     "invisible_core.juggler.actions": {"Actions"},
     # Interrupted since 43.39.0: invisible_selenium ends a command when a

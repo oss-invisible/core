@@ -1352,6 +1352,28 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_inner_text_of_a_node_that_is_not_html.py::test_the_inner_text_of_a_handle_that_is_not_html_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "inner_text of an element handle that is not HTML (SVG, MathML) answered None in silence: innerText is a property of HTMLElement only, and the server of Playwright refuses the call with Node is not an HTMLElement",
+  "fix": "oss-invisible/core@64d56d0ed26a2ea8bd5ab6211a28627b563d6381",
+  "pr": "oss-invisible/core#535",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_inner_text_of_a_node_that_is_not_html.py::test_the_inner_text_of_a_selector_that_is_not_html_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "page.inner_text of a selector that matches an SVG or MathML element answered None in silence instead of being refused with Node is not an HTMLElement",
+  "fix": "oss-invisible/core@64d56d0ed26a2ea8bd5ab6211a28627b563d6381",
+  "pr": "oss-invisible/core#535",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
   "os": [
    "linux",
