@@ -38,6 +38,10 @@ class _Engine(EventListeners):
             self.held = [s["script"] for s in params["scripts"] if s["script"]]
         return {}
 
+    def send_async(self, method, params=None, session=None):
+        result = self.send(method, params, session)
+        return SimpleNamespace(wait=lambda timeout=None: (result, 0))
+
 
 def test_a_change_made_while_another_is_sent_is_not_lost():
     engine = _Engine()

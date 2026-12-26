@@ -48,7 +48,8 @@ import threading
 from collections import OrderedDict
 from typing import Any, Optional
 
-from .connection import ProtocolError, ReplyTimeout
+from . import waiting
+from .connection import PendingReply, ProtocolError, ReplyTimeout
 from .deadline import Deadline
 
 #: ⛔ Must stay equal to the driver's `UTILITY_WORLD_NAME` and to the name
@@ -193,7 +194,14 @@ def js_truthy(remote: dict) -> bool:
 #: `31-client-fork.md`.
 _READS = {
     "textContent": "(injected, el) => el.textContent || ''",
-    "innerText": "(injected, el) => el.innerText",
+    # ⛔ `innerText` is a property of HTMLElement only: on an SVG or MathML
+    # element it is `undefined`, which reached the caller as a silent nothing.
+    # Refused as the server of Playwright refuses it (`server/frames.ts`).
+    "innerText": (
+        "(injected, el) => {"
+        "  if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml')"
+        "    throw injected.createStacklessError('Node is not an HTMLElement');"
+        "  return el.innerText; }"),
     "innerHTML": "(injected, el) => el.innerHTML",
     # ⛔ Only valid on input, textarea and select: on a div it would silently
     # return `undefined`, so it REFUSES instead.
@@ -213,6 +221,12 @@ _READS = {
     # a description off every node.
     "ariaSnapshot": "(injected, el, o) => injected.ariaSnapshot(el, o)",
 }
+
+#: The same reads on EVERY match (`read_all`), where they differ from the read
+#: of one: `allInnerTexts` of Playwright is `e.innerText` mapped over the
+#: matches by its client, so a match that has none answers None and is not an
+#: error.
+_READS_OF_EVERY_MATCH = {**_READS, "innerText": "(injected, el) => el.innerText"}
 
 
 class PendingRemote:
@@ -381,8 +395,8 @@ class InjectedScript:
                 self.contexts.clear()
 
     # ── the world ───────────────────────────────────────────────────────────
-    def _push_scripts(self, timeout: Optional[float] = 30.0) -> None:
-        """Send the WHOLE list, because the command replaces it.
+    def _push_scripts(self) -> PendingReply:
+        """Write the WHOLE list, because the command replaces it; the caller waits for the reply with `_scripts_lock` free.
 
         ⛔ ONE PLACE OWNS THIS LIST. `Page.setInitScripts` takes the complete
         set and replaces whatever was there, so a second caller that sends only
@@ -390,9 +404,11 @@ class InjectedScript:
         what every selector, every actionability check and every evaluation in
         this package runs in. The failure would not look like a lost init
         script: it would look like the browser having no DOM.
+
+        Called under `_scripts_lock`: the writes leave in the order of the changes of the list.
         """
-        self.c.send("Page.setInitScripts", {"scripts": init_script_list(self._init_scripts)},
-                    session=self.session, timeout=timeout)
+        return self.c.send_async("Page.setInitScripts", {"scripts": init_script_list(self._init_scripts)},
+                                 session=self.session)
 
     def add_init_script(self, source: str) -> None:
         """A script the caller wants run before anything on every document.
@@ -408,7 +424,8 @@ class InjectedScript:
         """
         with self._scripts_lock:
             self._init_scripts.append(source)
-            self._push_scripts()
+            pushed = self._push_scripts()
+        pushed.wait(30.0)
 
     def remove_init_script(self, source: str) -> None:
         """Undo one. Removes ONE occurrence, not every copy.
@@ -417,9 +434,11 @@ class InjectedScript:
         contract, and disposing one handle must leave the other alive.
         """
         with self._scripts_lock:
-            if source in self._init_scripts:
-                self._init_scripts.remove(source)
-                self._push_scripts()
+            if source not in self._init_scripts:
+                return
+            self._init_scripts.remove(source)
+            pushed = self._push_scripts()
+        pushed.wait(30.0)
 
     def set_test_id_attribute(self, name: str) -> None:
         """The client's `selectors.set_test_id_attribute`: scripts built from now on carry `name`.
@@ -535,6 +554,7 @@ class InjectedScript:
         aimed at an iframe that its page removed a moment later read the world,
         found it destroyed and waited for the next one of a frame that was gone."""
         key = (frame_id, world)
+        sleeping = waiting.Sleeps(self._contexts_changed)
         with self._contexts_changed:
             while True:
                 if frame_id in self._gone:
@@ -544,7 +564,7 @@ class InjectedScript:
                     return self.contexts[key]
                 if deadline.passed():
                     return None
-                self._contexts_changed.wait(deadline.left())
+                sleeping.sleep(deadline.left())
 
     # ── evaluation ──────────────────────────────────────────────────────────
     def _result(self, response: dict) -> dict:
@@ -989,7 +1009,7 @@ class InjectedScript:
 
     def read_all(self, frame_id: str, selector: str, what: str, *args,
                  timeout: Optional[float] = 30.0) -> list:
-        """One of `_READS` on every element `selector` matches NOW, in
+        """One of `_READS_OF_EVERY_MATCH` on every element `selector` matches NOW, in
         document order (`locator.all_inner_texts()`, `all_text_contents()`).
 
         ⛔ A READ OF THIS PACKAGE, NOT THE CALLER'S CODE, and that is why it
@@ -1006,7 +1026,7 @@ class InjectedScript:
             frame_id,
             "(injected, sel, ...args) => injected.querySelectorAll("
             "  injected.parseSelector(sel), document)"
-            "  .map(el => (%s)(injected, el, ...args))" % _READS[what],
+            "  .map(el => (%s)(injected, el, ...args))" % _READS_OF_EVERY_MATCH[what],
             selector, *args, timeout=timeout) or []
 
     def _check_read(self, what: str, args: tuple) -> None:
