@@ -10,6 +10,8 @@ import os
 import subprocess
 import sys
 
+from ._waits import about_to_wait
+
 #: The package manager, the ``ID``/``ID_LIKE`` words of ``/etc/os-release`` that mean it, and its packages.
 _FAMILIES = (
     ("sudo apt-get update && sudo apt-get install -y", ("debian", "ubuntu"), ("xvfb", "libgtk-3-0{t64}", "libasound2{t64}")),
@@ -53,6 +55,7 @@ def missing_libraries(executable: str) -> list:
     lost = set()
     for name in (executable, os.path.join(folder, "libxul.so")):
         try:
+            about_to_wait()
             done = subprocess.run(["ldd", name], env=dict(os.environ, LD_LIBRARY_PATH=folder),
                                   capture_output=True, text=True, errors="replace", timeout=60)
         except (OSError, subprocess.TimeoutExpired):

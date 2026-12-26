@@ -61,6 +61,7 @@ from ._zone_name import given_zone
 from .prefs import NODES
 from .prefs.desktop import quota_of_volume_kib
 from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_for, webgl_persona_of
+from ._waits import about_to_wait
 
 #: The file, inside a profile directory.
 PERSONA_FILE = "persona.json"
@@ -960,4 +961,5 @@ class PersonaWatcher:
         self._stop.set()
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
+            about_to_wait()
             thread.join(timeout=5.0)
