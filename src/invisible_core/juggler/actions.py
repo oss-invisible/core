@@ -980,8 +980,11 @@ class Actions:
 
     def select_option(self, selector: str, options, *, timeout: Optional[float] = 30.0,
                       frame_id: Optional[str] = None,
-                      element_id: Optional[str] = None, **opts):
-        """`select_option`. Options are given by value, label or index.
+                      element_id: Optional[str] = None,
+                      elements: Optional[list] = None, **opts):
+        """`select_option`. Options are given by value, label or index, or by
+        their own nodes: `elements` are objectIds of `<option>` elements in the
+        utility world, compared by identity, and they go before `options`.
 
         ⛔ The injected script only RESOLVES which options are meant; the
         engine selects them through the dropdown's own path
@@ -990,6 +993,9 @@ class Actions:
         page they came out with `isTrusted: false`, which is [B175].
         """
         wanted = _normalize_options(options)
+        # Each node is an argument of its own: an objectId inside a list is not
+        # turned into a node, and an object with no criterion matches every option.
+        nodes = [{"objectId": e} for e in elements or ()]
 
         def run(f, element, point):
             # ⛔ THE SELECT IS FOUND ONCE, AND BOTH HALVES USE IT ([B343]). An
@@ -1006,8 +1012,8 @@ class Actions:
                 raise EvaluationError("selectOptions: error:notconnected")
             try:
                 r = self.inj.call(
-                    f, "(injected, el, o) => injected.selectOptions(el, o)",
-                    {"objectId": target}, wanted)
+                    f, "(injected, el, o, ...nodes) => injected.selectOptions(el, [...nodes, ...o])",
+                    {"objectId": target}, wanted, *nodes)
                 if isinstance(r, str) and r.startswith("error:"):
                     raise EvaluationError("selectOptions: %s" % r)
                 self.c.send("Page.selectOptions",

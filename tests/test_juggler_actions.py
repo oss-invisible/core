@@ -280,6 +280,21 @@ def test_a_select_reached_through_its_label_is_the_one_both_halves_use():
     assert "the-select" in rec.disposed
 
 
+def test_an_option_named_by_its_node_reaches_the_injected_script_as_a_node():
+    """`select_option(element=)`: the injected script compares a node with the
+    options of the select by identity, so each node is an argument of its own.
+
+    Known-bad: put the objectId in the list of options. It arrives as an object
+    with no `value`, `label` or `index`, which matches every option, and the
+    first one is picked."""
+    a, rec = _recording_actions(
+        retarget="the-select", selectOptions={"indices": [1], "values": ["b"]})
+    assert a.select_option("#s", [], elements=["the-option"], timeout=2.0) == ["b"]
+    [(declaration, args)] = [(d, args) for d, args in rec.calls if "injected.selectOptions(" in d]
+    assert args == ({"objectId": "the-select"}, [], {"objectId": "the-option"})
+    assert "[...nodes, ...o]" in declaration
+
+
 def test_an_element_gone_from_the_page_is_retried_and_never_selected():
     """A retarget that finds nothing is a node no longer in the document: the
     retry cycle treats it as a detached node, as it treats the injected
