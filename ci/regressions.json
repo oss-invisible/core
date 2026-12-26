@@ -3694,5 +3694,16 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_desktop_of_the_host_does_not_reach_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine inherited the names with which the host describes its desktop (XDG_CURRENT_DESKTOP, DESKTOP_SESSION, GTK_THEME and others), so Gecko chose the window decorations and the frame a page measures from the machine it ran on",
+  "fix": "oss-invisible/core@9a98067e11c269d2ce968e1ca6f33bd657d3f236",
+  "pr": "oss-invisible/core#547",
+  "added": "2026-12-26"
  }
 ]
