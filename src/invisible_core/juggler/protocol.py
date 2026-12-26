@@ -821,6 +821,8 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
                                                                 'ref': 'runtimeTypes.CallFunctionArgument'}},
                                                 'executionContextId': {'k': 'String'},
                                                 'functionDeclaration': {'k': 'String'},
+                                                'inATaskOfItsOwn': {'k': 'Optional',
+                                                                    'of': {'k': 'Boolean'}},
                                                 'returnByValue': {'k': 'Optional',
                                                                   'of': {'k': 'Boolean'}}},
                                      'k': 'Object'},
