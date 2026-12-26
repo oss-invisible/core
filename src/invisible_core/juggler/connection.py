@@ -198,6 +198,7 @@ class ProcessOutput:
         the process exits. It is what a caller's "no limit" (Playwright's
         `launch(timeout=0)`) asks for."""
         deadline = Deadline(timeout)
+        sleeping = waiting.Sleeps(self._cv)
         with self._cv:
             while not self._ready and not self._eof:
                 if process.poll() is not None:
@@ -205,8 +206,7 @@ class ProcessOutput:
                     break
                 if deadline.passed():
                     break
-                waiting.about_to_wait(False)
-                self._cv.wait(deadline.slice(0.05))
+                sleeping.sleep(deadline.slice(0.05))
             return self._ready
 
     #: How long the browser's last lines are waited for once it has gone.
@@ -214,9 +214,9 @@ class ProcessOutput:
 
     def _drain_locked(self) -> None:
         drain = time.monotonic() + self.DRAIN
+        sleeping = waiting.Sleeps(self._cv)
         while not self._eof and time.monotonic() < drain:
-            waiting.about_to_wait(False)
-            self._cv.wait(0.05)
+            sleeping.sleep(0.05)
 
     def settle(self) -> None:
         """Wait, up to `DRAIN`, for the browser's output to end.

@@ -836,6 +836,7 @@ class Lifecycle:
         anchor on is that the frame's CURRENT navigation has changed.
         """
         deadline = Deadline(timeout)
+        sleeping = waiting.Sleeps(self._cv)
         with self._cv:
             while True:
                 f = self.frames.get(frame_id)
@@ -851,8 +852,7 @@ class Lifecycle:
                         "no new navigation on frame %s in %.0fs: the previous "
                         "one (%s) is still current"
                         % (frame_id, timeout, since.navigation))
-                waiting.about_to_wait(False)
-                self._cv.wait(deadline.slice(0.05))
+                sleeping.sleep(deadline.slice(0.05))
         if state is not None:
             landed = self.wait_for_state(frame_id, state, navigation=navigation,
                                          timeout=deadline.left(floor=0.05),
@@ -877,6 +877,7 @@ class Lifecycle:
         no error either way. `wait_for_new_navigation` asks it too, and turns
         the None into its timeout. `began`: as in `wait_for_state`."""
         deadline = Deadline(timeout)
+        sleeping = waiting.Sleeps(self._cv)
         with self._cv:
             if began is None:
                 began = self._interruptions
@@ -888,8 +889,7 @@ class Lifecycle:
                                   began)
                 if deadline.passed():
                     return None
-                waiting.about_to_wait(False)
-                self._cv.wait(deadline.slice(0.05))
+                sleeping.sleep(deadline.slice(0.05))
 
     def wait_for_action_signals(self, frame_id: str, since: "NavigationMark",
                                 timeout: Optional[float]) -> None:
@@ -909,6 +909,7 @@ class Lifecycle:
         waits for it; the page sees the retail's timing either way.
         """
         deadline = Deadline(timeout)
+        sleeping = waiting.Sleeps(self._cv)
         with self._cv:
             while True:
                 f = self.frames.get(frame_id)
@@ -926,8 +927,7 @@ class Lifecycle:
                         "navigation(s) not started, frame %s at %s"
                         % (timeout, self._link_clicks, frame_id,
                            f.navigation if f else None))
-                waiting.about_to_wait(False)
-                self._cv.wait(deadline.slice(0.05))
+                sleeping.sleep(deadline.slice(0.05))
 
     def wait_for_page_ready(self, timeout: Optional[float] = 20.0) -> None:
         """Return once the engine has said the page is ready (`Page.ready`), waiting for it to arrive.
@@ -942,6 +942,7 @@ class Lifecycle:
         was already ready returns at once.
         """
         deadline = Deadline(timeout)
+        sleeping = waiting.Sleeps(self._cv)
         with self._cv:
             while not self.ready:
                 self._check_alive("the page to be ready")
@@ -949,8 +950,7 @@ class Lifecycle:
                     raise TimeoutError(
                         "the page was not ready in %.0fs: the engine never said Page.ready (frames seen: %s)"
                         % (timeout, sorted(self.frames)))
-                waiting.about_to_wait(False)
-                self._cv.wait(deadline.slice(0.05))
+                sleeping.sleep(deadline.slice(0.05))
 
     def wait_for_main_frame(self, timeout: Optional[float] = 20.0) -> str:
         """The main frame id, waiting for it to arrive.
@@ -963,6 +963,7 @@ class Lifecycle:
         else's machine, once in twenty runs.
         """
         deadline = Deadline(timeout)
+        sleeping = waiting.Sleeps(self._cv)
         with self._cv:
             while self.main_frame is None:
                 self._check_alive("the main frame")
@@ -970,8 +971,7 @@ class Lifecycle:
                     raise TimeoutError(
                         "no main frame in %.0fs: the page never announced one. "
                         "Frames seen: %s" % (timeout, sorted(self.frames)))
-                waiting.about_to_wait(False)
-                self._cv.wait(deadline.slice(0.05))
+                sleeping.sleep(deadline.slice(0.05))
             return self.main_frame
 
     def document_opened(self, frame_id: str) -> None:
@@ -1126,6 +1126,7 @@ class Lifecycle:
         deadline = Deadline(timeout)
         # The children found over whose processes have answered since.
         heard: set = set()
+        sleeping = waiting.Sleeps(self._cv)
         with self._cv:
             if began is None:
                 began = self._interruptions
@@ -1258,8 +1259,7 @@ class Lifecycle:
                 # networkidle comes true on a SILENCE DEADLINE, when nothing
                 # happens; `_settle`'s timer notifies then, so every state
                 # can sleep until the next notify.
-                waiting.about_to_wait(False)
-                self._cv.wait(deadline.left())
+                sleeping.sleep(deadline.left())
 
     # ── navigation ──────────────────────────────────────────────────────────
     def goto(self, url: str, *, frame_id: Optional[str] = None,
@@ -1340,6 +1340,7 @@ class Lifecycle:
         # after `goto` returned, until its next call delivered the event
         # (measured 2026-10-04, one step behind on every fragment goto).
         if nav is None:
+            sleeping = waiting.Sleeps(self._cv)
             with self._cv:
                 while True:
                     f = self._frame(fid)
@@ -1353,8 +1354,7 @@ class Lifecycle:
                         raise TimeoutError(
                             "the same-document navigation to %s was not "
                             "reported in %.0fs" % (url, timeout))
-                    waiting.about_to_wait(False)
-                    self._cv.wait(deadline.left())
+                    sleeping.sleep(deadline.left())
                 return {"navigationId": None, "landed": None,
                         "url": self.frames[fid].url}
 

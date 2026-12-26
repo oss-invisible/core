@@ -499,6 +499,7 @@ class Browser:
         No limit by default, as neither library has one for a new page: the
         wait ends when the session attaches or the browser goes."""
         deadline = Deadline(timeout)
+        sleeping = waiting.Sleeps(self._sessions_ready)
         with self._sessions_ready:
             while target_id not in self._sessions:
                 if target_id in self._detached:
@@ -513,8 +514,7 @@ class Browser:
                     raise EngineError(
                         "no session was attached for target %s in %.0fs"
                         % (target_id, timeout))
-                waiting.about_to_wait(False)
-                self._sessions_ready.wait(deadline.left())
+                sleeping.sleep(deadline.left())
             return self._sessions[target_id]
 
     # ── contexts ────────────────────────────────────────────────────────────
