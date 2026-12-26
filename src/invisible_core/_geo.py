@@ -52,12 +52,13 @@ import urllib3.util.connection
 from . import _trust, _udp_exit
 from .constants import USER_AGENT
 from ._exit import ACCEPTED, REFUSED, UNMEASURED, Exit, Forms, network_identity, prefix6_of
+from ._exit_place import Place, declared_zone, hidden_place, hides_the_place
 from ._geoip_db import ensure_geoip_mmdb
 from ._geoposition import DeclaredPosition, position_to_declare
-from ._locale import SessionLocale, _decide
+from ._locale import SessionLocale, _decide, _from_tag, _is_auto
 from ._proxy import ProxyEndpoint, Road, clean_cause, parse_proxy, road_of, without_credentials
 from ._trust import Trust as _SharedTrust
-from ._zone_name import exit_zone_name, given_zone
+from ._zone_name import given_zone
 
 
 class GeoTimezoneError(RuntimeError):
@@ -1929,6 +1930,29 @@ def _geo_record(ip: str, mmdb_path: Any) -> "Optional[Dict[str, Any]]":
     return record if isinstance(record, dict) else None
 
 
+def _country_of(record: "Dict[str, Any]") -> Optional[str]:
+    return ((record.get("country") or {}).get("iso_code") or "").upper() or None
+
+
+def _hidden_record(record: "Dict[str, Any]") -> bool:
+    """Whether ``record`` says no place (:mod:`invisible_core._exit_place`): the three reads below answer from the place
+    the network of the exit picks, so the zone, the country and the point agree."""
+    zone = (record.get("location") or {}).get("time_zone")
+    return bool(zone) and hides_the_place(zone, _country_of(record))
+
+
+def _hidden_exit(ip: str, mmdb_path: Any, *, zone: Optional[str], region: Optional[str]) -> Optional[Place]:
+    """The place of a session whose exit hides it, with the timezone and the region the caller gave; None for an exit that
+    says its place, and for a record that cannot be read (the read that follows says what is wrong with it)."""
+    try:
+        record = _geo_record(ip, mmdb_path)
+        if not record or not _hidden_record(record):
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    return hidden_place(ip, zone=zone, region=region)
+
+
 def ip_to_coordinates(ip: str, mmdb_path: Any) -> "tuple[float, float]":
     """Map ``ip`` -> (latitude, longitude) from the same record as the timezone.
 
@@ -1953,6 +1977,8 @@ def ip_to_coordinates(ip: str, mmdb_path: Any) -> "tuple[float, float]":
         raise GeoTimezoneError(
             f"egress IP {ip} not present in the geoip database",
             kind="ip_not_in_db")
+    if _hidden_record(record):
+        return hidden_place(ip).point
     loc = record.get("location") or {}
     lat, lon = loc.get("latitude"), loc.get("longitude")
     if lat is None or lon is None:
@@ -1966,7 +1992,8 @@ def ip_to_timezone(ip: str, mmdb_path: Any) -> str:
     """Map ``ip`` to the zone name a Windows PC of its country shows, using the offline mmdb.
 
     Reads the standard MaxMind ``location.time_zone`` field, validates it against the
-    system tz database and names it as Windows does (:mod:`invisible_core._zone_name`). Raises :class:`GeoTimezoneError` if the IP
+    system tz database and names it as Windows does (:mod:`invisible_core._zone_name`). A record that says no place takes the
+    zone the network of the exit picks (:mod:`invisible_core._exit_place`). Raises :class:`GeoTimezoneError` if the IP
     is absent from the DB or the zone is missing / not a valid IANA name.
     """
     record = _geo_record(ip, mmdb_path)
@@ -1985,8 +2012,9 @@ def ip_to_timezone(ip: str, mmdb_path: Any) -> str:
         raise GeoTimezoneError(
             f"geoip returned an invalid IANA zone {tz!r} for {ip}: {exc}",
             kind="invalid_timezone") from exc
-    country = ((record.get("country") or {}).get("iso_code") or "").upper() or None
-    return exit_zone_name(tz, country)
+    if _hidden_record(record):
+        return hidden_place(ip).timezone
+    return declared_zone(tz, _country_of(record))
 
 
 def ip_to_country(ip: str, mmdb_path: Any) -> Optional[str]:
@@ -1998,8 +2026,11 @@ def ip_to_country(ip: str, mmdb_path: Any) -> Optional[str]:
     answered in one place, `_locale._COUNTRY_FIREFOX_BUILDS`.
     """
     record = _geo_record(ip, mmdb_path)
-    cc = ((record.get("country") or {}).get("iso_code") or "") if record else ""
-    return cc.upper() or None
+    if not record:
+        return None
+    if _hidden_record(record):
+        return hidden_place(ip).country
+    return _country_of(record)
 
 
 class _Egress(NamedTuple):
@@ -2266,6 +2297,11 @@ def session_geo_of(
         raise refusal  # a direct session with no IPv4: no route for the browser, not a geo gap an explicit zone covers
     egress_ip, egress_err = exit.seen, exit.seen_error
 
+    # An exit that says no place takes one, the same for the zone, the position and the language; the timezone and the
+    # region of a language the caller gave keep their say in it.
+    given = tz if tz and tz.lower() != "auto" else None
+    asked = _from_tag(locale).region if (locale or "").strip() and not _is_auto(locale) else None
+
     # Timezone resolution - the precedence of the module docstring.
     def _coordinate(ip: "Optional[str]") -> "Optional[DeclaredPosition]":
         """Coordinates are BEST-EFFORT, the zone is not, and the gap is meant.
@@ -2279,12 +2315,17 @@ def session_geo_of(
         if not ip or seed is None:
             return None
         try:
-            base_lat, base_lon = ip_to_coordinates(ip, ensure_geoip_mmdb())
+            mmdb = ensure_geoip_mmdb()
+            hidden = _hidden_exit(ip, mmdb, zone=given, region=asked)
+            base_lat, base_lon = (ip_to_coordinates(ip, mmdb) if hidden is None else hidden.point or (None, None))
         except Exception:  # noqa: BLE001
             return None
         return position_to_declare(seed, base_lat, base_lon)
 
     if tz and tz.lower() != "auto":
+        place = None
+        if egress_ip and _is_auto(locale):
+            place = _hidden_exit(egress_ip, _geoip_database(egress_ip, proxy_set), zone=given, region=None)
         where = _coordinate(egress_ip)
         # The address was asked once above; the language reuses it and never
         # asks again. A missing address there is the en-US fallback it announces;
@@ -2292,15 +2333,17 @@ def session_geo_of(
         return SessionGeo(tz, exit,  # explicit IANA wins
                           where.latitude if where else None,
                           where.longitude if where else None,
-                          _decide(locale, egress_ip=egress_ip, proxy=proxy,
-                                  may_discover=False, discovery_failure=egress_err, timezone=tz),
+                          _decide(locale, egress_ip=egress_ip, proxy=proxy, may_discover=False,
+                                  discovery_failure=egress_err, timezone=tz, hidden=place),
                           where.accuracy if where else None)
     ip: Optional[str] = egress_ip
     try:
         if ip is None:  # the discovery above failed
             raise egress_err or GeoTimezoneError("egress IP discovery failed")
+        mmdb = _geoip_database(ip, proxy_set)
+        place = _hidden_exit(ip, mmdb, zone=None, region=asked)
         where = _coordinate(ip)
-        zone = ip_to_timezone(ip, _geoip_database(ip, proxy_set))
+        zone = ip_to_timezone(ip, mmdb) if place is None else place.timezone
     except GeoTimezoneError:
         raise  # "auto" could not be honoured: see the module docstring
     except Exception as exc:  # noqa: BLE001
@@ -2309,5 +2352,5 @@ def session_geo_of(
     return SessionGeo(zone, exit,
                       where.latitude if where else None,
                       where.longitude if where else None,
-                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False, timezone=zone),
+                      _decide(locale, egress_ip=ip, proxy=proxy, may_discover=False, timezone=zone, hidden=place),
                       where.accuracy if where else None)

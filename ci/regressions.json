@@ -1297,6 +1297,17 @@
   "added": "2026-12-18"
  },
  {
+  "test": "tests/test_a_hidden_location_is_taken_from_the_exit_network.py::test_zone_language_and_position_of_a_hidden_exit_are_those_of_one_country[troll]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an exit whose record in the geo database says no place (a zone no Windows PC shows, or a fixed offset for a country with no zone) declared Etc/UTC or a zone of another part of the world, with the language and the position of the record: a machine that does not exist",
+  "fix": "oss-invisible/core@f312ed4d2fdcefc78cd6f2e7d6a4b0313040b24c",
+  "pr": "oss-invisible/core#537",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_ci_runs_once_per_commit.py::test_the_branch_round_calls_the_round_when_no_pull_request_covers_the_commit",
   "os": [
    "linux",
@@ -3141,7 +3152,7 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_the_zone_name_is_the_one_windows_shows.py::test_an_exit_whose_zone_no_windows_pc_has_declares_utc_and_the_launch_goes_on",
+  "test": "tests/test_the_zone_name_is_the_one_windows_shows.py::test_an_exit_whose_zone_no_windows_pc_has_declares_a_zone_its_network_picks_and_the_launch_goes_on",
   "os": [
    "linux",
    "windows"
@@ -3149,7 +3160,12 @@
   "defect": "with timezone auto, an exit in a zone no Windows PC has a name for made the launch fail on that name",
   "fix": "oss-invisible/core@629ce049d343f7cfd54cc918fa894187102bc947",
   "pr": "oss-invisible/core#527",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "replaced": {
+   "old": "tests/test_the_zone_name_is_the_one_windows_shows.py::test_an_exit_whose_zone_no_windows_pc_has_declares_utc_and_the_launch_goes_on",
+   "why": "F442: an exit whose record says no place takes the zone its network picks, so Etc/UTC with the language and position of another place is no longer the expected value; still red before the fix of this row, where the record's own zone name was declared",
+   "pr": "oss-invisible/core#537"
+  }
  },
  {
   "test": "tests/test_verdict_action.py::test_a_job_that_ended_is_judged_by_its_conclusion_whatever_its_status_says",
@@ -3216,6 +3232,17 @@
   "fix": "oss-invisible/core@5f921e96388fb45deef19e0955e3ef62d953713e",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_prefs.py::test_a_preference_a_page_reads_has_the_value_of_the_windows_build[browser.drag_out_of_frame_style-0]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a preference that only one build has was worth something else in the other: on the Linux build a drag past a block selected as on X11, File.type of a chosen file came from the mime.types files of the host, and a server read other keepalive probes and HTTP/3 datagrams than from a Windows Firefox (F374)",
+  "fix": "oss-invisible/core@86f11433bbe788f96e52d1d328de50b0cee0422c",
+  "pr": "oss-invisible/core#538",
+  "added": "2026-12-26"
  },
  {
   "test": "tests/test_a_hand_on_the_control_presses_where_it_is.py::test_the_second_press_on_the_same_point_sends_no_move",
@@ -3315,6 +3342,17 @@
   "fix": "oss-invisible/core@2fe9301bc6be339a8bb7d88a53b60162d109b1de",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_juggler_lifecycle.py::test_the_handshake_of_a_web_socket_is_not_a_request_in_flight",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the handshake of a web socket counted as a request in flight: with a server that never answered it, networkidle never arrived, where Playwright's server leaves the handshake out",
+  "fix": "oss-invisible/core@b8820418872143c337adc5dbf14c09a7771b0876",
+  "pr": "oss-invisible/core#539",
+  "added": "2026-12-26"
  },
  {
   "test": "tests/test_ci_scripts_read_a_command_in_utf8.py::test_no_script_reads_a_command_in_the_encoding_of_the_machine",
