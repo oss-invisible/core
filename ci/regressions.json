@@ -3119,7 +3119,7 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_the_zone_name_is_the_one_windows_shows.py::test_an_exit_whose_zone_no_windows_pc_has_declares_utc_and_the_launch_goes_on",
+  "test": "tests/test_the_zone_name_is_the_one_windows_shows.py::test_an_exit_whose_zone_no_windows_pc_has_declares_a_zone_its_network_picks_and_the_launch_goes_on",
   "os": [
    "linux",
    "windows"
@@ -3127,7 +3127,12 @@
   "defect": "with timezone auto, an exit in a zone no Windows PC has a name for made the launch fail on that name",
   "fix": "oss-invisible/core@629ce049d343f7cfd54cc918fa894187102bc947",
   "pr": "oss-invisible/core#527",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "replaced": {
+   "old": "tests/test_the_zone_name_is_the_one_windows_shows.py::test_an_exit_whose_zone_no_windows_pc_has_declares_utc_and_the_launch_goes_on",
+   "why": "F442: an exit whose record says no place takes the zone its network picks, so Etc/UTC with the language and position of another place is no longer the expected value; still red before the fix of this row, where the record's own zone name was declared",
+   "pr": "oss-invisible/core#537"
+  }
  },
  {
   "test": "tests/test_one_hand_per_session.py::test_every_gesture_of_every_page_is_the_hand_of_the_session",
