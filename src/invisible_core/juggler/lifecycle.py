@@ -247,18 +247,25 @@ class Wait:
     (a callable, run with the lock free, whose answer is sent back to it).
 
     ⛔ WITH `decided`, THE READER ANSWERS IT, once every listener of a message has heard it, and calls `decided()` under the lock, before
-    the next message is read (networkidle, which no message brings, is answered by the clock of its silence, and a page that goes away by
-    `detach` or `judge`): what the engine said up to the decision is before that call and what it said later is after it. The reader
+    the next message is read (networkidle, which no message brings, is answered by the clock of its silence, and after the listeners
+    when that clock fires while the page's message is still being heard; a page that goes away by `detach` or `judge`): what the engine
+    said up to the decision is before that call and what it said later is after it. The reader
     has the wait from the reply of the command it follows (`arm`, that command's `on_done`), so an answer already there at that reply is
     placed at the reply. The caller's thread does not read the page then, or it could take the answer from a message the other listeners
     are still hearing; it reads it only for what no message brings: its deadline, a closed pipe, the answer of a question. `decided()` is
     not called for a wait that ends on its deadline or with the connection: nothing the engine said decided it. `ready`, when given,
-    holds the reader off until it is true.
+    holds the reader off until it is true; what turns it true changes the frame in the same message.
+
+    ⛔ THE READER READS A WAIT AGAIN ONLY WHEN SOMETHING IT READS HAS CHANGED (`Lifecycle._change`): the frame it is on, `frame`, and
+    with `children` a frame below it. A new write of state a wait reads calls `_change`, or the wait sleeps on to its deadline.
     """
 
-    def __init__(self, lifecycle: "Lifecycle", *, timeout: Optional[float] = None, deadline: Optional[Deadline] = None,
-                 decided: Optional[Callable[[], None]] = None, ready: Optional[Callable[[], bool]] = None) -> None:
+    def __init__(self, lifecycle: "Lifecycle", frame_id: str, *, children: bool = False, timeout: Optional[float] = None,
+                 deadline: Optional[Deadline] = None, decided: Optional[Callable[[], None]] = None,
+                 ready: Optional[Callable[[], bool]] = None) -> None:
         self._lifecycle = lifecycle
+        self.frame = frame_id
+        self.children = children
         self._decided = decided
         self._ready = ready
         self.deadline = deadline or Deadline(timeout)
@@ -438,9 +445,15 @@ class Lifecycle:
         self._gone = False
         #: The page this follows went away (`detach`): no event will come for it, and a wait says so instead of waiting.
         self._detached = False
-        #: The waits the reader answers (`Wait` with `decided`), and whether an event has come since it last read them.
+        #: The waits the reader answers (`Wait` with `decided`).
         self._watches: list = []
-        self._due = False
+        #: What changed that a wait reads since the reader last read them: the frames (`_change`), and the frames above those, which a
+        #: wait on the frames below (`children`) reads too.
+        self._changed: set = set()
+        self._changed_above: set = set()
+        #: Raised from the moment a message of the page is applied (`_on_event`) until every listener has heard it
+        #: (`_heard_by_all`): in between, the clock of the silence answers no wait (`_settle_later`).
+        self._hearing = False
         # ⛔ REGISTERED, NOT CHAINED, and the difference is not style: this
         # used to capture the previous `on_event` and install a closure over
         # it, so every page added a nested call to the delivery of every
@@ -461,14 +474,41 @@ class Lifecycle:
                       event_session: Optional[str]) -> None:
         """After every other listener of a message (`add_listener(last=True)`): the page's own has said upward what the event did,
         so a wait answered here is answered after it."""
-        if self._due:
-            with self._cv:
-                self._due = False
-                self._judge()
+        if self._hearing or self._changed:
+            # ⛔ LOWERED BEFORE THE WAITS ARE LOOKED FOR, with or without them: what the clock left in `_changed` is for a wait taken
+            # before this line, which the look below sees; a wait taken later reads the quiet itself.
+            self._hearing = False
+            if self._watches:
+                with self._cv:
+                    self._judge_changed()
 
-    def _judge(self) -> None:
+    def _judge_changed(self) -> None:
+        """Read again the reader's waits on what changed since they were last read. Under the lock."""
+        changed, above = self._changed, self._changed_above
+        self._changed, self._changed_above = set(), set()
+        self._judge(changed, above)
+
+    def _change(self, frame_id: Optional[str]) -> None:
+        """Something a wait on `frame_id` reads has changed: the reader reads it again once the message is heard (`_judge`). Under the
+        lock, and before a frame that leaves is dropped, the frames above it being read from it."""
+        if self._watches:
+            self._changed.add(frame_id)
+            self._above(frame_id, self._changed_above)
+
+    def _above(self, frame_id: Optional[str], found: set) -> None:
+        """Add to `found` the frames above `frame_id`."""
+        f = self.frames.get(frame_id)
+        while f is not None and f.parent and f.parent not in found:
+            found.add(f.parent)
+            f = self.frames.get(f.parent)
+
+    def _judge(self, changed: Optional[set] = None, above: set = frozenset()) -> None:
+        """Read again the reader's waits on a frame of `changed`, and those on a frame of `above` that wait for the frames below it too
+        (`_children_behind`: the only way a frame's state reaches another frame's wait). Every one when `changed` is None, the page
+        being gone."""
         for wait in list(self._watches):
-            wait.heard()
+            if changed is None or wait.frame in changed or (wait.children and wait.frame in above):
+                wait.heard()
 
     def detach(self, *, judge: bool = True) -> None:
         """Stop listening. Called when the page this follows goes away.
@@ -533,18 +573,20 @@ class Lifecycle:
     # ── event intake ────────────────────────────────────────────────────────
     def _on_event(self, method: str, p: dict) -> None:
         with self._cv:
+            self._hearing = True
             if self.c.ends_waits(self.session, method, p):
                 self._interruptions += 1
                 self._interruption = (method, p)
+                for wait in self._watches:
+                    self._change(wait.frame)
                 self._cv.notify_all()
             f = self._apply(method, p)
-            self._settle()
-            if self._watches:
-                self._due = True
+            for given in self._settle():
+                self._change(given)
             if f is not None or method.startswith("Network.") or method == "Page.ready":
                 self._cv.notify_all()
 
-    def _settle(self) -> None:
+    def _settle(self) -> list:
         """Give networkidle to every frame whose document has loaded, once the
         network has been quiet for IDLE_QUIET. Called under the lock.
 
@@ -569,9 +611,12 @@ class Lifecycle:
 
         Once given it stays until the next document, as in Playwright: a
         request the page makes later does not take it back.
+
+        Returns the ids of the frames it gave a quiet to.
         """
         now = time.monotonic()
         later = None
+        given = []
         # The two quiets: networkidle counts from the last request event of
         # any kind with nothing in flight, networkidle2 from the last moment
         # more than two were in flight.
@@ -596,16 +641,22 @@ class Lifecycle:
                 self._tell(state, f.id)
             for f in ended:
                 f.idle_over.add(state)
+            given += [f.id for f in waiting + ended]
             self._cv.notify_all()
         if later is not None and not self._settle_pending:
             self._settle_pending = True
             self._clock.set(self, later, self._settle_later)
+        return given
 
     def _settle_later(self) -> None:
         with self._cv:
             self._settle_pending = False
-            self._settle()
-            self._judge()
+            for given in self._settle():
+                self._change(given)
+            # With a message of the page in the reader's hands, a wait answered now would be answered before the listeners still to
+            # hear it: the reader reads what the quiet gave after them (`_heard_by_all`).
+            if not self._hearing:
+                self._judge_changed()
 
     def _apply(self, method: str, p: dict):
         if method == "Page.ready":
@@ -663,6 +714,8 @@ class Lifecycle:
             f = self._frame(p["frameId"])
             if f is None:
                 return None
+            if f.navigation != p["navigationId"] or p["navigationId"] not in f._started:
+                self._change(f.id)
             f.navigation = p["navigationId"]
             f._begins(f.navigation)
             f._started.setdefault(f.navigation, self.c.delivered)
@@ -690,6 +743,7 @@ class Lifecycle:
             f = self._frame(p["frameId"])
             if f is None:
                 return None
+            self._change(f.id)
             nav = p.get("navigationId")
             # ⛔ Only a NEW document retires them. A commit without an id, or
             # the id this frame committed last, is the same document
@@ -742,6 +796,7 @@ class Lifecycle:
             f = self._frame(p["frameId"])
             if f is None:
                 return None
+            self._change(f.id)
             f.aborted[p["navigationId"]] = p.get("errorText", "aborted")
             # The engine's abort decides, with its own text and fall back.
             f.failed_document.pop(p["navigationId"], None)
@@ -754,6 +809,7 @@ class Lifecycle:
             f = self._frame(p["frameId"])
             if f is None:
                 return None
+            self._change(f.id)
             f.url = p.get("url", f.url)
             f.same_document += 1
             # ⛔ No clearing here: it is the same document.
@@ -768,12 +824,15 @@ class Lifecycle:
             if f is None:
                 return None
             name = p.get("name")
+            had = len(f.states)
             if name == "load":
                 f.states.add("load")
                 # ⛔ A document's `load` waits for the frames below it: what
                 # had started loading there is finished, loaded or stopped.
                 for c in self.frames.values():
                     if c.started_loading and self._descendants(c.id, f.id):
+                        if c.ended_by_load is None:
+                            self._change(c.id)
                         c.ended_by_load = self.c.delivered
                 # `load` implies `domcontentloaded`: if an unexpected event
                 # order meant the second one never arrived, whoever is
@@ -782,6 +841,8 @@ class Lifecycle:
                 f.states.add("domcontentloaded")
             elif name == "DOMContentLoaded":
                 f.states.add("domcontentloaded")
+            if len(f.states) != had:
+                self._change(f.id)
             return f
 
         # The browser's own favicon request is not one of the page's requests
@@ -809,9 +870,6 @@ class Lifecycle:
 
         if method == "Network.requestWillBeSent":
             nav = p.get("navigationId")
-            if nav:
-                self._record_went(nav, p.get("url"))
-                self._record_hop(nav, p)
             frame_id = p.get("frameId")
             replaced = p.get("redirectedFrom")
             if replaced:
@@ -819,6 +877,10 @@ class Lifecycle:
                 old = self._open.pop(replaced, None)
                 if old and not frame_id:
                     frame_id = old[0]
+            if nav:
+                self._record_went(nav, p.get("url"))
+                self._record_hop(nav, p, frame_id or self.main_frame)
+                self._change(frame_id or self.main_frame)
             rid = p.get("requestId")
             # Playwright drops a request whose frame it does not have: a beacon sent at `pagehide` is announced after
             # its frame left, no end ever comes for it, and held here it would keep `networkidle` away for good.
@@ -831,18 +893,25 @@ class Lifecycle:
             hop = self._hop_of.get(p.get("requestId"))
             if hop is not None:
                 hop["status"] = p.get("status")
+                self._change(hop["frame"])
         elif method in ("Network.requestFinished", "Network.requestFailed"):
             hop = self._hop_of.get(p.get("requestId"))
             if hop is not None and method == "Network.requestFailed":
                 hop["failed"] = True
+                self._change(hop["frame"])
             if len(self._open) > 2:
                 self._last_crowded = time.monotonic()
             # An end for a request not held is nothing: a response without its request does arrive for real (a load
             # that started before we hooked in), an end can come twice, and a request may already have been forgotten
             # with its document. It can neither close another request nor make the count negative.
             ended = self._open.pop(p.get("requestId"), None)
-            if ended is not None and method == "Network.requestFailed":
-                self._remember_failed_document(*ended, p.get("errorCode"))
+            if ended is not None:
+                owner = self.frames.get(ended[0])
+                # A document that is over closes a wait on the frames below once it fetches nothing (`_children_behind`).
+                if owner is not None and owner.over:
+                    self._change(owner.id)
+                if method == "Network.requestFailed":
+                    self._remember_failed_document(*ended, p.get("errorCode"))
             self._last_activity = time.monotonic()
         return None
 
@@ -888,6 +957,7 @@ class Lifecycle:
         gone.sort(key=lambda k: -self._depth(k))
         self._forget_requests(gone)
         for k in gone:
+            self._change(k)
             self.frames.pop(k, None)
             self._left_frames.add(k)
         if gone:
@@ -1059,7 +1129,7 @@ class Lifecycle:
                             decided: Optional[Callable[[], None]] = None) -> Wait:
         """`wait_for_new_navigation` as a `Wait`. With `decided`, it is made before the command that navigates, and its `arm` is that
         command's `on_done`."""
-        wait = Wait(self, timeout=timeout, decided=decided)
+        wait = Wait(self, frame_id, children=children, timeout=timeout, decided=decided)
         return wait.follow(self._moved_steps(wait, frame_id, since, state,
                                              timeout, replaced, children,
                                              new_document))
@@ -1235,6 +1305,7 @@ class Lifecycle:
                 return
             self._forget_requests({f.id}, keep_navigation=f.navigation)
             f.states = {"commit"}
+            self._change(f.id)
             self._last_activity = self._last_crowded = time.monotonic()
             self._tell("documentOpened", f.id, f.url)
             self._settle()
@@ -1301,7 +1372,7 @@ class Lifecycle:
         already had (`set_content` and its console marker). `began` not given is read at the wait's first read: with `arm`, at the reply
         of the command, so what ended the page's waits while the command ran is not counted against this one. `timeout` None with a
         `deadline` bounds the wait by that deadline, whenever its first read comes."""
-        wait = Wait(self, timeout=timeout, deadline=deadline, decided=decided,
+        wait = Wait(self, frame_id, children=children, timeout=timeout, deadline=deadline, decided=decided,
                     ready=ready)
         return wait.follow(self._state_steps(
             frame_id, state, navigation, timeout, after, url, began, replaced,
@@ -1606,7 +1677,9 @@ class Lifecycle:
             f.asked += 1
             f.asked_url = url
             asked = f.asked
-        wait = Wait(self, deadline=deadline, decided=decided)
+            # A wait on this frame for an earlier navigation reads what has been asked since.
+            self._change(fid)
+        wait = Wait(self, fid, children=children, deadline=deadline, decided=decided)
 
         def steps(result, after):
             return self._goto_steps(
@@ -1725,10 +1798,10 @@ class Lifecycle:
         while len(self._went) > _WENT_KEPT:
             del self._went[next(iter(self._went))]
 
-    def _record_hop(self, navigation_id: str, p: dict) -> None:
-        """One hop of a navigation's document request. Under `_cv`."""
+    def _record_hop(self, navigation_id: str, p: dict, frame_id: Optional[str]) -> None:
+        """One hop of a navigation's document request, made by `frame_id`. Under `_cv`."""
         hop = {"url": p.get("url") or "", "first": not p.get("redirectedFrom"),
-               "status": None, "failed": False, "rid": p.get("requestId")}
+               "status": None, "failed": False, "rid": p.get("requestId"), "frame": frame_id}
         self._hops.setdefault(navigation_id, []).append(hop)
         self._hop_of[hop["rid"]] = hop
         while len(self._hops) > _WENT_KEPT:
