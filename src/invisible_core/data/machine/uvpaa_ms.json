@@ -1,51 +1,157 @@
 {
  "_meta": {
-  "source": "every whole millisecond between the two medians of the later calls; WebAuthNIsUserVerifyingPlatformAuthenticatorAvailable called directly (ctypes), no browser: two rounds of 10 new processes, each process the first call and 20 more, times in ms; one home PC, Windows 11 build 26300, Windows Hello set up (the call answers true), WebAuthn API version 9; 10.0.26100.9278, sha256 eb26028900e805b5fc6f6d2415f0636abccaea616d5eaf1922360f7bc274ab51; limit: one PC with Windows Hello, with other work running on it; the runners of GitHub have no TPM and no Windows Hello; a PC with a TPM and no Windows Hello is not measured (sources/uvpaa-time.json)",
+  "source": "every call after the first of both rounds, in whole milliseconds; WebAuthNIsUserVerifyingPlatformAuthenticatorAvailable called directly (ctypes), no browser: two rounds of 10 new processes, each process the first call and 20 more, times in ms; one home PC, Windows 11 build 26300, Windows Hello set up (the call answers true), WebAuthn API version 9; 10.0.26100.9278, sha256 eb26028900e805b5fc6f6d2415f0636abccaea616d5eaf1922360f7bc274ab51; limit: one PC with Windows Hello, with other work running on it; the runners of GitHub have no TPM and no Windows Hello; a PC with a TPM and no Windows Hello is not measured (sources/uvpaa-time.json)",
   "sha256": "7b54a8c3a26ec1b5c725dea10f133e3710cafb812c1434e245e40ae45075e871",
   "script": "scripts/tables/uvpaa_time.py"
  },
- "kind": "one",
- "parents": [
-  "hardware.platform_authenticator"
- ],
- "rows": [
+ "times": [
   {
-   "when": {
-    "hardware.platform_authenticator": false
-   },
-   "options": [
-    {
-     "value": 0,
-     "weight": 1
-    }
-   ]
+   "ms": 1,
+   "calls": 156
   },
   {
-   "when": {
-    "hardware.platform_authenticator": true
-   },
-   "options": [
-    {
-     "value": 1,
-     "weight": 1
-    },
-    {
-     "value": 2,
-     "weight": 1
-    },
-    {
-     "value": 3,
-     "weight": 1
-    },
-    {
-     "value": 4,
-     "weight": 1
-    },
-    {
-     "value": 5,
-     "weight": 1
-    }
-   ]
+   "ms": 2,
+   "calls": 50
+  },
+  {
+   "ms": 3,
+   "calls": 9
+  },
+  {
+   "ms": 4,
+   "calls": 10
+  },
+  {
+   "ms": 5,
+   "calls": 9
+  },
+  {
+   "ms": 6,
+   "calls": 7
+  },
+  {
+   "ms": 7,
+   "calls": 5
+  },
+  {
+   "ms": 8,
+   "calls": 6
+  },
+  {
+   "ms": 9,
+   "calls": 9
+  },
+  {
+   "ms": 10,
+   "calls": 13
+  },
+  {
+   "ms": 11,
+   "calls": 9
+  },
+  {
+   "ms": 12,
+   "calls": 13
+  },
+  {
+   "ms": 13,
+   "calls": 15
+  },
+  {
+   "ms": 14,
+   "calls": 14
+  },
+  {
+   "ms": 15,
+   "calls": 9
+  },
+  {
+   "ms": 16,
+   "calls": 4
+  },
+  {
+   "ms": 17,
+   "calls": 8
+  },
+  {
+   "ms": 18,
+   "calls": 7
+  },
+  {
+   "ms": 19,
+   "calls": 5
+  },
+  {
+   "ms": 20,
+   "calls": 2
+  },
+  {
+   "ms": 21,
+   "calls": 3
+  },
+  {
+   "ms": 22,
+   "calls": 10
+  },
+  {
+   "ms": 24,
+   "calls": 1
+  },
+  {
+   "ms": 25,
+   "calls": 2
+  },
+  {
+   "ms": 26,
+   "calls": 2
+  },
+  {
+   "ms": 27,
+   "calls": 3
+  },
+  {
+   "ms": 28,
+   "calls": 3
+  },
+  {
+   "ms": 29,
+   "calls": 3
+  },
+  {
+   "ms": 30,
+   "calls": 1
+  },
+  {
+   "ms": 31,
+   "calls": 1
+  },
+  {
+   "ms": 32,
+   "calls": 4
+  },
+  {
+   "ms": 33,
+   "calls": 1
+  },
+  {
+   "ms": 34,
+   "calls": 2
+  },
+  {
+   "ms": 37,
+   "calls": 1
+  },
+  {
+   "ms": 46,
+   "calls": 1
+  },
+  {
+   "ms": 52,
+   "calls": 1
+  },
+  {
+   "ms": 59,
+   "calls": 1
   }
  ]
 }

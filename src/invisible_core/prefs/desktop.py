@@ -47,9 +47,9 @@ NODES = (
     # The answer of isUserVerifyingPlatformAuthenticatorAvailable(), 0 or 1 (-1, not declared, is what the engine refuses to
     # start with). It holds from the next start: a Windows Hello is not set up while a browser runs.
     pref("zoom.stealth.webauthn.platform_authenticator", ("hardware.platform_authenticator",), int),
-    # The time that answer takes, in ms, the first time and after; 0, no wait.
+    # The time that answer takes, in ms: the first time, then a list each later call takes one of at random; 0 and empty, no wait.
     pref("zoom.stealth.webauthn.uvpaa_first_ms", ("hardware.uvpaa_first_ms",)),
-    pref("zoom.stealth.webauthn.uvpaa_ms", ("hardware.uvpaa_ms",)),
+    pref("zoom.stealth.webauthn.uvpaa_ms", ("hardware.uvpaa_ms",), lambda times: ",".join(map(str, times))),
     pref("zoom.stealth.storage.disk_capacity_kib", ("hardware.storage_quota_mb", "hardware.disk_capacity_kib"),
          lambda _quota_mb, volume_kib: volume_kib, live="storage_quota_mb"),
     # Touch is one declaration for three surfaces: maxTouchPoints, the Touch interfaces and `any-pointer: coarse`.

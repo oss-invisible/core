@@ -12,6 +12,7 @@ from .. import constants
 from ..constants import MSAA_SAMPLES, TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import WINDOWS_SCALES, check_panel, css_of_device, max_offered_scale, offers_scale
 from .draw import draw
+from .pick import options_of, pick_option
 from .declare import Content, between, constant, derived, drawn, matching, one_of, part, the_seed
 from .palette import PALETTE
 
@@ -1045,6 +1046,19 @@ class ScreenProfile:
         area's full width, and its height minus the UI above the content."""
         return _content_area(self.width, self.height, self.dpr, self.taskbar_px)
 
+#: How many times of the later calls of isUserVerifyingPlatformAuthenticatorAvailable() a seed declares: at each call
+#: the engine takes one of them at random (dom/webauthn/StealthWebAuthnCapabilities.h).
+_UVPAA_LATER_CALLS = 16
+_UVPAA_LATER_TIMES = options_of("hardware.uvpaa_ms", ((row["ms"], row["calls"]) for row in read("uvpaa_ms")["times"]))
+
+
+def _uvpaa_later_ms(seed: int, platform_authenticator: bool) -> Tuple[int, ...]:
+    """A draw each, in a stream of its own, over the measured times; none without Windows Hello."""
+    if not platform_authenticator:
+        return ()
+    return tuple(pick_option(seed, "hardware.uvpaa_ms.%d" % i, _UVPAA_LATER_TIMES) for i in range(_UVPAA_LATER_CALLS))
+
+
 def _volume_kib(quota_mb: int, size_gb: int, reserved_mib: int) -> int:
     """The KiB of the system volume. At the cap of the quota it is that of a GPT disk of `size_gb`: partitions aligned to
     1 MiB after the first MiB, and a volume one 4096-byte sector under its partition. Another quota is the one a volume
@@ -1082,10 +1096,13 @@ class HardwareProfile:
     #: PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(): Windows Hello set up on the machine. The
     #: parent is the declared Windows version; the table holds the formula.
     platform_authenticator: bool = drawn("platform_authenticator", parents=("windows_version",), domain=_FLAG)
-    #: How long that answer takes, in ms: the first call of a session, then the later ones. The engine waits as long
-    #: before it answers; 0 and 0, no wait, on a machine without Windows Hello. scripts/tables/uvpaa_time.py.
+    #: How long that answer takes, in ms: the first call of a session, then each later one one of these, at random.
+    #: The engine waits as long before it answers; 0 and no time, no wait, on a machine without Windows Hello.
+    #: scripts/tables/uvpaa_time.py.
     uvpaa_first_ms: int = drawn("uvpaa_first_ms", parents=("hardware.platform_authenticator",), domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
-    uvpaa_ms: int = drawn("uvpaa_ms", parents=("hardware.platform_authenticator",), domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
+    uvpaa_ms: Tuple[int, ...] = derived(_uvpaa_later_ms, parents=("seed", "hardware.platform_authenticator"),
+                                        source="sixteen draws from the measured times of the later calls (data/machine/uvpaa_ms.json)",
+                                        domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
     #: The speechSynthesis voices, "name|lang|default|localService" records. Empty is the voices of the session's
     #: language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
     voices: str = constant("", source="voices_for, from data/retail/voices.json (R36)",

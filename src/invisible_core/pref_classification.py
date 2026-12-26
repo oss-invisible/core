@@ -137,8 +137,8 @@ EXCLUDED: Mapping[str, str] = {
         "the time of the first isUserVerifyingPlatformAuthenticatorAvailable(), 0 without Windows Hello: a draw from "
         "its own stream, tens of values, no class of seeds to cover"),
     P + "webauthn.uvpaa_ms": (
-        "the time of the later ones, 0 without Windows Hello: a draw from its own stream, a few milliseconds, no "
-        "class of seeds to cover"),
+        "the times of the later ones, empty without Windows Hello: sixteen draws, each from its own stream, from the "
+        "measured times, no class of seeds to cover"),
     P + "storage.disk_capacity_kib": (
         "the size of the volume: a disk size and the partitions beside it, each a draw of its own stream, thousands "
         "of values, and the quota a page reads is the cap on every one of them"),

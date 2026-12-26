@@ -75,7 +75,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "3d721ff57032a3b6bf63f4f85d95c91753b7a82e1cdbb7455502f451c5f319cf",
+        "prefs": "3e182848980d305d90bfe4613bb75738bc51fc0ec299bd1e500f0361a3ec3fc7",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -100,7 +100,7 @@ HELD = {
         "hardware.max_touch_points": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "hardware.platform_authenticator": "fb61b299386858e70ee85f80c18095663f1fe11ea0632f01fc449e05d9288511",
         "hardware.uvpaa_first_ms": "58bea3e9871eb41edc194885e1864bc1c98d3d9adc455dd1327be0372b340a6d",
-        "hardware.uvpaa_ms": "a3cac4695556dca77e267a0d0d413b44f0e25d5d3b5ed95f18f536cb46effbde",
+        "hardware.uvpaa_ms": "76502066bc1b14a582e951f8e995c61b12edb9f0075778ed4c5579e7ab865138",
         "hardware.voices": "e4254b85b91934a487db572876a3b63d3b7c855b5911f5a81d418b0e4b2f27c4",
         "hardware.fake_media_devices": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "hardware.media_enumeration_ms": "66ac82398aaed77b31bcbd08a5fb08f820e2299f2e9efcd536bc7a5cb5a0e945",
@@ -152,7 +152,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "7003425bfd5a5adb604615bc5fc38e86a70a2c5af4e6910d5924d1e80130162c",
+        "prefs on Linux": "afda021f62e99f39e800c4d1bb3908372a876cfad82c1ab7f8b702f7c6520590",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
@@ -160,32 +160,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "7bc3f4b7e805765eb7fb07abaec6328df6c8adfe06c0ca080f45bf6ecf25f237",
-        "profile": "86bb17979a9bef823a31c81c2fbb71c7517d0e2378f8982cb9fa75b63c42f087",
+        "prefs": "42a71f45f708ca10c45fdd0827a670ab6374bd738d489d842b3c4ba6c7bba591",
+        "profile": "05c068449be82aaac3bed98ca04e214aab68d659cc045660508136ffa0b4ff47",
     },
     "screen": {
-        "prefs": "750e905a6dff74cefcea89f5e9a94e1bf59667ea204c002e73f834a8feaa7365",
-        "profile": "ef716321280117e4448f2f3ba4957d0682e7caac68b8135e348991121ebbe926",
+        "prefs": "00cf8d5fda7526d39801f7080d48d720bd2294a87f26d89f8b60d63be41c2628",
+        "profile": "8eda0f5d8979bf35e8853e9d412c6c4ad77e16e850a2d1aed9408704f2c715a3",
     },
     "gpu.device": {
-        "prefs": "1d950c7164f0c7c199bb0ed77994ed95d13393fade922b2c49346c70455172eb",
-        "profile": "497602ae7aca3da83aecaa266738c23dcb3ab43517b8ecaa58494a33c715b2cf",
+        "prefs": "c8f34f5b1e69f09989e6c290a3297195af2589306a060c6f2bb6dd43a2ef44ea",
+        "profile": "c59c8c4181c181878e19efe9d503f41d9a7c6693c68a49d4f0f41ada48e886aa",
     },
     "screen.taskbar_px": {
-        "prefs": "5890c0f282f0bb555bb9165bcfa22e3e5f3b68dd6a266755af03784735544be9",
-        "profile": "1571eda8893e6e4618bd06a05c0275a3dbe1d8b44cf25b30512e205fa75be3cf",
+        "prefs": "6d458b27843556ce52ea207d40f7d5721b9cf486eee3d9de83e8f6b03c3710a7",
+        "profile": "1ccc86e57bcd3b6b0e2c5469e166af8cc3bb1c4323ce49810119e686270b1e61",
     },
     "codec": {
-        "prefs": "ed213029c571a79c0ec776a3e751ada2326cc50883cdf788f43cecc91aad7d48",
-        "profile": "8fcd42244ac9cf133e1f523e9a4ebd3080a469c4d8398771f075f61b1f79724c",
+        "prefs": "5780ac1aefd30ab36d84c70fa668eaaee1f1f62ab0dc788d33c7e5f1ce758a80",
+        "profile": "f69bbac0febed4240acb05b4d99b50a29d7904dbf3e4f9e3fa5267d451247997",
     },
     "hardware.concurrency": {
-        "prefs": "0592edab599791a5d3118490dee63d68e08409967612da94dd37e98a9efc19d5",
-        "profile": "59f53af18ae5b12597977c2cf5ba068529bec986bd2dc55aedb50a1143e30f5b",
+        "prefs": "7b07fb86c36cc8c6b0c77d516d0d5b98e3f8259ea1a2e0f18a9631991e06309d",
+        "profile": "743f6d3ce3f13d1bf347c51cae94291e13c1ce8d6b0b26a394a3b88205adda93",
     },
     "font": {
-        "prefs": "397e65cb7a180e845149019a3fd5c757ce20fd4bdb52d31aaceb31190b909fe5",
-        "profile": "2c74c4e2cd4838a014a45d5fd3b2ac794b9f72805bd5f79ab1f499b7951aecbc",
+        "prefs": "8eb88b8984fa9416a7fe563f1fc56cc78524d1c97f6a15f63520becacc1f9c83",
+        "profile": "1aa082141851c20006cff888f7ac85a65079fb8810341b28654fde3a66dfb9c6",
     },
 }
 
