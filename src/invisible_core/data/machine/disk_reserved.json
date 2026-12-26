@@ -1,7 +1,7 @@
 {
  "_meta": {
   "source": "a Windows installation: an EFI partition of 100, 200 or 260 MiB, the 16 MiB Microsoft reserved partition and a recovery partition of 500 to 1100 MiB (our choice of the ranges' shares: uniform)",
-  "sha256": "2e4f8618c81a0a19fc9c14a071e615fcb866a24faf43beb135efb8ccc62f915f",
+  "sha256": "0f2d6ce9951df4294ee848893c1dfc37fc48b448a715388c7a8c4dc51f72e163",
   "script": "scripts/tables/disk_volume.py"
  },
  "kind": "one",

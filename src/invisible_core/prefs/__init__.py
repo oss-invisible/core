@@ -23,7 +23,7 @@ from __future__ import annotations
 import dataclasses
 import sys
 from operator import attrgetter
-from typing import Any, Dict, Iterable, NamedTuple, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Iterable, Mapping, NamedTuple, Optional, Sequence, Tuple, Union
 
 from .._fpforge import Profile
 from .._fpforge.declare import Pref, PrefBlock, registry
@@ -147,6 +147,32 @@ _BASELINE: Dict[str, Any] = _values(network.BASELINE + privacy.BASELINE + media.
                                   + product.BASELINE + desktop.BASELINE)
 
 _apart(NODES, _BASELINE)
+
+
+def _readers(key: str) -> Tuple[Union[Pref, PrefBlock], ...]:
+    """The nodes that read the field `key`: those that name it as a parent, and those of every field derived from it."""
+    found = [node for node in NODES if key in node.parents]
+    for f in registry(Profile).fields:
+        if f.declared.kind == "derived" and key in f.declared.parents:
+            found += _readers(f.key)
+    return tuple(found)
+
+
+def refuse_unread_pins(pin: Mapping[str, object]) -> None:
+    """A ValueError for a pin whose field only another engine reads: it would change nothing and say nothing.
+
+    The nodes declare which engine reads what (`Pref.on`), so no list of fields is kept here.
+    """
+    for key in pin:
+        readers = _readers(key)
+        if not readers or any(not isinstance(n, Pref) or n.on is None or sys.platform.startswith(n.on) for n in readers):
+            continue
+        engines = ", ".join(sorted({n.on for n in readers if isinstance(n, Pref) and n.on}))
+        names = sorted({n.name for n in readers if isinstance(n, Pref)})
+        why = [f"{n.name} is fixed there ({n.source})" for n in NODES
+               if isinstance(n, Pref) and n.name in names and n.source and n.on and sys.platform.startswith(n.on)]
+        raise ValueError(f"pin {key!r} changes nothing on {sys.platform}: only the {engines} engine reads it "
+                         f"({', '.join(names)}). " + " ".join(why) + " Remove the pin.")
 
 
 def _apply_caller_overlay(prefs: Dict[str, Any],

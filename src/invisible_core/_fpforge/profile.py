@@ -1069,7 +1069,7 @@ class HardwareProfile:
     #: navigator.storage.estimate().quota, in MB.
     storage_quota_mb: int = constant(STORAGE_QUOTA_MB, source="data/retail/storage_quota.json (R37)", domain=_INT32)
     #: The size the system disk is sold with, in GB.
-    disk_size_gb: int = drawn("disk_sizes", pref=False, domain=one_of(256, 512, 1000, 1024, 2000, source="the sizes of disk_sizes.json"))
+    disk_size_gb: int = drawn("disk_sizes", pref=False, domain=one_of(128, 256, 512, 1000, 1024, 2000, source="the sizes of disk_sizes.json"))
     #: What the EFI, reserved and recovery partitions take of the disk, in MiB.
     disk_reserved_mib: int = drawn("disk_reserved", pref=False, domain=between(616, 1376, source="the partitions of disk_reserved.json"))
     #: The size of the volume that holds the profile, in KiB: what Firefox asks Windows for, and starts every storage
