@@ -67,7 +67,8 @@ The disk moved once more: its sizes follow the capacity of the C: drive (data/ma
 drive space of a PC, so 1209 of the 2,000 seeds have a disk of another size: `hardware.disk_size_gb` and
 `.disk_capacity_kib`, and the volume in `prefs`, `prefs on Linux` and `profile`. The quota a page reads without the
 persistent permission is the cap of 10 GiB on every size, as before. `BEFORE_THE_C_DRIVE` holds the digests of before,
-and a test finds every one again with the old table.
+and a test finds every one again with the old table. `HELD_WIDE` is taken again from the wide judge of CI, where only those
+four surfaces moved (the two of the disk, `prefs` and `prefs on Linux`).
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -204,7 +205,7 @@ HELD = {
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
 HELD_WIDE = {
-    "prefs": "82b4cebfac921c211fe46a2ca0c7ff3d9aba4d055620cede57a23adfe1ab4df4",
+    "prefs": "e37a35d70fc4cc6c5b700afe54e75b1beb78c09057855a28d516bd90219fbbc2",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -223,9 +224,9 @@ HELD_WIDE = {
     "hardware.cpu_family": "cc977bb4d6e82ccab2f5c74234432db84ef8f40c7cd6dc5084047eeda19c6071",
     "hardware.concurrency": "e3f332e02167fc97d6a36b9662a570869b8d1f1aad3b91a9ed9965962d3a55c3",
     "hardware.storage_quota_mb": "1ee1ffb1a15a09d885d66b5ebe2ef450e5e98e842803a4e3759f6368a13ad2c8",
-    "hardware.disk_capacity_kib": "8fbcaf7c51af8ba52b4487ec0e5660317fecc9d0bb7237ac8bc45b10c2526c99",
+    "hardware.disk_capacity_kib": "3b5dd5348f48d0e281c61870964297bc07d652c3b7af1e755924e5e8de3d5438",
     "hardware.disk_reserved_mib": "9cf96c7ea962e580e4573b3040517afd1ec517dd3d96e3b38d058f85f1f87745",
-    "hardware.disk_size_gb": "8c43d87997bc55a213c0b614f7791cf70fd207ba2bfd34abaf5ff60d723c85e3",
+    "hardware.disk_size_gb": "7c75c755f313d94c35c7b8fc8dca72e3f01219cd14897801a562b8f9ba3d5afd",
     "hardware.max_touch_points": "b6538a393ef74feb290bda8eb5154c628f0763b295ad6bd33d60206313744dc6",
     "hardware.voices": "51f6f09f9cb26d382a0b19722195f302da3f8b2a83b62da0b462a73557b6df4c",
     "hardware.fake_media_devices": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
@@ -278,7 +279,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "7214987422a969841c0e12503f65f020467d7d952a00629a964e0f458ebfb354",
+    "prefs on Linux": "757ffd86afd01b6478f800f49f72edceab4d64c6ad210f8f23258e5086f7c4d8",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},

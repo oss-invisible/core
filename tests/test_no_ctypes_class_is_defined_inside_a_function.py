@@ -2,8 +2,8 @@
 process (its cache is never emptied): a launch that declares its structures in the function that uses them grows the
 interpreter by one type each time. The Win32 layouts are module level. Static: it reads `src/`.
 
-Module level under `if sys.platform == "win32":`, with their import: a Linux Python built without libffi has no `_ctypes`,
-and it imports the two modules that hold them all the same (the last test, in a process of its own)."""
+Defined wherever ctypes imports, not on Windows alone: a Linux Python built without libffi has no `_ctypes`, and it
+imports the two modules that hold them all the same (the last test, in a process of its own)."""
 from __future__ import annotations
 
 import ast

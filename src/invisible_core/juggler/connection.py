@@ -1228,12 +1228,14 @@ class _WindowsProcess:
 
 
 # The Win32 layouts of the spawn, at module level: a ctypes class declared inside a function is a new type on every
-# call, and `ctypes.POINTER` keeps each one for the life of the process. Under the guard with their import: a Linux
-# Python built without libffi has no `_ctypes` and still imports this module.
-if sys.platform == "win32":
+# call, and `ctypes.POINTER` keeps each one for the life of the process. Defined wherever ctypes imports: a Linux Python
+# built without libffi has no `_ctypes` and still imports this module.
+try:
     import ctypes
     from ctypes import wintypes
-
+except ImportError:
+    pass
+else:
     class _STARTUPINFOW(ctypes.Structure):
         _fields_ = [("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR),
                     ("lpDesktop", wintypes.LPWSTR), ("lpTitle", wintypes.LPWSTR),

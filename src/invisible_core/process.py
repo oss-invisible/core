@@ -554,12 +554,15 @@ class JobObjectGuard(LifetimeGuard):
             self._kernel32.CloseHandle(handle)
 
 
-# The Win32 layouts, at module level: a ctypes class declared inside a function is a new type on every call. Under the
-# guard with their import: a Linux Python built without libffi has no `_ctypes` and still imports this module.
-if sys.platform == "win32":
+# The Win32 layouts, at module level: a ctypes class declared inside a function is a new type on every call. Defined
+# wherever ctypes imports, not on Windows alone: the logic of the job also runs on Linux, on a stand-in kernel32. A Linux
+# Python built without libffi has no `_ctypes` and still imports this module.
+try:
     import ctypes
     from ctypes import wintypes
-
+except ImportError:
+    pass
+else:
     class _IoCounters(ctypes.Structure):
         _fields_ = [(n, ctypes.c_ulonglong) for n in
                     ("ReadOperationCount", "WriteOperationCount",
