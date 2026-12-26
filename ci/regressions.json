@@ -3097,6 +3097,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_verdict_action.py::test_a_job_that_ended_is_judged_by_its_conclusion_whatever_its_status_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the verdict of a run read the status of a job, which GitHub can leave at in_progress for good on a job that ended: a merge whose proofs were all green was refused",
+  "fix": "oss-invisible/core@980c896e0b2c5d3ef517dad26f42506b27c7aa95",
+  "pr": "oss-invisible/core#536",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_one_hand_per_session.py::test_every_gesture_of_every_page_is_the_hand_of_the_session",
   "os": [
    "linux",
@@ -3535,16 +3546,5 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
- },
- {
-  "test": "tests/test_verdict_action.py::test_a_job_that_ended_is_judged_by_its_conclusion_whatever_its_status_says",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the verdict of a run read the status of a job, which GitHub can leave at in_progress for good on a job that ended: a merge whose proofs were all green was refused",
-  "fix": "oss-invisible/core@980c896e0b2c5d3ef517dad26f42506b27c7aa95",
-  "pr": "oss-invisible/core#536",
-  "added": "2026-12-26"
  }
 ]
