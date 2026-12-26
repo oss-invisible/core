@@ -244,10 +244,47 @@ def with_the_fonts_of_before(prefs):
     return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS, "zoom.stealth.fonts.manifest": MANIFEST_BEFORE})
 
 
+#: The families of the variable fonts as the manifest listed them before F357, one face over the whole weight and width range of each file.
+_FACE_OF_BAHNSCHRIFT = "|bahnschrift.ttf|0|300|700|75|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102".lstrip("|")
+_FACE_OF_SEGOE_VARIABLE = "SegUIVar.ttf|0|300|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102"
+_FACES_OF_SITKA = ["SitkaVF-Italic.ttf|0|400|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112",
+                   "SitkaVF.ttf|0|400|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112"]
+
+
+def manifest_before_the_optical_names(manifest):
+    """The font manifest as it was before F357, the same for every seed: the families are those of the named instances of the variable fonts, one face for each
+    weight and width, in place of one family with the whole range, and the optical sizes of Sitka and Segoe UI Variable were aliases of the family."""
+    header = "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs\n#   and the localized names of the bundled fonts (name table, UTF-8).\n"
+    assert manifest.count(header) == 1
+    manifest = manifest.replace(header, "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs,\n"
+                                        "#   the optical sizes of the bundled variable fonts and their localized names\n"
+                                        "#   (name table, UTF-8).\n")
+    blocks = re.split(r"(?m)^(?=F\|)", manifest)
+    put = {"Bahnschrift": "F|Bahnschrift\nf|%s\n" % _FACE_OF_BAHNSCHRIFT,
+           "Segoe UI Variable Display": "F|Segoe UI Variable\nf|%s\n" % _FACE_OF_SEGOE_VARIABLE,
+           "Segoe UI Variable Small": "", "Segoe UI Variable Text": "",
+           "Sitka Banner": "F|Sitka\n" + "".join("f|%s\n" % f for f in _FACES_OF_SITKA),
+           "Sitka Display": "", "Sitka Heading": "", "Sitka Small": "", "Sitka Subheading": "",
+           "Sitka Text": "F|Sitka Text\n" + "".join("f|%s\n" % f for f in _FACES_OF_SITKA)}
+    names = [b[2:b.index("\n")] if b.startswith("F|") else "" for b in blocks]
+    assert sorted(n for n in names if n in put) == sorted(put), names
+    manifest = "".join(put.get(n, b) for n, b in zip(names, blocks))
+    rows = [("Segoe UI Variable %s" % s, "Segoe UI Variable") for s in ("Display", "Small", "Text")]
+    rows += [("Sitka %s" % s, "Sitka") for s in ("Banner", "Display", "Heading", "Small", "Subheading")]
+    assert manifest.count("\nA|Small Fonts|") == 1
+    return manifest.replace("\nA|Small Fonts|", "".join("\nA|%s|%s" % row for row in rows) + "\nA|Small Fonts|")
+
+
+def prefs_with_the_manifest_of_before_the_optical_names(prefs):
+    name = "zoom.stealth.fonts.manifest"
+    return dict(prefs, **{name: manifest_before_the_optical_names(prefs[name])})
+
+
 def manifest_before_the_localized_names(manifest):
     """The font manifest without what `e7da90bb` gave it, the same for every seed: the seven optical-size aliases of
     Sitka and Segoe UI Variable, the names the bundled files declare in other languages (the only rows that are not
-    ascii), and the two lines of the header that say so."""
+    ascii), and the two lines of the header that say so. What came after it goes first: the instances of the variable fonts."""
+    manifest = manifest_before_the_optical_names(manifest)
     header = ("#   the optical sizes of the bundled variable fonts and their localized names\n"
               "#   (name table, UTF-8).\n")
     assert manifest.count(header) == 1
