@@ -2409,6 +2409,28 @@
   "added": "2026-12-26"
  },
  {
+  "test": "tests/test_persona_file.py::test_a_file_runs_the_build_a_launch_runs_for_the_tag_it_names",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a language of Firefox set in the persona file of a running session was written as the tag it named (de-DE), where a launch writes the Firefox build of it (de)",
+  "fix": "oss-invisible/core@0bb449640d477cbea2360f59b48cca782179f0b4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_persona_file.py::test_a_file_that_names_a_language_no_firefox_speaks_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the persona file accepted as the language of Firefox a tag no Firefox build speaks (sw)",
+  "fix": "oss-invisible/core@0bb449640d477cbea2360f59b48cca782179f0b4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_launch.py::test_build_launch_plan_writes_userjs_env_and_argv",
   "os": [
    "linux",
@@ -3118,6 +3140,28 @@
   "fix": "oss-invisible/core@debbb595e293f286dd2fbb6a9362bc861370827e",
   "pr": "oss-invisible/core#506",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_udp_double_outlives_a_client_that_left.py::test_every_udp_read_of_the_tests_goes_on_after_a_client_that_left",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the three UDP read loops of the STUN and SOCKS doubles ended on ConnectionResetError, which Windows raises after a reply to a client that had left, so the double stayed deaf",
+  "fix": "oss-invisible/core@aa785e7cf7613025ae04811c33754f802e6532b2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_udp_double_outlives_a_client_that_left.py::test_the_stun_double_answers_after_a_reply_that_reached_nobody",
+  "os": [
+   "windows"
+  ],
+  "why_os": "only Windows reports a datagram that reached nobody on a later read of an unconnected UDP socket",
+  "defect": "after a reply that reached nobody the STUN double answered no request any more",
+  "fix": "oss-invisible/core@aa785e7cf7613025ae04811c33754f802e6532b2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_regressions_prove.py::test_the_callers_pytest_addopts_does_not_reach_the_judges_pytest[report]",
@@ -3904,49 +3948,5 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
- },
- {
-  "test": "tests/test_persona_file.py::test_a_file_runs_the_build_a_launch_runs_for_the_tag_it_names",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a language of Firefox set in the persona file of a running session was written as the tag it named (de-DE), where a launch writes the Firefox build of it (de)",
-  "fix": "oss-invisible/core@0bb449640d477cbea2360f59b48cca782179f0b4",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_persona_file.py::test_a_file_that_names_a_language_no_firefox_speaks_is_refused",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the persona file accepted as the language of Firefox a tag no Firefox build speaks (sw)",
-  "fix": "oss-invisible/core@0bb449640d477cbea2360f59b48cca782179f0b4",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_a_udp_double_outlives_a_client_that_left.py::test_every_udp_read_of_the_tests_goes_on_after_a_client_that_left",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the three UDP read loops of the STUN and SOCKS doubles ended on ConnectionResetError, which Windows raises after a reply to a client that had left, so the double stayed deaf",
-  "fix": "oss-invisible/core@aa785e7cf7613025ae04811c33754f802e6532b2",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_a_udp_double_outlives_a_client_that_left.py::test_the_stun_double_answers_after_a_reply_that_reached_nobody",
-  "os": [
-   "windows"
-  ],
-  "why_os": "only Windows reports a datagram that reached nobody on a later read of an unconnected UDP socket",
-  "defect": "after a reply that reached nobody the STUN double answered no request any more",
-  "fix": "oss-invisible/core@aa785e7cf7613025ae04811c33754f802e6532b2",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
  }
 ]
