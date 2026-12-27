@@ -183,8 +183,10 @@ _HELD_MAY_CALL = {
     "self._gone.move_to_end", "len", "sorted", "FrameDetached",
     "deadline.passed", "deadline.left", "aux.get", "p.get",
     "self._documents.get", "self._documents.pop",
+    # the ask for a world that stands: a dict, and a value object that only compares two numbers
+    "self._asked.get", "self._asked.pop", "_Ask", "mine.covers",
 }
-_REGISTRY = ("self.contexts", "self._handle", "self._gone", "self._documents")
+_REGISTRY = ("self.contexts", "self._handle", "self._gone", "self._documents", "self._asked")
 
 
 def _nodes():
