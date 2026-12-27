@@ -32,9 +32,9 @@ re-exported below, which is the list `tests/test_consumer_contract.py` freezes.
 """
 from . import actions, connection, injected, keyboard, keylayout, lifecycle, protocol, waiting
 from ._behaviour import (
-    InputLatency, PageActs, PointerPersona, Step, initial_pointer, landing_point,
-    plan_aimless_move, plan_approach, plan_idle, plan_scroll, popup_number,
-    act_nonce, path_index, presses_where_it_is, session_hand,
+    InputLatency, PageActs, PointerPersona, Step, initial_pointer, keep_in_page,
+    landing_point, plan_aimless_move, plan_approach, plan_idle, plan_scroll,
+    popup_number, act_nonce, path_index, presses_where_it_is, session_hand,
     steps_from_waypoints, tail_within,
 )
 from ._motion import CursorMotion
@@ -49,8 +49,8 @@ from ._profile import (
 __all__ = [
     "actions", "connection", "injected", "keyboard", "keylayout", "lifecycle",
     "protocol", "waiting",
-    "InputLatency", "PageActs", "PointerPersona", "Step", "initial_pointer", "landing_point",
-    "plan_aimless_move", "plan_approach", "plan_idle", "plan_scroll",
+    "InputLatency", "PageActs", "PointerPersona", "Step", "initial_pointer", "keep_in_page",
+    "landing_point", "plan_aimless_move", "plan_approach", "plan_idle", "plan_scroll",
     "act_nonce", "path_index", "presses_where_it_is", "session_hand",
     "popup_number", "steps_from_waypoints", "tail_within",
     "CursorMotion",

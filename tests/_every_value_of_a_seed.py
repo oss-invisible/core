@@ -170,9 +170,15 @@ ONE_BUILD_PREFS = (
 )
 
 
+#: The pref added after the prefs of one build: the report period of the mouse, the same value for every seed.
+REPORT_PERIOD_PREF = "zoom.stealth.input.report_period_ms"
+
+
 def without_the_one_build_prefs(prefs):
-    """The prefs without `ONE_BUILD_PREFS`, each of which has to be there."""
+    """The prefs without `ONE_BUILD_PREFS`, each of which has to be there. What came after them goes first:
+    `REPORT_PERIOD_PREF`, which has to be there too."""
     prefs = dict(prefs)
+    del prefs[REPORT_PERIOD_PREF]
     for name in ONE_BUILD_PREFS:
         del prefs[name]
     return prefs

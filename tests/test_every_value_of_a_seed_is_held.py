@@ -73,6 +73,17 @@ persistent permission is the cap of 10 GiB on every size, as before. `BEFORE_THE
 and a test finds every one again with the old table. `HELD_WIDE` is taken again from the wide judge of CI, where only those
 four surfaces moved (the two of the disk, `prefs` and `prefs on Linux`).
 
+The hand of EVERY seed moved for the reach and its corrections (`_motion`, "a movement is a reach and its corrections"),
+for its constants fitted to people again, for the report period of the mouse (one point every 8 ms) and for the input
+latency, which is now the delivery alone: the paths are as wide as people's, the noise remembers itself, and a path is drawn
+in at the borders of the page. Only the surface `hand` moved, in its `style`, its `latency`, its `plans` (approach, aimless,
+idle, scroll and the latency of the events) and the pointer's `sample_ms`: the typist's persona, the rest of the pointer's
+persona, the click, the pause before the press and the typing of a seed are the ones it had.
+
+The prefs moved once more for `zoom.stealth.input.report_period_ms`, the report period of the mouse the core declares to
+the engine: the same value for every seed, so `prefs` and `prefs on Linux` move for all of them and none becomes another
+machine. `judge.without_the_one_build_prefs` takes it out, and the bridge tests find the digests of before.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -172,7 +183,7 @@ HELD = {
         "prefs on Linux": "dcbe3aa56aaf08e9f521ecccf96c0b25b9f4276dc124451c7f687a523b2baa43",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-                 "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
+                 "win32": "9199ed0a2faf5a9cecfa2c71efa5e4e7f3c4795056eaa58ab9320e874e51e131"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -354,10 +365,11 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows; the
-#: hand's were taken again for F331, and for the wheel's notches of 8e94abb3 (the Linux value from the jobs of CI on 6e60a902).
+#: hand's were taken again for F331, and for the wheel's notches of 8e94abb3 (the Linux value from the jobs of CI on 6e60a902),
+#: and for the reach and its corrections (the Windows value here, the Linux one from the jobs of CI).
 MAIN = {
     "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-             "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
+             "win32": "9199ed0a2faf5a9cecfa2c71efa5e4e7f3c4795056eaa58ab9320e874e51e131"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }

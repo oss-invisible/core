@@ -316,6 +316,9 @@ CONTRACT = {
         "landing_point", "plan_aimless_move", "plan_approach", "plan_idle",
         "plan_scroll", "popup_number", "steps_from_waypoints", "tail_within",
         "CursorMotion",
+        # For the strokes a client draws itself, as the core's are: a path that
+        # swings past a border of the page is drawn in as a whole.
+        "keep_in_page",
         "DONE", "MIN_EVENT_INTERVAL_MS", "SLEEP", "Ev", "Pacer",
         "clamp_to_viewport", "fine_timer", "fit_timeline",
         "domain_matches", "host_of", "only_set", "read_version",

@@ -43,6 +43,18 @@ explains it away, and it fails first with a clearer message.
 
 If this goes red the question is not "which constant do I update". It is "did I
 mean to change every path of every session", and the answer is almost always no.
+
+Recorded again on 2026-12-24, on purpose: a movement became a reach and its
+corrections, so every path of every session moved. The new digests are the same
+on Windows and on Linux, as the ones before them were.
+
+Recorded again on 2026-12-27, on purpose: the points of a movement are the
+reports of the mouse, one every `_motion.REPORT_PERIOD_MS`, and a point that
+did not move the pointer a pixel is not sent. The number of events and every
+path of every session moved.
+
+Recorded again on 2026-12-27, on purpose: the reach, its corrections and the
+shape of the ends were fitted again to people's movements, at that period.
 """
 from __future__ import annotations
 
@@ -61,14 +73,14 @@ CASES = [(0, 0, 50, 20), (0, 0, 600, 400), (100, 100, 105, 102), (0, 0, 3, 1),
 
 #: What a page receives: integer coordinates and the schedule to a tenth of a
 #: millisecond. Verified identical on Windows and Linux.
-PIXEL_FINGERPRINT = "3674be33e472039b56f27949480212d027ee2f670c861cd9fa6dc5c54ef8e29f"
+PIXEL_FINGERPRINT = "1935ec975092ab90e4745e311bb801bebcaca297ed1dc57fce774cf69b6f6c7e"
 
 #: How many events each case emits. Integer-valued, so it is immune to
 #: arithmetic drift and moves only when the rng is consumed differently.
-COUNT_FINGERPRINT = "1e15df39cb63e480a9e5cc5c797757a52156bcd13b576dbe260ba4ef5b594c50"
+COUNT_FINGERPRINT = "04c59eb066878db99a1a5a7ea7a127aae4b1a5f397c13be6f6d6e0be2a7a8794"
 
 CASE_COUNT = 576
-WAYPOINT_COUNT = 16135
+WAYPOINT_COUNT = 27458
 
 
 def _grid():

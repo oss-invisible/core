@@ -14,6 +14,7 @@ from _stroke_fakes import Clock, Engine
 from invisible_core.juggler import _pacing
 from invisible_core.juggler import actions as actions_module
 from invisible_core.juggler._behaviour import PageActs
+from invisible_core.juggler._motion import REPORT_PERIOD_MS
 from invisible_core.juggler.actions import Actions
 
 pytestmark = pytest.mark.unit
@@ -61,8 +62,8 @@ def test_a_hand_that_stood_still_moves_beside_and_back_at_two_instants_a_report_
     page.hover("#x", position=POINT)
     (left, beside), (back, onto) = _moves(engine)
     assert beside != POINT and onto == POINT
-    # The clock of the doubles is in seconds; the report of the persona in milliseconds.
-    assert (back - left) * 1000.0 >= page.motion.style.step_ms - 1e-6 >= _pacing.MIN_EVENT_INTERVAL_MS - 1e-6
+    # The clock of the doubles is in seconds; the period of the mouse in milliseconds.
+    assert (back - left) * 1000.0 >= REPORT_PERIOD_MS - 1e-6 >= _pacing.MIN_EVENT_INTERVAL_MS - 1e-6
 
 
 def test_without_a_persona_the_hand_jumps_beside_and_back(monkeypatch):

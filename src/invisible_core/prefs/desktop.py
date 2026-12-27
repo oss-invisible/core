@@ -106,8 +106,12 @@ _MIDDLE = "the Windows default of all.js and firefox.js; the Linux build keeps t
 _XP_WIN = "the XP_WIN default of StaticPrefList.yaml, all.js and firefox.js"
 _CACHE = "netwerk/cache2 CacheFileIOManager.cpp SmartCacheSize and CacheObserver.cpp MemoryCacheCapacity on a PC with room"
 _MIME_FILES = "uriloader/exthandler/unix/nsOSHelperAppService.cpp reads these files; the Windows handler reads none, and empty means no file"
+_MOUSE = "juggler/_motion.py REPORT_PERIOD_MS, the period the hand samples its points on: 125 Hz, the default rate of a USB mouse"
 
 BASELINE = (
+    # The report period of the mouse, in ms. The hand sends one point on it, and the engine groups the points of a frame
+    # by it, which is what getCoalescedEvents() of a pointermove gives a page: one sample per report, as on Windows.
+    fixed("zoom.stealth.input.report_period_ms", 8, source=_MOUSE),
     # The middle button as on Windows. The Linux build defaults to the X11 habit (modules/libpref/init/all.js
     # `middlemouse.paste` and `middlemouse.scrollbarPosition` true, browser/app/profile/firefox.js `general.autoScroll`
     # false), which a page reads: the host's selection is pasted into its field, the page does not autoscroll, and a
