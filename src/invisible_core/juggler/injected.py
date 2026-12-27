@@ -286,6 +286,10 @@ class _Ask:
 class InjectedScript:
     """One `InjectedScript` per frame, in the utility world."""
 
+    #: The page is gone (`detach`, or the engine's `Browser.detachedFromTarget`): no world is coming, in any frame,
+    #: and every wait for one ends. Set once, under `_contexts_changed`.
+    _page_gone = False
+
     def __init__(self, connection, session: str):
         self.c = connection
         self.session = session
@@ -304,9 +308,6 @@ class InjectedScript:
         #: Guarded by `_contexts_changed`, which a detach notifies: a wait for a world of a frame that left ends
         #: on it (`_world`).
         self._gone: "OrderedDict[str, None]" = OrderedDict()
-        #: The page is gone (`detach`, or the engine's `Browser.detachedFromTarget`): no world is coming, in any frame,
-        #: and every wait for one ends. Under `_contexts_changed`.
-        self._page_gone = False
         #: frameId -> how many documents of the frame the engine has announced (the creation of its main world). A wait
         #: for a world asks again when it changes: a world made on request is not made in the next document. Under
         #: `_contexts_changed`.
