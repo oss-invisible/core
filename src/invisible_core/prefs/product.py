@@ -8,6 +8,8 @@ _WELCOME = "a browser its person has used before: no welcome window, no default-
 _BRAND = "browser/branding/official/pref/firefox-branding.js (test_brand_prefs_are_the_cores.py)"
 _LOGIN = "DefaultLaunchOnLogin's own record that the decision was taken (Firefox 157)"
 _TERMS = "TelemetryReportingPolicy.sys.mjs, measured on official 159.0 (test_first_run_is_declared.py)"
+_NOTICE = ("Nimbus rollout updated-privacy-notice-notification-dec-2026 (main/nimbus-desktop-experiments of "
+           "firefox.settings.services.mozilla.com): its targeting and what its bar writes when it is shown")
 _KEYS = "the keys every retail Firefox carries in omni.ja, byte for byte"
 _FISSION = "desktop Firefox's Fission defaults (test_fission_strategy1_prefs.py)"
 _UPLOAD = "BackgroundParentImpl::RecvPFileCreatorConstructor; not readable from a page"
@@ -34,7 +36,11 @@ BASELINE = (
     # window exists.
     fixed("browser.preonboarding.enabled", False, source=_TERMS),
     fixed("termsofuse.acceptedVersion", 4, source=_TERMS),
-    fixed("termsofuse.acceptedDate", "1785573000000", source=_TERMS),
+    # And the notice of the updated privacy terms is already seen. The rollout updated-privacy-notice-notification-dec-2026
+    # shows a bar over the page at startup to a Firefox of version 162 or later whose acceptance is older than
+    # 1797249600000. The bar itself writes, when it is shown, the first acceptance and the time it was shown: these two.
+    fixed("termsofuse.acceptedDate", "1797336000000", source=_NOTICE),
+    fixed("termsofuse.firstAcceptedDate", "1785573000000", source=_NOTICE),
     # Read by the engine's StealthApiKeys.sys.mjs. Without a declaration it returns "" and turns the provider off.
     fixed("zoom.stealth.apikey.google_location_service", "AIzaSyB0mAay6Zu8JTU8XTQtXJLri9eY9wISq6o", source=_KEYS),
     fixed("zoom.stealth.apikey.google_safebrowsing", "AIzaSyC7jsptDS3am4tPx4r3nxis7IMjBc5Dovo", source=_KEYS),

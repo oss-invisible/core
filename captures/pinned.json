@@ -373,8 +373,8 @@
         "items_keys": [
           "surface.media.capabilities"
         ],
-        "covers": "video/avc, hevc, vp8, vp9 and av1: supported, smooth and power efficient true, i.e. swhw: equal to the table",
-        "differs": "audio/mp4a-latm: the table says `sw` (Windows decodes audio in software) but the capture reports audio.aac power efficient true, so the rule that gives swhw for the video rows gives swhw here too: the table cannot be regenerated from the capture by one rule"
+        "covers": "video/avc, vp8, vp9 and av1: supported, smooth and power efficient true, i.e. swhw: equal to the table",
+        "differs": "video/hevc: the captured PC has the HEVC Video Extensions and answers true; the table says `no`, a retail Windows without them, because the engine has no HEVC decoder of its own. audio/mp4a-latm: the table says `sw` (Windows decodes audio in software) but the capture reports audio.aac power efficient true, so the rule that gives swhw for the video rows gives swhw here too: the table cannot be regenerated from the capture by one rule"
       },
       "host_needed": "Windows 11 + GPU, headed (hardware decoders)"
     },
@@ -445,8 +445,8 @@
         "items_keys": [
           "surface.media.capabilities"
         ],
-        "covers": "5 of the 10 rows are covered by the capture and equal: mp4 avc1 111, mp4 hvc1 111, mp4 av01 111, webm vp09 111, webm vp8 110",
-        "differs": "not probed by the capture page, so the table cannot be generated: mp4 avc3, mp4 hev1, mp4 vp09, webm av01, webm vp9 (the capture's vp9 row asks for the vp09 string). The page needs those ten content types"
+        "covers": "4 of the 10 rows are covered by the capture and equal: mp4 avc1 111, mp4 av01 111, webm vp09 111, webm vp8 110",
+        "differs": "mp4 hvc1 and hev1 are 000, a retail Windows without the HEVC Video Extensions (R19.decode), while the captured PC has them. Not probed by the capture page, so the table cannot be generated: mp4 avc3, mp4 vp09, webm av01, webm vp9 (the capture's vp9 row asks for the vp09 string). The page needs those ten content types"
       },
       "host_needed": "Windows 11 + GPU, headed"
     },

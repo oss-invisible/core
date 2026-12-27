@@ -28,6 +28,7 @@ import urllib3
 
 from _tunnel_lab import EXIT4, laboratory
 from invisible_core import _geo
+from invisible_core._trust import Trust
 from test_one_measure_of_the_exit_resolves_the_proxy_name_once import https_proxy_by_name  # noqa: F401 - the fixture of an HTTPS proxy of the laboratory
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
@@ -35,6 +36,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 
 @pytest.fixture
 def lab(monkeypatch, tmp_path):
+    monkeypatch.setattr(_geo, "_SharedTrust", Trust)   # this file is about the trust: the real one, whatever conftest.py gives
     yield from laboratory(monkeypatch, tmp_path)
 
 

@@ -131,15 +131,16 @@ def without_the_hosts(env: Dict[str, str]) -> Dict[str, str]:
             and (not k.upper().startswith(families) or k.upper() in passed)}
 
 
-def declared_locale(tag: Optional[str]) -> Dict[str, str]:
+def declared_locale(languages: Optional[str]) -> Dict[str, str]:
     """The language of the machine, as the session declares it, in the three variables a process reads it from.
 
     Fontconfig's default language, the language the engine gives to text with no `lang`, and the C library's
     locale come from `LANG`/`LC_ALL`/`LANGUAGE`; the host's are gone (`without_the_hosts`), so what
-    they say is the session's `intl.locale.requested` (`tag`) (`it-IT` -> `it_IT.UTF-8`, `it`). Nothing declared, nothing
-    written. A process has ONE value of each, a context may have its own language: the engine answers a context
-    from the context's declaration, this is the floor under it."""
-    tag = str(tag or "").strip()
+    they say is the first of the session's `intl.accept_languages` (`languages`: `it-IT, it` -> `it_IT.UTF-8`, `it`),
+    which is not the build in `intl.locale.requested`. Nothing declared, nothing written. A process has ONE value of
+    each, a context may have its own language: the engine answers a context from the context's declaration, this is
+    the floor under it."""
+    tag = str(languages or "").split(",")[0].strip()
     if not tag:
         return {}
     parts = tag.replace("_", "-").split("-")
@@ -151,7 +152,7 @@ def declared_locale(tag: Optional[str]) -> Dict[str, str]:
     return {"LANG": posix, "LC_ALL": posix, "LANGUAGE": language}
 
 
-def declared(locale_tag: Optional[str] = None) -> Dict[str, str]:
+def declared(languages: Optional[str] = None) -> Dict[str, str]:
     """What the core writes into the engine's environment, always: the display backend, no crash reporter,
     the toolkit's configuration away from the host's (`away_from_the_host`) and the language of the session
     (`declared_locale`), over whatever the host or the caller carried."""
@@ -159,7 +160,7 @@ def declared(locale_tag: Optional[str] = None) -> Dict[str, str]:
     out.update(DISPLAY_BACKEND)
     out.update(NO_CRASH_REPORTER)
     out.update(away_from_the_host())
-    out.update(declared_locale(locale_tag))
+    out.update(declared_locale(languages))
     return out
 
 
@@ -251,7 +252,7 @@ def a_cache_it_can_write(env: Mapping[str, str]) -> Dict[str, str]:
     return {"XDG_CACHE_HOME": ours}
 
 
-def compose(env: Mapping[str, str], locale_tag: Optional[str] = None,
+def compose(env: Mapping[str, str], languages: Optional[str] = None,
             windows_version: Optional[str] = None, *, client: Optional[str] = None) -> Dict[str, str]:
     """The environment of the engine's process out of the raw material `env`: the host's families out,
     the declared values in, and the session's Windows version (`with_the_windows_version`) in, or both of its
@@ -259,5 +260,5 @@ def compose(env: Mapping[str, str], locale_tag: Optional[str] = None,
     `launch.build_launch_env` has to be given the same version, or it takes the one that environment carried away.
     The same holds for `client`, the name written for the diary (`tracking.with_the_tracking`)."""
     result = without_the_hosts(dict(env))
-    result.update(declared(locale_tag))
+    result.update(declared(languages))
     return tracking.with_the_tracking(with_the_windows_version(result, windows_version), client)

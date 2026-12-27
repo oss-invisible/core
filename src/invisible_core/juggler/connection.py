@@ -1662,7 +1662,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
           argv_extra: Optional[list] = None, env: Optional[dict] = None,
           ready_timeout: Optional[float] = 60.0,
           proxy_command: Tuple[str, Dict[str, Any]],
-          locale: Optional[str] = None,
+          languages: Optional[str] = None,
           windows_version: Optional[str] = None,
           client: Optional[str] = None) -> Connection:
     """Launches Firefox over the pipe and returns an already-ready
@@ -1672,8 +1672,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     (`_engine_env.compose`): what the host's carries of the engine's families (`MOZ_*`, the GL and
     toolkit ones), of the zone and of the language never reaches the engine, whoever built `env`
     (`None` is `os.environ`; the served path hands the client's), and the core writes its own over it.
-    `locale` is the session's language (`intl.locale.requested`), from which `LANG`, `LC_ALL` and
-    `LANGUAGE` are written; none declared, none written.
+    `languages` is the session's language list (`intl.accept_languages`), from whose first entry `LANG`, `LC_ALL`
+    and `LANGUAGE` are written; none declared, none written.
 
     `windows_version` is the session's declared Windows version (``10.0.<build>.<ubr>``,
     `windows_version.windows_version_to_declare(seed)`), written into `STEALTHFOX_WINDOWS_VERSION` and
@@ -1727,7 +1727,7 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
         argv.append("-first-startup")
     argv.append("-silent")
 
-    full_env = _engine_env.compose(os.environ if env is None else env, locale, windows_version, client=client)
+    full_env = _engine_env.compose(os.environ if env is None else env, languages, windows_version, client=client)
     full_env.update(_engine_env.a_cache_it_can_write(full_env))
     full_env.update(_engine_env.at_start(headless))
     left = deadline.left(1.0)

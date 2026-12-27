@@ -62,8 +62,8 @@ class SessionLocale:
 
     languages: Tuple[str, ...]
     region: Optional[str] = None
-    #: The language of Firefox itself (``intl.locale.requested``), when it is not the first of the list: the persona file holds it as a
-    #: value of its own (`persona_file`, ``firefox_language``). None is the first language, as a launch decides it.
+    #: The language of Firefox itself (``intl.locale.requested``) when the caller sets it: the persona file holds it as a value of
+    #: its own (`persona_file`, ``firefox_language``). None is the build of the first language, as a launch decides it.
     firefox_language: Optional[str] = None
 
     def __post_init__(self) -> None:
@@ -82,6 +82,13 @@ class SessionLocale:
         with and therefore what the page reads.
         """
         return self.languages[0]
+
+    @property
+    def application_locale(self) -> str:
+        """``intl.locale.requested``: the build this Firefox runs as, whose interface texts a page reads (validation messages,
+        control labels, error pages). It is a build and not the first tag of the list: the Italian build is ``it`` and declares
+        ``it-IT`` first, and there is no ``de-DE`` build."""
+        return self.firefox_language or _build_of(self.primary)
 
     @property
     def accept_languages(self) -> str:
@@ -419,6 +426,41 @@ def _country_build(country: str, egress_ip: Optional[str]) -> str:
         if point < 0:
             return build
     return shares[-1][0]
+
+
+#: The region of the languages Firefox builds once per region, for a tag whose country does not choose: CLDR likely subtags
+#: (``en`` -> ``en_Latn_US``, ``es`` -> ``es_Latn_ES``, ``pt`` -> ``pt_Latn_BR``).
+_LIKELY_BUILD = {"en": "en-US", "es": "es-ES", "pt": "pt-BR"}
+
+
+def _build_of(tag: str) -> str:
+    """The Firefox build of a user whose first language is ``tag``: one of `_FIREFOX_BUILDS`.
+
+    The tag itself, ``language-REGION`` or ``language``, whichever is a build; else the only build of the language. Chinese
+    is chosen by script (Traditional is ``zh-TW``). English, Spanish and Portuguese take the build with the highest share in
+    the tag's country (`_COUNTRY_FIREFOX_BUILDS`), else the likely region. A language no build ships runs the build most
+    people of the tag's country run, else en-US.
+    """
+    parts = tag.replace("_", "-").split("-")
+    lang = parts[0].lower()
+    region = next((p.upper() for p in parts[1:] if (len(p) == 2 and p.isalpha()) or (len(p) == 3 and p.isdigit())), "")
+    if lang == "ca" and "valencia" in tag.lower():
+        return "ca-valencia"
+    exact = {build.lower(): build for build in _FIREFOX_BUILDS}
+    for candidate in (tag.replace("_", "-"), "%s-%s" % (lang, region), lang):
+        if candidate.lower() in exact:
+            return exact[candidate.lower()]
+    builds = sorted(build for build in _FIREFOX_BUILDS if build.split("-")[0] == lang)
+    if len(builds) == 1:
+        return builds[0]
+    if lang == "zh":
+        traditional = any(p.lower() == "hant" for p in parts[1:]) or region in ("TW", "HK", "MO")
+        return "zh-TW" if traditional else "zh-CN"
+    shares = _COUNTRY_FIREFOX_BUILDS.get(region, ())
+    if builds:
+        in_country = [(weight, build) for build, weight in shares if build in builds]
+        return max(in_country)[1] if in_country else _LIKELY_BUILD[lang]
+    return max(shares, key=lambda share: share[1])[0] if shares else DEFAULT_LOCALE
 
 
 def _language_list(tag: str) -> str:

@@ -50,6 +50,8 @@ MODIFIERS = ("Alt", "AltGraph", "Control", "Meta", "Shift")
 #: `toModifiersMask2` of the bundle. Juggler translates it itself into
 #: `nsIDOMWindowUtils.MODIFIER_*`, so these are the numbers that belong here.
 MODIFIER_MASK = {"Alt": 1, "Control": 2, "Shift": 4, "Meta": 8}
+#: The modifiers an action's `modifiers=` can name, in the order their keys are pressed (`kModifiers` in Playwright's input.ts).
+ACTION_MODIFIERS = ("Alt", "Control", "Meta", "Shift")
 
 #: ⛔ And this is YET ANOTHER encoding, for the `buttons` field: read in
 #: `toButtonsMask2`. **Right and middle are swapped** relative to the
@@ -562,6 +564,73 @@ class Keyboard:
         keyboard (`@` on an Italian one, `[` on a German one)."""
         d = self._closure.get(key)
         return bool(d and d.get("needs_altgr"))
+
+    # ── the modifiers of an action ───────────────────────────────────────────
+    @contextlib.contextmanager
+    def modifiers_held(self, names):
+        """For the time of one action: the keys of its `modifiers=` pressed as a user presses them, and the keys as before afterwards.
+
+        ⛔ A MOUSE EVENT WITH `ctrlKey` AND NO `keydown` OF CONTROL IS WHAT NO KEYBOARD PRODUCES, and a page listens to both. So a
+        modifier asked of an action is a key that goes down and comes up, and the mask of every mouse event is read from what the
+        keyboard holds (`modifier_mask`): there is no second count of it.
+
+        As Playwright's `ensureModifiers` (input.ts, asked by dom.ts for every pointer action): exactly the keys named are down
+        while the block runs, so a modifier already down and named stays down and is not pressed again, and one already down that
+        is not named comes up for the block and goes down again after it. `None` changes nothing. `ControlOrMeta` is Control, the
+        persona being Windows. The keys come back as they were when the block raises too.
+
+        With a persona the first key goes down its lead before the action starts and comes up its lag after the action ends, the
+        timing of the same hand's Shift (`_plan_shift`); without one there is no wait, as with humanising off everywhere else."""
+        if names is None:
+            yield
+            return
+        wanted = set()
+        for name in names:
+            key = "Control" if name == "ControlOrMeta" else name
+            if key not in ACTION_MODIFIERS:
+                raise ValueError("Unknown modifier %s" % name)
+            wanted.add(key)
+        before = self._modifier_codes()
+        target = {key: before.get(key) or [key] for key in ACTION_MODIFIERS if key in wanted}
+        lead_ms, lag_ms = self._plan_shift(1)[0] if target != before else (0.0, 0.0)
+        try:
+            self._turn_modifiers(target, after_ms=lead_ms)
+            yield
+        except BaseException:
+            # What failed is the error the caller gets; a page that is gone has no key left to release.
+            with contextlib.suppress(Exception):
+                self._turn_modifiers(before, before_ms=lag_ms)
+            raise
+        self._turn_modifiers(before, before_ms=lag_ms)
+
+    def _modifier_codes(self) -> dict:
+        """The keys of the four modifiers that are down, `{"Control": ["ControlRight"]}`."""
+        held: dict = {}
+        for code in sorted(self.pressed):
+            key = (self._closure.get(code) or {}).get("key")
+            if key in ACTION_MODIFIERS and key in self.modifiers:
+                held.setdefault(key, []).append(code)
+        return held
+
+    def _turn_modifiers(self, target: dict, *, before_ms: float = 0.0, after_ms: float = 0.0) -> None:
+        """Release and press until the keys of the four modifiers down are those of `target`, in one stroke, in Playwright's order:
+        `before_ms` pass before the first event and `after_ms` after the last."""
+        held = self._modifier_codes()
+        turns = []
+        for key in ACTION_MODIFIERS:
+            down, wanted = held.get(key, []), target.get(key, [])
+            turns += [(self.up, code) for code in down if code not in wanted]
+            turns += [(self.down, code) for code in wanted if code not in down]
+        if not turns:
+            return
+        with self._stroking() as stroke:
+            if before_ms:
+                stroke.hold_until(before_ms)
+                self._due(before_ms)
+            for turn, code in turns:
+                turn(code)
+            if after_ms:
+                stroke.hold_until(self._at + after_ms)
 
     # ── the verbs ────────────────────────────────────────────────────────────
     @contextlib.contextmanager

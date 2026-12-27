@@ -272,6 +272,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_the_desktop_of_the_host_does_not_reach_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the engine inherited the names with which the host describes its desktop (XDG_CURRENT_DESKTOP, DESKTOP_SESSION, GTK_THEME and others), so Gecko chose the window decorations and the frame a page measures from the machine it ran on",
+  "fix": "oss-invisible/core@9a98067e11c269d2ce968e1ca6f33bd657d3f236",
+  "pr": "oss-invisible/core#547",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_prefs_sections.py::test_a_persona_declares_the_windows_look_and_feel_integer",
   "os": [
    "linux",
@@ -1104,6 +1115,39 @@
    "why": "the engine asks no STUN server for the exit, so the core writes it no list: the test that pinned the pref holds its absence",
    "pr": "oss-invisible/core#527"
   }
+ },
+ {
+  "test": "tests/test_the_default_selection_of_windows_runs_on_two_runners.py::test_the_windows_job_of_the_default_selection_runs_every_part",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows job of the default selection ran out of the 40 minutes of its step on a windows-2025 runner 1.7 times slower than the usual one, with no test at fault (run 52051075426)",
+  "fix": "oss-invisible/core@31223f8e63ff5c6a15d13e5db6df753641140582",
+  "pr": "oss-invisible/core#551",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_default_selection_of_windows_runs_on_two_runners.py::test_a_measure_whose_requests_are_refused_reads_no_certificate_authority",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every seed a hermetic test made read the certificate authorities of the system, about 140 ms, for requests that are refused and never made: most of the time of the sweeps over many seeds",
+  "fix": "oss-invisible/core@31223f8e63ff5c6a15d13e5db6df753641140582",
+  "pr": "oss-invisible/core#551",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_default_selection_of_windows_runs_on_two_runners.py::test_the_legs_of_the_suite_run_every_part",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "7 of the 8 legs of the suite ran out of the 35 minutes of the job with no test at fault (run 52055391908): the seconds of the tests had doubled and each leg ran on one runner",
+  "fix": "oss-invisible/core@3e44058334f06e1a1fbca08c0684a6e3cc5cf693",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv4",
@@ -2727,6 +2771,39 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_press_the_page_took_the_element_from_is_not_lost.py::test_the_second_press_is_later_than_the_double_click_time",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a press that made no click was pressed again within the double-click time of Windows, so the engine counted it as the second of a double click: the page read detail 2 and dblclick, a double click the client never asked for (F399)",
+  "fix": "oss-invisible/core@eb01ab3983687cabd4c4c09acad1d77b8a50dcf4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_press_the_page_took_the_element_from_is_not_lost.py::test_an_action_with_no_time_for_that_wait_does_not_press_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an action with less time left than the double-click time pressed again all the same, and the page read a double click the client never asked for (F399)",
+  "fix": "oss-invisible/core@eb01ab3983687cabd4c4c09acad1d77b8a50dcf4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_press_the_page_took_the_element_from_is_not_lost.py::test_the_hand_stops_before_it_presses_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pause before a second press was one hesitation alone, well under the double-click time of Windows (F399)",
+  "fix": "oss-invisible/core@eb01ab3983687cabd4c4c09acad1d77b8a50dcf4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_launch_with_a_generation_of_25_hours_does_not_wait_and_the_next_one_has_the_renewed_state",
   "os": [
    "linux",
@@ -3364,6 +3441,39 @@
   "fix": "oss-invisible/core@e47fa9f86e80627933abd23e8eaf518336162276",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_an_empty_error_answer_is_a_response.py::test_goto_answers_the_navigation_of_an_error_status_with_no_body",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto and reload of a 4xx or 5xx with an empty body raised NS_ERROR_NET_EMPTY_RESPONSE or NS_ERROR_NET_ERROR_RESPONSE instead of returning the Response, so response.status could not be read",
+  "fix": "oss-invisible/core@a60df59ce0683597aaf420839930de8ffba1ae24",
+  "pr": "oss-invisible/core#550",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_an_empty_error_answer_is_a_response.py::test_goto_of_a_frame_below_ends_on_the_error_page_of_an_error_status_with_no_body",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "in a frame below, a goto or a click that navigates to an error status with no body waited out its whole timeout, because the engine tells the error page as an abort and never as a commit",
+  "fix": "oss-invisible/core@a60df59ce0683597aaf420839930de8ffba1ae24",
+  "pr": "oss-invisible/core#550",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_an_empty_error_answer_is_a_response.py::test_an_answer_with_no_length_ends_on_its_error_page_and_is_told_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an error status whose answer has no Content-Length and no body still raised, or waited out the timeout in a frame, because the engine learns it is empty only once the error page took its place",
+  "fix": "oss-invisible/core@7c2f8ed161cc73b6ae69b17af7498fc187bf9514",
+  "pr": "oss-invisible/core#550",
+  "added": "2026-12-26"
  },
  {
   "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_a_release_pull_request_under_any_branch_name_is_judged",

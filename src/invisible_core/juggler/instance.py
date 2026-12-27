@@ -238,7 +238,7 @@ def launch(executable: str, *, prefs: Optional[Dict] = None,
                                  argv_extra=list(args or []),
                                  ready_timeout=ready_timeout,
                                  proxy_command=proxy_command,
-                                 locale=browser_prefs.get("intl.locale.requested"),
+                                 languages=browser_prefs.get("intl.accept_languages"),
                                  windows_version=None if seed is None else windows_version_to_declare(seed),
                                  client=client)
     except connection.ReplyTimeout:

@@ -17,14 +17,43 @@ from _retail_scripts import ROOT, load
 pytestmark = pytest.mark.unit
 
 req = load("capture_request")
+port_release = load("port_release")
 GOOD = {"firefox_version": "159.0", "dpr": [1]}
 
 
-def test_the_committed_request_is_valid_and_is_159():
+def test_the_committed_request_is_valid_and_is_of_the_release_the_branch_serves():
+    expected = {"firefox_version": port_release.served(), "dpr": [1]}
     committed = json.loads((ROOT / "captures" / "REQUEST.json").read_text(encoding="utf-8"))
-    assert committed == {"firefox_version": "159.0", "dpr": [1]}
-    assert req.load(ROOT / "captures" / "REQUEST.json") == GOOD
-    assert req.labels(GOOD) == ["1"]
+    assert committed == expected
+    assert req.load(ROOT / "captures" / "REQUEST.json") == expected
+    assert req.labels(expected) == ["1"]
+
+
+def test_the_release_is_the_port_declaration_s_while_one_is_open_and_the_seal_s_after(tmp_path):
+    seal = tmp_path / port_release.SEAL
+    seal.parent.mkdir(parents=True)
+    seal.write_text(json.dumps({"upstream_version": "159.0"}), encoding="utf-8")
+    assert port_release.served(tmp_path) == "159.0"
+    (tmp_path / port_release.PORT).write_text(json.dumps({"upstream_version": "162.0.2"}), encoding="utf-8")
+    assert port_release.served(tmp_path) == "162.0.2"
+    assert port_release.released(tmp_path) == "159.0"  # the release a port leaves stays the seal's
+
+
+def test_one_command_writes_the_release_into_the_requests_and_nothing_else(tmp_path, capsys):
+    before = {port_release.REQUEST: '{\n  "firefox_version": "159.0",\n  "dpr": [1]\n}\n',
+              port_release.GEOMETRY: '{"firefox_version": "159.0", "dpr": [1, 1.25], "round": 13}\n'}
+    for path, text in before.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_bytes(text.encode("utf-8"))
+
+    assert port_release.main(["--captures", "162.0.2"], tmp_path) == 0
+    assert (tmp_path / port_release.GEOMETRY).read_bytes() == before[port_release.GEOMETRY].encode("utf-8")
+    assert port_release.main(["--captures", "162.0.2", "--geometry"], tmp_path) == 0
+    for path, text in before.items():
+        assert (tmp_path / path).read_bytes() == text.replace("159.0", "162.0.2").encode("utf-8")
+
+    with pytest.raises(req.RequestError, match="firefox_version"):
+        port_release.main(["--captures", "162.0b1"], tmp_path)
 
 
 @pytest.mark.parametrize("version", ["159.0", "159.0.1", "150.0", "99.1", "1000.0"])

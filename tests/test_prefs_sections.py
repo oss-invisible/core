@@ -93,7 +93,7 @@ def test_the_locale_defaults_to_en_US_and_normalises_underscores():
     assert "general.useragent.locale" not in _locale_prefs("it_IT")
 
     prefs = _locale_prefs("it_IT")
-    assert prefs["intl.locale.requested"] == "it-IT"
+    assert prefs["intl.locale.requested"] == "it"
 
 
 def test_the_locale_override_carries_the_whole_accept_language_list():
@@ -124,7 +124,7 @@ def test_the_locale_override_carries_the_whole_accept_language_list():
     prefs = _locale_prefs("fr-FR")
     assert prefs["juggler.locale.override"] == prefs["intl.accept_languages"]
     assert prefs["juggler.locale.override"] == "fr-FR, fr, en-US, en"
-    assert prefs["intl.locale.requested"] == "fr-FR"
+    assert prefs["intl.locale.requested"] == "fr"
 
 
 @pytest.mark.unit
@@ -132,29 +132,18 @@ def test_the_primary_tag_of_the_list_is_what_every_tag_shaped_pref_says():
     """The case this test pinned is now DECIDED, and the decision is read here.
 
     `BrowsingContext`'s DidSet takes the PRIMARY TAG of the override to fix
-    Intl's default locale, and with the real table that tag does not always
-    coincide with the requested locale:
+    Intl's default locale, so navigator.language and Intl answer the tag asked
+    for: it is the first of the list.
 
-        requested it-IT -> list "it-IT, it, en-US, en" -> primary it-IT
-        requested fr-FR -> list "fr, fr-FR, en-US, en" -> primary fr
-        requested en-AU -> list "en-US, en"            -> primary en-US
-
-    (that was the table taken whole, until 36.32.x; since 36.33.0 the
-    requested tag goes first and the table gives the tail, so the primary IS
-    the requested tag)
-
-    Until 36.x this test was named "the primary tag of the list is not always
-    the requested locale" and asserted that `intl.locale.requested` DIFFERED
-    from the primary for fr-FR, leaving the remedy open. The remedy went into
-    the core's one language decision (`decide_session_locale`): every
-    tag-shaped value is the primary, so navigator.language, Intl and the
-    locale prefs give one answer.
+    `intl.locale.requested` is something else: the Firefox this machine runs,
+    one of the builds of shipped-locales, whose interface texts a page reads.
+    No build is called it-IT, fr-FR or en-AU.
     """
-    for tag, primary in (("it-IT", "it-IT"), ("fr-FR", "fr-FR"), ("en-AU", "en-AU")):
+    for tag, build in (("it-IT", "it"), ("fr-FR", "fr"), ("en-AU", "en-US")):
         prefs = _locale_prefs(tag)
         first = prefs["juggler.locale.override"].split(",")[0].strip()
-        assert first == primary, tag
-        assert prefs["intl.locale.requested"] == first, tag
+        assert first == tag, tag
+        assert prefs["intl.locale.requested"] == build, tag
 
 
 def _zone_pref(zone):
