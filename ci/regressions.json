@@ -4209,7 +4209,7 @@
    "windows"
   ],
   "defect": "a user with no home directory (HOME unset, no passwd entry) got an error of the client, raised while it named the tracking directory, and the browser was never started",
-  "fix": "oss-invisible/core@d22400929d8a5a8b8e02ad6d7bcabc6722aef871",
+  "fix": "oss-invisible/core@e3aa24afc0a65e81becd4f46f1059596df193201",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
