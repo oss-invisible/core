@@ -3969,5 +3969,27 @@
   "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_clock_ahead_keeps_no_renewed_key_and_is_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A computer whose clock is days ahead saved the renewed tracking key, over already by that clock: the browser stopped saying the key had expired, and nothing said that the clock was wrong",
+  "fix": "oss-invisible/core@1678f93ffe3f8fdaffe17fc8294fbd6459e0d972",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_clock_ahead_is_said_for_the_key_a_diary_brings_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A computer whose clock is days ahead saved the renewed tracking key, over already by that clock: the browser stopped saying the key had expired, and nothing said that the clock was wrong",
+  "fix": "oss-invisible/core@1678f93ffe3f8fdaffe17fc8294fbd6459e0d972",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
