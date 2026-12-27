@@ -1072,6 +1072,22 @@ def test_a_launch_hands_the_engine_the_directory_and_the_client(spawn, tmp_path)
     assert os.path.exists(os.path.join(folder, "install"))
 
 
+def test_the_secret_of_the_laboratory_is_never_given_to_the_engine(spawn, tmp_path, monkeypatch):
+    """A run of the tests holds the secret its keys are signed with, and a crash file of the engine can hold the
+    environment of the engine: the secret is in no environment the engine is started with, however it is cased, and
+    stays in that of the process that signs."""
+    folder = _stored(tmp_path / "with-a-key", _key("lab", int(time.time()) + DAY))
+    env = launch.build_launch_env({}, exit_has_no_ipv4=False, base_env={
+        environment.TRACKING_DIR: folder, lab.SECRET.title(): "not-for-the-engine"})
+    assert not [name for name in env if name.upper() == lab.SECRET]
+    monkeypatch.setenv(lab.SECRET, "not-for-the-engine")
+    monkeypatch.setenv(environment.TRACKING_DIR, folder)
+    with pytest.raises(_Spawned) as caught:
+        _launch(tmp_path, None)
+    assert not [name for name in caught.value.env if name.upper() == lab.SECRET]
+    assert os.environ[lab.SECRET] == "not-for-the-engine"
+
+
 @pytest.mark.parametrize("client, name", [
     (None, "invisible-core/%s" % __version__),
     ("invisible-playwright/1.2.3", "invisible-playwright/1.2.3"),

@@ -24,7 +24,7 @@ from typing import List, Optional
 from .. import environment, tracking
 
 #: The secret of the laboratory, in the environment of a run that has it.
-SECRET = "TRACKING_LAB_KEY"
+SECRET = tracking.LAB_SECRET
 #: The server of a laboratory key when no test asks anything of it: a loopback port nothing listens on.
 NOWHERE = "http://127.0.0.1:9"
 #: How long a laboratory key is valid, in seconds; an engine refuses more than two days.
