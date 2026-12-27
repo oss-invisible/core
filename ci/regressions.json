@@ -228,6 +228,17 @@
   }
  },
  {
+  "test": "tests/test_the_hand_of_a_seed_does_not_follow_the_libm.py::test_the_quantiles_of_a_seed_do_not_follow_the_erf_of_the_c_library[above]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the quantiles of a hand read the erf of the C library, which differs by one float between two versions of glibc and the Windows runtime, so one seed gave another hand on another machine",
+  "fix": "oss-invisible/core@bf7defda292c69373fb49f2224eb908c779d1661",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_environment_of_the_engine_is_born_filtered.py::test_compose_writes_the_core_s_toolkit_variables_over_the_hosts",
   "os": [
    "linux",
