@@ -29,6 +29,7 @@ from __future__ import annotations
 import os
 import pathlib
 import ssl
+import threading
 
 import pytest
 
@@ -97,6 +98,22 @@ def pytest_configure(config):
         "    export INVISIBLE_CORE_AUTOFIX=off\n\n"
         "  The second line matters: without it the next consumer import undoes\n"
         "  the first.")
+
+
+@pytest.fixture
+def later(monkeypatch):
+    """`later(delay, act, *args)` starts its timer when a call of the test's thread says it is about to wait, not before: the call
+    has written its command and taken its mark by then, so what the timer delivers comes after them however long the thread is
+    held."""
+    from invisible_core.juggler import waiting
+
+    pending = []
+
+    def said(_for_reply):
+        while pending:
+            pending.pop(0).start()
+    monkeypatch.setattr(waiting, "about_to_wait", said)
+    return lambda delay, act, *args: pending.append(threading.Timer(delay, act, args))
 
 
 @pytest.fixture(autouse=True)
