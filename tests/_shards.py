@@ -1,4 +1,4 @@
-"""The default selection of Windows runs on two runners (ci.yml, `default-selection-stays-inside-windows`): which tests each one runs.
+"""The default selection runs on two runners (ci.yml, `default-selection-stays-inside` and `-windows`, `tests`): which tests each one runs.
 
 A test file goes to one runner, whole, and the files take the runners in turn in the order of their names. The exception is the file
 whose tests are most of the time of one worker (``SPLIT_BY_TEST``): its tests take the runners in turn. Together the runners run every
