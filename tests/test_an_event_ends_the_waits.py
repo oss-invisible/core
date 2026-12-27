@@ -36,9 +36,9 @@ def _pipes():
     return Connection(to_w, from_r), to_r, from_w
 
 
-def _later(fd, delay, *messages):
+def _later(later, fd, delay, *messages):
     data = b"".join(json.dumps(m).encode() + b"\x00" for m in messages)
-    threading.Timer(delay, os.write, (fd, data)).start()
+    later(delay, os.write, fd, data)
 
 
 def _dialog(session, kind="alert"):
@@ -46,10 +46,10 @@ def _dialog(session, kind="alert"):
             "params": {"dialogId": "D1", "type": kind, "message": "hi"}}
 
 
-def test_a_dialog_ends_the_call_its_session_is_waiting_on():
+def test_a_dialog_ends_the_call_its_session_is_waiting_on(later):
     c, _to_r, from_w = _pipes()
     c.end_waits_when("S1", _dialogs)
-    _later(from_w, 0.2, _dialog("S1"))
+    _later(later, from_w, 0.2, _dialog("S1"))
     began = time.monotonic()
     with pytest.raises(Interrupted) as caught:
         c.send("Runtime.callFunction", {}, session="S1", timeout=3)
@@ -58,17 +58,17 @@ def test_a_dialog_ends_the_call_its_session_is_waiting_on():
     assert caught.value.params["message"] == "hi"
     # The reply that comes once the dialog is answered is nobody's, and the
     # next command gets its own.
-    _later(from_w, 0.1, {"id": 1, "result": {"late": True}},
+    _later(later, from_w, 0.1, {"id": 1, "result": {"late": True}},
            {"id": 2, "result": {"mine": True}})
     assert c.send("Runtime.evaluate", {}, session="S1", timeout=3) == {"mine": True}
 
 
-def test_the_subscribers_have_the_event_before_the_call_wakes():
+def test_the_subscribers_have_the_event_before_the_call_wakes(later):
     c, _to_r, from_w = _pipes()
     c.end_waits_when("S1", _dialogs)
     seen = []
     c.add_listener(lambda method, params, session: seen.append(method))
-    _later(from_w, 0.2, _dialog("S1"))
+    _later(later, from_w, 0.2, _dialog("S1"))
     with pytest.raises(Interrupted):
         c.send("Runtime.callFunction", {}, session="S1", timeout=3)
     assert seen == ["Page.dialogOpened"]
@@ -76,24 +76,24 @@ def test_the_subscribers_have_the_event_before_the_call_wakes():
 
 @pytest.mark.parametrize("event", [_dialog("S2"), _dialog("S1", "beforeunload")],
                          ids=["another-session", "not-in-the-rule"])
-def test_an_event_outside_the_rule_ends_nothing(event):
+def test_an_event_outside_the_rule_ends_nothing(later, event):
     c, _to_r, from_w = _pipes()
     c.end_waits_when("S1", _dialogs)
-    _later(from_w, 0.1, event)
-    _later(from_w, 0.4, {"id": 1, "result": {"answered": True}})
+    _later(later, from_w, 0.1, event)
+    _later(later, from_w, 0.4, {"id": 1, "result": {"answered": True}})
     assert c.send("Runtime.callFunction", {}, session="S1",
                   timeout=3) == {"answered": True}
 
 
-def test_without_a_rule_a_dialog_ends_nothing_and_the_rule_comes_off():
+def test_without_a_rule_a_dialog_ends_nothing_and_the_rule_comes_off(later):
     c, _to_r, from_w = _pipes()
-    _later(from_w, 0.1, _dialog("S1"))
-    _later(from_w, 0.3, {"id": 1, "result": {"answered": True}})
+    _later(later, from_w, 0.1, _dialog("S1"))
+    _later(later, from_w, 0.3, {"id": 1, "result": {"answered": True}})
     assert c.send("Runtime.callFunction", {}, session="S1",
                   timeout=3) == {"answered": True}
     c.end_waits_when("S1", _dialogs)
     c.end_waits_when("S1", None)
-    _later(from_w, 0.1, _dialog("S1"))
+    _later(later, from_w, 0.1, _dialog("S1"))
     with pytest.raises(ReplyTimeout):
         c.send("Runtime.callFunction", {}, session="S1", timeout=0.5)
 
@@ -113,10 +113,9 @@ def _page():
     return c, v
 
 
-def test_a_dialog_ends_a_lifecycle_wait_that_began_before_it():
+def test_a_dialog_ends_a_lifecycle_wait_that_began_before_it(later):
     c, v = _page()
-    threading.Timer(0.2, c.dispatch_event,
-                    ("Page.dialogOpened", _dialog("S1")["params"], "S1")).start()
+    later(0.2, c.dispatch_event, "Page.dialogOpened", _dialog("S1")["params"], "S1")
     began = time.monotonic()
     with pytest.raises(Interrupted):
         v.wait_for_state("F1", "load", timeout=3)

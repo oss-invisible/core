@@ -210,7 +210,7 @@ def build_launch_env(
         del env[name]
     if exit_has_no_ipv4:
         env[environment.EXIT_HAS_NO_IPV4] = "1"
-    env.update(_engine_env.declared(prefs.get("intl.locale.requested")))
+    env.update(_engine_env.declared(prefs.get("intl.accept_languages")))
     env.pop(DESKTOP_ENV, None)
     for k, v in (display_env or {}).items():
         if v is None:

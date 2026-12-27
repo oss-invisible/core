@@ -454,36 +454,36 @@ BEFORE_THE_NOISE_OF_ANY_SEED = {
 #: again with them: `prefs`, `prefs on Linux` and `font.manifest`.
 BEFORE_THE_OPTICAL_NAMES = {
     "no pin": {
-        "prefs": "1560ead84a723f9219059287732b8d55b1f77294ba4c1fb8a281f422737b5a4b",
+        "prefs": "2d619d1b4a3d71ce97bf221cb4f240fc534ef13414a97d369a7a7ee7c3b06e82",
         "font.manifest": "e9bcb8c67a6de4a1dcd2a3e951e8a6053ec6ff8139a37de1208d271f03d07959",
-        "prefs on Linux": "3a6adb6fecf51a6678edc030feb4c15c4c236129067e778044e0d1bbe886bb99",
+        "prefs on Linux": "2a255428d06f67dc03abb02b36be0ddf03524516456171bb664b1296049cb9d4",
     },
     "gpu.renderer": {
-        "prefs": "22cf0beb787ccffdc7b4da5bcdc285d6ff83cfab7b2a640c3873f2f9367fa23e",
+        "prefs": "f88b4fa6246ebccce9b6f618bbf39ef3558c683c05af7edb2375cbc7830724cd",
         "profile": "805236a3ac7c4d8e6373d439f26a96a8589188190f3591ef9d9ad8a5ad3c4a72",
     },
     "screen": {
-        "prefs": "d464526329021ff4ffdcd557c137d44911d38d5c271841c4ba2f3d88e04b95c2",
+        "prefs": "d8fda701dc56f54baa05f2370128f6c3a23511b47da8b1cb06aacdab941f92b6",
         "profile": "1353d8f4180dc0cae48b10dcd73be3b2d8ab3acb245fc275cc6019dd695f9e76",
     },
     "gpu.device": {
-        "prefs": "389e65e332fabd59482ab4cc76bed97e325debbc83acf5b8e7c3bf3a2858ec1f",
+        "prefs": "062ae68f19f9c4929f6dea7aca38a458b7f48d65b1e0f607841ecfb90c2e1c56",
         "profile": "a2f99617a0f63aa1601a4b0a37e77315e1335b79318b89de2f7c82b264d93ad5",
     },
     "screen.taskbar_px": {
-        "prefs": "9fd786eb3eba5be571d1e68b4ad9dc09db5baebefc7f55869816cc170f4efc3d",
+        "prefs": "044e17be92eadca594f65173f9198326100266ba2d7d09ed0d969e2b217206c5",
         "profile": "9f22cb42d025c07ec1fb5228a58b19deaafb82821ba5758a2175e60bd203773f",
     },
     "codec": {
-        "prefs": "1c17497e9f060c107136729e06d5bba2da8c62aa4af3793ccfc5b0d7cf9eb5e7",
+        "prefs": "d80e0496031df1f905adafd94996b92d72fda51ad317ff836aebf2d7a8d1f3ca",
         "profile": "d20e6b5ebe386618a254754f79b54a8423095b8665c7db9a5099aa2a2125e812",
     },
     "hardware.concurrency": {
-        "prefs": "fc0719bba3a2edd63bbdee6361bd34203f256d5174105d2d9bf67ef88844dfca",
+        "prefs": "09fc1d8e0d00ba37a38e6aad05a1d50e484f5c0c1258528e825bc149dbce144a",
         "profile": "6b77d76d881970aa0f73b774d59a007a546f4abbca7680986c56112df616c357",
     },
     "font": {
-        "prefs": "4f4daf8d87c2fa966802276b4994f692384aaf40e35de5c4b10a3ac927f06f3a",
+        "prefs": "f255352445327bf03b7a1d8078bdcfc141dcd81e01ddaa1d18dd78d2c2f0efb4",
         "profile": "52e81be9662d43d8f984b6d6f290d116f235bdca956eff58363585f1bba2194c",
     },
 }
@@ -493,14 +493,14 @@ BEFORE_THE_OPTICAL_NAMES = {
 #: the test below finds every digest of then, so no other value of any seed moved. `HELD_WIDE` is taken again with them:
 #: `prefs` and `prefs on Linux`.
 BEFORE_THE_HEVC_NO = {
-    "no pin": {"prefs": "1a37c28387377494a6acd9ea8f38bc481c7d5cb38f30e4b12eecc2d4f480d531", "prefs on Linux": "7d1295467f85e4ffb052372fa4cf922923ca7e959a47aaa005ae3efa7e09a02c"},
-    "gpu.renderer": {"prefs": "032e0f07306f0fbeae4313b8927f1aeb33e62da90628b0f809d510b4cba4ed9f"},
-    "screen": {"prefs": "7b9dd794d33dfa813fd1b55aedd3b6da2d6f57f4ccd051d86ae9d22a1debd2fe"},
-    "gpu.device": {"prefs": "488caf22d7b6760db5e9453a7be5d5b161d00f62a617d6d278c5ef3316bea9de"},
-    "screen.taskbar_px": {"prefs": "a6be7eb908e947205274fd3562f0fe880d3315237a10d0d22ab3eb96bbe5d232"},
-    "codec": {"prefs": "81829c51cc54eb456d1a2006fad7e44813afa9835a508949c412754ec97de65e"},
-    "hardware.concurrency": {"prefs": "1c34a887d0c7432077d7d7bbdbd6fa7e24822fec259b3986cc19f73a84d0c4cd"},
-    "font": {"prefs": "26bdc9579166300ea8de4895449025e5e2096abe449fadab34da4f601d13258f"},
+    "no pin": {"prefs": "ad37bdaac33d3bfc7ba52883e93eec60d9ed2ac51b05478dd4c51a0c7fbd3637", "prefs on Linux": "bdaa5d79f5297dca98e501f7ebd5cd0e9bbc63edfc3ecf2de5aac8f192b867a7"},
+    "gpu.renderer": {"prefs": "d92248cdbf0a0b02857e8935ddcdd5ec7b57bdf6db5a01897e34a1ff78ee34a0"},
+    "screen": {"prefs": "e5f48ab9642d5af459b298705cc68aa510df6bc8cdc508c46a41833eb1832853"},
+    "gpu.device": {"prefs": "a81300e70d8295ecefd0c86727dde8bc01c3e57a071c25aa1fbe70c10577a1b1"},
+    "screen.taskbar_px": {"prefs": "f9acd9eeec3c879bc7bebe0eaa8eca0379a0ba173ec8bff5721b3c5691321f21"},
+    "codec": {"prefs": "1a0d89531647ad37faef5fc21ec611df5d78f40050b67952ff1a23e2c15c131b"},
+    "hardware.concurrency": {"prefs": "0dbc6c54f742f7ceb2e442e592479aa7db4ae5474d8fb66b25d751bf16e609e5"},
+    "font": {"prefs": "5cf33c38ee22d7a75a6f2674fdf366aa6915e108bd9f45ee16ec7e6b503709d5"},
 }
 
 
@@ -608,35 +608,35 @@ BEFORE_THE_C_DRIVE = {
     "no pin": {
         "hardware.disk_capacity_kib": "472e869e46b2b345105b259c3fedbcf79ab911d2e720a1540c11ffdeaca17452",
         "hardware.disk_size_gb": "f6a7f54cc793a6fe5755edbbedf806de7c8fab7c934beed58401bafeac18c9c2",
-        "prefs": "c31c39f644c7172338c288d19f091deada7a3e4633f350e9da0048d01ff0300c",
-        "prefs on Linux": "bdcff22501d6a4e89182a218d0144406cbaf52b182fa48ab3a591582ec78df39",
+        "prefs": "2157af9643e5099072c04f49e2baed0f1e161e9f0c05202f5aaeff060f08db75",
+        "prefs on Linux": "d542ccc7c63adabb795bf60b7cc2165b27ffcdf1da0a97e16c7ad314e8147ea3",
     },
     "gpu.renderer": {
-        "prefs": "978a566fc0b29cb697572979e09ccea60c904f979f779f9da75b544e3399b592",
+        "prefs": "398ba07df510a64682d8d0002e1a65283004367764cac36df6cef6b49ce736c3",
         "profile": "e1b79ba9f59666b01311619e81fe46b6d767978ce10f13d76c694a899b558f4d",
     },
     "screen": {
-        "prefs": "8919080f45bb4d3b35cf71fae2ebaf93a578ea72ed06280774e93a78f0a15fa1",
+        "prefs": "83eafd9ebe908916bff6325f37b801a88f262b44208953845e568801624a058b",
         "profile": "e4d5474b131c94d21896c58576995ff5fa7273b12a65fdd24c6dcc22a9f7feab",
     },
     "gpu.device": {
-        "prefs": "78e4fe673a6dd2f940619d3cdf1e238a3f7922ddda727ebe73dc9b524e94818d",
+        "prefs": "18b524076e53ae9ffbf7f90680b3248c4ad98df34be0f885c51771a656148dea",
         "profile": "b2ee927b6d3a224ffcafd9712f5a7b37e6a755926735e1d9068eae35130d913d",
     },
     "screen.taskbar_px": {
-        "prefs": "89978aadcd8bf716c68e8a562218da9cab7aba908ec207cb9465e0f3ea83c757",
+        "prefs": "a2e71ff73ed0d704a4bcb0dfd90aaef8f706fdb7bd692ff79d74e6763c941a36",
         "profile": "fc36b2bfe07942aa231dec4675e09e59eeae365cfc32240b09b7f7d6ae39d0d7",
     },
     "codec": {
-        "prefs": "6dbde17645765de8f1b61c73b0aa50a38e43863090bb9993d5131248651b521d",
+        "prefs": "3709f571cb2ef3bb0f6f47ca26e52040fd75a098bd3d5f9c725ebe4257112d8f",
         "profile": "7a1aa9ac7ea2813bf937d6388ee21f01a1b2624a7840528cf95873ec0d9f36bf",
     },
     "hardware.concurrency": {
-        "prefs": "abee0d6cee5ca82ddbe655adbd2cea0dbc8575427c92528b38d6b43d2697c9fe",
+        "prefs": "d2b53f07e80e25fe29775c49d43bce1253a23d121c2a484455fdbfff1f54c18a",
         "profile": "8b7cfaa00a10612845e8fa06244d23778bedde8b93c08e20a6beaeab66614cc5",
     },
     "font": {
-        "prefs": "deb973ec0c191e72cbe0ad77188e8f629117cc18b84ee29c0dd1686e76f22709",
+        "prefs": "cea006017dbc6dd0f8426f1269a53d9c6ab04338701a167d3c132968ab66b11e",
         "profile": "f7388d48fd79bca93849b9bff750bd98afa1d1fe0d0e9183f964123438caa1ba",
     },
 }

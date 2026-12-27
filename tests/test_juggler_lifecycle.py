@@ -913,12 +913,12 @@ def test_a_re_announced_document_keeps_its_children_and_a_new_one_retires_them()
     assert set(v.frames) == {"F1"} and gone == ["F2"], (v.frame_tree(), gone)
 
 
-def test_a_plan_that_opens_elsewhere_ends_with_its_after():
+def test_a_plan_that_opens_elsewhere_ends_with_its_after(later):
     """A link with target=_blank: before and after, and no navigation here."""
     c, v = _committed_page()
     since = v.mark("F1")
     events(v, ("Page.linkClicked", {"phase": "before"}))
-    threading.Timer(0.1, events, (v, ("Page.linkClicked", {"phase": "after"}))).start()
+    later(0.1, events, v, ("Page.linkClicked", {"phase": "after"}))
     started = time.monotonic()
     v.wait_for_action_signals("F1", since, timeout=5)
     assert 0.05 < time.monotonic() - started < 2
@@ -1003,16 +1003,22 @@ def _loaded_page(responses=None):
     return c, v
 
 
+def _after_the_reply(c, start):
+    """Call `start` once the place of the reply of `Page.navigate` is taken, so what it delivers comes after that reply however
+    long this thread is held: `send_placed` reads the place once `send` is back, and a timer started inside `send` can beat it."""
+    real = c.send_placed
+
+    def send_placed(method, *args, **kwargs):
+        out = real(method, *args, **kwargs)
+        if method == "Page.navigate":
+            start()
+        return out
+    c.send_placed = send_placed
+
+
 def _goto(sequence, url="http://a/"):
     c, v = _loaded_page({"Page.navigate": {"navigationId": "N1"}})
-    real_send = c.send
-
-    def send(method, *args, **kwargs):
-        out = real_send(method, *args, **kwargs)
-        if method == "Page.navigate":
-            threading.Timer(0.1, events, (v, *sequence)).start()
-        return out
-    c.send = send
+    _after_the_reply(c, lambda: threading.Timer(0.1, events, (v, *sequence)).start())
     return v.goto(url)
 
 
@@ -1120,13 +1126,15 @@ def _goto_in_batches(before, during=(), after=(), url="http://a/"):
 
     def send(method, *args, **kwargs):
         out = real_send(method, *args, **kwargs)
-        if method == "Page.navigate":
-            threading.Timer(0.1, deliver, (before,)).start()
-            threading.Timer(0.4, deliver, (after,)).start()
-        elif method == "Page.describeNode" and pending:
+        if method == "Page.describeNode" and pending:
             deliver(pending.pop())
         return out
+
+    def later():
+        threading.Timer(0.1, deliver, (before,)).start()
+        threading.Timer(0.4, deliver, (after,)).start()
     c.send = send
+    _after_the_reply(c, later)
     return v.goto(url), [m for m, _, _ in c.sent]
 
 
@@ -1280,10 +1288,9 @@ def _followed(before, answers, after=(), history=False, silent=False):
                 deliver(batch if answers else batch + list(after))
             if silent:
                 raise ReplyTimeout("no reply")
-        if method == "Page.navigate":
-            threading.Timer(0.1, deliver, (before,)).start()
         return out
     c.send = send
+    _after_the_reply(c, lambda: threading.Timer(0.1, deliver, (before,)).start())
     if history:
         since = v.mark("F1")
         deliver(before)
@@ -1357,18 +1364,12 @@ def _follow(sequence):
     """A `goto` of http://a/ that follows, the whole `sequence` told before it
     looks again (the lock is held while the events are delivered)."""
     c, v = _loaded_page({"Page.navigate": {"navigationId": "N1"}})
-    real_send = c.send
 
     def at_once():
         with v._cv:
             events(v, *sequence)
 
-    def send(method, *args, **kwargs):
-        out = real_send(method, *args, **kwargs)
-        if method == "Page.navigate":
-            threading.Timer(0.1, at_once).start()
-        return out
-    c.send = send
+    _after_the_reply(c, lambda: threading.Timer(0.1, at_once).start())
     return v.goto("http://a/", replaced="follow")
 
 

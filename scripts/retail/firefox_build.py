@@ -1,13 +1,16 @@
 """The official Firefox a runner capture is taken from: fetched, verified, extracted, never installed.
 
     python scripts/retail/firefox_build.py fetch --version 159.0 --work DIR [--platform win64|linux-x86_64]
+                                                                      [--locale de]
 
 `--platform` is the build to fetch; without it, the one of the host (win64 on Windows, linux-x86_64 on Linux).
+`--locale` is the language of the build, a folder of the release directory (de, ja, ar, pt-BR, zh-CN);
+without it, en-US. A localized build goes through every check below, on the line of its own path.
 
 What it does, in this order, and stops at the first thing that is not as expected:
 
-  1. downloads SHA256SUMS, SHA256SUMS.asc and the build of the platform (`win64/en-US/Firefox Setup
-     <version>.exe`, or `linux-x86_64/en-US/firefox-<version>.tar.xz`) from archive.mozilla.org (https
+  1. downloads SHA256SUMS, SHA256SUMS.asc and the build of the platform (`win64/<locale>/Firefox Setup
+     <version>.exe`, or `linux-x86_64/<locale>/firefox-<version>.tar.xz`) from archive.mozilla.org (https
      only, that host and that release directory only); a download that fails is "reference unavailable";
   2. imports the release signing key committed in captures/runner/ into a fresh keyring, and
      checks that its fingerprint is the one committed next to it;
@@ -19,7 +22,7 @@ What it does, in this order, and stops at the first thing that is not as expecte
      `data` filter is used when the Python has it); then reads the version and the BuildID from
      application.ini (core/ on Windows, firefox/ on Linux).
 
-It writes DIR/build.json: the platform, the url, the file and its sha256, the SHA256SUMS line, the key it
+It writes DIR/build.json: the platform, the language, the url, the file and its sha256, the SHA256SUMS line, the key it
 was verified with, the BuildID and the path of the binary (extracted/core/firefox.exe, or
 extracted/firefox/firefox, relative to DIR).
 """
@@ -45,9 +48,12 @@ REPO = Path(__file__).resolve().parents[2]
 KEY_FILE = REPO / "captures" / "runner" / "mozilla-release-key.asc"
 FINGERPRINT_FILE = REPO / "captures" / "runner" / "mozilla-release-key.fingerprint"
 BASE = "https://archive.mozilla.org/pub/firefox/releases/"
-INSTALLER = "win64/en-US/Firefox Setup {version}.exe"
-#: platform -> the path of its build in the release directory (and in SHA256SUMS).
-BUILD_PATHS = {"win64": INSTALLER, "linux-x86_64": "linux-x86_64/en-US/firefox-{version}.tar.xz"}
+#: platform -> the path of its build in the release directory (and in SHA256SUMS), one folder per language.
+BUILD_PATHS = {"win64": "win64/{locale}/Firefox Setup {version}.exe",
+               "linux-x86_64": "linux-x86_64/{locale}/firefox-{version}.tar.xz"}
+DEFAULT_LOCALE = "en-US"
+#: The name of a language folder (de, pt-BR, ca-valencia, ja-JP-mac): nothing that could leave the folder.
+LOCALE_NAME = re.compile(r"[a-z]{2,3}(-[A-Za-z]{2,8})*")
 #: platform -> (folder with application.ini, the binary), relative to the extraction folder.
 LAYOUT = {"win64": ("core", "core/firefox.exe"), "linux-x86_64": ("firefox", "firefox/firefox")}
 SHA256SUMS = "SHA256SUMS"
@@ -97,15 +103,17 @@ def host_platform() -> str:
     raise VerifyError(f"no official build is fetched for {sys.platform}: pass --platform")
 
 
-def build_path(version: str, platform: str) -> str:
+def build_path(version: str, platform: str, locale: str = DEFAULT_LOCALE) -> str:
     if platform not in BUILD_PATHS:
         raise VerifyError(f"unknown platform {platform!r}: one of {', '.join(BUILD_PATHS)}")
-    return BUILD_PATHS[platform].format(version=version)
+    if not LOCALE_NAME.fullmatch(locale):
+        raise VerifyError(f"{locale!r} is not the name of a language")
+    return BUILD_PATHS[platform].format(version=version, locale=locale)
 
 
-def sums_line(text: str, version: str, platform: str = "win64") -> Tuple[str, str]:
-    """(sha256, the line as written) of the en-US build of `platform` for `version`: that path, no other."""
-    path = build_path(version, platform)
+def sums_line(text: str, version: str, platform: str = "win64", locale: str = DEFAULT_LOCALE) -> Tuple[str, str]:
+    """(sha256, the line as written) of the `locale` build of `platform` for `version`: that path, no other."""
+    path = build_path(version, platform, locale)
     digest = parse_sha256sums(text).get(path)
     if digest is None:
         raise VerifyError(f"SHA256SUMS has no line for {path!r}")
@@ -267,10 +275,11 @@ def read_application_ini(path: Path) -> Dict[str, str]:
 
 def fetch(version: str, work: Path, get: Callable[[str, Path], None] = download, gpg: Optional[str] = None,
           sevenzip: Optional[str] = None, unpack: Optional[Callable[..., None]] = None, key: Path = KEY_FILE,
-          fingerprint: Path = FINGERPRINT_FILE, platform: str = "win64") -> Dict[str, Any]:
-    """Download, verify and extract `version` of `platform` into `work`; returns what build.json holds.
+          fingerprint: Path = FINGERPRINT_FILE, platform: str = "win64",
+          locale: str = DEFAULT_LOCALE) -> Dict[str, Any]:
+    """Download, verify and extract `version` of `platform` in `locale` into `work`; returns what build.json holds.
     `unpack` defaults to 7z for win64 and to tarfile (`extract_tar`) for linux-x86_64."""
-    path = build_path(version, platform)
+    path = build_path(version, platform, locale)
     linux = platform == "linux-x86_64"
     if unpack is None:
         unpack = extract_tar if linux else extract
@@ -281,7 +290,7 @@ def fetch(version: str, work: Path, get: Callable[[str, Path], None] = download,
     get(check_url(release + SHA256SUMS, version), sums)
     get(check_url(release + SIGNATURE, version), asc)
     signature = verify_signature(sums, asc, key=key, fingerprint=fingerprint, gpg=gpg)
-    sha, line = sums_line(sums.read_text(encoding="utf-8"), version, platform)
+    sha, line = sums_line(sums.read_text(encoding="utf-8"), version, platform, locale)
     url = check_url(release + path.replace(" ", "%20"), version)
     get(url, installer)
     check_installer(installer, sha)
@@ -296,7 +305,7 @@ def fetch(version: str, work: Path, get: Callable[[str, Path], None] = download,
     app = read_application_ini(ini)
     if app.get("Version") != version or app.get("Name") != "Firefox":
         raise VerifyError(f"application.ini says {app.get('Name')} {app.get('Version')}, not Firefox {version}")
-    info = {"firefox_version": version, "platform": platform, "url": url,
+    info = {"firefox_version": version, "platform": platform, "locale": locale, "url": url,
             "file": path, "file_sha256": sha, "installer_sha256": sha, "sums_line": line,
             "signature": {"verified": True, **signature}, "build_id": app["BuildID"],
             "build_id_source": f"{folder}/application.ini of the extracted official build",
@@ -313,9 +322,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     f.add_argument("--work", type=Path, required=True)
     f.add_argument("--platform", choices=sorted(BUILD_PATHS), default=None,
                    help="the build to fetch (default: the host's: win64 on Windows, linux-x86_64 on Linux)")
+    f.add_argument("--locale", default=DEFAULT_LOCALE, help="the language of the build (default: en-US)")
     args = ap.parse_args(argv)
     try:
-        info = fetch(args.version, args.work, platform=args.platform or host_platform())
+        info = fetch(args.version, args.work, platform=args.platform or host_platform(), locale=args.locale)
     except VerifyError as exc:
         print(f"firefox_build: {exc}", file=sys.stderr)
         return 1

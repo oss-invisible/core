@@ -2,7 +2,7 @@
 Do not edit by hand.
 
 Source: Protocol.js
-Commands: 89   Events: 35
+Commands: 90   Events: 35
 
 The browser enforces this schema in a CLOSED WORLD: an undeclared field is
 REJECTED at runtime, not ignored. It therefore serves to verify what WE
@@ -530,6 +530,12 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
                                                                    'ref': 'runtimeTypes.RemoteObject'}}},
                                 'k': 'Object'}},
  'Page.bringToFront': {'params': {'fields': {}, 'k': 'Object'}, 'returns': None},
+ 'Page.clickLandedOn': {'params': {'fields': {'frameId': {'k': 'String'},
+                                              'objectId': {'k': 'String'},
+                                              'since': {'k': 'Number'}},
+                                   'k': 'Object'},
+                        'returns': {'fields': {'landed': {'k': 'Boolean'}},
+                                    'k': 'Object'}},
  'Page.close': {'params': {'fields': {'runBeforeUnload': {'k': 'Optional',
                                                           'of': {'k': 'Boolean'}}},
                            'k': 'Object'},
@@ -582,7 +588,15 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
                                                    'y': {'k': 'Number'}},
                                         'k': 'Object'},
                              'returns': {'fields': {'landing': {'k': 'Optional',
-                                                                'of': {'fields': {'landed': {'k': 'Boolean'},
+                                                                'of': {'fields': {'clickBase': {'k': 'Optional',
+                                                                                                'of': {'k': 'Number'}},
+                                                                                  'clicked': {'k': 'Optional',
+                                                                                              'of': {'k': 'Boolean'}},
+                                                                                  'covered': {'k': 'Optional',
+                                                                                              'of': {'k': 'Boolean'}},
+                                                                                  'kept': {'k': 'Optional',
+                                                                                           'of': {'k': 'Boolean'}},
+                                                                                  'landed': {'k': 'Boolean'},
                                                                                   'on': {'k': 'String'},
                                                                                   'seen': {'k': 'Number'},
                                                                                   'type': {'k': 'String'}},
