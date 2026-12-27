@@ -527,6 +527,9 @@ _IS_WINDOWS = sys.platform == "win32"
 _WINDOWS_PROFILE_PATH_LIMIT = 208
 #: How long a write that failed with EINVAL on Windows waits for the proof that the engine is gone (seconds).
 _GONE_WAIT = 1.0
+#: The most the error of a closed pipe waits for the browser's exit, to name its exit code (seconds). The wait ends with the
+#: process; past this the message says what is known without the code.
+_EXIT_CODE_WAIT = 1.0
 
 
 def _is_a_closed_pipe(exc: OSError) -> bool:
@@ -572,7 +575,8 @@ class PendingReply:
 
     def closed(self) -> bool:
         """Whether the wait ended because the pipe closed. `wait` then builds its error with the browser's last lines, which can
-        take `ProcessOutput.DRAIN`: a caller that must not wait (an event loop) calls it from a thread of its own."""
+        take `ProcessOutput.DRAIN` and `_EXIT_CODE_WAIT`: a caller that must not wait (an event loop) calls it from a thread
+        of its own."""
         return self._ready.is_set() and "closed" in self._box[0][0]
 
     def add_done_callback(self, fn: Callable[["PendingReply"], None], timeout: Optional[float] = None) -> None:
@@ -870,13 +874,16 @@ class Connection(EventListeners):
         look like from here."""
         parts = []
         code = None
-        # The output first: its end is the browser's, so the exit code read
-        # after it is the one the browser had (`ProcessOutput.settle`).
+        # The output first: its last line is the one that says why (`ProcessOutput.settle`).
         if self.output is not None:
             self.output.settle()
+        # A browser closes its pipes while it is still exiting, so `poll()` alone can say None for one that is leaving:
+        # its exit is waited for.
         if self._process is not None:
             try:
                 code = self._process.poll()
+                if code is None:
+                    code = self._process.wait(timeout=_EXIT_CODE_WAIT)
             except Exception:
                 code = None
         if code is not None:

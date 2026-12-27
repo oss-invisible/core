@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import errno
 import os
+import subprocess
 
 import pytest
 
@@ -191,5 +192,61 @@ def test_an_einval_off_windows_is_never_a_closed_pipe(monkeypatch):
         with pytest.raises(OSError) as caught:
             b.connection.send("Browser.enable", timeout=5)
         assert caught.value.errno == errno.EINVAL and not isinstance(caught.value, TargetClosedError)
+    finally:
+        b.release()
+
+
+# --- the exit code of a browser that has closed its pipes and is still exiting ----------------------
+
+class _NeverExits:
+    """A browser that closed its pipes and stays alive: the wait for its exit reaches its ceiling."""
+
+    pid = 4244
+
+    def __init__(self) -> None:
+        self.asked = []
+
+    def poll(self):
+        return None
+
+    def wait(self, timeout=None):
+        self.asked.append(timeout)
+        raise subprocess.TimeoutExpired("browser", timeout)
+
+    def terminate(self) -> None:
+        pass
+
+    kill = terminate
+
+
+def _epipe(fd, data):
+    raise OSError(errno.EPIPE, "Broken pipe")
+
+
+def test_the_error_of_a_closed_pipe_waits_for_the_exit_of_a_browser_that_is_still_leaving(monkeypatch):
+    """A browser that refuses to start closes its pipes before the system says it has exited."""
+    b = _Browser(process=_SlowToExit(polls_alive=10 ** 6, code=1))
+    try:
+        b.dies()
+        monkeypatch.setattr(connection_module.os, "write", _epipe)
+        with pytest.raises(TargetClosedError) as caught:
+            b.connection.send("Browser.enable")
+        assert "the browser exited with code 1" in str(caught.value), str(caught.value)
+        assert "undeclared pref" in str(caught.value)
+    finally:
+        b.release()
+
+
+def test_a_browser_that_does_not_exit_keeps_the_message_without_the_code(monkeypatch):
+    process = _NeverExits()
+    b = _Browser(process=process)
+    try:
+        b.dies()
+        monkeypatch.setattr(connection_module.os, "write", _epipe)
+        with pytest.raises(TargetClosedError) as caught:
+            b.connection.send("Browser.enable")
+        assert "exited with code" not in str(caught.value), str(caught.value)
+        assert "undeclared pref" in str(caught.value)
+        assert process.asked == [connection_module._EXIT_CODE_WAIT]
     finally:
         b.release()
