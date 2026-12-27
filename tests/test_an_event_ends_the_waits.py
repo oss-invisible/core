@@ -21,7 +21,9 @@ import pytest
 
 from invisible_core.juggler.connection import (
     Connection, EventListeners, Interrupted, ReplyTimeout)
+from invisible_core.juggler._behaviour import PageActs, Step
 from invisible_core.juggler._stroke import Stroke
+from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.lifecycle import Lifecycle
 
 pytestmark = pytest.mark.unit
@@ -169,13 +171,13 @@ def _say(fd, *messages):
     os.write(fd, b"".join(json.dumps(m).encode() + b"\x00" for m in messages))
 
 
-def _finished(stroke, c):
-    """What `stroke.finish()` does, on a thread of its own: it must end by itself."""
+def _ends_by_itself(c, call):
+    """What `call` raises, run on a thread of its own: it must end by itself."""
     raised = []
 
     def run():
         try:
-            stroke.finish()
+            call()
         except BaseException as failure:  # noqa: BLE001 - read by the test
             raised.append(failure)
 
@@ -185,7 +187,7 @@ def _finished(stroke, c):
     hung = collecting.is_alive()
     if hung:
         c.close()                                   # wakes it, so that the run goes on
-    assert not hung, "the stroke waits for a reply nobody will send"
+    assert not hung, "the call waits for a reply nobody will send"
     return raised
 
 
@@ -205,7 +207,7 @@ def test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it():
     _until(stroke._sent[0][0].done)                 # the sweep has been
     stroke.send("Page.dispatchMouseEvent", {}, 0.0)
 
-    raised = _finished(stroke, c)
+    raised = _ends_by_itself(c, stroke.finish)
 
     assert [type(failure) for failure in raised] == [Interrupted]
     assert raised[0].method == "Page.dialogOpened" and raised[0].params["message"] == "hi"
@@ -226,5 +228,31 @@ def test_a_gesture_that_starts_after_the_dialog_waits_for_its_replies(later):
     stroke.send("Page.dispatchMouseEvent", {}, 0.0, on_result=answered.append)
     _later(later, from_w, 0.1, {"id": 1, "result": {"handled": True}})
 
-    assert _finished(stroke, c) == []
+    assert _ends_by_itself(c, stroke.finish) == []
     assert answered == [{"handled": True}]
+
+
+def test_a_dialog_the_first_notch_opens_ends_the_wheel_turn():
+    """`Actions.wheel` sends its first notch on its own and only then starts the stroke of the others: the dialog that notch opens can
+    be read before that stroke is born, and it ends the turn all the same."""
+    c, to_r, from_w = _pipes()
+    c.end_waits_when("S1", _dialogs)
+    actions = Actions(c, "S1", None, None, acts=PageActs(1), session_seed=7)
+    drawn = []
+
+    def plan(count, number):
+        drawn.append(count)
+        if len(drawn) == 2:                         # the series itself: the first notch has been answered
+            _until(lambda: c.endings("S1")[0] == 1)
+        return [Step(0.0, 0.0, 1.0, "wheel") for _ in range(count)]
+
+    def engine():                                   # answers the first notch, then the page's dialog is up
+        os.read(to_r, 65536)
+        _say(from_w, {"id": 1, "result": {"pixels": 102}}, _dialog("S1"))
+
+    threading.Thread(target=engine, daemon=True).start()
+
+    raised = _ends_by_itself(c, lambda: actions.wheel(0, 300, plan=plan))
+
+    assert [type(failure) for failure in raised] == [Interrupted]
+    assert drawn == [3, 3]                          # it was turning three notches when the dialog came

@@ -65,9 +65,16 @@ class Stroke:
         self.t0 = now()
         #: One entry per command, in the order sent: (handle or None, the failure it already has, what to do with its result).
         self._sent: list = []
-        #: `Connection.endings`, and its count as the gesture starts; None for a stand-in that has none.
+        #: `Connection.endings` (None for a stand-in that has none), and its count as the gesture begins: a gesture that began with
+        #: a command sent before this stroke puts here the count it read then.
         self._endings = getattr(connection, "endings", None)
-        self._born_after = self._endings(session)[0] if self._endings else 0
+        self.began = self.ended(connection, session)
+
+    @staticmethod
+    def ended(connection, session) -> int:
+        """How many events have ended the waits of `session` so far."""
+        endings = getattr(connection, "endings", None)
+        return endings(session)[0] if endings else 0
 
     def elapsed_ms(self) -> float:
         """How long this stroke has run on the client's clock."""
@@ -120,7 +127,7 @@ class Stroke:
                     raise held
                 if handle is not None and self._endings is not None and not handle.done():
                     count, method, params = self._endings(self._session)
-                    if count != self._born_after:
+                    if count != self.began:
                         # An event ended the waits of this session while the gesture ran, and this command was written after it.
                         raise Interrupted(method, params)
                 result = held[0] if handle is None else handle.wait(None)[0]
