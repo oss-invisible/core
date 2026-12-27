@@ -2332,6 +2332,50 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_client_that_walks_its_own_cursor_walks_onto_the_element_again_after_the_wheel[click]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after the wheel of a click the pointer of a client that walks its own cursor was not walked onto the element again, so the event of the action jumped there from where the wheel had turned",
+  "fix": "oss-invisible/core@1bde0bbf1025be8bf9e1fdf33aadec782fe875f6",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_client_that_walks_its_own_cursor_walks_onto_the_element_again_after_the_wheel[hover]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after the wheel of a hover the pointer of a client that walks its own cursor was not walked onto the element again, so the event of the action jumped there from where the wheel had turned",
+  "fix": "oss-invisible/core@1bde0bbf1025be8bf9e1fdf33aadec782fe875f6",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_client_that_walks_its_own_cursor_walks_onto_the_element_again_after_the_wheel[check]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after the wheel of a check the pointer of a client that walks its own cursor was not walked onto the element again, so the event of the action jumped there from where the wheel had turned",
+  "fix": "oss-invisible/core@1bde0bbf1025be8bf9e1fdf33aadec782fe875f6",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_drag_turns_the_wheel_until_the_button_goes_down",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the press of a drag on an element out of view scrolled it in with no wheel event",
+  "fix": "oss-invisible/core@1bde0bbf1025be8bf9e1fdf33aadec782fe875f6",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1600x1200]",
   "os": [
    "linux",
