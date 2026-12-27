@@ -14,7 +14,7 @@ import pytest
 
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import IDLE_QUIET, Lifecycle
-from tests._module_time import own_time
+from _module_time import own_time
 
 S = "S1"
 

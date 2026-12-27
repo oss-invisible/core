@@ -19,7 +19,7 @@ import threading
 
 import pytest
 
-from tests._udp_gateway import HANG_GUARD
+from _udp_gateway import HANG_GUARD
 
 pytestmark = pytest.mark.e2e
 

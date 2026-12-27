@@ -29,7 +29,7 @@ from invisible_core._proxy import ProxyEndpoint
 from invisible_core._version import __version__
 from invisible_core.juggler import connection
 from invisible_core.testing import tracking as lab
-from tests._udp_gateway import HANG_GUARD
+from _udp_gateway import HANG_GUARD
 
 pytestmark = pytest.mark.unit
 

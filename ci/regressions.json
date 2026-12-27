@@ -3929,7 +3929,7 @@
   "replaced": {
    "old": "tests/test_coverage_ladder.py::test_on_windows_no_byte_of_a_glyph_mask_is_moved",
    "why": "the coverage ladder pref and the file of its tests are gone, so no table can snap a glyph byte: what is checked is that no ladder is declared, on both engines",
-   "pr": "oss-invisible/core#PR-OF-THIS-MERGE"
+   "pr": "oss-invisible/core#0"
   }
  },
  {
@@ -3945,7 +3945,7 @@
   "replaced": {
    "old": "tests/test_coverage_ladder.py::test_a_pinned_ladder_is_refused_on_windows_with_the_reason",
    "why": "the coverage ladder and its profile field are gone, so the pin names no field: it is refused on both engines, not only on Windows",
-   "pr": "oss-invisible/core#PR-OF-THIS-MERGE"
+   "pr": "oss-invisible/core#0"
   }
  },
  {
