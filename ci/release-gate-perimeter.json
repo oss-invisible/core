@@ -585,6 +585,14 @@
       ]
     },
     {
+      "id": "ci-gate-branding-is-retail-did-not-run",
+      "source": "ci.yml:gate",
+      "check": "branding-is-retail=skipped",
+      "kind": "negative",
+      "covers": "job branding-is-retail is skipped for a pull request from a fork, which cannot read the engine",
+      "twin": "ci-gate-branding-is-retail-is-green"
+    },
+    {
       "id": "ci-gate-repair-through-the-installer-is-green",
       "source": "ci.yml:gate",
       "check": "repair-through-the-installer=success",

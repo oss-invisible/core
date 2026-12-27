@@ -313,10 +313,10 @@ def test_a_renewal_goes_through_the_proxy_of_the_session(monkeypatch, tmp_path):
 
     monkeypatch.setattr(_trust, "post", post)
     folder = _stored(tmp_path, _key("tracked", NOW - 1, "https://keys.invalid"))
-    tracking.ensure_key(folder, proxy=ProxyEndpoint("http", "example.com", 8080, "u", "pw", ()), now=NOW)
+    tracking.ensure_key(folder, proxy=ProxyEndpoint("http", "localhost", 8080, "u", "pw", ()), now=NOW)
     [(url, options)] = asked
     assert url == "https://keys.invalid/v1/keys/renew"
-    assert options["proxies"]["https"] == "http://u:pw@example.com:8080"
+    assert options["proxies"]["https"] == "http://u:pw@localhost:8080"
     assert options["allow_redirects"] is False
 
 
@@ -1052,6 +1052,7 @@ def test_a_laboratory_key_is_signed_with_the_secret_of_the_run(monkeypatch):
 
 def test_a_run_without_the_secret_has_a_key_the_client_accepts(monkeypatch, capsys, tmp_path):
     monkeypatch.delenv(lab.SECRET, raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)    # a run of GitHub without the secret fails, and says why
     folder = str(tmp_path / "run")
     assert lab.main([folder]) == 0
     out, err = capsys.readouterr()

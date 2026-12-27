@@ -22,7 +22,7 @@ CLOSED = {
         "arm64-host": "firefox.exe --version and -screenshot: no command channel",
         "repair-through-the-installer": "repairs the pin of throwaway venvs: no engine",
         "wheel-carries-the-tables": "reads the built wheel and sdist: no engine",
-        "engine-born-in-the-job": "stand-in engines only: no INVPW_BINARY_PATH, the real-engine cases run in wrapper-on-this-core",
+        "engine-born-in-the-job": "stand-in engines only: no engine binary is handed to it, the real-engine cases run in wrapper-on-this-core",
         "headless-display": "a real Xvfb and no engine",
         "branding-is-retail": "reads the source of the engine: nothing runs it",
         "wrapper-job-needed": "decides whether the jobs below run",

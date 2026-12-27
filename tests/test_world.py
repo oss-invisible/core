@@ -26,6 +26,8 @@ import textwrap
 
 import pytest
 
+from invisible_core.testing.tracking import write_lab_key
+
 _SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "invisible_core"
 
 CONFTEST = 'pytest_plugins = ["invisible_core.testing.world"]\n'
@@ -37,7 +39,10 @@ def _session(tmp_path: pathlib.Path, tests: str, *args: str,
              autoload: bool = False, extra_env: dict = None) -> subprocess.CompletedProcess:
     (tmp_path / "pytest.ini").write_bytes(INI.encode())
     (tmp_path / "conftest.py").write_bytes(CONFTEST.encode())
-    (tmp_path / "test_inner.py").write_bytes(textwrap.dedent(tests).encode())
+    # A launch starts only with a tracking key, and an inner test that is not e2e has no variable of the library: a case
+    # that launches hands this one, so that what stops it is the guard it is about.
+    key = write_lab_key(str(tmp_path / "tracking"))
+    (tmp_path / "test_inner.py").write_bytes(textwrap.dedent(tests).replace("@@KEY@@", repr(key)).encode())
     env = dict(os.environ, **(extra_env or {}))
     if not autoload:
         # Only the plugin under test: an installed plugin must not decide a case.
@@ -63,10 +68,12 @@ def _reported(out: str) -> list:
 
 def test_a_default_test_cannot_start_the_engine(tmp_path):
     r = _session(tmp_path, '''
+        import os
         from invisible_core.juggler import connection
 
         def test_launches(tmp_path):
             connection.launch(str(tmp_path / "missing" / "firefox.exe"), str(tmp_path),
+                              env=dict(os.environ, INVISIBLE_TRACKING_DIR=@@KEY@@),
                               proxy_command=("Browser.setNoBrowserProxy", {"road": {}}))
     ''')
     assert r.returncode == 1, _out(r)
