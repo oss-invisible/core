@@ -133,6 +133,10 @@ class UdpGateway:
         self.associate_reply, self.drop_first, self.silent = associate_reply, drop_first, silent
         self.user, self.password = user, password
         self.unspecified_bnd = unspecified_bnd
+        #: 4 or 6: no answer of the other family is delivered to the client before the first answer of this one (they are held
+        #: until then, in their order). ``None``: as they arrive. A test sets it when its verdict must read the answer of a
+        #: family the exchange does not wait for to the end.
+        self.first_family: Optional[int] = None
         self.associates = 0
         #: Where the relay of the last association listens: a test sends a marker there to know the relay has taken in everything
         #: sent before it (datagrams to one socket arrive in the order they were sent).
@@ -347,6 +351,8 @@ class UdpGateway:
                     pass
 
         def outbound() -> None:
+            first_atyp = {4: 1, 6: 4}.get(self.first_family)   # the ATYP that goes first; None once it has gone
+            held: List[bytes] = []
             while True:
                 try:
                     d, src = out.recvfrom(65536)
@@ -361,10 +367,16 @@ class UdpGateway:
                         + socket.inet_pton(socket.AF_INET6 if v6_named else socket.AF_INET, named[0]) + struct.pack("!H", named[1])
                 else:
                     hdr = b"\x00\x00\x00\x01" + socket.inet_aton(src[0]) + struct.pack("!H", src[1])
-                try:
-                    relay.sendto(hdr + d, client[0])
-                except OSError:
-                    pass
+                if first_atyp is not None and hdr[3] != first_atyp:
+                    held.append(hdr + d)
+                    continue
+                first_atyp = None
+                for datagram in [hdr + d] + held:
+                    try:
+                        relay.sendto(datagram, client[0])
+                    except OSError:
+                        pass
+                held.clear()
 
         threading.Thread(target=inbound, daemon=True).start()
         threading.Thread(target=outbound, daemon=True).start()

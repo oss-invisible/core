@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from .._fpforge.declare import fixed, pref, pref_block
-from .._webgl_personas import PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_device_for, persona_for, webgl_persona_of
+from .._webgl_personas import (GFX_FEATURE_STATUS_PREF, PERSONA_RECORD_KEYS, WEBGL_PERSONA_PREF, gfx_device_for, persona_for,
+                                webgl_persona_of)
 from ..constants import MSAA_SAMPLES
 
 
@@ -91,7 +92,7 @@ def _feature_status(renderer: str, label: str) -> str:
 NODES = (
     pref(WEBGL_PERSONA_PREF, ("gpu.renderer", "gpu.vendor"), _persona_record, live="gpu"),
     pref_block(("gpu.renderer", "gpu.vendor"), _persona_prefs, names=("webgl.", "zoom.stealth.webgl")),
-    pref("zoom.stealth.gfx.feature_status", ("gpu.renderer", "gpu.device"), _feature_status),
+    pref(GFX_FEATURE_STATUS_PREF, ("gpu.renderer", "gpu.device"), _feature_status),
     # Windows only: on Linux the compositor is already software (llvmpipe goes to software WebRender through
     # gfx.webrender.reject-software-driver, true on GTK), so no pref there.
     fixed("gfx.webrender.software", True, on="win32",  # STEALTH-HOOK declared software compositing: owner's decision 2026-11-15, same on every machine

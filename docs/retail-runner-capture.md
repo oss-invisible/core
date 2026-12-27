@@ -56,9 +56,11 @@ counts them. A result is accepted only with zero processes left.
 ## What is captured
 
 * The page `captures/pages/host-gate-2.html`: `host-gate-1.html` plus the item `surface.webgl_stencil_masks` (the
-  WebGL stencil masks after the page sets them, between its `stencil-masks` markers) and a block, run just before the
-  result is posted, that makes requests one after the other. The result is still format `host-gate/1`; the block adds
-  no item and no noise key. (`host-gate-1.html` is not edited: the hashes of the existing captures name it.)
+  WebGL stencil masks after the page sets them, between its `stencil-masks` markers), the item `surface.port_reads`
+  (what a Firefox port asks a page about, between its `port-reads` markers: media types and `decodingInfo`, speech
+  recognition availability, clipboard formats, compressed bytes; kept in the raw result only) and a block, run just
+  before the result is posted, that makes requests one after the other. The result is still format `host-gate/1`; the
+  block adds no item and no noise key. (`host-gate-1.html` is not edited: the hashes of the existing captures name it.)
 * `scripts/retail/capture_server.py` serves the page on `127.0.0.1`, stores the POST as `dpr1.json`, and records, as
   `wire.json` (`retail-wire/1`):
   * `http_requests`: every request in arrival order with its request line and its header lines in the order and the
@@ -103,6 +105,35 @@ Windows 11, a GPU or another display scale (R19 encode, R22, R23) are reported a
 `error`, which is red for every table. The workflow runs this as its last step, and
 `tests/test_a_runner_capture_regenerates_the_runner_tables.py` runs it on every runner capture committed under
 `captures/`.
+
+## The graphics feature statuses of a release
+
+`data/machine/win_gfx_devices.json` holds, per device, the status official Firefox gives each graphics feature. It is
+that release's blocklist, so a new release reads it again. `.github/workflows/retail-gfx-features.yml` runs when
+`captures/GFX_REQUEST.json` changes (`{"firefox_version": "162.0.2"}`; `port_release.py --captures <version> --gfx`
+writes it) and, on a GitHub Windows runner, measures twice: the release the table was read on, which shows the method
+gives the committed values, and the requested one. `scripts/retail/gfx_features.py measure` declares each device to
+official Firefox with the `MOZ_GFX_SPOOF_*` variables its release builds read, asks `nsIGfxInfo.getFeatureStatusStr`
+for every feature of the tag's `GfxInfoFeatureDefs.inc`, and fails when an entry differs from the table. The table of
+a new release is written from the artifact:
+
+```
+python scripts/retail/gfx_features.py write --raw <artifact>/gfx_features.json
+```
+
+## What a page reads differently on a new release
+
+While a port is open (`captures/REQUEST.json` names another release than the bundled seal),
+`.github/workflows/retail-compare.yml` runs with the capture: it captures each of the two official builds with the same
+page on its own fresh runner, the state every reference capture is taken in, and prints every leaf that differs, in the
+job summary and in the artifact `retail-compare-<version>` (both raw results, `diff-dpr1.txt`, and in each result
+`runner.txt` with the runner image: check that the two are the same image before reading a pixel as a change). A
+browser started second on the same runner drew some canvas text with other pixels, so the two are never captured one
+after the other. A difference there is Mozilla's and is what the port reads; it is not red. A media answer that only a
+hardware decoder settles can differ between two runs of one release on a runner, which has no GPU. Two captures already
+made are compared with `python scripts/retail/capture_diff.py OLD NEW` (each a `raw/dpr1.json` of an artifact, an
+`items.json` or a capture directory). The raw results are compared, not the public captures: a public capture holds only what a generator
+reads, so it hides what a page reads on canvas, text and audio.
 
 ## Committing a runner capture
 

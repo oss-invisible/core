@@ -20,6 +20,7 @@ from _exit_support import an_exit, fake_measure_exit
 from invisible_core import _geo
 from invisible_core._fpforge import generate_profile
 from invisible_core._locale import SessionLocale, decide_session_locale
+from invisible_core.launch import build_launch_env
 from invisible_core.prefs import compose_session_prefs, translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
@@ -78,12 +79,14 @@ def test_every_tag_shaped_pref_agrees_with_the_list_navigator_reports():
 
     That pref is gone since 49.46.0 - nothing in the pinned engine reads it
     (tests/test_pref_types.py) - so the tag-shaped pref left to agree is the
-    requested locale, and the dead one must not come back."""
+    requested locale, and the dead one must not come back. The requested
+    locale is the Firefox build of that first language: there is no en-AU build."""
     prefs = translate_profile_to_prefs(generate_profile(seed=7), locale="en-AU", timezone="America/New_York")
     first = prefs["intl.accept_languages"].split(",")[0].strip()
     assert first == prefs["juggler.locale.override"].split(",")[0].strip()
     assert "general.useragent.locale" not in prefs
-    assert prefs["intl.locale.requested"] == first, prefs["intl.locale.requested"]
+    assert first == "en-AU"
+    assert prefs["intl.locale.requested"] == "en-US", prefs["intl.locale.requested"]
 
 
 def test_an_australian_egress_is_one_language_end_to_end(monkeypatch):
@@ -414,3 +417,33 @@ def test_accept_language_english_does_not_append_itself():
     assert _list("en-CA") == "en-CA, en-US, en"
     # A NON-English case that also refuses the tail: "sl" => add_en_us = false.
     assert _list("sl") == "sl, en-GB, en"
+
+
+# ──────────────────────────────────────────────────────────────────────
+#  intl.locale.requested is a Firefox build, LANG is the first language
+# ──────────────────────────────────────────────────────────────────────
+
+def test_every_build_declares_itself():
+    """A machine that declares the language list of a build runs that build, for each of shipped-locales."""
+    from invisible_core._locale import _FIREFOX_BUILDS
+    ran = {build: SessionLocale.of(build).application_locale for build in _FIREFOX_BUILDS}
+    assert ran == {build: build for build in _FIREFOX_BUILDS}
+
+
+@pytest.mark.parametrize("tag,build", [
+    ("it-IT", "it"), ("de-AT", "de"), ("fr-FR", "fr"), ("ja-JP", "ja"), ("en-AU", "en-US"), ("es", "es-ES"),
+    ("es-CO", "es-ES"), ("pt-AO", "pt-PT"), ("zh-HK", "zh-TW"), ("zh-SG", "zh-CN"), ("nb", "nb-NO"), ("sw-KE", "en-US"),
+])
+def test_the_requested_locale_is_the_build_of_the_first_language(tag, build):
+    """The interface texts a page reads are those of a Firefox that exists: shipped-locales has no it-IT."""
+    prefs = translate_profile_to_prefs(generate_profile(seed=7), locale=tag, timezone="Europe/Rome")
+    assert prefs["intl.accept_languages"].split(",")[0].strip() == tag
+    assert prefs["intl.locale.requested"] == build
+
+
+def test_the_language_of_the_machine_is_the_first_language_and_not_the_build():
+    """The Italian machine is it_IT and runs the build `it`."""
+    prefs = translate_profile_to_prefs(generate_profile(seed=7), locale="it-IT", timezone="Europe/Rome")
+    assert prefs["intl.locale.requested"] == "it"
+    env = build_launch_env(prefs, base_env={}, exit_has_no_ipv4=False)
+    assert (env["LANG"], env["LANGUAGE"]) == ("it_IT.UTF-8", "it")

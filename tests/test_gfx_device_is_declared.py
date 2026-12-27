@@ -1,9 +1,9 @@
 """The gfx blocklist outcome is declared per real device, not asked of the host adapter.
 
 A pool renderer is a SanitizeRenderer bucket, and inside three buckets official
-Firefox 159 answers GetFeatureStatus differently per real device (video decoder
+Firefox answers GetFeatureStatus differently per real device (video decoder
 reuse, zero-copy decode, hardware encode, native GL WebGL). So every Windows persona
-declares one real device of its bucket and that device's 63 outcomes, measured on the
+declares one real device of its bucket and that device's outcome for every live feature, measured on the
 retail build with Mozilla's own MOZ_GFX_SPOOF_* variables (coord/gfxinfo):
 `zoom.stealth.gfx.feature_status` = "NAME|STATUS[|failureId],...".
 
@@ -13,6 +13,7 @@ for those GPUs.
 from __future__ import annotations
 
 import json
+import pathlib
 import re
 import sys
 from pathlib import Path
@@ -211,7 +212,9 @@ def test_every_device_sanitizes_to_its_bucket():
 
 
 def test_feature_status_lists_every_live_feature():
-    assert len(_FEATURES) == 63
+    # retail 162.0.2 lists 64 (159.0 listed 63): WEBRENDER_ANGLE_GL, read on the retail build
+    # (scripts/retail/gfx_features.py) and declared by widget/GfxInfoFeatureDefs.inc of that tag
+    assert len(_FEATURES) == 64
     for devs in _DATA["by_renderer"].values():
         for d in devs:
             parts = [p.split("|") for p in d["feature_status"].split(",")]
@@ -238,6 +241,29 @@ def test_features_are_the_engines():
     live = [m.group(2) for m in re.finditer(r"^\s*(GFXINFO_FEATURE\w*)\((\w+)", inc, re.M)
             if m.group(1) != "GFXINFO_FEATURE_RETIRED" and m.group(2) not in ("ALL", "OPTIONAL")]
     assert live == _FEATURES
+
+
+def test_a_round_that_has_the_engine_tree_runs_the_tests_that_need_it():
+    """These tests skip without the engine's tree, which is every unit leg, so
+    a table or a pref of another Firefox was green on every round. The job that
+    rebuilds the tree runs them, and a skip there is red."""
+    needing = ("tests/test_gfx_device_is_declared.py::test_features_are_the_engines",
+               "tests/test_pref_types.py", "tests/test_prefs_surface.py",
+               "tests/test_first_run_is_declared.py")
+    root = pathlib.Path(__file__).resolve().parents[1]
+    ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    job = ci[ci.index("\n  branding-is-retail:\n") + 1:]
+    nxt = re.search(r"^  [A-Za-z0-9_-]+:$", job[job.index("\n") + 1:], re.M)
+    job = job[:job.index("\n") + 1 + nxt.start()] if nxt else job
+    steps = [s for s in job.split("\n      - ") if needing[0] in s]
+    assert len(steps) == 1, "branding-is-retail runs the feature comparison %d times" % len(steps)
+    step = steps[0]
+    for name in needing:
+        assert re.search(re.escape(name) + r"(\s|$)", step), "the step does not run %s" % name
+        assert (root / name.split("::")[0]).is_file()
+    assert 'STEALTH_FIREFOX_SRC="$PWD/engine"' in step and "STEALTH_FIREFOX_COMMIT=HEAD" in step
+    assert "set -o pipefail" in step and "[0-9]+ skipped|^SKIPPED" in step and "exit 1" in step
+    assert "-p no:rerunfailures" in step
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux"])
@@ -303,7 +329,7 @@ def contract_violations(value):
         if fail is not None and not _FAILURE.fullmatch(fail):
             out.append("%s: failure %r" % (name, fail))
     if sorted(names) != sorted(_FEATURES) or len(set(names)) != len(names):
-        out.append("not each of the 63 live features exactly once")
+        out.append("not each of the %d live features exactly once" % len(_FEATURES))
     return out
 
 

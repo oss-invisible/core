@@ -86,12 +86,27 @@ def test_only_the_windows_pool_is_reachable():
 
 # ── and what a user actually gets ──────────────────────────────────────────
 
-def test_no_seed_in_a_wide_sweep_draws_a_software_renderer():
+def test_no_seed_in_a_wide_sweep_draws_a_software_renderer(monkeypatch):
     """Through the real entry point, not by reading the JSON.
 
     The pool being clean and the sampler returning something clean are two
     different claims, and only the second is what a user sees.
+
+    The exit is measured once and given to every seed. With no proxy it is the
+    same for all of them and the GPU is not drawn from it, while measuring it
+    again for each seed (refused by the suite, but only after the certificate
+    bundle is loaded) was nearly all of the time of this test.
     """
+    from invisible_core import _geo
+
+    measure, measured = _geo.measure_exit, []
+
+    def once(*args, **kwargs):
+        if not measured:
+            measured.append(measure(*args, **kwargs))
+        return measured[0]
+
+    monkeypatch.setattr(_geo, "measure_exit", once)
     drawn = {}
     for seed in range(_SWEEP):
         renderer = gpu_of(get_default_stealth_prefs(seed=seed, timezone="America/New_York", locale="en-US"))["renderer"]

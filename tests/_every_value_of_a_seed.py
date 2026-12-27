@@ -85,6 +85,24 @@ NOISE_AS_BEFORE = "EVERY_VALUE_OF_A_SEED_NOISE_SEED_OF_EIGHT"
 EIGHT_NOISE_SEEDS = (5, 6, 9, 11, 16, 19, 20, 28)
 
 
+#: With this variable set (or `AS_THREE`), the two codec prefs say HEVC as they did before it was "no" on every seed.
+HEVC_AS_BEFORE = "EVERY_VALUE_OF_A_SEED_HEVC_DECODED"
+
+
+def hevc_of_before(prefs):
+    """The two codec prefs with HEVC decoded in software and hardware and its two rows of decodingInfo all true, as
+    every seed declared it before it was "no" (test_codec_tables_are_retail_on_every_persona.py)."""
+    prefs = dict(prefs)
+    support = prefs["zoom.stealth.media.decode_support"].split(chr(10))
+    support[support.index("video/hevc|no")] = "video/hevc|swhw"
+    info = prefs["zoom.stealth.media.decoding_info"].split(chr(10))
+    for family in ("hev1", "hvc1"):
+        info[info.index("video/mp4|%s|000" % family)] = "video/mp4|%s|111" % family
+    prefs["zoom.stealth.media.decode_support"] = chr(10).join(support)
+    prefs["zoom.stealth.media.decoding_info"] = chr(10).join(info)
+    return prefs
+
+
 def noise_seed_of_before(seed):
     return pick_option(seed, "webgl.render_noise_seed", [option(value, 1) for value in EIGHT_NOISE_SEEDS])
 
@@ -106,12 +124,22 @@ VIEWPORT, BOX = (1280.0, 720.0), (620.0, 240.0, 180.0, 40.0)
 
 # ── the values ─────────────────────────────────────────────────────────────
 
+#: The prefs of the times a page's call takes when the engine answers it (F447, F459), added after the GPU pref.
+PLATFORM_AUTHENTICATOR_PREFS = ("zoom.stealth.webauthn.platform_authenticator",
+                                "zoom.stealth.webauthn.uvpaa_first_ms", "zoom.stealth.webauthn.uvpaa_ms")
+SPEECH_TIME_PREFS = ("zoom.stealth.speech.available_first_ms", "zoom.stealth.speech.available_ms")
+
+
 def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
+    if os.environ.get(HEVC_AS_BEFORE) or os.environ.get(AS_THREE):
+        prefs = hevc_of_before(prefs)
     if not os.environ.get(AS_THREE):
         return prefs
+    prefs = {k: v for k, v in without_the_report_period(prefs).items() if k not in PLATFORM_AUTHENTICATOR_PREFS + SPEECH_TIME_PREFS}
+    prefs = without_the_data_of_engine_162(prefs)
     before = with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs))))
     return with_the_ladder_of_before(lambda profile, platform: before)(profile, platform)
 
@@ -142,17 +170,42 @@ ONE_BUILD_PREFS = (
 )
 
 
-#: The pref added after the prefs of one build: the report period of the mouse, the same value for every seed.
+#: The pref added last, after the prefs of the engine of 162: the report period of the mouse, the same value for every seed.
 REPORT_PERIOD_PREF = "zoom.stealth.input.report_period_ms"
 
 
-def without_the_one_build_prefs(prefs):
-    """The prefs without `ONE_BUILD_PREFS`, each of which has to be there. What came after them goes first:
-    `REPORT_PERIOD_PREF`, which has to be there too."""
+def without_the_report_period(prefs):
+    """The prefs without `REPORT_PERIOD_PREF`, which has to be there. It is the last one added, so every digest of
+    before is taken without it."""
     prefs = dict(prefs)
     del prefs[REPORT_PERIOD_PREF]
+    return prefs
+
+
+def without_the_one_build_prefs(prefs):
+    """The prefs without `ONE_BUILD_PREFS`, each of which has to be there."""
+    prefs = dict(prefs)
     for name in ONE_BUILD_PREFS:
         del prefs[name]
+    return prefs
+
+
+def without_the_data_of_engine_162(prefs):
+    """The prefs without what reading Firefox 162.0.2 changed in them: the build has compression dictionaries on by
+    itself, so the core declares that rollout no more; the release has one graphics feature more,
+    WEBRENDER_ANGLE_GL, on in the row of every card; and its version is shown a notice of the updated privacy terms,
+    so the core declares it as seen, with a later time of acceptance and the first acceptance beside it. Each has to be
+    there to be taken back."""
+    prefs = dict(prefs)
+    assert prefs["termsofuse.acceptedDate"] == "1797336000000"
+    prefs["termsofuse.acceptedDate"] = "1785573000000"
+    del prefs["termsofuse.firstAcceptedDate"]
+    assert "network.http.dictionaries.enable" not in prefs
+    prefs["network.http.dictionaries.enable"] = True
+    name = "zoom.stealth.gfx.feature_status"
+    features = prefs[name].split(",")
+    features.remove("WEBRENDER_ANGLE_GL|1")
+    prefs[name] = ",".join(features)
     return prefs
 
 
@@ -262,10 +315,47 @@ def with_the_fonts_of_before(prefs):
     return dict(prefs, **{"zoom.stealth.fonts.generics": GENERICS, "zoom.stealth.fonts.manifest": MANIFEST_BEFORE})
 
 
+#: The families of the variable fonts as the manifest listed them before F357, one face over the whole weight and width range of each file.
+_FACE_OF_BAHNSCHRIFT = "|bahnschrift.ttf|0|300|700|75|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102".lstrip("|")
+_FACE_OF_SEGOE_VARIABLE = "SegUIVar.ttf|0|300|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102"
+_FACES_OF_SITKA = ["SitkaVF-Italic.ttf|0|400|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112",
+                   "SitkaVF.ttf|0|400|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112"]
+
+
+def manifest_before_the_optical_names(manifest):
+    """The font manifest as it was before F357, the same for every seed: the families are those of the named instances of the variable fonts, one face for each
+    weight and width, in place of one family with the whole range, and the optical sizes of Sitka and Segoe UI Variable were aliases of the family."""
+    header = "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs\n#   and the localized names of the bundled fonts (name table, UTF-8).\n"
+    assert manifest.count(header) == 1
+    manifest = manifest.replace(header, "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs,\n"
+                                        "#   the optical sizes of the bundled variable fonts and their localized names\n"
+                                        "#   (name table, UTF-8).\n")
+    blocks = re.split(r"(?m)^(?=F\|)", manifest)
+    put = {"Bahnschrift": "F|Bahnschrift\nf|%s\n" % _FACE_OF_BAHNSCHRIFT,
+           "Segoe UI Variable Display": "F|Segoe UI Variable\nf|%s\n" % _FACE_OF_SEGOE_VARIABLE,
+           "Segoe UI Variable Small": "", "Segoe UI Variable Text": "",
+           "Sitka Banner": "F|Sitka\n" + "".join("f|%s\n" % f for f in _FACES_OF_SITKA),
+           "Sitka Display": "", "Sitka Heading": "", "Sitka Small": "", "Sitka Subheading": "",
+           "Sitka Text": "F|Sitka Text\n" + "".join("f|%s\n" % f for f in _FACES_OF_SITKA)}
+    names = [b[2:b.index("\n")] if b.startswith("F|") else "" for b in blocks]
+    assert sorted(n for n in names if n in put) == sorted(put), names
+    manifest = "".join(put.get(n, b) for n, b in zip(names, blocks))
+    rows = [("Segoe UI Variable %s" % s, "Segoe UI Variable") for s in ("Display", "Small", "Text")]
+    rows += [("Sitka %s" % s, "Sitka") for s in ("Banner", "Display", "Heading", "Small", "Subheading")]
+    assert manifest.count("\nA|Small Fonts|") == 1
+    return manifest.replace("\nA|Small Fonts|", "".join("\nA|%s|%s" % row for row in rows) + "\nA|Small Fonts|")
+
+
+def prefs_with_the_manifest_of_before_the_optical_names(prefs):
+    name = "zoom.stealth.fonts.manifest"
+    return dict(prefs, **{name: manifest_before_the_optical_names(prefs[name])})
+
+
 def manifest_before_the_localized_names(manifest):
     """The font manifest without what `e7da90bb` gave it, the same for every seed: the seven optical-size aliases of
     Sitka and Segoe UI Variable, the names the bundled files declare in other languages (the only rows that are not
-    ascii), and the two lines of the header that say so."""
+    ascii), and the two lines of the header that say so. What came after it goes first: the instances of the variable fonts."""
+    manifest = manifest_before_the_optical_names(manifest)
     header = ("#   the optical sizes of the bundled variable fonts and their localized names\n"
               "#   (name table, UTF-8).\n")
     assert manifest.count(header) == 1

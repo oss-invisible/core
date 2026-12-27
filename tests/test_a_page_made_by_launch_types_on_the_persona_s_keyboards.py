@@ -31,6 +31,7 @@ class _Conn(EventListeners):
     def __init__(self):
         super().__init__()
         self.keys = []
+        self.born = {}
 
     def startup_send(self, method, params=None):
         return {}
@@ -55,7 +56,7 @@ def _locale_prefs(locale):
 def russian_browser(tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     conn = _Conn()
-    monkeypatch.setattr(module.connection, "launch", lambda *a, **kw: conn)
+    monkeypatch.setattr(module.connection, "launch", lambda *a, **kw: conn.born.update(kw) or conn)
     prefs = _locale_prefs(SessionLocale(("ru-RU", "ru", "en-US", "en"), "RU"))
     browser = launch("x", prefs=prefs, env={}, exit=None)
     yield browser, conn
@@ -72,6 +73,12 @@ def test_launch_takes_the_keyboards_out_of_the_profile(russian_browser):
     assert browser.layout == "0419:00000419;0409:00000409"
     user_js = pathlib.Path(browser._files.profile, "user.js").read_text(encoding="utf-8")
     assert KEYBOARD_LAYOUT_PREF not in user_js
+
+
+def test_launch_gives_the_engine_the_language_list_of_the_session(russian_browser):
+    """The machine's `LANG` comes from the first language, so the launch hands the list on, not the Firefox build."""
+    _, conn = russian_browser
+    assert conn.born["languages"] == "ru-RU, ru, en-US, en"
 
 
 def test_a_page_of_a_russian_persona_types_x_after_the_switch(russian_browser, monkeypatch):

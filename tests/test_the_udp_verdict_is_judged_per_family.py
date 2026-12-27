@@ -53,6 +53,13 @@ def _two_families(stuns, mapped4=V4, mapped6=EXIT6):
 
 
 def _verdict(gateway, servers, v4, v6, **kw):
+    # A family the exit lacks is waited for only until the window of the exchange closes, counted from its start, which a
+    # loaded runner can outlast: when the relay carries that family, it delivers its answer before the others, so the
+    # verdict reads it whenever it comes.
+    asked = {6 if server.startswith("[") else 4 for server in servers}
+    has = {family for family, address in ((4, v4), (6, v6)) if address is not None}
+    carried = {4, 6} if gateway.v6_destinations else {4}
+    gateway.first_family = next(iter((asked - has) & carried), None)
     return _udp_exit.measure_udp_exit(gateway.proxy, v4, v6, udp_stun_servers=servers, **FAST, **kw)
 
 
