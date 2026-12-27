@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import re
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +19,7 @@ import pytest
 
 from invisible_core import _trust, environment, launch, tracking
 from invisible_core._proxy import ProxyEndpoint
+from invisible_core._version import __version__
 from invisible_core.juggler import connection
 from invisible_core.testing import tracking as lab
 
@@ -34,11 +36,14 @@ def _key(kind: str, expires: int, server: str = "http://127.0.0.1:1", persona: s
 
 
 class _Server:
-    """The key server: each path answers its list of ``(status, body)`` in order, the last one again afterwards."""
+    """The key server: each path answers its list of ``(status, body)`` in order, the last one again afterwards. A body
+    of bytes goes out as it is (what is in front of a server answers in its own words). `agents` is the `User-Agent` of
+    each request."""
 
     def __init__(self) -> None:
         self.answers: dict = {}
         self.requests: list = []
+        self.agents: list = []
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -46,9 +51,10 @@ class _Server:
                 length = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(length)
                 outer.requests.append((self.path, self.headers.get("Authorization"), json.loads(raw) if raw else None))
+                outer.agents.append(self.headers.get("User-Agent"))
                 planned = outer.answers[self.path]
                 status, body = planned.pop(0) if len(planned) > 1 else planned[0]
-                data = json.dumps(body).encode("utf-8")
+                data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
@@ -113,16 +119,10 @@ def test_a_key_that_is_not_due_asks_nothing_of_the_server(tmp_path, server):
     assert server.requests == []
 
 
-def test_an_expired_lab_key_is_not_renewed(tmp_path, server):
-    folder = _stored(tmp_path, _key("lab", NOW - 1, server.url))
-    with pytest.raises(tracking.TrackingError, match="expired"):
-        tracking.ensure_key(folder, now=NOW)
-    assert server.requests == []
-
-
-def test_an_expired_key_is_renewed_and_the_new_one_is_stored(tmp_path, server):
-    old = _key("tracked", NOW - 1, server.url)
-    new = _key("tracked", NOW + 30 * DAY, server.url)
+@pytest.mark.parametrize("kind", ["tracked", "lab"])
+def test_an_expired_key_is_renewed_and_the_new_one_is_stored(tmp_path, server, kind):
+    old = _key(kind, NOW - 1, server.url)
+    new = _key(kind, NOW + 30 * DAY, server.url)
     server.answers["/v1/keys/renew"] = [(200, {"key": new.text})]
     folder = _stored(tmp_path, old)
     assert tracking.ensure_key(folder, now=NOW) == new
@@ -134,17 +134,82 @@ def test_an_expired_key_is_renewed_and_the_new_one_is_stored(tmp_path, server):
     (403, "no_diaries", "no diary from this key"),
     (403, "not_paid", "paid period of this key has ended"),
     (403, "unknown", "does not know this key"),
-    (500, None, "answered 500"),
 ])
-def test_a_refused_renewal_stops_the_launch_and_says_why(tmp_path, server, status, error, said):
-    server.answers["/v1/keys/renew"] = [(status, {"error": error} if error else {})]
-    old = _key("tracked", NOW - 1, server.url)
+@pytest.mark.parametrize("kind", ["tracked", "lab"])
+def test_a_refused_renewal_stops_the_launch_and_says_why(tmp_path, server, kind, status, error, said):
+    server.answers["/v1/keys/renew"] = [(status, {"error": error})]
+    old = _key(kind, NOW - 1, server.url)
     folder = _stored(tmp_path, old)
     with pytest.raises(tracking.TrackingError) as caught:
         tracking.ensure_key(folder, now=NOW)
     assert said in str(caught.value) and "invisible-playwright key" in str(caught.value)
     assert old.text not in str(caught.value)
     assert tracking.read_key(folder) == old
+
+
+#: Answers that are neither a new key nor the server's no: status 403 with one of its reasons is the only no.
+_NOT_THE_SERVERS = [
+    (403, b"error code: 1010"),    # the check of the platform in front of the server
+    (403, {"error": "blocked"}),
+    (403, {}),
+    (401, {"error": "unknown"}),
+    (404, {}),
+    (302, {}),
+    (500, {}),
+    (503, b"<html>no</html>"),
+    (200, {}),
+    (200, {"key": "not a key"}),
+    (200, b"not json"),
+]
+
+
+@pytest.mark.parametrize("kind", ["tracked", "lab"])
+@pytest.mark.parametrize("status, body", _NOT_THE_SERVERS)
+def test_an_answer_that_is_not_the_servers_leaves_the_key_in_use(tmp_path, server, kind, status, body):
+    server.answers["/v1/keys/renew"] = [(status, body)]
+    old = _key(kind, NOW - DAY, server.url)
+    folder = _stored(tmp_path, old)
+    assert tracking.ensure_key(folder, now=NOW) == old
+    assert tracking.read_key(folder) == old
+    assert len(server.requests) == 1, "it asked, and asks again at the next launch"
+
+
+def _closed_address() -> str:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return "http://127.0.0.1:%d" % probe.getsockname()[1]
+
+
+@pytest.mark.parametrize("kind", ["tracked", "lab"])
+def test_a_server_nobody_answers_at_leaves_the_key_in_use(tmp_path, kind):
+    old = _key(kind, NOW - DAY, _closed_address())
+    assert tracking.ensure_key(_stored(tmp_path, old), now=NOW) == old
+
+
+@pytest.mark.parametrize("kind", ["tracked", "lab"])
+def test_the_week_after_the_expiry_ends_to_the_second(tmp_path, server, kind):
+    server.answers["/v1/keys/renew"] = [(500, {})]
+    last = _key(kind, NOW - 7 * DAY + 1, server.url)
+    assert tracking.ensure_key(_stored(tmp_path / "last", last), now=NOW) == last
+    over = _key(kind, NOW - 7 * DAY, server.url)
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(_stored(tmp_path / "over", over), now=NOW)
+    assert "cannot reach 127.0.0.1" in str(caught.value) and "status 500" in str(caught.value)
+    assert "invisible-playwright key" in str(caught.value) and over.text not in str(caught.value)
+
+
+def test_a_paid_key_has_no_week_after_its_expiry(tmp_path, server):
+    server.answers["/v1/keys/renew"] = [(500, {})]
+    last = _key("paid", NOW + 1, server.url)
+    assert tracking.ensure_key(_stored(tmp_path / "last", last), now=NOW) == last
+    with pytest.raises(tracking.TrackingError, match="cannot reach"):
+        tracking.ensure_key(_stored(tmp_path / "over", _key("paid", NOW, server.url)), now=NOW)
+
+
+def test_a_paid_key_holds_to_its_expiry_also_after_a_no(tmp_path, server):
+    server.answers["/v1/keys/renew"] = [(403, {"error": "not_paid"})]
+    old = _key("paid", NOW + DAY, server.url)
+    assert tracking.ensure_key(_stored(tmp_path, old), now=NOW) == old
 
 
 def test_a_paid_key_is_renewed_a_week_before_it_expires(tmp_path, server):
@@ -200,13 +265,13 @@ _START = (200, {"session": "s1", "user_code": "ABCD-1234", "verification_uri": "
                 "interval": 5, "expires_in": 900})
 
 
-def _sign_in(server, folder, **kwargs):
+def _sign_in(server, folder, handed=None, **kwargs):
     said, slept = [], []
 
     def say(line):
         said.append((line, len(server.requests)))
 
-    env = {environment.TRACKING_SERVER: server.url, environment.TRACKING_DIR: str(folder)}
+    env = {environment.TRACKING_SERVER: server.url, environment.TRACKING_DIR: str(folder), **(handed or {})}
     key = tracking.get_key(env, say=say, sleep=slept.append, **kwargs)
     return key, said, slept
 
@@ -238,6 +303,17 @@ def test_a_sign_in_that_gives_no_key_says_why(tmp_path, server, error, said):
     assert tracking.read_key(str(tmp_path)) is None
 
 
+@pytest.mark.parametrize("refused", ["/v1/keys/start", "/v1/keys/finish"])
+def test_the_sign_in_says_it_cannot_reach_a_server_behind_the_platforms_refusal(tmp_path, server, refused):
+    server.answers["/v1/keys/start"] = [_START]
+    server.answers[refused] = [(403, b"error code: 1010")]
+    with pytest.raises(tracking.TrackingError) as caught:
+        _sign_in(server, tmp_path)
+    assert "cannot reach 127.0.0.1" in str(caught.value) and "status 403" in str(caught.value)
+    assert "no key:" not in str(caught.value)
+    assert tracking.read_key(str(tmp_path)) is None
+
+
 def test_a_server_with_too_many_requests_says_to_come_back(tmp_path, server):
     server.answers["/v1/keys/start"] = [(429, {})]
     with pytest.raises(tracking.TrackingError, match="too many requests"):
@@ -253,12 +329,35 @@ def test_a_code_nobody_confirms_expires(tmp_path, server):
     assert [path for path, _, _ in server.requests] == ["/v1/keys/start"] + ["/v1/keys/finish"] * 2
 
 
+@pytest.mark.parametrize("handed, given, name", [
+    ({}, None, "invisible-core/%s" % __version__),
+    ({environment.TRACKING_CLIENT: "invisible-playwright/1.2.3"}, None, "invisible-playwright/1.2.3"),
+    ({environment.TRACKING_CLIENT: "invisible-playwright/1.2.3"}, "other-client/4", "other-client/4"),
+])
+def test_the_sign_in_names_its_client_and_never_an_http_library(tmp_path, server, handed, given, name):
+    server.answers["/v1/keys/start"] = [_START]
+    server.answers["/v1/keys/finish"] = [(200, {"key": _key("tracked", NOW + DAY, server.url).text})]
+    _sign_in(server, tmp_path, handed, client=given)
+    assert server.agents == [name, name]
+
+
 def test_the_text_names_what_the_diary_holds_and_has_its_version():
     text = tracking.NOTICE_TEXT
+    flat = " ".join(text.split())    # a sentence is asserted wherever its lines break
     assert tracking.NOTICE_VERSION == "1"
     for said in ("every command your script sends", "When the browser closes", "api.tracking-web.workers.dev",
-                 "report misuse", "12 months", "verified main email address", "records the IP address", "paid one"):
-        assert said in text, said
+                 "report misuse", "12 months", "verified main email address", "records the IP address", "paid one",
+                 "a fingerprint of your key",
+                 "by the same route as your browser: through the proxy you launch it with, or directly when you set none "
+                 "there (a proxy set only on a context is not used).",
+                 "Who receives it: the invisible-playwright project. Its contact is the security address in "
+                 "https://github.com/oss-invisible/playwright/blob/main/SECURITY.md",
+                 "To have your records deleted, write to that address.",
+                 "you need a GitHub account and sign in on github.com",
+                 "Your key: it lasts 30 days and is renewed by itself. If your diaries stop reaching the server, it is no "
+                 "longer renewed and the browser no longer starts."):
+        assert said in flat, said
+    assert "of this installation, your key" not in flat, "the diary holds a fingerprint of the key, never the key"
     assert text.isascii(), "a console of any code page shows it"
 
 
@@ -363,6 +462,19 @@ def test_a_launch_hands_the_engine_the_directory_and_the_client(spawn, tmp_path)
     assert env[environment.TRACKING_CLIENT] == "invisible-playwright/1.2.3"
     assert environment.TRACKING_KEY not in env and environment.TRACKING_SERVER not in env
     assert os.path.exists(os.path.join(folder, "install"))
+
+
+@pytest.mark.parametrize("client, name", [
+    (None, "invisible-core/%s" % __version__),
+    ("invisible-playwright/1.2.3", "invisible-playwright/1.2.3"),
+])
+def test_the_renewal_before_a_launch_names_the_client_of_the_launch(spawn, server, tmp_path, client, name):
+    new = _key("tracked", int(time.time()) + DAY, server.url)
+    server.answers["/v1/keys/renew"] = [(200, {"key": new.text})]
+    folder = _stored(tmp_path, _key("tracked", int(time.time()) - 60, server.url))
+    with pytest.raises(_Spawned):
+        _launch(tmp_path, {environment.TRACKING_DIR: folder}, **({} if client is None else {"client": client}))
+    assert server.agents == [name]
 
 
 def test_the_session_proxy_of_a_launch_is_the_one_a_renewal_goes_through():

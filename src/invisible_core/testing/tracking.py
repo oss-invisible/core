@@ -2,7 +2,8 @@
 
 A browser of this version opens its command channel only with a valid key, so a run that starts the real engine needs one,
 and no test asks the published server for it. A `lab` key is made here: valid for a day, its server a loopback address, and
-never renewed. The engine checks its signature against the laboratory public key it carries. The private half is the
+renewed there like a `tracked` one once it has expired. The engine checks its signature against the laboratory public key it
+carries. The private half is the
 repository secret `TRACKING_LAB_KEY`, the 32 byte Ed25519 seed in base64url. Without it (a pull request from a fork, a
 developer's machine) the key is not signed: the client reads it, an engine that tracks refuses it.
 
@@ -17,7 +18,7 @@ import json
 import os
 import sys
 import time
-from typing import List
+from typing import List, Optional
 
 from .. import environment, tracking
 
@@ -40,11 +41,12 @@ def _signature(signed: str, secret: str) -> str:
     return _encoded(Ed25519PrivateKey.from_private_bytes(seed).sign(signed.encode("ascii")))
 
 
-def lab_key(server: str = NOWHERE, kind: str = "lab") -> tracking.Key:
+def lab_key(server: str = NOWHERE, kind: str = "lab", issued: Optional[int] = None) -> tracking.Key:
     """A laboratory key for the server at `server`, a loopback address. `kind="paid"` is the key of a session that records
-    and sends nothing, signed with the same laboratory key: what a test compares a tracked session with."""
-    now = int(time.time())
-    payload = json.dumps({"p": "0" * 32, "k": kind, "i": now, "e": now + LIFETIME, "s": server}, separators=(",", ":"))
+    and sends nothing, signed with the same laboratory key: what a test compares a tracked session with. `issued` is when
+    it was made, now by default; an older one is how a test has a key that expired."""
+    issued = int(time.time()) if issued is None else issued
+    payload = json.dumps({"p": "0" * 32, "k": kind, "i": issued, "e": issued + LIFETIME, "s": server}, separators=(",", ":"))
     signed = "tk1." + _encoded(payload.encode("ascii"))
     secret = os.environ.get(SECRET, "").strip()
     return tracking.parse_key("%s.%s" % (signed, _signature(signed, secret) if secret else "not-signed"))

@@ -1731,7 +1731,8 @@ def launch(executable: str, profile_dir: str, *, headless: bool = True,
     full_env.update(_engine_env.a_cache_it_can_write(full_env))
     full_env.update(_engine_env.at_start(headless))
     left = deadline.left(1.0)
-    tracking.ensure_key(full_env[environment.TRACKING_DIR], proxy=_session_proxy(first_method, first_params),
+    tracking.ensure_key(full_env[environment.TRACKING_DIR], client=full_env[environment.TRACKING_CLIENT],
+                        proxy=_session_proxy(first_method, first_params),
                         timeout=tracking.REQUEST_TIMEOUT if left is None else min(tracking.REQUEST_TIMEOUT, left))
     spawn = _spawn_windows if sys.platform == "win32" else _spawn_posix
     try:

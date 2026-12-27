@@ -5,8 +5,9 @@ of the session. The client does three things, all of them here:
 
 * `get_key`, behind `invisible-playwright key`: shows the first-run text, then the code to confirm on github.com, waits and
   stores the key;
-* `ensure_key`, before a launch with no page open: an expired `tracked` key, or a `paid` key about to expire, is renewed;
-  without a valid key the launch stops and says why;
+* `ensure_key`, before a launch with no page open: an expired `tracked` or `lab` key, or a `paid` key about to expire, is
+  renewed; a server that cannot be reached leaves the key in use for as long as it holds (`Key.holds`), and only the
+  server's own refusal stops a `tracked` or `lab` one sooner; without a key to use the launch stops and says why;
 * `with_the_tracking`, where the environment of the engine is composed: the engine is told the tracking directory and the
   client's name, and never gets the key or the server to ask for one.
 
@@ -63,24 +64,31 @@ What is recorded, in a diary kept on your disk until it is sent:
 - the type of proxy (never its address), the permissions you give, the type of each dialog (never its message), the
   screenshot format, which built-in page helper ran, whether a page was closed with its "before unload" step,
   pop-up pages and page crashes;
-- with each diary: a session id, a random id of this installation, your key, the engine and package versions,
-  Windows or Linux, the start time, how many lines it holds, how many were lost and whether the session ended well.
+- with each diary: a session id, a random id of this installation, a fingerprint of your key, the engine and
+  package versions, Windows or Linux, the start time, how many lines it holds, how many were lost and whether the
+  session ended well.
 
 Never recorded: typed text, script sources, headers, cookies, passwords, proxy credentials, file contents, error
 messages, command results, network traffic or console output.
 
 When and to whom: nothing is sent while a page is open. When the browser closes, the diary goes to the project's
-server, https://api.tracking-web.workers.dev, by the same route as your session (your proxy, when you set one).
+server, https://api.tracking-web.workers.dev, by the same route as your browser: through the proxy you launch it with,
+or directly when you set none there (a proxy set only on a context is not used).
 What cannot be sent stays on disk (at most 50 MB) and goes at a later close; the next session sends the diary of a
 session that was killed. Before a launch, the client may also send your key there to renew it.
 
+Who receives it: the invisible-playwright project. Its contact is the security address in
+https://github.com/oss-invisible/playwright/blob/main/SECURITY.md
+
 What it is for: the diaries can be used to report misuse, including to the police.
 
-How long: diaries are kept for 12 months, then removed. To have your records deleted, write to the security
-address in https://github.com/oss-invisible/playwright/blob/main/SECURITY.md
+How long: diaries are kept for 12 months, then removed. To have your records deleted, write to that address.
 
-Your email: you sign in on github.com; the server reads only your verified main email address, once, and keeps no
-GitHub access token. Your key is tied to that email.
+Your email: you need a GitHub account and sign in on github.com; the server reads only your verified main email
+address, once, and keeps no GitHub access token. Your key is tied to that email.
+
+Your key: it lasts 30 days and is renewed by itself. If your diaries stop reaching the server, it is no longer renewed
+and the browser no longer starts.
 
 Your IP address: when it creates your key, the server also records the IP address the request comes from, with the
 date. Only then, never at a renewal or with a diary. It is removed 12 months after your last diary (or after your
@@ -92,8 +100,11 @@ A key without tracking will be a paid one.
 #: The server `get_key` asks, unless `INVISIBLE_TRACKING_SERVER` names another one.
 DEFAULT_SERVER = "https://api.tracking-web.workers.dev"
 HOW_TO_GET_ONE = "Run `invisible-playwright key` to get one."
-#: A `paid` key that expires within this many seconds is renewed before a launch; a `tracked` one once it has expired.
+#: A `paid` key that expires within this many seconds is renewed before a launch; a `tracked` or `lab` one once it has
+#: expired.
 PAID_RENEWAL_WINDOW = 7 * 24 * 3600
+#: How long after its expiry a `tracked` or `lab` key still starts a browser; the engine takes it for as long.
+GRACE = 7 * 24 * 3600
 #: The longest one request to the server may take, in seconds.
 REQUEST_TIMEOUT = 30.0
 
@@ -105,6 +116,8 @@ _NOT_RENEWED = {
     "not_paid": "the paid period of this key has ended",
     "unknown": "the server does not know this key",
 }
+#: What is said of an answer that is neither a key nor a refusal of the server.
+_NOT_ITS_ANSWER = "status %d and not an answer of the server"
 #: Why the server gives no key at the end of a sign-in, in words.
 _NOT_GIVEN = {
     "expired": "the code expired before it was confirmed",
@@ -115,6 +128,10 @@ _NOT_GIVEN = {
 
 class TrackingError(RuntimeError):
     """There is no key to launch with, or none could be had. The message says why and what to do."""
+
+
+class _Refused(TrackingError):
+    """The server's own no to a renewal: status 403 with one of its reasons. Nothing else is one."""
 
 
 @dataclass(frozen=True)
@@ -129,6 +146,10 @@ class Key:
     def due(self, now: float) -> bool:
         """Whether a launch at `now` asks for a new one first."""
         return self.expires <= now + (PAID_RENEWAL_WINDOW if self.kind == "paid" else 0)
+
+    def holds(self, now: float) -> bool:
+        """Whether it still starts a browser at `now`: a `paid` key until it expires, the others `GRACE` longer."""
+        return now < self.expires + (0 if self.kind == "paid" else GRACE)
 
 
 def parse_key(text: str) -> Key:
@@ -223,6 +244,11 @@ def _take(env: MutableMapping[str, str], name: str) -> str:
     return value
 
 
+def _own_name() -> str:
+    """The name of a client that gives none, `<package>/<version>`."""
+    return "invisible-core/%s" % __version__
+
+
 def with_the_tracking(env: Dict[str, str], client: Optional[str] = None) -> Dict[str, str]:
     """`env`, the environment of an engine, with what the engine is told about tracking and without what it is never told.
 
@@ -245,7 +271,7 @@ def with_the_tracking(env: Dict[str, str], client: Optional[str] = None) -> Dict
         if stored is None or offered.expires > stored.expires:
             save_key(folder, offered)
     env[environment.TRACKING_DIR] = folder
-    env[environment.TRACKING_CLIENT] = client or "invisible-core/%s" % __version__
+    env[environment.TRACKING_CLIENT] = client or _own_name()
     return env
 
 
@@ -260,17 +286,25 @@ def _server(url: str) -> str:
     raise TrackingError("a tracking server is addressed with https: %s" % without_credentials(url))
 
 
-def _post(url: str, *, body: Optional[dict] = None, bearer: Optional[str] = None,
+def _unreachable(url: str, why: str) -> TrackingError:
+    """The server was not reached: no connection, or an answer that is not one of its own."""
+    host = urlsplit(url).netloc.rpartition("@")[2]    # an address may carry an account: it is not said
+    return TrackingError("cannot reach %s: %s" % (host, why))
+
+
+def _post(url: str, *, client: str, body: Optional[dict] = None, bearer: Optional[str] = None,
           proxy: Optional[ProxyEndpoint] = None, timeout: float = REQUEST_TIMEOUT) -> Tuple[int, Dict[str, Any]]:
-    """One POST to the server: the status and the JSON object of the answer (empty when it is none). Through `proxy` when the
-    session has one, and then never directly."""
+    """One POST to the server: the status and the JSON object of the answer (empty when it is none). Under the name of
+    `client`, `<package>/<version>`: the platform in front of the server refuses a request that names an HTTP library, or
+    nothing. Through `proxy` when the session has one, and then never directly."""
     import requests
 
     from . import _trust
 
-    options: Dict[str, Any] = {"json": body, "timeout": timeout, "allow_redirects": False}
+    headers = {"User-Agent": client}
     if bearer is not None:
-        options["headers"] = {"Authorization": "Bearer " + bearer}
+        headers["Authorization"] = "Bearer " + bearer
+    options: Dict[str, Any] = {"json": body, "headers": headers, "timeout": timeout, "allow_redirects": False}
     shown = None
     if urlsplit(url).hostname in _LOOPBACK:
         options["proxies"] = {"http": None, "https": None}    # no proxy of the environment reaches this machine
@@ -284,8 +318,7 @@ def _post(url: str, *, body: Optional[dict] = None, bearer: Optional[str] = None
     try:
         answer = _trust.post(url, **options)
     except (requests.RequestException, ValueError, OSError) as exc:
-        host = urlsplit(url).netloc.rpartition("@")[2]    # an address may carry an account: it is not said
-        raise TrackingError("cannot reach %s: %s" % (host, without_credentials(str(exc), shown))) from None
+        raise _unreachable(url, without_credentials(str(exc), shown)) from None
     try:
         data = answer.json()
     except ValueError:
@@ -293,18 +326,25 @@ def _post(url: str, *, body: Optional[dict] = None, bearer: Optional[str] = None
     return answer.status_code, data if isinstance(data, dict) else {}
 
 
-def _renew(key: Key, proxy: Optional[ProxyEndpoint], timeout: float) -> Key:
-    status, data = _post(_server(key.server) + "/v1/keys/renew", bearer=key.text, proxy=proxy, timeout=timeout)
+def _renew(server: str, key: Key, client: str, proxy: Optional[ProxyEndpoint], timeout: float) -> Key:
+    """The new key the server at `server` gives for `key`; `_Refused` for its own no, TrackingError for anything else."""
+    url = server + "/v1/keys/renew"
+    status, data = _post(url, client=client, bearer=key.text, proxy=proxy, timeout=timeout)
+    error = str(data.get("error"))
+    if status == 403 and error in _NOT_RENEWED:
+        raise _Refused(_NOT_RENEWED[error])
     if status == 200:
-        return parse_key(data.get("key", ""))
-    reason = _NOT_RENEWED.get(str(data.get("error")), "the server answered %d" % status)
-    raise TrackingError(reason)
+        try:
+            return parse_key(data.get("key", ""))
+        except TrackingError:
+            pass
+    raise _unreachable(url, _NOT_ITS_ANSWER % status)
 
 
-def ensure_key(folder: str, *, proxy: Optional[ProxyEndpoint] = None, timeout: float = REQUEST_TIMEOUT,
-               now: Optional[float] = None) -> Key:
-    """The key of `folder` for a launch about to happen, renewed when it is due (through the session's `proxy`);
-    TrackingError when there is none to launch with. `now` is the time of the launch, the clock's by default."""
+def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[ProxyEndpoint] = None,
+               timeout: float = REQUEST_TIMEOUT, now: Optional[float] = None) -> Key:
+    """The key of `folder` for a launch about to happen, renewed when it is due (as `client`, through the session's
+    `proxy`); TrackingError when there is none to launch with. `now` is the time of the launch, the clock's by default."""
     _ensure_install(folder)
     try:
         key = read_key(folder)
@@ -315,28 +355,32 @@ def ensure_key(folder: str, *, proxy: Optional[ProxyEndpoint] = None, timeout: f
     now = time.time() if now is None else now
     if not key.due(now):
         return key
-    if key.kind == "lab":
-        raise TrackingError("the tracking key expired. " + HOW_TO_GET_ONE)
+    server = _server(key.server)    # an address that may not be asked is a fault of the key, not a server out of reach
     try:
-        renewed = _renew(key, proxy, timeout)
+        renewed = _renew(server, key, client or _own_name(), proxy, timeout)
     except TrackingError as exc:
-        if key.expires > now:    # a `paid` key inside its window: the next launch asks again
+        # The next launch asks again. A `paid` key runs to its expiry whatever the answer.
+        if key.holds(now) and (key.kind == "paid" or not isinstance(exc, _Refused)):
             return key
         raise TrackingError("the tracking key expired and was not renewed: %s. %s" % (exc, HOW_TO_GET_ONE)) from None
     save_key(folder, renewed)
     return renewed
 
 
-def get_key(env: Optional[Mapping[str, str]] = None, *, say: Optional[Callable[[str], None]] = None,
-            sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic) -> Key:
+def get_key(env: Optional[Mapping[str, str]] = None, *, client: Optional[str] = None,
+            say: Optional[Callable[[str], None]] = None, sleep: Callable[[float], None] = time.sleep,
+            clock: Callable[[], float] = time.monotonic) -> Key:
     """The sign-in that gives a key, stored in the tracking directory: the first-run text, then the code to confirm on
-    github.com, then the wait. `say` writes a line to the person (`print`, flushed, by default)."""
+    github.com, then the wait. `client`, `<package>/<version>`, is the name the requests carry (`INVISIBLE_TRACKING_CLIENT`,
+    or this core). `say` writes a line to the person (`print`, flushed, by default)."""
     env = os.environ if env is None else env
+    client = client or env.get(environment.TRACKING_CLIENT) or _own_name()
     say = say or (lambda line: print(line, flush=True))
     folder = directory(env)
     server = _server(env.get(environment.TRACKING_SERVER) or DEFAULT_SERVER)
     say(NOTICE_TEXT)
-    status, data = _post(server + "/v1/keys/start", body={"notice": NOTICE_VERSION})
+    url = server + "/v1/keys/start"
+    status, data = _post(url, client=client, body={"notice": NOTICE_VERSION})
     if status == 429:
         raise TrackingError("the server is getting too many requests from here: try again later")
     try:
@@ -345,16 +389,20 @@ def get_key(env: Optional[Mapping[str, str]] = None, *, say: Optional[Callable[[
         session, code, address = data["session"], data["user_code"], data["verification_uri"]
         interval, expires_in = float(data["interval"]), float(data["expires_in"])
     except (ValueError, KeyError, TypeError):
-        raise TrackingError("the server did not start a sign-in (status %d)" % status) from None
+        raise _unreachable(url, _NOT_ITS_ANSWER % status) from None
     say("Open %s and enter the code %s" % (address, code))
     say("Waiting for the confirmation...")
     deadline = clock() + expires_in
     while clock() < deadline:
         about_to_wait()
         sleep(interval)
-        status, data = _post(server + "/v1/keys/finish", body={"session": session})
+        url = server + "/v1/keys/finish"
+        status, data = _post(url, client=client, body={"session": session})
         if status == 200:
-            key = parse_key(data.get("key", ""))
+            try:
+                key = parse_key(data.get("key", ""))
+            except TrackingError:
+                raise _unreachable(url, _NOT_ITS_ANSWER % status) from None
             _ensure_install(folder)
             save_key(folder, key)
             until = datetime.fromtimestamp(key.expires, timezone.utc).strftime("%Y-%m-%d")
@@ -363,6 +411,12 @@ def get_key(env: Optional[Mapping[str, str]] = None, *, say: Optional[Callable[[
         if status in (202, 429):
             interval = float(data.get("interval", interval))
             continue
-        reason = _NOT_GIVEN.get(str(data.get("error")), "the server answered %d" % status)
+        error = str(data.get("error"))
+        if status == 400 and error in _NOT_GIVEN:
+            reason = _NOT_GIVEN[error]
+        elif status == 404:    # the server does not know this sign-in
+            reason = "the server answered 404"
+        else:
+            raise _unreachable(url, _NOT_ITS_ANSWER % status)
         raise TrackingError("no key: %s. %s" % (reason, HOW_TO_GET_ONE))
     raise TrackingError("no key: %s. %s" % (_NOT_GIVEN["expired"], HOW_TO_GET_ONE))
