@@ -8,6 +8,7 @@ import ast
 import pathlib
 import socket
 
+import pytest
 from _udp_gateway import _MAGIC, FakeStun
 
 _TESTS = pathlib.Path(__file__).resolve().parent
@@ -48,6 +49,7 @@ def test_every_udp_read_of_the_tests_goes_on_after_a_client_that_left():
     assert not bare, "a recvfrom loop must take ConnectionResetError as 'the next one': %s" % ", ".join(bare)
 
 
+@pytest.mark.timeout(60)   # a bound for a hang only: a loopback answer is immediate
 def test_the_stun_double_answers_after_a_reply_that_reached_nobody():
     server = FakeStun("198.51.100.7")
     gone = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -56,7 +58,6 @@ def test_the_stun_double_answers_after_a_reply_that_reached_nobody():
     gone.close()
     server._sock.sendto(b"a reply to a client that left", nobody)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-        client.settimeout(10)   # a bound for the failure only: a loopback answer is immediate
         for n in (1, 2):
             txid = bytes([n]) * 12
             client.sendto(b"\x00\x01\x00\x00" + _MAGIC + txid, server.address)
