@@ -1869,6 +1869,18 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_udp_verdict_is_judged_per_family.py::test_an_exit_with_ipv4_only_and_a_relay_that_also_shows_ipv6_is_no",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the fake relay of the per-family UDP verdict raced its own IPv6 responder against the window in which the exchange waits for a family the exit lacks: on a loaded runner the IPv6 answer came after it and the test read coherent instead of no",
+  "fix": "oss-invisible/core@625c60879e9f36a8bceb5833f1ababbdacd15e0a",
+  "pr": "oss-invisible/core#551",
+  "added": "2026-12-27",
+  "forced": "tests/forced/the_ipv6_answer_is_late.py"
+ },
+ {
   "test": "tests/test_the_unit_suite_runs_in_parallel.py::test_the_publication_runs_no_suite_of_its_own",
   "os": [
    "linux",
