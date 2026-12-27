@@ -350,20 +350,27 @@ def check_peak_distribution(peaks: list[float], per_session: list[float]) -> Non
     )
 
 
+# The way of a movement over the straight line between its ends, on whole pixels as a page gets it, for the 120
+# people of SapiMouse (23,652 movements that end on a press). Median: the 10th and the 90th in a hundred of the
+# medians of the people, by length: 8-50 px (the 61 with 10 movements or more there), 50-400 and 400-1200.
+DETOUR_MEDIANS = {"short": (1.026, 6.258), "mid": (1.077, 1.706), "long": (1.046, 1.160)}
+# The longest way: the 99th in a hundred of their movements is 81.8, 12.75 and 3.0 times the line in the three
+# lengths, people wandering before they aim; the strictest of the three holds for every length.
+DETOUR_MAX = 3.0
+
+
 def check_detour_is_a_hand_s(buckets: dict[str, list[float]]) -> None:
     """Nobody travels several times the distance in order to move a little, and nobody draws with a ruler.
 
     Padding measured in fixed pixels does the first on short movements; a bow and
     a miss measured as fractions of the travel do not. A stroke that lands on its
-    target does the second. People: 1.23x at the median under 400 px and 1.08x
-    over, with a mean of 1.99x and 1.21x, because some of their movements wander
-    before they aim.
+    target does the second.
     """
     for name, vals in buckets.items():
         assert vals, f"{name} bucket is empty - the check would pass vacuously"
         worst = max(vals)
-        assert worst < 3.0, f"{name}: detour {worst:.2f}x the straight line"
-        assert_in_band(_mean(vals), 1.06, 1.30, label=f"{name} bucket mean detour")
+        assert worst < DETOUR_MAX, f"{name}: detour {worst:.2f}x the straight line"
+        assert_in_band(_pct(vals, 0.5), *DETOUR_MEDIANS[name], label=f"{name} bucket median detour")
 
 
 # How far from the straight line between its ends a movement goes, px, by its
@@ -1748,18 +1755,28 @@ def test_waypoints_stay_inside_a_provable_box():
                 assert lo_y <= w.y <= hi_y
 
 
+def _whole_pixels(path: list[Waypoint]) -> list[Waypoint]:
+    """The path as a page gets it: whole pixels, and a report only where the pointer moved."""
+    out: list[Waypoint] = []
+    for w in path:
+        x, y = round(w.x), round(w.y)
+        if not out or (x, y) != (out[-1].x, out[-1].y):
+            out.append(Waypoint(x, y, w.dt_ms, w.t_ms))
+    return out
+
+
 def _detour_buckets(make_path) -> dict[str, list[float]]:
-    """Path-length / straight-line ratio, bucketed by movement distance."""
+    """Path-length / straight-line ratio, bucketed by movement distance, read as people's is: on whole pixels."""
     rng = random.Random(4)
     buckets: dict[str, list[float]] = {"short": [], "mid": [], "long": []}
     for _ in range(720):
         d = rng.choice([rng.uniform(8, 50), rng.uniform(50, 400), rng.uniform(400, 1200)])
         x0, y0, x1, y1 = _radial(rng, d)
-        p = make_path(rng, x0, y0, x1, y1)
+        p = _whole_pixels(make_path(rng, x0, y0, x1, y1))
         if len(p) < 3:
             continue
         buckets["short" if d < 50 else ("mid" if d < 400 else "long")].append(
-            _path_length(p) / d
+            _path_length(p) / math.hypot(p[-1].x - p[0].x, p[-1].y - p[0].y)
         )
     return buckets
 
