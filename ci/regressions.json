@@ -4519,5 +4519,16 @@
   "fix": "oss-invisible/core@d86936763be9dc985a9d65eea1ef39ec65367a15",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_the_secret_leaves_the_environment_of_the_process_that_signs_with_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests' key is read once and taken out of the environment of the process that signs with it",
+  "fix": "oss-invisible/core@dcb5f6085c79739756581d2d1cb56765568dd052",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
