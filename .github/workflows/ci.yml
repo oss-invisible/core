@@ -769,7 +769,7 @@ jobs:
         # Under xdist (-n 4) the last line of -v no longer names the running test (a line comes when a test ends, from any of 4 workers): the name of a hung
         # test comes from the stack watchdog's dump (the real stderr of its worker) and from xdist's "worker crashed" line, and --max-worker-restart 0 makes the
         # run end red when the guard kills the worker, at 900 s and not at the limit of the step.
-        # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
+        # The 40 minutes of the step are above the per-test guard plus the tests of the step and below the 50 of the job, so even
         # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
         # 30-minute limit of the job, cancelled with no log (core #423).
         run: |
@@ -814,7 +814,15 @@ jobs:
   # two runners off the network on 12/11. Loopback is not filtered by the Windows firewall, as it is up inside the Linux namespace.
   # An empty profile (USERPROFILE, APPDATA, LOCALAPPDATA) stands for the empty HOME.
   default-selection-stays-inside-windows:
+    # TWO RUNNERS, each running part of the tests (tests/_shards.py): together they run every test once. The options of pytest, the
+    # limits and the firewall are the ones of the Linux twin. On one runner the step ran out of its 40 minutes on a runner 1.7 times
+    # slower than the usual one (run 52051075426): most of the selection is work of the processor, and one file alone holds a worker
+    # for more than 20 minutes.
     runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
@@ -839,6 +847,8 @@ jobs:
         run: python -m invisible_core.hooks install
       - name: the default selection, with nothing outside this process
         timeout-minutes: 40
+        env:
+          CORE_TEST_SHARD: ${{ matrix.part }}/2
         # A hang names itself. `-v` prints one line per test, so the last line of the log names the running test (under `-q` a line reaches the log only when it is full).
         # The stack watchdog of this repository (a Python thread that holds the GIL; not pytest's GIL-free dump, see tests/test_no_file_arms_a_gil_free_thread_dump.py
         # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
@@ -847,7 +857,7 @@ jobs:
         # Under xdist (-n 4) the last line of -v no longer names the running test (a line comes when a test ends, from any of 4 workers): the name of a hung
         # test comes from the stack watchdog's dump (the real stderr of its worker) and from xdist's "worker crashed" line, and --max-worker-restart 0 makes the
         # run end red when the guard kills the worker, at 900 s and not at the limit of the step.
-        # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
+        # The 40 minutes of the step are above the per-test guard plus the tests of the step and below the 50 of the job, so even
         # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
         # 30-minute limit of the job, cancelled with no log (core #423).
         run: |
@@ -870,7 +880,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
-          name: default-selection-report-windows
+          name: default-selection-report-windows-${{ matrix.part }}
           path: deprived-report.txt
           if-no-files-found: warn
       - name: Refuse a run in which nothing actually ran
