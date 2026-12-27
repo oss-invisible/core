@@ -214,6 +214,20 @@ def test_an_answer_with_no_length_ends_on_its_error_page_and_is_told_once(status
     assert v.answered_empty("R1")
 
 
+@pytest.mark.parametrize("status", [404, 500])
+def test_an_error_page_over_a_document_that_never_committed_leaves_the_body_empty(status):
+    """The same answer when the empty document commits nothing: the request ends well and the only commit is the
+    error page's. The error page is what says the body was empty, not a commit of the document it replaces."""
+    c, v = page()
+    told = watch(v)
+    c.after_navigate = (started("F1", "N1"), requested("F1", "N1"), answered(status), finished(0)) + error_page_over()
+    result = v.goto(URL)
+    assert (result["navigationId"], result["landed"], result["url"]) == ("N1", "N1", URL)
+    assert v.frames["F1"].error_page
+    assert [t for t in told if t[0] == "commit"] == [("commit", "N1")]
+    assert v.answered_empty("R1")
+
+
 @pytest.mark.parametrize("status, size", [(404, 0), (404, 9), (200, 0)])
 def test_a_document_that_loads_keeps_what_comes_after_its_own(status, size):
     """A fulfilled body has no size either: once the document loaded, a navigation with no request is its own."""
