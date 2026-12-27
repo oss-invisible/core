@@ -1464,16 +1464,20 @@ def overshoot_probability(persona: PointerPersona, distance: float,
     (``_motion``, "a reach and its corrections"). This is the other case: the
     pointer stops, the eye looks, and the hand starts again.
 
-    Measured (SapiMouse, 120 participants, 2026-12), a stop of 100 ms or more near
-    the end of a movement, median participant: 10% of the movements under 100 px,
-    13% at 100 to 300, 15% at 300 to 800 and 20% over 800 px. The stroke itself
-    rests too: the median hand of this generator stops in 10%, 24%, 29% and 32%,
-    and in 9%, 22%, 22% and 24% with no stop planned here. [judg] the intercept
-    and slope below, and the persona multiplier. When every correction was planned
-    here it was one movement of two.
+    Measured (SapiMouse, 120 participants, 2026-12). A stop of 100 ms or more near
+    the end of a movement, share of the movements of a participant, 10th to 90th
+    percentile (median): .035 to .273 (.098) under 100 px, .041 to .251 (.129) at
+    100 to 300, .071 to .340 (.153) at 300 to 800, .093 to .436 (.203) over 800 px.
+    A 42x20 box entered and left again: .064 of the movements of 300 to 800 px, and
+    the band is .048 to .080, a quarter either side. The two constants below keep
+    this generator inside the four bands and the exit band
+    (``tests/test_behaviour.py``). Most of its stops are not this draw but the
+    stroke itself: the median persona stops in .10, .23, .26 and .32, and in .09,
+    .22, .22 and .24 with no stop planned here. [judg] the persona multiplier. When
+    every correction was planned here it was one movement of two.
     """
     idx = exact_log2(max(distance, 1.0) / max(width, 4.0) + 1.0)
-    p = (0.0061 + 0.025 * idx) * persona.overshoot_bias
+    p = (-0.10 + 0.047 * idx) * persona.overshoot_bias
     return _clamp(p, 0.01, 0.88)
 
 

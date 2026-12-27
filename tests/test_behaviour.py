@@ -556,6 +556,7 @@ def _share_that_stops(seed: int, distances) -> float:
 # tenth of their distances in it, and the 10th and the 90th percentile of the participants' share of stops.
 @pytest.mark.parametrize("distances, low, high", [
     pytest.param((1, 4, 10, 16, 23, 31, 43, 58, 76, 92), 0.035, 0.273, id="under-100px"),
+    pytest.param((113, 138, 162, 182, 203, 223, 241, 259, 274, 292), 0.041, 0.251, id="100-to-300px"),
     pytest.param((319, 358, 398, 438, 480, 527, 577, 629, 691, 762), 0.071, 0.340, id="300-to-800px"),
     pytest.param((818, 852, 891, 932, 978, 1038, 1100, 1184, 1315, 1547), 0.093, 0.436, id="over-800px"),
 ])
