@@ -1,10 +1,11 @@
 """A target out of view is brought into view with the wheel, as a person does it.
 
-The engine's own scroll moves a box with no `wheel` event, which a page reads. So before a click, a hover or a check of a hand,
+The engine's own scroll moves a box with no `wheel` event, which a page reads. So before a click, a hover, a check or the press
+of a drag of a hand,
 the pointer goes over the box that hides the element and the wheel turns until the point shows. Where the wheel cannot do
 it (`overflow: hidden`, a page that cancels the wheel, a sideways overflow, a fixed element, a transformed frame), the
 action scrolls as before: it has to succeed. A point that is in view but covered, `scroll_into_view_if_needed`, `screenshot`
-and what is no gesture are not here: they scroll as before.
+and what is no gesture are not here: they scroll as before. A drag is one until its button goes down, not after.
 """
 from __future__ import annotations
 
@@ -153,12 +154,16 @@ def decide(levels: list, point: tuple, frac: float) -> Optional[tuple]:
 
 class Hand:
     """The hand that turns the wheel: `move_to(x, y)` takes the pointer there, `plan()` draws a series as `Actions.hand_plan`
-    does, `budget_s` is what a series may take, `now` and `sleep` its clock (None: the real one)."""
+    does, `budget_s` is what a series may take, `now` and `sleep` its clock (None: the real one). `back(x, y)` is the walk of a
+    client that draws its own approach (`engine_approach` False): after the wheel it takes the pointer onto the element again,
+    the last event left to the action."""
 
-    __slots__ = ("move_to", "plan", "budget_s", "now", "sleep")
+    __slots__ = ("move_to", "plan", "budget_s", "now", "sleep", "back")
 
-    def __init__(self, move_to: Callable, plan: Callable, budget_s: Optional[float] = None, now=None, sleep=None) -> None:
+    def __init__(self, move_to: Callable, plan: Callable, budget_s: Optional[float] = None, now=None, sleep=None,
+                 back: Optional[Callable] = None) -> None:
         self.move_to, self.plan, self.budget_s, self.now, self.sleep = move_to, plan, budget_s, now, sleep
+        self.back = back
 
 
 class Reach:
@@ -171,6 +176,8 @@ class Reach:
         self.answered: Optional[int] = None
         #: The last look found the point in view: a scroll asked for that point moves nothing.
         self.point_in_view = False
+        #: The wheel took the pointer off where the client's walk left it.
+        self.away = False
         self._turns = _TURNS
         self._level: Optional[int] = None
 
@@ -201,6 +208,7 @@ class Reach:
             self._turns = 0
             return False
         if spot != actions.position:
+            self.away = True
             self.hand.move_to(*spot)
         plan = self.hand.plan()
         if plan is None:
@@ -208,6 +216,7 @@ class Reach:
             return False
         actions.wheel(0.0, dy, plan=rhythm.plan(plan), budget_s=budget, notch_floor=rhythm.floor_ms,
                       now=self.hand.now, sleep=self.hand.sleep)
+        self.away = True  # the element moved under the pointer, or from it
         after = self._settled(element)
         self._turns -= 1
         if after is not None and abs(after[0] - point[0]) < 1 and abs(after[1] - point[1]) < 1:
@@ -215,6 +224,14 @@ class Reach:
             return False
         self._level = level
         self.answered = misses
+        return True
+
+    def come_back(self, point) -> bool:
+        """Walk the pointer onto `point` with the client's own walk (`Hand.back`) after the wheel of this action; True when it did."""
+        if not self.away or self.hand.back is None:
+            return False
+        self.away = False
+        self.hand.back(*point)
         return True
 
     def _levels(self, element: str) -> Optional[tuple]:

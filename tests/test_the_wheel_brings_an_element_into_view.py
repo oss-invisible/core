@@ -139,17 +139,54 @@ def test_a_page_the_wheel_cannot_move_is_scrolled_by_the_engine(monkeypatch):
     assert "mousedown" in _types(engine)
 
 
-@pytest.mark.parametrize("how", ["trial", "no hand", "a client that walks its own cursor", "a drag"])
+@pytest.mark.parametrize("gesture", ["click", "hover", "check"])
+def test_a_client_that_walks_its_own_cursor_walks_onto_the_element_again_after_the_wheel(monkeypatch, gesture):
+    """The wheel left the pointer on the box it turned: one event to the point would be a jump, so the client's own walk
+    takes it there and the action sends only its last event."""
+    a, engine, _page, _clock = _actions(monkeypatch, engine_approach=False)
+    walked = []
+    with a.by_wheel(back=lambda x, y: walked.append((_types(engine), x, y))):
+        getattr(a, gesture)("#far")
+    (before, _x, y), = walked
+    assert "Page.dispatchWheelEvent" in before and 0 <= y < HEIGHT
+    sent = _types(engine)
+    assert sent[len(before):] == (["mousemove"] if gesture == "hover" else ["mousemove", "mousedown", "mouseup"]), sent
+
+
+def test_an_element_in_view_is_not_walked_onto_again(monkeypatch):
+    a, engine, _page, _clock = _actions(monkeypatch, top=100.0, engine_approach=False)
+    walked = []
+    with a.by_wheel(back=lambda x, y: walked.append((x, y))):
+        a.click("#near")
+    assert walked == [] and _wheels(engine) == []
+
+
+def test_a_drag_turns_the_wheel_until_the_button_goes_down(monkeypatch):
+    """The press of a drag is reached as a click is; with the button held the target is scrolled to as before."""
+    a, engine, page, _clock = _actions(monkeypatch)
+    answer = engine.answer
+
+    def pressed(method, params):
+        if params.get("type") == "mousedown":
+            page.done = 0.0  # back under the held button: the target is out of view again
+        return answer(method, params)
+
+    engine.answer = pressed
+    page.scroll_into_view = lambda frame, element, rect=None: setattr(page, "done", 1200.0)
+    a.drag_and_drop("#far", "#far")
+    sent = _types(engine)
+    press = sent.index("mousedown")
+    assert "Page.dispatchWheelEvent" in sent[:press], sent
+    assert "Page.dispatchWheelEvent" not in sent[press:], sent
+    assert sent[-1] == "mouseup", sent
+
+
+@pytest.mark.parametrize("how", ["trial", "no hand", "a client that walks its own cursor"])
 def test_what_is_no_gesture_of_a_hand_turns_no_wheel(monkeypatch, how):
     a, engine, page, _clock = _actions(monkeypatch, seed=None if how == "no hand" else 7,
                                        engine_approach=how != "a client that walks its own cursor")
     page.scroll_into_view = lambda frame, element, rect=None: setattr(page, "done", 1200.0)
-    if how == "trial":
-        a.click("#far", trial=True)
-    elif how == "a drag":
-        a.drag_and_drop("#far", "#far")
-    else:
-        a.click("#far")
+    a.click("#far", trial=how == "trial")
     assert _wheels(engine) == []
 
 
