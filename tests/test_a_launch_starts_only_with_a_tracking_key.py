@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from invisible_core import __main__ as core_command
 from invisible_core import _trust, environment, launch, tracking
 from invisible_core._proxy import ProxyEndpoint
 from invisible_core._version import __version__
@@ -30,6 +31,8 @@ pytestmark = pytest.mark.unit
 
 NOW = 1_800_000_000
 DAY = 24 * 3600
+#: The `key` command of a client that gives no name: the core's.
+CORE_KEY = "python -m invisible_core key"
 
 
 def _key(kind: str, expires: int, server: str = "http://127.0.0.1:1", persona: str = "p1") -> tracking.Key:
@@ -114,7 +117,7 @@ def test_a_text_of_another_shape_is_not_a_key(text):
 def test_without_a_key_the_launch_stops_and_names_the_command(tmp_path):
     with pytest.raises(tracking.TrackingError) as caught:
         tracking.ensure_key(str(tmp_path), now=NOW)
-    assert "invisible-playwright key" in str(caught.value)
+    assert CORE_KEY in str(caught.value)
     install = (tmp_path / "install").read_text(encoding="ascii")
     assert re.fullmatch(r"[0-9a-f]{32}\n", install), install
 
@@ -156,7 +159,7 @@ def test_a_refused_renewal_stops_the_launch_and_says_why(tmp_path, server, kind,
     folder = _stored(tmp_path, old)
     with pytest.raises(tracking.TrackingError) as caught:
         tracking.ensure_key(folder, now=NOW)
-    assert said in str(caught.value) and "invisible-playwright key" in str(caught.value)
+    assert said in str(caught.value) and CORE_KEY in str(caught.value)
     assert old.text not in str(caught.value)
     assert tracking.read_key(folder) == old
 
@@ -209,7 +212,7 @@ def test_the_week_after_the_expiry_ends_to_the_second(tmp_path, server, kind):
     with pytest.raises(tracking.TrackingError) as caught:
         tracking.ensure_key(_stored(tmp_path / "over", over), now=NOW)
     assert "cannot reach 127.0.0.1" in str(caught.value) and "status 500" in str(caught.value)
-    assert "invisible-playwright key" in str(caught.value) and over.text not in str(caught.value)
+    assert CORE_KEY in str(caught.value) and over.text not in str(caught.value)
 
 
 def test_a_paid_key_has_no_week_after_its_expiry(tmp_path, server):
@@ -476,7 +479,7 @@ def test_diaries_on_the_server_that_bring_no_key_stop_the_launch_and_say_so(tmp_
         tracking.ensure_key(folder, now=NOW)
     said = str(caught.value)
     assert "no diary from this key" in said and "had them already, and gave no new key" in said, said
-    assert "do not reach" not in said and "invisible-playwright key" in said, said
+    assert "do not reach" not in said and CORE_KEY in said, said
     assert [path for path, _, _ in server.requests] == ["/v1/keys/renew", "/v1/diary"], "no second renewal"
     assert tracking.read_key(folder) == old
     assert not os.path.exists(stem + ".gz") and not os.path.exists(stem + ".meta")
@@ -522,7 +525,7 @@ def test_a_refused_key_or_no_answer_ends_the_send(tmp_path, server, answer, why)
     with pytest.raises(tracking.TrackingError) as caught:
         tracking.ensure_key(folder, now=NOW)
     said = str(caught.value)
-    assert "do not reach the server" in said and why in said and "invisible-playwright key" in said, said
+    assert "do not reach the server" in said and why in said and CORE_KEY in said, said
     assert [path for path, _, _ in server.requests].count("/v1/diary") == 1
     assert all(os.path.exists(stem + ".gz") and os.path.exists(stem + ".meta") for stem in stems)
 
@@ -662,7 +665,7 @@ def test_the_first_run_text_is_shown_before_anything_is_asked(tmp_path, server):
     server.answers["/v1/keys/finish"] = [(202, {"pending": True, "interval": 7}), (200, {"key": key.text})]
     got, said, slept = _sign_in(server, tmp_path)
     assert got == key and tracking.read_key(str(tmp_path)) == key
-    assert said[0] == (tracking.NOTICE_TEXT, 0), "the text is said before the first request"
+    assert said[0] == (tracking.NOTICE_TEXT.replace("{package}", "invisible-core"), 0), "the text is said before the first request"
     assert any("ABCD-1234" in line and "https://github.invalid/login/device" in line for line, _ in said)
     assert slept == [5.0, 7.0]
     assert server.requests[0] == ("/v1/keys/start", None, {"notice": tracking.NOTICE_VERSION})
@@ -835,7 +838,7 @@ def _launch(tmp_path, env, **kwargs):
 
 
 def test_no_browser_is_started_without_a_key(spawn, tmp_path):
-    with pytest.raises(tracking.TrackingError, match="invisible-playwright key"):
+    with pytest.raises(tracking.TrackingError, match=CORE_KEY):
         _launch(tmp_path, {environment.TRACKING_DIR: str(tmp_path / "empty")})
 
 
@@ -867,3 +870,128 @@ def test_the_session_proxy_of_a_launch_is_the_one_a_renewal_goes_through():
     command = {"type": "socks", "host": "h", "port": 1080, "username": "u", "password": "p", "bypass": ["a"], "road": {}}
     assert connection._session_proxy("Browser.setBrowserProxy", command) == ProxyEndpoint("socks", "h", 1080, "u", "p", ("a",))
     assert connection._session_proxy("Browser.setNoBrowserProxy", {"road": {}}) is None
+
+
+# -- the command of the package that speaks -----------------------------------
+
+_PACKAGES = [
+    ("invisible-playwright", "`invisible-playwright key`"),
+    ("invisible-playwright-mcp", "`invisible-playwright-mcp key` (with uvx, `uvx invisible-playwright-mcp key`)"),
+    ("invisible-selenium", "`invisible-selenium key`"),
+    ("invisible-puppeteer", "`invisible-puppeteer key`"),
+    ("invisible-core", "`python -m invisible_core key`"),
+    ("a-client-of-somebody-else", "`python -m invisible_core key`"),
+]
+
+
+@pytest.mark.parametrize("package, command", _PACKAGES)
+def test_a_launch_without_a_key_names_the_command_of_the_package_that_speaks(spawn, tmp_path, package, command):
+    with pytest.raises(tracking.TrackingError) as caught:
+        _launch(tmp_path, {environment.TRACKING_DIR: str(tmp_path / "empty")}, client="%s/80.1.0" % package)
+    assert str(caught.value).endswith("starts only with one. Run %s to get one." % command), str(caught.value)
+
+
+@pytest.mark.parametrize("package, command", _PACKAGES)
+def test_the_sign_in_names_the_package_that_asks(tmp_path, server, package, command):
+    server.answers["/v1/keys/start"] = [_START]
+    server.answers["/v1/keys/finish"] = [(400, {"error": "expired"})]
+    said = []
+    env = {environment.TRACKING_SERVER: server.url, environment.TRACKING_DIR: str(tmp_path)}
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.get_key(env, client="%s/80.1.0" % package, say=said.append, sleep=lambda _seconds: None)
+    assert "\nThis version of %s starts only with a personal key, and a key turns tracking on.\n" % package in said[0]
+    assert "{" not in said[0]
+    assert str(caught.value) == "no key: the code expired before it was confirmed. Run %s to get one." % command
+
+
+def test_a_client_built_on_the_core_carries_its_name_to_the_engine(monkeypatch):
+    """A package built on `juggler.instance.launch` speaks under its own name: its requests carry it, and the message of a
+    missing key names its command."""
+    from invisible_core.juggler import instance
+
+    class _Files:
+        profile, env = "profile", {}
+
+        def remove(self):
+            pass
+
+    told = {}
+
+    def stop(executable, profile, **kwargs):
+        told.update(kwargs)
+        raise _Spawned({})
+
+    monkeypatch.setattr(instance.connection, "launch", stop)
+    monkeypatch.setattr(instance, "SessionFiles", lambda *a, **k: _Files())
+    monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
+    with pytest.raises(_Spawned):
+        instance.launch("firefox", prefs={}, profile_dir="p", exit=None, client="invisible-selenium/80.1.0")
+    assert told["client"] == "invisible-selenium/80.1.0"
+
+
+# -- the core's own command ---------------------------------------------------
+
+def _command_line(monkeypatch, server, folder):
+    monkeypatch.setenv(environment.TRACKING_SERVER, server.url)
+    monkeypatch.setenv(environment.TRACKING_DIR, str(folder))
+    monkeypatch.delenv(environment.TRACKING_CLIENT, raising=False)
+
+
+def test_the_core_has_a_key_command_of_its_own(tmp_path, server, monkeypatch, capsys):
+    key = _key("tracked", int(time.time()) + DAY, server.url)
+    server.answers["/v1/keys/start"] = [(200, dict(_START[1], interval=0))]
+    server.answers["/v1/keys/finish"] = [(200, {"key": key.text})]
+    _command_line(monkeypatch, server, tmp_path)
+    assert core_command.main(["key"]) == 0
+    assert tracking.read_key(str(tmp_path)) == key
+    assert server.agents == ["invisible-core/%s" % __version__] * 2
+    assert "This version of invisible-core starts" in capsys.readouterr().out
+
+
+def test_the_key_command_that_gets_no_key_says_why_and_exits_one(tmp_path, server, monkeypatch, capsys):
+    server.answers["/v1/keys/start"] = [(429, {})]
+    _command_line(monkeypatch, server, tmp_path)
+    assert core_command.main(["key"]) == 1
+    assert capsys.readouterr().err == "error: the server is getting too many requests from here: try again later\n"
+
+
+def test_the_key_command_stopped_by_the_person_keeps_no_key(monkeypatch, capsys):
+    def stopped(*_args, **_kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(tracking, "get_key", stopped)
+    assert core_command.main(["key"]) == 130
+    assert capsys.readouterr().err == "stopped: no key was saved\n"
+
+
+def test_the_sign_in_goes_through_the_proxy_of_the_environment(tmp_path, monkeypatch):
+    """Behind a proxy of the system `key` asks it for a tunnel to the server, and nothing goes around it."""
+    asked = []
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    listener.settimeout(30)
+
+    def serve():
+        try:
+            peer, _ = listener.accept()
+        except OSError:
+            return
+        with peer:
+            asked.append(peer.recv(65536))
+            peer.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+
+    serving = threading.Thread(target=serve, daemon=True)
+    serving.start()
+    for name in ("NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    for name in ("HTTPS_PROXY", "https_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:%d" % listener.getsockname()[1])
+    env = {environment.TRACKING_SERVER: "https://tracking.test", environment.TRACKING_DIR: str(tmp_path)}
+    try:
+        with pytest.raises(tracking.TrackingError, match="cannot reach tracking.test"):
+            tracking.get_key(env, say=lambda _line: None)
+        serving.join(30)
+    finally:
+        listener.close()
+    assert asked and asked[0].startswith(b"CONNECT tracking.test:443 HTTP/1."), asked

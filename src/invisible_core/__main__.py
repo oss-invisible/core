@@ -534,6 +534,21 @@ def _cmd_doctor(a) -> int:
     return rc
 
 
+def _cmd_key(_a) -> int:
+    """Get the tracking key: the text, the sign-in and the storing are `tracking.get_key`."""
+    from . import tracking
+
+    try:
+        tracking.get_key()
+    except (tracking.TrackingError, OSError) as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return EXIT_PROBLEM
+    except KeyboardInterrupt:
+        print("stopped: no key was saved", file=sys.stderr)
+        return 130
+    return EXIT_OK
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m invisible_core")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -553,6 +568,8 @@ def main(argv=None) -> int:
                         "or reinstalls a Python package: those are printed as commands "
                         "for you to run.")
     d.set_defaults(fn=_cmd_doctor)
+    k = sub.add_parser("key", help="show what is tracked, then get the personal key a browser starts only with")
+    k.set_defaults(fn=_cmd_key)
     a = p.parse_args(argv)
     return a.fn(a)
 

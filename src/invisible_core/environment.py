@@ -64,7 +64,7 @@ CURL_CA_BUNDLE = "CURL_CA_BUNDLE"
 TRACKING_DIR = "INVISIBLE_TRACKING_DIR"
 #: A tracking key handed to a session, stored when it expires later than the stored one; never given to the engine (`tracking`).
 TRACKING_KEY = "INVISIBLE_KEY"
-#: The server `invisible-playwright key` asks, instead of the default one; never given to the engine (`tracking`).
+#: The server the `key` command asks, instead of the default one; never given to the engine (`tracking`).
 TRACKING_SERVER = "INVISIBLE_TRACKING_SERVER"
 
 # --- handoffs: what the library sets for a process it starts ----------------

@@ -3,8 +3,8 @@
 A browser of this version opens its command channel only with a valid key, and a `tracked` key makes the engine keep a diary
 of the session. The client does three things, all of them here:
 
-* `get_key`, behind `invisible-playwright key`: shows the first-run text, then the code to confirm on github.com, waits and
-  stores the key;
+* `get_key`, behind `invisible-core key` and each package's `key` command: shows the first-run text, then the code to
+  confirm on github.com, waits and stores the key;
 * `ensure_key`, before a launch with no page open: an expired `tracked` or `lab` key, or a `paid` key about to expire, is
   renewed; a server that cannot be reached leaves the key in use for as long as it holds (`Key.holds`), and only the
   server's own refusal stops a `tracked` or `lab` one sooner; without a key to use the launch stops and says why. A renewal
@@ -49,12 +49,13 @@ from ._waits import about_to_wait
 #: The version of the first-run text the person was shown; the server records it with the key.
 NOTICE_VERSION = "1"
 
-#: Shown by `get_key` before anything is asked of the network. It says what the diary holds, so it changes with the diary:
-#: nothing is recorded that this text does not name, and a change of substance is a new `NOTICE_VERSION`.
+#: Shown by `get_key` before anything is asked of the network, with the name of the package that asks in place of
+#: `{package}` (`_notice`). It says what the diary holds, so it changes with the diary: nothing is recorded that this text
+#: does not name, and a change of substance is a new `NOTICE_VERSION`.
 NOTICE_TEXT = """\
 Tracking
 
-This version of invisible-playwright starts only with a personal key, and a key turns tracking on.
+This version of {package} starts only with a personal key, and a key turns tracking on.
 Read this before you go on. If you do not agree, stop now (Ctrl+C).
 
 What is recorded, in a diary kept on your disk until it is sent:
@@ -112,7 +113,15 @@ A key without tracking will be a paid one.
 
 #: The server `get_key` asks, unless `INVISIBLE_TRACKING_SERVER` names another one.
 DEFAULT_SERVER = "https://api.tracking-web.workers.dev"
-HOW_TO_GET_ONE = "Run `invisible-playwright key` to get one."
+#: The packages with a `key` command of their own; a client not named here is told the core's, which every one of them
+#: has installed.
+_KEY_COMMANDS = {
+    "invisible-playwright": "`invisible-playwright key`",
+    "invisible-playwright-mcp": "`invisible-playwright-mcp key` (with uvx, `uvx invisible-playwright-mcp key`)",
+    "invisible-selenium": "`invisible-selenium key`",
+    "invisible-puppeteer": "`invisible-puppeteer key`",
+}
+_CORE_KEY_COMMAND = "`python -m invisible_core key`"
 #: A `paid` key that expires within this many seconds is renewed before a launch; a `tracked` or `lab` one once it has
 #: expired.
 PAID_RENEWAL_WINDOW = 7 * 24 * 3600
@@ -304,6 +313,21 @@ def _take(env: MutableMapping[str, str], name: str) -> str:
 def _own_name() -> str:
     """The name of a client that gives none, `<package>/<version>`."""
     return "invisible-core/%s" % __version__
+
+
+def _package_of(client: str) -> str:
+    return client.partition("/")[0]
+
+
+def _how_to_get_one(client: str) -> str:
+    """The sentence that sends a person to the `key` command of the package that speaks, `client` being
+    `<package>/<version>`: never to a command they may not have."""
+    return "Run %s to get one." % _KEY_COMMANDS.get(_package_of(client), _CORE_KEY_COMMAND)
+
+
+def _notice(client: str) -> str:
+    """The first-run text, naming the package that speaks."""
+    return NOTICE_TEXT.replace("{package}", _package_of(client))
 
 
 def with_the_tracking(env: Dict[str, str], client: Optional[str] = None) -> Dict[str, str]:
@@ -585,20 +609,22 @@ def _send_for_a_key(folder: str, key: Key, client: str, proxy: Optional[ProxyEnd
         said = "Your diaries do not reach the server: %s" % (why or "none of them could be read")
     else:
         said = "The server has your diaries now, or had them already, and gave no new key"
-    raise TrackingError("the tracking key expired and was not renewed: %s. %s. %s" % (refusal, said, HOW_TO_GET_ONE))
+    raise TrackingError("the tracking key expired and was not renewed: %s. %s. %s" % (refusal, said, _how_to_get_one(client)))
 
 
 def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[ProxyEndpoint] = None,
                timeout: float = REQUEST_TIMEOUT, now: Optional[float] = None) -> Key:
     """The key of `folder` for a launch about to happen, renewed when it is due (as `client`, through the session's
-    `proxy`); TrackingError when there is none to launch with. `now` is the time of the launch, the clock's by default."""
+    `proxy`); TrackingError when there is none to launch with, naming the command of `client`. `now` is the time of the
+    launch, the clock's by default."""
+    client = client or _own_name()
     _ensure_install(folder)
     try:
         key = read_key(folder)
     except TrackingError as exc:
-        raise TrackingError("%s. %s" % (exc, HOW_TO_GET_ONE)) from None
+        raise TrackingError("%s. %s" % (exc, _how_to_get_one(client))) from None
     if key is None:
-        raise TrackingError("there is no tracking key, and this version starts only with one. " + HOW_TO_GET_ONE)
+        raise TrackingError("there is no tracking key, and this version starts only with one. " + _how_to_get_one(client))
     if key.kind != "paid":    # the engine of a paid key writes nothing
         _check_writable(folder)
     now = time.time() if now is None else now
@@ -608,7 +634,6 @@ def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[Pro
     holds = key.holds(now)
     if holds and _unreached_lately(folder, now):
         return key
-    client = client or _own_name()
     try:
         renewed = _renew(server, key, client, proxy, timeout)
     except TrackingError as exc:
@@ -620,7 +645,7 @@ def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[Pro
             return key
         if refused and exc.reason == "no_diaries" and key.kind != "paid" and _sealed(folder):
             return _send_for_a_key(folder, key, client, proxy, now, str(exc))
-        raise TrackingError("the tracking key expired and was not renewed: %s. %s" % (exc, HOW_TO_GET_ONE)) from None
+        raise TrackingError("the tracking key expired and was not renewed: %s. %s" % (exc, _how_to_get_one(client))) from None
     save_key(folder, renewed)
     return renewed
 
@@ -636,7 +661,7 @@ def get_key(env: Optional[Mapping[str, str]] = None, *, client: Optional[str] = 
     say = say or (lambda line: print(line, flush=True))
     folder = directory(env)
     server = _server(env.get(environment.TRACKING_SERVER) or DEFAULT_SERVER)
-    say(NOTICE_TEXT)
+    say(_notice(client))
     url = server + "/v1/keys/start"
     status, data = _post(url, client=client, body={"notice": NOTICE_VERSION})
     if status == 429:
@@ -676,5 +701,5 @@ def get_key(env: Optional[Mapping[str, str]] = None, *, client: Optional[str] = 
             reason = "the server answered 404"
         else:
             raise _unreachable(url, _NOT_ITS_ANSWER % status)
-        raise TrackingError("no key: %s. %s" % (reason, HOW_TO_GET_ONE))
-    raise TrackingError("no key: %s. %s" % (_NOT_GIVEN["expired"], HOW_TO_GET_ONE))
+        raise TrackingError("no key: %s. %s" % (reason, _how_to_get_one(client)))
+    raise TrackingError("no key: %s. %s" % (_NOT_GIVEN["expired"], _how_to_get_one(client)))
