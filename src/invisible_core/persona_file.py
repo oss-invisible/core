@@ -9,7 +9,7 @@ THE VALUES THAT CHANGE WHILE THE BROWSER RUNS (``FIELDS``, the one table: field 
 
 * of the session, which the core decides again at every launch (from the exit or from the caller) and writes back: ``timezone``,
   ``languages`` (the pages: ``navigator.languages``, ``Accept-Language``, the default locale of ``Intl``), ``firefox_language``
-  (``intl.locale.requested``), ``keyboard`` (the input profiles the client types on), ``location`` (the position
+  (``intl.locale.requested``: the build of the tag), ``keyboard`` (the input profiles the client types on), ``location`` (the position
   ``navigator.geolocation`` answers a page that was granted it, null for the exit's own);
 * of the machine, which the next start READS back from the file (``pin_of_profile``): ``processors`` (``navigator.hardwareConcurrency``),
   ``canvas_noise_seed`` (ONE seed, ``zoom.stealth.fpp.hw_seed``: the noise of what a page draws with WebGL; canvas 2D and audio carry none),
@@ -606,8 +606,10 @@ def parse_persona(data: bytes) -> PersonaValues:
             or not all(isinstance(t, str) and _TAG.match(t) for t in languages)):
         raise PersonaFileError("languages must be a non-empty list of language tags, got %r" % (languages,))
     firefox = doc["firefox_language"]
-    if not isinstance(firefox, str) or not _TAG.match(firefox):
-        raise PersonaFileError("firefox_language must be a language tag, got %r" % (firefox,))
+    from ._locale import _has_a_build
+    if not isinstance(firefox, str) or not _TAG.match(firefox) or not _has_a_build(firefox):
+        raise PersonaFileError("firefox_language must be the tag of a language a Firefox build speaks (such as \"de\" or \"es-MX\"), "
+                               "got %r" % (firefox,))
     keyboard = doc["keyboard"]
     _check_keyboard(keyboard)
     location = None if doc["location"] is None else _location_of(doc["location"])

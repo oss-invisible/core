@@ -93,8 +93,9 @@ class SessionLocale:
     def application_locale(self) -> str:
         """``intl.locale.requested``: the build this Firefox runs as, whose interface texts a page reads (validation messages,
         control labels, error pages). It is a build and not the first tag of the list: the Italian build is ``it`` and declares
-        ``it-IT`` first, and there is no ``de-DE`` build."""
-        return self.firefox_language or _build_of(self.primary)
+        ``it-IT`` first, and there is no ``de-DE`` build. A language of Firefox the caller sets is a tag too, and it is the
+        build of that tag, the one a launch would run for it."""
+        return _build_of(self.firefox_language or self.primary)
 
     @property
     def accept_languages(self) -> str:
@@ -410,6 +411,11 @@ def _build_of(tag: str) -> str:
         in_country = [(weight, build) for build, weight in shares if build in builds]
         return max(in_country)[1] if in_country else _likely_build(lang)
     return max(shares, key=lambda share: share[1])[0] if shares else DEFAULT_LOCALE
+
+
+def _has_a_build(tag: str) -> bool:
+    """Whether a Firefox build speaks the language of ``tag``."""
+    return _build_of(tag).split("-")[0] == tag.split("-")[0].lower()
 
 
 def _language_list(tag: str) -> str:
