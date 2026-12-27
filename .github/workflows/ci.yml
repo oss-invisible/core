@@ -688,6 +688,7 @@ jobs:
           if grep -Eq "[0-9]+ skipped|^SKIPPED" language-lists.out || ! grep -Eq "[0-9]+ passed" language-lists.out; then
             echo "tests/test_the_language_lists_are_firefoxs.py: a test skipped or none passed in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine, see the SKIPPED line above for why)."
             echo "Fix: make the engine's tree readable to EngineSource (tests/_engine_source.py) here; a guard that skips on every round checks nothing."
+            echo "Rule: the builds and language lists the core answers are those of the Firefox of its engine, and a check that did not run is not a pass."
             exit 1
           fi
       # WHAT THE CORE DECLARES IS WHAT THE ENGINE READS. These tests read the engine's source and skip without a tree, which is every unit leg: here the
