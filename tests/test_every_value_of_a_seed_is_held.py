@@ -194,7 +194,7 @@ HELD = {
         "prefs on Linux": "592ad40ba97bded49acf3ebcccb65cc48ab989a6ed95a4948a602b4e89313fbb",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "988a02a2dc32d6efe82fe41992adb4ced5f9d2b52cbdd3c1e10c8e1cb2b78020",
-                 "win32": "da8cae8368e9a23fba10a32286d84f66eea0332f02a0b11cc054492f732b8a4d"},
+                 "win32": "9f1dfbafa2c33ba550cdb33f639e9b8d56d100aecfda9d61f50c5d28dc4803ce"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -240,9 +240,11 @@ HELD = {
 #: last report at the end of its duration (F487), and the constants follow it. Then every report carries the error a
 #: hand has, of an amount the seed draws (F502), and the "hand" moved with it. How unlike a hand's corrections are in
 #: length is now each seed's (4ffa97f2) and the "hand" moved again: its Windows values were taken with that change, the
-#: Linux ones from the jobs of CI. `prefs` and `prefs on Linux` were taken again with the two prefs of a profile already
-#: in use (F508), which the digests over 2,000 seeds had and these did not: `wide-as-before` takes the two out and finds
-#: the digests of before.
+#: Linux ones from the jobs of CI. The Windows values of the "hand" moved once more when its quantiles stopped reading the
+#: `erf` of the C library, which differs between libraries, and read the correctly rounded one (`_floats.erf`); the Linux
+#: values are the ones that one had already given. `prefs` and `prefs on Linux` were taken again with the two prefs of a
+#: profile already in use (F508), which the digests over 2,000 seeds had and these did not: `wide-as-before` takes the two
+#: out and finds the digests of before.
 HELD_WIDE = {
     "prefs": "9cda6441725399d146f91f8e538a4f54f60ca07df9a5764a576e3d27bf58205c",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
@@ -325,7 +327,7 @@ HELD_WIDE = {
     "prefs on Linux": "f05ec8e484556e875bedf3aa7b0acebe559d3d621446d8ae526d4b4965953f72",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "3f976ab9f47c4a19515e32434801e85f5b5e6fd1a55b278a2f9bc4fbaecba101",
-             "win32": "ac39cde718bcfb454b1e4d2ed6fcee9f431987673e2ac6a1f42aa36da94956a0"},
+             "win32": "dd78bf01d52c2a929da02bd653aa72cc8d8a8b436f22a11413f168acb5b3ecff"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
@@ -386,16 +388,17 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows; the
 #: hand's were taken again for F331, and for the wheel's notches of 8e94abb3 (the Linux value from the jobs of CI on 6e60a902),
 #: and for the reach and its corrections and the constants of the planned stop (a value per system, each taken on that system),
-#: and for how unlike a hand's corrections are in length, now the seed's.
+#: and for how unlike a hand's corrections are in length, now the seed's; the Windows ones once more when the `erf` of the
+#: quantiles stopped being the one of the C library.
 MAIN = {
     "hand": {"linux": "988a02a2dc32d6efe82fe41992adb4ced5f9d2b52cbdd3c1e10c8e1cb2b78020",
-             "win32": "da8cae8368e9a23fba10a32286d84f66eea0332f02a0b11cc054492f732b8a4d"},
+             "win32": "9f1dfbafa2c33ba550cdb33f639e9b8d56d100aecfda9d61f50c5d28dc4803ce"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
     "hand": {"linux": "3f976ab9f47c4a19515e32434801e85f5b5e6fd1a55b278a2f9bc4fbaecba101",
-             "win32": "ac39cde718bcfb454b1e4d2ed6fcee9f431987673e2ac6a1f42aa36da94956a0"},
+             "win32": "dd78bf01d52c2a929da02bd653aa72cc8d8a8b436f22a11413f168acb5b3ecff"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
