@@ -108,13 +108,16 @@ __all__ = [
 ]
 
 
+#: The report period of the mouse, in ms: 125 Hz, the default rate of a USB mouse. The points of a movement are sampled
+#: on it, and the engine groups the points of a frame by it (`zoom.stealth.input.report_period_ms`, which
+#: `prefs/desktop.py` declares without loading this package; a test holds the two equal).
+REPORT_PERIOD_MS = 8
+
+
 # ───────────────────────── hard bounds ─────────────────────────
 # These are deliberately NOT per-seed: they are the envelope inside which every
 # seed must land, and the tests assert them. A generator that is unpredictable
 # but implausible is worse than a constant one.
-#: The report period of the mouse, in ms: 125 Hz, the default rate of a USB mouse. The points of a movement are sampled
-#: on it, and the engine groups the points of a frame by it (`zoom.stealth.input.report_period_ms`).
-REPORT_PERIOD_MS = 8
 MIN_STEPS = 2
 MIN_DURATION_MS = 40.0
 MAX_DURATION_MS = 2000.0

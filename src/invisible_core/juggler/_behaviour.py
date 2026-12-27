@@ -620,19 +620,25 @@ class TypingPersona:
 
 @dataclass(frozen=True)
 class InputLatency:
-    """How long after its birth in the system an input event reaches a page's
-    handler, on one session's machine. Drawn from the session seed on a tag of
-    its own, so no number of the two hands moves.
+    """How long before its delivery an input event was born in the system, on
+    one session's machine. Drawn from the session seed on a tag of its own, so
+    no number of the two hands moves.
 
     ⛔ AN INPUT EVENT IS BORN BEFORE THE PAGE SEES IT, and a page can read by
-    how much: its `timeStamp` against `performance.now()` in the handler.
-    Measured on retail Windows Firefox 151 with a real keyboard and mouse
-    (2026-10-13): 3 to 18 ms. A synthesized event was born at its dispatch,
-    so the two were equal, and a tracker that keeps only events from the past
-    dropped 25 keys of 30 [B299]. The engine takes the number per event
-    (`latency` on `Page.dispatchKeyEvent` and `Page.dispatchMouseEvent`, from
-    firefox-45): a key is born and handed over that much later, a mouse
-    event is born that much earlier.
+    how much: its `timeStamp` against `performance.now()` in the handler. On
+    retail Windows Firefox 159 with real input (SendInput, windows-2025;
+    oss-invisible/MouseMoveCoalescing, `study/device-cadence`, run 51601809454)
+    that age is 2 to 4 ms at the 10th percentile, 9 to 11 at the median and 15
+    to 18 at the 90th, over keys, buttons, click, wheel and pointerrawupdate,
+    and every `timeStamp` sits on Windows' 15.625 ms clock tick.
+
+    The tick is the engine's: it takes the number per event (`latency` on
+    `Page.dispatchKeyEvent`, `dispatchMouseEvent` and `dispatchWheelEvent`),
+    puts the birth that long before the delivery and floors it to the tick.
+    What is declared here is the rest, the part of the retail age the tick
+    does not explain: about a millisecond. A synthesized event born at its
+    dispatch gave an age of zero, and a tracker that keeps only events from the
+    past dropped 25 keys of 30 [B299].
     """
 
     seed: int
@@ -643,16 +649,15 @@ class InputLatency:
     def from_seed(cls, seed: int) -> "InputLatency":
         seed = check_seed(seed)
         r = _rng(seed, "input-latency")
-        return cls(seed=seed, median_ms=r.uniform(6.0, 11.0),
-                   sigma=r.uniform(0.30, 0.45))
+        return cls(seed=seed, median_ms=r.uniform(1.0, 1.6),
+                   sigma=r.uniform(0.40, 0.80))
 
     def draw(self, nonce: int) -> float:
-        """One event's latency, in milliseconds: the median's log-normal
-        spread, kept between 2 and 30 ms, which is 95% of the draws between
-        about 3 and 19."""
+        """One event's delivery delay, in milliseconds: the median's log-normal
+        spread, kept between 0.2 and 30 ms (0 is no birth for the engine)."""
         r = _rng(self.seed, "latency", nonce)
         return round(_clamp(_log_normal(r, self.median_ms, self.sigma),
-                            2.0, 30.0), 2)
+                            0.2, 30.0), 2)
 
 
 def born(params: dict, latency: Optional[InputLatency], acts) -> dict:
