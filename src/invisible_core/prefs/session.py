@@ -83,8 +83,7 @@ NODES = (
     # navigator.languages from intl.accept_languages, so there is no second copy of the header.
     pref("intl.accept_languages", ("asked.locale",), lambda locale: locale.accept_languages, live="languages"),
     pref_block(("asked.locale",), _keyboard, names=("invisible.server.",)),
-    pref("intl.locale.requested", ("asked.locale",), lambda locale: locale.firefox_language or locale.primary,
-         live="firefox_language"),
+    pref("intl.locale.requested", ("asked.locale",), lambda locale: locale.application_locale, live="firefox_language"),
     fixed("privacy.spoof_english", 0, source="retail: the session's language is the declared one"),
     # The sole source of the session's zone: every realm, worker and worklet whose context declares none, and
     # document.lastModified and EXSLT's date (intl/locale/StealthSessionPrefs.h). The launch writes no TZ.

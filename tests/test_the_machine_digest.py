@@ -14,16 +14,28 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import machine_digest  # noqa: E402
+from invisible_core._locale import SessionLocale  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
-HELD = "48c32eaf62fded13a607d4336f6db56dc87260d5d51cd04a218c19601ec45cbb"
+#: The build of Firefox a session runs as (`intl.locale.requested`) is told apart from its first language: `de-DE` asks for the
+#: build `de`, `it-IT` for `it`, `ja-JP` for `ja`. Only the entries of those languages moved; en-US is its own build.
+HELD = "477a157176c04dc877368e9e316c22119bf79b666b0065b9fa25d15cbd1593dc"
+#: The digest of before: found again with that one preference written as the first language of the session.
+BEFORE_THE_BUILD = "48c32eaf62fded13a607d4336f6db56dc87260d5d51cd04a218c19601ec45cbb"
 
 
 def test_the_digest_is_the_one_held_here():
     found = machine_digest.entries(seeds=200)
     sections = machine_digest.digests(found)
     assert machine_digest._sha(sections) == HELD, "the digest moved; the sections are %r" % sections
+
+
+def test_the_digest_of_before_is_found_with_the_build_written_as_the_first_language(monkeypatch):
+    monkeypatch.setattr(SessionLocale, "application_locale",
+                        property(lambda locale: locale.firefox_language or locale.primary))
+    sections = machine_digest.digests(machine_digest.entries(seeds=200))
+    assert machine_digest._sha(sections) == BEFORE_THE_BUILD, "something else moved; the sections are %r" % sections
 
 
 def test_the_digest_does_not_depend_on_the_order_of_the_entries():

@@ -181,7 +181,7 @@ def test_the_zone_and_the_language_of_the_host_do_not_reach_the_engine(name, mon
 
 
 def test_the_core_writes_the_language_of_the_session_over_the_hosts():
-    env = build_launch_env({"intl.locale.requested": "it-IT"}, base_env=dict(HOST_LOCALE), exit_has_no_ipv4=False)
+    env = build_launch_env({"intl.accept_languages": "it-IT, it"}, base_env=dict(HOST_LOCALE), exit_has_no_ipv4=False)
     assert env["LANG"] == env["LC_ALL"] == "it_IT.UTF-8"
     assert env["LANGUAGE"] == "it"
     assert "TZ" not in env and "LC_CTYPE" not in env and "LC_TIME" not in env
@@ -197,7 +197,7 @@ def test_the_core_writes_the_language_of_the_session_over_the_hosts():
     ("sr-Latn-RS", "sr_RS.UTF-8", "sr"),
 ])
 def test_the_language_of_the_session_as_the_machine_declares_it(tag, posix, language):
-    env = build_launch_env({"intl.locale.requested": tag}, base_env={}, exit_has_no_ipv4=False)
+    env = build_launch_env({"intl.accept_languages": tag}, base_env={}, exit_has_no_ipv4=False)
     assert (env["LANG"], env["LC_ALL"], env["LANGUAGE"]) == (posix, posix, language)
 
 

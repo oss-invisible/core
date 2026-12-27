@@ -1042,7 +1042,7 @@ def test_the_two_media_features_of_the_file_are_pins_of_the_profile_and_every_pr
 def test_the_language_of_firefox_is_written_by_the_locale_of_the_session_and_not_after_it():
     profile = generate_profile(SEED)
     assert translate_profile_to_prefs(profile, locale=SessionLocale(("it-IT", "it", "en-US", "en")), timezone="Europe/Rome"
-                                      )["intl.locale.requested"] == "it-IT"
+                                      )["intl.locale.requested"] == "it"
     other = SessionLocale(("it-IT", "it"), firefox_language="de")
     assert translate_profile_to_prefs(profile, locale=other, timezone="Europe/Rome")["intl.locale.requested"] == "de"
     assert other.primary == "it-IT"

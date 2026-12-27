@@ -464,14 +464,13 @@ def test_locale_underscore_form_normalized():
 
     `de` has no row in the engine's table, so it falls into the `_` branch with
     the region: "de-DE, de", plus ", en-US, en" because add_en_us stays true.
-    The two tag-shaped locale prefs carry the list's FIRST entry, not the list:
-    two shapes of one decision, asserted separately. Here that first entry is
-    the requested tag; for en-AU it is not, which test_session_locale.py pins.
+    ``intl.locale.requested`` is not a shape of the list: it is the Firefox
+    build the session runs as, and the German one is ``de``.
     """
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, locale="de_DE", timezone="America/New_York")
     assert prefs["intl.accept_languages"] == "de-DE, de, en-US, en"
-    assert prefs["intl.locale.requested"] == "de-DE"
+    assert prefs["intl.locale.requested"] == "de"
 
 
 @pytest.mark.unit

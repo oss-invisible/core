@@ -1106,6 +1106,28 @@
   }
  },
  {
+  "test": "tests/test_the_default_selection_of_windows_runs_on_two_runners.py::test_the_windows_job_of_the_default_selection_runs_every_part",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Windows job of the default selection ran out of the 40 minutes of its step on a windows-2025 runner 1.7 times slower than the usual one, with no test at fault (run 52051075426)",
+  "fix": "oss-invisible/core@31223f8e63ff5c6a15d13e5db6df753641140582",
+  "pr": "oss-invisible/core#551",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_default_selection_of_windows_runs_on_two_runners.py::test_a_measure_whose_requests_are_refused_reads_no_certificate_authority",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every seed a hermetic test made read the certificate authorities of the system, about 140 ms, for requests that are refused and never made: most of the time of the sweeps over many seeds",
+  "fix": "oss-invisible/core@31223f8e63ff5c6a15d13e5db6df753641140582",
+  "pr": "oss-invisible/core#551",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv4",
   "os": [
    "linux",
@@ -1845,6 +1867,18 @@
   "fix": "oss-invisible/core@3942c197ad688d5743820d4de148438830573ce4",
   "pr": "oss-invisible/core#449",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_the_udp_verdict_is_judged_per_family.py::test_an_exit_with_ipv4_only_and_a_relay_that_also_shows_ipv6_is_no",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the fake relay of the per-family UDP verdict raced its own IPv6 responder against the window in which the exchange waits for a family the exit lacks: on a loaded runner the IPv6 answer came after it and the test read coherent instead of no",
+  "fix": "oss-invisible/core@625c60879e9f36a8bceb5833f1ababbdacd15e0a",
+  "pr": "oss-invisible/core#551",
+  "added": "2026-12-27",
+  "forced": "tests/forced/the_ipv6_answer_is_late.py"
  },
  {
   "test": "tests/test_the_unit_suite_runs_in_parallel.py::test_the_publication_runs_no_suite_of_its_own",

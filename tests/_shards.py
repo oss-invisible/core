@@ -1,0 +1,33 @@
+"""The default selection of Windows runs on two runners (ci.yml, `default-selection-stays-inside-windows`): which tests each one runs.
+
+A test file goes to one runner, whole, and the files take the runners in turn in the order of their names. The exception is the file
+whose tests are most of the time of one worker (``SPLIT_BY_TEST``): its tests take the runners in turn. Together the runners run every
+test once, whatever the number of parts; tests/test_the_default_selection_of_windows_runs_on_two_runners.py holds it.
+"""
+from __future__ import annotations
+
+SPLIT_BY_TEST = frozenset({"tests/test_every_value_of_a_seed_is_held.py"})
+
+
+def parse(shard: str) -> "tuple[int, int]":
+    """``"1/2"`` -> ``(1, 2)``. Anything else is an error, never a run of some part of the tests by chance."""
+    number, _, of = shard.partition("/")
+    if not (number.isdigit() and of.isdigit() and 1 <= int(number) <= int(of)):
+        raise ValueError("a part of the selection is <number>/<of>, with 1 <= number <= of; got %r" % shard)
+    return int(number), int(of)
+
+
+def mine(nodeids: "list[str]", number: int, of: int) -> "list[bool]":
+    """For each of the collected tests, whether part ``number`` of ``of`` runs it. Every part is given the same collected tests."""
+    files = sorted({nodeid.split("::", 1)[0] for nodeid in nodeids} - SPLIT_BY_TEST)
+    turn = {name: at % of for at, name in enumerate(files)}
+    seen: "dict[str, int]" = {}
+    kept = []
+    for nodeid in nodeids:
+        name = nodeid.split("::", 1)[0]
+        if name in SPLIT_BY_TEST:
+            seen[name] = seen.get(name, -1) + 1
+            kept.append(seen[name] % of == number - 1)
+        else:
+            kept.append(turn[name] == number - 1)
+    return kept
