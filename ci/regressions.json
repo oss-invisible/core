@@ -2497,6 +2497,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_motion.py::test_how_unlike_its_corrections_are_in_length_is_the_seed_s",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a number of the shape of a movement, how unlike the corrections of one hand are in length, was one constant for every seed, while people differ in it beyond the error of each one's own: the same spread in every hand of ours ties the hands to one another (page-13)",
+  "fix": "oss-invisible/core@4ffa97f246e16e9bc581ab4693d98c019b994364",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_no_ctypes_class_is_defined_inside_a_function.py::test_no_ctypes_class_is_declared_inside_a_function_in_src",
   "os": [
    "linux",
