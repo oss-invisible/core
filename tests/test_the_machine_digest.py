@@ -20,9 +20,29 @@ pytestmark = pytest.mark.unit
 
 #: The build of Firefox a session runs as (`intl.locale.requested`) is told apart from its first language: `de-DE` asks for the
 #: build `de`, `it-IT` for `it`, `ja-JP` for `ja`. Only the entries of those languages moved; en-US is its own build.
-HELD = "6e838736a8697d3b4f4126b4d90d14dc602ddb8938c927bb5b7486fcd2e52bae"
-#: The digest of before: found again with that one preference written as the first language of the session.
+#: Then every machine got the report period of the mouse and the two prefs of a profile already in use (F508), each with one
+#: value for every seed: every section of prefs moved, by those names, and no seed became another machine.
+HELD = "64ce059cf4c5eae9535121df6bf6623c821fe3759cb4709535d54462083ae98b"
+#: The digest of before those prefs: found again with them taken out (`judge.as_before_the_prefs_added_last`).
+BEFORE_THE_PREFS_ADDED_LAST = "6e838736a8697d3b4f4126b4d90d14dc602ddb8938c927bb5b7486fcd2e52bae"
+#: The digest of before the build: found again with that one preference written as the first language of the session,
+#: and without the prefs added after it.
 BEFORE_THE_BUILD = "2458cd8edcf003406617af1a4ab5e2fe67f0437a914970308860cb4154cc4b1a"
+
+
+@pytest.fixture
+def before_the_prefs_added_last(monkeypatch):
+    """The prefs added last taken out of both places the digest reads prefs from: each has to be there."""
+    judge = machine_digest.judge
+    prefs_of, compose = judge._prefs, machine_digest.compose_session_prefs
+
+    def composed(*args, **kwargs):
+        made = compose(*args, **kwargs)
+        return made._replace(prefs=judge.as_before_the_prefs_added_last(made.prefs))
+
+    monkeypatch.setattr(judge, "_prefs",
+                        lambda profile, system: judge.as_before_the_prefs_added_last(prefs_of(profile, system)))
+    monkeypatch.setattr(machine_digest, "compose_session_prefs", composed)
 
 
 def test_the_digest_is_the_one_held_here():
@@ -31,7 +51,12 @@ def test_the_digest_is_the_one_held_here():
     assert machine_digest._sha(sections) == HELD, "the digest moved; the sections are %r" % sections
 
 
-def test_the_digest_of_before_is_found_with_the_build_written_as_the_first_language(monkeypatch):
+def test_the_digest_of_before_is_found_without_the_prefs_added_last(before_the_prefs_added_last):
+    sections = machine_digest.digests(machine_digest.entries(seeds=200))
+    assert machine_digest._sha(sections) == BEFORE_THE_PREFS_ADDED_LAST, "something else moved; the sections are %r" % sections
+
+
+def test_the_digest_of_before_is_found_with_the_build_written_as_the_first_language(monkeypatch, before_the_prefs_added_last):
     monkeypatch.setattr(SessionLocale, "application_locale",
                         property(lambda locale: locale.firefox_language or locale.primary))
     sections = machine_digest.digests(machine_digest.entries(seeds=200))

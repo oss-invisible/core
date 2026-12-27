@@ -5,7 +5,7 @@ At every GPU sandbox level of 1 or more Firefox's GPU process runs at Low integr
 with a null security descriptor has no mandatory label, which Windows reads as Medium, and a Low process cannot create its
 compositor window on it: retail 159.0 on such a desktop lost its GPU process 3 of 3 launches and read WebGL as null
 (RetailCaptures run 46903007316). So the core creates the desktop with the DACL of the interactive desktop and a Low label, as
-Chromium does for its alternate desktop, and writes no ``security.sandbox.*`` pref.
+Chromium does for its alternate desktop, and writes no ``security.sandbox.*`` level.
 
 The test creates the desktop through the real ``_WindowsVirtualDesktop.start()`` and reads the label and the DACL back from the
 created object. Windows only: a desktop and a mandatory label exist nowhere else.

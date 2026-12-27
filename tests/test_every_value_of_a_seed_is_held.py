@@ -88,7 +88,8 @@ machine. The tests that find the digests of before run without it (the `before_t
 The prefs moved once more for the profile already in use (F508): the two prefs that keep the bars of a second launch from
 the page, `judge.PROFILE_IN_USE_PREFS`, each with the same value for every seed, so `prefs` and `prefs on Linux` move for
 all of them and none becomes another machine. The tests that find the digests of before run without them, with the report
-period (`judge.as_before_the_prefs_added_last`), and the wide judge of the old prefs takes them out too.
+period (`judge.as_before_the_prefs_added_last`), and the wide judge of the old prefs takes them out too. The two surfaces of
+`HELD_WIDE` are the ones the wide judge of CI gave with them.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -234,7 +235,7 @@ HELD = {
 #: took its two constants from the people of SapiMouse (`overshoot_probability`), and the "hand" moved with them. A movement then has its
 #: last report at the end of its duration (F487), and the constants follow it.
 HELD_WIDE = {
-    "prefs": "cdb575caf26806af93117d91af93de2b8250e0d23d7d4073ec6187bb3a39d4ac",
+    "prefs": "794a4f3b2912f83b09a04c120c70a9473f7163bf7c9576994bb026a304986282",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -313,7 +314,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "0b1439a6c0f97cfd4295da7a43f7c526fe95cba4ef6c961bf29394280a591637",
+    "prefs on Linux": "3eaf36531e95a60869dcad061e9a9ab1486ea41bcd89ddfe2657424eaffb4554",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "f8d98b414dc2fccf940cde3dc585bc3fe0b9ef43257eddbcff92152337992093"},
