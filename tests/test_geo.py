@@ -685,6 +685,6 @@ def test_the_public_prefs_helper_declares_the_exits_zone_by_default(monkeypatch)
     assert prefs["juggler.timezone.override"] == decided.timezone == "America/New_York"
     # The language the exit's decision gives (the country picks the builds,
     # the address one of them), not a tag this test guesses.
-    assert prefs["intl.locale.requested"] == decided.locale.primary
+    assert prefs["intl.locale.requested"] == decided.locale.application_locale
     assert prefs["intl.accept_languages"] == decided.locale.accept_languages
     assert count["n"] == 1
