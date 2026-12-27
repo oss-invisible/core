@@ -40,6 +40,9 @@ def test_a_module_fixture_born_after_the_first_test_has_the_key(born_in_the_midd
     assert born_in_the_middle_of_the_module
 
 
-def test_a_process_a_test_starts_has_the_key():
+# Two turns, so that the second is asked for even when this test is run alone (the proof of its registry row): the first test
+# of a process is the one that had the key already.
+@pytest.mark.parametrize("turn", ["first", "next"])
+def test_a_process_a_test_starts_has_the_key(turn):
     done = subprocess.run([sys.executable, "-c", _READ_THE_KEY], capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
