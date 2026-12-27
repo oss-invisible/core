@@ -4552,5 +4552,16 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_the_wrapper_job_fetches_the_retail_builds_its_tests_of_the_texts_compare_with",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the job that runs the wrapper's tests on this core fetched only the en-US retail Firefox, so the tests of the texts and formats of a page, which compare with the retail build of each language, were red there with MissingReference",
+  "fix": "oss-invisible/core@ade8e66a514032e1a408ba0dbdbbc2f227d01ced",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
