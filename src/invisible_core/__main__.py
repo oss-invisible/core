@@ -568,7 +568,7 @@ def main(argv=None) -> int:
                         "or reinstalls a Python package: those are printed as commands "
                         "for you to run.")
     d.set_defaults(fn=_cmd_doctor)
-    k = sub.add_parser("key", help="show what is tracked, then get the personal key a browser starts only with")
+    k = sub.add_parser("key", help="show what is tracked, then get the personal key the browser takes commands only with")
     k.set_defaults(fn=_cmd_key)
     a = p.parse_args(argv)
     return a.fn(a)
