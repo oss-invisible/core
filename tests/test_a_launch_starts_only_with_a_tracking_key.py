@@ -29,6 +29,7 @@ from invisible_core._proxy import ProxyEndpoint
 from invisible_core._version import __version__
 from invisible_core.juggler import connection
 from invisible_core.testing import tracking as lab
+from tests._udp_gateway import HANG_GUARD
 
 pytestmark = pytest.mark.unit
 
@@ -322,7 +323,7 @@ class _Slow:
         """How many connections the peer has, once it has `count` of them. It accepts on a thread of its own, so a
         caller can be back before that thread has run; the limit of the wait only ends a test that would hang."""
         with self._accepted:
-            self._accepted.wait_for(lambda: len(self.connections) >= count, timeout=30)
+            self._accepted.wait_for(lambda: len(self.connections) >= count, HANG_GUARD)
             return len(self.connections)
 
     def close(self) -> None:
@@ -655,7 +656,7 @@ def test_sending_the_waiting_diaries_ends_when_its_time_does(tmp_path, server, m
         with pytest.raises(tracking.TrackingError, match="do not reach the server"):
             tracking.ensure_key(folder, now=NOW)
         # The request is made aside: on a slow machine the launch is back before it reaches the server.
-        assert arrived.wait(30), "no diary was ever asked of the server"
+        assert arrived.wait(HANG_GUARD), "no diary was ever asked of the server"
     finally:
         let_go.set()
     renewal, sending = waits["waited"]
