@@ -1250,3 +1250,27 @@ def test_a_newer_seal_is_proved_by_its_candidates_plan_and_by_nothing_else(tmp_p
     args = ["check-release-plan", "--file", str(fake / "proof.json"), "--seal", str(fake / "seal.json"), "--run", str(fake / "run.json")]
     assert _run(args + ["--zip", str(fake / "plan.zip")]) == 0
     assert _run(args) == 1
+
+
+#: The builds of a language that the wrapper's tests of the texts and formats of a page compare with.
+LOCALIZED_BUILDS = ("de", "ja", "ar", "pt-BR", "zh-CN", "it")
+
+
+def test_the_wrapper_job_fetches_the_retail_builds_its_tests_of_the_texts_compare_with(tmp_path):
+    """The job fetched only the en-US retail Firefox, so the wrapper's tests of the texts of a page were red there with MissingReference whatever
+    the engine was (run 52175707570, job 161341405229). The step is run with a stand-in for the fetch that records what it was asked."""
+    repo = tmp_path / "core"
+    (repo / "scripts" / "retail").mkdir(parents=True)
+    (repo / "wrapper" / "scripts").mkdir(parents=True)
+    (repo / "scripts" / "retail" / "firefox_build.py").write_text(
+        "import sys\nwith open('fetched.txt', 'a', encoding='utf-8') as f:\n    print(*sys.argv[1:], sep='|', file=f)\n", encoding="utf-8")
+    (repo / "wrapper" / "scripts" / "dualstack_probe.py").write_text("print('INVPW_RETAIL_FIREFOX=x')\n", encoding="utf-8")
+    (repo / "engine").mkdir()
+    (repo / "engine" / "application.ini").write_text("[App]\nVersion=162.0.2\n", encoding="utf-8")
+    step = _step("wrapper-on-this-core.yml", "wrapper-on-this-core", "the retail Firefox of the engine under test (Windows)")
+    done = _run_step(step["run"], repo, {"FF": (repo / "engine" / "firefox.exe").as_posix()})
+    assert done.returncode == 0, done.stderr
+    work = (repo / "_runner_temp").as_posix() + "/retail"
+    assert (repo / "fetched.txt").read_text(encoding="utf-8").splitlines() == [f"fetch|--version|162.0.2|--work|{work}"] + [
+        f"fetch|--version|162.0.2|--work|{work}/localized/{language}|--locale|{language}" for language in LOCALIZED_BUILDS]
+    assert f"INVPW_RETAIL_LOCALIZED={work}/localized" in (repo / "_github_env").read_text(encoding="utf-8").splitlines()

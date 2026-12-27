@@ -277,6 +277,12 @@ jobs:
           version=$(python -c "import configparser,pathlib,sys; c=configparser.ConfigParser(interpolation=None); c.read(pathlib.Path(sys.argv[1]).parent/'application.ini', encoding='utf-8'); print(c['App']['Version'])" "$FF")
           python scripts/retail/firefox_build.py fetch --version "$version" --work "$work"
           python wrapper/scripts/dualstack_probe.py retail-env --work "$work" >> "$GITHUB_ENV"
+          # The wrapper's tests of the texts and formats of a page compare with Mozilla's own build of a language, never a
+          # language pack (tests/_retail_reference.py of the wrapper reads INVPW_RETAIL_LOCALIZED): the builds its e2e fetches.
+          for locale in de ja ar pt-BR zh-CN it; do
+            python scripts/retail/firefox_build.py fetch --version "$version" --work "$work/localized/$locale" --locale "$locale"
+          done
+          echo "INVPW_RETAIL_LOCALIZED=$work/localized" >> "$GITHUB_ENV"
       - name: the wrapper's tests that stand on the core, part ${{ matrix.part }}
         timeout-minutes: 12
         run: |
