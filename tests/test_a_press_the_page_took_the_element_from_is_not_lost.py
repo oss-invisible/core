@@ -261,5 +261,5 @@ def test_an_action_with_no_time_for_that_wait_does_not_press_again(monkeypatch):
     _clock(monkeypatch)
     driver = _driver([(_down(), _up(kept=False)), _A_CLICK])
     with pytest.raises(ElementNotActionable, match="no click was born"):
-        driver.click("#b", timeout=0.3)
+        driver.click("#b", timeout=DOUBLE_CLICK_TIME_MS / 1000.0)
     assert driver.c.downs() == 1
