@@ -4203,6 +4203,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_user_with_no_home_directory_keeps_it_under_the_temporary_one",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a user with no home directory (HOME unset, no passwd entry) got an error of the client, raised while it named the tracking directory, and the browser was never started",
+  "fix": "oss-invisible/core@d22400929d8a5a8b8e02ad6d7bcabc6722aef871",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_startup_of_the_engine_adds_no_name_to_its_environment.py::test_the_process_is_born_with_every_name_its_startup_writes",
   "os": [
    "linux",
