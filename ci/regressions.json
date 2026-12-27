@@ -4519,5 +4519,27 @@
   "fix": "oss-invisible/core@d86936763be9dc985a9d65eea1ef39ec65367a15",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_failed_goto_waits_for_its_error_page.py::test_goto_raises_after_the_error_page_has_committed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a goto that failed on a network error raised before Firefox's error page had taken the frame, so a reload sent right after it loaded the document before it again",
+  "fix": "oss-invisible/core@087cbaff28af78119095e4229e9cb309b1ec5b3c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py::test_an_answered_ask_still_ends_its_wait_when_the_page_goes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page closed while a command waited for one of its worlds was answered ten seconds later with 'world has not been born', not with the closed-target error",
+  "fix": "oss-invisible/core@0e89a60ca0e5e8fe16529879a4fd5a1ef08632b2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
