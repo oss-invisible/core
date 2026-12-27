@@ -243,19 +243,24 @@ def test_features_are_the_engines():
     assert live == _FEATURES
 
 
-def test_a_round_that_has_the_engine_tree_runs_the_feature_comparison():
-    """`test_features_are_the_engines` skips without the engine's tree, which is
-    every unit leg, so a table of another Firefox was green on every round. The
-    job that rebuilds the tree runs it, and a skip there is red."""
-    ci = (pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows"
-          / "ci.yml").read_text(encoding="utf-8")
+def test_a_round_that_has_the_engine_tree_runs_the_tests_that_need_it():
+    """These tests skip without the engine's tree, which is every unit leg, so
+    a table or a pref of another Firefox was green on every round. The job that
+    rebuilds the tree runs them, and a skip there is red."""
+    needing = ("tests/test_gfx_device_is_declared.py::test_features_are_the_engines",
+               "tests/test_pref_types.py", "tests/test_prefs_surface.py",
+               "tests/test_first_run_is_declared.py")
+    root = pathlib.Path(__file__).resolve().parents[1]
+    ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     job = ci[ci.index("\n  branding-is-retail:\n") + 1:]
     nxt = re.search(r"^  [A-Za-z0-9_-]+:$", job[job.index("\n") + 1:], re.M)
     job = job[:job.index("\n") + 1 + nxt.start()] if nxt else job
-    steps = [s for s in job.split("\n      - ")
-             if "tests/test_gfx_device_is_declared.py::test_features_are_the_engines" in s]
+    steps = [s for s in job.split("\n      - ") if needing[0] in s]
     assert len(steps) == 1, "branding-is-retail runs the feature comparison %d times" % len(steps)
     step = steps[0]
+    for name in needing:
+        assert re.search(re.escape(name) + r"(\s|$)", step), "the step does not run %s" % name
+        assert (root / name.split("::")[0]).is_file()
     assert 'STEALTH_FIREFOX_SRC="$PWD/engine"' in step and "STEALTH_FIREFOX_COMMIT=HEAD" in step
     assert "set -o pipefail" in step and "[0-9]+ skipped|^SKIPPED" in step and "exit 1" in step
     assert "-p no:rerunfailures" in step
