@@ -7,6 +7,7 @@ the server deaf, and the next test reads a difference no browser made.
 import ast
 import pathlib
 import socket
+import threading
 
 import pytest
 from _udp_gateway import _MAGIC, FakeStun
@@ -51,13 +52,23 @@ def test_every_udp_read_of_the_tests_goes_on_after_a_client_that_left():
 
 @pytest.mark.timeout(60)   # a bound for a hang only: a loopback answer is immediate
 def test_the_stun_double_answers_after_a_reply_that_reached_nobody():
+    before = set(threading.enumerate())
     server = FakeStun("198.51.100.7")
+    (serving,) = set(threading.enumerate()) - before
     gone = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     gone.bind(("127.0.0.1", 0))
     nobody = gone.getsockname()
     gone.close()
     server._sock.sendto(b"a reply to a client that left", nobody)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+        client.bind(("127.0.0.1", 0))
+
+        def ring_when_the_double_stops(address):
+            serving.join()   # returns only if the double stops serving
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as bell:
+                bell.sendto(b"", address)   # an empty datagram, so the read below ends instead of waiting for ever
+
+        threading.Thread(target=ring_when_the_double_stops, args=(client.getsockname(),), daemon=True).start()
         for n in (1, 2):
             txid = bytes([n]) * 12
             client.sendto(b"\x00\x01\x00\x00" + _MAGIC + txid, server.address)
