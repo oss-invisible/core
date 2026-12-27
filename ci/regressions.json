@@ -4159,6 +4159,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_two_files_that_ran_a_windows_leg_past_its_limit_are_split_between_the_legs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the table of seconds had no row for the newer test files of the wrapper, so the plan counted 30 seconds each and put two long ones in one Windows leg, which passed the time limit of its step",
+  "fix": "oss-invisible/core@a2d70f0674eb3e27c2c715e854d16b88da3f96d6",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_a_hover_steps_aside_only_for_a_hand_that_stood.py::test_a_path_that_ended_half_a_pixel_away_is_not_followed_by_a_step_aside",
   "os": [
    "linux",
