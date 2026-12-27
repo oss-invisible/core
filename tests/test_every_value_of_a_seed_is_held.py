@@ -90,7 +90,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "7c6e2812db3b5c6d8b423e8157b37e1d88b6a56f26df3691112db7d8d214480e",
+        "prefs": "8f16b1e9a484094807a1eb9b230da96b9388eacee24f91250ee3270862d7b018",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -169,7 +169,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "775fbe7ddb657c1c1cdc642f4035fcd72344142ec27df6ed40b277fe585944be",
+        "prefs on Linux": "e188fffd0e5f7efb93ed0cdbc315ea1d4e71c82fad4282dc8f2cdb5445ece6e8",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
@@ -177,32 +177,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "332a497b6da67549bea0c9a9219a642de8c82dd97919f04230e8f920f0a48a0a",
-        "profile": "5362c2dd4fb5cf5dd43d60f92af234a7686713801f1e6158d530e229025ee7f0",
+        "prefs": "c5de66e1c09ff1360c5c0c3834e1382a01cb898252e57cdfcd8457c2b3869193",
+        "profile": "805236a3ac7c4d8e6373d439f26a96a8589188190f3591ef9d9ad8a5ad3c4a72",
     },
     "screen": {
-        "prefs": "dc2401e925c7506d9bb73b1f7dd79cccd2992a73862a9f46fdf914fe4078fd42",
-        "profile": "b8f6ed4f6d82c71790abb17a4a12f02ff06b1e4a1186fce74e7ef4631e2c4454",
+        "prefs": "d608796d13126e2cec0d97891f692fce7effea3e1bc7fc88af2094bacefb85b2",
+        "profile": "1353d8f4180dc0cae48b10dcd73be3b2d8ab3acb245fc275cc6019dd695f9e76",
     },
     "gpu.device": {
-        "prefs": "25d76b4bc94f00c994ace92386336b7d1a4372aef351d1155c92ace8931ab6e2",
-        "profile": "03fe3758acbf0ebb51fee0172dd3c303a88470e045ac333a3834b3864aa35b70",
+        "prefs": "71f446d186d320387f947f4ae669487589e7f2f02287af8f6b113e184eaae8d0",
+        "profile": "a2f99617a0f63aa1601a4b0a37e77315e1335b79318b89de2f7c82b264d93ad5",
     },
     "screen.taskbar_px": {
-        "prefs": "accfb3faf6527b0d6837002434e5984cff972ebccf269f63e84ff3d82983a54b",
-        "profile": "6ac622eeef0a680e43d1afcd1353500edd1fa9b815491b51e7fa500cdb20daf8",
+        "prefs": "85eff050a371d4a653e31484c83eaf7ab19366e4582ef5f7a189a178c39dbb9e",
+        "profile": "9f22cb42d025c07ec1fb5228a58b19deaafb82821ba5758a2175e60bd203773f",
     },
     "codec": {
-        "prefs": "1eb416c1907bd9b7f1567a681117f0328cf114cc54b46309174dec3ca2fd60f5",
-        "profile": "7cbdb626e5e3e576539ce5a151abde7f700793fde91544df16355fab77a319d4",
+        "prefs": "85ea6edeaa1d2477c1b6810d2900cb2d8992c96f6320916796a86202a8294339",
+        "profile": "d20e6b5ebe386618a254754f79b54a8423095b8665c7db9a5099aa2a2125e812",
     },
     "hardware.concurrency": {
-        "prefs": "2b937548bd3c48f76d4166ab414627a703eb086ed1551abd874241a7aa4b1593",
-        "profile": "b1e88ce3e94c6ab18eb24efc1fb36993ec04cc64e2d45f546bdef4eb1d1d949d",
+        "prefs": "e8e424c9f185aa227d422a613e7f612aaca5154fb2e42a19442d5c8fba3c09d7",
+        "profile": "6b77d76d881970aa0f73b774d59a007a546f4abbca7680986c56112df616c357",
     },
     "font": {
-        "prefs": "3926bfebea12fe2bede6c735a9a6e55bdafc13e1b3d0dfc3af8edfa61065f6eb",
-        "profile": "1261ef295f18885c898d21c3fcc28aff3a401a602d1d5a768c4cf1d557b8367d",
+        "prefs": "950db4d2e9df055b1d1607acba513a32df4e6b1d0ee750b655dc32ba5447d3dd",
+        "profile": "52e81be9662d43d8f984b6d6f290d116f235bdca956eff58363585f1bba2194c",
     },
 }
 
@@ -213,7 +213,7 @@ HELD = {
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
 HELD_WIDE = {
-    "prefs": "c6d1bb890605493d08ad5d307fbc2fd3712082f5b5a94202983e1752dab7724e",
+    "prefs": "e5b675aa3ff24cdb0e184c1cd4d372c9800c04c751094ffe41a92182b48bf281",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -292,7 +292,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "8fc8afd3ece90463a57dcea0d505d5383c23134ea66ba0bf8ee2573488c7e4c6",
+    "prefs on Linux": "69694bc0103dd8612dc32ca10b3b9c3d981ff161e06f1cb46477d7a8351983c4",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
@@ -522,7 +522,8 @@ BEFORE_THE_PLATFORM_AUTHENTICATOR = {
 
 
 #: The reading of Firefox 162.0.2 (the 80): the build has compression dictionaries on by itself, so the core declares
-#: that rollout no more, and the release has one graphics feature more, on in the row of every card. Each is one value
+#: that rollout no more; the release has one graphics feature more, on in the row of every card; and the notice of the
+#: updated privacy terms is declared as seen (the time of the acceptance, and the first acceptance). Each is one value
 #: for every seed: only the prefs moved, `HELD` was taken again for them and this holds what they were. The digests of
 #: before, here and above, are of the judge without this data.
 BEFORE_THE_ENGINE_162 = {

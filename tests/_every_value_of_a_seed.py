@@ -180,9 +180,14 @@ def without_the_one_build_prefs(prefs):
 
 def without_the_data_of_engine_162(prefs):
     """The prefs without what reading Firefox 162.0.2 changed in them: the build has compression dictionaries on by
-    itself, so the core declares that rollout no more, and the release has one graphics feature more,
-    WEBRENDER_ANGLE_GL, on in the row of every card. Each has to be there to be taken back."""
+    itself, so the core declares that rollout no more; the release has one graphics feature more,
+    WEBRENDER_ANGLE_GL, on in the row of every card; and its version is shown a notice of the updated privacy terms,
+    so the core declares it as seen, with a later time of acceptance and the first acceptance beside it. Each has to be
+    there to be taken back."""
     prefs = dict(prefs)
+    assert prefs["termsofuse.acceptedDate"] == "1797336000000"
+    prefs["termsofuse.acceptedDate"] = "1785573000000"
+    del prefs["termsofuse.firstAcceptedDate"]
     assert "network.http.dictionaries.enable" not in prefs
     prefs["network.http.dictionaries.enable"] = True
     name = "zoom.stealth.gfx.feature_status"

@@ -92,7 +92,7 @@ def _decoder(values):
     return tuple(prefs[name] for name in VIDEO_DECODER_PREFS)
 
 
-#: The GPUs a running browser can take: their device decodes AV1 as the machine's own does. The others wait for the next start.
+#: The GPUs whose device at the next start decodes AV1 as the machine's own does.
 SAME_DECODER_GPUS = [g for g in OTHER_GPUS if _decoder(dataclasses.replace(_values(), gpu=g)) == _decoder(_values())]
 OTHER["gpu"] = SAME_DECODER_GPUS[0]
 
@@ -1250,16 +1250,25 @@ def test_a_gpu_with_processors_of_another_family_is_refused_whole_and_the_family
     assert set(change.fields) == {"gpu", "processors"} and set(change.prefs) == {WEBGL_PERSONA_PREF, "zoom.stealth.hw_concurrency"}
 
 
-def test_a_gpu_that_decodes_av1_otherwise_is_refused_while_the_browser_runs_and_is_whole_from_the_next_start(tmp_path):
-    """A codec of the machine holds from the next start: a GPU whose device does not decode AV1 as the running one does would be read by a page
-    beside the decoder of the other one. Both ways round, the change is refused with the reason, the running GPU stays, and the file still
-    holds the new one for the next start."""
+def test_a_gpu_is_taken_while_the_browser_runs_when_a_device_of_it_decodes_av1_as_the_running_one_does():
+    """A renderer stands for several devices that do not all decode AV1: the one the seed draws for the new GPU at the next start may decode
+    otherwise, and a real machine still reads the new GPU beside the running decoder. The change is taken and only the GPU is sent."""
     old = _values()
-    other = next(g for g in OTHER_GPUS if g not in SAME_DECODER_GPUS)
+    other = next(g for g in OTHER_GPUS if "NVIDIA" in g.renderer)
+    assert other not in SAME_DECODER_GPUS, "the case needs a GPU whose device at the next start decodes otherwise"
+    change = diff(old, dataclasses.replace(old, gpu=other))
+    assert change.fields == ("gpu",) and set(change.prefs) == {WEBGL_PERSONA_PREF}
+
+
+def test_a_gpu_that_decodes_av1_otherwise_is_refused_while_the_browser_runs_and_is_whole_from_the_next_start(tmp_path):
+    """A codec of the machine holds from the next start. This machine's twelve threads admit no device of this Intel GPU that decodes AV1 as
+    the running one does, so a page would read the GPU beside a decoder no real machine has with it: the change is refused with the reason,
+    the running GPU stays, and the file still holds the new one for the next start."""
+    old = _values()
+    other = next(g for g in OTHER_GPUS if "Intel(R) HD Graphics Direct3D11" in g.renderer)
     new = dataclasses.replace(old, gpu=other)
-    for applied, wanted in ((old, new), (new, old)):
-        with pytest.raises(PersonaFileError, match="AV1.*next start"):
-            diff(applied, wanted)
+    with pytest.raises(PersonaFileError, match="AV1.*next start"):
+        diff(old, new)
 
     path = write_persona(tmp_path, old)
     state, sent, logged = LiveState(old), [], []

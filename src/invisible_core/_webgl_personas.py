@@ -8,7 +8,8 @@ wire format, or Firefox's SanitizeRenderer answers "Generic Renderer".
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+import os
+from typing import Any, Dict, List, Optional
 
 from .data import RETAIL, read
 
@@ -134,6 +135,19 @@ def feature_status_read_by(declaration: str, major: int) -> str:
     and the whole launch with it, so the row of a feature that entered later (`_meta.features_since`) is left out. The others are unchanged."""
     since: Dict[str, int] = read("win_gfx_devices")["_meta"]["features_since"]
     return ",".join(row for row in declaration.split(",") if since.get(row.split("|", 1)[0], major) <= major)
+
+
+def say_the_features_as_the_engine_reads_them(prefs: Dict[str, Any], engine: "Optional[str | os.PathLike[str]]") -> None:
+    """The graphics features are declared by name, and an engine does not start on a name it does not have (`stealth: ... unknown or retired
+    feature`): an engine older than this package's (a caller's own `binary_path`, the one left in a cache) is told the features it has. The
+    version is the engine's `application.ini`; one that cannot be read leaves the declaration as composed."""
+    declared = prefs.get(GFX_FEATURE_STATUS_PREF)
+    if engine is None or not declared:
+        return
+    from .juggler._profile import read_version
+    major = int(read_version(str(engine)).split(".")[0])
+    if major:
+        prefs[GFX_FEATURE_STATUS_PREF] = feature_status_read_by(declared, major)
 
 
 def gfx_device_for(renderer: str, label: str) -> Optional[Dict]:
