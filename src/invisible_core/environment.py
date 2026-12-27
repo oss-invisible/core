@@ -154,14 +154,7 @@ HOST_FAMILIES = ("MOZ_", "MESA_", "LIBGL_", "GALLIUM_", "GALLIVM_", "LP_", "__GL
 #: And the two directories GTK reads its settings from, which the core points at empty ones of its own
 #: (`_engine_env.away_from_the_host`). `XDG_DATA_HOME` and `XDG_DATA_DIRS` are NOT here: GSettings finds its schemas
 #: under `XDG_DATA_DIRS`, and GTK's file chooser aborts when a schema is missing.
-#: And the variables the engine reads the host's desktop from (`widget/gtk/WidgetUtilsGtk.cpp`,
-#: `GetDesktopEnvironmentIdentifier`; `nsWindow::GetSystemGtkWindowDecoration` reads `XDG_CURRENT_DESKTOP` itself):
-#: on a desktop they turn client-side decorations on, whose margins the engine takes from the GTK theme of the host
-#: over the frame the core declares. Named one by one and not by prefix: a session without them is a session with no
-#: desktop, which is what the engine is built and measured on.
-HOST_DESKTOP = ("XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION", "GNOME_DESKTOP_SESSION_ID",
-                "KDE_FULL_SESSION", "MATE_DESKTOP_SESSION_ID", "LXQT_SESSION_CONFIG")
-HOST_NAMES = ("TZ", "LANG", "LANGUAGE", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS") + HOST_DESKTOP
+HOST_NAMES = ("TZ", "LANG", "LANGUAGE", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS")
 #: Written by the core, always, over whatever the caller's environment says
 #: (`_engine_env.DISPLAY_BACKEND`, `_engine_env.GTK_DECLARED`, the bus address of `_engine_env.away_from_the_host`).
 TOOLKIT_SET_BY_THE_CORE = ("GDK_BACKEND", "GTK_THEME", "GTK_IM_MODULE", "DBUS_SESSION_BUS_ADDRESS")
