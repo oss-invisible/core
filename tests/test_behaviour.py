@@ -633,11 +633,7 @@ def test_pointer_active_fraction_is_materially_above_the_baseline():
     # It is not a target. Closing the rest of the gap is the macro layer's job
     # - more motion while reading - not the stroke's, and making strokes slower
     # to raise it would be falsifying the one law here that is measured.
-    #
-    # 0.05, lowered from 0.06 on 2026-12-24, for the same reason. The nudges of a
-    # reading hand took 166 ms for 6 px and 194 for 14; people take 88 and 130,
-    # and so do the strokes now. Measured: 0.0565, 3.2x the click-only baseline.
-    assert mean_planned > 0.05, f"planned active fraction = {mean_planned:.4f}"
+    assert mean_planned > 0.06, f"planned active fraction = {mean_planned:.4f}"
     assert mean_planned > 3.0 * baseline
     assert min(planned) > 0.03, "some session is still effectively motionless"
     # ...and it is not a constant either: two sessions differ a lot. A fixed
@@ -648,16 +644,12 @@ def test_pointer_active_fraction_is_materially_above_the_baseline():
 
 
 def test_the_pointer_moves_during_a_read():
-    """The gap the whole module exists to fill: silence between clicks.
-
-    More than five events and not ten: a nudge that lasts as long as people's
-    holds fewer of them.
-    """
+    """The gap the whole module exists to fill: silence between clicks."""
     for seed in SEEDS:
         p = PointerPersona.from_seed(seed)
         steps = plan_idle(seed, p, (640.0, 360.0), VIEWPORT, 30_000.0, render=_renderer())
         moves = [s for s in steps if s.kind not in ("wait", "wheel")]
-        assert len(moves) > 5, f"seed {seed} produced a silent 30 s read"
+        assert len(moves) > 10, f"seed {seed} produced a silent 30 s read"
 
 
 def test_idle_accounts_for_exactly_its_budget():

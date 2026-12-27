@@ -1099,13 +1099,14 @@ class _IdleContext:
 
 
 def _idle_settle(c: _IdleContext) -> None:
-    """1-3 near-invisible adjustments, a pixel or two.
+    """1-4 near-invisible adjustments, a pixel or two.
 
     The hand is resting on the mouse; [lit] 8-12 Hz tremor plus the fact that
-    mouse friction swallows most of it.
+    mouse friction swallows most of it. A nudge is short, so a reading hand makes
+    several: it is here, and not in longer strokes, that a read gets its movement.
     """
     lead = c.pause_ms
-    for _ in range(c.rng.randint(1, 3)):
+    for _ in range(c.rng.randint(1, 4)):
         dest = c.nudge(c.persona.tremor_px * c.rng.uniform(1.0, 3.5))
         # A settle is a single small twitch, ~40-120 ms. [judg]
         seg = _leg(c.persona, c.rng, c.get_pos(), dest, kind="settle",
@@ -1195,7 +1196,7 @@ def plan_idle(
     current behaviour is exactly nothing. The plan here is a sequence of
     (pause, small action) episodes:
 
-      settle      1-3 near-invisible adjustments, a pixel or two. The hand is
+      settle      1-4 near-invisible adjustments, a pixel or two. The hand is
                   resting on the mouse; [lit] 8-12 Hz tremor plus the fact
                   that mouse friction swallows most of it.
       drift       a slow, small displacement of a few to a few tens of px.
