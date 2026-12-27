@@ -184,7 +184,7 @@ HELD = {
         "prefs on Linux": "bf1f378fba0defc7e305028bd576ef943d4550e44a74da2d644576a27fdc0de7",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-                 "win32": "9199ed0a2faf5a9cecfa2c71efa5e4e7f3c4795056eaa58ab9320e874e51e131"},
+                 "win32": "7d78dd0c4089512993d89873afec60e39049e53d56b9ec4aa42d3f83f19418ca"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -225,7 +225,8 @@ HELD = {
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
 #: The reach and its corrections move the "hand" again, and `prefs` carry the report period of the mouse: a value of
-#: "hand" is of the system it was taken on, the Linux one comes from the jobs of CI.
+#: "hand" is of the system it was taken on, the Linux one comes from the jobs of CI. The chance of a planned stop then
+#: took its two constants from the people of SapiMouse (`overshoot_probability`), and the "hand" moved with them.
 HELD_WIDE = {
     "prefs": "cdb575caf26806af93117d91af93de2b8250e0d23d7d4073ec6187bb3a39d4ac",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
@@ -309,7 +310,7 @@ HELD_WIDE = {
     "prefs on Linux": "0b1439a6c0f97cfd4295da7a43f7c526fe95cba4ef6c961bf29394280a591637",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
-             "win32": "48605829eb30420a7669d4c0333c2d792f9ceb7e72749f61a52078f00815021b"},
+             "win32": "b90dc34a0dc01370669db83b6d2be0aadd88a29a8000633a9f8b50f6289aae6e"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
@@ -369,16 +370,16 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows; the
 #: hand's were taken again for F331, and for the wheel's notches of 8e94abb3 (the Linux value from the jobs of CI on 6e60a902),
-#: and for the reach and its corrections (a value per system, each taken on that system).
+#: and for the reach and its corrections and the constants of the planned stop (a value per system, each taken on that system).
 MAIN = {
     "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-             "win32": "9199ed0a2faf5a9cecfa2c71efa5e4e7f3c4795056eaa58ab9320e874e51e131"},
+             "win32": "7d78dd0c4089512993d89873afec60e39049e53d56b9ec4aa42d3f83f19418ca"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
-             "win32": "48605829eb30420a7669d4c0333c2d792f9ceb7e72749f61a52078f00815021b"},
+             "win32": "b90dc34a0dc01370669db83b6d2be0aadd88a29a8000633a9f8b50f6289aae6e"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
