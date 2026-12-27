@@ -814,9 +814,16 @@ def _screen_tier(width: int, height: int) -> str:
 
 
 def _rendering_mode(value: int) -> int:
-    """DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC is refused: measured against retail, it does not match it (page-05)."""
+    """Two modes are refused: the text would not be the retail text of the declared system.
+
+    DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC (5), measured against retail, does not match it (page-05).
+    DWRITE_RENDERING_MODE_OUTLINE (6) is above what Firefox accepts: on Windows it falls back to GDI classic, on Linux
+    the glyphs are drawn in the default mode, so one profile would give two texts.
+    """
     if value == 5:
         raise ValueError("font.cleartype_rendering_mode cannot be 5, NATURAL_SYMMETRIC (page-05)")
+    if value == 6:
+        raise ValueError("font.cleartype_rendering_mode cannot be 6, OUTLINE: Windows and Linux would draw it differently")
     return value
 
 
