@@ -641,6 +641,23 @@ def test_the_file_over_90_seconds_is_split_and_the_short_ones_are_not():
         "the nodes of a file that is not long were asked for"
 
 
+SANK_A_LEG = ("tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py", "tests/test_context_locale_e2e.py")
+
+
+def test_the_two_files_that_ran_a_windows_leg_past_its_limit_are_split_between_the_legs():
+    """Run 52185458455: the table had no row for them, so the plan counted 30 seconds each and put both, whole, in one
+    Windows leg, which passed the time limit of its step with the tests still running."""
+    mod = _load_script()
+    table = _table(mod, "windows")
+    plan = _plan(mod, "windows", 4)
+    for rel in SANK_A_LEG:
+        assert rel in table, f"{rel} has no row: the plan counts it {mod.DEFAULT_SECONDS:.0f} seconds"
+        assert table[rel]["parallel"] > mod.SPLIT_OVER_SECONDS
+        assert not any(rel in p["files"] for p in plan), f"{rel} ran whole in one leg"
+    longest = SANK_A_LEG[0]
+    assert sum(any(n.startswith(longest + "::") for n in p["nodes"]) for p in plan) >= 2, f"{longest} stayed in one leg"
+
+
 def test_an_unknown_file_and_an_unknown_node_are_handled():
     mod = _load_script()
     table = {"tests/test_known.py": {"parallel": 40.0, "serial": 4.0},
