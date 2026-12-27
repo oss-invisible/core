@@ -1633,7 +1633,7 @@
    "windows"
   ],
   "defect": "a git fetch the server never answers did not fail: actions/checkout tried nothing again and the job stood until its time limit",
-  "fix": "oss-invisible/core@7f735cee04d50284b5c584769c5f24ae0f900e4e",
+  "fix": "oss-invisible/core@e869718ad8fa0211d1f3dc7660af7c0f7a493554",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
@@ -4323,7 +4323,7 @@
   "added": "2026-12-27"
  },
  {
-  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_frames_element_is_asked_to_stand_still_once_it_is_in_view[child]",
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_frames_element_is_asked_to_stand_still_once_it_is_in_view[child-asked1]",
   "os": [
    "linux",
    "windows"
