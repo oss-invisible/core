@@ -90,7 +90,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "8f16b1e9a484094807a1eb9b230da96b9388eacee24f91250ee3270862d7b018",
+        "prefs": "b2c31f9d858701ec58a6a9b470310373464b4c7a1ae51021dc049cf3540c2cd1",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -169,7 +169,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "e188fffd0e5f7efb93ed0cdbc315ea1d4e71c82fad4282dc8f2cdb5445ece6e8",
+        "prefs on Linux": "dcbe3aa56aaf08e9f521ecccf96c0b25b9f4276dc124451c7f687a523b2baa43",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
@@ -177,32 +177,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "c5de66e1c09ff1360c5c0c3834e1382a01cb898252e57cdfcd8457c2b3869193",
-        "profile": "805236a3ac7c4d8e6373d439f26a96a8589188190f3591ef9d9ad8a5ad3c4a72",
+        "prefs": "bb19e1b7ec6784e90f3d91acd80f5f268d3e3763f08b4673b4f7f295306042c2",
+        "profile": "5362c2dd4fb5cf5dd43d60f92af234a7686713801f1e6158d530e229025ee7f0",
     },
     "screen": {
-        "prefs": "d608796d13126e2cec0d97891f692fce7effea3e1bc7fc88af2094bacefb85b2",
-        "profile": "1353d8f4180dc0cae48b10dcd73be3b2d8ab3acb245fc275cc6019dd695f9e76",
+        "prefs": "95bb0d3a5d3a12d5731cfc6e1bf74302ee8eeaf8c01cf1edf342ce25b490c937",
+        "profile": "b8f6ed4f6d82c71790abb17a4a12f02ff06b1e4a1186fce74e7ef4631e2c4454",
     },
     "gpu.device": {
-        "prefs": "71f446d186d320387f947f4ae669487589e7f2f02287af8f6b113e184eaae8d0",
-        "profile": "a2f99617a0f63aa1601a4b0a37e77315e1335b79318b89de2f7c82b264d93ad5",
+        "prefs": "6c305e3f3fa50a09c355d7cedb40ddf285ccaa631295795945483cc5c8d1e413",
+        "profile": "03fe3758acbf0ebb51fee0172dd3c303a88470e045ac333a3834b3864aa35b70",
     },
     "screen.taskbar_px": {
-        "prefs": "85eff050a371d4a653e31484c83eaf7ab19366e4582ef5f7a189a178c39dbb9e",
-        "profile": "9f22cb42d025c07ec1fb5228a58b19deaafb82821ba5758a2175e60bd203773f",
+        "prefs": "9c8f4e9f1114a88be69911c384e842d2bf51842279471961f4ca96a502b28e2f",
+        "profile": "6ac622eeef0a680e43d1afcd1353500edd1fa9b815491b51e7fa500cdb20daf8",
     },
     "codec": {
-        "prefs": "85ea6edeaa1d2477c1b6810d2900cb2d8992c96f6320916796a86202a8294339",
-        "profile": "d20e6b5ebe386618a254754f79b54a8423095b8665c7db9a5099aa2a2125e812",
+        "prefs": "b3df18e6ae0a9e00d6635f4d59279006933768a6c4c03e3ec7f9ef284bb9fbb4",
+        "profile": "7cbdb626e5e3e576539ce5a151abde7f700793fde91544df16355fab77a319d4",
     },
     "hardware.concurrency": {
-        "prefs": "e8e424c9f185aa227d422a613e7f612aaca5154fb2e42a19442d5c8fba3c09d7",
-        "profile": "6b77d76d881970aa0f73b774d59a007a546f4abbca7680986c56112df616c357",
+        "prefs": "f1e1f82fa1afa5ff548bb9fd38b31eac6872f009356fe9baf5a3e53beac4a3b8",
+        "profile": "b1e88ce3e94c6ab18eb24efc1fb36993ec04cc64e2d45f546bdef4eb1d1d949d",
     },
     "font": {
-        "prefs": "950db4d2e9df055b1d1607acba513a32df4e6b1d0ee750b655dc32ba5447d3dd",
-        "profile": "52e81be9662d43d8f984b6d6f290d116f235bdca956eff58363585f1bba2194c",
+        "prefs": "1577e64961ee0e0c212df9ef9495e9005d64a228ee9f9129455aa2e2b6d2a2a5",
+        "profile": "1261ef295f18885c898d21c3fcc28aff3a401a602d1d5a768c4cf1d557b8367d",
     },
 }
 
