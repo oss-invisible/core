@@ -54,12 +54,11 @@ bands it is outside of are set on people, with the functions of this file
                                       eigenvalue. Rejects PREVIOUS on every
                                       orientation: sd(along)/sd(across) was
                                       7.1e-14.
-    check_not_predictable             legacy x is a cubic at a uniform
-                                      parameter, so a cubic through four
-                                      neighbours recovers the fifth exactly.
-                                      Rejects PREVIOUS per-axis on axis-aligned
-                                      movements (median x error 0.025 px on a
-                                      horizontal move, against 0.24 px now).
+    check_prediction_error_is_a_hand_s
+                                      BOTH ends, on the whole pixels a page is
+                                      sent at 60 Hz: a perfectly smooth movement
+                                      is predicted too well (rounding alone) and
+                                      one with 3 px of white noise too badly
     check_every_waypoint_is_displaced rejects PREVIOUS, which displaced a random
                                       SUBSET and so left 36% of the interior
                                       waypoints sitting exactly on the analytic
@@ -287,31 +286,29 @@ def check_tremor_is_two_dimensional(movements: list[list[tuple[float, float]]]) 
     assert _pct(corrs, 0.95) < 0.80, f"p95 |corr(along, across)| = {_pct(corrs, 0.95):.4f}"
 
 
-PREDICTION_ERROR_MIN_PX = 0.05
+# SapiMouse: the 104 participants whose reports come 15 to 19 ms apart (60 Hz; 41 of them have enough vertical ones),
+# their movements of 400 to 900 px within 15 degrees of the horizontal, within 15 of the vertical and between 15 and 45:
+# the 10th and the 90th percentile over participants of the median |centred cubic prediction error| of each
+# participant's reports, on the whole pixels a page is sent.
+PREDICTION_ERROR_OF_PEOPLE_PX = {
+    "horizontal": {"x": (0.833, 1.872), "y": (0.458, 0.846)},
+    "vertical": {"x": (0.500, 1.178), "y": (0.638, 1.506)},
+    "diagonal": {"x": (0.771, 1.618), "y": (0.583, 1.034)},
+}
 
 
-def check_not_predictable(errors_by_axis: dict[str, list[float]]) -> None:
-    """A cubic through four waypoints must not recover the fifth.
+def check_prediction_error_is_a_hand_s(direction: str, medians_by_axis: dict[str, list[float]]) -> None:
+    """A cubic through four reports recovers the fifth as badly as with a person's, no better and no worse.
 
-    ``errors_by_axis`` maps "x" / "y" to |predicted - observed| in px, one entry
-    per predictable point. Checked per AXIS and not pooled, which is the whole
-    point: a tremor applied along the travel normal leaves the *other* screen
-    axis analytic whenever the movement is axis-aligned, and pooling the two
-    axes hides that behind the noisy one. Measured on the previous generator,
-    a horizontal movement gave a median x error of 0.025 px against 0.265 px on
-    y - the pooled median stayed comfortably above any threshold that the x
-    figure alone would have failed.
+    ``medians_by_axis`` maps "x" / "y" to one median |predicted - observed| in px per hand. Checked per AXIS and not
+    pooled: a tremor applied along the travel normal leaves the *other* screen axis smooth whenever the movement is
+    axis-aligned, and pooling the two axes hides that behind the noisy one.
     """
-    for axis, errors in errors_by_axis.items():
-        assert len(errors) > 200, f"{axis}: sample too small ({len(errors)})"
-        median = _pct(errors, 0.5)
-        assert median > PREDICTION_ERROR_MIN_PX, (
-            f"{axis}: median prediction error {median:.3e} px - that axis is a formula"
-        )
-        precise = sum(1 for v in errors if v < 1e-6) / len(errors)
-        assert precise < 0.01, (
-            f"{axis}: {precise:.1%} of points predicted to floating-point precision"
-        )
+    for axis, medians in medians_by_axis.items():
+        low, high = PREDICTION_ERROR_OF_PEOPLE_PX[direction][axis]
+        median = _pct(medians, 0.5)
+        assert low <= median, f"{direction} {axis}: the median hand is predicted within {median:.3f} px, people {low}"
+        assert median <= high, f"{direction} {axis}: the median hand is predicted within {median:.3f} px, people {high}"
 
 
 def check_every_waypoint_is_displaced(clean: int, total: int) -> None:
@@ -676,6 +673,33 @@ def _neville(nodes: list[float], vals: list[float], at: float) -> float:
                 nodes[i] - nodes[i + k]
             )
     return c[0]
+
+
+def _at_60_hz(movement) -> list[tuple[int, int, float]]:
+    """What a page is sent once a frame at 60 Hz: the last (x, y, ms) of each frame on whole pixels, when it moved."""
+    out: list[tuple[int, int, float]] = []
+    frame = 1000.0 / 60.0
+    i, last = 0, None
+    for n in range(int(movement[-1][2] / frame) + 2):
+        while i < len(movement) and movement[i][2] <= n * frame + 1e-9:
+            last, i = movement[i], i + 1
+        if last is None:
+            continue
+        pixel = (round(last[0]), round(last[1]))
+        if not out or out[-1][:2] != pixel:
+            out.append((*pixel, n * frame))
+    return out
+
+
+def _minimum_jerk(x0, y0, x1, y1, noise_px: float, rng: random.Random) -> list[tuple[float, float, float]]:
+    """A straight minimum jerk movement of 700 ms reported every 8 ms, each report moved by ``noise_px`` of white noise."""
+    out = []
+    steps = int(700.0 // 8.0)
+    for i in range(steps + 1):
+        u = i / steps
+        s = u ** 3 * (10.0 - 15.0 * u + 6.0 * u * u)
+        out.append((x0 + (x1 - x0) * s + rng.gauss(0.0, noise_px), y0 + (y1 - y0) * s + rng.gauss(0.0, noise_px), 8.0 * i))
+    return out
 
 
 def centred_prediction_errors(points, axis: int) -> list[float]:
@@ -1097,47 +1121,46 @@ def test_the_rank_check_rejects_the_legacy_generator():
         check_tremor_is_two_dimensional(movements)
 
 
-@pytest.mark.parametrize(
-    "label,pts",
-    [
-        ("horizontal", (100.0, 400.0, 800.0, 400.0)),
-        ("vertical", (400.0, 100.0, 400.0, 600.0)),
-        ("diagonal", (100.0, 120.0, 800.0, 460.0)),
-    ],
-)
-def test_waypoints_are_not_predictable_from_their_neighbours(label, pts):
-    style = style_for_seed(3)
-    errors: dict[str, list[float]] = {"x": [], "y": []}
-    for i in range(60):
-        path = CursorMotion(3, style=style).path(*pts, index=i)
-        points = [(w.x, w.y, w.t_ms) for w in path]
-        for axis, name in ((0, "x"), (1, "y")):
-            errors[name].extend(centred_prediction_errors(points, axis))
-    check_not_predictable(errors)
+PREDICTION_MOVES = [
+    ("horizontal", (100.0, 400.0, 800.0, 400.0)),
+    ("vertical", (400.0, 100.0, 400.0, 600.0)),
+    ("diagonal", (100.0, 120.0, 800.0, 460.0)),
+]
 
 
-def test_the_prediction_check_rejects_the_legacy_generator():
-    """Known-bad: every legacy x is predicted to floating-point dust.
+def _prediction_medians(hands) -> dict[str, list[float]]:
+    """One median error per axis for each hand: ``hands`` yields the movements of one hand as (x, y, ms) triples."""
+    medians: dict[str, list[float]] = {"x": [], "y": []}
+    for movements in hands:
+        errors: dict[str, list[float]] = {"x": [], "y": []}
+        for movement in movements:
+            reports = _at_60_hz(movement)
+            for axis, name in ((0, "x"), (1, "y")):
+                errors[name].extend(centred_prediction_errors(reports, axis))
+        for name, values in errors.items():
+            assert len(values) > 200, f"{name}: sample too small ({len(values)})"
+            medians[name].append(_pct(values, 0.5))
+    return medians
 
-    x there is a cubic polynomial sampled at a uniform parameter, and the cubic
-    through any four of those samples IS that polynomial - so four events give
-    the control polygon and every remaining event for free.
-    """
+
+# F502.
+@pytest.mark.parametrize("direction,pts", PREDICTION_MOVES)
+def test_the_pointer_is_as_hard_to_predict_as_a_hand(direction, pts):
+    def hand(seed):
+        motion = CursorMotion(seed, style=style_for_seed(seed))
+        return [[(w.x, w.y, w.t_ms) for w in motion.path(*pts, index=i)] for i in range(30)]
+
+    check_prediction_error_is_a_hand_s(direction, _prediction_medians(hand(seed) for seed in range(40)))
+
+
+@pytest.mark.parametrize("noise_px", [0.0, 3.0], ids=["smooth", "white-noise"])
+@pytest.mark.parametrize("direction,pts", PREDICTION_MOVES)
+def test_the_prediction_check_rejects_what_no_hand_draws(direction, pts, noise_px):
+    """Known-bad at both ends: a minimum jerk movement with no tremor at all, and the same one with white noise."""
     rng = random.Random(77)
-    errors: dict[str, list[float]] = {"x": [], "y": []}
-    for _ in range(30):
-        x0, y0, x1, y1 = _endpoints(rng)
-        if abs(x1 - x0) < 200:
-            continue
-        base, jit = legacy_curve(rng, x0, y0, x1, y1)
-        points = [(p[0], q[1], float(i)) for i, (p, q) in enumerate(zip(base, jit))]
-        errors["x"].extend(centred_prediction_errors(points, 0))
-        errors["y"].extend(centred_prediction_errors(points, 1))
-    assert _pct(errors["x"], 0.5) < 1e-6, (
-        f"legacy median x prediction error {_pct(errors['x'], 0.5):.3e} px"
-    )
-    with pytest.raises(AssertionError):
-        check_not_predictable(errors)
+    movements = [_minimum_jerk(*pts, noise_px=noise_px, rng=rng) for _ in range(30)]
+    with pytest.raises(AssertionError, match="the median hand is predicted within"):
+        check_prediction_error_is_a_hand_s(direction, _prediction_medians([movements]))
 
 
 def _clean_waypoint_counts(jitter_probability: float | None = None):

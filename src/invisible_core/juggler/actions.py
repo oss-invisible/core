@@ -1464,14 +1464,9 @@ class Actions:
         evs.append(_pacing.Ev(path[-1].t_ms, to_point[0], to_point[1]))
         if self.motion_budget_s:
             evs = _pacing.fit_timeline(evs, self.motion_budget_s)
-        if stop_short:
-            evs = evs[:-1]
-            if not evs:
-                return 0
-        elif not evs:  # a generator that produced nothing must still arrive
-            emit(to_point[0], to_point[1])
-            return 1
-        return self.walk(evs, origin=(x0, y0), buttons=buttons)
+        # The arrival is the last event. A walk that leaves it to its caller waits for its instant and sends nothing there,
+        # so a hover's move, which is the arrival, comes as long after the report before it as the plan says.
+        return self.walk(evs, origin=(x0, y0), buttons=buttons, emit_last=not stop_short)
 
     def walk(self, events, *, origin: Optional[tuple] = None, buttons: Optional[int] = None,
              emit_last: bool = True, now=None, sleep=None) -> int:

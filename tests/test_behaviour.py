@@ -519,14 +519,21 @@ def test_a_hand_stops_near_its_target_as_often_as_people_do():
 SCREEN = (1920.0, 1080.0)
 
 
-def _stops_near_its_end(steps) -> bool:
-    """A gap of 100 ms or more without a new position, with the pointer within max(20 px, a fifth of the straight
-    distance) of where the movement ends. The function that read the people, on the positions a page sees."""
+def _reports(steps) -> list:
+    """(time, x, y) at which the position changes, on whole pixels: what a page hears of a movement."""
     at, seen = 0.0, []
     for s in steps:
         at += s.delay_ms
-        if not seen or (s.x, s.y) != seen[-1][1:]:
-            seen.append((at, s.x, s.y))
+        pixel = (round(s.x), round(s.y))
+        if not seen or pixel != seen[-1][1:]:
+            seen.append((at, *pixel))
+    return seen
+
+
+def _stops_near_its_end(steps) -> bool:
+    """A gap of 100 ms or more without a new position, with the pointer within max(20 px, a fifth of the straight
+    distance) of where the movement ends. The function that read the people, on the positions a page sees."""
+    seen = _reports(steps)
     if len(seen) < 3:
         return False
     end = seen[-1][1:]
@@ -535,8 +542,14 @@ def _stops_near_its_end(steps) -> bool:
                for at_rest, later in itertools.pairwise(seen[1:]))
 
 
-def _share_that_stops(seed: int, distances) -> float:
-    """The share of one persona's movements with such a stop: each distance with a target of 20, 40 and 80 px."""
+def _ends_in_one_late_step(steps) -> bool:
+    """The last report moves under 1.5 px, 100 ms or more after the one before it."""
+    seen = _reports(steps)
+    return len(seen) >= 3 and seen[-1][0] - seen[-2][0] >= 100.0 and math.dist(seen[-2][1:], seen[-1][1:]) < 1.5
+
+
+def _share_of_movements(seed: int, distances, measure) -> float:
+    """The share of one persona's movements that ``measure`` holds for: each distance with a target of 20, 40 and 80 px."""
     rng = random.Random(seed)
     persona = PointerPersona.from_seed(seed)
     render = _renderer(seed)
@@ -548,7 +561,7 @@ def _share_that_stops(seed: int, distances) -> float:
             if 0 <= left <= SCREEN[0] - w and 0 <= top <= SCREEN[1] - w:
                 break
         steps = plan_approach(seed, persona, (x0, y0), (left, top, w, w), SCREEN, nonce=nonce, render=render)
-        got.append(_stops_near_its_end(steps))
+        got.append(measure(steps))
     return statistics.fmean(got)
 
 
@@ -561,8 +574,22 @@ def _share_that_stops(seed: int, distances) -> float:
     pytest.param((818, 852, 891, 932, 978, 1038, 1100, 1184, 1315, 1547), 0.093, 0.436, id="over-800px"),
 ])
 def test_a_hand_stops_near_its_end_as_often_as_people_at_that_distance(distances, low, high):
-    share = statistics.median(_share_that_stops(seed, distances) for seed in range(60))
+    share = statistics.median(_share_of_movements(seed, distances, _stops_near_its_end) for seed in range(60))
     assert low <= share <= high, f"the median hand stops in {share:.3f} of the movements"
+
+
+# The same people and the same movements; the 90th percentile of the participants' share. A mouse reports nothing while the
+# hand is under a pixel from where it ends, so a movement's last report is where it got there.
+@pytest.mark.parametrize("distances, high", [
+    pytest.param((1, 4, 10, 16, 23, 31, 43, 58, 76, 92), 0.084, id="under-100px"),
+    pytest.param((113, 138, 162, 182, 203, 223, 241, 259, 274, 292), 0.061, id="100-to-300px"),
+    pytest.param((319, 358, 398, 438, 480, 527, 577, 629, 691, 762), 0.054, id="300-to-800px"),
+    pytest.param((818, 852, 891, 932, 978, 1038, 1100, 1184, 1315, 1547), 0.061, id="over-800px"),
+])
+def test_a_movement_does_not_end_in_one_late_step_more_often_than_people_do(distances, high):
+    shares = [_share_of_movements(seed, distances, _ends_in_one_late_step) for seed in range(60)]
+    share = statistics.fmean(shares)
+    assert share <= high, f"{share:.3f} of the movements end on a step under 1.5 px after 100 ms or more"
 
 
 def test_some_approaches_actually_overshoot_and_come_back():
