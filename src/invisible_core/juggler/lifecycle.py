@@ -787,16 +787,17 @@ class Lifecycle:
             held, error_page = f.empty_answer, False
             if held and nav is not None:
                 if nav == held["page"] and p.get("url", "").split("#", 1)[0] == held["url"].split("#", 1)[0]:
+                    # Only an empty body is given way to the error page: the page itself says the body was empty,
+                    # whatever the length of the request said (a compressed empty body has one), and whether or not
+                    # the empty document committed first. The engine drops the body it held, so a client asks
+                    # `answered_empty`.
+                    hops = self._hops.get(held["nav"])
+                    if hops:
+                        hops[-1]["answered_empty"] = True
                     if held["committed"]:
                         # The empty document already announced gives way to the error page: the same navigation,
                         # told once. Only its `load` is still to say.
                         f.empty_answer, f.error_page = None, True
-                        # Only an empty body is given way to the error page: known here, whatever the length of the
-                        # request said (a compressed empty body has one). The engine drops the body it held for the
-                        # document that gave way, so a client asks `answered_empty`.
-                        hops = self._hops.get(held["nav"])
-                        if hops:
-                            hops[-1]["answered_empty"] = True
                         self._last_activity = self._last_crowded = time.monotonic()
                         return f
                     # The error page of the answered navigation is that navigation's document.
