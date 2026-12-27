@@ -9,8 +9,8 @@ developer's machine) the key is not signed: the client reads it, an engine that 
 Actions there is no browser to open without the secret, so the module says why and fails there.
 
 `write_lab_key` is what a test suite calls; `python -m invisible_core.testing.tracking <directory>` does the same for a run
-that starts browsers outside pytest, and prints the line that names the directory to it. Signing needs `cryptography`,
-imported only when the secret is set.
+that starts browsers outside pytest, and prints the line that names the directory to it. In a run of GitHub Actions it first tells the runner to hide the key in the
+log. Signing needs `cryptography`, imported only when the secret is set.
 """
 from __future__ import annotations
 
@@ -80,7 +80,13 @@ def main(argv: List[str]) -> int:
         why = "a pull request of a fork" if _from_a_fork(os.environ) else "this run has no %s secret" % SECRET
         print("::error::no key: %s" % why, file=sys.stderr)
         return 1
-    folder = write_lab_key(argv[0])
+    folder = os.path.abspath(argv[0])
+    key = lab_key()
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # The log of a public repository is public: from this line on the runner hides the key in it. On stderr, since a
+        # step sends stdout to the environment of the steps after.
+        print("::add-mask::%s" % key.text, file=sys.stderr, flush=True)
+    tracking.save_key(folder, key)
     if not signed:
         print("%s is not set: the key is not signed, and an engine that tracks refuses it" % SECRET, file=sys.stderr)
     print("%s=%s" % (environment.TRACKING_DIR, folder))
