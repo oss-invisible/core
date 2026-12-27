@@ -1139,6 +1139,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_the_default_selection_of_windows_runs_on_two_runners.py::test_the_legs_of_the_suite_run_every_part",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "7 of the 8 legs of the suite ran out of the 35 minutes of the job with no test at fault (run 52055391908): the seconds of the tests had doubled and each leg ran on one runner",
+  "fix": "oss-invisible/core@3e44058334f06e1a1fbca08c0684a6e3cc5cf693",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv4",
   "os": [
    "linux",
@@ -2758,6 +2769,39 @@
   "fix": "oss-invisible/core@7b137497764987f7df6035e538e9a89234fd70a2",
   "pr": "oss-invisible/core#490",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tests/test_a_press_the_page_took_the_element_from_is_not_lost.py::test_the_second_press_is_later_than_the_double_click_time",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a press that made no click was pressed again within the double-click time of Windows, so the engine counted it as the second of a double click: the page read detail 2 and dblclick, a double click the client never asked for (F399)",
+  "fix": "oss-invisible/core@eb01ab3983687cabd4c4c09acad1d77b8a50dcf4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_press_the_page_took_the_element_from_is_not_lost.py::test_an_action_with_no_time_for_that_wait_does_not_press_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an action with less time left than the double-click time pressed again all the same, and the page read a double click the client never asked for (F399)",
+  "fix": "oss-invisible/core@eb01ab3983687cabd4c4c09acad1d77b8a50dcf4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_press_the_page_took_the_element_from_is_not_lost.py::test_the_hand_stops_before_it_presses_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the pause before a second press was one hesitation alone, well under the double-click time of Windows (F399)",
+  "fix": "oss-invisible/core@eb01ab3983687cabd4c4c09acad1d77b8a50dcf4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_launch_with_a_generation_of_25_hours_does_not_wait_and_the_next_one_has_the_renewed_state",
