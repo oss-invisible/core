@@ -91,7 +91,7 @@ class Page:
 
 def _actions(monkeypatch, *, top=1500.0, room=2000.0, seed=7, engine_approach=True):
     clock = Clock()
-    for module in (actions_module, _pacing, _reach_by_wheel):
+    for module in (actions_module, _pacing):
         monkeypatch.setattr(module, "time", clock)
     page = Page(top, room)
     engine = Engine(clock, answer=page.answer)
@@ -285,3 +285,27 @@ def test_a_frames_element_is_asked_to_stand_still_once_it_is_in_view(monkeypatch
     page.scroll_into_view = lambda frame_id, element, rect=None: log.append("scroll")
     a._retry("#far", lambda f, element, point: point, frame_id=frame, states=["visible", "stable"])
     assert log == asked
+
+
+@pytest.mark.parametrize("seed", [1, 7, 99, 4242, 31337])
+def test_the_hand_holds_still_from_the_last_notch_of_a_reach(monkeypatch, seed):
+    a, _engine, _page, _clock = _actions(monkeypatch, seed=seed)
+    paced = ReachRhythm(seed, 1).plan(a.hand_plan())
+    for series in range(10):
+        steps = paced(8, series)
+        assert sum(step.kind == "wheel" for step in steps) == 8
+        assert steps[-1].kind == "wheel", steps[-4:]
+
+
+def test_the_box_is_waited_on_by_the_frames_of_the_page_until_it_stands():
+    # the scroll begins three looks late, then runs for two
+    points = iter([(1.0, 100.0), (1.0, 100.0), (1.0, 100.0), (1.0, 60.0), (1.0, 40.0), (1.0, 40.0)])
+    asked = []
+    actions = SimpleNamespace(
+        inj=SimpleNamespace(evaluate=lambda frame, expression, **kw: asked.append((frame, expression))),
+        lifecycle=SimpleNamespace(main_frame="main"), _center_point=lambda *a: next(points))
+    deadline = SimpleNamespace(left=lambda: None, passed=lambda: False)
+    reach = _reach_by_wheel.Reach(actions, SimpleNamespace(), "child", None, deadline)
+    assert reach._settled("element", (1.0, 100.0)) == (1.0, 40.0)
+    assert len(asked) == 6
+    assert all(frame == "main" and "requestAnimationFrame" in expression for frame, expression in asked)

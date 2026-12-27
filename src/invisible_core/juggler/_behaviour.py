@@ -1407,7 +1407,9 @@ class ReachRhythm:
                 out.extend(segment)
                 segment = []
                 notch += 1
-            return out + segment  # the drift behind the last notch stays
+            # What the plan draws behind the last notch is left out: the page is still scrolling to it, and a hand that
+            # has turned the wheel holds still until the page stands, then goes (`_reach_by_wheel._settled`).
+            return out
 
         return paced
 

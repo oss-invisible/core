@@ -91,7 +91,7 @@ class Page:
 
 def test_a_click_on_an_element_out_of_view_turns_the_wheel(monkeypatch):
     clock = Clock()
-    for module in filter(None, (actions_module, _pacing, _reach())):
+    for module in (actions_module, _pacing):
         monkeypatch.setattr(module, "time", clock)
     page = Page()
     engine = Engine(clock, answer=page.answer)

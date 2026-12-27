@@ -9,15 +9,18 @@ and what is no gesture are not here: they scroll as before. A drag is one until 
 """
 from __future__ import annotations
 
-import time
 from typing import Callable, Optional
 
 from . import waiting
 
 #: Wheel series of one action at most: the page can move the element away each time.
 _TURNS = 3
-#: A wheel scroll is smooth: the point is read until it stands still.
-_LOOK_S, _LOOKS = 0.06, 30
+#: A wheel scroll is smooth: the point is read until it is the same across two frames of the page, `_LOOKS` times at most.
+#: A point still where the series found it is believed only from the `_STARTS`th look: the scroll takes frames to begin.
+_LOOKS, _STARTS = 60, 8
+#: Two frames of the top document, from its utility world. A hidden document draws none, and none is waited for.
+_FRAMES_JS = ("document.hidden || new Promise(done => requestAnimationFrame(() => requestAnimationFrame("
+              "() => done(true))))")
 #: The budget of a series when the hand names none, the one of `mouse.wheel`.
 _BUDGET_S = 1.5
 #: Where in the visible part of a box the pointer may rest, as fractions of it.
@@ -220,7 +223,7 @@ class Reach:
         actions.wheel(0.0, dy, plan=rhythm.plan(plan), budget_s=budget, notch_floor=rhythm.floor_ms,
                       now=self.hand.now, sleep=self.hand.sleep)
         self.away = True  # the element moved under the pointer, or from it
-        after = self._settled(element)
+        after = self._settled(element, point)
         self._turns -= 1
         if after is not None and abs(after[0] - point[0]) < 1 and abs(after[1] - point[1]) < 1:
             self._turns = 0  # the page does not scroll for a wheel
@@ -312,15 +315,16 @@ class Reach:
             return None
         return min(budget, left / 2.0)
 
-    def _settled(self, element: str):
-        """The point once it stands still."""
-        sleep = self.hand.sleep or time.sleep
+    def _settled(self, element: str, start):
+        """The point once it stands still; `start` is where it was before the series."""
+        top = self.actions.lifecycle.main_frame
         last = None
         for i in range(_LOOKS):
             waiting.about_to_wait(False)
-            sleep(_LOOK_S)
+            left = self.deadline.left()
+            self.actions.inj.evaluate(top, _FRAMES_JS, timeout=30.0 if left is None else max(left, 0.1))
             point = self.actions._center_point(self.frame, element, self.position, self.deadline)
-            if i and point == last:
+            if i and point == last and (point != start or i >= _STARTS):
                 break
             last = point
             if self.deadline.passed():
