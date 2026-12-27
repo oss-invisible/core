@@ -133,9 +133,6 @@ BASELINE = (
     fixed("browser.cache.disk.smart_size.enabled", False, source=_CACHE),
     fixed("browser.cache.disk.capacity", 1048576, source=_CACHE),
     fixed("browser.cache.memory.capacity", 32768, source=_CACHE),
-    # A drag that leaves the block it started in: all.js of the Linux build sets this to 1, the Windows build has no such
-    # preference and layout/generic/nsIFrame.cpp (Preferences::GetInt) then uses 0. A page reads which from getSelection().
-    fixed("browser.drag_out_of_frame_style", 0, source="no XP_WIN default in all.js: layout/generic/nsIFrame.cpp reads 0"),
     # The type of a chosen file (File.type, and the Content-Type of its part in an upload) for an extension Firefox does not
     # list itself: the Linux build looks it up in /etc/mime.types and ~/.mime.types of the host.
     fixed("helpers.global_mime_types_file", "", source=_MIME_FILES),

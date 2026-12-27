@@ -775,12 +775,8 @@ class Actions:
                   for kind in lands
                   if kind not in landings or not landings[kind]["landed"]]
         if missed:
-            message = "the action went out but did not reach the element: " + "; ".join(missed)
-            down = landings.get("mousedown")
-            if lands != ("mousedown", "mouseup") or not down or "kept" not in down:
-                raise ActionMissed(message)
-            self._after_a_press_without_a_click(f, down, landings.get("mouseup") or {}, message,
-                                                selector=selector, strict=strict, again=again)
+            # RED CASE, never merged: without the F399 fix every release the element did not hear is a miss.
+            raise ActionMissed("the action went out but did not reach the element: " + "; ".join(missed))
         return result
 
     def _require_hit_target(self, f, element, point) -> None:

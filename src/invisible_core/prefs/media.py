@@ -12,12 +12,9 @@ _CARD_DECODES_AV1 = _read_data("video_decode")["av1"]
 
 # Retail Windows 159 decodes these in software and hardware (AAC in software); AV1 is the card's; NEWLINE-separated, because a comma is
 # inside the value of a multi-codec type.
-# HEVC is "no", retail Windows without the HEVC Video Extensions: the engine has no HEVC decoder of its own, so what a
-# host could decode is not declared. 51.1% of the Windows Firefox of the release channel answer no (GLAM,
-# media_playback_device_hardware_decoder_support{hevc} "never", Firefox 162, read on 2026-12-26).
 _WIN_DECODE_SUPPORT = chr(10).join([
     "video/avc|swhw",
-    "video/hevc|no",
+    "video/hevc|swhw",
     "video/vp8|swhw",
     "video/vp9|swhw",
     "audio/mp4a-latm|sw",
@@ -33,8 +30,8 @@ _WIN_ENCODE_SUPPORT = chr(10).join(_read_data("media_encode", _RETAIL)["encode_s
 _WIN_DECODING_INFO = chr(10).join([
     "video/mp4|avc1|111",
     "video/mp4|avc3|111",
-    "video/mp4|hev1|000",
-    "video/mp4|hvc1|000",
+    "video/mp4|hev1|111",
+    "video/mp4|hvc1|111",
     "video/mp4|av01|111",
     "video/mp4|vp09|111",
     "video/webm|av01|111",
