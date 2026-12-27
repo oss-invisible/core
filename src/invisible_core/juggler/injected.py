@@ -625,7 +625,7 @@ class InjectedScript:
             with self._contexts_changed:
                 while True:
                     if self._page_gone:
-                        raise TargetClosedError(TARGET_GONE)
+                        break           # raised below: only the registry is read under the guard
                     if frame_id in self._gone:
                         raise FrameDetached("Frame was detached: %s is not attached "
                                             "to the page" % frame_id)
@@ -643,6 +643,8 @@ class InjectedScript:
                     if mine.reply is not None and mine.reply is not heard:
                         break
                     sleeping.sleep(deadline.left())
+            if self._page_gone:
+                raise TargetClosedError(TARGET_GONE)
             if send:
                 self._ask_for_world(key, mine)
             else:

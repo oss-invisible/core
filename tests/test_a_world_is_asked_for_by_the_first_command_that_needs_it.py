@@ -449,7 +449,7 @@ def test_an_answered_ask_still_ends_its_wait_when_the_page_goes(reply, close):
     engine = _Engine()
     inj = _injected(engine)
     engine.document()
-    waiting = _Waiting(lambda: inj.context_id(F, timeout=3))
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
     engine.heard()
     engine.answer[0](_Reply(reply))
     close(inj, engine)
@@ -461,7 +461,7 @@ def test_a_page_that_is_gone_is_not_asked_for_a_world():
     inj = _injected(engine)
     inj.detach()
     with pytest.raises(TargetClosedError):
-        inj.context_id(F, timeout=3)
+        inj.context_id(F, timeout=None)
     engine.silent()
 
 
