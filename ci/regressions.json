@@ -3838,5 +3838,27 @@
   "fix": "oss-invisible/core@0bb449640d477cbea2360f59b48cca782179f0b4",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_udp_double_outlives_a_client_that_left.py::test_every_udp_read_of_the_tests_goes_on_after_a_client_that_left",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the three UDP read loops of the STUN and SOCKS doubles ended on ConnectionResetError, which Windows raises after a reply to a client that had left, so the double stayed deaf",
+  "fix": "oss-invisible/core@aa785e7cf7613025ae04811c33754f802e6532b2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_udp_double_outlives_a_client_that_left.py::test_the_stun_double_answers_after_a_reply_that_reached_nobody",
+  "os": [
+   "windows"
+  ],
+  "why_os": "only Windows reports a datagram that reached nobody on a later read of an unconnected UDP socket",
+  "defect": "after a reply that reached nobody the STUN double answered no request any more",
+  "fix": "oss-invisible/core@aa785e7cf7613025ae04811c33754f802e6532b2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
