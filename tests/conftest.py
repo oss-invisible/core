@@ -30,6 +30,7 @@ import os
 import pathlib
 import ssl
 import threading
+import types
 
 import pytest
 
@@ -65,6 +66,11 @@ if _SRC not in os.environ.get("PYTHONPATH", "").split(os.pathsep):
 
 
 def pytest_configure(config):
+    # Which part of the default selection this runner runs (tests/_shards.py): read once and taken out of the environment, so that a pytest
+    # a test starts runs all of what it is given. The workers of xdist have it from the controller.
+    worker = getattr(config, "workerinput", None)
+    config._shard = worker.get("shard") if worker is not None else os.environ.pop("CORE_TEST_SHARD", None)
+
     if not (_REPO / ".git").exists():
         return                       # not a dev checkout; nothing to compare against
 
@@ -98,6 +104,27 @@ def pytest_configure(config):
         "    export INVISIBLE_CORE_AUTOFIX=off\n\n"
         "  The second line matters: without it the next consumer import undoes\n"
         "  the first.")
+
+
+@pytest.hookimpl(optionalhook=True)     # a hook of xdist, which a run may have turned off
+def pytest_configure_node(node):
+    node.workerinput["shard"] = node.config._shard
+
+
+def pytest_report_header(config):
+    if config._shard:
+        return "part %s of the selection: the other runners run the rest (tests/_shards.py)" % config._shard
+
+
+def pytest_collection_modifyitems(config, items):
+    if not config._shard:
+        return
+    import _shards
+
+    mine = _shards.mine([item.nodeid for item in items], *_shards.parse(config._shard))
+    left = [item for item, kept in zip(items, mine) if not kept]
+    items[:] = [item for item, kept in zip(items, mine) if kept]
+    config.hook.pytest_deselected(items=left)
 
 
 @pytest.fixture
@@ -281,6 +308,12 @@ def _no_egress_discovery(monkeypatch, request):
     `_geo.measure_exit` or `_geo._http_get`, which overrides this;
     an `e2e` test gets the network.
 
+    A measurement reads the certificate authorities it trusts before its first
+    request (`_geo._SharedTrust`, about 140 ms). While the request is refused
+    nothing is verified, so nothing is read: every seed of a sweep would pay it
+    for requests that are never made. A test that lets requests through (its own
+    `_geo._http_get`, `_tunnel_lab.laboratory`) gets the real trust.
+
     The core keeps no exit between two calls; a request still in flight
     (`_geo._egress_flight`) is cleared, so each test starts with nothing in
     flight: an answer one test chose must not be the answer of the next.
@@ -295,14 +328,18 @@ def _no_egress_discovery(monkeypatch, request):
     """
     if request.node.get_closest_marker("e2e"):
         return
-    from invisible_core import _geo
+    from invisible_core import _geo, _trust
 
     def refuse(*a, **kw):
         raise _ExitNotAskedInTests(
             "a hermetic test asked the network for its exit address; "
             "monkeypatch invisible_core._geo.measure_exit to give it one")
 
+    def the_trust_of_a_measure():
+        return None if _geo._http_get is refuse else _trust.Trust.of_requests()
+
     monkeypatch.setattr(_geo, "_http_get", refuse)
+    monkeypatch.setattr(_geo, "_SharedTrust", types.SimpleNamespace(of_requests=the_trust_of_a_measure))
     monkeypatch.setattr(_geo, "_proxy_addresses", lambda endpoint: (endpoint.host,), raising=False)
     monkeypatch.setattr(_geo, "_egress_flight", None)
 
