@@ -58,7 +58,7 @@ def test_a_change_made_while_another_is_sent_is_not_lost():
     assert engine.held == ["a", "b"]
 
 
-def test_the_declaration_of_the_worlds_is_one_command_to_the_context_with_no_bound_of_its_own():
+def test_the_list_of_a_context_is_one_command_with_no_bound_of_its_own():
     """A window is born from the context's list; like every `Browser.*` command it ends with the reply or a closed pipe."""
     seen = []
 
@@ -70,8 +70,7 @@ def test_the_declaration_of_the_worlds_is_one_command_to_the_context_with_no_bou
     context = Context.__new__(Context)
     context.browser = SimpleNamespace(conn=Engine())
     context.context_id = "C1"
-    context._init_scripts = []
+    context._init_scripts = ["window.stub = 1"]
     context._push_init_scripts()
     assert seen == [("Browser.setInitScripts", {"browserContextId": "C1", "scripts": [
-        {"script": "", "worldName": "__ctx_aux__"},
-        {"script": "", "worldName": "__ctx_caller__", "worldKind": "caller"}]}, None, None)]
+        {"script": "window.stub = 1"}]}, None, None)]

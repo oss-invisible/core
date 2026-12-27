@@ -971,7 +971,8 @@ class Connection(EventListeners):
                    " (it never printed that it was listening)", exc)) from exc
 
     def post(self, method: str, params: Optional[dict] = None,
-             session: Optional[str] = None) -> None:
+             session: Optional[str] = None,
+             on_done: Optional[Callable[["PendingReply"], None]] = None) -> None:
         """Send a command and do NOT wait for its reply.
 
         ⛔ THIS IS THE ONLY WAY TO SEND FROM INSIDE AN EVENT HANDLER. Handlers
@@ -990,7 +991,18 @@ class Connection(EventListeners):
         Releasing an object is the other such command
         (`InjectedScript.dispose`, `release`): until 41.38.0 it waited up to
         5 s for an answer nobody read.
+
+        ``on_done`` is for a command whose reply nobody waits for and whose
+        refusal has to be heard: the ask for a world (`InjectedScript._world`),
+        which waits for the event the command causes. It is then `send_async`
+        with that callback, raising as `send_async` does. ⛔ THE CLASS'S METHOD,
+        NOT THE INSTANCE'S: a consumer that wraps `send_async` on a connection
+        to follow the replies of its calls does not follow this one, which
+        answers no call.
         """
+        if on_done is not None:
+            Connection.send_async(self, method, params, session, on_done)
+            return
         if self._closed:
             return
         with self._lock:

@@ -2,7 +2,7 @@
 Do not edit by hand.
 
 Source: Protocol.js
-Commands: 88   Events: 35
+Commands: 89   Events: 35
 
 The browser enforces this schema in a CLOSED WORLD: an undeclared field is
 REJECTED at runtime, not ignored. It therefore serves to verify what WE
@@ -897,6 +897,15 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
                                                  'objectId': {'k': 'String'}},
                                       'k': 'Object'},
                            'returns': None},
+ 'Runtime.ensureExecutionContext': {'params': {'fields': {'frameId': {'k': 'String'},
+                                                          'worldKind': {'k': 'Optional',
+                                                                        'of': {'k': 'Enum',
+                                                                               'values': ['isolated',
+                                                                                          'caller']}},
+                                                          'worldName': {'k': 'String'}},
+                                               'k': 'Object'},
+                                    'returns': {'fields': {'executionContextId': {'k': 'String'}},
+                                                'k': 'Object'}},
  'Runtime.evaluate': {'params': {'fields': {'executionContextId': {'k': 'String'},
                                             'expression': {'k': 'String'},
                                             'returnByValue': {'k': 'Optional',
