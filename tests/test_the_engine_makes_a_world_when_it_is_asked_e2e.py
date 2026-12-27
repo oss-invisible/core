@@ -16,7 +16,8 @@ import threading
 
 import pytest
 
-pytestmark = pytest.mark.e2e
+# The limit only bounds a hang (a main world that is never announced): every wait below is on an event.
+pytestmark = [pytest.mark.e2e, pytest.mark.timeout(300)]
 
 SEED = 42
 DOCUMENT = "<!doctype html><title>worlds</title><p>one</p>"
@@ -65,14 +66,32 @@ def browser(tmp_path_factory):
         launched.close()
 
 
+def _goto_and_main_world(page, url):
+    """Navigate to ``url``, then wait for the event that announces the main world of the new document and return its frame and
+    context id.
+
+    The engine says the ``load`` of a document before it has made what announces its worlds: for a document that nothing
+    needs, the agents are made when the process is idle after the load. So the main world comes after ``goto`` has returned,
+    by itself: nothing is asked for here."""
+    injected = page.injected
+    before = injected.contexts.get((page.main_frame_id, ""))
+    page.lifecycle.goto(url, until="load")
+    frame = page.main_frame_id
+    with injected._contexts_changed:
+        injected._contexts_changed.wait_for(lambda: injected.contexts.get((frame, "")) not in (None, before))
+        main = injected.contexts[(frame, "")]
+    # A round trip: its reply comes after every event the engine sent before it, so a world made with the main one is in.
+    injected.evaluate_raw(main, "1")
+    return frame, main
+
+
 def test_a_world_is_made_when_it_is_asked_for_and_not_before(browser, site):
     from invisible_core.juggler.injected import CALLER_WORLD, UTILITY_WORLD
 
     context = browser.new_context()
     try:
         page = context.new_page()
-        page.lifecycle.goto(site, until="load")
-        frame = page.main_frame_id
+        frame, _ = _goto_and_main_world(page, site)
         assert page.injected._worlds_seen(frame) == [""]
 
         ask = {"frameId": frame, "worldName": UTILITY_WORLD}
@@ -86,7 +105,7 @@ def test_a_world_is_made_when_it_is_asked_for_and_not_before(browser, site):
         assert page.injected.caller_context(frame) == caller != made
         assert page.injected.evaluate_in_caller(frame, "document.querySelector('p').textContent") == "one"
 
-        page.lifecycle.goto(site + "?next", until="load")
-        assert page.injected._worlds_seen(page.main_frame_id) == [""]
+        frame, _ = _goto_and_main_world(page, site + "?next")
+        assert page.injected._worlds_seen(frame) == [""]
     finally:
         context.close()
