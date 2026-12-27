@@ -657,12 +657,14 @@ def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float
 
 def _sample_curve(ctrl: list[tuple[float, float]], times: list[float],
                   axis: _Axis, prof: list[float], curve: list[_Stroke],
-                  fixes: list[_Stroke]) -> list[tuple[float, float, float]]:
+                  fixes: list[_Stroke], pace: float = 1.0) -> list[tuple[float, float, float]]:
     """Walk the curve by ARC LENGTH, not by parameter, and add the corrections.
 
     Sampling a Bezier at even parameter steps clusters points where the curve
     is tightly wound; the velocity profile is only a velocity profile if the
     distance covered follows it.
+
+    The report at ``tm`` reads the strokes at ``tm * pace``.
     """
     n_arc = max(24, min(240, int(axis.dist / 3.0) + 8))
     ts, cum = _arc_table(ctrl, n_arc)
@@ -677,14 +679,23 @@ def _sample_curve(ctrl: list[tuple[float, float]], times: list[float],
         if i == last:
             raw.append((axis.to_x, axis.to_y, tm))
             continue
-        way = exact_sum(s.along * s.done_at(prof, tm) for s in curve)
+        way = exact_sum(s.along * s.done_at(prof, tm * pace) for s in curve)
         px, py = _bezier_point(ctrl, _t_at_arclen(ts, cum, way * length))
         for s in fixes:
-            w = s.done_at(prof, tm)
+            w = s.done_at(prof, tm * pace)
             px += axis.ux * s.along * w + axis.nx * s.across * w
             py += axis.uy * s.along * w + axis.ny * s.across * w
         raw.append((px, py, tm))
     return raw
+
+
+def _arrival_ms(raw: list[tuple[float, float, float]]) -> float:
+    """The first report of the last stay on the pixel the path ends on."""
+    end = (round(raw[-1][0]), round(raw[-1][1]))
+    i = len(raw) - 1
+    while i > 1 and (round(raw[i - 1][0]), round(raw[i - 1][1])) == end:
+        i -= 1
+    return raw[i][2]
 
 
 def _apply_tremor(rng: random.Random, raw: list[tuple[float, float, float]],
@@ -778,6 +789,12 @@ def _plan(
     curve, fixes = _draw_strokes(rng, reach, axis, duration, st)
 
     raw = _sample_curve(ctrl, times, axis, prof, curve, fixes)
+    # A hand gets to the pixel before it has finished moving, and a mouse says nothing about what is left: the movement's
+    # time is the one up to the last report, so the strokes run on the slower clock that brings them there at its end.
+    # Sent at the end instead, it made movements end on a rest of 100 ms and a step of 1 px far more often than people's.
+    pace = _arrival_ms(raw) / duration
+    if pace < 1.0:
+        raw = _sample_curve(ctrl, times, axis, prof, curve, fixes, pace)
     if with_jitter:
         _apply_tremor(rng, raw, axis, st, duration)
     return _collapse_duplicate_pixels(raw)
