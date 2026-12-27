@@ -1161,6 +1161,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_the_default_selection_of_windows_runs_on_two_runners.py::test_the_linux_job_of_the_default_selection_runs_every_part",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Linux job of the default selection was cut at 99% by the 40 minutes of its step with no test at fault (run 52078492896): it ran the whole selection on one runner",
+  "fix": "oss-invisible/core@7889210c1dd36e5cc2ab03167cedc81ca7a10ae6",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_context_with_a_proxy_of_its_own_follows_the_exit_of_that_proxy.py::test_a_context_declares_whether_the_exit_of_its_proxy_has_ipv4",
   "os": [
    "linux",
