@@ -85,6 +85,12 @@ the engine: the same value for every seed, so `prefs` and `prefs on Linux` move 
 machine. The tests that find the digests of before run without it (the `before_the_report_period` fixture,
 `judge.without_the_report_period`), and the wide judge of the old prefs takes it out too.
 
+The coverage ladder went with the engine that read it: the text rasterizer computes the edge of a glyph from the declared
+gamma and contrast, so the core declares no table, and the pref `zoom.stealth.text.coverage_ladder` and the field
+`font.alpha_ladder` are gone, both functions of two constants. With no pin only `prefs` and `prefs on Linux` moved (the field
+is a surface that does not exist any more), with a pin `prefs` and `profile`; `BEFORE_THE_LADDER_WENT` holds the digests of
+before, and the older bridges put the two back first.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -102,7 +108,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "b2c31f9d858701ec58a6a9b470310373464b4c7a1ae51021dc049cf3540c2cd1",
+        "prefs": "2be8385d95a59f5e990ab10d22366e979d3e0feed358bcd2269e1dc4a28036c1",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -156,7 +162,6 @@ HELD = {
         "font.manifest": "faa5c115b008dfb32853a050a2b2611202af0709c7e6ad204af5c86ce3a92495",
         "font.cleartype_gamma": "0252f3a9ad2dd2dbc32328495fd0d533c8093151c053517a24a407c2c869e31a",
         "font.cleartype_contrast": "cc9ad5bb37739267b91537021d92beb3e154af050cc37871830b0b5b2d098df0",
-        "font.alpha_ladder": "b0aa9c50410c68f050ca27c28b9a58da073d251ae4e59e874b65221915570e06",
         "font.cleartype_level": "cc9ad5bb37739267b91537021d92beb3e154af050cc37871830b0b5b2d098df0",
         "font.cleartype_pixel_structure": "b4ba5d3d0e1eb3c03774b780ce6ca9f9a8c72e9b234a89b124d64594f35b2b6a",
         "font.cleartype_rendering_mode": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
@@ -181,7 +186,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "dcbe3aa56aaf08e9f521ecccf96c0b25b9f4276dc124451c7f687a523b2baa43",
+        "prefs on Linux": "5fdb92bad1b120c385c48096939afda6caa9366056242fc94ef5c6b564394141",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "0dd0b32a0a4e8758f871d54efdda5502e8b39ef8fbcd28755c79e31c7660a2ee"},
@@ -189,32 +194,32 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "bb19e1b7ec6784e90f3d91acd80f5f268d3e3763f08b4673b4f7f295306042c2",
-        "profile": "5362c2dd4fb5cf5dd43d60f92af234a7686713801f1e6158d530e229025ee7f0",
+        "prefs": "8856e470bfd5a5c6155442f9c291acc53f7563563adac3235bedb8be109f3302",
+        "profile": "7d18b4397ca023049740d4942fdd3ac3c0095f9cd4567345f25447f9abfef008",
     },
     "screen": {
-        "prefs": "2d020e6faa0a9e49783d3b33948f947aa339ac03731b4c01ed6d04caa7fa9b3e",
-        "profile": "b8f6ed4f6d82c71790abb17a4a12f02ff06b1e4a1186fce74e7ef4631e2c4454",
+        "prefs": "5126c83eab2c5b4e411eafef9aaba15fa0632db3843e9297055dd98ff05f8ee5",
+        "profile": "fec3ca279bcf187896c9b7f21a04909bce78ebaa38fd959efc166a82b2ffb209",
     },
     "gpu.device": {
-        "prefs": "58c2b25445f43d425836a7e32c3393a1858329d31881b6ea7ee9b75716efd40e",
-        "profile": "03fe3758acbf0ebb51fee0172dd3c303a88470e045ac333a3834b3864aa35b70",
+        "prefs": "462b10e0fc9a953e2acc200c14c535268c08bc8cc9e968c4c206db4aa80709e7",
+        "profile": "10cdcf3543de41b517fa2dca13996d0f3117b04b90b892886342868d73d6d702",
     },
     "screen.taskbar_px": {
-        "prefs": "d1a5e4bf2cdb84440ee4fff57a86728acacedbf5e96139c39f07aff688320ce9",
-        "profile": "6ac622eeef0a680e43d1afcd1353500edd1fa9b815491b51e7fa500cdb20daf8",
+        "prefs": "7b1620b819baedc71855245dcefc47731e1d87b6521d2246ebbcfd158218e1ed",
+        "profile": "a6b293580409fa3908f52a750dcc11f3b96a708625b1e410718e188ccc187dc7",
     },
     "codec": {
-        "prefs": "06a34aacb982cd2c767201f7044e2732de418a084435fd4fc3172461afc52321",
-        "profile": "7cbdb626e5e3e576539ce5a151abde7f700793fde91544df16355fab77a319d4",
+        "prefs": "96c54c28ecce23c380508e3e0159f57d5450480ee50eea285ada92716d8c1453",
+        "profile": "5360c4507a3411b8504d2e59a41d927b4c0ca2730954fbacab272abe10522957",
     },
     "hardware.concurrency": {
-        "prefs": "2fd92b3b6ce43864d26cfa994a4cab22c8ab24d4ee16e706db601acd80f56421",
-        "profile": "b1e88ce3e94c6ab18eb24efc1fb36993ec04cc64e2d45f546bdef4eb1d1d949d",
+        "prefs": "d77b5a08a6debc97de9a620ab405e870c26c0f9b942d262e827c0b3aca25b2e3",
+        "profile": "8a7b7975245424f9b3a52551910e491b7e2a4e45037c62757260c06fa6edfff8",
     },
     "font": {
-        "prefs": "d90a85c1dd8c195f9364da76d376bacbd150dd8d4d06d9987f444547cb5c4797",
-        "profile": "1261ef295f18885c898d21c3fcc28aff3a401a602d1d5a768c4cf1d557b8367d",
+        "prefs": "b58dca1146934445596a1f6f4ec8448d8e423d8aa9640ec217d18e8f7b8ef27f",
+        "profile": "df13a909cd69bd67be9ddeb592234365f5cc4e36e88e4ca47ceb18e31287188b",
     },
 }
 
@@ -229,7 +234,7 @@ HELD = {
 #: took its two constants from the people of SapiMouse (`overshoot_probability`), and the "hand" moved with them. A movement then has its
 #: last report at the end of its duration (F487), and the constants follow it.
 HELD_WIDE = {
-    "prefs": "cdb575caf26806af93117d91af93de2b8250e0d23d7d4073ec6187bb3a39d4ac",
+    "prefs": "e15ba421ecf9e16bcf54eacc9d7178bdb4b1e30d9f95e66450ab23eacc6a8edf",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -283,7 +288,6 @@ HELD_WIDE = {
     "font.manifest": "464748ed091cea876f58f9bf6ccc16d4ed7fccee5ab5c6f8fecde38494ca3267",
     "font.cleartype_gamma": "d7d5fd9b031be26598433fa1214f64b34bda813e937146a88966519a8a77d13f",
     "font.cleartype_contrast": "b47b661a6d43657b45235f22b545e5377913fbe63c2c16f47ff8988965f490f9",
-    "font.alpha_ladder": "d5825b005b10044f86eff8c7d154059b947162ba432a1be1462349b2f690320e",
     "font.cleartype_level": "b47b661a6d43657b45235f22b545e5377913fbe63c2c16f47ff8988965f490f9",
     "font.cleartype_pixel_structure": "7389d303707d858aeb09f93a0d5f96accee4ac493bb643929c5cc2c15b37efd7",
     "font.cleartype_rendering_mode": "b6538a393ef74feb290bda8eb5154c628f0763b295ad6bd33d60206313744dc6",
@@ -308,7 +312,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "0b1439a6c0f97cfd4295da7a43f7c526fe95cba4ef6c961bf29394280a591637",
+    "prefs on Linux": "c2d15c965de31c926390faa78403c52848e2cdbabb63cb58ba2e570d0068ea7f",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "f8d98b414dc2fccf940cde3dc585bc3fe0b9ef43257eddbcff92152337992093"},
@@ -538,6 +542,71 @@ BEFORE_THE_PLATFORM_AUTHENTICATOR = {
 }
 
 
+#: What `HELD` had while the core declared a coverage ladder: the pref `zoom.stealth.text.coverage_ladder` (the table of the
+#: declared ClearType key on Linux, each byte its own value on Windows) and the profile field `font.alpha_ladder`. Only the
+#: surfaces below moved when both went; a test puts them back and finds these again. Like every other digest of
+#: before, they are taken without the report period of the mouse.
+BEFORE_THE_LADDER_WENT = {
+    "no pin": {
+        "prefs": "b2c31f9d858701ec58a6a9b470310373464b4c7a1ae51021dc049cf3540c2cd1",
+        "font.alpha_ladder": "b0aa9c50410c68f050ca27c28b9a58da073d251ae4e59e874b65221915570e06",
+        "prefs on Linux": "dcbe3aa56aaf08e9f521ecccf96c0b25b9f4276dc124451c7f687a523b2baa43",
+    },
+    "gpu.renderer": {
+        "prefs": "bb19e1b7ec6784e90f3d91acd80f5f268d3e3763f08b4673b4f7f295306042c2",
+        "profile": "5362c2dd4fb5cf5dd43d60f92af234a7686713801f1e6158d530e229025ee7f0",
+    },
+    "screen": {
+        "prefs": "95bb0d3a5d3a12d5731cfc6e1bf74302ee8eeaf8c01cf1edf342ce25b490c937",
+        "profile": "b8f6ed4f6d82c71790abb17a4a12f02ff06b1e4a1186fce74e7ef4631e2c4454",
+    },
+    "gpu.device": {
+        "prefs": "6c305e3f3fa50a09c355d7cedb40ddf285ccaa631295795945483cc5c8d1e413",
+        "profile": "03fe3758acbf0ebb51fee0172dd3c303a88470e045ac333a3834b3864aa35b70",
+    },
+    "screen.taskbar_px": {
+        "prefs": "9c8f4e9f1114a88be69911c384e842d2bf51842279471961f4ca96a502b28e2f",
+        "profile": "6ac622eeef0a680e43d1afcd1353500edd1fa9b815491b51e7fa500cdb20daf8",
+    },
+    "codec": {
+        "prefs": "b3df18e6ae0a9e00d6635f4d59279006933768a6c4c03e3ec7f9ef284bb9fbb4",
+        "profile": "7cbdb626e5e3e576539ce5a151abde7f700793fde91544df16355fab77a319d4",
+    },
+    "hardware.concurrency": {
+        "prefs": "f1e1f82fa1afa5ff548bb9fd38b31eac6872f009356fe9baf5a3e53beac4a3b8",
+        "profile": "b1e88ce3e94c6ab18eb24efc1fb36993ec04cc64e2d45f546bdef4eb1d1d949d",
+    },
+    "font": {
+        "prefs": "1577e64961ee0e0c212df9ef9495e9005d64a228ee9f9129455aa2e2b6d2a2a5",
+        "profile": "1261ef295f18885c898d21c3fcc28aff3a401a602d1d5a768c4cf1d557b8367d",
+    },
+}
+
+
+def _with_the_coverage_ladder(monkeypatch):
+    """The judge with the coverage ladder put back: the pref of each engine and the profile field."""
+    real_prefs, real_values = judge._prefs, judge.values
+
+    def prefs(profile, platform):
+        ladder = (range(256) if platform == "win32"
+                  else judge.LADDERS_BEFORE[(profile.font.cleartype_gamma, profile.font.cleartype_contrast)])
+        return dict(real_prefs(profile, platform), **{judge.LADDER_PREF: ",".join(str(v) for v in ladder)})
+
+    def values(seed, pins="no pin"):
+        out = real_values(seed, pins)
+        fields = out if pins == "no pin" else dict(out["profile"])
+        key = (fields["font.cleartype_gamma"], fields["font.cleartype_contrast"])
+        fields["font.alpha_ladder"] = {"tuple": list(judge.LADDERS_BEFORE[key])}
+        return out if pins == "no pin" else dict(out, profile=fields)
+
+    monkeypatch.setattr(judge, "_prefs", prefs)
+    monkeypatch.setattr(judge, "values", values)
+
+
+def _held_before_the_ladder_went(pins):
+    return {**HELD[pins], **BEFORE_THE_LADDER_WENT[pins]}
+
+
 #: The reading of Firefox 162.0.2 (the 80): the build has compression dictionaries on by itself, so the core declares
 #: that rollout no more; the release has one graphics feature more, on in the row of every card; and the notice of the
 #: updated privacy terms is declared as seen (the time of the acceptance, and the first acceptance). Each is one value
@@ -605,7 +674,7 @@ def _without_the_speech_times(monkeypatch):
 
 
 def _held_before_the_speech_times(pins):
-    held = {k: v for k, v in {**HELD[pins], **BEFORE_THE_C_DRIVE[pins]}.items() if k not in SPEECH_TIME_FIELDS}
+    held = {k: v for k, v in {**_held_before_the_ladder_went(pins), **BEFORE_THE_C_DRIVE[pins]}.items() if k not in SPEECH_TIME_FIELDS}
     return {**held, **BEFORE_THE_SPEECH_TIMES[pins]}
 
 

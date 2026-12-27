@@ -69,7 +69,8 @@ is larger than its screen. `None`, the default, draws the screen from the seed a
 
 `invisible_libraries` (`build_launch_plan`, `get_default_stealth_prefs`, `compose_session_prefs`) tells the engine
 whether to use the libraries this project rebuilt. It is a bool, `True` by default, and anything else raises `TypeError`. The core always writes it, as the one
-pref `zoom.stealth.libraries.enabled` (`true` or `false`); the engine reads it. In this release nothing a page reads depends on it: only the engine's own gtest does.
+pref `zoom.stealth.libraries.enabled` (`true` or `false`); the engine reads it. With it on, canvas and SVG text is drawn and measured by the rebuilt text library; with it off, by the code Firefox
+ships for the system it runs on, so a page can read a different result on Linux than on Windows.
 A `zoom.stealth.libraries.enabled` in `extra_prefs` wins over the option.
 
 The core also always writes `zoom.stealth.display.core_owned`: `true` when the browser runs on the hidden display the core started for `headless=True`
