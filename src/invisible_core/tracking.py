@@ -20,7 +20,8 @@ when to renew and where; the engine is the one that verifies the signature.
 
 The tracking directory holds `key` (one line, readable by the owner only), `install` (32 random hex, made once),
 `renewal_failed` (when a renewal last did not reach the server) and the files the engine keeps there, among them each
-sealed diary: `<id>.gz` with its line `<id>.meta`. A directory that cannot be written is a `TrackingError`.
+sealed diary: `<id>.gz` with its line `<id>.meta`. A directory that cannot be written is a `TrackingError`, but for the default
+one: it is then replaced by one under the system's temporary directory (`directory`).
 """
 from __future__ import annotations
 
@@ -36,12 +37,14 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Mapping, MutableMapping, Optional, Tuple
 from urllib.parse import urlsplit
 
 import platformdirs
 
 from . import environment
+from ._cached_asset import writable_root
 from ._proxy import ProxyEndpoint, road_of, without_credentials
 from ._version import __version__
 from ._waits import about_to_wait
@@ -210,11 +213,28 @@ def parse_key(text: str) -> Key:
 
 def directory(env: Mapping[str, str]) -> str:
     """The tracking directory of a session whose environment is `env`, absolute: `INVISIBLE_TRACKING_DIR`, or `tracking` in
-    the user data directory of invisible-playwright. A container keeps it on a volume."""
+    the user data directory of invisible-playwright. A container keeps it on a volume.
+
+    Where that second one cannot be written (a home that only reads), it is the directory of the same name under the
+    system's temporary one, as for every cache of the package (`writable_root`), and the key the first one holds is copied
+    there. A directory named by `INVISIBLE_TRACKING_DIR` is never replaced."""
     named = env.get(environment.TRACKING_DIR, "")
     if named:
         return os.path.abspath(named)
-    return os.path.join(platformdirs.user_data_dir("invisible-playwright"), "tracking")
+    usual = os.path.join(platformdirs.user_data_dir("invisible-playwright"), "tracking")
+    with contextlib.suppress(OSError):
+        os.makedirs(usual, mode=0o700, exist_ok=True)    # its owner's only, before `writable_root` would make it
+    with _writing(usual):
+        found = writable_root(Path(usual))
+    if found == Path(usual):
+        return usual
+    try:
+        held = read_key(usual)
+    except TrackingError:
+        held = None    # what cannot be read gives nothing: the launch asks for a key as it does without one
+    if held is not None:
+        _keep_the_later(str(found), held)
+    return str(found)
 
 
 def read_key(folder: str) -> Optional[Key]:
@@ -271,6 +291,16 @@ def save_key(folder: str, key: Key) -> None:
     with _writing(folder):
         os.makedirs(folder, mode=0o700, exist_ok=True)
         _replace(os.path.join(folder, "key"), key.text.encode("ascii") + b"\n")
+
+
+def _keep_the_later(folder: str, offered: Key) -> None:
+    """`offered` stored in `folder`, unless the key there expires as late or later."""
+    try:
+        stored = read_key(folder)
+    except TrackingError:
+        stored = None
+    if stored is None or offered.expires > stored.expires:
+        save_key(folder, offered)
 
 
 def _ensure_install(folder: str) -> None:
@@ -343,12 +373,7 @@ def with_the_tracking(env: Dict[str, str], client: Optional[str] = None) -> Dict
             offered = parse_key(given)
         except TrackingError:
             raise TrackingError("%s does not hold a tracking key" % environment.TRACKING_KEY) from None
-        try:
-            stored = read_key(folder)
-        except TrackingError:
-            stored = None
-        if stored is None or offered.expires > stored.expires:
-            save_key(folder, offered)
+        _keep_the_later(folder, offered)
     env[environment.TRACKING_DIR] = folder
     env[environment.TRACKING_CLIENT] = client or _own_name()
     return env

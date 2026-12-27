@@ -7,6 +7,7 @@ does not verify one, the engine does.
 from __future__ import annotations
 
 import base64
+import errno
 import gzip
 import hashlib
 import json
@@ -14,6 +15,8 @@ import os
 import pathlib
 import re
 import socket
+import stat
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from invisible_core import __main__ as core_command
-from invisible_core import _trust, environment, launch, tracking
+from invisible_core import _cached_asset, _trust, environment, launch, tracking
 from invisible_core._proxy import ProxyEndpoint
 from invisible_core._version import __version__
 from invisible_core.juggler import connection
@@ -33,6 +36,8 @@ NOW = 1_800_000_000
 DAY = 24 * 3600
 #: The `key` command of a client that gives no name: the core's.
 CORE_KEY = "python -m invisible_core key"
+#: The real one, read before any test: the conftest names a directory of the run for a test that gives none.
+DIRECTORY = tracking.directory
 
 
 def _key(kind: str, expires: int, server: str = "http://127.0.0.1:1", persona: str = "p1") -> tracking.Key:
@@ -674,6 +679,104 @@ def test_a_paid_key_that_is_not_due_needs_nothing_written_again(tmp_path, monkey
     tracking._ensure_install(folder)
     _only_reads(monkeypatch, folder)
     assert tracking.ensure_key(folder, now=NOW) == key
+
+
+# -- a home that cannot be written --------------------------------------------
+
+class _Home:
+    """The default tracking directory in a home of its own, and a temporary directory of its own. `only_reads` makes the
+    home a read-only mount (an image run with its home mounted so, or by another user): nothing is made under it."""
+
+    def __init__(self, monkeypatch, tmp_path) -> None:
+        self._monkeypatch = monkeypatch
+        self.top = tmp_path / "home"
+        self.usual = str(self.top / "data" / "tracking")
+        self.temporary = tmp_path / "temporary"
+        self.temporary.mkdir()
+        monkeypatch.setattr(tracking, "directory", DIRECTORY)
+        monkeypatch.setattr(tracking.platformdirs, "user_data_dir", lambda *a, **k: str(self.top / "data"))
+        monkeypatch.setattr(tempfile, "gettempdir", lambda: str(self.temporary))
+
+    def only_reads(self) -> None:
+        top, real_open, real_mkdir = str(self.top), os.open, os.mkdir
+
+        def refused(path):
+            return OSError(errno.EROFS, "Read-only file system", str(path))
+
+        def open_(path, flags, *args, **kwargs):
+            if flags & os.O_CREAT and str(path).startswith(top) and not os.path.exists(path):
+                raise refused(path)
+            return real_open(path, flags, *args, **kwargs)
+
+        def mkdir_(path, *args, **kwargs):
+            if str(path).startswith(top) and not os.path.isdir(path):
+                raise refused(path)
+            return real_mkdir(path, *args, **kwargs)
+
+        self._monkeypatch.setattr(os, "open", open_)
+        self._monkeypatch.setattr(os, "mkdir", mkdir_)
+        self._monkeypatch.setattr(_cached_asset, "can_write", lambda root: self.top not in root.parents)
+
+    def beside(self, folder: str) -> bool:
+        return folder.startswith(str(self.temporary)) and os.path.basename(folder) == "tracking"
+
+
+@pytest.fixture
+def home(monkeypatch, tmp_path):
+    return _Home(monkeypatch, tmp_path)
+
+
+def _launched_with(tmp_path, env) -> str:
+    """The tracking directory the engine of a launch is handed."""
+    with pytest.raises(_Spawned) as caught:
+        _launch(tmp_path, env)
+    return caught.value.env[environment.TRACKING_DIR]
+
+
+def test_a_home_that_can_be_written_keeps_its_directory(home):
+    assert tracking.directory({}) == home.usual
+    if os.name != "nt":    # a mode says nothing to Windows
+        assert stat.S_IMODE(os.stat(home.usual).st_mode) == 0o700, "the directory of the key is its owner's only"
+
+
+def test_a_home_that_only_reads_takes_the_key_of_the_environment(spawn, home, tmp_path):
+    home.only_reads()
+    key = _key("lab", int(time.time()) + DAY)
+    folder = _launched_with(tmp_path, {environment.TRACKING_KEY: key.text})
+    assert home.beside(folder), folder
+    assert tracking.read_key(folder) == key
+    assert not home.top.exists()
+
+
+def test_the_key_a_home_that_only_reads_holds_is_read_there_and_renewed_beside_it(spawn, server, home, tmp_path):
+    held = _key("tracked", int(time.time()) - 60, server.url)
+    _stored(home.usual, held)
+    new = _key("tracked", int(time.time()) + DAY, server.url)
+    server.answers["/v1/keys/renew"] = [(200, {"key": new.text})]
+    home.only_reads()
+    folder = _launched_with(tmp_path, {})
+    assert home.beside(folder), folder
+    assert tracking.read_key(folder) == new
+    assert tracking.read_key(home.usual) == held
+    assert _launched_with(tmp_path, {}) == folder
+    assert tracking.read_key(folder) == new, "the older key of the home took the place of the renewed one"
+    assert [path for path, _, _ in server.requests] == ["/v1/keys/renew"]
+
+
+def test_a_home_that_only_reads_and_holds_no_key_is_refused_as_ever(spawn, home, tmp_path):
+    home.only_reads()
+    with pytest.raises(tracking.TrackingError, match=CORE_KEY):
+        _launch(tmp_path, {})
+
+
+def test_a_directory_named_by_hand_that_only_reads_is_not_replaced(spawn, home, tmp_path):
+    _stored(home.usual, _key("lab", int(time.time()) + DAY))
+    tracking._ensure_install(home.usual)
+    home.only_reads()
+    with pytest.raises(tracking.TrackingError) as caught:
+        _launch(tmp_path, {environment.TRACKING_DIR: home.usual})
+    _names_the_directory(caught, home.usual)
+    assert not list(home.temporary.glob("invisible-playwright-state*"))
 
 
 _START = (200, {"session": "s1", "user_code": "ABCD-1234", "verification_uri": "https://github.invalid/login/device",
