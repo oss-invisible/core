@@ -8,7 +8,7 @@ repository secret `TRACKING_LAB_KEY`, the 32 byte Ed25519 seed in base64url. Wit
 developer's machine) the key is not signed: the client reads it, an engine that tracks refuses it. In a run of GitHub
 Actions there is no browser to open without the secret, so the module says why and fails there.
 
-`write_lab_key` is what a test suite calls; `python -m invisible_core.testing.tracking <directory>` does the same for a run
+`write_lab_key` is what a test suite calls, and a suite that signs more than one key in a process holds one `Signer`; `python -m invisible_core.testing.tracking <directory>` does the same for a run
 that starts browsers outside pytest, and prints the line that names the directory to it. In a run of GitHub Actions it first tells the runner to hide the key in the
 log. Signing needs `cryptography`, imported only when the secret is set.
 """
@@ -63,6 +63,12 @@ class Signer:
         signed = "tk1." + _encoded(payload.encode("ascii"))
         return tracking.parse_key("%s.%s" % (signed, _signature(signed, self._secret) if self.signs else "not-signed"))
 
+    def write_lab_key(self, folder: str, server: str = NOWHERE, kind: str = "lab") -> str:
+        """`folder` as a tracking directory that holds a laboratory key; its absolute path."""
+        folder = os.path.abspath(folder)
+        tracking.save_key(folder, self.lab_key(server, kind))
+        return folder
+
 
 def lab_key(server: str = NOWHERE, kind: str = "lab", issued: Optional[int] = None) -> tracking.Key:
     """One key of `Signer.lab_key`, by a signer made for it: the secret leaves the environment with this call."""
@@ -70,10 +76,8 @@ def lab_key(server: str = NOWHERE, kind: str = "lab", issued: Optional[int] = No
 
 
 def write_lab_key(folder: str, server: str = NOWHERE, kind: str = "lab") -> str:
-    """`folder` as a tracking directory that holds a laboratory key; its absolute path."""
-    folder = os.path.abspath(folder)
-    tracking.save_key(folder, lab_key(server, kind))
-    return folder
+    """`Signer.write_lab_key`, by a signer made for it: the secret leaves the environment with this call."""
+    return Signer().write_lab_key(folder, server, kind)
 
 
 def _from_a_fork(env) -> bool:

@@ -1095,7 +1095,7 @@ def test_a_run_without_the_secret_has_a_key_the_client_accepts(monkeypatch, caps
     assert key.text.endswith(".not-signed") and key.server == lab.NOWHERE
 
 
-def test_the_secret_leaves_the_environment_of_the_process_that_signs_with_it(monkeypatch):
+def test_the_secret_leaves_the_environment_of_the_process_that_signs_with_it(tmp_path, monkeypatch):
     monkeypatch.setenv(lab.SECRET, "A" * 43)
     first = lab.lab_key(issued=1000)
     assert lab.SECRET not in os.environ    # red by assertion on the code that leaves it there
@@ -1105,6 +1105,7 @@ def test_the_secret_leaves_the_environment_of_the_process_that_signs_with_it(mon
     assert lab.SECRET not in os.environ
     assert signer.lab_key(issued=1000).text == first.text
     assert signer.lab_key(issued=1000).text == first.text    # the signer holds the secret: its second key is signed too
+    assert not tracking.read_key(signer.write_lab_key(str(tmp_path))).text.endswith(".not-signed")    # and the one it writes
 
 
 # -- the environment of the engine --------------------------------------------
