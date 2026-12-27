@@ -118,9 +118,9 @@ def test_the_five_are_one_list_and_every_pref_of_the_message_belongs_to_one_of_t
     assert Gpu._fields == ("renderer", "vendor", "int_params") and not [k for spec in FIELDS.values() for k in spec.pins if "device" in k]
     assert not [p for p in LIVE_PREFS if "audio" in p or "screen" in p or "font" in p or "webgpu" in p or "feature_status" in p
                 or "webgl" in p and p != WEBGL_PERSONA_PREF or p in ("ui.invertedColors", "ui.useAccessibilityTheme")]
-    # the engine's closed list (`interfaccia.md`, `PersonaLive.js`): exactly these twelve names, written once more where the engine reads them
+    # the engine's closed list (`interfaccia.md`, `PersonaLive.js`): exactly these thirteen names, written once more where the engine reads them
     assert set(LIVE_PREFS) == {
-        "juggler.timezone.override", "juggler.locale.override", "intl.locale.requested", "intl.accept_languages",
+        "juggler.timezone.override", "juggler.locale.override", "juggler.locale.regional", "intl.locale.requested", "intl.accept_languages",
         "zoom.stealth.hw_concurrency", "zoom.stealth.fpp.hw_seed", "zoom.stealth.media.enumeration_ms", "zoom.stealth.storage.disk_capacity_kib",
         "ui.prefersReducedMotion", "ui.prefersReducedTransparency", "zoom.stealth.voices.list", "zoom.stealth.webgl.persona"}
     assert MACHINE_PINS == {"hardware.concurrency", "webgl.render_noise_seed", "hardware.media_enumeration_ms",
@@ -134,6 +134,7 @@ def test_the_prefs_marked_live_are_the_ones_decided_one_by_one():
     assert {node.name: node.live for node in NODES if getattr(node, "live", "")} == {
         "juggler.timezone.override": "timezone",
         "juggler.locale.override": "languages",
+        "juggler.locale.regional": "languages",
         "intl.accept_languages": "languages",
         "intl.locale.requested": "firefox_language",
         "zoom.stealth.hw_concurrency": "processors",
@@ -408,7 +409,8 @@ def test_the_message_is_one_command_with_the_contexts_then_the_prefs_and_the_pos
     apply_params = commands[0][1]
     assert apply_params["contexts"] == [{"timezoneId": "Asia/Tokyo", "locale": "ja, en-US"},
                                         {"browserContextId": "c1", "timezoneId": "Asia/Tokyo", "locale": "ja, en-US"}]
-    assert set(apply_params["prefs"]) == {"intl.accept_languages", "juggler.locale.override", "juggler.timezone.override"}
+    assert set(apply_params["prefs"]) == {"intl.accept_languages", "juggler.locale.override", "juggler.locale.regional",
+                                          "juggler.timezone.override"}
     assert "browserContextId" not in commands[1][1] and commands[2][1]["browserContextId"] == "c1"
     assert commands[1][1]["geolocation"] == {"latitude": 35.0, "longitude": 139.0, "accuracy": 2000.0}
     # the keyboard is the client's own: no command and no pref
@@ -852,8 +854,28 @@ def test_a_change_of_the_file_reaches_the_default_context_in_one_message_and_a_c
     assert applied["contexts"] == [{"timezoneId": "Asia/Tokyo", "locale": "ja, en-US"},
                                    {"browserContextId": own.context_id, "locale": "ja, en-US"}]
     assert applied["prefs"] == {"intl.accept_languages": "ja, en-US", "juggler.locale.override": "ja, en-US",
-                                "juggler.timezone.override": "Asia/Tokyo"}
+                                "juggler.locale.regional": "ja-JP", "juggler.timezone.override": "Asia/Tokyo"}
     assert set(applied["prefs"]) <= set(LIVE_PREFS)
+
+
+def test_a_language_set_in_the_file_brings_the_regional_format_of_the_exit_s_country(tmp_path, monkeypatch):
+    """The regional format follows the language of the file in the same message, in the country of the exit the launch declared; that
+    country is the client's and is never a pref of the browser."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    conn = _Conn()
+    monkeypatch.setattr(module.connection, "launch", lambda *a, **kw: conn)
+    locale = dataclasses.replace(SessionLocale.of("it-IT"), country="AT")
+    prefs = translate_profile_to_prefs(generate_profile(SEED), locale=locale, timezone="Europe/Rome")
+    prefs[PERSONA_PREF] = persona_pref(SEED, None, ROME._asdict())
+    browser = launch("x", prefs=prefs, env={}, exit=None, seed=SEED)
+    try:
+        browser._persona_watcher.stop()
+        assert "invisible.server" not in (_profile(browser) / "user.js").read_text(encoding="utf-8")
+        conn.sent.clear()
+        _edit(browser, languages=("de",))
+        assert conn.sent[0][1]["prefs"]["juggler.locale.regional"] == "de-AT"
+    finally:
+        browser.close()
 
 
 def test_a_context_whose_caller_wrote_the_value_of_the_session_does_not_get_the_next_change_and_one_that_wrote_nothing_does(running):
@@ -1034,9 +1056,11 @@ def test_the_two_media_features_of_the_file_are_pins_of_the_profile_and_every_pr
     prefs = translate_profile_to_prefs(machine, locale=SessionLocale.of("it-IT"), timezone="Europe/Rome")
     assert (prefs["ui.prefersReducedMotion"], prefs["ui.prefersReducedTransparency"]) == (1, 0)
     assert (prefs["ui.invertedColors"], prefs["ui.useAccessibilityTheme"]) == (0, 0)
-    # nothing is written over the profile's prefs: the live prefs are the profile's own, whole
+    # nothing is written over the profile's prefs: the live prefs are the profile's own, whole, and the regional format a launch
+    # leaves out where it is the first language is said
     values = dataclasses.replace(_values(), reduced_motion=True, reduced_transparency=False)
-    assert live_prefs(values) == {name: prefs[name] for name in LIVE_PREFS}
+    assert "juggler.locale.regional" not in prefs
+    assert live_prefs(values) == {name: "it-IT" if name == "juggler.locale.regional" else prefs[name] for name in LIVE_PREFS}
 
 
 def test_the_language_of_firefox_is_written_by_the_locale_of_the_session_and_not_after_it():

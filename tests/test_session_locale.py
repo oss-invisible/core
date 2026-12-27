@@ -230,10 +230,12 @@ def test_prepare_session_geo_decides_the_language_with_one_discovery(monkeypatch
 
 
 def test_prepare_session_geo_takes_an_explicit_language_without_a_lookup(monkeypatch):
+    """The language is the caller's: no database decides it. The database is read once, for the country of the exit, which the
+    languages of the persona file take their regional format from (``SessionLocale.regional``)."""
     asked = _egress_country_is(monkeypatch, "AT")
     geo = _geo.prepare_session_geo("auto", SOCKS, "pt-BR")
     assert geo.locale == decide_session_locale("pt-BR")
-    assert asked["locale"] == 0
+    assert (asked["locale"], geo.locale.country, geo.locale.regional) == (1, "AT", "pt-BR")
 
 
 def test_a_failed_discovery_is_not_asked_again_and_the_launch_says_why(monkeypatch):

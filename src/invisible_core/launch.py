@@ -16,6 +16,7 @@ from . import _engine_env
 from . import environment
 from . import tracking
 from ._headless import DESKTOP_ENV
+from ._locale import for_the_browser
 from ._profile_lock import held_by_a_browser
 from ._webgl_personas import say_the_features_as_the_engine_reads_them
 from ._webrtc_network import network_to_declare
@@ -123,7 +124,7 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     # then refreshes it as Mozilla's code does; 0 = nothing was placed, Mozilla's code alone. Always written: `prefs.js` of a reused profile keeps the previous value.
     from ._security_state import place_and_date
 
-    written = dict(prefs)
+    written = for_the_browser(prefs)        # what the persona file alone reads stays out of the profile
     say_the_features_as_the_engine_reads_them(written, engine)
     written.update(place_and_date(d, engine=engine, engine_argv=engine_argv, proxied=proxied))
     lines = [f"user_pref({json.dumps(k)}, {_pref_literal(k, v)});" for k, v in written.items()]

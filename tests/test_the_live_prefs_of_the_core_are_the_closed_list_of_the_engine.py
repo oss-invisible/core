@@ -3,7 +3,7 @@
 `Browser.applyPersonaLive` carries the prefs of a change. The engine takes only the names of its own table and REFUSES any other, with nothing
 written, so a name the core sends and the engine does not know is a change that is lost, and a name the engine accepts and the core never sends is
 a value a person can change in the file and a session never sees. The two lists exist twice (the core cannot import the engine), and each is read by
-a test that knows only its own side: `test_persona_file.py` writes the twelve names once more, as the core's copy of what the engine says. This is
+a test that knows only its own side: `test_persona_file.py` writes the thirteen names once more, as the core's copy of what the engine says. This is
 the one that reads the engine.
 
 The engine is read the way the other tests that compare the core with it read it (`tests/_engine_source.py`): the Firefox tree the seal pins, at its
