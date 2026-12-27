@@ -3881,5 +3881,93 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_a_directory_that_stays_is_this_user_s_and_never_closed_to_them",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the protected DACL that mode 0o700 writes is Windows's (CPython 3.12.4, CVE-2024-4030); on POSIX the mode stays 0700",
+  "defect": "F511: the tracking key folder, made once from an administrator terminal, could not be read by the same user in a normal one (mode 0o700 is a protected DACL on Windows), and no launch started from there",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_seal_download.py::test_a_downloaded_engine_is_never_closed_to_its_user",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the protected DACL that mode 0o700 writes is Windows's (CPython 3.12.4, CVE-2024-4030); on POSIX the mode stays 0700",
+  "defect": "F511: an engine downloaded from an administrator terminal was closed to the same user in a normal one (tempfile.mkdtemp writes the same protected DACL)",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_no_source_file_but_the_helper_asks_mkdir_for_a_mode",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: eight places asked mkdir for mode 0o700, which on Windows closes the directory to its own user when it was made elevated",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_mkdtemp_makes_only_directories_that_end_with_their_process",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: directories that stay on the disk (the engine, the GeoIP database, the security state) were made with tempfile.mkdtemp, closed to the user when made elevated",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_seal_download.py::test_an_engine_this_user_cannot_read_is_downloaded_beside_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: an engine directory left closed by an earlier core ended every launch of the user with a permission error",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_seal_download.py::test_when_no_second_copy_can_be_made_one_line_says_what_to_remove",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: with a closed engine directory and no way to download a second copy, the launch did not say which directory, why and how to remove it",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_a_geoip_database_this_user_cannot_read_is_downloaded_beside_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: a GeoIP database directory left closed by an earlier core ended every launch that needed it",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_generation_this_user_cannot_read_is_made_again_beside_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: a security state generation left closed by an earlier core was no generation and could not be replaced: the next update removed the version's files and failed",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
