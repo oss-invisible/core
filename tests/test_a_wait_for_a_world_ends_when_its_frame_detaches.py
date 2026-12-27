@@ -33,6 +33,9 @@ class _Engine(EventListeners):
     def send(self, method, params=None, session=None, timeout=None):
         return {}
 
+    def post(self, method, params=None, session=None, on_done=None):
+        pass                                        # a world asked for: the test makes it, or never does
+
     def attach(self, frame, parent="mainframe-1"):
         self.dispatch_event("Page.frameAttached", {"frameId": frame, "parentFrameId": parent}, S)
 

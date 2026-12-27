@@ -182,8 +182,9 @@ _HELD_MAY_CALL = {
     "self._handle.get", "self._gone.pop", "self._gone.popitem",
     "self._gone.move_to_end", "len", "sorted", "FrameDetached",
     "deadline.passed", "deadline.left", "aux.get", "p.get",
+    "self._documents.get", "self._documents.pop",
 }
-_REGISTRY = ("self.contexts", "self._handle", "self._gone")
+_REGISTRY = ("self.contexts", "self._handle", "self._gone", "self._documents")
 
 
 def _nodes():

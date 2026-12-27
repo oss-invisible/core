@@ -235,7 +235,9 @@ def test_a_reply_that_is_already_there_is_no_wait(told):
 def _page_without_a_world() -> injected.InjectedScript:
     script = injected.InjectedScript.__new__(injected.InjectedScript)
     script._contexts_changed = threading.Condition()
-    script.contexts, script._gone = {}, set()
+    script.contexts, script._gone, script._documents = {}, set(), {}
+    # the ask for the world goes out and the test is the engine that makes it
+    script.c, script.session = SimpleNamespace(post=lambda *args, **kwargs: None), "S1"
     return script
 
 
