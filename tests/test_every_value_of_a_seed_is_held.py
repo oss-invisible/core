@@ -102,11 +102,15 @@ commit, and says how many seeds move and why.
 """
 from __future__ import annotations
 
+import sys
 from dataclasses import replace
+from unittest import mock
 
 import pytest
 
 import _every_value_of_a_seed as judge
+from invisible_core import data as core_data, translate_profile_to_prefs
+from invisible_core.constants import FIREFOX_UPSTREAM_VERSION
 
 pytestmark = pytest.mark.unit
 
@@ -783,6 +787,19 @@ def test_every_value_of_a_seed_is_held(pins):
         "%s: the %s of at least one of %d seeds changed, so a seed in use comes back as another machine.\n"
         "`python tests/_every_value_of_a_seed.py against <checkout of main>` says which values.\ngot %r"
         % (pins, " and the ".join(moved), len(judge.SEEDS), got))
+
+
+def test_the_user_agent_carries_the_version_of_the_seal():
+    """The digests leave that one text out (`judge.HELD_FIREFOX`), so it is held here: a page of each system reads the
+    Firefox of the seal, its first two numbers, in both places."""
+    version = ".".join(FIREFOX_UPSTREAM_VERSION.split(".")[:2])
+    text = core_data.document("navigator", core_data.RETAIL)["user_agent_template"]
+    profile = judge.generate_profile(7)
+    for platform in ("win32", "linux"):
+        with mock.patch.object(sys, "platform", platform):
+            prefs = translate_profile_to_prefs(profile, locale=judge.LOCALE, timezone=judge.ZONE)
+        assert prefs["general.useragent.override"] == text.format(version=version)
+        assert judge._prefs(profile, platform)["general.useragent.override"] == text.format(version=judge.HELD_FIREFOX)
 
 
 def test_a_change_of_one_row_of_a_table_moves_that_field_alone_on_the_seeds_of_that_row(monkeypatch):

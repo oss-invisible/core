@@ -42,6 +42,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(HERE.parent / "src"))  # the command reads this checkout, not the package that is installed
 
 from invisible_core import translate_profile_to_prefs  # noqa: E402
+from invisible_core.constants import UA_VERSION  # noqa: E402
 # The loop of the generator and not `generate_profile` of the package, which refuses a pin that makes an impossible
 # machine: the pins below hold what each pin reaches, the taskbar, a codec and the thread count among them.
 from invisible_core._fpforge.generate import REGISTRY, generate_profile  # noqa: E402
@@ -130,9 +131,20 @@ PLATFORM_AUTHENTICATOR_PREFS = ("zoom.stealth.webauthn.platform_authenticator",
 SPEECH_TIME_PREFS = ("zoom.stealth.speech.available_first_ms", "zoom.stealth.speech.available_ms")
 
 
+#: The Firefox the digests held here were first taken with. It is written where the declared user agent carries the version
+#: of the seal's Firefox, and nowhere else: a port of the engine, which changes that one text of that one pref, moves no
+#: digest. The pref itself is held against the seal by `test_the_user_agent_carries_the_version_of_the_seal`.
+HELD_FIREFOX = "159.0"
+
+
+def with_the_held_firefox(prefs):
+    prefs["general.useragent.override"] = prefs["general.useragent.override"].replace(UA_VERSION, HELD_FIREFOX)
+    return prefs
+
+
 def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
-        prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
+        prefs = with_the_held_firefox(translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE))
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
     if os.environ.get(HEVC_AS_BEFORE) or os.environ.get(AS_THREE):
         prefs = hevc_of_before(prefs)
