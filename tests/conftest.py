@@ -204,6 +204,42 @@ def _git_in_a_test_is_nobodys_git(monkeypatch, request, _empty_git_config):
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(_empty_git_config))
 
 
+@pytest.fixture(scope="session")
+def _the_key_of_the_tests(tmp_path_factory):
+    """A launch starts only with a tracking key: the run has one of its own, never the person's. Named in the environment for
+    the rest of the run, so a browser a fixture of a module starts and a process a test starts have it too. Not autouse: the
+    install job runs its e2e tests with pytest alone, where the package cannot be imported. A module that is not `e2e` as a
+    whole gets it from the fixture below; an `e2e` module that starts a browser asks for it with `usefixtures`."""
+    from invisible_core import environment
+    from invisible_core.testing.tracking import write_lab_key
+
+    folder = write_lab_key(str(tmp_path_factory.mktemp("tracking")))
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setenv(environment.TRACKING_DIR, folder)
+        yield folder
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _a_module_has_the_key_before_its_own_fixtures_start_anything(request):
+    """At the module's scope, so it is named before a fixture of the module starts a browser, and before a test takes the
+    environment it gives back at its end."""
+    if request.node.get_closest_marker("e2e"):
+        return
+    request.getfixturevalue("_the_key_of_the_tests")
+
+
+@pytest.fixture(autouse=True)
+def _a_launch_that_hands_its_own_environment_has_the_key(monkeypatch, request):
+    """A unit test that hands a launch an environment without the variable is given the same directory, not the person's."""
+    if request.node.get_closest_marker("e2e"):
+        return
+    from invisible_core import environment, tracking
+
+    folder = request.getfixturevalue("_the_key_of_the_tests")
+    named = tracking.directory
+    monkeypatch.setattr(tracking, "directory", lambda env: named(env) if env.get(environment.TRACKING_DIR) else folder)
+
+
 @pytest.fixture(autouse=True)
 def _no_geoip_download(monkeypatch, request):
     """Stop the GeoIP database download from escaping a test that thinks it is

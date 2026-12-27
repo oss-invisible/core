@@ -18,7 +18,7 @@ import sys
 import tempfile
 from typing import Dict, Mapping, Optional
 
-from . import _owned_dirs, environment
+from . import _owned_dirs, environment, tracking
 from .windows_version import gfx_spoof_value
 
 #: The display backend of EVERY session, hidden or headed (A9 of
@@ -253,11 +253,12 @@ def a_cache_it_can_write(env: Mapping[str, str]) -> Dict[str, str]:
 
 
 def compose(env: Mapping[str, str], languages: Optional[str] = None,
-            windows_version: Optional[str] = None) -> Dict[str, str]:
+            windows_version: Optional[str] = None, *, client: Optional[str] = None) -> Dict[str, str]:
     """The environment of the engine's process out of the raw material `env`: the host's families out,
     the declared values in, and the session's Windows version (`with_the_windows_version`) in, or both of its
     variables out when `windows_version` is None. A composition that is given an environment already made by
-    `launch.build_launch_env` has to be given the same version, or it takes the one that environment carried away."""
+    `launch.build_launch_env` has to be given the same version, or it takes the one that environment carried away.
+    The same holds for `client`, the name written for the diary (`tracking.with_the_tracking`)."""
     result = without_the_hosts(dict(env))
     result.update(declared(languages))
-    return with_the_windows_version(result, windows_version)
+    return tracking.with_the_tracking(with_the_windows_version(result, windows_version), client)

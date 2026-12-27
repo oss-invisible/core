@@ -32,7 +32,7 @@ import pytest
 
 from invisible_core.juggler.connection import ProtocolError
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("_the_key_of_the_tests")]
 
 SEED = 20261221
 #: The zone the message asks for, with the offset of the 15th of January 2026 (`Date.getTimezoneOffset`, in minutes) a page reads for it.
