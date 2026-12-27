@@ -151,6 +151,20 @@ def test_one_overslept_sample_is_still_dropped_and_the_plan_still_ends_on_time()
         "the plan overran: %.3f s past its last deadline" % (clock.now() - last_planned))
 
 
+def test_the_reach_covers_the_same_time_when_the_plan_is_sampled_more_often():
+    """⛔ A ceiling counted in samples shrinks when the samples get closer. At
+    the report period, two steps are 16 ms of movement: a machine that wakes
+    18 ms late then sends nearly every overtaken point late and the movement
+    stretches, 208 ms past a plan of 312. Three steps are the 24 ms the plan
+    covered in two before."""
+    evs = [Ev(8.0 * i, float(i), 0.0) for i in range(40)]    # steps of 1 px
+    clock = Clock(drift=0.018)
+    out = run(evs, clock)
+    assert max(_steps(out)) <= 3.0 + 1e-9
+    late = clock.now() - evs[-1].t_ms / 1000.0
+    assert late <= 2 * 0.018, "the plan overran by %.3f s" % late
+
+
 def test_the_reach_is_measured_from_where_the_pointer_actually_is():
     """The first drops happen before anything has been sent, and the pointer
     is not at the plan's first point: it is at the ORIGIN the driver knows.
@@ -194,6 +208,24 @@ def test_lateness_does_not_accumulate_because_the_deadlines_are_absolute():
     # One drift at the end is the cost of the last sleep; a per-event pile-up
     # would be five of them.
     assert clock.now() - last_planned <= 0.0045 * 2
+
+
+def test_a_wait_that_comes_back_a_fraction_late_costs_no_report():
+    """The points of a movement are one report apart, which is the floor: a wait that comes back late leaves the next point
+    that much short of the floor, and it goes all the same instead of being held back or dropped."""
+    class Jitter(Clock):
+        waits = 0
+
+        def sleep(self, seconds: float) -> None:
+            self.waits += 1
+            self.t += seconds + (0.0002, 0.0006)[self.waits % 2]
+
+    evs = [Ev(8.0 * i, float(i), 0.0) for i in range(40)]
+    out = run(evs, Jitter())
+    assert len(out) == len(evs), "%d of %d reports went out" % (len(out), len(evs))
+    times = [at for _, at in out]
+    assert min(b - a for a, b in zip(times, times[1:])) >= 0.007
+    assert times[-1] - evs[-1].t_ms / 1000.0 <= 0.0006 + 1e-9, "the lateness accumulated"
 
 
 def test_two_events_are_never_sent_at_one_instant():

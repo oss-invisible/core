@@ -31,6 +31,16 @@ from ._motion import SAMPLE_FLOOR_MS
 #: display cannot see two of them 2 ms apart. The floor is the path generator's.
 MIN_EVENT_INTERVAL_MS = float(SAMPLE_FLOOR_MS)
 
+#: How early, against that floor, a report may go out. The points of a movement are one report period apart, which is the
+#: floor itself, so a wait that comes back a fraction of a millisecond late leaves the next point that fraction short of it:
+#: holding it back or dropping it would cost a report for the jitter every timer has. A mouse's reports are not exact either.
+REPORT_JITTER_MS = 1.0
+
+#: The time of movement one event may stand in for when a machine is late: two
+#: of the 13 ms sample periods the plans had before they were sampled at the
+#: report period.
+REACH_SPAN_MS = 26.0
+
 #: Windows quantises a waited-on timer to the system tick, which is 15.6 ms by
 #: default: a 12 ms sleep comes back at 16.7 ms (measured, p50), and there is no
 #: scheduling policy that can recover a resolution the platform will not give.
@@ -151,9 +161,11 @@ class Pacer:
     survived, and one event carried 89% of an 820 px journey with a timestamp
     exactly where the plan put it - a plausible rhythm wrapped around a jump
     no device makes. So an event may be dropped only if the event AFTER it lies
-    within REACH of the last position actually sent, where reach is twice the
-    plan's largest step: the one overslept sample the timer case produces
-    merges two steps into one, and that is what is allowed. Beyond it the event
+    within REACH of the last position actually sent, where reach is the plan's
+    largest step taken as many times as the plan has samples in
+    ``REACH_SPAN_MS``, and never less than twice: the one overslept sample the
+    timer case produces merges two steps into one, and a plan sampled at the
+    report period needs three to cover the same time. Beyond it the event
     is sent late instead, still no closer to the previous one than the floor,
     and the plan overruns its budget by however much the machine is behind. A
     hand that is slowed down is a hand; a hand that teleports is not. [B214]
@@ -203,11 +215,17 @@ class Pacer:
         self._ref: Optional[Tuple[float, float]] = (
             (float(origin[0]), float(origin[1])) if origin is not None
             else ((self._evs[0].x, self._evs[0].y) if self._evs else None))
-        #: How far from `_ref` the event after a dropped one may lie: twice the
-        #: plan's own largest step, i.e. one skipped sample at the plan's peak
-        #: speed. Not a pixel constant - a plan drawn for a short hop and one
-        #: drawn across the screen each get the ceiling their own shape sets.
-        self._reach = 2.0 * max(
+        #: How far from `_ref` the event after a dropped one may lie: the plan's
+        #: own largest step, as many times as `REACH_SPAN_MS` holds samples of
+        #: the plan (its median spacing) and at least twice. Not a pixel
+        #: constant - a plan drawn for a short hop and one drawn across the
+        #: screen each get the ceiling their own shape sets; and not a count of
+        #: samples either, or a plan sampled more often would get a lower one.
+        gaps = sorted(b.t_ms - a.t_ms
+                      for a, b in zip(self._evs, self._evs[1:])
+                      if b.t_ms > a.t_ms)
+        samples = max(2, int(REACH_SPAN_MS // gaps[len(gaps) // 2])) if gaps else 2
+        self._reach = samples * max(
             (_distance(a.x, a.y, b.x, b.y)
              for a, b in zip(self._evs, self._evs[1:])), default=0.0)
         #: How many events have been reported emitted.
@@ -260,7 +278,7 @@ class Pacer:
                 # successor is out of reach - waits out the floor and goes.
                 if self._last_emit is not None:
                     behind = self._min_gap - (now - self._last_emit)
-                    if behind > 0:
+                    if behind > REPORT_JITTER_MS / 1000.0:
                         if droppable:
                             self._advance()
                             continue
