@@ -13,6 +13,7 @@ for those GPUs.
 from __future__ import annotations
 
 import json
+import pathlib
 import re
 import sys
 from pathlib import Path
@@ -240,6 +241,24 @@ def test_features_are_the_engines():
     live = [m.group(2) for m in re.finditer(r"^\s*(GFXINFO_FEATURE\w*)\((\w+)", inc, re.M)
             if m.group(1) != "GFXINFO_FEATURE_RETIRED" and m.group(2) not in ("ALL", "OPTIONAL")]
     assert live == _FEATURES
+
+
+def test_a_round_that_has_the_engine_tree_runs_the_feature_comparison():
+    """`test_features_are_the_engines` skips without the engine's tree, which is
+    every unit leg, so a table of another Firefox was green on every round. The
+    job that rebuilds the tree runs it, and a skip there is red."""
+    ci = (pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows"
+          / "ci.yml").read_text(encoding="utf-8")
+    job = ci[ci.index("\n  branding-is-retail:\n") + 1:]
+    nxt = re.search(r"^  [A-Za-z0-9_-]+:$", job[job.index("\n") + 1:], re.M)
+    job = job[:job.index("\n") + 1 + nxt.start()] if nxt else job
+    steps = [s for s in job.split("\n      - ")
+             if "tests/test_gfx_device_is_declared.py::test_features_are_the_engines" in s]
+    assert len(steps) == 1, "branding-is-retail runs the feature comparison %d times" % len(steps)
+    step = steps[0]
+    assert 'STEALTH_FIREFOX_SRC="$PWD/engine"' in step and "STEALTH_FIREFOX_COMMIT=HEAD" in step
+    assert "set -o pipefail" in step and "[0-9]+ skipped|^SKIPPED" in step and "exit 1" in step
+    assert "-p no:rerunfailures" in step
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux"])
