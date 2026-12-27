@@ -43,8 +43,8 @@ when the code breaks it, why, the files, and what not to do. Each rule and each 
 
 ## What a page reads
 
-Values the core declares and the engine reads. The engine side of each one is in
-[firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch), in the folder each decision names.
+Values the core declares and the engine reads. Each decision names the engine side
+of its value.
 
 | Id | Rule |
 |---|---|

@@ -29,10 +29,8 @@ And through it, for anyone who would rather prompt than script:
 - **[AIHawk](https://github.com/feder-cr/AIHawk)** - an interface and a model, from
   one command.
 
-The engine itself lives in
-[firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch),
-a Firefox patched at the C++ source level so the fingerprint is produced by the
-browser instead of injected into the page.
+The engine itself is a Firefox patched at the C++ source level, so the fingerprint
+is produced by the browser instead of injected into the page.
 
 ```bash
 uv add invisible-core

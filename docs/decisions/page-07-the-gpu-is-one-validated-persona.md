@@ -11,7 +11,7 @@
 
 **Why.** A false renderer over real parameters is a mismatch a page can detect. The noise seed takes any positive int32: a short list would give many users the same bytes and link different machines with the same GPU.
 
-**Files.** `src/invisible_core/_webgl_personas.py`, `src/invisible_core/data/machine/webgl_gpu_pool.json`, `src/invisible_core/data/machine/win_gfx_devices.json`, `src/invisible_core/prefs/__init__.py`, `src/invisible_core/prefs/gpu.py`, `firefox_antidetect_patch: fingerprint/webgl/parameters/FEATURE.md`, `firefox_antidetect_patch: fingerprint/webgpu/adapter-declaration/FEATURE.md`.
+**Files.** `src/invisible_core/_webgl_personas.py`, `src/invisible_core/data/machine/webgl_gpu_pool.json`, `src/invisible_core/data/machine/win_gfx_devices.json`, `src/invisible_core/prefs/__init__.py`, `src/invisible_core/prefs/gpu.py`, `engine: fingerprint/webgl/parameters/FEATURE.md`, `engine: fingerprint/webgpu/adapter-declaration/FEATURE.md`.
 
 **Don't.**
 - Pass zero, or the raw identity seed instead of the mapping. *Question:* Is zero or the raw identity seed passed (grep result, test)?
