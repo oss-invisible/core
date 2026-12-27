@@ -115,8 +115,8 @@ def main() -> int:
             started = time.monotonic()
             browser = instance.launch(binary, prefs=prefs, headless=False, exit=geo.exit, seed=SEED)
             try:
-                page = browser.new_page()
-                page.goto(url)
+                page = browser.new_context().new_page()
+                page.lifecycle.goto(url)
                 got = result["event"].wait(300)
                 types = process_types(args.install)
             finally:
