@@ -4354,5 +4354,27 @@
   "fix": "oss-invisible/core@87f4630bd0b2766e55fddc0032076867e5e9d273",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_the_secret_of_the_laboratory_is_never_given_to_the_engine",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The engine inherited TRACKING_LAB_KEY, the secret that signs laboratory keys, from the environment of the launch: a crash file of the browser could hold it.",
+  "fix": "oss-invisible/core@a353128ea8c7a80778934ac89153e6dbef135027",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_the_key_of_the_environment_that_is_no_key_is_refused_and_says_what_to_do",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A value of INVISIBLE_KEY that is no key, and a tracking server addressed without https, stopped the launch with a message that did not say how to get out.",
+  "fix": "oss-invisible/core@d05955a05c77541cd2cd705ce80a255797cc2366",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
