@@ -55,6 +55,11 @@ path of every session moved.
 
 Recorded again on 2026-12-27, on purpose: the reach, its corrections and the
 shape of the ends were fitted again to people's movements, at that period.
+
+Recorded again on 2026-12-27, on purpose: every report carries the error no
+curve has, white and growing with the speed, of an amount each seed draws.
+Which reports move the pointer a pixel changed with it, so the number of events
+moved too.
 """
 from __future__ import annotations
 
@@ -73,14 +78,14 @@ CASES = [(0, 0, 50, 20), (0, 0, 600, 400), (100, 100, 105, 102), (0, 0, 3, 1),
 
 #: What a page receives: integer coordinates and the schedule to a tenth of a
 #: millisecond. Verified identical on Windows and Linux.
-PIXEL_FINGERPRINT = "1935ec975092ab90e4745e311bb801bebcaca297ed1dc57fce774cf69b6f6c7e"
+PIXEL_FINGERPRINT = "3d3aa8e07eec06904533f01e09e04b3837c80233e138fef57089bf283678f9b9"
 
 #: How many events each case emits. Integer-valued, so it is immune to
 #: arithmetic drift and moves only when the rng is consumed differently.
-COUNT_FINGERPRINT = "04c59eb066878db99a1a5a7ea7a127aae4b1a5f397c13be6f6d6e0be2a7a8794"
+COUNT_FINGERPRINT = "19fc91727d1868b8ab2f24cb60b629af07b23ec97a76f5c596c18e189a343126"
 
 CASE_COUNT = 576
-WAYPOINT_COUNT = 27458
+WAYPOINT_COUNT = 29212
 
 
 def _grid():

@@ -1470,15 +1470,16 @@ def overshoot_probability(persona: PointerPersona, distance: float,
     100 to 300, .071 to .340 (.153) at 300 to 800, .093 to .436 (.203) over 800 px.
     A 42x20 box entered and left again: .064 of the movements of 300 to 800 px, and
     the band is .048 to .080, a quarter either side. The two constants below bring
-    the median persona to .09, .13, .16 and .18 over the same distances and the
-    exit to .079: more would bring the first and the last band closer to their
-    medians and take the exit past .080 (``tests/test_behaviour.py``). Most of its
+    the median persona to .08, .11, .13 and .16 over the same distances and the
+    exit to .080, the noise of the reports included (`_motion.REPORT_NOISE_MEDIAN`):
+    more would bring the first and the last band closer to their medians and take
+    the exit past .080 (``tests/test_behaviour.py``). Most of its
     stops are this draw: with no stop planned here the median persona stops in .03
     of the movements at every distance. [judg] the persona multiplier. When every
     correction was planned here it was one movement of two.
     """
     idx = exact_log2(max(distance, 1.0) / max(width, 4.0) + 1.0)
-    p = (0.055 + 0.026 * idx) * persona.overshoot_bias
+    p = (0.047 + 0.023 * idx) * persona.overshoot_bias
     return _clamp(p, 0.01, 0.88)
 
 
