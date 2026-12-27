@@ -213,7 +213,7 @@ HELD = {
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
 HELD_WIDE = {
-    "prefs": "e5b675aa3ff24cdb0e184c1cd4d372c9800c04c751094ffe41a92182b48bf281",
+    "prefs": "196e7bb114f32aa05520def3759c70d2fa5be5a00ed03714e4217e9e166bc09c",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -264,7 +264,7 @@ HELD_WIDE = {
     "font.ui_size": "e2f64b8f9d0bd49d9f0630de66a409815042e66e7cfca74b2bbe91f94bdb1f26",
     "font.dialog_family": "52c7cd81816382068260e813ea3ce95d2c162243cdeb66c12899c75ce4f58707",
     "font.monospace_size": "b20ea40003e61bafde13e0ae2e741a583f49a7136be94790d4ee94cf4f927cdd",
-    "font.manifest": "d07cab2fd0a82b34993513d888a26507ade9e101c88b7f8fe617e481850e81e8",
+    "font.manifest": "464748ed091cea876f58f9bf6ccc16d4ed7fccee5ab5c6f8fecde38494ca3267",
     "font.cleartype_gamma": "d7d5fd9b031be26598433fa1214f64b34bda813e937146a88966519a8a77d13f",
     "font.cleartype_contrast": "b47b661a6d43657b45235f22b545e5377913fbe63c2c16f47ff8988965f490f9",
     "font.alpha_ladder": "d5825b005b10044f86eff8c7d154059b947162ba432a1be1462349b2f690320e",
@@ -292,7 +292,7 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "69694bc0103dd8612dc32ca10b3b9c3d981ff161e06f1cb46477d7a8351983c4",
+    "prefs on Linux": "b4aaa9c0c23c346e478551f13205d61cae347c86cddb0f795cd8087316250264",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
              "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
