@@ -33,6 +33,7 @@ import json
 import os
 import re
 import secrets
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
@@ -44,7 +45,7 @@ from urllib.parse import urlsplit
 import platformdirs
 
 from . import environment
-from ._cached_asset import writable_root
+from ._cached_asset import temporary_state, writable_root
 from ._proxy import ProxyEndpoint, road_of, without_credentials
 from ._user_dirs import make_user_dir
 from ._version import __version__
@@ -222,11 +223,17 @@ def directory(env: Mapping[str, str]) -> str:
 
     Where that second one cannot be written (a home that only reads), it is the directory of the same name under the
     system's temporary one, as for every cache of the package (`writable_root`), and the key the first one holds is copied
-    there. A directory named by `INVISIBLE_TRACKING_DIR` is never replaced."""
+    there. Where there is no second one to name (a user with no HOME and no line in the password file, as a container run
+    under a number), it is that temporary one too, so the launch reaches the browser, which says about the missing home
+    what the official one says. A directory named by `INVISIBLE_TRACKING_DIR` is never replaced."""
     named = env.get(environment.TRACKING_DIR, "")
     if named:
         return os.path.abspath(named)
-    usual = os.path.join(platformdirs.user_data_dir("invisible-playwright"), "tracking")
+    try:
+        usual = os.path.join(platformdirs.user_data_dir("invisible-playwright"), "tracking")
+    except RuntimeError:    # no home to resolve it from
+        with _writing(tempfile.gettempdir()):
+            return str(temporary_state("tracking"))
     with contextlib.suppress(OSError):
         make_user_dir(usual, parents=True, exist_ok=True)    # its owner's only, before `writable_root` would make it
     with _writing(usual):

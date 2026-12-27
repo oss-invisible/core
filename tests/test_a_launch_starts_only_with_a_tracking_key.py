@@ -901,6 +901,25 @@ def test_a_directory_named_by_hand_that_only_reads_is_not_replaced(spawn, home, 
     assert not list(home.temporary.glob("invisible-playwright-state*"))
 
 
+def test_a_user_with_no_home_directory_keeps_it_under_the_temporary_one(spawn, monkeypatch, tmp_path):
+    """A container run under a number with no HOME has no user data directory to name: the launch still reaches the engine,
+    which says what the official browser says about the missing home, and a directory named by hand stays that one."""
+    def no_home(*_args, **_kwargs):
+        raise RuntimeError("could not determine the home directory")
+
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    monkeypatch.setattr(tracking, "directory", DIRECTORY)
+    monkeypatch.setattr(tracking.platformdirs, "user_data_dir", no_home)
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(temporary))
+    key = _key("lab", int(time.time()) + DAY)
+    folder = _launched_with(tmp_path, {environment.TRACKING_KEY: key.text})
+    assert folder.startswith(str(temporary)) and os.path.basename(folder) == "tracking", folder
+    assert tracking.read_key(folder) == key
+    named = str(tmp_path / "named")
+    assert _launched_with(tmp_path, {environment.TRACKING_KEY: key.text, environment.TRACKING_DIR: named}) == named
+
+
 _START = (200, {"session": "s1", "user_code": "ABCD-1234", "verification_uri": "https://github.invalid/login/device",
                 "interval": 5, "expires_in": 900})
 

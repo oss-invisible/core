@@ -117,10 +117,15 @@ def can_write(root: Path) -> bool:
 
 
 def writable_root(root: Path) -> Path:
-    """`root`, or when it cannot be written the same directory under the system's temporary one: a cache that is read-only never stops a launch. The temporary
-    one belongs to this user alone: a directory somebody else made under that name is refused, never read."""
+    """`root`, or when it cannot be written the same directory under the system's temporary one (`temporary_state`): a cache that is read-only never stops a launch."""
     if can_write(root):
         return root
+    return temporary_state(root.name)
+
+
+def temporary_state(name: str) -> Path:
+    """The directory `name` under the system's temporary one, for what a directory of the user cannot hold. The base that holds it belongs to this user alone:
+    one somebody else made under that name is refused, never read."""
     uid = os.getuid() if hasattr(os, "getuid") else None
     base = Path(tempfile.gettempdir()) / ("invisible-playwright-state" + ("" if uid is None else "-%d" % uid))
     try:
@@ -131,7 +136,7 @@ def writable_root(root: Path) -> Path:
         info = os.lstat(base)
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o022:
             raise PermissionError("%s cannot be used for the state the cache cannot hold: it is not a directory of this user alone" % base)
-    return base / root.name
+    return base / name
 
 
 def check_state_path(root: Path) -> Path:
