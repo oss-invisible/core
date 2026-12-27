@@ -2057,6 +2057,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_session_locale.py::test_a_lithuanian_session_takes_the_list_of_the_lithuanian_firefox",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the accept-languages list of each language was copied by hand from Firefox 151 and nothing compared it with a later Firefox: a Lithuanian session declared \"lt, ru, pl\" and the English tail, where its Firefox answers \"lt, en-US, en, ru, pl\"",
+  "fix": "oss-invisible/core@d36135ea81ca34bedc3e36b1881a1678b05bf557",
+  "pr": "oss-invisible/core#552",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_sites_of_the_fleet_are_visited_as_often_as_when_the_gpu_had_a_class.py::test_every_site_is_visited_as_often_in_the_fleet_as_it_was_with_the_class_of_the_gpu",
   "os": [
    "linux",
