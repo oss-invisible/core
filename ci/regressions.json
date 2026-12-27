@@ -4563,5 +4563,16 @@
   "fix": "oss-invisible/core@ade8e66a514032e1a408ba0dbdbbc2f227d01ced",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_write_to_a_dead_engine_says_why.py::test_the_error_of_a_closed_pipe_waits_for_the_exit_of_a_browser_that_is_still_leaving",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a browser closes its pipes while it is still exiting, and the error of a closed pipe read the exit code with one poll(): a launch refused for an expired tracking key failed without \"the browser exited with code 1\"",
+  "fix": "oss-invisible/core@8124e546ceec49e8d0badb80c7f373fc88665108",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
