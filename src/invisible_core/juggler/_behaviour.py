@@ -819,6 +819,25 @@ def plan_hesitation(persona: TypingPersona, act: str, nonce: int = 0,
     return exact_sum(persona.hesitation_ms(r) for _ in range(max(1, times)))
 
 
+#: Over the double-click time, between a click that was not born and the same click pressed again. A page reads each event's
+#: time as its birth, a latency of 2 to 30 ms before it is handled (`InputLatency`), and the two presses draw their own.
+_PRESS_AGAIN_OVER_MS = 50.0
+
+
+def plan_press_again(persona: Optional[TypingPersona], nonce: int = 0) -> float:
+    """How long the hand waits, in milliseconds, before it presses again where its press made no click.
+
+    MORE THAN THE DOUBLE-CLICK TIME, ALWAYS, with a persona or without one: Firefox on Windows counts a press that comes within
+    GetDoubleClickTime of the press before it, on the same spot, as the second of a double click (detail 2, then dblclick;
+    widget/windows/nsWindow.cpp, DispatchMouseEvent). The client sends the second press as a click of its own, so sooner than
+    that a page read two presses no mouse makes (F399). With a persona, one hesitation of its typist on top.
+    """
+    wait = DOUBLE_CLICK_TIME_MS + _PRESS_AGAIN_OVER_MS
+    if persona is not None:
+        wait += plan_hesitation(persona, "press-again", nonce)
+    return wait
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Movement primitives
 # ──────────────────────────────────────────────────────────────────────
