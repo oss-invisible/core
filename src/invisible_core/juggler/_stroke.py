@@ -65,16 +65,9 @@ class Stroke:
         self.t0 = now()
         #: One entry per command, in the order sent: (handle or None, the failure it already has, what to do with its result).
         self._sent: list = []
-        #: `Connection.endings` (None for a stand-in that has none), and its count as the gesture begins: a gesture that began with
-        #: a command sent before this stroke puts here the count it read then.
+        #: `Connection.endings` (None for a stand-in that has none), and its count as the stroke begins.
         self._endings = getattr(connection, "endings", None)
-        self.began = self.ended(connection, session)
-
-    @staticmethod
-    def ended(connection, session) -> int:
-        """How many events have ended the waits of `session` so far."""
-        endings = getattr(connection, "endings", None)
-        return endings(session)[0] if endings else 0
+        self.began = self._endings(session)[0] if self._endings else 0
 
     def elapsed_ms(self) -> float:
         """How long this stroke has run on the client's clock."""

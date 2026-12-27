@@ -256,3 +256,72 @@ def test_a_dialog_the_first_notch_opens_ends_the_wheel_turn():
 
     assert [type(failure) for failure in raised] == [Interrupted]
     assert drawn == [3, 3]                          # it was turning three notches when the dialog came
+
+
+def _a_gesture_the_dialog_cuts():
+    c, to_r, from_w = _pipes()
+    c.end_waits_when("S1", _dialogs)
+    actions = Actions(c, "S1", None, None, acts=PageActs(1), session_seed=7)
+
+    def dialog():                                   # up, and read, while no command of the gesture is waiting
+        _say(from_w, _dialog("S1"))
+        _until(lambda: c.endings("S1")[0] == 1)
+
+    def answer_the_first():
+        os.read(to_r, 65536)
+        _say(from_w, {"id": 1, "result": {}})
+
+    return c, actions, dialog, answer_the_first
+
+
+def test_a_dialog_in_the_pause_before_a_press_ends_the_click():
+    """A click is the way there, the hand's pause and the press: the press is a stroke born after the dialog was read, and nobody
+    answers it."""
+    c, actions, dialog, answer_the_first = _a_gesture_the_dialog_cuts()
+    actions._settle_before_press = dialog
+    threading.Thread(target=answer_the_first, daemon=True).start()
+
+    raised = _ends_by_itself(c, lambda: actions.click_at(10, 10))
+
+    assert [type(failure) for failure in raised] == [Interrupted]
+
+
+def test_a_dialog_on_the_way_there_ends_the_move():
+    """Every event of a straight line waits for its own reply: one written after the dialog was read gets none."""
+    c, actions, dialog, answer_the_first = _a_gesture_the_dialog_cuts()
+    line = actions._mouse_event
+
+    def one_event(*args, **kwargs):
+        line(*args, **kwargs)
+        if c.endings("S1")[0] == 0:
+            dialog()                                # between the first event of the line and the second
+
+    actions._mouse_event = one_event
+    threading.Thread(target=answer_the_first, daemon=True).start()
+
+    raised = _ends_by_itself(c, lambda: actions.move(100, 100, steps=3))
+
+    assert [type(failure) for failure in raised] == [Interrupted]
+
+
+def test_a_dialog_before_the_check_of_the_target_ends_the_click():
+    """Between the way there and the press the target is asked again, on its own: the command goes out after the dialog."""
+    c, actions, dialog, _ = _a_gesture_the_dialog_cuts()
+
+    def checked(*args, **kwargs):                   # what `_retry` runs for a click, up to the check
+        dialog()
+        return c.send("Runtime.callFunction", {}, session="S1", timeout=None)
+
+    actions._retry = checked
+
+    raised = _ends_by_itself(c, lambda: actions.click("#there"))
+
+    assert [type(failure) for failure in raised] == [Interrupted]
+
+
+def test_the_next_gesture_after_the_dialog_waits_for_its_replies():
+    c, actions, dialog, answer_the_first = _a_gesture_the_dialog_cuts()
+    dialog()
+    threading.Thread(target=answer_the_first, daemon=True).start()
+
+    assert _ends_by_itself(c, lambda: actions.move(10, 10)) == []

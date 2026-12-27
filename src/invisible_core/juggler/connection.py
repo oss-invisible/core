@@ -31,6 +31,7 @@ actionability.
 """
 from __future__ import annotations
 
+import contextlib
 import errno
 import json
 import os
@@ -602,6 +603,7 @@ class PendingReply:
 
         ``timeout=None`` waits without a bound of its own: it still ends, because a closed pipe wakes every waiter at once with
         TargetClosedError."""
+        self._connection._cut_the_gesture(self._msg_id)
         ready = self._ready
         if not ready.is_set():
             waiting.about_to_wait(True)
@@ -654,6 +656,8 @@ class Connection(EventListeners):
         self._pending: dict[int, tuple] = {}
         #: session -> (how many events ended its waits, the last one's method, its params), under `_lock` as `_pending` is
         self._endings: dict = {}
+        #: `gesture`: `of` is (session, its count of endings as the gesture began) on a thread that is inside one
+        self._gesture = threading.local()
         #: msg id -> [(fn, its PendingReply)] of `PendingReply.add_done_callback`, under `_lock` as `_pending` is
         self._callbacks: dict[int, list] = {}
         #: the sessions of the targets the browser has detached: nothing sent there is ever answered
@@ -775,6 +779,33 @@ class Connection(EventListeners):
             # Its place in the stream, read HERE, on the reader thread, before
             # the next message is delivered (`send_placed`).
             self._settle(msg_id, ready, box, msg)
+
+    @contextlib.contextmanager
+    def gesture(self, session: Optional[str]):
+        """One gesture of a client, on this thread: once an event has ended the waits of `session` (`end_waits_when`) after the
+        gesture began, a wait for a reply of that session inside it ends with `Interrupted`, the command written before the event
+        or after it. A gesture inside a gesture is the outer one; with no rule for the session nothing changes."""
+        if session not in self._ends_waits or getattr(self._gesture, "of", None) is not None:
+            yield
+            return
+        self._gesture.of = (session, self.endings(session)[0])
+        try:
+            yield
+        finally:
+            self._gesture.of = None
+
+    def _cut_the_gesture(self, msg_id: int) -> None:
+        """Before a wait: end it as the read loop would have, if this thread's gesture was cut before the command was written."""
+        of = getattr(self._gesture, "of", None)
+        if of is None:
+            return
+        with self._lock:
+            count, method, params = self._endings.get(of[0], (0, None, None))
+            entry = self._pending.get(msg_id)
+            if count == of[1] or entry is None or entry[2] != of[0]:
+                return
+            del self._pending[msg_id]
+        self._settle(msg_id, entry[0], entry[1], {"interrupted": [method, params]})
 
     def endings(self, session: Optional[str]) -> tuple:
         """How many events have ended the waits of `session` (`end_waits_when`), and the last one's method and params.
