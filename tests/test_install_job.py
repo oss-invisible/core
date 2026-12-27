@@ -37,6 +37,15 @@ def test_this_repository_runs_its_install_job_on_the_ledger_pull_request():
         _ROOT, (_ROOT / install_job.WORKFLOW).read_text(encoding="utf-8"))
 
 
+def test_a_file_named_only_in_a_comment_of_the_workflow_is_not_run(tmp_path):
+    """A comment runs nothing: the file it names is not asked for `_LEAKS`."""
+    (tmp_path / "tests").mkdir()
+    for name in ("test_run.py", "test_named.py"):
+        (tmp_path / "tests" / name).write_text("", encoding="utf-8")
+    workflow = "      # tests/test_named.py reads this file\n      - run: python -m pytest tests/test_run.py\n"
+    assert install_job.install_files(tmp_path, workflow) == [tmp_path / "tests" / "test_run.py"]
+
+
 def test_a_file_that_leaves_one_variable_is_named_with_it():
     """[B349]: the wrapper's repair test ran with the caller's
     INVISIBLE_CORE_AUTOFIX=off and measured a repair that was switched off."""
