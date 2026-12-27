@@ -57,7 +57,8 @@ def test_the_generated_protocol_has_the_five_domains():
     # 86 since `Page.clickLandedOn`: after a press that does not say where it landed, the client asks the page.
     # 89 since the exposed function is made on the privileged side of the engine, with no script of the client in the page:
     # `Runtime.deliverBindingResult` (the answer of a call, as a value) and `removeBinding` on `Browser` and on `Page`.
-    assert len(COMMANDS) == 89, "commands: %d" % len(COMMANDS)
+    # 90 since `Runtime.ensureExecutionContext` (firefox-80): a world of a frame is made when the client first asks for it.
+    assert len(COMMANDS) == 90, "commands: %d" % len(COMMANDS)
     assert len(EVENTS) == 35, "events: %d" % len(EVENTS)
 
 
@@ -104,7 +105,7 @@ def test_the_three_proxy_commands_declare_the_road_of_the_exit():
                                            "udp": {"k": "Enum", "values": ["whole", "none"]}}}}}
     for name in _PROXY_COMMANDS:
         assert COMMANDS[name]["params"]["fields"]["road"] == road, name
-    assert len(COMMANDS) == 89, "the field adds no command"
+    assert len(COMMANDS) == 90, "the field adds no command"
 
 
 def test_no_proxy_command_declares_udp_v4_or_v6_apart_from_the_road():

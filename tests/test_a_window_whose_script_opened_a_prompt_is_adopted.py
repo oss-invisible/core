@@ -56,10 +56,8 @@ def test_the_window_is_adopted_with_the_prompt_open_and_the_prompt_is_accepted()
 
 
 @pytest.mark.parametrize("make, address", [("new_context", {"browserContextId": "CTX"}), ("default_context", {})])
-def test_every_context_declares_the_two_worlds_when_it_is_made(make, address):
-    from invisible_core.juggler.injected import init_script_list
-
+def test_no_context_declares_a_script_when_it_is_made(make, address):
+    """A context has no script of its own until a caller adds one: the worlds are asked for by the command that needs one."""
     engine = _Engine()
     getattr(Browser(engine, "151.0"), make)()
-    lists = [params for method, params, _ in engine.sent if method == "Browser.setInitScripts"]
-    assert lists == [dict(address, scripts=init_script_list(()))]
+    assert [method for method, _, _ in engine.sent if method == "Browser.setInitScripts"] == []
