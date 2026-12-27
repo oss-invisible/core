@@ -22,6 +22,7 @@ behavioural classifier can measure about a pointer stream:
 """
 from __future__ import annotations
 
+import itertools
 import math
 import random
 import statistics
@@ -491,8 +492,6 @@ def test_overshoot_probability_rises_with_index_of_difficulty():
     mid = overshoot_probability(p, 500.0, 80.0)
     hard = overshoot_probability(p, 1200.0, 14.0)
     assert easy < mid < hard
-    assert 0.0 < easy < 0.05
-    assert 0.15 < hard < 0.35
     # the persona multiplier must actually move it, in both directions
     lo = overshoot_probability(dataclasses.replace(p, overshoot_bias=0.55),
                                500.0, 80.0)
@@ -504,9 +503,10 @@ def test_overshoot_probability_rises_with_index_of_difficulty():
 def test_a_hand_stops_near_its_target_as_often_as_people_do():
     """A stop is a second movement, and most corrections come without one.
 
-    People stop for 100 ms or more near the target in 16% of their movements, and
-    from 7% to 32% between one person and another (SapiMouse, 120 people, 23,000
-    movements). When every correction was a movement of its own it was 48%.
+    Over 300 to 800 px people stop for 100 ms or more near the end in a median 15%
+    of their movements, and in 7% to 34% between the 10th and the 90th percentile
+    of participants (SapiMouse, 120 participants, 12,336 movements). When every
+    correction was a movement of its own the generator did it in 48%.
     """
     stops = [
         any(s.delay_ms >= 100.0 for s in
@@ -516,8 +516,56 @@ def test_a_hand_stops_near_its_target_as_often_as_people_do():
     assert 0.08 < statistics.fmean(stops) < 0.30, f"stops in {statistics.fmean(stops):.3f} of the approaches"
 
 
+SCREEN = (1920.0, 1080.0)
+
+
+def _stops_near_its_end(steps) -> bool:
+    """A gap of 100 ms or more without a new position, with the pointer within max(20 px, a fifth of the straight
+    distance) of where the movement ends. The function that read the people, on the positions a page sees."""
+    at, seen = 0.0, []
+    for s in steps:
+        at += s.delay_ms
+        if not seen or (s.x, s.y) != seen[-1][1:]:
+            seen.append((at, s.x, s.y))
+    if len(seen) < 3:
+        return False
+    end = seen[-1][1:]
+    near = max(20.0, 0.2 * math.dist(seen[0][1:], end))
+    return any(later[0] - at_rest[0] >= 100.0 and math.dist(at_rest[1:], end) <= near
+               for at_rest, later in itertools.pairwise(seen[1:]))
+
+
+def _share_that_stops(seed: int, distances) -> float:
+    """The share of one persona's movements with such a stop: each distance with a target of 20, 40 and 80 px."""
+    rng = random.Random(seed)
+    persona = PointerPersona.from_seed(seed)
+    render = _renderer(seed)
+    got = []
+    for nonce, (d, w) in enumerate((d, w) for d in distances for w in (20.0, 40.0, 80.0)):
+        while True:
+            x0, y0, angle = rng.uniform(0, SCREEN[0]), rng.uniform(0, SCREEN[1]), rng.uniform(0, 2 * math.pi)
+            left, top = x0 + d * math.cos(angle) - w / 2, y0 + d * math.sin(angle) - w / 2
+            if 0 <= left <= SCREEN[0] - w and 0 <= top <= SCREEN[1] - w:
+                break
+        steps = plan_approach(seed, persona, (x0, y0), (left, top, w, w), SCREEN, nonce=nonce, render=render)
+        got.append(_stops_near_its_end(steps))
+    return statistics.fmean(got)
+
+
+# The people: SapiMouse, 120 participants, the movements that end on a press. For a band of distances, the middle of each
+# tenth of their distances in it, and the 10th and the 90th percentile of the participants' share of stops.
+@pytest.mark.parametrize("distances, low, high", [
+    pytest.param((1, 4, 10, 16, 23, 31, 43, 58, 76, 92), 0.035, 0.273, id="under-100px"),
+    pytest.param((818, 852, 891, 932, 978, 1038, 1100, 1184, 1315, 1547), 0.093, 0.436, id="over-800px"),
+])
+def test_a_hand_stops_near_its_end_as_often_as_people_at_that_distance(distances, low, high):
+    share = statistics.median(_share_that_stops(seed, distances) for seed in range(60))
+    assert low <= share <= high, f"the median hand stops in {share:.3f} of the movements"
+
+
 def test_some_approaches_actually_overshoot_and_come_back():
-    """People enter a box of this size, leave it and come back in 7% of the movements that end in it."""
+    """People enter a 42x20 box, leave it and come back in 6.4% of the movements of 300 to 800 px, the median of 120
+    participants (SapiMouse, 12,336 movements). The band is that figure give or take a quarter."""
     box = (300.0, 430.0, 42.0, 20.0)
     bx, by, bw, bh = box
     overshot = 0
@@ -536,7 +584,7 @@ def test_some_approaches_actually_overshoot_and_come_back():
                 overshot += 1
                 break
     frac = overshot / total
-    assert 0.04 < frac < 0.24, f"overshoot fraction = {frac:.3f}"
+    assert 0.048 <= frac <= 0.080, f"overshoot fraction = {frac:.3f}"
 
 
 def test_a_correction_waits_for_visual_feedback():

@@ -393,3 +393,12 @@ def disk_of_before(monkeypatch):
     import _every_value_of_a_seed as judge
     from invisible_core._fpforge import generate as generator
     monkeypatch.setattr(generator, "TABLES", judge.tables_with_the_disk_of_before())
+
+
+@pytest.fixture
+def before_the_report_period(monkeypatch):
+    """The judge without the report period of the mouse in the prefs, for the tests that find the digests of before the
+    core declared it (`test_every_value_of_a_seed_of_*.py`)."""
+    import _every_value_of_a_seed as judge
+    real = judge._prefs
+    monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.without_the_report_period(real(profile, platform)))

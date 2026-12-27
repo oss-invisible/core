@@ -19,7 +19,8 @@ from test_every_value_of_a_seed_is_held import (
     _without_the_speech_times,
 )
 
-pytestmark = pytest.mark.unit
+# Every digest this file holds was taken before the core declared the report period of the mouse.
+pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("before_the_report_period")]
 
 
 @pytest.mark.parametrize("pins", judge.PINS)

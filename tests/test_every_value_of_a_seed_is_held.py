@@ -82,7 +82,8 @@ persona, the click, the pause before the press and the typing of a seed are the 
 
 The prefs moved once more for `zoom.stealth.input.report_period_ms`, the report period of the mouse the core declares to
 the engine: the same value for every seed, so `prefs` and `prefs on Linux` move for all of them and none becomes another
-machine. `judge.without_the_one_build_prefs` takes it out, and the bridge tests find the digests of before.
+machine. The tests that find the digests of before run without it (the `before_the_report_period` fixture,
+`judge.without_the_report_period`), and the wide judge of the old prefs takes it out too.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -192,27 +193,27 @@ HELD = {
         "profile": "5362c2dd4fb5cf5dd43d60f92af234a7686713801f1e6158d530e229025ee7f0",
     },
     "screen": {
-        "prefs": "95bb0d3a5d3a12d5731cfc6e1bf74302ee8eeaf8c01cf1edf342ce25b490c937",
+        "prefs": "2d020e6faa0a9e49783d3b33948f947aa339ac03731b4c01ed6d04caa7fa9b3e",
         "profile": "b8f6ed4f6d82c71790abb17a4a12f02ff06b1e4a1186fce74e7ef4631e2c4454",
     },
     "gpu.device": {
-        "prefs": "6c305e3f3fa50a09c355d7cedb40ddf285ccaa631295795945483cc5c8d1e413",
+        "prefs": "58c2b25445f43d425836a7e32c3393a1858329d31881b6ea7ee9b75716efd40e",
         "profile": "03fe3758acbf0ebb51fee0172dd3c303a88470e045ac333a3834b3864aa35b70",
     },
     "screen.taskbar_px": {
-        "prefs": "9c8f4e9f1114a88be69911c384e842d2bf51842279471961f4ca96a502b28e2f",
+        "prefs": "d1a5e4bf2cdb84440ee4fff57a86728acacedbf5e96139c39f07aff688320ce9",
         "profile": "6ac622eeef0a680e43d1afcd1353500edd1fa9b815491b51e7fa500cdb20daf8",
     },
     "codec": {
-        "prefs": "b3df18e6ae0a9e00d6635f4d59279006933768a6c4c03e3ec7f9ef284bb9fbb4",
+        "prefs": "06a34aacb982cd2c767201f7044e2732de418a084435fd4fc3172461afc52321",
         "profile": "7cbdb626e5e3e576539ce5a151abde7f700793fde91544df16355fab77a319d4",
     },
     "hardware.concurrency": {
-        "prefs": "f1e1f82fa1afa5ff548bb9fd38b31eac6872f009356fe9baf5a3e53beac4a3b8",
+        "prefs": "2fd92b3b6ce43864d26cfa994a4cab22c8ab24d4ee16e706db601acd80f56421",
         "profile": "b1e88ce3e94c6ab18eb24efc1fb36993ec04cc64e2d45f546bdef4eb1d1d949d",
     },
     "font": {
-        "prefs": "1577e64961ee0e0c212df9ef9495e9005d64a228ee9f9129455aa2e2b6d2a2a5",
+        "prefs": "d90a85c1dd8c195f9364da76d376bacbd150dd8d4d06d9987f444547cb5c4797",
         "profile": "1261ef295f18885c898d21c3fcc28aff3a401a602d1d5a768c4cf1d557b8367d",
     },
 }
@@ -223,8 +224,10 @@ HELD = {
 #: computation of the sha256 of every seed that gave, for each surface, both the digest held before and the one held now.
 #: The "hand" of the union of the 78 moves for two wanted changes: the wheel turns notches as a mouse does (8e94abb3)
 #: and the press pair of a double click of the 77 line (125d4b0f).
+#: The reach and its corrections move the "hand" again, and `prefs` carry the report period of the mouse: a value of
+#: "hand" is of the system it was taken on, the Linux one comes from the jobs of CI.
 HELD_WIDE = {
-    "prefs": "196e7bb114f32aa05520def3759c70d2fa5be5a00ed03714e4217e9e166bc09c",
+    "prefs": "cdb575caf26806af93117d91af93de2b8250e0d23d7d4073ec6187bb3a39d4ac",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
     "gpu.persona": "4b03d2a08f005904d5238925cf217e7ca0b0985be66ba1e3acc97c8ba4f629e6",
     "gpu.vendor": "9bf01e3073ec7c61956bc26eb430f72b7c7a2a2669bb3c1df8076c14f59910f7",
@@ -303,10 +306,10 @@ HELD_WIDE = {
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
-    "prefs on Linux": "b4aaa9c0c23c346e478551f13205d61cae347c86cddb0f795cd8087316250264",
+    "prefs on Linux": "0b1439a6c0f97cfd4295da7a43f7c526fe95cba4ef6c961bf29394280a591637",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
-             "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
+             "win32": "48605829eb30420a7669d4c0333c2d792f9ceb7e72749f61a52078f00815021b"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
@@ -366,7 +369,7 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows; the
 #: hand's were taken again for F331, and for the wheel's notches of 8e94abb3 (the Linux value from the jobs of CI on 6e60a902),
-#: and for the reach and its corrections (the Windows value here, the Linux one from the jobs of CI).
+#: and for the reach and its corrections (a value per system, each taken on that system).
 MAIN = {
     "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
              "win32": "9199ed0a2faf5a9cecfa2c71efa5e4e7f3c4795056eaa58ab9320e874e51e131"},
@@ -375,7 +378,7 @@ MAIN = {
 }
 MAIN_WIDE = {
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
-             "win32": "8df6be3390da6c825480da78065b0f7dc522a85393234343f3909156232b2c96"},
+             "win32": "48605829eb30420a7669d4c0333c2d792f9ceb7e72749f61a52078f00815021b"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }

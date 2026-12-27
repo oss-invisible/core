@@ -1464,11 +1464,13 @@ def overshoot_probability(persona: PointerPersona, distance: float,
     (``_motion``, "a reach and its corrections"). This is the other case: the
     pointer stops, the eye looks, and the hand starts again.
 
-    Measured (SapiMouse, 120 people, 2026-12): a stop of 100 ms or more near the
-    target in one movement of six, and from 7% to 32% of them between one person
-    and another. [judg] the intercept and slope below, and the persona
-    multiplier; with the undershoot of ``plan_approach`` they give that share.
-    When every correction was planned here it was one movement of two.
+    Measured (SapiMouse, 120 participants, 2026-12), a stop of 100 ms or more near
+    the end of a movement, median participant: 10% of the movements under 100 px,
+    13% at 100 to 300, 15% at 300 to 800 and 20% over 800 px. The stroke itself
+    rests too: the median hand of this generator stops in 10%, 24%, 29% and 32%,
+    and in 9%, 22%, 22% and 24% with no stop planned here. [judg] the intercept
+    and slope below, and the persona multiplier. When every correction was planned
+    here it was one movement of two.
     """
     idx = exact_log2(max(distance, 1.0) / max(width, 4.0) + 1.0)
     p = (0.0061 + 0.025 * idx) * persona.overshoot_bias

@@ -138,7 +138,7 @@ def _prefs(profile, platform):
         prefs = hevc_of_before(prefs)
     if not os.environ.get(AS_THREE):
         return prefs
-    prefs = {k: v for k, v in prefs.items() if k not in PLATFORM_AUTHENTICATOR_PREFS + SPEECH_TIME_PREFS}
+    prefs = {k: v for k, v in without_the_report_period(prefs).items() if k not in PLATFORM_AUTHENTICATOR_PREFS + SPEECH_TIME_PREFS}
     prefs = without_the_data_of_engine_162(prefs)
     before = with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs))))
     return with_the_ladder_of_before(lambda profile, platform: before)(profile, platform)
@@ -170,15 +170,21 @@ ONE_BUILD_PREFS = (
 )
 
 
-#: The pref added after the prefs of one build: the report period of the mouse, the same value for every seed.
+#: The pref added last, after the prefs of the engine of 162: the report period of the mouse, the same value for every seed.
 REPORT_PERIOD_PREF = "zoom.stealth.input.report_period_ms"
 
 
-def without_the_one_build_prefs(prefs):
-    """The prefs without `ONE_BUILD_PREFS`, each of which has to be there. What came after them goes first:
-    `REPORT_PERIOD_PREF`, which has to be there too."""
+def without_the_report_period(prefs):
+    """The prefs without `REPORT_PERIOD_PREF`, which has to be there. It is the last one added, so every digest of
+    before is taken without it."""
     prefs = dict(prefs)
     del prefs[REPORT_PERIOD_PREF]
+    return prefs
+
+
+def without_the_one_build_prefs(prefs):
+    """The prefs without `ONE_BUILD_PREFS`, each of which has to be there."""
+    prefs = dict(prefs)
     for name in ONE_BUILD_PREFS:
         del prefs[name]
     return prefs
