@@ -49,20 +49,6 @@ binary  = ensure_binary()                   # path to the patched Firefox binary
 Same seed → same fingerprint, every time. The timezone is required: a session
 without one would run on the host's own zone.
 
-## Tracking
-
-This version starts the browser only with a personal key, and a key turns tracking on: a diary of the commands sent to the
-browser, sent to the project's server when the browser closes. It is tied to your email address and can be used to report
-misuse, including to the police. Every package built on this one needs the key too.
-
-```bash
-python -m invisible_core key
-```
-
-The command shows what is recorded and asks you to sign in with GitHub. In a container or in CI, pass the key in
-`INVISIBLE_KEY` and keep `INVISIBLE_TRACKING_DIR` on a volume. What is recorded, what never is, how long it is kept and how
-to have it deleted: [Tracking](https://github.com/oss-invisible/playwright/blob/main/docs/tracking.md).
-
 ## Asking for less than the retail does
 
 The core describes a retail Firefox, and where the retail does something the core does not change it. A caller can ask for less, by name, and
