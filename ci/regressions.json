@@ -4214,6 +4214,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_the_requests_are_observed_only_while_listened.py::test_a_listener_of_the_web_sockets_alone_has_networkidle_judged_as_one_of_the_requests",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with only the WebSockets of a page listened to, the engine reported its requests and the client did not know it, so a networkidle was judged as if nobody heard them",
+  "fix": "oss-invisible/core@7ef9914304339902004887334167025f1efd81ca",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_startup_of_the_engine_adds_no_name_to_its_environment.py::test_the_process_is_born_with_every_name_its_startup_writes",
   "os": [
    "linux",
