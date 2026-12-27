@@ -33,6 +33,7 @@ import time
 from typing import Any, Callable, Optional
 
 from . import waiting
+from .connection import Interrupted
 
 #: One counter for the process: two strokes never share an id, in any session of it.
 _IDS = itertools.count(1)
@@ -64,6 +65,9 @@ class Stroke:
         self.t0 = now()
         #: One entry per command, in the order sent: (handle or None, the failure it already has, what to do with its result).
         self._sent: list = []
+        #: `Connection.endings`, and its count as the gesture starts; None for a stand-in that has none.
+        self._endings = getattr(connection, "endings", None)
+        self._born_after = self._endings(session)[0] if self._endings else 0
 
     def elapsed_ms(self) -> float:
         """How long this stroke has run on the client's clock."""
@@ -114,6 +118,11 @@ class Stroke:
             try:
                 if isinstance(held, BaseException):
                     raise held
+                if handle is not None and self._endings is not None and not handle.done():
+                    count, method, params = self._endings(self._session)
+                    if count != self._born_after:
+                        # An event ended the waits of this session while the gesture ran, and this command was written after it.
+                        raise Interrupted(method, params)
                 result = held[0] if handle is None else handle.wait(None)[0]
                 if on_result is not None:
                     on_result(result)

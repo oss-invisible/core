@@ -21,6 +21,7 @@ import pytest
 
 from invisible_core.juggler.connection import (
     Connection, EventListeners, Interrupted, ReplyTimeout)
+from invisible_core.juggler._stroke import Stroke
 from invisible_core.juggler.lifecycle import Lifecycle
 
 pytestmark = pytest.mark.unit
@@ -159,3 +160,71 @@ def test_a_dialog_after_the_mark_ends_the_wait_for_the_next_navigation():
     with pytest.raises(Interrupted):
         v.wait_for_new_navigation("F1", since, timeout=3)
     assert time.monotonic() - began < 1
+
+
+# ── a gesture: the commands it writes without waiting (`_stroke.Stroke`) ──────
+# A hand's path or a typed text goes on while the dialog is up. What it writes then has nobody to answer it until the dialog is
+# dealt with, and the sweep at the event cannot reach it: it was not waiting yet.
+def _say(fd, *messages):
+    os.write(fd, b"".join(json.dumps(m).encode() + b"\x00" for m in messages))
+
+
+def _finished(stroke, c):
+    """What `stroke.finish()` does, on a thread of its own: it must end by itself."""
+    raised = []
+
+    def run():
+        try:
+            stroke.finish()
+        except BaseException as failure:  # noqa: BLE001 - read by the test
+            raised.append(failure)
+
+    collecting = threading.Thread(target=run, daemon=True)
+    collecting.start()
+    collecting.join(5)
+    hung = collecting.is_alive()
+    if hung:
+        c.close()                                   # wakes it, so that the run goes on
+    assert not hung, "the stroke waits for a reply nobody will send"
+    return raised
+
+
+def _until(condition):
+    ends = time.monotonic() + 5
+    while not condition():
+        assert time.monotonic() < ends, "the event never reached the connection"
+        time.sleep(0.001)
+
+
+def test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it():
+    c, to_r, from_w = _pipes()
+    c.end_waits_when("S1", _dialogs)
+    stroke = Stroke(c, "S1")
+    stroke.send("Page.dispatchWheelEvent", {}, 0.0)
+    _say(from_w, _dialog("S1"))
+    _until(stroke._sent[0][0].done)                 # the sweep has been
+    stroke.send("Page.dispatchMouseEvent", {}, 0.0)
+
+    raised = _finished(stroke, c)
+
+    assert [type(failure) for failure in raised] == [Interrupted]
+    assert raised[0].method == "Page.dialogOpened" and raised[0].params["message"] == "hi"
+    # Both left as ever: what the browser and the page get does not change.
+    wire = os.read(to_r, 65536).split(b"\x00")
+    assert [json.loads(one)["method"] for one in wire if one] == ["Page.dispatchWheelEvent", "Page.dispatchMouseEvent"]
+
+
+def test_a_gesture_that_starts_after_the_dialog_waits_for_its_replies(later):
+    c, _to_r, from_w = _pipes()
+    c.end_waits_when("S1", _dialogs)
+    seen = threading.Event()
+    c.add_listener(lambda method, params, session: seen.set() if method == "Runtime.console" else None)
+    _say(from_w, _dialog("S1"), {"method": "Runtime.console", "sessionId": "S1", "params": {}})
+    assert seen.wait(5)                             # the dialog has been read
+    stroke = Stroke(c, "S1")
+    answered = []
+    stroke.send("Page.dispatchMouseEvent", {}, 0.0, on_result=answered.append)
+    _later(later, from_w, 0.1, {"id": 1, "result": {"handled": True}})
+
+    assert _finished(stroke, c) == []
+    assert answered == [{"handled": True}]
