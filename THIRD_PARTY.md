@@ -24,6 +24,7 @@ overridden by `keylayouts_windows.py`, generated from Windows' own layouts.
 `scripts/tables/sources/tzdata.zi` and `zone.tab` are the files of the IANA tz database as the `tzdata` package ships them, which
 are in the public domain. `src/invisible_core/_zone_spellings.py` is generated from them and `windowsZones.txt` by the same script.
 
-`scripts/tables/sources/shipped-locales` is a file of the Firefox source tree (`browser/locales/`, Firefox 162.0.2), Copyright Mozilla,
-under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/). `src/invisible_core/_firefox_locales.py` is generated from it by
-`scripts/gen_firefox_locales.py`.
+`scripts/tables/sources/shipped-locales` and `locale_service_glue.rs` are files of the Firefox source tree
+(`browser/locales/shipped-locales` and `intl/locale/rust/locale_service_glue/src/lib.rs`, Firefox 162.0.2),
+Copyright Mozilla, under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).
+`src/invisible_core/_firefox_locales.py` is generated from them by `scripts/gen_firefox_locales.py`.

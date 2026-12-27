@@ -278,6 +278,7 @@ def test_the_table_is_applied_in_one_module_only():
     `_language_list` anywhere else turns this red."""
     assert _code_references("_language_list") == {"_locale.py"}
     assert _code_references("_ACCEPT_LANG_TABLE") == {"_locale.py"}
+    assert _code_references("ACCEPT_LANG_TABLE") == {"_firefox_locales.py", "_locale.py"}
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -406,6 +407,12 @@ def test_accept_language_underscore_normalized():
     """AL3. `pt` has no table row, so it falls into the `_` branch with a
     region present: "pt-BR, pt", plus ", en-US, en"."""
     assert _list("pt_BR") == "pt-BR, pt, en-US, en"
+
+
+def test_a_lithuanian_session_takes_the_list_of_the_lithuanian_firefox():
+    """Known-bad: the row of an older Firefox kept by hand, "lt, ru, pl" followed by ", en-US, en", while the Firefox of the
+    engine answers its own list, with English second and no tail."""
+    assert decide_session_locale("lt").languages == ("lt", "en-US", "en", "ru", "pl")
 
 
 def test_accept_language_english_does_not_append_itself():
