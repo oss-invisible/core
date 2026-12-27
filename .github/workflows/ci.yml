@@ -42,6 +42,10 @@ concurrency:
 # unauthenticated users failed the gates three times). user-install.yml stays
 # anonymous on purpose: it is the user's path.
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
   # The security state every job launches with: ci/security-state, a fixed directory of this repository (a result with no data and a security_state/ with no file cert_storage reads, the sha256 in
   # ci/security-state.pin.json). With the variable set the core neither downloads Mozilla's collections nor runs the engine's generate mode, and a launch copies and dates the state (so no browser syncs it from Mozilla),
@@ -232,10 +236,25 @@ jobs:
       - run: python -m pip install -e .
       # On a line of a new engine (ci/engine-candidate.json) the engine has no release yet: the probe is served the archive of the
       # train, whose sha256 the seal of this core names. Without the pointer this step does nothing.
+      # The candidate the pointer names is in the engine's private repository, and a pull request from a fork has no key of it. A line has no merge
+      # queue that would run this job later, so there it is red.
+      - name: a pull request from a fork cannot read the engine
+        if: hashFiles('ci/engine-candidate.json') != '' && !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        shell: bash
+        run: |
+          echo "FAIL .github/workflows/ci.yml: this pull request comes from a fork and cannot read the engine: a maintainer pushes the commit to a branch of this repository, and the round runs there"
+          exit 1
+      - id: engine-key
+        if: hashFiles('ci/engine-candidate.json') != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - id: engine
         uses: ./.github/actions/engine-candidate
         with:
           core: "false"
+          token: ${{ steps.engine-key.outputs.token }}
       - name: register the probe package in developer mode
         shell: pwsh
         run: |
@@ -503,10 +522,25 @@ jobs:
           python-version: "3.12"
           architecture: arm64
       - run: python -m pip install -e .
+      # The candidate the pointer names is in the engine's private repository, and a pull request from a fork has no key of it. A line has no merge
+      # queue that would run this job later, so there it is red.
+      - name: a pull request from a fork cannot read the engine
+        if: hashFiles('ci/engine-candidate.json') != '' && !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        shell: bash
+        run: |
+          echo "FAIL .github/workflows/ci.yml: this pull request comes from a fork and cannot read the engine: a maintainer pushes the commit to a branch of this repository, and the round runs there"
+          exit 1
+      - id: engine-key
+        if: hashFiles('ci/engine-candidate.json') != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - id: engine
         uses: ./.github/actions/engine-candidate
         with:
           core: "false"
+          token: ${{ steps.engine-key.outputs.token }}
       - name: an ARM64 Python gets the engine and the engine starts
         shell: bash
         run: |
@@ -587,6 +621,10 @@ jobs:
   # observable(), against Mozilla's complete MAR of the sealed upstream version
   # for every platform the seal ships.
   branding-is-retail:
+    # THE ENGINE IS PRIVATE. This job reads it with the key of the organization, which only code somebody with write permission put here may read
+    # (.github/actions/engine-token): a pull request from a fork skips it, declared in `gate`, and the merge queue runs it. Logs of this repository
+    # are public, so the steps that read the engine print verdicts only.
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -594,6 +632,11 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
+      - id: engine-key
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - name: what the seal (or engine_port.json) pins
         id: seal
         run: |
@@ -621,14 +664,19 @@ jobs:
           print("platforms=" + " ".join(mar[p] for p in pairs))
           EOF
       - name: the engine's page-surface gate, at the sealed commit
+        env:
+          ENGINE_TOKEN: ${{ steps.engine-key.outputs.token }}
         run: |
+          . scripts/ci_engine_git.sh
           if [ -n "${{ steps.seal.outputs.series }}" ]; then
             # A seal from the patch series: the sealed commit is the Mozilla tag with
             # the series applied, on no remote. Rebuild it the way the engine's CI did.
             git init -q series
-            python scripts/ci_git_network.py git -C series fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "${{ steps.seal.outputs.series }}"
+            python scripts/ci_git_network.py git -C series fetch -q --depth 1 https://github.com/oss-invisible/engine "${{ steps.seal.outputs.series }}"
             git -C series checkout -q FETCH_HEAD
-            python series/tools/engine.py materialize --into engine
+            python series/tools/engine.py materialize --into engine > "$RUNNER_TEMP/materialize.log" 2>&1 || {
+              echo "the series at ${{ steps.seal.outputs.series }} cannot be materialized (the engine's log is not printed: run its materialize at that commit)"
+              exit 1; }
             # A series with closed directories (a CLOSED.json in a folder, tools/closed.py of the series) builds the sealed commit only with their files, which
             # this job has no source for. Then materialize compares the tree without every closed dest with UPSTREAM.json's exported_tree_open, stops on any
             # difference and prints "<dest> not verified" (the series' rule, tools/engine.py:69-75): this checks the rebuilt tree is that one and says the
@@ -641,14 +689,14 @@ jobs:
             else
               open="$(python -c 'import json; print(json.load(open("series/UPSTREAM.json", encoding="utf-8"))["exported_tree_open"])')"
               test "$(git -C engine rev-parse 'HEAD^{tree}')" = "$open" || {
-                echo "the series at ${{ steps.seal.outputs.series }} without its closed directories ($closed) does not rebuild its exported_tree_open $open"
+                echo "the series at ${{ steps.seal.outputs.series }} without its closed directories does not rebuild its exported_tree_open $open"
                 exit 1; }
-              echo "the sealed commit ${{ steps.seal.outputs.source }} holds the closed directories $closed: the rebuilt tree is the series' tree without them (exported_tree_open $open); the sealed commit itself is not verified here"
+              echo "the sealed commit ${{ steps.seal.outputs.source }} holds closed directories: the rebuilt tree is the series' tree without them (exported_tree_open $open); the sealed commit itself is not verified here"
             fi
           else
           git init -q engine
           cd engine
-          git remote add origin https://github.com/oss-invisible/firefox_antidetect_patch
+          git remote add origin https://github.com/oss-invisible/engine
           git sparse-checkout set --no-cone /scripts/ /python/mozbuild/
           python ../scripts/ci_git_network.py git fetch -q --depth 1 --filter=blob:none origin "${{ steps.seal.outputs.source }}"
           git checkout -q FETCH_HEAD
@@ -664,16 +712,20 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
-          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -m e2e tests/test_the_look_and_feel_integers_are_the_windows_code_of_the_engine_e2e.py
+          if STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -m e2e tests/test_the_look_and_feel_integers_are_the_windows_code_of_the_engine_e2e.py > look-and-feel.out 2>&1; then status=0; else status=1; fi
+          bash scripts/ci_verdict_only.sh look-and-feel.out
+          [ "$status" -eq 0 ]
       # THE JUGGLER CONSTANTS THE CORE DUPLICATES ARE THE ENGINE'S. tests/test_juggler_contract.py reads the engine's source and skips without a tree,
       # which is every other job: here the tree is the one rebuilt above at the sealed commit, so a skip is a guard that did not run, and fails the step.
       # No `-m e2e`: the file's tests are unit tests, and the marker would deselect them.
       - name: the Juggler constants the core duplicates are the engine's, and none of their tests skips
         run: |
           set -o pipefail
-          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_juggler_contract.py | tee contract.out
+          if STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_juggler_contract.py > contract.out 2>&1; then status=0; else status=1; fi
+          bash scripts/ci_verdict_only.sh contract.out
+          [ "$status" -eq 0 ]
           if grep -Eq "[0-9]+ skipped|^SKIPPED" contract.out; then
-            echo "tests/test_juggler_contract.py: a test skipped in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine, see the SKIPPED line above for why)."
+            echo "tests/test_juggler_contract.py: a test skipped in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine; run the test on a checkout of the engine to read why)."
             echo "Fix: make the engine's tree readable to EngineSource (tests/_engine_source.py) here; a guard that skips on every round checks nothing."
             echo "Rule: a constant the core duplicates from the Juggler changes together with the engine's, and a check that did not run is not a pass."
             exit 1
@@ -684,9 +736,11 @@ jobs:
       - name: the builds and language lists of the core are the engine's, and none of their tests skips
         run: |
           set -o pipefail
-          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_the_language_lists_are_firefoxs.py | tee language-lists.out
+          if STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_the_language_lists_are_firefoxs.py > language-lists.out 2>&1; then status=0; else status=1; fi
+          bash scripts/ci_verdict_only.sh language-lists.out
+          [ "$status" -eq 0 ]
           if grep -Eq "[0-9]+ skipped|^SKIPPED" language-lists.out || ! grep -Eq "[0-9]+ passed" language-lists.out; then
-            echo "tests/test_the_language_lists_are_firefoxs.py: a test skipped or none passed in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine, see the SKIPPED line above for why)."
+            echo "tests/test_the_language_lists_are_firefoxs.py: a test skipped or none passed in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine; run the test on a checkout of the engine to read why)."
             echo "Fix: make the engine's tree readable to EngineSource (tests/_engine_source.py) here; a guard that skips on every round checks nothing."
             echo "Rule: the builds and language lists the core answers are those of the Firefox of its engine, and a check that did not run is not a pass."
             exit 1
@@ -699,13 +753,15 @@ jobs:
       - name: what the core declares is what the engine reads, and none of these tests skips
         run: |
           set -o pipefail
-          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures \
+          if STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures \
             tests/test_gfx_device_is_declared.py::test_features_are_the_engines \
             tests/test_pref_types.py \
             tests/test_prefs_surface.py \
-            tests/test_first_run_is_declared.py | tee tree.out
+            tests/test_first_run_is_declared.py > tree.out 2>&1; then status=0; else status=1; fi
+          bash scripts/ci_verdict_only.sh tree.out
+          [ "$status" -eq 0 ]
           if grep -Eq "[0-9]+ skipped|^SKIPPED" tree.out || ! grep -Eq "[0-9]+ passed" tree.out; then
-            echo "A test of what the core declares skipped or none passed in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine, see the SKIPPED line above for why)."
+            echo "A test of what the core declares skipped or none passed in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine; run the test on a checkout of the engine to read why)."
             echo "Fix: make the engine's tree readable to EngineSource (tests/_engine_source.py) here; a guard that skips on every round checks nothing."
             echo "Rule: what the core declares changes together with the engine that reads it."
             exit 1
@@ -716,6 +772,8 @@ jobs:
       # job rebuilds the sealed one. A skip here is a guard that did not run, and fails the step; so does a ref that does not exist and a file that is
       # empty or names two lines.
       - name: the closed list of persona-file prefs the core sends is the engine's, and its test does not skip
+        env:
+          ENGINE_TOKEN: ${{ steps.engine-key.outputs.token }}
         run: |
           set -o pipefail
           ref="$(grep -Ev '^[[:space:]]*(#|$)' ci/engine-line || true)"
@@ -727,18 +785,23 @@ jobs:
           case "$ref" in
             *[!A-Za-z0-9._/-]*) echo "ci/engine-line names '$ref', which is not a ref"; exit 1 ;;
           esac
+          . scripts/ci_engine_git.sh
           git init -q series-line
-          python scripts/ci_git_network.py git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/firefox_antidetect_patch "$ref" || {
-            echo "ci/engine-line names '$ref' and the patch series has no such ref: change the line to the branch of the engine line of the release"
+          python scripts/ci_git_network.py git -C series-line fetch -q --depth 1 https://github.com/oss-invisible/engine "$ref" || {
+            echo "ci/engine-line names '$ref' and the engine's repository has no such ref: change the line to the branch of the engine line of the release"
             exit 1; }
           git -C series-line checkout -q FETCH_HEAD
           # The closed directories of the series are not in this tree (materialize says so and compares the rest with the series' exported_tree_open):
           # juggler/PersonaLive.js is in the open part.
-          python series-line/tools/engine.py materialize --into engine-line
-          STEALTH_FIREFOX_SRC="$PWD/engine-line" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py | tee live-prefs.out
+          python series-line/tools/engine.py materialize --into engine-line > "$RUNNER_TEMP/materialize-line.log" 2>&1 || {
+            echo "the series at '$ref' cannot be materialized (the engine's log is not printed: run its materialize at that ref)"
+            exit 1; }
+          if STEALTH_FIREFOX_SRC="$PWD/engine-line" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py > live-prefs.out 2>&1; then status=0; else status=1; fi
+          bash scripts/ci_verdict_only.sh live-prefs.out
+          [ "$status" -eq 0 ]
           if grep -Eq "[0-9]+ skipped|^SKIPPED" live-prefs.out || ! grep -Eq "[0-9]+ passed" live-prefs.out; then
-            echo "tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py: a test skipped or none passed in the job that has the tree of the series at '$ref' (see the SKIPPED line above for why)."
-            echo "Fix: the tree of that ref must hold juggler/PersonaLive.js (the line of the release must be one that has the persona file); a guard that skips on every round checks nothing."
+            echo "tests/test_the_live_prefs_of_the_core_are_the_closed_list_of_the_engine.py: a test skipped or none passed in the job that has the tree of the series at '$ref' (run it on a checkout of the engine to read why for why)."
+            echo "Fix: the tree of that ref must hold the persona file's preference list (the line of the release must be one that has the persona file); a guard that skips on every round checks nothing."
             exit 1
           fi
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4 (v4.3.0)
@@ -747,9 +810,14 @@ jobs:
           key: retail-mar-${{ steps.seal.outputs.version }}
       - name: the official set reads as the retail
         run: |
-          python engine/scripts/stock_parity.py --branding-against-retail \
-            src/invisible_core/branding/official/branding.zip \
-            "${{ steps.seal.outputs.version }}" ${{ steps.seal.outputs.platforms }}
+          if python engine/scripts/stock_parity.py --branding-against-retail \
+               src/invisible_core/branding/official/branding.zip \
+               "${{ steps.seal.outputs.version }}" ${{ steps.seal.outputs.platforms }} > branding.out 2>&1; then
+            echo "PASS: the official set reads as the retail"
+          else
+            echo "FAIL: the official set does not read as the retail (the engine's log is not printed: run its stock parity branding check on a checkout of the engine)"
+            exit 1
+          fi
 
   # A DEFAULT TEST REACHES NOTHING OUTSIDE THIS PROCESS, CHILDREN INCLUDED
   # ([B345]). invisible_core.testing.world refuses the engine, a display and the
@@ -972,6 +1040,7 @@ jobs:
       # The branch of the wrapper that commit is the head of (`main`, or the one a line names): the legs of the e2e run on the engine of the line's candidate
       # when it is not `main` (ci/engine-candidate.json, scripts/ci_engine_candidate.py).
       wrapper-branch: ${{ steps.wrapper.outputs.branch }}
+      engine: ${{ steps.engine.outputs.read }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -1006,9 +1075,37 @@ jobs:
       # the wrapper this core is proved with is the one that run proved. The text is scripts/verify_series_run.sh, the same file publish.yml's `gate`
       # runs, so a release repeats this check word for word. Downloaded with the job's token; a download
       # that fails is red, never a pass. A run with no plan is red.
+      # Whether this run may read the engine's repository, said once for `gate`, which names no event: a pull request from a fork may not.
+      # Into main the merge queue runs what is left out here; a line has no queue, so there the round is red.
+      - name: may this run read the engine
+        id: engine
+        env:
+          TRUSTED: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$TRUSTED" = "true" ]; then
+            echo "read=yes" >> "$GITHUB_OUTPUT"
+          elif [ "$BASE_REF" = "main" ]; then
+            echo "NOT CHECKED: this pull request comes from a fork and cannot read the engine: the merge queue runs branding-is-retail before anything is merged"
+            echo "read=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "FAIL .github/workflows/ci.yml: this pull request comes from a fork and cannot read the engine: a maintainer pushes the commit to a branch of this repository, and the round runs there"
+            exit 1
+          fi
+      # The run is one of the engine's private repository. No step here carries an `if:` (a check that can be skipped is no check), so what a pull
+      # request from a fork may not read is said in the values: no key, and `fork` tells the action and the script.
+      - id: engine-key
+        name: the key of the engine
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && vars.ENGINE_READ_CLIENT_ID || '' }}
+          private-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.ENGINE_READ_APP_KEY || '' }}
+          fork: ${{ !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
       - name: the series run it names ran that wrapper commit
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.engine-key.outputs.token }}
+          FORK_PR: ${{ !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+          BASE_REF: ${{ github.base_ref }}
         run: bash scripts/verify_series_run.sh
       # The rule is scripts/wrapper_job_needed.py, one for every event: a push, a pull request,
       # a merge group; an event it does not know is red. The base and the head are the pull
@@ -1051,6 +1148,7 @@ jobs:
     uses: ./.github/workflows/wrapper-on-this-core.yml
     secrets:
       TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
     with:
       wrapper-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
       wrapper-branch: ${{ needs.wrapper-job-needed.outputs.wrapper-branch }}
@@ -1333,6 +1431,7 @@ jobs:
           # The same condition as the `if:` of wrapper-on-this-core and wrapper-unit-on-this-core
           # (tests/test_the_wrapper_job_runs_on_the_core.py holds the two alike).
           WRAPPER_JOB_REQUIRED: ${{ needs.wrapper-job-needed.outputs.run == 'true' }}
+          ENGINE_READ: ${{ needs.wrapper-job-needed.outputs.engine }}
         run: |
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "tests: ${{ needs.tests.result }}"
@@ -1364,7 +1463,13 @@ jobs:
           test "${{ needs.regressions-prove.result }}" = "success"
           test "${{ needs.msix-host.result }}" = "success"
           test "${{ needs.arm64-host.result }}" = "success"
-          test "${{ needs.branding-is-retail.result }}" = "success"
+          # A pull request from a fork cannot read the engine, so branding-is-retail is skipped there and only there: wrapper-job-needed says
+          # so, and is red itself where no merge queue would run the job later.
+          if [ "$ENGINE_READ" = "no" ]; then
+            test "${{ needs.branding-is-retail.result }}" = "skipped"
+          else
+            test "${{ needs.branding-is-retail.result }}" = "success"
+          fi
           test "${{ needs.repair-through-the-installer.result }}" = "success"
           test "${{ needs.wheel-carries-the-tables.result }}" = "success"
           test "${{ needs.default-selection-stays-inside.result }}" = "success"
@@ -1395,7 +1500,9 @@ jobs:
         uses: ./.github/actions/verdict
         with:
           needs: ${{ toJSON(needs) }}
-          declared-skips: ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
+          declared-skips: |
+            ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
+            ${{ needs.wrapper-job-needed.outputs.engine == 'no' && needs.branding-is-retail.result == 'skipped' && 'branding-is-retail' || '' }}
       # THE SIGNED VERDICT publish.yml asks for: only of a round of an engine line or of the merge queue, and only when the
       # wrapper's tests ran on this core. A pull request never signs.
       - name: the version and the engine of the files to sign

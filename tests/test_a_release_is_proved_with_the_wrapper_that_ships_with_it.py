@@ -957,9 +957,9 @@ def test_artifact_id_names_the_live_release_plan_and_two_are_red():
 _FAKE_GH = r"""gh() {
   [ "$1" = "api" ] || { echo "gh $*: not an api call" >&2; return 2; }
   case "$2" in
-    repos/oss-invisible/firefox_antidetect_patch/actions/runs/*/artifacts*) cat "$FAKE/artifacts.json" ;;
-    repos/oss-invisible/firefox_antidetect_patch/actions/artifacts/*/zip) cat "$FAKE/plan.zip" ;;
-    repos/oss-invisible/firefox_antidetect_patch/actions/runs/*) cat "$FAKE/run.json" ;;
+    repos/oss-invisible/engine/actions/runs/*/artifacts*) cat "$FAKE/artifacts.json" ;;
+    repos/oss-invisible/engine/actions/artifacts/*/zip) cat "$FAKE/plan.zip" ;;
+    repos/oss-invisible/engine/actions/runs/*) cat "$FAKE/run.json" ;;
     *) echo "gh: unexpected $2" >&2; return 1 ;;
   esac
 }
@@ -988,7 +988,7 @@ def _series_step(tmp_path: Path, proof: dict, run: dict, artifacts: dict, plan_z
     steps = [x for x in jobs[job]["steps"] if x.get("name") == "the series run it names ran that wrapper commit"]
     assert len(steps) == 1, f"`{job}` of {workflow} has {len(steps)} steps named `the series run it names ran that wrapper commit`, not one"
     step = steps[0]
-    assert "GH_TOKEN" in step["env"] and "github.token" in step["env"]["GH_TOKEN"]
+    assert step["env"]["GH_TOKEN"] == "${{ steps.engine-key.outputs.token }}", "the run is in the engine's private repository: its token, and no other"
     assert VERIFY_SERIES_RUN.exists(), "scripts/verify_series_run.sh does not exist: the step of the two paths has no text of its own"
     core = tmp_path / "core"
     (core / "scripts").mkdir(parents=True)
@@ -1091,7 +1091,7 @@ def test_the_tag_path_runs_the_same_series_step_in_a_job_with_no_condition_and_u
 def test_the_two_called_wrapper_workflows_do_not_ask_the_series_themselves():
     for name in ("wrapper-on-this-core.yml", "wrapper-unit-on-this-core.yml"):
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
-        assert "check-release-plan" not in text and "firefox_antidetect_patch" not in text, f"{name} asks the series repository"
+        assert "check-release-plan" not in text and "firefox_antidetect_patch" not in text and "oss-invisible/engine" not in text, f"{name} asks the series repository"
 
 
 LISTED_ONE = {"total_count": 1, "artifacts": [{"id": 777, "name": "release-plan", "expired": False}]}

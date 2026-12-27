@@ -814,7 +814,7 @@ def read_wrapper_proof(path) -> str:
 #   "published" (published-gate.yml, on main, by hand, first attempt): the same keys, with "kind": "published", and in addition
 #   "release_tag": "firefox-<digits>" and "assets": {"<asset name>": "<64 lower-case hex sha256>", ...} (not empty): the bytes of the engine
 #   release that users download.
-SERIES_REPO = "oss-invisible/firefox_antidetect_patch"
+SERIES_REPO = "oss-invisible/engine"
 PLAN_ARTIFACT = "release-plan"
 PLAN_FILE = "release-plan.json"
 PLAN_KINDS = ("candidate", "published")

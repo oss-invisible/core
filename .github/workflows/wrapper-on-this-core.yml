@@ -21,12 +21,19 @@ on:
       TRACKING_LAB_KEY:
         description: "The seed of the laboratory key of the engine (invisible_core.testing.tracking). Without it the step that makes the key fails and says so."
         required: false
+      ENGINE_READ_APP_KEY:
+        description: "The key that reads the engine's private repository (.github/actions/engine-token). Read only by a round on the candidate of a new engine; without it that round is red."
+        required: false
 
 permissions:
   contents: read
 
 # A called workflow does not see the caller's `env`: the two values every job of ci.yml sets there are set again, the same.
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
   STEALTHFOX_SECURITY_STATE: ${{ github.workspace }}/ci/security-state
 
@@ -201,11 +208,24 @@ jobs:
       # is unpacked, the browser is sealed with the tag of the candidate (the seal the gate of the series gives its binary under test) and FF, INVPW_BINARY_PATH and
       # INVISIBLE_SEAL_FILE are set. A round whose wrapper is main, and a release (a tag, a manual run), runs on the engine the seal of this core names, published or red. A pointer that
       # is missing, a run without the artifact, a digest that differs, or a core of the engine this checkout does not contain is red, with where, what and how
-      # (scripts/ci_engine_candidate.py): there is no silent return to the published engine. The token reads the artifacts of the series (a public repository).
+      # (scripts/ci_engine_candidate.py): there is no silent return to the published engine. The candidate is in the engine's private repository, so a round
+      # that reads it makes a token of it first; a pull request from a fork cannot, and on a line, which has no merge queue, that is a red.
+      - name: a pull request from a fork cannot read the engine
+        if: inputs.wrapper-branch != '' && inputs.wrapper-branch != 'main' && hashFiles('ci/engine-candidate.json') != '' && !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        run: |
+          echo "FAIL .github/workflows/wrapper-on-this-core.yml: this pull request comes from a fork and cannot read the engine: a maintainer pushes the commit to a branch of this repository, and the round runs there"
+          exit 1
+      - id: engine-key
+        name: the key of the engine
+        if: inputs.wrapper-branch != '' && inputs.wrapper-branch != 'main' && hashFiles('ci/engine-candidate.json') != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - id: engine_plan
         name: which engine this round runs on (the candidate of the pointer, or the published one)
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.engine-key.outputs.token }}
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           WRAPPER_BRANCH: ${{ inputs.wrapper-branch }}
@@ -223,7 +243,7 @@ jobs:
       - name: the engine of the candidate the pointer names
         if: steps.engine_plan.outputs.mode == 'candidate'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.engine-key.outputs.token }}
           SEAL_TAG: ${{ steps.engine_plan.outputs.seal_tag }}
         run: |
           TEMP_DIR="$RUNNER_TEMP"

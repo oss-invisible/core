@@ -1616,6 +1616,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_that_checks_out_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a git fetch the server never answers did not fail: actions/checkout tried nothing again and the job stood until its time limit",
+  "fix": "oss-invisible/core@7f735cee04d50284b5c584769c5f24ae0f900e4e",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_headless_display_job_runs_the_real_xvfb_cases_behind_the_gate.py::test_a_job_of_ci_runs_the_real_xvfb_cases_of_test_headless_behind_the_gate",
   "os": [
    "linux",
@@ -3239,6 +3250,17 @@
   "fix": "oss-invisible/core@0227c552afd87794ec9960466e62667718060594",
   "pr": "oss-invisible/core#515",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_engine_key_is_read_only_by_trusted_code.py::test_the_series_is_read_from_the_engine_and_the_public_repository_only_for_releases",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The core's release and candidate rounds read the engine's series, its runs and its open defects from the public repository, which stops carrying the engine's code",
+  "fix": "oss-invisible/core@ee26f0e5c4e303d37e43bcdf9ab7bd3026abc863",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_the_browsers_output_pipe_is_closed_when_it_ends.py::test_the_read_end_is_closed_after_the_output_ends",

@@ -1,7 +1,8 @@
 # The engine and the wheels of the lines a repository downstream of the core tests on, named by one file (the pointer). Cite it by commit,
 #   uses: oss-invisible/core/.github/actions/engine-candidate@<40 hex>
 # after checkout and setup-python and BEFORE `pip install .`: the pin on the core is then already met by the wheel of the line. The job has
-# `permissions: contents: read, actions: read`. Without the pointer the action does nothing (mode=published): the caller fetches the published engine.
+# `permissions: contents: read, actions: read`, and passes `token:` (a token of the engine's repository, which is private) when the pointer is there.
+# Without the pointer the action does nothing (mode=published): the caller fetches the published engine.
 name: engine-candidate
 description: Installs the wheel of the core line and unpacks and seals the engine of the train the pointer names.
 inputs:
@@ -22,7 +23,11 @@ inputs:
     required: false
     default: src/invisible_core/seal.json
   token:
-    description: "Token that reads the artifacts of the runs"
+    description: "Token of the engine's repository (the output of .github/actions/engine-token): the engine is private"
+    required: false
+    default: ""
+  packages-token:
+    description: "Token that reads the artifacts of the runs of core and wrapper"
     required: false
     default: ${{ github.token }}
 outputs:
@@ -45,6 +50,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
+        PACKAGES_TOKEN: ${{ inputs.packages-token }}
         POINTER: ${{ inputs.pointer }}
         CORE: ${{ inputs.core }}
         WRAPPER: ${{ inputs.wrapper }}
@@ -53,6 +59,10 @@ runs:
       run: |
         set -euo pipefail
         case "$RUNNER" in Linux) OS=linux ;; Windows) OS=windows ;; *) echo "FAIL engine-candidate: no engine for $RUNNER"; exit 1 ;; esac
+        if [ -f "$POINTER" ] && [ -z "$GH_TOKEN" ]; then
+          echo "FAIL engine-candidate: $POINTER names a candidate of the engine, which is private, and this step passes no \`token\` (the output of .github/actions/engine-token)"
+          exit 1
+        fi
         TEMP_DIR="$RUNNER_TEMP"
         if command -v cygpath > /dev/null 2>&1; then TEMP_DIR="$(cygpath -m "$RUNNER_TEMP")"; fi
         python "$GITHUB_ACTION_PATH/../../../scripts/ci_engine_candidate.py" candidate --os "$OS" --pointer "$POINTER" --dest "$TEMP_DIR/engine-candidate" \

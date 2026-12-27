@@ -47,7 +47,7 @@ def test_the_line_file_holds_exactly_one_ref_and_says_when_to_change_it():
 
 def test_the_step_rebuilds_the_tree_of_the_ref_and_gives_it_to_the_test():
     run = _step()
-    assert "oss-invisible/firefox_antidetect_patch" in run and 'fetch -q --depth 1' in run
+    assert "oss-invisible/engine" in run and "firefox_antidetect_patch" not in run and 'fetch -q --depth 1' in run
     assert re.search(r"tools/engine\.py materialize --into engine-line", run)
     assert 'STEALTH_FIREFOX_SRC="$PWD/engine-line"' in run and "STEALTH_FIREFOX_COMMIT=HEAD" in run
     assert TEST in run and (ROOT / TEST).is_file()

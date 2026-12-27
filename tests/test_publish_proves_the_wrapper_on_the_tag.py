@@ -104,8 +104,11 @@ def test_the_round_publish_trusts_ran_both_wrapper_jobs():
     assert {E2E, UNIT, "wrapper-job-needed"} <= set(_needs(gate)), "ci.yml's `gate` does not wait for the wrapper jobs"
     verdict = next(s for s in gate["steps"] if s.get("uses") == "./.github/actions/verdict")
     # They may be skipped in the verdict only where they were not asked for.
+    # branding-is-retail reads the engine's private repository: it is skipped only where the job that decides it said the engine cannot be read
+    # (a pull request from a fork into main), and the merge queue runs it with the key (test_the_engine_key_is_read_only_by_trusted_code.py).
     assert _flat(verdict["with"]["declared-skips"]) == _flat(
-        "${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}")
+        "${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}"
+        "${{ needs.wrapper-job-needed.outputs.engine == 'no' && needs.branding-is-retail.result == 'skipped' && 'branding-is-retail' || '' }}")
     sign = next(s for s in gate["steps"] if s.get("id") == "sign")
     # And a round is signed only where they were: so every signed round ran them.
     assert _flat(sign["if"]).startswith("needs.wrapper-job-needed.outputs.run=='true'&&("), sign["if"]
