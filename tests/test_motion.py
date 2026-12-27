@@ -341,9 +341,9 @@ def check_peak_distribution(peaks: list[float], per_session: list[float]) -> Non
     """
     assert len(peaks) > 200, f"sample too small: {len(peaks)}"
     median = _pct(peaks, 0.5)
-    assert 0.18 < median < 0.40, f"median peak-speed position {median:.3f}"
+    assert 0.25 < median < 0.65, f"median peak-speed position {median:.3f}"
     early = sum(1 for p in peaks if p < 0.10) / len(peaks)
-    assert early < 0.08, f"{early:.1%} of movements peak in the first 10%"
+    assert early < 0.05, f"{early:.1%} of movements peak in the first 10%"
     late = sum(1 for p in peaks if p > 0.90) / len(peaks)
     assert late < 0.05, f"{late:.1%} of movements peak in the last 10%"
     assert _sd(peaks) > 0.03, f"peak position sd {_sd(peaks):.4f} - effectively fixed"
@@ -458,9 +458,9 @@ def check_duration_grows_with_distance(means: list[float]) -> None:
 # The two rates that must be neither exactly zero nor large. Numbers, and the
 # reasoning for each end, in the module docstring of ``_motion``.
 #
-#   backtracking: people measure a mean of 0.170 with a p95 of 0.53, on two
-#     movements of three, and the hand that does it least a mean of 0.069. The
-#     end of a movement is short corrections, and a part of each goes back. A
+#   backtracking: 1961 movements of people, 80 to 1100 px, measure a mean of
+#     0.128 with a p95 of 0.46, on 64 movements of 100. The end of a movement
+#     is short corrections, and a part of each goes back. A
 #     previous version of our own planner measured exactly 0.000000 on all
 #     12000 paths of a 300-seed sweep, because monotone progress was imposed by
 #     construction, and one stroke with an occasional overshoot 0.024.
@@ -482,7 +482,7 @@ def check_backtrack_rate(fractions: list[float], per_session: list[float]) -> No
         f"p95 backtracking {_pct(fractions, 0.95):.4f} - the pointer dithers"
     )
     share = sum(1 for b in fractions if b > 0) / len(fractions)
-    assert_in_band(share, 0.45, 0.85, label="share of paths that backtrack at all")
+    assert_in_band(share, 0.45, 0.75, label="share of paths that backtrack at all")
     # No session may be the one that never does it: "this install never
     # overshoots" is a per-install invariant, which is the thing being fixed.
     assert min(per_session) > 0.0, "some session never backtracks on any movement"

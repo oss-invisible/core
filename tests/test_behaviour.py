@@ -426,7 +426,7 @@ def test_speed_peaks_in_the_reach_not_at_the_start():
         ]
         peaks.append(speeds.index(max(speeds)) / len(speeds))
     med = statistics.median(peaks)
-    assert 0.18 < med < 0.38, f"median peak-speed position = {med:.3f}"
+    assert 0.25 < med < 0.70, f"median peak-speed position = {med:.3f}"
     # the very first step is essentially never the fastest
     assert sum(1 for v in peaks if v < 0.05) / len(peaks) < 0.05
 
