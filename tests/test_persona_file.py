@@ -1260,7 +1260,7 @@ def test_a_gpu_is_taken_while_the_browser_runs_when_a_device_of_it_decodes_av1_a
     assert change.fields == ("gpu",) and set(change.prefs) == {WEBGL_PERSONA_PREF}
 
 
-def test_a_gpu_no_device_of_which_decodes_av1_as_the_running_one_does_is_refused_and_is_whole_from_the_next_start(tmp_path):
+def test_a_gpu_that_decodes_av1_otherwise_is_refused_while_the_browser_runs_and_is_whole_from_the_next_start(tmp_path):
     """A codec of the machine holds from the next start. This machine's twelve threads admit no device of this Intel GPU that decodes AV1 as
     the running one does, so a page would read the GPU beside a decoder no real machine has with it: the change is refused with the reason,
     the running GPU stays, and the file still holds the new one for the next start."""
