@@ -35,7 +35,7 @@ import re
 import secrets
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Mapping, MutableMapping, Optional, Tuple
@@ -179,7 +179,8 @@ class _Refused(TrackingError):
 
 @dataclass(frozen=True)
 class Key:
-    text: str
+    #: The secret itself: never in the repr of a key, so no message and no log that holds a key holds its text.
+    text: str = field(repr=False)
     persona: str
     kind: str
     issued: int

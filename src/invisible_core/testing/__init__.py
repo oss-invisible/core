@@ -29,6 +29,7 @@ in `invisible_core/` imports it. It adds no dependency to the product, so it
 costs a wheel almost nothing; that is the price of the consumers being able to
 import it at all. `testing.tracking` signs a laboratory key with `cryptography`,
 a test dependency imported only when the run has the laboratory secret.
+`testing.hidden_keys` keeps the keys of a suite out of its log and its junit file.
 """
 from __future__ import annotations
 
