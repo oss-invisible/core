@@ -70,6 +70,9 @@
    "WEBRENDER_ANGLE_METAL",
    "WEBRENDER_ANGLE_GL"
   ],
+  "features_since": {
+   "WEBRENDER_ANGLE_GL": 162
+  },
   "weights": "The weights the profile draws the devices with are data/machine/gpu_devices.json, written by scripts/tables/mozilla_hardware.py from Firefox's public hardware report; `family` is the report's name of the device's GPU family, which is gpu-db's (the database the report names its families with, which counts 5917 in gen9-kabylake-gt1.5), and families of CPUs Windows 11 does not support are left out. The thread counts a device comes with are data/machine/threads.json, written by scripts/tables/processor_threads.py from the processors of its family.",
   "left_out": {
    "mtl_8826": "Meteor Lake reports 'Intel(R) Arc(TM) Graphics' on most machines, which sanitizes to the Arc A750 bucket, not HD Graphics",
