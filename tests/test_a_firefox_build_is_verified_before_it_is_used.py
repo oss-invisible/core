@@ -11,6 +11,8 @@ Held here, with a throwaway key made by gpg so the tests need no network:
   * an installer with another sha256 than its line is refused, and nothing is unpacked;
   * a bad signature stops the run before the installer is downloaded;
   * the committed release key is the key of the committed fingerprint;
+  * a localized build (`--locale`) goes through the same checks, on the signed line of its own path; a language
+    the signed file does not name, and a name that is not a language, are refused;
   * the Linux build (`linux-x86_64/en-US/firefox-<version>.tar.xz`) goes through the same checks: its line is
     the signed line of exactly that path, a tampered archive is refused, a tar member that is absolute or has
     `..` is refused, a download that fails exits non-zero with "reference unavailable", and Windows is as before.
@@ -404,3 +406,64 @@ def test_windows_is_unchanged(keys, tmp_path):
     assert info["platform"] == "win64" and info["file"] == INSTALLER_PATH and info["file_sha256"] == INSTALLER_SHA
     assert info["installer_sha256"] == INSTALLER_SHA and info["install_dir"] == "extracted/core"
     assert info["binary"] == "extracted/core/firefox.exe"
+
+
+# --------------------------------------------------------------------------- a localized build
+
+
+LOCALIZED = b"MZ not a real installer either, the German one"
+LOCALIZED_SHA = hashlib.sha256(LOCALIZED).hexdigest()
+LOCALIZED_PATH = f"win64/de/Firefox Setup {VERSION}.exe"
+
+
+def _fetch_locale(keys, tmp_path, locale, served_bytes=LOCALIZED, asked=None):
+    served = tmp_path / "served"
+    served.mkdir()
+    sums, asc = _sign(keys["release"], _sums_text() + f"{LOCALIZED_SHA}  {LOCALIZED_PATH}\n", served)
+    asked = [] if asked is None else asked
+    return fb.fetch(VERSION, tmp_path / "work", get=_serve(sums, asc, served_bytes, asked), unpack=_unpacker([]),
+                    key=keys["release"]["key"], fingerprint=keys["release"]["fingerprint"], locale=locale)
+
+
+def test_a_localized_build_is_fetched_on_its_own_signed_line(keys, tmp_path):
+    asked: list = []
+    info = _fetch_locale(keys, tmp_path, "de", asked=asked)
+    assert asked[-1] == f"{fb.BASE}{VERSION}/win64/de/Firefox%20Setup%20{VERSION}.exe"
+    assert info["locale"] == "de" and info["file"] == LOCALIZED_PATH and info["file_sha256"] == LOCALIZED_SHA
+    assert info["sums_line"] == f"{LOCALIZED_SHA}  {LOCALIZED_PATH}" and info["signature"]["verified"] is True
+    assert info["binary"] == "extracted/core/firefox.exe"
+
+
+def test_the_english_installer_is_not_the_localized_one(keys, tmp_path):
+    with pytest.raises(fb.VerifyError, match="is not the"):
+        _fetch_locale(keys, tmp_path, "de", served_bytes=INSTALLER)
+    assert not (tmp_path / "work" / "build.json").exists()
+
+
+def test_a_language_the_signed_file_does_not_name_is_refused(keys, tmp_path):
+    asked: list = []
+    with pytest.raises(fb.VerifyError, match="no line"):
+        _fetch_locale(keys, tmp_path, "ja", asked=asked)
+    assert len(asked) == 2, asked  # nothing but SHA256SUMS and its signature
+
+
+@pytest.mark.parametrize("locale", ["", "..", "de/..", "../en-US", "de%2F..", "DE", "de "])
+def test_a_name_that_is_not_a_language_is_refused_before_any_download(tmp_path, locale):
+    asked: list = []
+    with pytest.raises(fb.VerifyError, match="not the name of a language"):
+        fb.fetch(VERSION, tmp_path / "work", get=lambda url, dest: asked.append(url), locale=locale)
+    assert asked == [] and not (tmp_path / "work").exists()
+
+
+def test_the_language_folders_of_a_release_are_names():
+    for locale in ("en-US", "de", "ja", "ar", "pt-BR", "zh-CN", "ca-valencia", "ja-JP-mac", "szl"):
+        assert fb.build_path(VERSION, "win64", locale) == f"win64/{locale}/Firefox Setup {VERSION}.exe"
+    assert fb.build_path(VERSION, "linux-x86_64", "de") == f"linux-x86_64/de/firefox-{VERSION}.tar.xz"
+
+
+def test_the_language_is_english_unless_it_is_given(monkeypatch):
+    seen: list = []
+    monkeypatch.setattr(fb, "fetch", lambda version, work, **kw: seen.append(kw["locale"]) or {})
+    fb.main(["fetch", "--version", VERSION, "--work", "w", "--platform", "win64"])
+    fb.main(["fetch", "--version", VERSION, "--work", "w", "--platform", "win64", "--locale", "pt-BR"])
+    assert seen == ["en-US", "pt-BR"]
