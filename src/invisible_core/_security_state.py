@@ -100,7 +100,6 @@ from .constants import (
     SECURITY_STATE_RESULT_NAME,
 )
 from .seal import active_seal
-from ._user_dirs import is_closed
 from ._waits import about_to_wait
 
 __all__ = ["Ready", "SecurityStateError", "ensure_security_state", "place_security_state", "update_security_state"]
@@ -338,18 +337,14 @@ def _read_manifest(directory: Path) -> Optional[dict]:
 
 
 def _generated_ok(directory: Path) -> bool:
-    try:
-        return directory.is_dir() and (directory / SECURITY_STATE_RESULT_NAME).is_file()
-    except OSError:
-        return False    # one an earlier core left closed to this user (see _user_dirs) is no generation
+    return directory.is_dir() and (directory / SECURITY_STATE_RESULT_NAME).is_file()
 
 
 def _is_complete(directory: Path) -> bool:
-    """A version is whole with its manifest and at least one generation, one left closed to this user (see _user_dirs) included: the data is there,
-    and `_ensure_generated` makes a generation this user can read."""
+    """A version is whole with its manifest and at least one generation."""
     if _read_manifest(directory) is None:
         return False
-    return any(_generated_ok(g) or is_closed(g) for g in directory.glob(GENERATED_PREFIX + "*"))
+    return any(_generated_ok(g) for g in directory.glob(GENERATED_PREFIX + "*"))
 
 
 def _versions(root: Path) -> List[_Version]:
@@ -500,8 +495,7 @@ def _ensure_generated(version: Path, eng: _Engine, now: datetime) -> Path:
     if have is not None and not _older_than(_made_utc(have, _read_manifest(version) or {}), now, RENEW_AFTER_S):
         return have
     name = _generated_name(eng.id)
-    plain = have is None and not is_closed(version / name)
-    destination = version / (name if plain else "%s.%s" % (name, _utc(now).replace("-", "").replace(":", "")))
+    destination = version / (name if have is None else "%s.%s" % (name, _utc(now).replace("-", "").replace(":", "")))
     if not _generated_ok(destination):
         staging = _asset.new_staging(_root(), STAGING_PREFIX)
         try:

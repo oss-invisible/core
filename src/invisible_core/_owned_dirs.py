@@ -46,8 +46,6 @@ import tempfile
 import threading
 from typing import Iterable, Optional
 
-from ._user_dirs import make_user_dir
-
 # Fixed at import: the lock calls are the ones of the system this runs on, and a
 # test that stands in for another platform must not change which are used.
 _WINDOWS = sys.platform == "win32"
@@ -192,7 +190,7 @@ def named_dir(path) -> bool:
         with _held_guard:
             if _key(path) in _held:
                 return False
-        make_user_dir(path, parents=True, exist_ok=True)
+        os.makedirs(path, mode=0o700, exist_ok=True)
         hold_dir(path)
     return True
 

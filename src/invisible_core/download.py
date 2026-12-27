@@ -6,7 +6,6 @@ import http.client
 import os
 import platform
 import re
-import shlex
 import shutil
 import stat
 import sys
@@ -22,7 +21,6 @@ import urllib3.exceptions
 
 from . import _trust, environment
 from ._owned_dirs import LOCK_NAME, hold_dir, release_owned_dir, sweep_locked
-from ._user_dirs import is_closed, new_kept_dir, open_dir
 
 # The four GEOIP_* names went with the geoip half on 2026-07-27 and stayed
 # imported here, unused, ever since. They are not a back-compat re-export -
@@ -117,11 +115,7 @@ def cache_dir_for_seal(seal: Seal | None = None) -> Path:
     different expectation is not rejected, it is never looked at.
     """
     s = seal or active_seal()
-    return open_dir(_named_cache_dir(s))
-
-
-def _named_cache_dir(seal: Seal) -> Path:
-    return engine_root() / f"{seal.tag}_{seal.upstream_version}_{seal.build_id}"
+    return engine_root() / f"{s.tag}_{s.upstream_version}_{s.build_id}"
 
 
 def release_asset_urls(owner: str, repo: str, tag: str, asset_name: str,
@@ -715,29 +709,6 @@ def ensure_binary(version: str | None = None, progress=None, status=None,
     if adopted is not None:
         return adopted
 
-    closed = _named_cache_dir(seal)
-    if closed == version_dir:
-        return _download_engine(seal, asset, version_dir, entry, progress, _phase)
-    _note(f"invisible-core: {closed} cannot be read by this user (made from an administrator terminal); downloading into {version_dir.name}")
-    try:
-        return _download_engine(seal, asset, version_dir, entry, progress, _phase)
-    except Exception as exc:
-        raise RuntimeError(_closed_cache_message(closed, exc)) from exc
-
-
-def _closed_cache_message(closed: Path, exc: BaseException) -> str:
-    """One line: which directory, why it cannot be read, why no second copy was made, and the command that removes it."""
-    if sys.platform == "win32":
-        who, command = "an administrator terminal made it", f'Remove-Item -Recurse -Force "{closed}" from an administrator PowerShell'
-    else:
-        who, command = "another user made it, e.g. with sudo", f"sudo rm -rf {shlex.quote(str(closed))}"
-    why = (str(exc).strip().splitlines() or [type(exc).__name__])[0]
-    return (f"invisible-core: this user cannot read the engine cache {closed} ({who}) and a second copy could not be made ({why}); "
-            f"remove it with: {command}")
-
-
-def _download_engine(seal: Seal, asset: Asset, version_dir: Path, entry: Path, progress, _phase) -> Path:
-    """The cold path of `ensure_binary`: download, verify, extract into a tree of its own and move it to `version_dir`."""
     # Only a download writes into the engine store, so its housekeeping runs
     # here and not on a warm launch: a store mounted read-only is never written
     # by a launch whose tree is already stamped (it used to be swept on every
@@ -751,14 +722,14 @@ def _download_engine(seal: Seal, asset: Asset, version_dir: Path, entry: Path, p
     # pid and a name made of the pid alone would be the other one's live tree.
     # A tree left by a dead process is the sweep's to remove, not this one's.
     engine_root().mkdir(parents=True, exist_ok=True)
-    tmp_dir = Path(new_kept_dir(f".tmp-{seal.tag}-{os.getpid()}-", engine_root()))
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f".tmp-{seal.tag}-{os.getpid()}-", dir=engine_root()))
     # In use from its creation until the move: a sweep by another process, in
     # whatever PID namespace, asks this lock and leaves the tree alone.
     try:
-        # On POSIX the tree is made readable by its owner only, and it becomes
-        # the engine directory: it takes the bits that mkdir gives under the
-        # same umask, so a cache shared by several users stays readable by the
-        # others.
+        # mkdtemp makes the tree readable by its owner only, and this tree
+        # becomes the engine directory: it takes the bits that mkdir gives
+        # under the same umask, so a cache shared by several users stays
+        # readable by the others.
         os.chmod(tmp_dir, stat.S_IMODE(engine_root().stat().st_mode))
         hold_dir(tmp_dir)
     except BaseException:
@@ -866,7 +837,7 @@ def iter_cached_engines():
         if not d.is_dir() or d.name in STATE_DIRS or d.name.startswith(".tmp-"):
             continue
         ident = None
-        for rel in () if is_closed(d) else set(DEFAULT_ENTRY_REL.values()):
+        for rel in set(DEFAULT_ENTRY_REL.values()):
             if (d / rel).exists():
                 try:
                     ident = read_engine_identity(d / rel)
@@ -893,6 +864,5 @@ def clear_cache(tag: str | None = None, *, everything: bool = False) -> list:
     for d, _ident in iter_cached_engines():
         if everything or _tree_belongs_to_tag(d.name, want):
             shutil.rmtree(d, ignore_errors=True)
-            if not is_closed(d):    # closed to this user: still there
-                removed.append(d)
+            removed.append(d)
     return removed
