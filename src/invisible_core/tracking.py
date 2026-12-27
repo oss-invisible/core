@@ -105,7 +105,7 @@ Your email: you need a GitHub account and sign in on github.com; the server read
 address, once, and keeps no GitHub access token. Your key is tied to that email.
 
 Your key: it lasts 30 days and is renewed by itself. If your diaries stop reaching the server, it is no longer renewed
-and the browser no longer starts.
+and launches stop.
 
 Your IP address: when it creates your key, the server also records the IP address the request comes from, with the
 date. Only then, never at a renewal or with a diary. It is removed 12 months after your last diary (or after your
