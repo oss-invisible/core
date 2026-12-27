@@ -497,6 +497,12 @@ def test_xvfb_workarounds_absent_on_windows(monkeypatch):
     # blocklist from the declaration (tests/test_webgl_not_decided_by_host_blocklist.py).
 
 
+#: The one ``security.sandbox.*`` pref of a session, the same for every seed and both systems (F508): it is no sandbox level.
+#: At Firefox 162 its one reader outside the tests is the infobar of ``SandboxUtils.maybeWarnAboutMissingUserNamespaces``
+#: (security/sandbox/common/SandboxUtils.sys.mjs), which only Linux shows. Any other key of the prefix is red.
+ONLY_A_BAR_OF_THE_SANDBOX = {"security.sandbox.warn_unprivileged_namespaces": False}
+
+
 # ──────────────────────────────────────────────────────────────────────
 #  Windows virtual-desktop workarounds
 # ──────────────────────────────────────────────────────────────────────
@@ -507,13 +513,13 @@ def test_xvfb_workarounds_absent_on_windows(monkeypatch):
 def test_the_hidden_desktop_writes_no_sandbox_pref_on_windows(monkeypatch, virtual_display):
     # VD1: the hidden desktop is made to fit the browser's own sandbox
     # (``_headless._label_the_hidden_desktop``), so Firefox's own levels apply (content 9,
-    # GPU 2) and the core writes no ``security.sandbox.*`` key. On a desktop with no Low
+    # GPU 2) and the core writes no ``security.sandbox.*`` key that sets a level. On a desktop with no Low
     # label retail 159.0's GPU process dies (3 of 3 launches), so the label is the fix,
     # not lower levels.
     monkeypatch.setattr(sys, "platform", "win32")
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, virtual_display=virtual_display, timezone="America/New_York")
-    assert [k for k in prefs if k.startswith("security.sandbox.")] == []
+    assert {k: v for k, v in prefs.items() if k.startswith("security.sandbox.")} == ONLY_A_BAR_OF_THE_SANDBOX
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -616,12 +622,12 @@ def test_xvfb_workarounds_caller_can_override(monkeypatch):
 
 @pytest.mark.unit
 def test_virtual_display_writes_no_sandbox_pref_on_linux(monkeypatch):
-    # VD3: Even when True, Linux writes no ``security.sandbox.*`` pref: Firefox's own
+    # VD3: Even when True, Linux writes no ``security.sandbox.*`` pref that sets a level: Firefox's own
     # defaults apply under Xvfb.
     monkeypatch.setattr(sys, "platform", "linux")
     p = generate_profile(seed=42)
     prefs = translate_profile_to_prefs(p, virtual_display=True, timezone="America/New_York")
-    assert [k for k in prefs if k.startswith("security.sandbox.")] == []
+    assert {k: v for k, v in prefs.items() if k.startswith("security.sandbox.")} == ONLY_A_BAR_OF_THE_SANDBOX
 
 
 # ──────────────────────────────────────────────────────────────────────

@@ -653,7 +653,7 @@ class _WindowsVirtualDesktop:
     alternate desktop (``CreateAltDesktop`` in sandbox/win/src/window.cc,
     alternate_desktop.cc). The browser's own sandbox levels (content 9,
     GPU 2) then apply on it unchanged, and the core writes no
-    ``security.sandbox.*`` pref.
+    ``security.sandbox.*`` level.
 
     ⛔ ``SetThreadDesktop`` on the launching thread is NOT enough, and that is
     the mistake this class replaces for the second time: with ``lpDesktop``

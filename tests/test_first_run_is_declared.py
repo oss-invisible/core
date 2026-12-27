@@ -8,6 +8,12 @@ coord/firstrun/first_run_probe.py (the reasons are next to the prefs in
 prefs.py): `browser.preonboarding.enabled` false alone gives way to the legacy
 data-reporting flow (a privacy tab, or a bar at 60 s that takes 40 px of
 innerHeight); the two `termsofuse.accepted*` silence both flows.
+
+The profile is also one already in use, so no launch of it puts a bar of the
+first days over the page: the bar that offers the session of before, which
+Firefox shows once after a normal quit, and the bar of a Linux without
+unprivileged user namespaces, which no Windows has. Both take a strip of
+innerHeight on the second launch of a profile that is kept.
 """
 from __future__ import annotations
 
@@ -32,6 +38,13 @@ FIRST_RUN = {
     "termsofuse.firstAcceptedDate": "1785573000000",
 }
 
+#: The prefs of a profile already in use that keep the bars of its second launch from the page.
+PROFILE_IN_USE = {
+    "browser.startup.couldRestoreSession.count": 2,
+    "security.sandbox.warn_unprivileged_namespaces": False,
+}
+DECLARED = {**FIRST_RUN, **PROFILE_IN_USE}
+
 #: The targeting of the rollout updated-privacy-notice-notification-dec-2026 (main/nimbus-desktop-experiments of
 #: firefox.settings.services.mozilla.com): a Firefox of version 162 or later shows its bar to an acceptance older than this.
 _NOTICE_SHOWN_TO_ACCEPTANCES_BEFORE = 1797249600000
@@ -45,13 +58,13 @@ def test_always_emitted_and_equal_on_win32_and_linux(monkeypatch, seed, virtual_
         monkeypatch.setattr(sys, "platform", platform)
         prefs = translate_profile_to_prefs(generate_profile(seed=seed), timezone="America/New_York",
                                            virtual_display=virtual_display)
-        seen[platform] = {k: prefs.get(k, "<absent>") for k in FIRST_RUN}
-    assert seen["win32"] == FIRST_RUN
+        seen[platform] = {k: prefs.get(k, "<absent>") for k in DECLARED}
+    assert seen["win32"] == DECLARED
     assert seen["linux"] == seen["win32"]
 
 
 def test_declared_in_the_baseline_not_by_a_platform_table():
-    for k, v in FIRST_RUN.items():
+    for k, v in DECLARED.items():
         assert _BASELINE.get(k) == v, k
         assert type(_BASELINE[k]) is type(v), k
 
@@ -87,3 +100,20 @@ def test_the_acceptance_is_still_valid_for_the_engines_firefox():
     assert when.year >= oldest
     # the switch the pref drives is still read where the modal is decided
     assert 'getBoolPref("browser.preonboarding.enabled"' in policy
+
+
+@pytest.mark.skipif(_SOURCE.unavailable() is not None, reason=_SOURCE.unavailable() or "")
+def test_the_engine_still_decides_the_two_bars_by_these_prefs():
+    """A Firefox that offers the session of before on another count, or warns about user namespaces without asking the
+    pref, fails here instead of bringing a bar back over the page of a second launch."""
+    firefox_js = _SOURCE.show("browser/app/profile/firefox.js")
+    onboarding = _SOURCE.show("browser/components/asrouter/modules/OnboardingMessageProvider.sys.mjs")
+    sandbox = _SOURCE.show("security/sandbox/common/SandboxUtils.sys.mjs")
+    assert firefox_js and onboarding and sandbox, "sources not in %s" % _SOURCE.commit
+    # the bar is offered while the count is 1, and a new profile starts below it
+    assert "'browser.startup.couldRestoreSession.count'|preferenceValue == 1" in onboarding
+    assert _firefox_js_int(firefox_js, "browser.startup.couldRestoreSession.count") == 0
+    assert _BASELINE["browser.startup.couldRestoreSession.count"] > 1
+    # the warning returns before it looks at the kernel when the pref is false
+    assert '"security.sandbox.warn_unprivileged_namespaces"' in sandbox
+    assert "if (!kSandboxUserNamespacesPrefValue) {" in sandbox

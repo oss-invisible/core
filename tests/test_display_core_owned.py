@@ -67,10 +67,12 @@ def test_no_other_pref_changes_between_true_and_false(monkeypatch, platform):
     on, off = _compose(virtual_display=True), _compose(virtual_display=False)
     assert on.get(KEY) is True and off.get(KEY) is False
     # Nothing but the declaration differs, on every platform: the whole dicts, key by key. The hidden desktop is made to fit
-    # the browser's own sandbox, so no platform table adds prefs for it (no security.sandbox.* key on either side).
+    # the browser's own sandbox, so no platform table adds prefs for it: the one security.sandbox.* key on either side is
+    # the one every profile in use has, which turns off a bar and no level (test_prefs.ONLY_A_BAR_OF_THE_SANDBOX).
     assert {k: v for k, v in on.items() if k != KEY} == {k: v for k, v in off.items() if k != KEY}
-    assert not [k for k in on if k.startswith("security.sandbox.")]
-    assert not [k for k in off if k.startswith("security.sandbox.")]
+    for composed in (on, off):
+        assert {k: v for k, v in composed.items() if k.startswith("security.sandbox.")} == {
+            "security.sandbox.warn_unprivileged_namespaces": False}
 
 
 @pytest.mark.parametrize("virtual_display", [True, False])
