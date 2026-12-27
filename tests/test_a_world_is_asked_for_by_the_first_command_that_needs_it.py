@@ -18,7 +18,7 @@ import pytest
 
 from _closed_world import check_command
 
-from invisible_core.juggler.connection import Connection, EventListeners, ProtocolError, TargetClosedError
+from invisible_core.juggler.connection import Connection, EventListeners, Interrupted, ProtocolError, TargetClosedError
 from invisible_core.juggler.injected import CALLER_WORLD, UTILITY_WORLD, FrameDetached, InjectedScript
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
@@ -35,6 +35,9 @@ class _Reply:
 
     def __init__(self, error=None):
         self.error = error
+
+    def closed(self):
+        return False
 
     def outcome(self):
         if self.error is not None:
@@ -96,6 +99,9 @@ class _Engine(EventListeners):
 
     def made(self, name, context, *, frame=F):
         self._world(frame, context, name)
+
+    def attach(self, frame=F):
+        self.dispatch_event("Page.frameAttached", {"frameId": frame}, S)
 
     def _world(self, frame, context, name):
         self.dispatch_event("Runtime.executionContextCreated",
@@ -205,6 +211,126 @@ def test_any_other_refusal_ends_the_wait_with_it(refusal):
     engine.heard()
     engine.answer[0](_Reply(refusal))
     assert waiting.ended().error is refusal
+
+
+@pytest.mark.parametrize("wait, world, kind", WAITS)
+def test_two_waits_for_one_world_send_one_ask_and_both_get_it(wait, world, kind):
+    engine = _Engine()
+    inj = _injected(engine)
+    engine.document()
+    first = _Waiting(lambda: getattr(inj, wait)(F, timeout=None))
+    second = _Waiting(lambda: getattr(inj, wait)(F, timeout=None))
+    engine.heard()
+    inj._contexts_changed.settled()
+    inj._contexts_changed.settled()
+    engine.silent()
+    engine.made(world, "c7")
+    assert first.ended().got == "c7" and second.ended().got == "c7"
+    assert len(engine.asked) == 1
+
+
+def test_two_waits_for_one_world_both_end_with_the_refusal_of_their_one_ask():
+    engine = _Engine()
+    inj = _injected(engine)
+    engine.document()
+    first = _Waiting(lambda: inj.context_id(F, timeout=None))
+    second = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    inj._contexts_changed.settled()
+    inj._contexts_changed.settled()
+    refusal = ProtocolError(ASK + ": no such command")
+    engine.answer[0](_Reply(refusal))
+    assert first.ended().error is refusal and second.ended().error is refusal
+    assert len(engine.asked) == 1
+
+
+def test_a_true_refusal_is_given_to_a_later_wait_with_nothing_sent_until_the_next_document():
+    engine = _Engine()
+    inj = _injected(engine)
+    engine.document()
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    refusal = ProtocolError(ASK + ": no such command")
+    engine.answer[0](_Reply(refusal))
+    assert waiting.ended().error is refusal
+    with pytest.raises(ProtocolError) as again:
+        inj.context_id(F, timeout=None)
+    assert again.value is refusal
+    engine.silent()
+    engine.document(context="main-2")
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    engine.made(UTILITY_WORLD, "c2")
+    assert waiting.ended().got == "c2"
+
+
+@pytest.mark.parametrize("ending", [
+    Interrupted("Page.dialogOpened", {}),
+    TargetClosedError("Target page, context or browser has been closed"),
+    ProtocolError(ASK + ": Failed to find frame with id = " + F),
+])
+def test_a_reply_that_only_ends_a_wait_does_not_stand_for_the_next_one(ending):
+    engine = _Engine()
+    inj = _injected(engine)
+    engine.document()
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    inj._contexts_changed.settled()
+    engine.answer[0](_Reply(ending))
+    later = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    engine.made(UTILITY_WORLD, "c1")
+    assert later.ended().got == "c1", later.error
+    waiting.ended()
+
+
+def test_a_frame_that_left_and_came_back_is_asked_again():
+    engine = _Engine()
+    inj = _injected(engine)
+    engine.document()
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    engine.detach()
+    assert isinstance(waiting.ended().error, FrameDetached)
+    engine.attach()
+    engine.document()
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    engine.made(UTILITY_WORLD, "c2")
+    assert waiting.ended().got == "c2", waiting.error
+
+
+def test_an_ask_sent_before_the_first_document_stands_for_it():
+    engine = _Engine()
+    inj = _injected(engine)
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    inj._contexts_changed.settled()
+    engine.document()
+    inj._contexts_changed.settled()
+    engine.silent()
+    engine.made(UTILITY_WORLD, "c1")
+    assert waiting.ended().got == "c1"
+
+
+def test_an_ask_that_could_not_be_sent_leaves_nothing_behind():
+    engine = _Engine()
+    inj = _injected(engine)
+    engine.document()
+    send, broken = engine.post, TargetClosedError("Target page, context or browser has been closed")
+
+    def post(method, params=None, session=None, on_done=None):
+        raise broken
+
+    engine.post = post
+    with pytest.raises(TargetClosedError) as raised:
+        inj.context_id(F, timeout=None)
+    assert raised.value is broken
+    engine.post = send
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    engine.made(UTILITY_WORLD, "c1")
+    assert waiting.ended().got == "c1", waiting.error
 
 
 def test_a_frame_that_left_is_not_asked_for():

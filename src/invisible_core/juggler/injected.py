@@ -267,6 +267,22 @@ class PendingRemote:
         return self._injected._result(response)
 
 
+class _Ask:
+    """One `Runtime.ensureExecutionContext` this sent: how many documents of the frame had been announced then, and the
+    reply once it is in. Both under `_contexts_changed`."""
+
+    __slots__ = ("documents", "reply")
+
+    def __init__(self, documents: int) -> None:
+        self.documents: Optional[int] = documents       # None once it could not be sent
+        self.reply: Optional[PendingReply] = None
+
+    def covers(self, documents: int) -> bool:
+        """Whether it still stands for a wait that sees `documents`. An ask sent before the first document was announced
+        stands for that first one too while it has no reply."""
+        return self.documents == documents or (self.documents == 0 and self.reply is None)
+
+
 class InjectedScript:
     """One `InjectedScript` per frame, in the utility world."""
 
@@ -292,6 +308,10 @@ class InjectedScript:
         #: for a world asks again when it changes: a world made on request is not made in the next document. Under
         #: `_contexts_changed`.
         self._documents: dict = {}
+        #: (frameId, worldName) -> the ask of that world that stands (`_Ask`): one for a document of the frame, however
+        #: many waits there are for it. It goes when the world is born, when the frame leaves, and when its reply is
+        #: nothing to give a later wait (`_stands`). Under `_contexts_changed`.
+        self._asked: dict = {}
         #: frameId -> (executionContextId it was built in, objectId)
         #:
         #: ⛔ THE CONTEXT IS PART OF THE KEY, AND IT IS NOT BOOKKEEPING: it is
@@ -356,6 +376,8 @@ class InjectedScript:
                 self._gone.popitem(last=False)
             for key in [k for k in self.contexts if k[0] == frame_id]:
                 self.contexts.pop(key, None)
+            for key in [k for k in self._asked if k[0] == frame_id]:
+                self._asked.pop(key, None)
             self._handle.pop(frame_id, None)
             self._documents.pop(frame_id, None)
             self._contexts_changed.notify_all()
@@ -368,6 +390,7 @@ class InjectedScript:
                 if not name:
                     self._documents[frame_id] = self._documents.get(frame_id, 0) + 1
                 self.contexts[(frame_id, name)] = p["executionContextId"]
+                self._asked.pop((frame_id, name), None)
                 self._contexts_changed.notify_all()
         elif method == "Page.frameAttached":
             # The same id announced again (the iframe of a crashed process navigates anew) is a frame again.
@@ -558,7 +581,10 @@ class InjectedScript:
 
         ⛔ A WORLD IS MADE WHEN IT IS FIRST ASKED FOR, not at the birth of
         every document. With none to use, `Runtime.ensureExecutionContext` goes
-        out, and once more for each document of the frame announced while this
+        out, once for a document of the frame and a world, however many waits
+        there are for it: they sleep behind the same ask (`_asked`), and one
+        that comes after a true refusal is given that refusal with nothing
+        sent. Once more for each document of the frame announced while this
         waits. The context is then taken from its creation event, as any other;
         the reply is read only for a refusal.
 
@@ -570,9 +596,10 @@ class InjectedScript:
         found it destroyed and waited for the next one of a frame that was gone."""
         key = (frame_id, world)
         sleeping = waiting.Sleeps(self._contexts_changed)
-        asked = None            # the documents the frame had when the world was last asked for
-        replies: list = []      # to the asks, read on this thread
+        mine: Optional[_Ask] = None     # the ask this wait is behind
+        heard = None                    # its reply, once read on this thread
         while True:
+            send = False
             with self._contexts_changed:
                 while True:
                     if frame_id in self._gone:
@@ -583,27 +610,61 @@ class InjectedScript:
                     if deadline.passed():
                         return None
                     documents = self._documents.get(frame_id, 0)
-                    if replies or documents != asked:
+                    if mine is None or not mine.covers(documents):
+                        mine = self._asked.get(key)
+                        if mine is None or not mine.covers(documents):
+                            mine = self._asked[key] = _Ask(documents)
+                            send = True
+                            break
+                    if mine.reply is not None and mine.reply is not heard:
                         break
                     sleeping.sleep(deadline.left())
-            if replies:
-                self._hear_a_refusal(replies.pop())
+            if send:
+                self._ask_for_world(key, mine)
             else:
-                asked = documents
-                self._ask_for_world(frame_id, world, replies)
+                heard = mine.reply
+                self._hear_a_refusal(heard)
 
-    def _ask_for_world(self, frame_id: str, world: str, replies: list) -> None:
-        """`Runtime.ensureExecutionContext`, its reply put in `replies`."""
+    def _ask_for_world(self, key: tuple, ask: _Ask) -> None:
+        """`Runtime.ensureExecutionContext` for `key`, its reply put in `ask` for every wait behind it."""
+        frame_id, world = key
         params = {"frameId": frame_id, "worldName": world}
         if world == CALLER_WORLD:
             params["worldKind"] = "caller"
 
         def heard(reply: PendingReply) -> None:
-            replies.append(reply)                   # before the notify: the waiter looks under the lock and cannot miss it
+            stands = self._stands(reply)            # before the lock: it reads the reply
             with self._contexts_changed:
+                ask.reply = reply
+                if not stands and self._asked.get(key) is ask:
+                    del self._asked[key]
                 self._contexts_changed.notify_all()
 
-        self.c.post("Runtime.ensureExecutionContext", params, session=self.session, on_done=heard)
+        try:
+            self.c.post("Runtime.ensureExecutionContext", params, session=self.session, on_done=heard)
+        except BaseException:
+            # nothing left: the waits behind it send their own
+            with self._contexts_changed:
+                ask.documents = None
+                if self._asked.get(key) is ask:
+                    del self._asked[key]
+                self._contexts_changed.notify_all()
+            raise
+
+    def _stands(self, reply: PendingReply) -> bool:
+        """Whether an ask keeps its place with this reply, so that a wait which comes later is given it: only a true
+        refusal does. A success does not (its world is in the registry), nor a frame between two documents, nor what
+        only ends a wait (an interruption, a page that left, a closed pipe). Read on the reader: the error of a closed
+        pipe may wait for the process, so it is not built here."""
+        if reply.closed():
+            return False
+        try:
+            self._hear_a_refusal(reply)
+        except ProtocolError:
+            return True
+        except Exception:           # noqa: BLE001 - it ends the waits behind the ask, which read it themselves
+            return False
+        return False
 
     def _hear_a_refusal(self, reply: PendingReply) -> None:
         """Raise what an ask for a world was refused with; a frame between two documents refuses it too, and its wait goes on."""
