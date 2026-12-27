@@ -76,7 +76,8 @@ def test_an_explicit_timezone_with_auto_language_refuses_without_the_database(mo
 
 
 def test_an_explicit_language_needs_no_database(monkeypatch):
-    """An explicit tag never reads the database, so it is not refused for its absence."""
+    """The language of an explicit tag needs no database, so a launch with it is not refused for its absence: the country of the
+    exit, read for the regional format, is best-effort and the zone's country stands in for it."""
     _the_database_cannot_be_obtained(monkeypatch)
 
     assert _geo.session_geo_of(an_exit(IP), "Asia/Tokyo", None, "it-IT").locale.primary == "it-IT"

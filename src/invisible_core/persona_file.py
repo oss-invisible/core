@@ -197,6 +197,9 @@ class PersonaValues:
     #: not of the file: never written, never read, and not part of what two values are compared by (the file a launch writes is read back as the
     #: same values).
     viewport: Optional[Mapping[str, int]] = dataclasses.field(default=None, compare=False)
+    #: The country of the exit as the launch knew it, or "": the languages of the file take their regional format from there
+    #: (``SessionLocale.regional``). A fact of the launch, as ``viewport`` is: never written, never read, never compared.
+    exit_country: str = dataclasses.field(default="", compare=False)
 
     def live(self) -> Dict[str, Any]:
         """The changeable values, by name."""
@@ -272,14 +275,15 @@ def _pins_of(machine: Any) -> Dict[str, Any]:
 
 # ── the values of a launch, and the file ────────────────────────────────────
 def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mapping[str, Any]] = None,
-                     location: Optional[Mapping[str, float]] = None,
-                     keyboard: Optional[str] = None, viewport: Optional[Mapping[str, int]] = None) -> PersonaValues:
+                     location: Optional[Mapping[str, float]] = None, keyboard: Optional[str] = None,
+                     viewport: Optional[Mapping[str, int]] = None) -> PersonaValues:
     """The values a launch declares, read from the prefs it composed (the state the browser really starts with, not a second
     computation of it). The machine's values the file stands for are taken out of the pin (they are written once, in their own field), and
     the voices are written only when the pin named them. Every other value of the machine is written as the prefs have it (a launch with real
     devices has a media time of 0: no time declared, and no pin), so the file a launch writes is a file that is read back as the same values; a pref that is
     missing is a ``MachineNotDeclared``. ``viewport`` is the one the launch asked for (it chose the screen): the values keep it for the machine
     they validate, and the file does not hold it."""
+    from ._locale import EXIT_COUNTRY_PREF
     from .juggler.keyboard import KEYBOARD_LAYOUT_PREF, profiles_pref
     pin = dict(pin or {})
     accept = str(prefs.get("intl.accept_languages") or "")
@@ -304,7 +308,8 @@ def values_of_launch(prefs: Mapping[str, Any], *, seed: int, pin: Optional[Mappi
         reduced_motion=read("reduced_motion", bool), reduced_transparency=read("reduced_transparency", bool),
         voices=read("voices", str) if "hardware.voices" in pin else None,
         gpu=Gpu(**parse_webgl_persona(prefs[WEBGL_PERSONA_PREF])),
-        viewport=None if viewport is None else dict(viewport))
+        viewport=None if viewport is None else dict(viewport),
+        exit_country=str(prefs.get(EXIT_COUNTRY_PREF) or ""))
 
 
 def _location_of(value: Any) -> Location:
@@ -378,7 +383,7 @@ VOICES_PREF = "zoom.stealth.voices.list"
 #: What the session's language and zone write, and not the machine: the only prefs of ``translate_profile_to_prefs`` that change with them.
 SESSION_LOCALE_PREFS = frozenset({
     "intl.accept_languages", "intl.locale.requested", "invisible.server.keyboard_layout", "juggler.locale.override",
-    "juggler.timezone.override", VOICES_PREF})
+    "juggler.locale.regional", "invisible.server.exit_country", "juggler.timezone.override", VOICES_PREF})
 _REGENERATE = "compose the prefs again with get_default_stealth_prefs of this version of invisible_core (%s)"
 
 
@@ -708,10 +713,13 @@ def _composed_prefs(values: PersonaValues) -> Dict[str, Any]:
     from .prefs import translate_profile_to_prefs
     try:
         profile = machine_profile(values)
-        locale = SessionLocale(tuple(values.languages), firefox_language=values.firefox_language)
+        locale = SessionLocale(tuple(values.languages), firefox_language=values.firefox_language,
+                               country=values.exit_country or None)
         prefs = translate_profile_to_prefs(profile, locale=locale, timezone=values.timezone)
     except (ValueError, KeyError, TypeError) as exc:
         raise PersonaFileError(str(exc)) from None
+    # A change says the regional format also where a launch leaves it out: the browser holds the one of the languages before it.
+    prefs.setdefault("juggler.locale.regional", locale.regional)
     return prefs
 
 

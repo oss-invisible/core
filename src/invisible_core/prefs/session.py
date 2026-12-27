@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional, Sequence, Union
 
 from .._fpforge.declare import fixed, pref, pref_block
 from .._fpforge.profile import branding_archive, voices_for
-from .._locale import SessionLocale
+from .._locale import EXIT_COUNTRY_PREF, SessionLocale
 from .._zone_name import given_zone
 
 
@@ -78,6 +78,15 @@ NODES = (
     # Seeds the BrowsingContext LanguageOverride in the parent (BrowsingContext::Attach), which drives both
     # navigator.languages (the full list) and the realm's Intl default locale (its first tag).
     pref("juggler.locale.override", ("asked.locale",), lambda locale: locale.accept_languages, live="languages"),
+    # The Windows regional format of the machine (numbers, dates, hours, collation): the first language in its country. The
+    # engine gives it to a realm of that language, as Firefox takes the system's (`LocaleService::GetRegionalPrefsLocales`).
+    # Written only where it is not the first language itself: a language with its region is its own format, and the engine
+    # takes it from the language.
+    pref("juggler.locale.regional", ("asked.locale",),
+         lambda locale: locale.regional if locale.regional != locale.primary else None, live="languages"),
+    # For the persona file alone, which decides the regional format of the languages it is given with the country of the exit
+    # (`write_user_js` leaves it out of the profile).
+    pref(EXIT_COUNTRY_PREF, ("asked.locale",), lambda locale: locale.country),
     # ONE decision, two shapes: a pref shaped like one tag gets `primary`, a pref shaped like a list gets the whole
     # list; neither is derived from the tag the caller asked for. Firefox derives Accept-Language and
     # navigator.languages from intl.accept_languages, so there is no second copy of the header.

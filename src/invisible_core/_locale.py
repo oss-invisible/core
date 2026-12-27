@@ -23,6 +23,7 @@ object, :class:`SessionLocale`. Every tag-shaped value reads
 """
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import importlib.resources
 import ipaddress
@@ -38,6 +39,7 @@ from ._firefox_locales import (
     FIREFOX_BUILDS as _FIREFOX_BUILDS,
 )
 from ._floats import exact_sum
+from ._windows_regional_formats import FORMATS as _WINDOWS_FORMATS, LANGUAGE_FORMATS as _WINDOWS_LANGUAGE_FORMATS
 
 if TYPE_CHECKING:
     from ._exit_place import Place
@@ -46,6 +48,10 @@ if TYPE_CHECKING:
 #: and so does the warned fallback of a failed "auto": Firefox's own default
 #: build is en-US.
 DEFAULT_LOCALE = "en-US"
+
+#: The country of the session's exit, among the prefs of a launch: for the server, never for the browser (the persona file
+#: decides the regional format of the languages it is given with it).
+EXIT_COUNTRY_PREF = "invisible.server.exit_country"
 
 
 @dataclass(frozen=True)
@@ -71,6 +77,9 @@ class SessionLocale:
     #: The language of Firefox itself (``intl.locale.requested``) when the caller sets it: the persona file holds it as a value of
     #: its own (`persona_file`, ``firefox_language``). None is the build of the first language, as a launch decides it.
     firefox_language: Optional[str] = None
+    #: The country of the session's exit, for the regional format of a first language with no region (:attr:`regional`); None
+    #: where the decision had no exit to read. A fact of the launch, not part of what two decisions are compared by.
+    country: Optional[str] = dataclasses.field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         if not self.languages or not all(
@@ -88,6 +97,14 @@ class SessionLocale:
         with and therefore what the page reads.
         """
         return self.languages[0]
+
+    @property
+    def regional(self) -> str:
+        """The Windows regional format of the machine, which the formats follow (numbers, dates, hours, the first day of the
+        week, collation). A first language with a region is its own format; one without takes the exit's country where Windows
+        has that format, else the region Windows gives the language. Firefox then applies it to the pages of that language
+        alone (``LocaleService::GetRegionalPrefsLocales``)."""
+        return _regional_format(self.primary, self.country or self.region)
 
     @property
     def application_locale(self) -> str:
@@ -413,6 +430,27 @@ def _build_of(tag: str) -> str:
     return max(shares, key=lambda share: share[1])[0] if shares else DEFAULT_LOCALE
 
 
+def _regional_format(tag: str, country: Optional[str]) -> str:
+    """:attr:`SessionLocale.regional` for a first language ``tag`` behind an exit in ``country``. The formats and the region
+    of each language are Windows' own (`_windows_regional_formats`); a language Windows does not know stays as it is."""
+    lang, *rest = tag.split("-")
+    if any((len(p) == 2 and p.isalpha()) or (len(p) == 3 and p.isdigit()) for p in rest):
+        return tag
+    script = next((p.title() for p in rest if len(p) == 4 and p.isalpha()), None)
+    variants = [p for p in rest if not (len(p) == 4 and p.isalpha())]
+    usual = _WINDOWS_LANGUAGE_FORMATS.get(tag) or _WINDOWS_LANGUAGE_FORMATS.get(lang)
+    if country:
+        for name in ("-".join([lang] + ([script] if script else []) + [country] + variants), "%s-%s" % (lang, country)):
+            if name in _WINDOWS_FORMATS:
+                return name
+        # Windows names the format with its script where the country writes the language in more than one (sr-Latn-BA).
+        scripted = sorted(name for name in _WINDOWS_FORMATS if re.fullmatch("%s-[A-Z][a-z]{3}-%s" % (re.escape(lang), country), name))
+        if scripted:
+            wanted = script or next((p for p in (usual or "").split("-")[1:] if len(p) == 4), None)
+            return "%s-%s-%s" % (lang, wanted, country) if "%s-%s-%s" % (lang, wanted, country) in scripted else scripted[0]
+    return usual or tag
+
+
 def _has_a_build(tag: str) -> bool:
     """Whether a Firefox build speaks the language of ``tag``."""
     return _build_of(tag).split("-")[0] == tag.split("-")[0].lower()
@@ -521,13 +559,14 @@ def _from_country(country: str, egress_ip: Optional[str]) -> SessionLocale:
     country = country.upper()
     build = _country_build(country, egress_ip)
     languages = tuple(t.strip() for t in _language_list(build).split(","))
-    return SessionLocale(languages=languages, region=country)
+    return SessionLocale(languages=languages, region=country, country=country)
 
 
 def _decide(requested: Optional[str], *, egress_ip: Optional[str],
             proxy: Optional[Dict[str, str]], may_discover: bool,
             discovery_failure: Optional[BaseException] = None,
-            timezone: Optional[str] = None, hidden: "Optional[Place]" = None) -> SessionLocale:
+            timezone: Optional[str] = None, hidden: "Optional[Place]" = None,
+            exit_country: Optional[str] = None) -> SessionLocale:
     """The decision, with the one switch only :func:`prepare_session_geo` needs.
 
     ``may_discover=False`` is for a caller that has ALREADY tried to discover
@@ -541,9 +580,12 @@ def _decide(requested: Optional[str], *, egress_ip: Optional[str],
 
     ``hidden`` is the place of a session whose exit says none (:mod:`invisible_core._exit_place`): "auto" speaks its
     country's language, and en-US where it has no country.
+
+    ``exit_country`` is the country of the exit for a tag the caller gave, which keeps its language and takes only its
+    regional format from there (:attr:`SessionLocale.regional`); where it is None, the country of ``timezone``.
     """
     if not _is_auto(requested):
-        return _from_tag(requested)
+        return dataclasses.replace(_from_tag(requested), country=exit_country or _zone_country(timezone))
     if hidden is not None:
         return _from_country(hidden.country, egress_ip) if hidden.country else _from_tag(DEFAULT_LOCALE)
     from ._geo import _egress_country
