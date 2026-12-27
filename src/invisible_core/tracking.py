@@ -46,6 +46,7 @@ import platformdirs
 from . import environment
 from ._cached_asset import writable_root
 from ._proxy import ProxyEndpoint, road_of, without_credentials
+from ._user_dirs import make_user_dir
 from ._version import __version__
 from ._waits import about_to_wait
 
@@ -224,7 +225,7 @@ def directory(env: Mapping[str, str]) -> str:
         return os.path.abspath(named)
     usual = os.path.join(platformdirs.user_data_dir("invisible-playwright"), "tracking")
     with contextlib.suppress(OSError):
-        os.makedirs(usual, mode=0o700, exist_ok=True)    # its owner's only, before `writable_root` would make it
+        make_user_dir(usual, parents=True, exist_ok=True)    # its owner's only, before `writable_root` would make it
     with _writing(usual):
         found = writable_root(Path(usual))
     if found == Path(usual):
@@ -290,7 +291,7 @@ def _replace(path: str, data: bytes) -> None:
 def save_key(folder: str, key: Key) -> None:
     """`key` as the one stored in `folder`."""
     with _writing(folder):
-        os.makedirs(folder, mode=0o700, exist_ok=True)
+        make_user_dir(folder, parents=True, exist_ok=True)
         _replace(os.path.join(folder, "key"), key.text.encode("ascii") + b"\n")
 
 
@@ -307,7 +308,7 @@ def _keep_the_later(folder: str, offered: Key) -> None:
 def _ensure_install(folder: str) -> None:
     """The random id of this installation, made once."""
     with _writing(folder):
-        os.makedirs(folder, mode=0o700, exist_ok=True)
+        make_user_dir(folder, parents=True, exist_ok=True)
         try:
             descriptor = os.open(os.path.join(folder, "install"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
