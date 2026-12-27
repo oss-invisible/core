@@ -130,6 +130,9 @@ def test_the_table_is_written_from_a_measurement_of_its_devices_and_says_where_f
     assert table["_meta"]["script"] == "scripts/retail/gfx_features.py" and table["_meta"]["sha256"] == "ab"
     assert "no script" not in table["_meta"] and table["_meta"]["features"] == raw["features"]
     assert gfx.table_version(table) == "162.0.2"
+    # a feature the table did not list entered with this release, and writing the same measurement again keeps what it says
+    assert table["_meta"]["features_since"] == {name: 162 for name in raw["features"] if name != "WEBGPU"}
+    assert gfx.written(table, raw)["_meta"] == table["_meta"]
     assert gfx.compare(table, raw["devices"]) == []
     with pytest.raises(gfx.GfxError, match="devices"):
         gfx.written(_table(), dict(raw, devices=[]))

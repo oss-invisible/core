@@ -260,8 +260,15 @@ def written(table: Mapping[str, Any], raw: Mapping[str, Any]) -> Dict[str, Any]:
             f"(MOZ_GFX_SPOOF_*), every live feature of widget/{FEATURE_DEFS}, read {SETTLE_SECONDS:g} s after start")
     meta = out["_meta"]
     meta.pop("no script", None)
+    features = list(raw["features"])
+    # A feature the table did not list entered with this release: an engine of an older major is not told its row
+    # (`_webgl_personas.feature_status_read_by`).
+    major = int(raw["firefox_version"].split(".")[0])
+    since = dict(meta.get("features_since", {}))
+    since.update({name: major for name in features if name not in meta["features"]})
     meta.update({"source": said, "measured": said, "script": "scripts/retail/gfx_features.py",
-                 "sha256": raw["installer_sha256"], "features": list(raw["features"])})
+                 "sha256": raw["installer_sha256"], "features": features,
+                 "features_since": {name: since[name] for name in sorted(since) if name in features}})
     out["_meta"] = meta
     return out
 

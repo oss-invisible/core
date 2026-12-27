@@ -16,6 +16,7 @@ from . import _engine_env
 from . import environment
 from ._headless import DESKTOP_ENV
 from ._profile_lock import held_by_a_browser
+from ._webgl_personas import GFX_FEATURE_STATUS_PREF, feature_status_read_by
 from ._webrtc_network import network_to_declare
 
 
@@ -74,6 +75,19 @@ def _refuse_a_profile_in_use(profile_dir: Path) -> None:
         time.sleep(PROFILE_ASK_EVERY_S)
 
 
+def _say_it_as_the_engine_reads_it(prefs: Dict[str, Any], engine: "Optional[str | os.PathLike[str]]") -> None:
+    """The graphics features are declared by name, and an engine does not start on a name it does not have (`stealth: ... unknown or retired
+    feature`): an engine older than this package's (a caller's own `binary_path`, the one left in a cache) is told the features it has. The
+    version is the engine's `application.ini`; one that cannot be read leaves the declaration as composed."""
+    declared = prefs.get(GFX_FEATURE_STATUS_PREF)
+    if engine is None or not declared:
+        return
+    from .juggler._profile import read_version
+    major = int(read_version(str(engine)).split(".")[0])
+    if major:
+        prefs[GFX_FEATURE_STATUS_PREF] = feature_status_read_by(declared, major)
+
+
 def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], *, engine: "Optional[str | os.PathLike[str]]" = None,
                   engine_argv: Optional[Sequence[str]] = None, proxied: bool = False) -> Path:
     """Write ``prefs`` as ``user_pref(...)`` lines into ``<profile_dir>/user.js``, followed by the date of the security state placed in the profile
@@ -122,6 +136,7 @@ def write_user_js(profile_dir: "str | os.PathLike[str]", prefs: Dict[str, Any], 
     from ._security_state import place_and_date
 
     written = dict(prefs)
+    _say_it_as_the_engine_reads_it(written, engine)
     written.update(place_and_date(d, engine=engine, engine_argv=engine_argv, proxied=proxied))
     lines = [f"user_pref({json.dumps(k)}, {_pref_literal(k, v)});" for k, v in written.items()]
     out.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
