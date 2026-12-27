@@ -2035,6 +2035,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_behaviour.py::test_a_movement_does_not_end_in_one_late_step_more_often_than_people_do",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the duration of a drawn movement was the time of the hand, which ends after its last report, while the duration of a person is measured from the first report to the last: movements ended on a rest and then one late step under 1.5 px far more often than people's",
+  "fix": "oss-invisible/core@1c2f8569f577e8d045ab66b9a7e70bb36343d172",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_the_screen_has_no_parent",
   "os": [
    "linux",
@@ -3706,6 +3717,17 @@
   "fix": "oss-invisible/core@f7421e9b6f7a8cb5a85449733ed1b034dd4adc07",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_a_hover_steps_aside_only_for_a_hand_that_stood.py::test_a_drawn_hover_arrives_at_the_instant_its_path_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a hover drawn on this side walked its path without the arrival and sent the move onto the point as soon as the report before it was answered: the time the path draws between the two was lost",
+  "fix": "oss-invisible/core@160678d57c047efae79391d6b4353ce4c271c9ab",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_a_launch_on_a_profile_in_use_writes_nothing.py::test_the_client_that_drives_the_browser_leaves_the_persona_file_of_a_profile_in_use",
