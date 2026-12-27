@@ -1,18 +1,22 @@
-"""The default selection with nothing outside the process runs on two runners on Windows, and the two together run every test once.
+"""The default selection with nothing outside the process runs on two runners on each system, and the two together run every test once.
 
 On one runner the step ran out of its 40 minutes on a windows-2025 runner 1.7 times slower than the usual one (run 52051075426): the
 job was red with no test at fault. Two things took the time back: the job runs on two runners, each with its part of the tests
 (tests/_shards.py), and a hermetic test no longer reads the certificate authorities for a request that conftest.py refuses.
+The Linux job runs in the same two parts: its step took 34.5 of its 40 minutes (run 52072791087) and was cut at 99% (run 52078492896).
+There the step starts pytest through `sudo`, which gives its command an environment of its own: the part is a word of the command.
 The legs of the suite (`tests`, every OS and Python) run in the same parts: 7 of 8 ran out of the 35 minutes of the job (run
 52055391908), with no test at fault.
 
 WHAT THE CASES JUDGE: each of the two jobs has a leg for every part and gives the step the part of its leg; the parts of one collection share no test
-and miss none; the file split by test is a file that exists; a refused measurement reads no certificate authority.
+and miss none; the part reaches the pytest that `sudo` starts; the file split by test is a file that exists; a refused measurement reads no
+certificate authority.
 """
 from __future__ import annotations
 
 import copy
 import os
+import shlex
 import ssl
 from pathlib import Path
 
@@ -27,6 +31,7 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[1]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 JOB = "default-selection-stays-inside-windows"
+LINUX_JOB = "default-selection-stays-inside"
 SUITE = "tests"
 VARIABLE = "CORE_TEST_SHARD"
 
@@ -45,6 +50,16 @@ def problems(workflow: dict, name: str = JOB) -> list[str]:
     given = [str((s.get("env") or {}).get(VARIABLE)) for s in runs]
     if given != ["${{ matrix.part }}/%d" % len(parts)]:
         found.append("the pytest step is given the part %r, not the part of its leg out of %d" % (given, len(parts)))
+    for step in runs:
+        script = str(step.get("run") or "").replace("\\\n", " ")
+        if "sudo " not in script:
+            continue
+        # `sudo` starts its command without the environment of the step: the part reaches pytest only as a word handed to that command.
+        started = [line for line in script.splitlines() if "python -m pytest" in line]
+        handed = script.rsplit("' _ ", 1)
+        words = shlex.split(handed[1].split(" 2>&1")[0]) if len(handed) == 2 else []
+        if words[3:4] != ["$" + VARIABLE] or not all(VARIABLE + '="$4"' in line for line in started):
+            found.append("sudo drops the environment of the step, and the part does not reach the pytest it starts")
     names = [str((s.get("with") or {}).get("name") or "") for s in steps if str(s.get("uses") or "").startswith("actions/upload-artifact@")]
     if not all("${{ matrix.part }}" in name for name in names):
         found.append("two legs keep their report under one name: %r" % (names,))
@@ -75,6 +90,19 @@ def test_a_job_that_would_leave_a_part_out_is_found(workflow, edit, needle):
     changed = copy.deepcopy(workflow)
     edit(changed)
     assert any(needle in line for line in problems(changed)), problems(changed)
+
+
+def test_the_linux_job_of_the_default_selection_runs_every_part(workflow):
+    assert problems(workflow, LINUX_JOB) == []
+
+
+@pytest.mark.parametrize("dropped", ['CORE_TEST_SHARD="$4" ', ' "$CORE_TEST_SHARD"'], ids=["not-given-to-env", "not-handed-to-sudo"])
+def test_a_linux_leg_whose_part_sudo_would_drop_is_found(workflow, dropped):
+    changed = copy.deepcopy(workflow)
+    step = _step(changed, LINUX_JOB)
+    assert dropped in step["run"]
+    step["run"] = step["run"].replace(dropped, "")
+    assert any("sudo drops" in line for line in problems(changed, LINUX_JOB)), problems(changed, LINUX_JOB)
 
 
 def test_the_legs_of_the_suite_run_every_part(workflow):
