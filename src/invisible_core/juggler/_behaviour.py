@@ -83,7 +83,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import (TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence,
                     Tuple)
 
@@ -1341,6 +1341,61 @@ def plan_scroll(
                    bounds=viewport, lead_ms=r.uniform(60.0, 320.0))
         steps.extend(seg)
     return steps
+
+
+class ReachRhythm:
+    """The rhythm of the wheel a hand turns to bring its target into view (`_reach_by_wheel`), over `plan_scroll`'s.
+
+    [judg] no public measure of a wheel: groups of 6 to 10 notches, 40-80 ms between two of a group, 150-350 ms between
+    groups. Pressed into a budget, a notch of a group is never under 25 ms and a pause never under 80 ms, and each floor
+    is its own: a long series pressed to one floor would be notches a fixed time apart.
+    """
+
+    #: The least floor of `_pacing.fit_notches` for this series, ms, and how far above it one may be drawn.
+    NOTCH_MS, PAUSE_MS = 25.0, 80.0
+    NOTCH_SPREAD_MS, PAUSE_SPREAD_MS = 6.0, 15.0
+
+    def __init__(self, seed: int, nonce: int) -> None:
+        self._seed, self._nonce = seed, nonce
+        self._floors: List[float] = []
+        self._floor_rng = _rng(seed, "reach-floors", nonce)
+        #: The notches, counted from 1, that close a group.
+        self._ends = set()
+        r, end = _rng(seed, "reach-groups", nonce), 0
+        while end < 2000:
+            end += r.randint(6, 10)
+            self._ends.add(end)
+
+    def plan(self, plan: Callable[[int, int], List[Step]]) -> Callable[[int, int], List[Step]]:
+        """`plan` (`Actions.hand_plan`) with the waits between its notches redrawn: the same prefix whatever `ticks` is."""
+        def paced(ticks: int, series: int) -> List[Step]:
+            r = _rng(self._seed, "reach-scroll", self._nonce)
+            out: List[Step] = []
+            segment: List[Step] = []
+            notch = 0
+            for step in plan(ticks, series):
+                segment.append(step)
+                if step.kind != _WHEEL_KIND:
+                    continue
+                if notch:  # the wait before the first notch is the plan's
+                    wanted = r.uniform(150.0, 350.0) if notch in self._ends else r.uniform(40.0, 80.0)
+                    total = sum(max(0.0, s.delay_ms) for s in segment)
+                    if total > 0:
+                        segment = [replace(s, delay_ms=max(0.0, s.delay_ms) * wanted / total) for s in segment]
+                out.extend(segment)
+                segment = []
+                notch += 1
+            return out + segment  # the drift behind the last notch stays
+
+        return paced
+
+    def floor_ms(self, i: int) -> float:
+        """The least wait between notch `i` and the next one, counted from 0."""
+        while len(self._floors) <= i:
+            self._floors.append(self._floor_rng.random())
+        pause = i + 1 in self._ends
+        low, spread = (self.PAUSE_MS, self.PAUSE_SPREAD_MS) if pause else (self.NOTCH_MS, self.NOTCH_SPREAD_MS)
+        return low + spread * self._floors[i]
 
 
 # ──────────────────────────────────────────────────────────────────────

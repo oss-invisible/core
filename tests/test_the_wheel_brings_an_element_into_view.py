@@ -1,0 +1,198 @@
+"""Before a click, a hover or a check of a hand, an element out of view is brought in with the mouse wheel (F394).
+
+THE KNOWN-BAD: the engine's own scroll moved the page with no `wheel` event at all, before the pointer had gone anywhere, and a page
+that listens to both reads a scroll no hand made. `actions.by_wheel` (the Playwright client) and `engine_approach` (Selenium and
+puppeteer) give the action a hand; what the wheel cannot move is scrolled by the engine as before.
+
+No browser starts here: the real `Actions` over the clock and the engine of `_stroke_fakes.py`, with a document that scrolls.
+"""
+from __future__ import annotations
+
+import pytest
+
+from _stroke_fakes import Clock, Engine
+from invisible_core.juggler import _pacing, _reach_by_wheel
+from invisible_core.juggler import actions as actions_module
+from invisible_core.juggler._behaviour import PageActs, ReachRhythm
+from invisible_core.juggler._reach_by_wheel import decide, shown
+from invisible_core.juggler.actions import Actions
+
+pytestmark = pytest.mark.unit
+
+WIDTH, HEIGHT = 1280, 720
+#: The `deltaY` of one notch on a retail page (3 lines of 17 CSS px at the system's scroll speed).
+WORTH = 102
+
+
+class Page:
+    """A document `room` px longer than its viewport, holding one box; a wheel notch scrolls it by `WORTH`."""
+
+    main_frame = "main"
+
+    def __init__(self, top: float, room: float) -> None:
+        self.top, self.room, self.done = top, room, 0.0
+        #: Where the box stood each time the engine was asked to scroll to it.
+        self.asked = []
+
+    def box_top(self) -> float:
+        return self.top - self.done
+
+    # the connection's answers
+    def answer(self, method, params):
+        if method == "Page.getContentQuads":
+            left, top = 400.0, self.box_top()
+            return {"quads": [{"p1": {"x": left, "y": top}, "p2": {"x": left + 100, "y": top},
+                               "p3": {"x": left + 100, "y": top + 40}, "p4": {"x": left, "y": top + 40}}]}
+        if method == "Page.dispatchWheelEvent":
+            self.done = max(0.0, min(self.done + params["notchY"] * WORTH, self.room))
+            return {"pixels": WORTH}
+        return {}
+
+    # the injected script
+    def call(self, frame, declaration, *args, **kw):
+        if declaration == _reach_by_wheel.BOXES_JS:
+            return [{"left": 0.0, "top": 0.0, "width": float(WIDTH), "height": float(HEIGHT), "wheel": True,
+                     "up": self.done, "down": self.room - self.done}]
+        if declaration == _reach_by_wheel.SPOT_JS:
+            return 0
+        return "done"
+
+    def query_selector(self, frame, selector, strict=False):
+        return "element"
+
+    def element_states(self, frame, element, states, unless_hidden=False):
+        return {"ok": True}
+
+    def element_state(self, frame, element, state):
+        # unchecked before the click, checked after it
+        self.reads = getattr(self, "reads", 0) + 1
+        return self.reads > 1
+
+    def evaluate(self, frame, expression, **kw):
+        return 1.0 if expression == "window.devicePixelRatio" else {"w": WIDTH, "h": HEIGHT}
+
+    def check_hit_target(self, frame, element, point):
+        return "done"
+
+    def border_widths(self, frame, element):
+        return (0.0, 0.0)
+
+    def scroll_into_view(self, frame, element, rect=None):
+        self.asked.append(self.box_top())
+
+    def scroll_element(self, frame, element, align):
+        self.asked.append(self.box_top())
+
+    def dispose(self, frame, element):
+        pass
+
+
+def _actions(monkeypatch, *, top=1500.0, room=2000.0, seed=7, engine_approach=True):
+    clock = Clock()
+    for module in (actions_module, _pacing, _reach_by_wheel):
+        monkeypatch.setattr(module, "time", clock)
+    page = Page(top, room)
+    engine = Engine(clock, answer=page.answer)
+    a = Actions(engine, "S", page, page, acts=PageActs(1), session_seed=seed, motion_budget_s=1.5,
+                engine_approach=engine_approach)
+    return a, engine, page, clock
+
+
+def _wheels(engine):
+    return [p for _t, m, p in engine.sent if m == "Page.dispatchWheelEvent"]
+
+
+def _types(engine):
+    return [p.get("type", m) for _t, m, p in engine.sent if m.startswith("Page.dispatch")]
+
+
+def _in_view(top: float) -> bool:
+    return 0 <= top + 20 < HEIGHT
+
+
+@pytest.mark.parametrize("gesture", ["click", "hover", "check"])
+def test_an_element_below_the_view_is_reached_with_the_wheel(monkeypatch, gesture):
+    a, engine, page, _clock = _actions(monkeypatch)
+    getattr(a, gesture)("#far")
+    assert _wheels(engine) and all((p["notchX"], p["notchY"]) == (0, 1) for p in _wheels(engine))
+    assert _in_view(page.box_top())
+    # the engine is only asked about a point the wheel has already brought in: it has nothing to move
+    assert page.asked and all(map(_in_view, page.asked)), page.asked
+    sent = _types(engine)
+    after = sent[len(sent) - sent[::-1].index("Page.dispatchWheelEvent"):]
+    assert gesture == "hover" or "mousedown" in after, sent
+
+
+def test_an_element_above_the_view_is_reached_with_the_wheel_turned_back(monkeypatch):
+    a, engine, page, _clock = _actions(monkeypatch, top=100.0)
+    page.done = 1200.0
+    a.click("#up")
+    assert _wheels(engine) and all(p["notchY"] == -1 for p in _wheels(engine))
+    assert _in_view(page.box_top())
+
+
+def test_a_page_the_wheel_cannot_move_is_scrolled_by_the_engine(monkeypatch):
+    a, engine, page, _clock = _actions(monkeypatch, room=0.0)
+    page.scroll_into_view = lambda frame, element, rect=None: setattr(page, "done", 1200.0)
+    a.click("#far")
+    assert _wheels(engine) == []
+    assert "mousedown" in _types(engine)
+
+
+@pytest.mark.parametrize("how", ["trial", "no hand", "a client that walks its own cursor", "a drag"])
+def test_what_is_no_gesture_of_a_hand_turns_no_wheel(monkeypatch, how):
+    a, engine, page, _clock = _actions(monkeypatch, seed=None if how == "no hand" else 7,
+                                       engine_approach=how != "a client that walks its own cursor")
+    page.scroll_into_view = lambda frame, element, rect=None: setattr(page, "done", 1200.0)
+    if how == "trial":
+        a.click("#far", trial=True)
+    elif how == "a drag":
+        a.drag_and_drop("#far", "#far")
+    else:
+        a.click("#far")
+    assert _wheels(engine) == []
+
+
+@pytest.mark.parametrize("seed", [1, 7, 99, 4242, 31337])
+def test_the_series_of_a_reach_keeps_a_fingers_pace(monkeypatch, seed):
+    a, engine, _page, _clock = _actions(monkeypatch, top=10_000.0, room=20_000.0, seed=seed)
+    a.click("#far")
+    at = [p["at"] for p in _wheels(engine) if "at" in p]
+    assert len(at) > 80
+    gaps = [later - earlier for earlier, later in zip(at, at[1:])]
+    # groups of a few notches with a pause between them, no two waits held at one value
+    assert min(gaps) >= ReachRhythm.NOTCH_MS - 1e-6
+    assert max(gaps) >= ReachRhythm.PAUSE_MS - 1e-6
+    assert len({round(g, 1) for g in gaps}) > 20, gaps
+    # ten thousand px, from the first notch to the last, in less than 3.5 s
+    assert at[-1] < 3500.0
+
+
+def _box(left, top, width, height, up=0.0, down=0.0, wheel=True):
+    return {"left": left, "top": top, "width": width, "height": height, "up": up, "down": down, "wheel": wheel}
+
+
+VIEW = _box(0, 0, WIDTH, HEIGHT, down=2000.0)
+
+
+def test_a_point_in_view_needs_no_wheel():
+    assert decide([dict(VIEW)], (400.0, 300.0), 0.5) is None
+
+
+def test_the_document_turns_until_the_point_is_the_asked_way_down_the_view():
+    assert decide([dict(VIEW)], (400.0, 1500.0), 0.5) == (0, 1500.0 - HEIGHT / 2)
+
+
+def test_the_outer_box_turns_before_the_inner_one():
+    inner = _box(100, 900, 400, 200, down=600.0)
+    level, dy = decide([inner, dict(VIEW)], (200.0, 1200.0), 0.5)
+    assert level == 1 and dy > 0
+
+
+def test_a_box_the_wheel_does_not_move_is_left_to_the_engine():
+    assert decide([_box(0, 0, WIDTH, HEIGHT, down=2000.0, wheel=False)], (400.0, 1500.0), 0.5) == (0, None)
+
+
+def test_each_box_shows_only_what_the_ones_around_it_show():
+    inner, outer = _box(0, 600, 300, 400), _box(0, 0, WIDTH, HEIGHT)
+    assert shown([inner, outer]) == [(0, 600, 300, HEIGHT), (0, 0, WIDTH, HEIGHT)]

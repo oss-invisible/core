@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import sys
 import time
-from typing import Any, Iterable, List, Optional, Tuple
+from typing import Any, Iterable, List, Optional, Sequence, Tuple
 
 from .. import environment
 from . import waiting
@@ -381,19 +381,20 @@ def fit_timeline(evs: List[Ev], budget_s: float) -> List[Ev]:
 MIN_NOTCH_GAP_MS = 12.0
 
 
-def fit_notches(evs: List[Ev], budget_s: float) -> List[Ev]:
+def fit_notches(evs: List[Ev], budget_s: float, floors: Optional[Sequence[float]] = None) -> List[Ev]:
     """The timeline of a wheel series, after its first notch at 0, inside ``budget_s`` (0: no budget).
 
     Longer than the budget, the gaps between notches are pressed in proportion, none below :data:`MIN_NOTCH_GAP_MS`: the
     series takes the budget, or that gap times its notches when the budget is shorter. The pointer's events keep their
-    place between the two notches around them. Never fewer notches: each is a distance the caller asked for."""
+    place between the two notches around them. Never fewer notches: each is a distance the caller asked for. `floors` gives
+    each gap its own floor in ms, for a series with a rhythm of its own (`_behaviour.ReachRhythm`)."""
     if not evs:
         return []
     marks = [0.0] + [ev.t_ms for ev in evs if ev.is_wheel]
     gaps = [b - a for a, b in zip(marks, marks[1:])]
 
     def pressed(scale: float) -> List[float]:
-        return [max(MIN_NOTCH_GAP_MS, g * scale) for g in gaps]
+        return [max(floors[i] if floors else MIN_NOTCH_GAP_MS, g * scale) for i, g in enumerate(gaps)]
 
     after = evs[-1].t_ms - marks[-1]  # the move behind the last notch: the pacer holds it for the floor
 

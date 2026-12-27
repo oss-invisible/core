@@ -31,7 +31,7 @@ from contextlib import contextmanager
 from typing import Optional
 
 from .. import _floats
-from . import _pacing, waiting
+from . import _pacing, _reach_by_wheel, waiting
 from .connection import ProtocolError, ReplyTimeout
 from .deadline import Deadline
 from .injected import ContextDestroyed, EvaluationError
@@ -145,6 +145,8 @@ class Actions:
     #: the action), so here the approach is one event. True: the engine side
     #: draws it, for a client with no cursor of its own (Selenium, Puppeteer).
     engine_approach = False
+    #: The hand that turns the wheel for the actions of a `by_wheel` block, None outside one (`_reach_by_wheel`).
+    _wheel_hand = None
 
     #: While an action commits on an element, that element as (frame id,
     #: object id): every mouse event the commit sends asks the engine where it
@@ -329,7 +331,7 @@ class Actions:
                position=None, element_id: Optional[str] = None,
                trial: bool = False, strict: bool = False,
                force: bool = False, needs_point: bool = True,
-               once: bool = False):
+               once: bool = False, gesture: bool = False):
         """Resolve, check, act, and if something doesn't match, START OVER.
 
         ⛔ `once` IS FOR A CLIENT WHOSE ORIGINAL DOES NOT START OVER. Selenium
@@ -356,6 +358,11 @@ class Actions:
         quad put the requirement back. `focus`, `blur` and `dispatch_event` on
         a `display:none` element timed out the same way, 4 s out of 4, where
         Playwright performs all three; they pass `needs_point=False` too.
+
+        ⛔ `gesture` IS A HAND ON THE MOUSE: click, hover, check. With a hand (`motion`) an element out of view is brought
+        in with the wheel before the engine's scroll is asked (`_reach_by_wheel`), which then has nothing left to move; what
+        the wheel cannot do, the engine's scroll does. Without a hand, without a gesture or in a trial of the engine's own
+        nothing changes.
 
         ⛔ `position` travels HERE and not through each action, because the
         point is recomputed on every turn of this loop: an offset applied by
@@ -388,6 +395,14 @@ class Actions:
                 raise ElementNotActionable(
                     "%r not actionable in %.0fs after %d attempts. Last "
                     "reason: %s" % (selector, timeout, turns, reason))
+
+        reach = None
+        if gesture and self.motion is not None:
+            hand = self._wheel_hand
+            if hand is None and self.engine_approach and not trial:
+                hand = _reach_by_wheel.Hand(self.glide_to, self.hand_plan, self.motion_budget_s)
+            if hand is not None:
+                reach = _reach_by_wheel.Reach(self, hand, f, position, deadline)
 
         while True:
             # Here too, and not only at the end of a turn: a turn that starts over from its middle (`continue`) never gets there.
@@ -456,12 +471,19 @@ class Actions:
                     # Another attempt after a point that was not the element's: the whole element is taken to the end, the centre or
                     # the start, whether or not the point is in view, in place of the engine's scroll, as Playwright's server does.
                     align = _RETRY_ALIGNMENTS[misses % len(_RETRY_ALIGNMENTS)]
+                    if reach is not None:
+                        if reach.turn(element, misses):
+                            reason = "turned the wheel toward the element"
+                            continue
+                        if reach.answered == misses:
+                            align = None
                     if align is not None:
                         self.inj.scroll_element(f, element, align)
                     point, offset = self._aim(f, element, position, deadline)
                     if point is not None and align is None:
                         rect = None
-                        if position is not None or f == self.lifecycle.main_frame:
+                        # A point the wheel already showed is asked for as a point, so a child frame's element is not moved.
+                        if position is not None or f == self.lifecycle.main_frame or (reach is not None and reach.point_in_view):
                             rect = {"x": offset[0], "y": offset[1], "width": 0, "height": 0}
                         self.inj.scroll_into_view(f, element, rect)
                         moved = self._center_point(f, element, position, deadline)
@@ -853,7 +875,7 @@ class Actions:
                 # the commit would ask about a press that never went out.
                 lands=("mousemove",))
         return self._retry(selector, run, timeout=timeout, element_id=element_id,
-                           frame_id=frame_id, position=position, **opts)
+                           frame_id=frame_id, position=position, gesture=True, **opts)
 
     def click(self, selector: str, *, timeout: Optional[float] = 30.0, frame_id: Optional[str] = None, button: int = 0,
               delay_ms: Optional[float] = None,
@@ -878,7 +900,7 @@ class Actions:
                 commit=act,
                 force=bool(opts.get("force")))
         return self._retry(selector, run, timeout=timeout, frame_id=frame_id,
-                           position=position, element_id=element_id, **opts)
+                           position=position, element_id=element_id, gesture=True, **opts)
 
     def dblclick(self, selector: str, *, timeout: Optional[float] = 30.0, frame_id: Optional[str] = None,
                  delay_ms: Optional[float] = None,
@@ -943,7 +965,7 @@ class Actions:
                     % ("unchecked" if wanted else "checked"))
             return state
         return self._retry(selector, run, timeout=timeout, element_id=element_id,
-                           frame_id=frame_id, position=position, **opts)
+                           frame_id=frame_id, position=position, gesture=True, **opts)
 
     def focus(self, selector: str, *, timeout: Optional[float] = 30.0,
               frame_id: Optional[str] = None,
@@ -1459,6 +1481,20 @@ class Actions:
         self._click_at_point((x, y), button=button, clicks=clicks,
                              delay_ms=delay_ms)
 
+    @contextmanager
+    def by_wheel(self, *, move_to=None, plan=None, budget_s=None, now=None, sleep=None):
+        """The gestures of this block bring their target into view with the wheel (`_reach_by_wheel`), turned by the
+        caller's hand: `move_to(x, y)` walks the pointer, `plan()` draws a series as `hand_plan` does. A client with a cursor
+        of its own wraps the check it asks before walking to a target; without a block, `engine_approach` uses this side's."""
+        previous = self._wheel_hand
+        self._wheel_hand = _reach_by_wheel.Hand(
+            move_to or self.glide_to, plan or self.hand_plan,
+            budget_s if budget_s is not None else self.motion_budget_s, now, sleep)
+        try:
+            yield
+        finally:
+            self._wheel_hand = previous
+
     def hand_plan(self):
         """The `plan` of `wheel` drawn with this session's own hand, for a client with no stroke generator of its own.
 
@@ -1489,7 +1525,7 @@ class Actions:
         return plan
 
     def wheel(self, dx: float, dy: float, *, plan=None, budget_s: float = 0.0,
-              now=None, sleep=None) -> int:
+              now=None, sleep=None, notch_floor=None) -> int:
         """`mouse.wheel`: the notches of a mouse wheel that cover (dx, dy) CSS px, from where the pointer IS. Returns how many.
 
         ⛔ THE ENGINE'S EVENT IS ONE NOTCH. A wheel turns in notches, one axis at a time, and what a notch is worth in pixels
@@ -1500,6 +1536,7 @@ class Actions:
         the same prefix whatever `ticks` is, `series` numbering the axis. The series then keeps the plan's rhythm and its
         creeping pointer, and is pressed into `budget_s` seconds when longer (`_pacing.fit_notches`): never fewer notches.
         Without a plan (no hand) each notch waits for the reply of the one before. `now` and `sleep` are a test's clock.
+        `notch_floor(i)` is the floor in ms of the wait between notch `i` and the next, for a series with its own rhythm.
 
         ⛔ EVERY CLIENT SCROLLS THROUGH HERE (the Playwright wrapper, the Selenium and puppeteer ones): a second copy of the
         series is the defect this replaced."""
@@ -1541,7 +1578,8 @@ class Actions:
                     evs.append(_pacing.Ev(at, s.x, s.y))
             if share:
                 share = max(0.001, share - (clock() - began))
-            self.walk(_pacing.fit_notches(evs, share), now=now, sleep=sleep)
+            floors = None if notch_floor is None else [notch_floor(i) for i in range(count - 1)]
+            self.walk(_pacing.fit_notches(evs, share, floors), now=now, sleep=sleep)
             sent += count
         return sent
 
