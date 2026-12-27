@@ -70,11 +70,16 @@ persistent permission is the cap of 10 GiB on every size, as before. `BEFORE_THE
 and a test finds every one again with the old table. `HELD_WIDE` is taken again from the wide judge of CI, where only those
 four surfaces moved (the two of the disk, `prefs` and `prefs on Linux`).
 
-The hand of EVERY seed moved for the reach and its corrections (`_motion`, "a movement is a reach and its corrections"):
-the paths are as wide as people's, the noise remembers itself, the hand stops near a target in one movement of six and not
-of two, and a path is drawn in at the borders of the page. Only the surface `hand` moved, in its `style` and its `plans`:
-the pointer's and the typist's persona, the latency of the events, the click, the pause before the press and the typing
-of a seed are the ones it had, and so are 19 fields of its style, the interval of its events among them.
+The hand of EVERY seed moved for the reach and its corrections (`_motion`, "a movement is a reach and its corrections"),
+for its constants fitted to people again, for the report period of the mouse (one point every 8 ms) and for the input
+latency, which is now the delivery alone: the paths are as wide as people's, the noise remembers itself, and a path is drawn
+in at the borders of the page. Only the surface `hand` moved, in its `style`, its `latency`, its `plans` (approach, aimless,
+idle, scroll and the latency of the events) and the pointer's `sample_ms`: the typist's persona, the rest of the pointer's
+persona, the click, the pause before the press and the typing of a seed are the ones it had.
+
+The prefs moved once more for `zoom.stealth.input.report_period_ms`, the report period of the mouse the core declares to
+the engine: the same value for every seed, so `prefs` and `prefs on Linux` move for all of them and none becomes another
+machine. `judge.without_the_one_build_prefs` takes it out, and the bridge tests find the digests of before.
 
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
@@ -93,7 +98,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "b98501be033860ff7b66b8310295115966ac8324d51dd28b7c5efe239e3710ff",
+        "prefs": "3399cb16040c6c0836488d5a539438684423178e149a3356f093c4eaeb0bb89d",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -167,39 +172,39 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "7d3e59987ba2c6cce7fce97ffc27f602d6da644a0117fd728c9a755fd639ef42",
+        "prefs on Linux": "89856acd51c6d549b06b7b510bd301773ddf94c64ef28e09cc43cd95030918c7",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-                 "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
+                 "win32": "9199ed0a2faf5a9cecfa2c71efa5e4e7f3c4795056eaa58ab9320e874e51e131"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "2786a0d4d3ca7b2b8bef2466349a7c9df319d7521fafc74f6c39357e90ea179e",
+        "prefs": "a416657412676e9c640baaa21a9a9fea16c75ae37060d7be9d730ef60b13d2ef",
         "profile": "5ab081119db72da6f0e3d6dd696eef65798284bd7dd70bf6439f904f5681f35f",
     },
     "screen": {
-        "prefs": "9426ecf3dd7e3bd520acc0893c7b6ec8c281d7daa8c2421060f7437b48f88810",
+        "prefs": "d61a3d68f0f9234e2271e69e043c9c42bbc3568d58a59a40e78789efefed9a28",
         "profile": "c8401ef8f5a8c048a49625729605b71dd2324bf5fcb29804b115f0c3c0e75e7c",
     },
     "gpu.device": {
-        "prefs": "d25d0523631e818441a1af41dd87024fc947026db1c4e6f681b794fea6771414",
+        "prefs": "ce86952591e324e43f48846b4d25864114eb7ec03b41141ea55afe33347243da",
         "profile": "29d6624877ba4c00d431d7f72e85323eb3c9c6675913e5978830aaa4948d86a2",
     },
     "screen.taskbar_px": {
-        "prefs": "d0a5b9154d191c89f98e3c4266e7d59fa829f62ce4ab1ba0b9553043a4c05058",
+        "prefs": "8d09318c602f72be83f82ba8bce4075131dbb15353c7e45cc6ca443c5b6d102f",
         "profile": "8e02843e5cc0b180d33fe10d6be17151dd0ab2e70ce1aabb7ff907cee13b48ff",
     },
     "codec": {
-        "prefs": "32f6bf154adb1732465ebef4bebb0cedf4bc4c1e96c17d581af6c9d580d54649",
+        "prefs": "ab2cb272b7c86f09c3f94cd99c90a523751b18261b21bc39968af2d8335fa304",
         "profile": "42afd52e4d9543ff93923e3f9350d4a87447d96a932139193763aad13a89139d",
     },
     "hardware.concurrency": {
-        "prefs": "5d27df77f97d7b93929cd3e073d78c5d384244ca4c51db76c5fa815eaf9713fc",
+        "prefs": "e628114ef8b3499bc5dfb86a5bfbfa5c4e62affc8b53b10b92aa1fbb5b0b744d",
         "profile": "eb367598d855c32f08dd2ca019e60ffd4e7b45418d4393e110d2eebc54275f4c",
     },
     "font": {
-        "prefs": "258433420509a0b3be8b8155b099b48f6d9ee64de11f85a92db407f91a9c928d",
+        "prefs": "aff473afb8f8c851a5f3d898cb017f68bfe66eaa17e7b2323923c81c7e0802a4",
         "profile": "d48ab8fe3108daf3a3b45e6055ae1dab2fa40440f3c97e0c57795603d2f9e0c1",
     },
 }
@@ -348,10 +353,11 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows; the
-#: hand's were taken again for F331, and for the wheel's notches of 8e94abb3 (the Linux value from the jobs of CI on 6e60a902).
+#: hand's were taken again for F331, and for the wheel's notches of 8e94abb3 (the Linux value from the jobs of CI on 6e60a902),
+#: and for the reach and its corrections (the Windows value here, the Linux one from the jobs of CI).
 MAIN = {
     "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-             "win32": "18e9e66ee2c26f65eb9e434d084ccdaf18429ffdccdab4b1d54bbd3e00a5a12d"},
+             "win32": "9199ed0a2faf5a9cecfa2c71efa5e4e7f3c4795056eaa58ab9320e874e51e131"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
@@ -447,35 +453,35 @@ BEFORE_THE_C_DRIVE = {
     "no pin": {
         "hardware.disk_capacity_kib": "472e869e46b2b345105b259c3fedbcf79ab911d2e720a1540c11ffdeaca17452",
         "hardware.disk_size_gb": "f6a7f54cc793a6fe5755edbbedf806de7c8fab7c934beed58401bafeac18c9c2",
-        "prefs": "6c96b207cfa9887824ad5fffd5b4dc240cec794589035d8f6db85884fdd426da",
-        "prefs on Linux": "d9ac70501c7b239a255b2c5889ae22f49881ba3ef8b0238d02e7fcef7db2f41c",
+        "prefs": "ce1e2ea69b05effe4574f8f564f4be5c4c37668c7e6b6b846bdef0ef0b64da8d",
+        "prefs on Linux": "e1b0af02297ab75d10bcffb6692c22bf659e35de034f9085a2c7775420d35548",
     },
     "gpu.renderer": {
-        "prefs": "8cbfc141f2cf5b459bbed7ff1ddebdeb5e0937379a11187159e035f29824a5c7",
+        "prefs": "48a5ccf537cb5f5aaa96fa322ea3d9f612b021af59ca13563acb756e01b26cae",
         "profile": "9091ebc953dc4e4e062c3b6d773c5d969268cab7ca248d0c7d603f66cd4d1c19",
     },
     "screen": {
-        "prefs": "a0745e26d14830cb6b0b8773f65a009a77a9f9b18189e778507a811f5322f483",
+        "prefs": "4b944974fab86921f86d5fa0e46ef2912592dc83cb3528aeddd1f7213876415b",
         "profile": "5dbb70c77d6ded4f47505f7f30b815e55100c9d08d7d907a95c120f1697464b3",
     },
     "gpu.device": {
-        "prefs": "c65be81bcb6d55e7ad7ca8ee7e22e62f58ac1d60dc4b2fad15f8db56513e880d",
+        "prefs": "b71d3e4bfc434352805b4a631f53b8de51c0f47a8f63a608c233b7d93248a7f5",
         "profile": "d4c8b7a6f2a3b6f065923a3faf9e617d72ee1bad749ef7819f4c42a5a44d3de1",
     },
     "screen.taskbar_px": {
-        "prefs": "6b4efef8bd39ed533198d25f5da12d7ea44a2e8c6238e11f00a5bdff19efcccf",
+        "prefs": "8f3316b48f3ade06647b27b9cc35ca69d41d0f8819fdf9394c2b12b0fe4c3cfa",
         "profile": "5c6f45f59a4999df4359dd14bca9d7d2d34a7f4d512f6020b8422c3a06bf8f4b",
     },
     "codec": {
-        "prefs": "539fcd2948334386bead479c68ea71215a1ae7adcc61d6020e11e3b219ddf619",
+        "prefs": "1a5243821c65df5b480d4688ea1f6926ec95e63d641ef2256f2560a2ba26cd6d",
         "profile": "3edfccfa6850562def25ea6a5dc2e7b9bb161b4dff474b29452aaab1fe88eae8",
     },
     "hardware.concurrency": {
-        "prefs": "e36a56deabdbad18656d2692a6bfd9e9cb1e9b7b3a4f32ee9a509bbc6dfb6a3b",
+        "prefs": "4a441b2932176e755b631ac1129eec14fede6461943406fc8976ac2fe1ff9036",
         "profile": "dbbad5e6553c5d5026a01d40c0db8fb19a5be1ddaddcf136c5e1f82bf57ac84d",
     },
     "font": {
-        "prefs": "32eddf545d37e866d4808ce1bfdde4a750f9dc0860f0be182a042c79b0e5c1e3",
+        "prefs": "9bbec780b24ef969a0f5a5391651e4a017f115b17fe3b4860f48a277a6aa3ff8",
         "profile": "ae3213ce5a4724be3a7ee9345ef6799544e02b7ca580e8a8eaabc300c6845b22",
     },
 }
