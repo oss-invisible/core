@@ -3893,5 +3893,60 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_motion.py::test_a_movement_is_as_wide_as_a_hand_s_and_its_reach_does_not_stretch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a movement of the pointer was one stroke that landed on its target, along an arc 3 px off the straight line where the people of a public mouse dataset go 29 px off, and it never turned back to correct",
+  "fix": "oss-invisible/core@9e28b2241e1c9802b9dd150ed60fc6d51b8e97ec",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_click_out_of_view_turns_the_wheel.py::test_a_click_on_an_element_out_of_view_turns_the_wheel",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a click on an element out of view scrolled it in with no wheel event, where a person turns the mouse wheel to it",
+  "fix": "oss-invisible/core@6a86cdc8d12549de3190c9be70fd5e004fe61112",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_motion.py::test_the_points_of_a_movement_are_the_reports_of_the_mouse",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the points of a movement were a gap drawn per seed apart and a point that did not move the pointer was still sent, where a mouse reports at its own period and only a change",
+  "fix": "oss-invisible/core@ab2d5b574d8a3baed272112a694ad3d656f131b4",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_input_is_born_before_the_page_sees_it.py::test_with_the_tick_of_the_engine_an_event_is_as_old_as_on_retail",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core declared as the age of an input event the delivery plus the part of the Windows tick that the engine already puts on its birth, so it was counted twice",
+  "fix": "oss-invisible/core@f3a32ac4f25454743cd08934a20baa43dd603d88",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_pacing.py::test_the_reach_covers_the_same_time_when_the_plan_is_sampled_more_often",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the ceiling on what one event may stand in for was counted in steps of the plan, so at the report period it was half the time and a machine that woke late stretched the movement instead of dropping points",
+  "fix": "oss-invisible/core@62ea7193c822c5afa81785128736413d36526aae",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
