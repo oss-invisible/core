@@ -70,6 +70,12 @@ persistent permission is the cap of 10 GiB on every size, as before. `BEFORE_THE
 and a test finds every one again with the old table. `HELD_WIDE` is taken again from the wide judge of CI, where only those
 four surfaces moved (the two of the disk, `prefs` and `prefs on Linux`).
 
+The hand of EVERY seed moved for the reach and its corrections (`_motion`, "a movement is a reach and its corrections"):
+the paths are as wide as people's, the noise remembers itself, the hand stops near a target in one movement of six and not
+of two, and a path is drawn in at the borders of the page. Only the surface `hand` moved, in its `style` and its `plans`:
+the pointer's and the typist's persona, the latency of the events, the click, the pause before the press and the typing
+of a seed are the ones it had, and so are 19 fields of its style, the interval of its events among them.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.

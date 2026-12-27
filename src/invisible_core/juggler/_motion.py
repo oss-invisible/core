@@ -9,8 +9,9 @@ package. Anything that can be measured once can then be recognised forever, and
 worse, it links every account a single user runs. So every number that decides
 what a path looks like is drawn from the session seed instead of being written
 in the source: the arm geometry, the number of control knots, the easing, the
-duration law, the sampling interval, the tremor and its anisotropy, how often a
-movement overshoots and how often two events land on the same device pixel.
+duration law, the sampling interval, the tremor and its anisotropy, how far and
+to which side a reach misses, how the hand corrects it, and how often two events
+land on the same device pixel.
 
 Two seeds therefore produce measurably different *families* of paths, not just
 different samples from one family. The same seed reproduces byte-identical
@@ -34,24 +35,42 @@ Design notes worth keeping
 * **Every interior waypoint is displaced.** Not a random subset: a subset means
   a knowable fraction of the emitted points sit *exactly* on the underlying
   analytic curve, which is the same break in a slower form.
-* **The speed profile is bell-shaped and drawn per movement.** Speed is zero at
-  both ends, peaks somewhere near the middle, and the peak position is random
+* **Tremor remembers itself.** A hand is a mass: where it is at one event
+  decides where it can be 10 ms later. Independent draws make the pointer zigzag
+  at the rate of the events, which no arm does. The noise is exponentially
+  correlated, over a time drawn from the seed, and exact for uneven intervals.
+* **A movement is a reach and its corrections** (Meyer et al. 1988). A hand
+  throws the pointer near the target in one fast stroke and brings it home with
+  slower ones. MEASURED on 23,000 movements of 120 people (SapiMouse, 2026-12):
+  the reach lasts about as long at every distance and ends at 91% of the way, 5%
+  of it to one side; what a longer movement adds is corrections. One stroke
+  stretched over the whole movement, landing on the target, gave a path ten
+  times straighter than theirs and a speed without a tail. So the reach misses
+  on every movement, by an amount and on a side that come from the seed. Some
+  land past the target and are pulled back: a generator whose axial progress is
+  monotone in 100.000% of its paths is as recognisable as one that always drifts
+  the same way. The corrections overlap, so the pointer does not stop between
+  two of them; where it does stop is the planner's choice
+  (``_behaviour.plan_approach``).
+* **A hand that holds a button down is steadier.** On 3,800 drags of the same
+  people the path is 0.59 times as wide as on their moves, and from 0.39 to 0.82
+  between one person and another. How much is drawn from the seed.
+* **The speed of a stroke is bell-shaped and drawn per movement.** Speed is zero
+  at both ends, peaks somewhere near the middle, and the peak position is random
   per movement inside a per-seed sub-range. A single fixed easing is an
   invariant even when the positions differ; an easing that starts at maximum
   speed also implies infinite initial acceleration, which no hand does.
 * **Duration follows a Fitts-style law**, so a long movement takes longer than a
   short one. A constant duration makes implied speed scale with distance, which
-  is backwards.
-* **Aiming overshoots, sometimes.** A ballistic reach lands past its target and
-  is pulled back by a corrective submovement. A generator whose axial progress
-  is monotone in 100.000% of its paths is as recognisable as one that always
-  drifts the same way: "exactly zero, always" is a signature too. The overshoot
-  here is bounded and its rate is per-seed.
+  is backwards. The part that does not depend on the difficulty, getting the
+  hand going, fades out on a nudge: people take 130 ms for 10-20 px, 400 ms for
+  a hundred and 630 ms for a thousand.
 * **Two consecutive events may share a device pixel.** Reported coordinates are
   integers, so a pointer crawling through the slow ends of a movement really
   does repeat one. A duplicate rate of exactly zero on every path is, again, an
-  exact invariant. The rate is per-seed and bounded, and never becomes the long
-  run of identical tail events that a fixed ease-out produces.
+  exact invariant. The rate is per-seed, bounded and low, as it is in people,
+  and never becomes the long run of identical tail events that a fixed ease-out
+  produces.
 * **The per-seed difference lives in the SHAPE.** Fine timing does not survive
   dispatch (a scheduler quantises short sleeps), so a generator whose sessions
   differ only in tempo differs in nothing observable. The arm geometry below -
@@ -69,7 +88,7 @@ from __future__ import annotations
 import math
 import random
 from bisect import bisect_left
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .._floats import exact_sum, log2 as exact_log2
 from ..seedmix import fnv1a
@@ -100,6 +119,9 @@ MAX_DURATION_MS = 2000.0
 #: reports every 8 ms and the browser coalesces on top of that; below this is
 #: a rate no hardware produces.
 SAMPLE_FLOOR_MS = 8.0
+
+#: The most corrections one movement can have.
+MAX_FIXES = 5
 
 # Below this the movement is a sub-pixel nudge and gets a single waypoint.
 _EPS = 1e-9
@@ -158,17 +180,18 @@ class MotionStyle:
     # Handedness of the leftover random part (signed mean, in sd units). Kept
     # well under 1 sd so the sign still flips regularly.
     bow_bias: float
-    # Absolute clamp on the bow, so a full-screen sweep cannot sail off-screen.
+    # Absolute limit on the bow, so a full-screen sweep cannot sail off-screen.
     # Also gives a provable bound on the path box via the Bezier convex hull.
+    # Soft, because a clamp would pile the wide bows of the sweeps on one value.
     bow_cap_px: float
     # Below this distance the movement is a flick and uses a single knot.
     short_move_px: float
     # ── timing ─────────────────────────────────────────────────────────
-    # Duration law  T = a + b * log2(dist / w + 1)  (Fitts). The classic mouse
-    # figures are an intercept of roughly 100..250 ms and a slope of roughly
-    # 100..200 ms per bit of index of difficulty; the ranges below sit at the
-    # brisk end of that, since someone driving a browser is not aiming carefully
-    # at every target, but they are not several times faster than a person.
+    # Duration law  T = a * gain + b * log2(dist / w + 1), a Fitts law whose
+    # intercept has the gain of the tremor (``_reach_gain``): whole on a reach,
+    # little on a nudge. The intercept holds the slow start and the reach itself,
+    # which last about as long at every distance, so it is above the classic
+    # 100..250 ms and the slope is below the classic 100..200 ms per bit.
     target_w_px: float
     fitts_a_ms: float
     fitts_b_ms: float
@@ -180,12 +203,13 @@ class MotionStyle:
     step_ms: float
     # Relative sd of each individual interval.
     step_jitter: float
-    # Velocity profile family. Speed density is t^(a-1) * (1-t)^(b-1) with
-    # a drawn in [ease_a_lo, ease_a_hi] and b = a * r, r in [ease_r_lo,
-    # ease_r_hi], both redrawn per movement. Keeping a,b > 1 forces zero speed
-    # at both ends (no infinite initial acceleration); the ranges keep the
-    # speed peak, which sits at (a-1)/(a+b-2), between roughly 0.22 and 0.68 of
-    # the movement - never at the very first step, never at the last.
+    # Velocity profile family, of every stroke. Speed density is
+    # t^(a-1) * (1-t)^(b-1) with a drawn in [ease_a_lo, ease_a_hi] and b = a * r,
+    # r in [ease_r_lo, ease_r_hi], both redrawn per movement. Keeping a,b > 1
+    # forces zero speed at both ends (no infinite initial acceleration); the
+    # ranges keep the speed peak, which sits at (a-1)/(a+b-2), between roughly
+    # 0.22 and 0.55 of the stroke - never at the very first step, never at the
+    # last.
     ease_a_lo: float
     ease_a_hi: float
     ease_r_lo: float
@@ -196,8 +220,9 @@ class MotionStyle:
     # displacement cloud of one movement is an ellipse rather than a line.
     tremor_across_px: float
     tremor_aniso: float
-    # Distance at which the tremor reaches full amplitude. A short nudge is a
-    # placement, not a reach: it carries less tremor in absolute terms. Without
+    # Distance at which the tremor reaches full amplitude, and the start-up time
+    # of the duration law its full length. A short nudge is a placement, not a
+    # reach: it carries less tremor in absolute terms. Without
     # this the tremor is a fixed number of pixels, so a 10 px move ends up
     # travelling half as far again as the straight line - the same "detour
     # several times the distance" tell that a pixel-sized bow produces.
@@ -211,20 +236,40 @@ class MotionStyle:
     # The window vanishes at both ends, which is both realistic (you are precise
     # where you aim) and what keeps the endpoints exact.
     tremor_shape: float
-    # ── overshoot ──────────────────────────────────────────────────────
-    # Probability a movement overshoots at all, how far past the target it goes
-    # (fraction of the travel), the absolute cap on that, and the shortest
-    # movement that bothers. Under the min distance a hand is placing, not
-    # reaching, and does not overshoot.
-    overshoot_p: float
-    overshoot_frac: float
-    overshoot_cap_px: float
-    overshoot_min_px: float
-    # Where in the movement the corrective phase begins, drawn per movement in
-    # [lo, hi], and the exponent of its hump.
-    over_start_lo: float
-    over_start_hi: float
-    over_shape: float
+    # How long the tremor remembers itself, as the time in which its correlation
+    # falls to 1/e.
+    tremor_tau_ms: float
+    # ── the reach and its corrections ───────────────────────────────────
+    # Where the reach lands. The miss is a share of the travel, ``miss_aniso`` of
+    # that to the side, and along the travel the reach falls short by
+    # ``reach_short`` of the way. No absolute term: people are within 1 px of the
+    # line on a 10 px nudge and 65 px off it on a sweep of 1000. ``miss_angle``
+    # decides the side of the miss as ``pivot_angle`` does the side of the bow,
+    # and it is a draw of its own: with one angle for the two they always add up,
+    # and the path opens like a trumpet. The cap is a soft limit on the whole miss.
+    miss_frac: float
+    miss_aniso: float
+    miss_angle: float
+    miss_cap_px: float
+    reach_short: float
+    # How long the reach lasts, whatever the distance, and the relative spread of
+    # that and of the length of a correction.
+    reach_ms: float
+    reach_jitter: float
+    # Before the reach the pointer is already creeping: the typical share of the
+    # duration it does so, and of the way that takes.
+    creep_time: float
+    creep_way: float
+    # One correction: how long it takes, what share of the miss it leaves behind
+    # on average, and how much of the stroke before it can still be running when it
+    # starts.
+    fix_ms: float
+    fix_miss: float
+    fix_overlap: float
+    # With a button down: the share of the bow and of the miss that is left. A
+    # drag is a little wider than this share of a move, because the cap of the
+    # miss and the tremor stay as they are.
+    held_share: float
     # ── reporting ──────────────────────────────────────────────────────
     # Probability that a waypoint landing on the pixel already reported is kept
     # rather than dropped, and the longest run of identical positions allowed.
@@ -257,33 +302,35 @@ def style_for_seed(seed: int) -> MotionStyle:
     # Velocity-profile family: a sub-window of the plausible range, so two
     # sessions do not merely draw different samples, they draw from different
     # sub-ranges. Width is itself random.
-    a_lo = r.uniform(1.70, 2.60)
-    a_hi = min(a_lo + r.uniform(0.60, 1.40), 3.60)
-    if a_hi <= a_lo:  # only reachable if a_lo pinned at the top of its range
-        a_hi = a_lo + 0.20
-    r_lo = r.uniform(0.78, 1.20)
-    r_hi = min(r_lo + r.uniform(0.25, 0.65), 1.85)
+    a_lo = r.uniform(2.50, 3.80)
+    a_hi = a_lo + r.uniform(1.40, 2.80)
+    r_lo = r.uniform(0.90, 1.22)
+    r_hi = r_lo + r.uniform(0.50, 1.25)
 
-    over_lo = r.uniform(0.48, 0.62)
-    over_hi = min(over_lo + r.uniform(0.12, 0.26), 0.88)
+    # The order of the draws keeps every field that was there before the reach
+    # and its corrections on the draw it had: the seven draws of the overshoot
+    # they replace serve these two and the five after the tremor, and the other
+    # seven come last. So the event interval of a seed, for one, did not move.
+    creep_time = r.uniform(0.12, 0.32)
+    creep_way = r.uniform(0.10, 0.26)
 
     return MotionStyle(
         knots=r.randint(1, 3),
         knot_base=knot_base,
         knot_wobble=r.uniform(0.02, 0.07),
         bow_base=bow_base,
-        bow_frac=r.uniform(0.008, 0.042),
+        bow_frac=r.uniform(0.150, 0.270),
         bow_abs_px=r.uniform(1.0, 4.2),
         bow_knee_px=r.uniform(30.0, 90.0),
         pivot_angle=r.uniform(0.0, 2.0 * math.pi),
-        pivot_strength=r.uniform(0.62, 0.96),
+        pivot_strength=r.uniform(0.55, 0.82),
         bow_bias=r.uniform(-0.35, 0.35),
-        bow_cap_px=r.uniform(40.0, 110.0),
+        bow_cap_px=r.uniform(140.0, 300.0),
         short_move_px=r.uniform(40.0, 90.0),
         target_w_px=r.uniform(28.0, 56.0),
-        fitts_a_ms=r.uniform(90.0, 190.0),
-        fitts_b_ms=r.uniform(90.0, 160.0),
-        dur_jitter=r.uniform(0.10, 0.28),
+        fitts_a_ms=r.uniform(220.0, 380.0),
+        fitts_b_ms=r.uniform(55.0, 125.0),
+        dur_jitter=r.uniform(0.12, 0.28),
         step_ms=r.uniform(8.0, 18.0),
         step_jitter=r.uniform(0.10, 0.35),
         ease_a_lo=a_lo,
@@ -296,15 +343,22 @@ def style_for_seed(seed: int) -> MotionStyle:
         tremor_burst_p=r.uniform(0.05, 0.20),
         tremor_burst_mult=r.uniform(1.5, 2.8),
         tremor_shape=r.uniform(0.60, 1.60),
-        overshoot_p=r.uniform(0.14, 0.48),
-        overshoot_frac=r.uniform(0.010, 0.040),
-        overshoot_cap_px=r.uniform(18.0, 45.0),
-        overshoot_min_px=r.uniform(10.0, 34.0),
-        over_start_lo=over_lo,
-        over_start_hi=over_hi,
-        over_shape=r.uniform(0.80, 1.60),
-        dup_keep_p=r.uniform(0.10, 0.40),
+        miss_frac=r.uniform(0.15, 0.25),
+        miss_cap_px=r.uniform(90.0, 180.0),
+        reach_short=r.uniform(0.06, 0.22),
+        reach_ms=r.uniform(230.0, 370.0),
+        reach_jitter=r.uniform(0.18, 0.30),
+        dup_keep_p=r.uniform(0.04, 0.12),
         dup_run_max=r.randint(1, 3),
+        creep_time=creep_time,
+        creep_way=creep_way,
+        fix_ms=r.uniform(90.0, 200.0),
+        fix_miss=r.uniform(0.25, 0.50),
+        fix_overlap=r.uniform(0.10, 0.50),
+        tremor_tau_ms=r.uniform(20.0, 80.0),
+        held_share=r.uniform(0.20, 0.70),
+        miss_aniso=r.uniform(0.55, 0.90),
+        miss_angle=r.uniform(0.0, 2.0 * math.pi),
     )
 
 
@@ -438,32 +492,17 @@ class _Axis:
 
 
 @dataclass(frozen=True)
-class _Overshoot:
-    """A reach that lands past its target and is pulled back.
+class _Stroke:
+    """One submovement: a way in the frame of the travel, covered between two instants."""
 
-    A hump added to the position, mostly along the travel: it rises after
-    ``u0``, peaks past the target, and returns to zero at u = 1, so the
-    endpoint stays exact while the axial coordinate genuinely goes backwards on
-    the way in. ``amp == 0`` means this movement did not overshoot.
-    """
+    start_ms: float
+    end_ms: float
+    along: float
+    across: float
 
-    amp: float = 0.0
-    perp: float = 0.0
-    u0: float = 1.0
-    shape: float = 1.0
-
-    def weight_at(self, u: float) -> float:
-        """How much of the hump applies at fraction ``u``; 0 outside it.
-
-        The WEIGHT, not the displacement. The caller multiplies in the same
-        grouping the original expression used - see the note in
-        ``_control_polygon`` about float multiplication not being associative;
-        returning ``amp * w`` here and multiplying by the unit vector there
-        regroups it and shifts the result in the last bit.
-        """
-        if self.amp <= 0.0 or u <= self.u0:
-            return 0.0
-        return math.sin(math.pi * (u - self.u0) / (1.0 - self.u0)) ** self.shape
+    def done_at(self, prof: list[float], tm: float) -> float:
+        """The share of this stroke that is behind the pointer at ``tm``."""
+        return _profile_at(prof, (tm - self.start_ms) / (self.end_ms - self.start_ms))
 
 
 # ── the stages, in the order _plan calls them ─────────────────────────────
@@ -474,6 +513,29 @@ class _Overshoot:
 # stages, so that switching it off leaves the rest of the stream untouched and
 # the two runs can be subtracted point by point. Extracting these was checked
 # against 576 recorded cases and 16135 waypoints for bit-identical output.
+
+def _swing(axis: _Axis, angle: float) -> float:
+    """Which way an arm that turns about a joint at ``angle`` throws a stroke along ``axis``, -1..1."""
+    return -(math.cos(angle) * axis.nx + math.sin(angle) * axis.ny)
+
+
+def _reach_gain(axis: _Axis, st: MotionStyle) -> float:
+    """How much of a reach this movement is: 1 from ``tremor_full_px`` on, less on a nudge."""
+    return min(1.0, math.sqrt(axis.dist / st.tremor_full_px))
+
+
+def _landing(rng: random.Random, axis: _Axis, st: MotionStyle) -> _Axis:
+    """The straight line of the reach: from the start to where it lands, which is near the target and not on it."""
+    across = st.miss_frac * st.miss_aniso * axis.dist * (
+        st.pivot_strength * _swing(axis, st.miss_angle)
+        + (1.0 - st.pivot_strength) * rng.gauss(st.bow_bias, 1.0))
+    # Log-normal along the way: no draw puts the landing behind the start.
+    along = axis.dist * (math.exp(rng.gauss(-st.reach_short, st.miss_frac)) - 1.0)
+    # A limit and not a clamp: a clamp would pile the wide misses on one value.
+    size = math.hypot(1.0, math.hypot(along, across) / st.miss_cap_px)
+    return _Axis.between(axis.from_x, axis.from_y,
+                         *axis.at(axis.dist + along / size, across / size))
+
 
 def _control_polygon(rng: random.Random, axis: _Axis,
                      st: MotionStyle) -> list[tuple[float, float]]:
@@ -486,7 +548,7 @@ def _control_polygon(rng: random.Random, axis: _Axis,
     travel, which is exactly why it separates sessions instead of averaging out
     over movements.
     """
-    swing = -(math.cos(st.pivot_angle) * axis.nx + math.sin(st.pivot_angle) * axis.ny)
+    swing = _swing(axis, st.pivot_angle)
     amp_scale = (st.bow_frac * axis.dist
                  + st.bow_abs_px * axis.dist / (axis.dist + st.bow_knee_px))
 
@@ -502,7 +564,7 @@ def _control_polygon(rng: random.Random, axis: _Axis,
             st.pivot_strength * swing * mag
             + (1.0 - st.pivot_strength) * rng.gauss(st.bow_bias, 1.0) * mag
         )
-        amp = _clamp(amp, -st.bow_cap_px, st.bow_cap_px)
+        amp /= math.hypot(1.0, amp / st.bow_cap_px)
         # Written as (ux * dist) * u, NOT ux * (dist * u), and not via
         # ``axis.at``. Floating-point multiplication is not associative, so the
         # two group differently in the last bit - which is enough to change a
@@ -530,7 +592,7 @@ def _movement_duration(rng: random.Random, axis: _Axis, st: MotionStyle,
     # Log-normal spread, not Gaussian-with-a-floor: strictly positive so it
     # needs no clamp (a clamp piles probability mass on one exact value), and
     # measured human movement times are right-skewed anyway.
-    duration = (st.fitts_a_ms + st.fitts_b_ms * bits) * math.exp(
+    duration = (st.fitts_a_ms * _reach_gain(axis, st) + st.fitts_b_ms * bits) * math.exp(
         rng.gauss(0.0, st.dur_jitter))
     return _clamp(duration, MIN_DURATION_MS, MAX_DURATION_MS)
 
@@ -580,22 +642,60 @@ def _sample_times(rng: random.Random, duration: float,
     return kept
 
 
-def _draw_overshoot(rng: random.Random, axis: _Axis,
-                    st: MotionStyle) -> _Overshoot:
-    if axis.dist < st.overshoot_min_px or rng.random() >= st.overshoot_p:
-        return _Overshoot()
-    amp = _clamp(st.overshoot_frac * axis.dist * math.exp(rng.gauss(0.0, 0.35)),
-                 0.0, st.overshoot_cap_px)
-    return _Overshoot(amp=amp,
-                      perp=amp * rng.gauss(0.0, 0.40),
-                      u0=rng.uniform(st.over_start_lo, st.over_start_hi),
-                      shape=st.over_shape)
+def _small_share(rng: random.Random, typical: float) -> float:
+    """A part of a whole: most often under ``typical``, now and then well over it, never a half."""
+    x = rng.expovariate(1.0 / typical)
+    return x / (1.0 + 2.0 * x)
+
+
+def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float,
+                  st: MotionStyle) -> tuple[list[_Stroke], list[_Stroke]]:
+    """The strokes of the movement on its clock: the two along the reach, and the corrections.
+
+    The reach has a length of its own, so what grows with the duration is the
+    number of corrections. The strokes along the reach carry shares of its
+    curve; a correction carries pixels.
+    """
+    creep = duration * _small_share(rng, st.creep_time)
+    room = duration - creep
+    length = st.reach_ms * math.exp(rng.gauss(0.0, st.reach_jitter))
+    length *= room / math.hypot(length, room)  # however short the movement, some of it is left to the corrections
+    slow = _small_share(rng, st.creep_way)
+    # It lasts into the reach, and long enough not to be the faster of the two.
+    curve = [_Stroke(0.0, creep + length * max(rng.random(), slow / (1.0 - slow)), slow, 0.0),
+             _Stroke(creep, creep + length, 1.0 - slow, 0.0)]
+
+    dx, dy = axis.to_x - reach.to_x, axis.to_y - reach.to_y
+    along, across = dx * axis.ux + dy * axis.uy, dx * axis.nx + dy * axis.ny
+    room -= length
+    n = max(1, min(MAX_FIXES, int(room / st.fix_ms + rng.random())))
+    parts = [math.exp(rng.gauss(0.0, st.reach_jitter)) for _ in range(n)]
+    total = exact_sum(parts)
+    fixes = []
+    start, stop = creep, creep + length
+    for i, part in enumerate(parts, 1):
+        start = stop - st.fix_overlap * rng.random() * (stop - start)
+        if i < n:
+            stop += room * part / total
+            # It stops short more often than it crosses over, a little off the
+            # line, and never leaves more than there was.
+            k, q = rng.gauss(st.fix_miss, st.fix_miss), rng.gauss(0.0, st.fix_miss)
+            size = math.hypot(1.0, math.hypot(k, q))
+            left = (along * k - across * q) / size, (across * k + along * q) / size
+        else:
+            stop, left = duration, (0.0, 0.0)
+        # With little time left a correction starts earlier, over the stroke
+        # before it, and does not become a jump: a hand slows down before it presses.
+        start = max(0.0, min(start, stop - 0.5 * st.fix_ms))
+        fixes.append(_Stroke(start, stop, along - left[0], across - left[1]))
+        along, across = left
+    return curve, fixes
 
 
 def _sample_curve(ctrl: list[tuple[float, float]], times: list[float],
-                  duration: float, axis: _Axis, prof: list[float],
-                  over: _Overshoot) -> list[tuple[float, float, float]]:
-    """Walk the curve by ARC LENGTH, not by parameter.
+                  axis: _Axis, prof: list[float], curve: list[_Stroke],
+                  fixes: list[_Stroke]) -> list[tuple[float, float, float]]:
+    """Walk the curve by ARC LENGTH, not by parameter, and add the corrections.
 
     Sampling a Bezier at even parameter steps clusters points where the curve
     is tightly wound; the velocity profile is only a velocity profile if the
@@ -614,13 +714,12 @@ def _sample_curve(ctrl: list[tuple[float, float]], times: list[float],
         if i == last:
             raw.append((axis.to_x, axis.to_y, tm))
             continue
-        u = tm / duration
-        px, py = _bezier_point(ctrl, _t_at_arclen(ts, cum,
-                                                  _profile_at(prof, u) * length))
-        w = over.weight_at(u)
-        if w:
-            px += axis.ux * over.amp * w + axis.nx * over.perp * w
-            py += axis.uy * over.amp * w + axis.ny * over.perp * w
+        way = exact_sum(s.along * s.done_at(prof, tm) for s in curve)
+        px, py = _bezier_point(ctrl, _t_at_arclen(ts, cum, way * length))
+        for s in fixes:
+            w = s.done_at(prof, tm)
+            px += axis.ux * s.along * w + axis.nx * s.across * w
+            py += axis.uy * s.along * w + axis.ny * s.across * w
         raw.append((px, py, tm))
     return raw
 
@@ -634,21 +733,23 @@ def _apply_tremor(rng: random.Random, raw: list[tuple[float, float, float]],
     point by point. That is how the zero-mean property and the tremor
     covariance are measured at all.
     """
-    gain = min(1.0, math.sqrt(axis.dist / st.tremor_full_px))
-    across_px = st.tremor_across_px * gain
+    across_px = st.tremor_across_px * _reach_gain(axis, st)
     along_px = across_px * st.tremor_aniso
+    a_off, c_off = rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)
+    before = 0.0
     for i in range(1, len(raw) - 1):
         px, py, tm = raw[i]
-        w = math.sin(math.pi * (tm / duration)) ** st.tremor_shape
-        a_off = rng.gauss(0.0, along_px)
-        c_off = rng.gauss(0.0, across_px)
+        keep = math.exp(-(tm - before) / st.tremor_tau_ms)
+        fresh = math.sqrt(1.0 - keep * keep)
+        before = tm
+        a_off = keep * a_off + fresh * rng.gauss(0.0, 1.0)
+        c_off = keep * c_off + fresh * rng.gauss(0.0, 1.0)
         if rng.random() < st.tremor_burst_p:
-            a_off += rng.gauss(0.0, along_px * st.tremor_burst_mult)
-            c_off += rng.gauss(0.0, across_px * st.tremor_burst_mult)
-        a_off *= w
-        c_off *= w
-        raw[i] = (px + axis.ux * a_off + axis.nx * c_off,
-                  py + axis.uy * a_off + axis.ny * c_off, tm)
+            a_off += fresh * rng.gauss(0.0, st.tremor_burst_mult)
+            c_off += fresh * rng.gauss(0.0, st.tremor_burst_mult)
+        w = math.sin(math.pi * (tm / duration)) ** st.tremor_shape
+        raw[i] = (px + axis.ux * a_off * along_px * w + axis.nx * c_off * across_px * w,
+                  py + axis.uy * a_off * along_px * w + axis.ny * c_off * across_px * w, tm)
 
 
 def _collapse_duplicate_pixels(rng: random.Random,
@@ -697,6 +798,7 @@ def _plan(
     *,
     with_jitter: bool = True,
     target_w: float | None = None,
+    held: bool = False,
 ) -> list[Waypoint]:
     """Build one path, as a pipeline of the stages above.
 
@@ -705,7 +807,7 @@ def _plan(
 
     ``with_jitter=False`` returns the same path with the tremor switched off
     and nothing else changed: same control polygon, same schedule, same
-    overshoot.
+    strokes.
     """
     # Sub-pixel move: a single event at the target. Anything else would emit
     # several mousemoves that all land on the same device pixel.
@@ -714,15 +816,18 @@ def _plan(
         return [Waypoint(float(to_x), float(to_y), 0.0, 0.0)]
 
     axis = _Axis.between(from_x, from_y, to_x, to_y)
+    if held:
+        st = replace(st, bow_frac=st.bow_frac * st.held_share, miss_frac=st.miss_frac * st.held_share)
 
-    ctrl = _control_polygon(rng, axis, st)
+    reach = _landing(rng, axis, st)
+    ctrl = _control_polygon(rng, reach, st)
     duration = _movement_duration(rng, axis, st, target_w)
     times = _sample_times(rng, duration, st)
     ease_a = rng.uniform(st.ease_a_lo, st.ease_a_hi)
     prof = _profile_table(ease_a, ease_a * rng.uniform(st.ease_r_lo, st.ease_r_hi))
-    over = _draw_overshoot(rng, axis, st)
+    curve, fixes = _draw_strokes(rng, reach, axis, duration, st)
 
-    raw = _sample_curve(ctrl, times, duration, axis, prof, over)
+    raw = _sample_curve(ctrl, times, axis, prof, curve, fixes)
     if with_jitter:
         _apply_tremor(rng, raw, axis, st, duration)
     return _collapse_duplicate_pixels(rng, raw, st)
@@ -770,11 +875,13 @@ class CursorMotion:
         *,
         index: int | None = None,
         target_w: float | None = None,
+        held: bool = False,
     ) -> list[Waypoint]:
         """Waypoints from (from_x, from_y) to (to_x, to_y), inclusive of both.
 
         Pass ``index`` to address a specific movement of the session without
         advancing the counter (used by the tests; also handy for replay).
+        ``held`` is for a movement made with a button down.
         """
         if index is None:
             index = self._count
@@ -782,7 +889,7 @@ class CursorMotion:
         rng = random.Random(
             fnv1a(self._seed, "motion:move:%d" % int(index)) & 0x7FFFFFFF)
         return _plan(rng, from_x, from_y, to_x, to_y, self._style,
-                     target_w=target_w)
+                     target_w=target_w, held=held)
 
 
 def total_ms(path: list[Waypoint]) -> float:

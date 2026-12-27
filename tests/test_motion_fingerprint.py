@@ -43,6 +43,10 @@ explains it away, and it fails first with a clearer message.
 
 If this goes red the question is not "which constant do I update". It is "did I
 mean to change every path of every session", and the answer is almost always no.
+
+Recorded again on 2026-12-24, on purpose: a movement became a reach and its
+corrections, so every path of every session moved. The new digests are the same
+on Windows and on Linux, as the ones before them were.
 """
 from __future__ import annotations
 
@@ -61,14 +65,14 @@ CASES = [(0, 0, 50, 20), (0, 0, 600, 400), (100, 100, 105, 102), (0, 0, 3, 1),
 
 #: What a page receives: integer coordinates and the schedule to a tenth of a
 #: millisecond. Verified identical on Windows and Linux.
-PIXEL_FINGERPRINT = "3674be33e472039b56f27949480212d027ee2f670c861cd9fa6dc5c54ef8e29f"
+PIXEL_FINGERPRINT = "b10a54e6b59883db965ad8f255d8a6c74f1167bda000a7b4b2f3fd370c12f83b"
 
 #: How many events each case emits. Integer-valued, so it is immune to
 #: arithmetic drift and moves only when the rng is consumed differently.
-COUNT_FINGERPRINT = "1e15df39cb63e480a9e5cc5c797757a52156bcd13b576dbe260ba4ef5b594c50"
+COUNT_FINGERPRINT = "764c68a239eea9ab76a5a20ec9feb1620fa5eb864fc432bafc6b442494fa60bf"
 
 CASE_COUNT = 576
-WAYPOINT_COUNT = 16135
+WAYPOINT_COUNT = 13835
 
 
 def _grid():
