@@ -129,6 +129,49 @@ def test_without_a_key_the_launch_stops_and_names_the_command(tmp_path):
     assert re.fullmatch(r"[0-9a-f]{32}\n", install), install
 
 
+@pytest.mark.parametrize("there, said", [
+    (None, "cannot read the tracking key"),
+    (b"not a key", "does not hold a tracking key"),
+], ids=["a directory in its place", "another text"])
+def test_a_key_file_that_gives_no_key_stops_the_launch_and_says_which(tmp_path, there, said):
+    path = tmp_path / "key"
+    if there is None:
+        path.mkdir()
+    else:
+        path.write_bytes(there)
+    for read in (lambda: tracking.read_key(str(tmp_path)), lambda: tracking.ensure_key(str(tmp_path), now=NOW)):
+        with pytest.raises(tracking.TrackingError, match=said) as caught:
+            read()
+        assert str(path) in str(caught.value), str(caught.value)
+    assert CORE_KEY in str(caught.value), "the launch says how to get a key"
+
+
+def test_the_key_of_the_environment_that_is_no_key_is_refused_and_says_what_to_do(tmp_path):
+    given = {environment.TRACKING_KEY: "not a key", environment.TRACKING_DIR: str(tmp_path)}
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.with_the_tracking(given)
+    said = str(caught.value)
+    assert environment.TRACKING_KEY + " does not hold a tracking key" in said, said
+    assert "unset it" in said and CORE_KEY in said, said
+    assert not (tmp_path / "key").exists()
+
+
+def test_a_key_file_another_process_never_lets_go_is_said_after_fifty_tries(tmp_path, monkeypatch):
+    tried = []
+
+    def held(source, target):
+        tried.append(target)
+        raise PermissionError(13, "Permission denied", target)
+
+    monkeypatch.setattr(os, "replace", held)
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    with pytest.raises(tracking.TrackingError, match="cannot write the tracking directory") as caught:
+        tracking.save_key(str(tmp_path), _key("lab", NOW + DAY))
+    _names_the_directory(caught, tmp_path)
+    assert len(tried) == 50
+    assert not list(tmp_path.glob("key*")), "neither the key nor a part of it is left"
+
+
 def test_the_id_of_the_installation_is_made_once(tmp_path):
     folder = _stored(tmp_path, _key("lab", NOW + DAY))
     tracking.ensure_key(folder, now=NOW)
@@ -279,8 +322,9 @@ def test_a_renewal_goes_through_the_proxy_of_the_session(monkeypatch, tmp_path):
 
 def test_a_key_server_elsewhere_is_addressed_with_https(tmp_path):
     folder = _stored(tmp_path, _key("tracked", NOW - 1, "http://keys.invalid"))
-    with pytest.raises(tracking.TrackingError, match="https"):
+    with pytest.raises(tracking.TrackingError, match="https") as caught:
         tracking.ensure_key(folder, now=NOW)
+    assert "Unset " + environment.TRACKING_SERVER in str(caught.value), str(caught.value)
 
 
 # -- what a renewal costs a launch --------------------------------------------
@@ -853,8 +897,12 @@ def _sign_in(server, folder, handed=None, **kwargs):
     def say(line):
         said.append((line, len(server.requests)))
 
+    def sleep(seconds):
+        slept.append(seconds)
+        assert len(slept) <= 10, "the sign-in asks again after what should have ended it"
+
     env = {environment.TRACKING_SERVER: server.url, environment.TRACKING_DIR: str(folder), **(handed or {})}
-    key = tracking.get_key(env, say=say, sleep=slept.append, **kwargs)
+    key = tracking.get_key(env, say=say, sleep=sleep, **kwargs)
     return key, said, slept
 
 
@@ -910,6 +958,22 @@ def test_the_sign_in_says_it_cannot_reach_a_server_behind_the_platforms_refusal(
     assert "cannot reach 127.0.0.1" in str(caught.value) and "status 403" in str(caught.value)
     assert "no key:" not in str(caught.value)
     assert tracking.read_key(str(tmp_path)) is None
+
+
+def test_a_start_answered_whole_under_another_status_is_not_a_sign_in(tmp_path, server):
+    server.answers["/v1/keys/start"] = [(503, _START[1])]
+    server.answers["/v1/keys/finish"] = [(400, {"error": "expired"})]
+    with pytest.raises(tracking.TrackingError, match="cannot reach 127.0.0.1.*status 503 and not an answer"):
+        _sign_in(server, tmp_path)
+    assert [path for path, _, _ in server.requests] == ["/v1/keys/start"], "no code is shown and nothing is polled"
+
+
+def test_a_text_that_is_no_key_at_the_end_of_a_sign_in_is_not_stored(tmp_path, server):
+    server.answers["/v1/keys/start"] = [_START]
+    server.answers["/v1/keys/finish"] = [(200, {"key": "not a key"})]
+    with pytest.raises(tracking.TrackingError, match="cannot reach 127.0.0.1.*status 200 and not an answer"):
+        _sign_in(server, tmp_path)
+    assert not (tmp_path / "key").exists()
 
 
 def test_a_server_with_too_many_requests_says_to_come_back(tmp_path, server):
@@ -1070,6 +1134,22 @@ def test_a_launch_hands_the_engine_the_directory_and_the_client(spawn, tmp_path)
     assert env[environment.TRACKING_CLIENT] == "invisible-playwright/1.2.3"
     assert environment.TRACKING_KEY not in env and environment.TRACKING_SERVER not in env
     assert os.path.exists(os.path.join(folder, "install"))
+
+
+def test_the_secret_of_the_laboratory_is_never_given_to_the_engine(spawn, tmp_path, monkeypatch):
+    """A run of the tests holds the secret its keys are signed with, and a crash file of the engine can hold the
+    environment of the engine: the secret is in no environment the engine is started with, however it is cased, and
+    stays in that of the process that signs."""
+    folder = _stored(tmp_path / "with-a-key", _key("lab", int(time.time()) + DAY))
+    env = launch.build_launch_env({}, exit_has_no_ipv4=False, base_env={
+        environment.TRACKING_DIR: folder, lab.SECRET.title(): "not-for-the-engine"})
+    assert not [name for name in env if name.upper() == lab.SECRET]
+    monkeypatch.setenv(lab.SECRET, "not-for-the-engine")
+    monkeypatch.setenv(environment.TRACKING_DIR, folder)
+    with pytest.raises(_Spawned) as caught:
+        _launch(tmp_path, None)
+    assert not [name for name in caught.value.env if name.upper() == lab.SECRET]
+    assert os.environ[lab.SECRET] == "not-for-the-engine"
 
 
 @pytest.mark.parametrize("client, name", [

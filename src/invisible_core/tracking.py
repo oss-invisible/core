@@ -116,6 +116,8 @@ A key without tracking will be a paid one.
 
 #: The server `get_key` asks, unless `INVISIBLE_TRACKING_SERVER` names another one.
 DEFAULT_SERVER = "https://api.tracking-web.workers.dev"
+#: The secret of the laboratory in the environment of a test run (`testing.tracking`), never given to the engine.
+LAB_SECRET = "TRACKING_LAB_KEY"
 #: The packages with a `key` command of their own; a client not named here is told the core's, which every one of them
 #: has installed.
 _KEY_COMMANDS = {
@@ -374,17 +376,20 @@ def with_the_tracking(env: Dict[str, str], client: Optional[str] = None) -> Dict
     """`env`, the environment of an engine, with what the engine is told about tracking and without what it is never told.
 
     In: `INVISIBLE_TRACKING_DIR` (absolute) and `INVISIBLE_TRACKING_CLIENT`, `client` as `<package>/<version>`, or this
-    core. Out: `INVISIBLE_KEY` and `INVISIBLE_TRACKING_SERVER`. A key given in `INVISIBLE_KEY` is stored first, when it
-    expires later than the stored one."""
+    core. Out: `INVISIBLE_KEY`, `INVISIBLE_TRACKING_SERVER` and `LAB_SECRET`: the engine uses none of them, and a crash
+    file of the engine can hold its environment. A key given in `INVISIBLE_KEY` is stored first, when it expires later
+    than the stored one."""
     given = _take(env, environment.TRACKING_KEY).strip()
     _take(env, environment.TRACKING_SERVER)
+    _take(env, LAB_SECRET)
     named = _take(env, environment.TRACKING_DIR)
     folder = directory({environment.TRACKING_DIR: named})
     if given:
         try:
             offered = parse_key(given)
         except TrackingError:
-            raise TrackingError("%s does not hold a tracking key" % environment.TRACKING_KEY) from None
+            raise TrackingError("%s does not hold a tracking key: unset it, or set it to the whole key. %s"
+                                % (environment.TRACKING_KEY, _how_to_get_one(client or _own_name()))) from None
         _keep_the_later(folder, offered)
     env[environment.TRACKING_DIR] = folder
     env[environment.TRACKING_CLIENT] = client or _own_name()
@@ -399,7 +404,8 @@ def _server(url: str) -> str:
     parts = urlsplit(url)
     if parts.scheme == "https" and parts.hostname or parts.scheme == "http" and parts.hostname in _LOOPBACK:
         return url.rstrip("/")
-    raise TrackingError("a tracking server is addressed with https: %s" % without_credentials(url))
+    raise TrackingError("a tracking server is addressed with https: %s. Unset %s, then get a new key."
+                        % (without_credentials(url), environment.TRACKING_SERVER))
 
 
 def _unreachable(url: str, why: str) -> TrackingError:
