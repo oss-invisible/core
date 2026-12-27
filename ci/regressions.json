@@ -4453,5 +4453,16 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_an_event_ends_the_waits.py::test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a dialog that opened while a gesture was still writing its events left the call waiting for ever: the commands written after the event were not waiting when the read loop ended the waits, and the stroke waited for replies nobody sends while the dialog is up",
+  "fix": "oss-invisible/core@c8260d6941b6585f9601d925c728272a05176faf",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]

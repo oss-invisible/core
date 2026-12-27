@@ -652,6 +652,8 @@ class Connection(EventListeners):
         self._next_id = 0
         #: msg id -> (woken when the reply is in, the reply's box, session)
         self._pending: dict[int, tuple] = {}
+        #: session -> (how many events ended its waits, the last one's method, its params), under `_lock` as `_pending` is
+        self._endings: dict = {}
         #: msg id -> [(fn, its PendingReply)] of `PendingReply.add_done_callback`, under `_lock` as `_pending` is
         self._callbacks: dict[int, list] = {}
         #: the sessions of the targets the browser has detached: nothing sent there is ever answered
@@ -756,6 +758,7 @@ class Connection(EventListeners):
                 # already recorded by its client (the dialog to answer).
                 if self.ends_waits(session, method, params):
                     with self._lock:
+                        self._endings[session] = (self._endings.get(session, (0,))[0] + 1, method, params)
                         ended = [(k, v) for k, v in self._pending.items()
                                  if v[2] == session]
                         for k, _ in ended:
@@ -772,6 +775,15 @@ class Connection(EventListeners):
             # Its place in the stream, read HERE, on the reader thread, before
             # the next message is delivered (`send_placed`).
             self._settle(msg_id, ready, box, msg)
+
+    def endings(self, session: Optional[str]) -> tuple:
+        """How many events have ended the waits of `session` (`end_waits_when`), and the last one's method and params.
+
+        The read loop ends what is waiting when it reads such an event. What a running gesture writes AFTER it was not waiting
+        then, and nobody answers it while a dialog is up: its owner (`_stroke.Stroke`) takes the count as it starts and looks
+        again before it waits."""
+        with self._lock:
+            return self._endings.get(session, (0, None, None))
 
     def _settle(self, msg_id: int, ready: threading.Event, box: list, response: dict) -> None:
         """End the wait for `msg_id`, whose entry the caller has taken out of `_pending`: wake the thread in `wait` and call
