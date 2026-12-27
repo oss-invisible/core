@@ -191,7 +191,7 @@ HELD = {
         "desktop.hour_cycle": "f4ec1b8fdbd2dbbb9cb6cf721c09aa26f39bc3e9888462f8654e07b49d71fbbd",
         "desktop.select_on_focus": "bf7cd952acbb1c37f7f46417d78d7c3fa4b0abae1443d8effc263f9b8e049788",
         "desktop.palette": "65960b25562fad35f3840dde8285dd30568555d417dc0a08c0f312c599152027",
-        "windows_version": "cb03ecb334ae9d46220b51a2ef7daf8911a6075b8dd25845b52087c9316a9626",
+        "windows_version": "a2124c9c6ae0960449fe61e8ef12db748c5c18b2f2d026a74f0982c1660f2889",
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
@@ -204,31 +204,31 @@ HELD = {
     },
     "gpu.renderer": {
         "prefs": "2c8ab0064f52fed9bb29bf7cbbe83bfb281b9f6d324edd41e567d4edb4a8e586",
-        "profile": "7d18b4397ca023049740d4942fdd3ac3c0095f9cd4567345f25447f9abfef008",
+        "profile": "40a4a415e9c83b83b3d9a09bafc3a7f39a52f62af48209b17ab2dd2e803f7a1c",
     },
     "screen": {
         "prefs": "9c0e7dba5d11912641f6ee0bcfa9153a33b1614fb15f3b9d5850800be1aa379e",
-        "profile": "fec3ca279bcf187896c9b7f21a04909bce78ebaa38fd959efc166a82b2ffb209",
+        "profile": "e25a5733ca58c9dd588d5db4d04377c2cf80d90d6b72b7a406d093f9e93a61f3",
     },
     "gpu.device": {
         "prefs": "10768881244641b7eef9828ea3b1118777a8f156462cb79b4da604e92d76be14",
-        "profile": "10cdcf3543de41b517fa2dca13996d0f3117b04b90b892886342868d73d6d702",
+        "profile": "017deb00552899ec4d1fe58bc2410601e407140ffd93261476d35b7787dfbbf2",
     },
     "screen.taskbar_px": {
         "prefs": "2911ef246b09cc26f168c699a233cd433e548d07a4233686c8682cda70d836df",
-        "profile": "a6b293580409fa3908f52a750dcc11f3b96a708625b1e410718e188ccc187dc7",
+        "profile": "3bdad7ead6f16a36fee2fb2bbf6105c5a5fc3188e0a5338dd0dac5a80ce01a2b",
     },
     "codec": {
         "prefs": "11a3e430d917ea8a5db5b1722c2c279e3dce29566a348a8cc29609a6a74b11e3",
-        "profile": "5360c4507a3411b8504d2e59a41d927b4c0ca2730954fbacab272abe10522957",
+        "profile": "b97397a00fbf6b0bb57481a54255228130d3eae7da4e8de7b1081dd6abe25430",
     },
     "hardware.concurrency": {
         "prefs": "b8cffab650114779b37f8fee4b99c5aef2ebd635825a204cdd920e03a7dfcf82",
-        "profile": "8a7b7975245424f9b3a52551910e491b7e2a4e45037c62757260c06fa6edfff8",
+        "profile": "7c58b57dfbaaf566cda68d60f768456e236f74f79c7276a03be37fe115df1cd7",
     },
     "font": {
         "prefs": "c8cd1db66369857c6090584a7eb6741971d848cbf16d3c0b65bc0b7a588144f5",
-        "profile": "df13a909cd69bd67be9ddeb592234365f5cc4e36e88e4ca47ceb18e31287188b",
+        "profile": "8b77d5ba7075610f4810c7f7c0feea9a7689cbc937ab400a98712a0ab23373cc",
     },
 }
 
@@ -324,7 +324,7 @@ HELD_WIDE = {
     "desktop.hour_cycle": "b6538a393ef74feb290bda8eb5154c628f0763b295ad6bd33d60206313744dc6",
     "desktop.select_on_focus": "7be1dc51acf0c552c245c02a5637ebccf710a0a682b9410bfa0088061be5e789",
     "desktop.palette": "36a319b6f15973a6834bf5a640c7d50fdc1683e8689249b770f78eec67ea3d99",
-    "windows_version": "a473dfa8c991bdce416cb94cc765cf567b41c34a38e24e42cfc93e48c56f5226",
+    "windows_version": "be298656267a2920313a29812e50b50fb448338b8cde1a73f03ac4d652048078",
     "dark_theme": "c2b8ae28fb1c68670fb1543792c7d892cd69394dc3c1264d376bb3b48e561644",
     "branding": "8e8f7cb22bb74fd2cdc47679dacd81a91ed905819b6601f6e78f578d4d107175",
     "browsing_history": "fcac8b9794bd62a87bfcfc76a1220d4c8b0823fb336228f5e4b2f2c92a7083f5",
@@ -621,8 +621,24 @@ def _with_the_coverage_ladder(monkeypatch):
     monkeypatch.setattr(judge, "values", values)
 
 
+#: The Windows versions were captured again on the versions of the engine, Firefox 162
+#: (scripts/tables/sources/windows-version.json): the share of each version changed with its source, so
+#: `windows_version` and the `profile` of a set with a pin moved and `HELD` was taken again for them; this holds what
+#: they were. The digests of before, here and above, are of the judge with the table of before (`windows_versions_of_159`).
+BEFORE_THE_WINDOWS_DATA_162 = {
+    "no pin": {"windows_version": "cb03ecb334ae9d46220b51a2ef7daf8911a6075b8dd25845b52087c9316a9626"},
+    "gpu.renderer": {"profile": "7d18b4397ca023049740d4942fdd3ac3c0095f9cd4567345f25447f9abfef008"},
+    "screen": {"profile": "fec3ca279bcf187896c9b7f21a04909bce78ebaa38fd959efc166a82b2ffb209"},
+    "gpu.device": {"profile": "10cdcf3543de41b517fa2dca13996d0f3117b04b90b892886342868d73d6d702"},
+    "screen.taskbar_px": {"profile": "a6b293580409fa3908f52a750dcc11f3b96a708625b1e410718e188ccc187dc7"},
+    "codec": {"profile": "5360c4507a3411b8504d2e59a41d927b4c0ca2730954fbacab272abe10522957"},
+    "hardware.concurrency": {"profile": "8a7b7975245424f9b3a52551910e491b7e2a4e45037c62757260c06fa6edfff8"},
+    "font": {"profile": "df13a909cd69bd67be9ddeb592234365f5cc4e36e88e4ca47ceb18e31287188b"},
+}
+
+
 def _held_before_the_ladder_went(pins):
-    return {**HELD[pins], **BEFORE_THE_LADDER_WENT[pins]}
+    return {**HELD[pins], **BEFORE_THE_WINDOWS_DATA_162[pins], **BEFORE_THE_LADDER_WENT[pins]}
 
 
 #: The reading of Firefox 162.0.2 (the 80): the build has compression dictionaries on by itself, so the core declares

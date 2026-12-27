@@ -192,21 +192,6 @@
   },
   {
    "when": {
-    "windows_version": "10.0.26100.4349"
-   },
-   "options": [
-    {
-     "value": false,
-     "weight": 296108
-    },
-    {
-     "value": true,
-     "weight": 703892
-    }
-   ]
-  },
-  {
-   "when": {
     "windows_version": "10.0.26100.4484"
    },
    "options": [
@@ -252,37 +237,7 @@
   },
   {
    "when": {
-    "windows_version": "10.0.26100.4946"
-   },
-   "options": [
-    {
-     "value": false,
-     "weight": 296108
-    },
-    {
-     "value": true,
-     "weight": 703892
-    }
-   ]
-  },
-  {
-   "when": {
     "windows_version": "10.0.26100.5074"
-   },
-   "options": [
-    {
-     "value": false,
-     "weight": 296108
-    },
-    {
-     "value": true,
-     "weight": 703892
-    }
-   ]
-  },
-  {
-   "when": {
-    "windows_version": "10.0.26100.6584"
    },
    "options": [
     {
@@ -582,6 +537,21 @@
   },
   {
    "when": {
+    "windows_version": "10.0.26100.9457"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
     "windows_version": "10.0.26100.9550"
    },
    "options": [
@@ -612,7 +582,37 @@
   },
   {
    "when": {
-    "windows_version": "10.0.26100.9818"
+    "windows_version": "10.0.26100.9974"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
+    "windows_version": "10.0.26100.10075"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
+    "windows_version": "10.0.26100.10248"
    },
    "options": [
     {
@@ -867,21 +867,6 @@
   },
   {
    "when": {
-    "windows_version": "10.0.26200.8457"
-   },
-   "options": [
-    {
-     "value": false,
-     "weight": 296108
-    },
-    {
-     "value": true,
-     "weight": 703892
-    }
-   ]
-  },
-  {
-   "when": {
     "windows_version": "10.0.26200.8524"
    },
    "options": [
@@ -1002,6 +987,21 @@
   },
   {
    "when": {
+    "windows_version": "10.0.26200.9457"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
     "windows_version": "10.0.26200.9550"
    },
    "options": [
@@ -1047,6 +1047,51 @@
   },
   {
    "when": {
+    "windows_version": "10.0.26200.9974"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
+    "windows_version": "10.0.26200.10075"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
+    "windows_version": "10.0.26200.10248"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
     "windows_version": "10.0.26300.7705"
    },
    "options": [
@@ -1062,52 +1107,7 @@
   },
   {
    "when": {
-    "windows_version": "10.0.26300.8037"
-   },
-   "options": [
-    {
-     "value": false,
-     "weight": 296108
-    },
-    {
-     "value": true,
-     "weight": 703892
-    }
-   ]
-  },
-  {
-   "when": {
-    "windows_version": "10.0.26300.8246"
-   },
-   "options": [
-    {
-     "value": false,
-     "weight": 296108
-    },
-    {
-     "value": true,
-     "weight": 703892
-    }
-   ]
-  },
-  {
-   "when": {
-    "windows_version": "10.0.26300.8328"
-   },
-   "options": [
-    {
-     "value": false,
-     "weight": 296108
-    },
-    {
-     "value": true,
-     "weight": 703892
-    }
-   ]
-  },
-  {
-   "when": {
-    "windows_version": "10.0.26300.8457"
+    "windows_version": "10.0.26300.7840"
    },
    "options": [
     {
@@ -1197,21 +1197,6 @@
   },
   {
    "when": {
-    "windows_version": "10.0.26300.9457"
-   },
-   "options": [
-    {
-     "value": false,
-     "weight": 296108
-    },
-    {
-     "value": true,
-     "weight": 703892
-    }
-   ]
-  },
-  {
-   "when": {
     "windows_version": "10.0.26300.9550"
    },
    "options": [
@@ -1243,6 +1228,51 @@
   {
    "when": {
     "windows_version": "10.0.26300.9818"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
+    "windows_version": "10.0.26300.9974"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
+    "windows_version": "10.0.26300.10075"
+   },
+   "options": [
+    {
+     "value": false,
+     "weight": 296108
+    },
+    {
+     "value": true,
+     "weight": 703892
+    }
+   ]
+  },
+  {
+   "when": {
+    "windows_version": "10.0.26300.10248"
    },
    "options": [
     {

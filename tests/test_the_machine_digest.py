@@ -23,7 +23,10 @@ pytestmark = pytest.mark.unit
 #: Then every machine got the report period of the mouse and the two prefs of a profile already in use (F508), each with one
 #: value for every seed, and lost the glyph coverage ladder, which the engine no longer reads (its pref, and
 #: `font.alpha_ladder` in the profile): every section moved, by those names, and no seed became another machine.
-HELD = "d954ce56c9c5e1e72659839f052ba9d591deeb3e391635978860eac3b997326c"
+#: Then the table of the Windows versions was taken again for Firefox 162, the engine of the 80: the profile holds the
+#: version, so the profile section moved. With the table of 159 put back the digest before it is found, so no other
+#: value moved. The two tests below read the digests of before with that table.
+HELD = "2971018f8564da8eed2743abef0542dd093f12753722adb248f49dc8979a7974"
 #: The digest of before those prefs: found again with them taken out (`judge.as_before_the_prefs_added_last`). The code
 #: that drew the ladder is gone, so it is taken on the tree of before with only the ladder taken out.
 BEFORE_THE_PREFS_ADDED_LAST = "094ab6a46e8ab6e72d6a74a85f9128d7f811282d7b9bb70c5ea06668d438701a"
@@ -53,11 +56,13 @@ def test_the_digest_is_the_one_held_here():
     assert machine_digest._sha(sections) == HELD, "the digest moved; the sections are %r" % sections
 
 
+@pytest.mark.usefixtures("windows_versions_of_159")
 def test_the_digest_of_before_is_found_without_the_prefs_added_last(before_the_prefs_added_last):
     sections = machine_digest.digests(machine_digest.entries(seeds=200))
     assert machine_digest._sha(sections) == BEFORE_THE_PREFS_ADDED_LAST, "something else moved; the sections are %r" % sections
 
 
+@pytest.mark.usefixtures("windows_versions_of_159")
 def test_the_digest_of_before_is_found_with_the_build_written_as_the_first_language(monkeypatch, before_the_prefs_added_last):
     monkeypatch.setattr(SessionLocale, "application_locale",
                         property(lambda locale: locale.firefox_language or locale.primary))

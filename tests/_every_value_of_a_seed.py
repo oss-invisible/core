@@ -262,6 +262,21 @@ def tables_with_the_disk_of_before():
     return {**generator.TABLES, "disk_sizes": replace(generator.TABLES["disk_sizes"], options=before)}
 
 
+#: The Windows versions of the capture on Firefox 159, from before the data was captured on the versions of the engine, 162.
+WINDOWS_VERSIONS_OF_159 = Path(__file__).resolve().parent / "data" / "windows_versions_of_159.json"
+
+
+def tables_with_the_windows_versions_of_159(tables):
+    """`tables` with the Windows versions of before in place of today's, and a row of the platform authenticator for each
+    of them (its options are the same in every row)."""
+    from invisible_core._fpforge import tables as table_files
+    versions = table_files.parse("windows_versions", json.loads(WINDOWS_VERSIONS_OF_159.read_bytes()))
+    authenticator = tables["platform_authenticator"]
+    options, = set(authenticator.options.values())
+    return {**tables, "windows_versions": versions,
+            "platform_authenticator": replace(authenticator, options={(o.text,): options for o in versions.options[()]})}
+
+
 #: The output latency of every seed before it was drawn from the seed.
 LATENCY_BEFORE_ITS_DRAW = 20
 

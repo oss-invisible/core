@@ -22,7 +22,7 @@ from test_every_value_of_a_seed_is_held import (
 )
 
 # Every digest this file holds was taken before the core declared the report period of the mouse.
-pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("before_the_report_period")]
+pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("before_the_report_period", "windows_versions_of_159")]
 
 
 @pytest.mark.parametrize("pins", judge.PINS)

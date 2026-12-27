@@ -4,7 +4,7 @@
 
 The version a session declares to the engine is `10.0.<build>.<ubr>`, a field of the profile,
 `windows_version`. Its table is written from sources/windows-version.json: the joint frequency of (build,
-UBR) among the installations of Firefox 159 on Windows 11 that sent a crash report in the window its `_meta` names,
+UBR) among the installations of Firefox 162 on Windows 11 that sent a crash report in the window its `_meta` names,
 from Mozilla crash-stats (the capture is kept in oss-invisible/DualStack, the file's `_meta.source`).
 
 Each (build, UBR) of the source is one option, weighing its integer number of installations, in the order of
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "src" / "invisible_core" / "data" / "machine"
 SOURCE = Path(__file__).resolve().parent / "sources" / "windows-version.json"
 SCRIPT = "scripts/tables/windows_version.py"
-SOURCE_TEXT = ("the installations of Firefox 159 on Windows 11 per (build, UBR), counted from the crash reports of "
+SOURCE_TEXT = ("the installations of Firefox 162 on Windows 11 per (build, UBR), counted from the crash reports of "
                "Mozilla crash-stats (sources/windows-version.json, captured in oss-invisible/DualStack); each "
                "option weighs its installations")
 

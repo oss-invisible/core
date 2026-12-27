@@ -1,7 +1,7 @@
 """The Windows version a session declares to the engine: one draw per seed, handed over in two variables born from one value.
 
 ``windows_version_to_declare(seed)`` answers "what Windows version does this session declare" as ``10.0.<build>.<ubr>``, drawn
-from the joint frequency of (build, UBR) among Firefox 159 installations on Windows 11 (``scripts/tables/sources/windows-version.json``,
+from the joint frequency of (build, UBR) among Firefox 162 installations on Windows 11 (``scripts/tables/sources/windows-version.json``,
 from Mozilla crash-stats, written as the table ``windows_versions`` of the generator: the field ``windows_version``). ``launch.build_launch_env`` writes ``STEALTHFOX_WINDOWS_VERSION`` (that string) and
 ``MOZ_GFX_SPOOF_WINDOWS_VERSION`` (``10,0,<build>,<ubr>``, the form ``widget/windows/GfxInfo.cpp`` reads) from it, over whatever
 the caller's environment says; with no version declared, neither is in the environment.
@@ -73,7 +73,7 @@ def test_the_value_is_pinned_for_a_few_seeds():
     """Pins the draw (the stream of the field, the weights of the table): a change to any of them moves every persona at once.
     The four expected values are fixings taken from the code (what it gives for these seeds), not from a source outside it."""
     assert {s: windows_version_to_declare(s) for s in (0, 3, 7, 42)} == {
-        0: "10.0.26200.9711", 3: "10.0.26300.9818", 7: "10.0.26300.9818", 42: "10.0.26300.9818"}
+        0: "10.0.26300.10248", 3: "10.0.26300.10248", 7: "10.0.26300.9974", 42: "10.0.26300.10248"}
 
 
 def test_the_value_is_the_field_of_the_profile_and_no_pin_can_name_it():
@@ -314,7 +314,7 @@ def test_instance_launch_declares_the_version_of_its_seed_and_none_without_one(m
 
     monkeypatch.setattr(connection, "launch", launch)
     monkeypatch.setattr(instance, "write_user_js", lambda *a, **k: None)
-    for seed, expected in ((0, "10.0.26200.9711"), (3, "10.0.26300.9818"), (None, None)):
+    for seed, expected in ((0, "10.0.26300.10248"), (7, "10.0.26300.9974"), (None, None)):
         with pytest.raises(_Stop):
             instance.launch("/bin/firefox", profile_dir=str(tmp_path), env=dict(HOST), seed=seed, exit=None)
         assert seen["windows_version"] == (None if seed is None else windows_version_to_declare(seed)) == expected

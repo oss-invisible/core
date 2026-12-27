@@ -462,6 +462,15 @@ def disk_of_before(monkeypatch):
 
 
 @pytest.fixture
+def windows_versions_of_159(monkeypatch):
+    """The Windows versions of before in the generator, for the tests that find the digests of a time when the data was
+    captured on Firefox 159 (`test_every_value_of_a_seed_of_*.py`)."""
+    import _every_value_of_a_seed as judge
+    from invisible_core._fpforge import generate as generator
+    monkeypatch.setattr(generator, "TABLES", judge.tables_with_the_windows_versions_of_159(generator.TABLES))
+
+
+@pytest.fixture
 def before_the_report_period(monkeypatch):
     """The judge without the report period of the mouse in the prefs, nor the prefs added after it, for the tests that find
     the digests of before the core declared them (`test_every_value_of_a_seed_of_*.py`)."""
