@@ -11,7 +11,7 @@
 
 **Why.** The voice list of `speechSynthesis` changes with the language, so a fixed English list is wrong in every other locale. Codecs are a surface a page reads. On Windows, audio noise would be a sign of tampering for a studied detection system, so the audio value is the one of a real Firefox, the same on every host.
 
-**Files.** `src/invisible_core/prefs/media.py` (`NODES`: codecs and audio), `src/invisible_core/prefs/__init__.py` (`_apply_voices`, `_apply_branding`), `src/invisible_core/_fpforge/profile.py` (`voices_for`, `branding_archive`), `firefox_antidetect_patch: fingerprint/audio/context-values/FEATURE.md`, `firefox_antidetect_patch: fingerprint/media/speech-voices/FEATURE.md`, `firefox_antidetect_patch: fingerprint/media/decode-declaration/FEATURE.md`, `firefox_antidetect_patch: fingerprint/js-surface/branding/FEATURE.md`.
+**Files.** `src/invisible_core/prefs/media.py` (`NODES`: codecs and audio), `src/invisible_core/prefs/__init__.py` (`_apply_voices`, `_apply_branding`), `src/invisible_core/_fpforge/profile.py` (`voices_for`, `branding_archive`), `engine: fingerprint/audio/context-values/FEATURE.md`, `engine: fingerprint/media/speech-voices/FEATURE.md`, `engine: fingerprint/media/decode-declaration/FEATURE.md`, `engine: fingerprint/js-surface/branding/FEATURE.md`.
 
 **Don't.**
 - Use the engine's defaults for the codecs, or keep the voice list in the baseline. *Question:* Are the engine's defaults used for codecs, or the voice list kept in the baseline (grep result)?

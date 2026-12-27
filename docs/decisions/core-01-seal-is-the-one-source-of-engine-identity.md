@@ -13,7 +13,7 @@
 
 **Why.** One file says which engine is expected, so the tag, the version and the BuildID cannot diverge. An explicit refusal prevents a silent fallback onto a wrong engine. Two thresholds are deliberate: the producer looks at an archive it just built, the runtime looks at a user's extracted tree, and a stricter runtime rule would turn a cosmetic upstream rename into a launch refusal on every machine.
 
-**Files.** `src/invisible_core/seal.json`, `src/invisible_core/seal.py`, `src/invisible_core/constants.py`, `src/invisible_core/__main__.py`, `firefox_antidetect_patch: platform/ci/src/scripts/make_seal.py`.
+**Files.** `src/invisible_core/seal.json`, `src/invisible_core/seal.py`, `src/invisible_core/constants.py`, `src/invisible_core/__main__.py`, `engine: platform/ci/src/scripts/make_seal.py`.
 
 **Don't.**
 - Write the tag, version, BuildID or archive name as a literal in the core or in a consumer; the exact core pin in the wrapper is the one exception. *Question:* Is a tag, version, BuildID or archive name written as a literal anywhere in the core or in a consumer, other than the exact pin in the wrapper (grep result)?
