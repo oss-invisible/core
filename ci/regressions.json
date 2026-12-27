@@ -108,6 +108,28 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_pacing.py::test_a_wheel_notch_is_not_where_the_pointer_is",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a machine behind its plan dropped every pointer move next to a notch of the wheel and one move then carried the pointer across the whole path: the notch, which moves no pointer, counted as the last position sent",
+  "fix": "oss-invisible/core@c120efaa119d28564267aac3cb4eee250c73e4d8",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_pacing.py::test_no_move_beyond_the_reach_while_the_wheel_turns",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a pointer move was skipped on the reach of the wheel notch after it, which moves no pointer, so the move sent next could be one step longer than the reach",
+  "fix": "oss-invisible/core@d86936763be9dc985a9d65eea1ef39ec65367a15",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_palette_is_windows_11.py::test_the_light_palette_is_the_windows_11_capture",
   "os": [
    "linux",
@@ -4214,6 +4236,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_the_secret_leaves_the_environment_of_the_process_that_signs_with_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests' key is read once and taken out of the environment of the process that signs with it",
+  "fix": "oss-invisible/core@dcb5f6085c79739756581d2d1cb56765568dd052",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_requests_are_observed_only_while_listened.py::test_a_listener_of_the_web_sockets_alone_has_networkidle_judged_as_one_of_the_requests",
   "os": [
    "linux",
@@ -4497,38 +4530,5 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
- },
- {
-  "test": "tests/test_pacing.py::test_a_wheel_notch_is_not_where_the_pointer_is",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a machine behind its plan dropped every pointer move next to a notch of the wheel and one move then carried the pointer across the whole path: the notch, which moves no pointer, counted as the last position sent",
-  "fix": "oss-invisible/core@c120efaa119d28564267aac3cb4eee250c73e4d8",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_pacing.py::test_no_move_beyond_the_reach_while_the_wheel_turns",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a pointer move was skipped on the reach of the wheel notch after it, which moves no pointer, so the move sent next could be one step longer than the reach",
-  "fix": "oss-invisible/core@d86936763be9dc985a9d65eea1ef39ec65367a15",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_the_secret_leaves_the_environment_of_the_process_that_signs_with_it",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the tests' key is read once and taken out of the environment of the process that signs with it",
-  "fix": "oss-invisible/core@dcb5f6085c79739756581d2d1cb56765568dd052",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
  }
 ]
