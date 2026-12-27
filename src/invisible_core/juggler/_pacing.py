@@ -160,10 +160,11 @@ class Pacer:
     on a loaded machine nearly every point was overtaken, the destination
     survived, and one event carried 89% of an 820 px journey with a timestamp
     exactly where the plan put it - a plausible rhythm wrapped around a jump
-    no device makes. So an event may be dropped only if the event AFTER it lies
-    within REACH of the last position actually sent, where reach is the plan's
-    largest step taken as many times as the plan has samples in
-    ``REACH_SPAN_MS``, and never less than twice: the one overslept sample the
+    no device makes. So an event may be dropped only if the next MOVE after it
+    (a wheel notch moves no pointer) lies within REACH of the last position
+    actually sent, where reach is the plan's largest step taken as many times
+    as the plan has samples in ``REACH_SPAN_MS``, and never less than twice:
+    the one overslept sample the
     timer case produces merges two steps into one, and a plan sampled at the
     report period needs three to cover the same time. Beyond it the event
     is sent late instead, still no closer to the previous one than the floor,
@@ -232,13 +233,14 @@ class Pacer:
         self.delivered = 0
 
     def _droppable(self, i: int) -> bool:
-        """May event *i* be skipped, handing its distance to the next one?"""
+        """May event *i* be skipped, handing its distance to the next move?"""
         ev = self._evs[i]
         if i == len(self._evs) - 1 or ev.is_wheel:
             return False
-        nxt = self._evs[i + 1]
         if self._ref is None:
             return True
+        # A notch moves no pointer: the distance goes to the next move.
+        nxt = next((e for e in self._evs[i + 1:] if not e.is_wheel), ev)
         return _distance(self._ref[0], self._ref[1], nxt.x, nxt.y) \
             <= self._reach + 1e-9
 

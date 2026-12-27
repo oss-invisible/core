@@ -215,6 +215,19 @@ def test_a_wheel_notch_is_not_where_the_pointer_is():
     assert far <= reach + 1e-9, "a point of the path lies %.1f px from any move sent, the reach is %.1f" % (far, reach)
 
 
+def test_no_move_beyond_the_reach_while_the_wheel_turns():
+    """⛔ A move may be skipped only while the next MOVE lies within reach: a notch between the two carries no part of the path.
+    Measured to the notch instead, the move that went out after it could be one step longer than the reach. To watch this fail, let
+    `_droppable` compare with the event after it, whatever it is.
+    """
+    evs = _creeping_under_the_wheel(30)
+    out = run(evs, Clock(drift=0.2), min_gap_ms=0.0)
+    moves = [(ev, at) for ev, at in out if not ev.is_wheel]
+    assert len(moves) < 31, "nothing was dropped, so the reach rule was never asked"
+    reach = Pacer(evs)._reach
+    assert max(_steps(moves)) <= reach + 1e-9, "one move carried %.1f px, the reach is %.1f" % (max(_steps(moves)), reach)
+
+
 def test_the_destination_is_never_dropped():
     """⛔ A movement that stops short of where it was asked to go is a worse
     defect than one sample fewer - and on an element-targeted action it is the
