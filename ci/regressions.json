@@ -2024,6 +2024,17 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_behaviour.py::test_a_hand_stops_near_its_end_as_often_as_people_at_that_distance[100-to-300px]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a hand rested 100 ms or more near the end of a movement of 100 to 300 px in 27% of them, above the 90th percentile (25%) of the participants of a public mouse dataset",
+  "fix": "oss-invisible/core@877f64ac73f20b5f83cacde10175e570e5bbb998",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_the_screen_has_no_parent",
   "os": [
    "linux",
