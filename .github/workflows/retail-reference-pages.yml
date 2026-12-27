@@ -1,28 +1,25 @@
 name: retail-reference-pages
 
-# Study: the pages whose references the browser tests compare, read on official retail Firefox 159.0 and 162.0.2 on the
-# same runner, warm (second and third launch of one profile). Two rounds on two runners, in both release orders.
+# Study on official retail Firefox 162.0.2, warm (second and third launch of one profile):
+#  - hevc: the host-gate page on a Windows with its HEVC decoder and, on the same runner, after the decoder is taken off it;
+#  - fonts: what the wrapper's font-names test keeps as its record, on the runner the test runs on.
 on:
   push:
     branches: [study/retail-162-reference]
     paths:
       - .github/workflows/retail-reference-pages.yml
       - scripts/retail/read_reference_pages.py
+      - scripts/retail/read_font_names.py
+      - scripts/retail/probe_hevc_mft.py
       - scripts/retail/reference_pages/**
 
 permissions:
   contents: read
 
 jobs:
-  read:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - releases: "159.0 162.0.2"
-          - releases: "162.0.2 159.0"
+  hevc:
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 45
     env:
       TEMP: 'D:\a\_temp'
       TMP: 'D:\a\_temp'
@@ -31,30 +28,94 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
-      # the zone the retail reference of 159 was taken in (Asia/Bangkok)
+      # the zone the retail reference was taken in (Asia/Bangkok)
       - name: time zone of the reference
         shell: pwsh
         run: tzutil /s "SE Asia Standard Time"
-      - name: fetch, verify and extract the official builds
+      - name: fetch, verify and extract the official build, without its updater
         shell: bash
         run: |
-          for release in 159.0 162.0.2; do
-            python scripts/retail/firefox_build.py fetch --version "$release" --platform win64 --work "$RUNNER_TEMP/ff-$release"
-          done
-      - name: read the pages on each release
-        shell: bash
+          set -eu
+          python scripts/retail/firefox_build.py fetch --version 162.0.2 --platform win64 --work "$RUNNER_TEMP/ff"
+          rm -f "$RUNNER_TEMP/ff/extracted/core/updater.exe"
+          test ! -e "$RUNNER_TEMP/ff/extracted/core/distribution/policies.json"
+          mkdir -p "$RUNNER_TEMP/out" && cp "$RUNNER_TEMP/ff/build.json" "$RUNNER_TEMP/out/build.json"
+      - name: the HEVC decoder of this Windows, as it is
+        shell: pwsh
         run: |
-          set -u
-          rc=0
-          for release in ${{ matrix.releases }}; do
-            python scripts/retail/read_reference_pages.py --install "$RUNNER_TEMP/ff-$release/extracted/core" --out "$RUNNER_TEMP/out/$release" || rc=1
-            cp "$RUNNER_TEMP/ff-$release/build.json" "$RUNNER_TEMP/out/$release/build.json"
-          done
-          exit $rc
+          Get-AppxPackage -AllUsers | Where-Object Name -match 'HEVC|HEIF|VP9|AV1|VideoExtension|MediaExtension' | ForEach-Object { "$($_.Name) $($_.Version) $($_.Architecture)" } | Tee-Object "$env:RUNNER_TEMP\out\appx-before.txt"
+          python scripts/retail/probe_hevc_mft.py --out "$env:RUNNER_TEMP\out\mft-before.json"
+      - name: read the host-gate page with the decoder
+        shell: bash
+        run: python scripts/retail/read_reference_pages.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/out/with" --cases host-dpr1.0,host-dpr1.5
+      - name: take the HEVC decoder off this Windows
+        shell: pwsh
+        run: |
+          Get-AppxPackage -AllUsers *HEVC* | ForEach-Object { "removing $($_.PackageFullName)"; Remove-AppxPackage -Package $_.PackageFullName -AllUsers }
+          Get-AppxProvisionedPackage -Online | Where-Object DisplayName -like '*HEVC*' | ForEach-Object { "removing provisioned $($_.PackageName)"; Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName | Out-Null }
+          Get-AppxPackage -AllUsers | Where-Object Name -match 'HEVC|HEIF|VP9|AV1|VideoExtension|MediaExtension' | ForEach-Object { "$($_.Name) $($_.Version) $($_.Architecture)" } | Tee-Object "$env:RUNNER_TEMP\out\appx-after.txt"
+          python scripts/retail/probe_hevc_mft.py --out "$env:RUNNER_TEMP\out\mft-after.json" --unregister
+      - name: read the host-gate page without the decoder
+        shell: bash
+        run: python scripts/retail/read_reference_pages.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/out/without" --cases host-dpr1.0,host-dpr1.5
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         if: always()
         with:
-          name: reference-pages-${{ strategy.job-index }}
+          name: reference-pages-hevc
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 30
+
+  fonts:
+    # the runner of the wrapper's font-names job: its Windows fonts are the engine's, byte for byte
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.11"
+          architecture: x64
+      - name: the screen is 1920x1080, as in the job of the test
+        shell: pwsh
+        run: |
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class Mode {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DEVMODE {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+              public ushort dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public uint dmFields;
+              public int x, y; public uint orientation, fixedOutput; public short color, duplex, yResolution, ttOption, collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+              public ushort logPixels; public uint bitsPerPel, pelsWidth, pelsHeight, displayFlags, frequency, icmMethod, icmIntent, mediaType, ditherType, reserved1, reserved2, panningWidth, panningHeight;
+            }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string device, int mode, ref DEVMODE devmode);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref DEVMODE devmode, int flags);
+          }
+          '@
+          $m = New-Object Mode+DEVMODE
+          $m.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Mode+DEVMODE])
+          [void][Mode]::EnumDisplaySettingsW([NullString]::Value, -1, [ref]$m)
+          $m.pelsWidth = 1920; $m.pelsHeight = 1080; $m.dmFields = 0x180000
+          "ChangeDisplaySettings returned $([Mode]::ChangeDisplaySettingsW([ref]$m, 0))"
+      - name: fetch, verify and extract the official build, without its updater
+        shell: bash
+        run: |
+          set -eu
+          python scripts/retail/firefox_build.py fetch --version 162.0.2 --platform win64 --work "$RUNNER_TEMP/ff"
+          rm -f "$RUNNER_TEMP/ff/extracted/core/updater.exe"
+          test ! -e "$RUNNER_TEMP/ff/extracted/core/distribution/policies.json"
+          mkdir -p "$RUNNER_TEMP/out" && cp "$RUNNER_TEMP/ff/build.json" "$RUNNER_TEMP/out/build.json"
+      - name: read the font names
+        shell: bash
+        run: python scripts/retail/read_font_names.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: always()
+        with:
+          name: reference-pages-fonts
           path: ${{ runner.temp }}/out
           if-no-files-found: warn
           retention-days: 30

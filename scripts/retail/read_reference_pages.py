@@ -1,6 +1,6 @@
 """Study: read the pages whose references are compared by the browser tests on an official retail Firefox, warm.
 
-    python scripts/retail/read_reference_pages.py --install DIR --out DIR
+    python scripts/retail/read_reference_pages.py --install DIR --out DIR [--cases NAME,NAME]
 
 For each case (the host-gate page at DPR 1 and 1.5, the page-bytes probe) one profile is made and retail is launched
 on it three times with a plain command line; the page posts its result to the local server. The first launch is the
@@ -33,6 +33,12 @@ BASE_PREFS = {
     "browser.shell.checkDefaultBrowser": False,
     "datareporting.policy.dataSubmissionPolicyBypassNotification": True,
     "toolkit.telemetry.reportingpolicy.firstRun": False,
+    # the retail build is the one fetched: it does not update itself (its updater.exe is removed too)
+    "app.update.auto": False,
+    "app.update.checkInstallTime": False,
+    # a browser ended by force does not bring its page back on the next launch
+    "browser.sessionstore.resume_from_crash": False,
+    "toolkit.startup.max_resumed_crashes": -1,
 }
 #: What tests/_page_bytes_stock.py gives stock for the page-bytes probe.
 BYTES_PREFS = {"webgl.force-enabled": True, "gfx.font_rendering.fallback.async": False}
@@ -102,6 +108,7 @@ def main() -> int:
     ap.add_argument("--install", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--timeout", type=float, default=600.0)
+    ap.add_argument("--cases", default=",".join(c[0] for c in CASES))
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     firefox = args.install / "firefox.exe"
@@ -110,7 +117,9 @@ def main() -> int:
     table = ProcessTable()
     failed = []
     try:
-        for name, path, prefs in CASES:
+        wanted = args.cases.split(",")
+        assert set(wanted) <= {c[0] for c in CASES}, wanted
+        for name, path, prefs in (c for c in CASES if c[0] in wanted):
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                 profile = Path(tmp) / "profile"
                 profile.mkdir()
