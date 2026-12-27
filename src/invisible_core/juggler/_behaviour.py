@@ -1379,7 +1379,7 @@ class ReachRhythm:
                     continue
                 if notch:  # the wait before the first notch is the plan's
                     wanted = r.uniform(150.0, 350.0) if notch in self._ends else r.uniform(40.0, 80.0)
-                    total = sum(max(0.0, s.delay_ms) for s in segment)
+                    total = exact_sum(max(0.0, s.delay_ms) for s in segment)
                     if total > 0:
                         segment = [replace(s, delay_ms=max(0.0, s.delay_ms) * wanted / total) for s in segment]
                 out.extend(segment)
