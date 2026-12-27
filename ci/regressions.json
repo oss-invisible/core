@@ -382,6 +382,39 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_a_tracking_key_is_in_no_log.py::test_a_key_is_in_no_repr_and_no_message",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The repr of a tracking key held its whole text, so any message, log or test report that showed a key object showed the key.",
+  "fix": "oss-invisible/core@19d95ae507d8d20d5d1ef7d489dd97d7f925604a",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_tracking_key_is_in_no_log.py::test_a_run_of_github_is_told_to_hide_the_key_it_makes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The tool that makes the laboratory key of a run did not tell the runner to hide it: a job that printed it left it in the log of a public repository.",
+  "fix": "oss-invisible/core@19d95ae507d8d20d5d1ef7d489dd97d7f925604a",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_tracking_key_is_in_no_log.py::test_no_report_and_no_junit_file_holds_a_key",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A failing test that held a tracking key printed it in the log and stored it in the junit file of the run, both public.",
+  "fix": "oss-invisible/core@19d95ae507d8d20d5d1ef7d489dd97d7f925604a",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_translation_reads_no_file.py::test_a_translation_reads_no_data_file_and_lists_no_zone",
   "os": [
    "linux",
