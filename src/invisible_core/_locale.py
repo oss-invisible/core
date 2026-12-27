@@ -29,7 +29,7 @@ import importlib.resources
 import ipaddress
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple
 
 from ._exit import network_identity
 from ._firefox_locales import (
@@ -52,6 +52,13 @@ DEFAULT_LOCALE = "en-US"
 #: The country of the session's exit, among the prefs of a launch: for the server, never for the browser (the persona file
 #: decides the regional format of the languages it is given with it).
 EXIT_COUNTRY_PREF = "invisible.server.exit_country"
+
+
+def for_the_browser(prefs: Mapping[str, Any]) -> Dict[str, Any]:
+    """The prefs of a launch as a profile gets them: without what the persona file alone reads (`persona_file.values_of_launch`)."""
+    written = dict(prefs)
+    written.pop(EXIT_COUNTRY_PREF, None)
+    return written
 
 
 @dataclass(frozen=True)
