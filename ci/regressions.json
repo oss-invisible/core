@@ -1616,6 +1616,17 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_that_checks_out_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a git fetch the server never answers did not fail: actions/checkout tried nothing again and the job stood until its time limit",
+  "fix": "oss-invisible/core@7f735cee04d50284b5c584769c5f24ae0f900e4e",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_headless_display_job_runs_the_real_xvfb_cases_behind_the_gate.py::test_a_job_of_ci_runs_the_real_xvfb_cases_of_test_headless_behind_the_gate",
   "os": [
    "linux",
