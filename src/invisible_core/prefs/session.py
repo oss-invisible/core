@@ -19,8 +19,13 @@ from .._locale import SessionLocale
 from .._zone_name import given_zone
 
 
+#: The zones the interpreter can open, read once when the module is born: listing them walks the zone database, and every
+#: translation of a profile asks.
+_IANA_ZONES = frozenset(zoneinfo.available_timezones())
+
+
 def _iana_zones() -> frozenset:
-    return frozenset(zoneinfo.available_timezones())
+    return _IANA_ZONES
 
 
 def _zone_of(timezone: Optional[str]) -> str:

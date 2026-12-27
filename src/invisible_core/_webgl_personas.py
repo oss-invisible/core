@@ -89,14 +89,20 @@ def _with_retail_extensions(prefs: Dict, lists: Dict) -> Dict:
 
 
 
+#: What the personas and their devices are answered from, read once when the module is born: a translation of one profile
+#: asked for these three files five times. Frozen by `read`, so no caller can change what the next one gets.
+_EXTENSIONS = read("webgl_extensions", RETAIL)
+_WINDOWS_POOL = read("webgl_gpu_pool")["win"]
+_GFX = read("win_gfx_devices")
+
+
 def _gpu_pool() -> List[Dict]:
     """The Windows personas of the pool (a session always claims Windows), one for each persona of gpu_personas.json,
-    read from the file on every call: {key, renderer, vendor, prefs}, the prefs being the
+    a new list on every call: {key, renderer, vendor, prefs}, the prefs being the
     zoom.stealth.webgl.* values the persona declares."""
-    lists = read("webgl_extensions", RETAIL)
     pool: List[Dict] = []
-    for e in read("webgl_gpu_pool")["win"]:
-        prefs = _with_retail_extensions(e["prefs"], lists)
+    for e in _WINDOWS_POOL:
+        prefs = _with_retail_extensions(e["prefs"], _EXTENSIONS)
         renderer = prefs["zoom.stealth.webgl.renderer"]
         vendor = prefs["zoom.stealth.webgl.vendor"]
         pool.append({"key": e["renderer_out"][:48], "renderer": renderer, "vendor": vendor,
@@ -125,15 +131,15 @@ def persona_for(renderer: str, vendor: str) -> Optional[Dict]:
 # Mozilla's MOZ_GFX_SPOOF_* variables (coord/gfxinfo). The engine answers
 # GetFeatureStatus from them on every host, so the host adapter decides nothing.
 def _gfx_devices() -> Dict[str, List[Dict]]:
-    """{renderer: its devices}, read from the file on every call."""
-    devices: Dict[str, List[Dict]] = read("win_gfx_devices")["by_renderer"]
+    """{renderer: its devices}."""
+    devices: Dict[str, List[Dict]] = _GFX["by_renderer"]
     return devices
 
 
 def feature_status_read_by(declaration: str, major: int) -> str:
     """`zoom.stealth.gfx.feature_status` in the words of an engine of Firefox `major`: the engine refuses a row of a feature it does not have,
     and the whole launch with it, so the row of a feature that entered later (`_meta.features_since`) is left out. The others are unchanged."""
-    since: Dict[str, int] = read("win_gfx_devices")["_meta"]["features_since"]
+    since: Dict[str, int] = _GFX["_meta"]["features_since"]
     return ",".join(row for row in declaration.split(",") if since.get(row.split("|", 1)[0], major) <= major)
 
 
