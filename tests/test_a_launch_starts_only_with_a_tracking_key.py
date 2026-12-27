@@ -29,6 +29,7 @@ from invisible_core._proxy import ProxyEndpoint
 from invisible_core._version import __version__
 from invisible_core.juggler import connection
 from invisible_core.testing import tracking as lab
+from _module_time import own_time
 from _udp_gateway import HANG_GUARD
 
 pytestmark = pytest.mark.unit
@@ -164,7 +165,7 @@ def test_a_key_file_another_process_never_lets_go_is_said_after_fifty_tries(tmp_
         raise PermissionError(13, "Permission denied", target)
 
     monkeypatch.setattr(os, "replace", held)
-    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    own_time(monkeypatch, tracking, sleep=lambda _seconds: None)
     with pytest.raises(tracking.TrackingError, match="cannot write the tracking directory") as caught:
         tracking.save_key(str(tmp_path), _key("lab", NOW + DAY))
     _names_the_directory(caught, tmp_path)
