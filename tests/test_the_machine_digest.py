@@ -21,13 +21,15 @@ pytestmark = pytest.mark.unit
 #: The build of Firefox a session runs as (`intl.locale.requested`) is told apart from its first language: `de-DE` asks for the
 #: build `de`, `it-IT` for `it`, `ja-JP` for `ja`. Only the entries of those languages moved; en-US is its own build.
 #: Then every machine got the report period of the mouse and the two prefs of a profile already in use (F508), each with one
-#: value for every seed: every section of prefs moved, by those names, and no seed became another machine.
-HELD = "64ce059cf4c5eae9535121df6bf6623c821fe3759cb4709535d54462083ae98b"
-#: The digest of before those prefs: found again with them taken out (`judge.as_before_the_prefs_added_last`).
-BEFORE_THE_PREFS_ADDED_LAST = "6e838736a8697d3b4f4126b4d90d14dc602ddb8938c927bb5b7486fcd2e52bae"
+#: value for every seed, and lost the glyph coverage ladder, which the engine no longer reads (its pref, and
+#: `font.alpha_ladder` in the profile): every section moved, by those names, and no seed became another machine.
+HELD = "d954ce56c9c5e1e72659839f052ba9d591deeb3e391635978860eac3b997326c"
+#: The digest of before those prefs: found again with them taken out (`judge.as_before_the_prefs_added_last`). The code
+#: that drew the ladder is gone, so it is taken on the tree of before with only the ladder taken out.
+BEFORE_THE_PREFS_ADDED_LAST = "094ab6a46e8ab6e72d6a74a85f9128d7f811282d7b9bb70c5ea06668d438701a"
 #: The digest of before the build: found again with that one preference written as the first language of the session,
-#: and without the prefs added after it.
-BEFORE_THE_BUILD = "2458cd8edcf003406617af1a4ab5e2fe67f0437a914970308860cb4154cc4b1a"
+#: and without the prefs added after it. Taken on the tree of before in the same way.
+BEFORE_THE_BUILD = "a5a185d99520115081d11a67d23c1a78fb65115eb15ca91f1053cd003e06cc30"
 
 
 @pytest.fixture
