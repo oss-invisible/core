@@ -1,0 +1,60 @@
+name: retail-reference-pages
+
+# Study: the pages whose references the browser tests compare, read on official retail Firefox 159.0 and 162.0.2 on the
+# same runner, warm (second and third launch of one profile). Two rounds on two runners, in both release orders.
+on:
+  push:
+    branches: [study/retail-162-reference]
+    paths:
+      - .github/workflows/retail-reference-pages.yml
+      - scripts/retail/read_reference_pages.py
+      - scripts/retail/reference_pages/**
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - releases: "159.0 162.0.2"
+          - releases: "162.0.2 159.0"
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.12"
+      # the zone the retail reference of 159 was taken in (Asia/Bangkok)
+      - name: time zone of the reference
+        shell: pwsh
+        run: tzutil /s "SE Asia Standard Time"
+      - name: fetch, verify and extract the official builds
+        shell: bash
+        run: |
+          for release in 159.0 162.0.2; do
+            python scripts/retail/firefox_build.py fetch --version "$release" --platform win64 --work "$RUNNER_TEMP/ff-$release"
+          done
+      - name: read the pages on each release
+        shell: bash
+        run: |
+          set -u
+          rc=0
+          for release in ${{ matrix.releases }}; do
+            python scripts/retail/read_reference_pages.py --install "$RUNNER_TEMP/ff-$release/extracted/core" --out "$RUNNER_TEMP/out/$release" || rc=1
+            cp "$RUNNER_TEMP/ff-$release/build.json" "$RUNNER_TEMP/out/$release/build.json"
+          done
+          exit $rc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: always()
+        with:
+          name: reference-pages-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 30
