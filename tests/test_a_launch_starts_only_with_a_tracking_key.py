@@ -898,7 +898,7 @@ def test_the_text_names_what_the_diary_holds_and_has_its_version():
                  "Removed records can remain in the database backup for up to 30 days.",
                  "you need a GitHub account and sign in on github.com",
                  "Your key: it lasts 30 days and is renewed by itself. If your diaries stop reaching the server, it is no "
-                 "longer renewed and the browser no longer starts."):
+                 "longer renewed and launches stop."):
         assert said in flat, said
     assert "picture" not in flat.lower(), "no picture is recorded: the text speaks of none"
     assert "of this installation, your key" not in flat, "the diary holds a fingerprint of the key, never the key"

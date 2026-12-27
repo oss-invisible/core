@@ -29,6 +29,7 @@ from __future__ import annotations
 import os
 import pathlib
 import ssl
+import subprocess
 import threading
 import types
 
@@ -438,3 +439,35 @@ def before_the_report_period(monkeypatch):
     import _every_value_of_a_seed as judge
     real = judge._prefs
     monkeypatch.setattr(judge, "_prefs", lambda profile, platform: judge.without_the_report_period(real(profile, platform)))
+
+
+@pytest.fixture
+def closed_to_this_user():
+    """`closed_to_this_user(path)` leaves the directory `path` as an administrator terminal left one (F511): on Windows no permission for this user
+    (SYSTEM alone), on POSIX mode 000. An elevated runner may hold SeBackupPrivilege and SeRestorePrivilege, which walk past any DACL: off while the
+    test runs. Asked of the system, not of the core, so the case is red on a core that has no answer to it."""
+    shut, privileges = [], []
+    if os.name == "nt":
+        import ctypes
+        adjust, was = ctypes.windll.ntdll.RtlAdjustPrivilege, ctypes.c_ubyte()
+        for number in (17, 18):    # SeBackupPrivilege, SeRestorePrivilege
+            if adjust(number, False, False, ctypes.byref(was)) == 0 and was.value:
+                privileges.append(number)
+
+    def close(path):
+        shut.append(path)
+        if os.name == "nt":
+            subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F"], check=True, capture_output=True)
+        else:
+            os.chmod(path, 0)
+        with pytest.raises(PermissionError):    # still open to this process: what follows would prove nothing
+            os.scandir(path)
+
+    yield close
+    for path in shut:
+        if os.name == "nt":
+            subprocess.run(["icacls", str(path), "/reset", "/T", "/C"], check=False, capture_output=True)
+        else:
+            os.chmod(path, 0o700)
+    for number in privileges:
+        adjust(number, True, False, ctypes.byref(was))

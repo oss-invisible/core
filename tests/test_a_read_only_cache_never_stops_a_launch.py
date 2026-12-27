@@ -164,4 +164,6 @@ def test_the_temporary_state_is_made_for_this_user_alone(tmp_path, monkeypatch, 
     path = launch.cached_font_manifest_path("Arial\n")
 
     base = next(p for p in path.parents if p.parent == temporary)
-    assert made[base.name] == 0o700
+    # On Windows no mode (0o777 is `Path.mkdir`'s default): since CPython 3.12.4 (CVE-2024-4030) 0o700 writes a protected DACL there, which
+    # from an administrator terminal closes the directory to this same user; %TEMP% is this user's alone already (F511).
+    assert made[base.name] == (0o777 if os.name == "nt" else 0o700)
