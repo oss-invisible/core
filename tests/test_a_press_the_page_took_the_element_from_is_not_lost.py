@@ -15,15 +15,15 @@ clock of its own.
 """
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from invisible_core.juggler import actions as actions_module
-from invisible_core.juggler import deadline as deadline_module
 from invisible_core.juggler._behaviour import PageActs, TypingPersona, plan_hesitation
 from invisible_core.juggler.actions import ActionMissed, ElementNotActionable
 from invisible_core.juggler.injected import ContextDestroyed
 
-from _module_time import own_time
 from test_a_click_is_delivered_once import _Connection, _Injected, _Page, _actions
 
 
@@ -156,8 +156,8 @@ def test_an_element_that_is_taken_away_every_time_times_out_saying_so(monkeypatc
     def sleep(seconds):
         now[0] += seconds
 
-    own_time(monkeypatch, actions_module, monotonic=read, sleep=sleep)
-    own_time(monkeypatch, deadline_module, monotonic=read, sleep=sleep)
+    monkeypatch.setattr(time, "monotonic", read)
+    monkeypatch.setattr(time, "sleep", sleep)
     driver = _driver([(_down(), _up(kept=False))])
     with pytest.raises(ElementNotActionable, match="no click was born"):
         driver.click("#b")
@@ -196,7 +196,7 @@ def test_a_verdict_without_what_the_element_did_stays_the_miss_it_was():
 
 def test_the_hand_stops_before_it_presses_again(monkeypatch):
     slept = []
-    own_time(monkeypatch, actions_module, sleep=slept.append)
+    monkeypatch.setattr(actions_module.time, "sleep", slept.append)
     driver = _driver([(_down(), _up(kept=False)), _A_CLICK])
     driver.typing_persona = TypingPersona.from_seed(7)
     driver.click("#b")
