@@ -98,8 +98,9 @@ import math
 import random
 from bisect import bisect_left
 from dataclasses import dataclass, replace
+from functools import lru_cache
 
-from .._floats import exact_sum, log2 as exact_log2
+from .._floats import erf as exact_erf, exact_sum, log2 as exact_log2
 from ..seedmix import fnv1a
 
 __all__ = [
@@ -169,12 +170,15 @@ def _clamp(v: float, lo: float, hi: float) -> float:
 # ───────────────────────── per-session style ─────────────────────────
 
 
+@lru_cache(maxsize=1024)
 def _normal_quantile(u: float) -> float:
-    """The z a standard normal stays below with probability ``u``: bisection on ``math.erf``."""
+    """The z a standard normal stays below with probability ``u``: bisection on the error function of ``_floats``. Not the C
+    library's, whose last bit differs from machine to machine and would take the hand of a seed with it. Kept, because a
+    path reads its seed's quantiles at every report."""
     lo, hi = -8.0, 8.0
     for _ in range(60):
         mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if 0.5 * (1.0 + math.erf(mid / math.sqrt(2.0))) < u else (lo, mid)
+        lo, hi = (mid, hi) if 0.5 * (1.0 + exact_erf(mid / math.sqrt(2.0))) < u else (lo, mid)
     return lo
 
 
