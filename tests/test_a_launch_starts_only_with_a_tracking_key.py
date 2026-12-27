@@ -1052,6 +1052,7 @@ def test_a_laboratory_key_is_signed_with_the_secret_of_the_run(monkeypatch):
 
 def test_a_run_without_the_secret_has_a_key_the_client_accepts(monkeypatch, capsys, tmp_path):
     monkeypatch.delenv(lab.SECRET, raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)    # a run of GitHub without the secret fails, and says why
     folder = str(tmp_path / "run")
     assert lab.main([folder]) == 0
     out, err = capsys.readouterr()
