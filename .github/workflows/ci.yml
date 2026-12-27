@@ -71,6 +71,10 @@ jobs:
         # ran until 2026-08-01, so three quarters of the floor was a claim
         # nothing checked. test_marker_vocabulary.py compares the two.
         python: ["3.11", "3.12", "3.13", "3.14"]
+        # TWO RUNNERS PER LEG, each running part of the tests (tests/_shards.py): together they run every test once. On one runner the
+        # legs ran out of the 35 minutes of the job (run 52055391908: 7 of 8 cancelled, the seconds of the tests doubled with the sweeps
+        # over every seed of an earlier release). The same split the Windows default selection uses; the limit of the job is unchanged.
+        part: [1, 2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -150,14 +154,16 @@ jobs:
       # -rs prints WHY anything skipped, so a skip is readable in the log
       # instead of being indistinguishable from a pass.
       # `-n 4 --dist loadfile`: the 4 processors of a runner of this public repository, one test FILE per worker at a time. The same tests, on the
-      # same 8 legs, with the same verdict (the junit below holds every test by name); only how many run at once changed (about 16 to 20 minutes
-      # in series). `--max-worker-restart 0`: under `--dist loadfile` a replacement for a worker that died (pytest-timeout ends it at its deadline)
+      # same 8 legs, each in two parts, with the same verdict (the junits of the two parts of a leg together hold every test by name, once);
+      # only how many run at once changed. `--max-worker-restart 0`: under `--dist loadfile` a replacement for a worker that died (pytest-timeout ends it at its deadline)
       # is handed a file already run and nothing after it, and the run waits for it forever (24 minutes measured, tests/test_e2e_run_ends_with_a_verdict.py,
       # src/invisible_core/testing/e2e.py); with 0 a dead worker ends the run red and xdist says "worker crashed". A test that shares a port or a path with
       # another file is made independent of it (its own tmp_path, port 0), never taken out of the run and never given a longer wait
       # (tests/test_the_unit_suite_runs_in_parallel.py).
       - name: Run the suite
         shell: bash
+        env:
+          CORE_TEST_SHARD: ${{ matrix.part }}/2
         run: |
           set -o pipefail   # or tee would swallow pytest's exit code
           python -m pytest -q -rs -n 4 --dist loadfile --max-worker-restart 0 -o junit_family=xunit2 --junitxml="$RUNNER_TEMP/unit-junit.xml" | tee ci-report.txt
@@ -169,7 +175,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
-          name: unit-junit-${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}-py${{ matrix.python }}-${{ github.run_attempt }}
+          name: unit-junit-${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}-py${{ matrix.python }}-part${{ matrix.part }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-junit.xml
           if-no-files-found: warn
           retention-days: 14
@@ -769,7 +775,7 @@ jobs:
         # Under xdist (-n 4) the last line of -v no longer names the running test (a line comes when a test ends, from any of 4 workers): the name of a hung
         # test comes from the stack watchdog's dump (the real stderr of its worker) and from xdist's "worker crashed" line, and --max-worker-restart 0 makes the
         # run end red when the guard kills the worker, at 900 s and not at the limit of the step.
-        # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
+        # The 40 minutes of the step are above the per-test guard plus the tests of the step and below the 50 of the job, so even
         # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
         # 30-minute limit of the job, cancelled with no log (core #423).
         run: |
@@ -814,7 +820,15 @@ jobs:
   # two runners off the network on 12/11. Loopback is not filtered by the Windows firewall, as it is up inside the Linux namespace.
   # An empty profile (USERPROFILE, APPDATA, LOCALAPPDATA) stands for the empty HOME.
   default-selection-stays-inside-windows:
+    # TWO RUNNERS, each running part of the tests (tests/_shards.py): together they run every test once. The options of pytest, the
+    # limits and the firewall are the ones of the Linux twin. On one runner the step ran out of its 40 minutes on a runner 1.7 times
+    # slower than the usual one (run 52051075426): most of the selection is work of the processor, and one file alone holds a worker
+    # for more than 20 minutes.
     runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
@@ -839,6 +853,8 @@ jobs:
         run: python -m invisible_core.hooks install
       - name: the default selection, with nothing outside this process
         timeout-minutes: 40
+        env:
+          CORE_TEST_SHARD: ${{ matrix.part }}/2
         # A hang names itself. `-v` prints one line per test, so the last line of the log names the running test (under `-q` a line reaches the log only when it is full).
         # The stack watchdog of this repository (a Python thread that holds the GIL; not pytest's GIL-free dump, see tests/test_no_file_arms_a_gil_free_thread_dump.py
         # and src/invisible_core/testing/e2e.py) writes the stack of every thread of a test still running after 300 s, again every 300 s.
@@ -847,7 +863,7 @@ jobs:
         # Under xdist (-n 4) the last line of -v no longer names the running test (a line comes when a test ends, from any of 4 workers): the name of a hung
         # test comes from the stack watchdog's dump (the real stderr of its worker) and from xdist's "worker crashed" line, and --max-worker-restart 0 makes the
         # run end red when the guard kills the worker, at 900 s and not at the limit of the step.
-        # The 40 minutes of the step are above the per-test guard plus the whole selection (about 8 minutes on Linux, 13 on Windows) and below the 50 of the job, so even
+        # The 40 minutes of the step are above the per-test guard plus the tests of the step and below the 50 of the job, so even
         # when the step runs out the job ends normally and keeps its log and the report. The case: on windows-2025 the job once sat 34 minutes in this step and hit the
         # 30-minute limit of the job, cancelled with no log (core #423).
         run: |
@@ -870,7 +886,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
-          name: default-selection-report-windows
+          name: default-selection-report-windows-${{ matrix.part }}
           path: deprived-report.txt
           if-no-files-found: warn
       - name: Refuse a run in which nothing actually ran

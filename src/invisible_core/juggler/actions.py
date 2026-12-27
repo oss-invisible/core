@@ -829,12 +829,12 @@ class Actions:
         return bool((answer or {}).get("landed"))
 
     def _pause_before_pressing_again(self, deadline: Deadline) -> None:
-        """The hand stops before it presses a second time: one hesitation of the session's typist, never past the
-        action's time. Nothing without a persona."""
-        if self.typing_persona is None:
-            return
-        from ._behaviour import plan_hesitation
-        pause = plan_hesitation(self.typing_persona, "press-again", self.acts.next("press-again")) / 1000.0
+        """The wait before a click that was not born is pressed again (`_behaviour.plan_press_again`: longer than the
+        double-click time), never past the action's time. When what is left does not hold it, all of it passes and the action
+        ends at its timeout with no second press."""
+        from ._behaviour import plan_press_again
+        nonce = 0 if self.typing_persona is None else self.acts.next("press-again")
+        pause = plan_press_again(self.typing_persona, nonce) / 1000.0
         left = deadline.left()
         if left is not None:
             pause = min(pause, left)
