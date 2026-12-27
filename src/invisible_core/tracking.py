@@ -9,7 +9,8 @@ of the session. The client does three things, all of them here:
   renewed; a server that cannot be reached leaves the key in use for as long as it holds (`Key.holds`), and only the
   server's own refusal stops a `tracked` or `lab` one sooner; without a key to use the launch stops and says why. A renewal
   costs a launch `RENEWAL_BUDGET` seconds at most, and a server that was not reached is asked again `RETRY_AFTER` later
-  while the key still holds;
+  while the key still holds. Before it stops on `no_diaries` with sealed diaries on the disk, it sends them itself, as the
+  engine does, and goes on with the key the server answers them with;
 * `with_the_tracking`, where the environment of the engine is composed: the engine is told the tracking directory and the
   client's name, and never gets the key or the server to ask for one.
 
@@ -18,20 +19,24 @@ The key is `tk1.<payload>.<signature>` (base64url without padding). The payload 
 when to renew and where; the engine is the one that verifies the signature.
 
 The tracking directory holds `key` (one line, readable by the owner only), `install` (32 random hex, made once),
-`renewal_failed` (when a renewal last did not reach the server) and the files the engine keeps there.
+`renewal_failed` (when a renewal last did not reach the server) and the files the engine keeps there, among them each
+sealed diary: `<id>.gz` with its line `<id>.meta`. A directory that cannot be written is a `TrackingError`.
 """
 from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
+import hashlib
 import json
 import os
+import re
 import secrets
 import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Mapping, MutableMapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, MutableMapping, Optional, Tuple
 from urllib.parse import urlsplit
 
 import platformdirs
@@ -71,8 +76,12 @@ What is recorded, in a diary kept on your disk until it is sent:
   package versions, Windows or Linux, the start time, how many lines it holds, how many were lost and whether the
   session ended well.
 
-Never recorded: typed text, script sources, headers, cookies, passwords, proxy credentials, file contents, error
-messages, command results, network traffic or console output.
+Never recorded (except what a picture shows, see Pictures): typed text, script sources, headers, cookies, passwords,
+proxy credentials, file contents, error messages, command results, network traffic or console output.
+
+Pictures: the project can also ask, for a limited time, for pictures - for your key, for a site you visit or for a
+browser version. From your next session, pictures of the browser window are then recorded too, and sent, kept and
+removed like the diary. They show whatever the page shows, also what you typed into a field.
 
 When and to whom: nothing is sent while a page is open. When the browser closes, the diary goes to the project's
 server, https://api.tracking-web.workers.dev, by the same route as your browser: through the proxy you launch it with,
@@ -117,6 +126,12 @@ RENEWAL_BUDGET = 5.0
 RETRY_AFTER = 3600.0
 #: The file of the tracking directory with the time of the last renewal that did not reach the server.
 _UNREACHED = "renewal_failed"
+#: The most the sending of the waiting diaries costs a launch, in seconds, all of them.
+SEND_BUDGET = 60.0
+#: A sealed diary among the files of the tracking directory, and the two sorts of field of the line beside it.
+_DIARY = re.compile(r"[0-9a-f]{32}\.gz")
+_HASH = re.compile(r"[0-9a-f]{64}")
+_COUNT = re.compile(r"[0-9]{1,18}")
 
 _KINDS = ("tracked", "paid", "lab")
 _LOOPBACK = ("127.0.0.1", "localhost", "::1")
@@ -141,7 +156,11 @@ class TrackingError(RuntimeError):
 
 
 class _Refused(TrackingError):
-    """The server's own no to a renewal: status 403 with one of its reasons. Nothing else is one."""
+    """The server's own no to a renewal: status 403 with one of its reasons, `reason`. Nothing else is one."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(_NOT_RENEWED[reason])
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -207,22 +226,30 @@ def read_key(folder: str) -> Optional[Key]:
         raise TrackingError("%s does not hold a tracking key" % path) from None
 
 
-def save_key(folder: str, key: Key) -> None:
-    """`key` as the one stored in `folder`, readable by its owner only. Written aside and moved into place: a reader sees
-    the old key or the new one, never a part."""
-    os.makedirs(folder, mode=0o700, exist_ok=True)
-    path = os.path.join(folder, "key")
-    aside = "%s.%s" % (path, secrets.token_hex(8))
+@contextlib.contextmanager
+def _writing(folder: str) -> Iterator[None]:
+    """Writes in the tracking directory: one the system refuses is a TrackingError that names the directory."""
+    try:
+        yield
+    except OSError as exc:
+        raise TrackingError("cannot write the tracking directory %s: %s. Set %s to a folder you can write."
+                            % (folder, exc.strerror or exc, environment.TRACKING_DIR)) from None
+
+
+def _replace(path: str, data: bytes) -> None:
+    """`data` as the file `path`, readable by its owner only. Written aside and moved into place: a reader sees the old
+    file or the new one, never a part."""
+    aside = "%s.%s.tmp" % (path, secrets.token_hex(8))
     handle = os.fdopen(os.open(aside, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
     try:
         with handle:
-            handle.write(key.text.encode("ascii") + b"\n")
+            handle.write(data)
         for attempt in range(50):
             try:
                 os.replace(aside, path)
                 return
             except PermissionError:
-                # Windows: another process is reading the key this instant.
+                # Windows: another process is reading the file this instant.
                 if attempt == 49:
                     raise
                 about_to_wait()
@@ -232,15 +259,35 @@ def save_key(folder: str, key: Key) -> None:
             os.unlink(aside)
 
 
+def save_key(folder: str, key: Key) -> None:
+    """`key` as the one stored in `folder`."""
+    with _writing(folder):
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        _replace(os.path.join(folder, "key"), key.text.encode("ascii") + b"\n")
+
+
 def _ensure_install(folder: str) -> None:
     """The random id of this installation, made once."""
-    os.makedirs(folder, mode=0o700, exist_ok=True)
+    with _writing(folder):
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        try:
+            descriptor = os.open(os.path.join(folder, "install"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            return
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(secrets.token_hex(16).encode("ascii") + b"\n")
+
+
+def _check_writable(folder: str) -> None:
+    """A file made and removed. A directory that only reads passes every other step of a launch, and the engine then
+    exits instead of opening its channel."""
+    probe = os.path.join(folder, secrets.token_hex(16) + ".tmp")    # a name the engine clears if it is left
+    with _writing(folder):
+        os.close(os.open(probe, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     try:
-        descriptor = os.open(os.path.join(folder, "install"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        return
-    with os.fdopen(descriptor, "wb") as handle:
-        handle.write(secrets.token_hex(16).encode("ascii") + b"\n")
+        os.unlink(probe)
+    except OSError:
+        pass    # held by something that reads every new file: it was written, which is what was asked
 
 
 # -- the environment of the engine --------------------------------------------
@@ -303,18 +350,22 @@ def _unreachable(url: str, why: str) -> TrackingError:
 
 
 def _post(url: str, *, client: str, body: Optional[dict] = None, bearer: Optional[str] = None,
-          proxy: Optional[ProxyEndpoint] = None, timeout: float = REQUEST_TIMEOUT) -> Tuple[int, Dict[str, Any]]:
+          proxy: Optional[ProxyEndpoint] = None, timeout: float = REQUEST_TIMEOUT, content: Optional[bytes] = None,
+          more: Optional[Mapping[str, str]] = None) -> Tuple[int, Dict[str, Any]]:
     """One POST to the server: the status and the JSON object of the answer (empty when it is none). Under the name of
     `client`, `<package>/<version>`: the platform in front of the server refuses a request that names an HTTP library, or
-    nothing. Through `proxy` when the session has one, and then never directly."""
+    nothing. Through `proxy` when the session has one, and then never directly. `body` goes as JSON; `content` as it is,
+    with the headers of `more`."""
     import requests
 
     from . import _trust
 
-    headers = {"User-Agent": client}
+    headers = {**(more or {}), "User-Agent": client}
     if bearer is not None:
         headers["Authorization"] = "Bearer " + bearer
     options: Dict[str, Any] = {"json": body, "headers": headers, "timeout": timeout, "allow_redirects": False}
+    if content is not None:
+        options["data"] = content
     shown = None
     if urlsplit(url).hostname in _LOOPBACK:
         options["proxies"] = {"http": None, "https": None}    # no proxy of the environment reaches this machine
@@ -348,7 +399,7 @@ def _post_within(seconds: float, url: str, **options: Any) -> Tuple[int, Dict[st
         except Exception as exc:
             done.append((False, exc))
 
-    request = threading.Thread(target=ask, name="tracking-renewal", daemon=True)
+    request = threading.Thread(target=ask, name="tracking-request", daemon=True)
     request.start()
     about_to_wait()
     request.join(timeout=seconds)
@@ -366,7 +417,7 @@ def _renew(server: str, key: Key, client: str, proxy: Optional[ProxyEndpoint], t
     status, data = _post_within(min(timeout, RENEWAL_BUDGET), url, client=client, bearer=key.text, proxy=proxy)
     error = str(data.get("error"))
     if status == 403 and error in _NOT_RENEWED:
-        raise _Refused(_NOT_RENEWED[error])
+        raise _Refused(error)
     if status == 200:
         try:
             return parse_key(data.get("key", ""))
@@ -393,6 +444,150 @@ def _note_unreached(folder: str, now: float) -> None:
         pass    # a directory that cannot be written: the next launch asks again
 
 
+# -- the diaries that wait ----------------------------------------------------
+
+
+def _read_meta(path: str) -> Optional[List[str]]:
+    """The five fields of the line beside a sealed diary, `<number> <previous> <bad> <lines> <tries>` (PROTOCOL.md 9);
+    None for a file that is gone or has another shape."""
+    try:
+        with open(path, "rb") as handle:
+            fields = handle.read(256).decode("ascii").partition("\n")[0].rstrip("\r").split(" ")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if len(fields) != 5 or not _HASH.fullmatch(fields[1]):
+        return None
+    return fields if all(_COUNT.fullmatch(fields[at]) for at in (0, 2, 3, 4)) else None
+
+
+def _sealed(folder: str) -> List[str]:
+    """The sealed diaries of `folder`, as paths without their ending, in the order they are sent in: fewer requests
+    started first, the older first among equals."""
+    waiting = []
+    for name in os.listdir(folder):
+        if _DIARY.fullmatch(name):
+            stem = os.path.join(folder, name[:-3])
+            fields = _read_meta(stem + ".meta")
+            if fields is not None:
+                waiting.append((int(fields[4]), int(fields[0]), stem))
+    return [stem for _, _, stem in sorted(waiting)]
+
+
+def _lock_far_byte(descriptor: int) -> None:
+    """Windows: the lock of the engine on a diary, one byte far past its end, so that a reader is not stopped."""
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    class Overlapped(ctypes.Structure):
+        _fields_ = [("Internal", ctypes.c_size_t), ("InternalHigh", ctypes.c_size_t), ("Offset", wintypes.DWORD),
+                    ("OffsetHigh", wintypes.DWORD), ("hEvent", wintypes.HANDLE)]
+
+    lock = ctypes.WinDLL("kernel32", use_last_error=True).LockFileEx
+    lock.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+                     ctypes.POINTER(Overlapped)]
+    lock.restype = wintypes.BOOL
+    place = Overlapped(0, 0, 0xFFFFFFFE, 0x7FFFFFFF, None)
+    # LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, one byte
+    if not lock(msvcrt.get_osfhandle(descriptor), 0x2 | 0x1, 0, 1, 0, ctypes.byref(place)):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _lock_diary(path: str) -> Optional[int]:
+    """The sealed diary `path` open and locked as the engine locks it before it sends, so that one process at a time
+    sends a diary; None when it is gone or another holds it. Closing the descriptor lets the lock go."""
+    try:
+        descriptor = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
+    except OSError:
+        return None
+    try:
+        if os.name == "nt":
+            _lock_far_byte(descriptor)
+        else:
+            import fcntl
+
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(descriptor)
+        return None
+    return descriptor
+
+
+def _keep_brought_key(folder: str, sent: Key, offered: Any) -> None:
+    """The key an answer to a diary brought, stored when the file still holds the key the diary went with: one put there
+    meanwhile stays (PROTOCOL.md 9)."""
+    try:
+        brought = parse_key(offered)
+    except TrackingError:
+        return
+    stored = read_key(folder)
+    if stored is not None and stored.text == sent.text:
+        save_key(folder, brought)
+
+
+def _send_diaries(folder: str, client: str, proxy: Optional[ProxyEndpoint]) -> Tuple[int, str]:
+    """Sends the sealed diaries of `folder` the way the engine does (PROTOCOL.md 9), `SEND_BUDGET` seconds at most for
+    all of them: how many the server took, and why one of the others did not reach it ("" when none failed)."""
+    end = time.monotonic() + SEND_BUDGET
+    taken, why = 0, ""
+    for stem in _sealed(folder):
+        left = end - time.monotonic()
+        if left <= 0:
+            return taken, why or "%.3g seconds were not enough to send them all" % SEND_BUDGET
+        descriptor = _lock_diary(stem + ".gz")
+        if descriptor is None:
+            why = why or "another process is sending them"
+            continue
+        try:
+            fields = _read_meta(stem + ".meta")    # read under the lock: who held it before may have changed it
+            key = read_key(folder)
+            with open(descriptor, "rb", closefd=False) as handle:
+                body = handle.read()
+            if fields is None or key is None or not body:
+                continue
+            url = _server(key.server) + "/v1/diary"
+            fields[4] = str(int(fields[4]) + 1)    # written when the request starts
+            with _writing(folder):
+                _replace(stem + ".meta", (" ".join(fields) + "\n").encode("ascii"))
+            try:
+                status, data = _post_within(
+                    left, url, client=client, bearer=key.text, proxy=proxy, content=body,
+                    more={"Content-Type": "application/gzip", "X-Body-SHA256": hashlib.sha256(body).hexdigest(),
+                          "X-Prev-SHA256": fields[1]})
+            except TrackingError as exc:
+                return taken, str(exc)
+        finally:
+            os.close(descriptor)
+        if status == 401:
+            return taken, "the server refuses the key (status 401)"
+        if status == 200:
+            _keep_brought_key(folder, key, data.get("key"))
+        if status not in (200, 409):
+            why = why or "the server answered %d" % status
+            continue
+        taken += 1
+        try:
+            os.unlink(stem + ".gz")
+            os.unlink(stem + ".meta")    # after it: a line left alone is cleared by the engine
+        except OSError:
+            pass    # removed or held by another: the server answers 409 if it comes again
+    return taken, why
+
+
+def _send_for_a_key(folder: str, key: Key, client: str, proxy: Optional[ProxyEndpoint], now: float, refusal: str) -> Key:
+    """What a launch does before it stops on `no_diaries` with diaries still on this disk (PROTOCOL.md 4): it sends them,
+    and goes on with the key the server answers them with. No renewal is asked again."""
+    taken, why = _send_diaries(folder, client, proxy)
+    current = read_key(folder) or key
+    if not current.due(now):
+        return current
+    if why or not taken:
+        said = "Your diaries do not reach the server: %s" % (why or "none of them could be read")
+    else:
+        said = "The server has your diaries now, or had them already, and gave no new key"
+    raise TrackingError("the tracking key expired and was not renewed: %s. %s. %s" % (refusal, said, HOW_TO_GET_ONE))
+
+
 def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[ProxyEndpoint] = None,
                timeout: float = REQUEST_TIMEOUT, now: Optional[float] = None) -> Key:
     """The key of `folder` for a launch about to happen, renewed when it is due (as `client`, through the session's
@@ -404,6 +599,8 @@ def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[Pro
         raise TrackingError("%s. %s" % (exc, HOW_TO_GET_ONE)) from None
     if key is None:
         raise TrackingError("there is no tracking key, and this version starts only with one. " + HOW_TO_GET_ONE)
+    if key.kind != "paid":    # the engine of a paid key writes nothing
+        _check_writable(folder)
     now = time.time() if now is None else now
     if not key.due(now):
         return key
@@ -411,8 +608,9 @@ def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[Pro
     holds = key.holds(now)
     if holds and _unreached_lately(folder, now):
         return key
+    client = client or _own_name()
     try:
-        renewed = _renew(server, key, client or _own_name(), proxy, timeout)
+        renewed = _renew(server, key, client, proxy, timeout)
     except TrackingError as exc:
         # A refusal is asked again by the next launch. A `paid` key runs to its expiry whatever the answer.
         refused = isinstance(exc, _Refused)
@@ -420,6 +618,8 @@ def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[Pro
             _note_unreached(folder, now)
         if holds and (key.kind == "paid" or not refused):
             return key
+        if refused and exc.reason == "no_diaries" and key.kind != "paid" and _sealed(folder):
+            return _send_for_a_key(folder, key, client, proxy, now, str(exc))
         raise TrackingError("the tracking key expired and was not renewed: %s. %s" % (exc, HOW_TO_GET_ONE)) from None
     save_key(folder, renewed)
     return renewed

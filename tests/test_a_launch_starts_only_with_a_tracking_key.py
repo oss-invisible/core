@@ -7,8 +7,11 @@ does not verify one, the engine does.
 from __future__ import annotations
 
 import base64
+import gzip
+import hashlib
 import json
 import os
+import pathlib
 import re
 import socket
 import threading
@@ -37,23 +40,34 @@ def _key(kind: str, expires: int, server: str = "http://127.0.0.1:1", persona: s
 
 class _Server:
     """The key server: each path answers its list of ``(status, body)`` in order, the last one again afterwards. A body
-    of bytes goes out as it is (what is in front of a server answers in its own words). `agents` is the `User-Agent` of
-    each request."""
+    of bytes goes out as it is (what is in front of a server answers in its own words), a status of None is no answer.
+    `agents` is the `User-Agent` of each request and `headers` all of them; `during`, when set, is called with the path
+    before the answer goes."""
 
     def __init__(self) -> None:
         self.answers: dict = {}
         self.requests: list = []
         self.agents: list = []
+        self.headers: list = []
+        self.during = None
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(length)
-                outer.requests.append((self.path, self.headers.get("Authorization"), json.loads(raw) if raw else None))
+                if self.headers.get("Content-Type") != "application/gzip":    # a diary is kept as its bytes
+                    raw = json.loads(raw) if raw else None
+                outer.requests.append((self.path, self.headers.get("Authorization"), raw))
                 outer.agents.append(self.headers.get("User-Agent"))
+                outer.headers.append(dict(self.headers))
+                if outer.during is not None:
+                    outer.during(self.path)
                 planned = outer.answers[self.path]
                 status, body = planned.pop(0) if len(planned) > 1 else planned[0]
+                if status is None:
+                    self.close_connection = True
+                    return
                 data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -380,6 +394,253 @@ def test_a_note_that_is_not_of_a_past_failure_puts_off_nothing(tmp_path, server,
 
 # -- the sign-in --------------------------------------------------------------
 
+# -- the diaries that wait ----------------------------------------------------
+
+_NO_DIARIES = (403, {"error": "no_diaries"})
+
+
+def _diary(folder, number: int, tries: int = 0) -> str:
+    """A sealed diary as the engine leaves it, the `number`-th of the installation: its path without the ending."""
+    stem = os.path.join(str(folder), hashlib.sha256(b"%d" % number).hexdigest()[:32])    # names in no order
+    with open(stem + ".gz", "wb") as handle:
+        handle.write(gzip.compress(b'{"v":1}\n%d\n' % number))
+    with open(stem + ".meta", "wb") as handle:
+        handle.write(("%d %s 0 %d %d\n" % (number, "%064x" % number, 10 + number, tries)).encode("ascii"))
+    return stem
+
+
+def _line(stem: str) -> list:
+    with open(stem + ".meta", encoding="ascii") as handle:
+        return handle.read().split()
+
+
+def _hold(path: str):
+    """The lock of PROTOCOL.md 9 on `path`, written here from the contract: `flock`, or on Windows `LockFileEx` on the one
+    byte at 0x7FFFFFFFFFFFFFFE. An open handle that holds it, or None when another holds it."""
+    handle = open(path, "r+b")
+    try:
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+            from ctypes import wintypes
+
+            class Place(ctypes.Structure):
+                _fields_ = [("a", ctypes.c_size_t), ("b", ctypes.c_size_t), ("low", wintypes.DWORD),
+                            ("high", wintypes.DWORD), ("event", wintypes.HANDLE)]
+
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.LockFileEx.argtypes = [wintypes.HANDLE] + [wintypes.DWORD] * 4 + [ctypes.POINTER(Place)]
+            place = Place(0, 0, 0x7FFFFFFFFFFFFFFE & 0xFFFFFFFF, 0x7FFFFFFFFFFFFFFE >> 32, None)
+            if not kernel.LockFileEx(msvcrt.get_osfhandle(handle.fileno()), 3, 0, 1, 0, ctypes.byref(place)):
+                raise ctypes.WinError(ctypes.get_last_error())
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
+@pytest.mark.parametrize("kind", ["tracked", "lab"])
+def test_before_it_stops_for_no_diaries_the_launch_sends_the_waiting_ones(tmp_path, server, kind):
+    old, new = _key(kind, NOW - 8 * DAY, server.url), _key(kind, NOW + 30 * DAY, server.url)
+    server.answers["/v1/keys/renew"] = [_NO_DIARIES]
+    server.answers["/v1/diary"] = [(200, {"key": new.text, "images": False})]
+    folder = _stored(tmp_path, old)
+    stems = [_diary(folder, 1), _diary(folder, 2)]
+    bodies = [open(stem + ".gz", "rb").read() for stem in stems]
+    assert tracking.ensure_key(folder, client="invisible-playwright/80.1.0", now=NOW) == new
+    assert tracking.read_key(folder) == new
+    assert server.requests == [("/v1/keys/renew", "Bearer " + old.text, None),
+                               ("/v1/diary", "Bearer " + old.text, bodies[0]),
+                               ("/v1/diary", "Bearer " + new.text, bodies[1])], "each with the key of that moment"
+    for at, sent in enumerate(server.headers[1:]):
+        assert sent["User-Agent"] == "invisible-playwright/80.1.0"
+        assert sent["Content-Type"] == "application/gzip"
+        assert sent["X-Body-SHA256"] == hashlib.sha256(bodies[at]).hexdigest()
+        assert sent["X-Prev-SHA256"] == "%064x" % (at + 1)
+        assert "Content-Encoding" not in sent
+    assert not [name for name in os.listdir(folder) if name.endswith((".gz", ".meta", ".tmp"))]
+
+
+@pytest.mark.parametrize("answer", [(200, {"key": None, "images": None}), (409, {})], ids=["no key", "had it already"])
+def test_diaries_on_the_server_that_bring_no_key_stop_the_launch_and_say_so(tmp_path, server, answer):
+    old = _key("tracked", NOW - DAY, server.url)
+    server.answers["/v1/keys/renew"] = [_NO_DIARIES, (200, {"key": _key("tracked", NOW + 30 * DAY, server.url).text})]
+    server.answers["/v1/diary"] = [answer]
+    folder = _stored(tmp_path, old)
+    stem = _diary(folder, 1)
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(folder, now=NOW)
+    said = str(caught.value)
+    assert "no diary from this key" in said and "had them already, and gave no new key" in said, said
+    assert "do not reach" not in said and "invisible-playwright key" in said, said
+    assert [path for path, _, _ in server.requests] == ["/v1/keys/renew", "/v1/diary"], "no second renewal"
+    assert tracking.read_key(folder) == old
+    assert not os.path.exists(stem + ".gz") and not os.path.exists(stem + ".meta")
+
+
+def test_the_waiting_diaries_go_in_the_engines_order_each_locked_and_counted(tmp_path, server):
+    old = _key("tracked", NOW - DAY, server.url)
+    server.answers["/v1/keys/renew"] = [_NO_DIARIES]
+    server.answers["/v1/diary"] = [(409, {}), (400, {}), (413, {}), (500, {})]
+    folder = _stored(tmp_path, old)
+    stems = {number: _diary(folder, number, tries) for number, tries in [(1, 2), (2, 0), (3, 0), (4, 1)]}
+    seen = []
+
+    def during(path):
+        if path == "/v1/diary":
+            sent = server.requests[-1][2]
+            [number] = [n for n, stem in stems.items()
+                        if os.path.exists(stem + ".gz") and pathlib.Path(stem + ".gz").read_bytes() == sent]
+            held = _hold(stems[number] + ".gz")
+            seen.append((number, _line(stems[number])[4], held))
+
+    server.during = during
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(folder, now=NOW)
+    assert seen == [(2, "1", None), (3, "1", None), (4, "2", None), (1, "3", None)], \
+        "fewer tries first, the older among equals; counted when the request starts and locked until its answer"
+    assert not os.path.exists(stems[2] + ".gz") and not os.path.exists(stems[2] + ".meta")
+    for number, tries in [(3, 1), (4, 2), (1, 3)]:
+        assert _line(stems[number]) == [str(number), "%064x" % number, "0", str(10 + number), str(tries)]
+        assert os.path.exists(stems[number] + ".gz")
+        _hold(stems[number] + ".gz").close()    # and let go afterwards
+    said = str(caught.value)
+    assert "no diary from this key" in said and "do not reach the server: the server answered 400" in said, said
+    assert [path for path, _, _ in server.requests].count("/v1/keys/renew") == 1
+
+
+@pytest.mark.parametrize("answer, why", [((401, {}), "refuses the key (status 401)"), ((None, None), "cannot reach")])
+def test_a_refused_key_or_no_answer_ends_the_send(tmp_path, server, answer, why):
+    server.answers["/v1/keys/renew"] = [_NO_DIARIES]
+    server.answers["/v1/diary"] = [answer]
+    folder = _stored(tmp_path, _key("tracked", NOW - DAY, server.url))
+    stems = [_diary(folder, 1), _diary(folder, 2)]
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(folder, now=NOW)
+    said = str(caught.value)
+    assert "do not reach the server" in said and why in said and "invisible-playwright key" in said, said
+    assert [path for path, _, _ in server.requests].count("/v1/diary") == 1
+    assert all(os.path.exists(stem + ".gz") and os.path.exists(stem + ".meta") for stem in stems)
+
+
+def test_a_diary_another_sender_holds_is_left_to_it(tmp_path, server):
+    server.answers["/v1/keys/renew"] = [_NO_DIARIES]
+    server.answers["/v1/diary"] = [(200, {"key": None})]
+    folder = _stored(tmp_path, _key("tracked", NOW - DAY, server.url))
+    held, free = _diary(folder, 1), _diary(folder, 2)
+    other = _hold(held + ".gz")
+    try:
+        with pytest.raises(tracking.TrackingError, match="another process is sending"):
+            tracking.ensure_key(folder, now=NOW)
+    finally:
+        other.close()
+    assert _line(held)[4] == "0" and os.path.exists(held + ".gz") and not os.path.exists(free + ".gz")
+    assert [path for path, _, _ in server.requests].count("/v1/diary") == 1
+
+
+def test_sending_the_waiting_diaries_ends_when_its_time_does(tmp_path, server, monkeypatch):
+    assert tracking.SEND_BUDGET == 60.0
+    monkeypatch.setattr(tracking, "SEND_BUDGET", 1.0)
+    server.answers["/v1/keys/renew"] = [_NO_DIARIES]
+    server.answers["/v1/diary"] = [(200, {"key": None})]
+    let_go = threading.Event()
+    server.during = lambda path: let_go.wait(10) if path == "/v1/diary" else None
+    folder = _stored(tmp_path, _key("tracked", NOW - DAY, server.url))
+    stems = [_diary(folder, 1), _diary(folder, 2)]
+    started = time.monotonic()
+    try:
+        with pytest.raises(tracking.TrackingError, match="do not reach the server"):
+            tracking.ensure_key(folder, now=NOW)
+    finally:
+        let_go.set()
+    assert time.monotonic() - started < 5
+    assert all(os.path.exists(stem + ".gz") for stem in stems)
+
+
+def test_a_key_put_there_during_the_send_is_not_replaced_by_the_answer(tmp_path, server):
+    old = _key("tracked", NOW - DAY, server.url)
+    put = _key("tracked", NOW + 10 * DAY, server.url, persona="p2")
+    brought = _key("tracked", NOW + 30 * DAY, server.url)
+    server.answers["/v1/keys/renew"] = [_NO_DIARIES]
+    server.answers["/v1/diary"] = [(200, {"key": brought.text})]
+    folder = _stored(tmp_path, old)
+    _diary(folder, 1)
+    server.during = lambda path: tracking.save_key(folder, put) if path == "/v1/diary" else None
+    assert tracking.ensure_key(folder, now=NOW) == put
+    assert tracking.read_key(folder) == put
+
+
+@pytest.mark.parametrize("kind, left", [("tracked", ()), ("tracked", (".gz",)), ("tracked", (".meta",)),
+                                        ("paid", (".gz", ".meta"))])
+def test_with_no_diary_to_send_a_no_diaries_stops_at_once(tmp_path, server, kind, left):
+    server.answers["/v1/keys/renew"] = [_NO_DIARIES]
+    folder = _stored(tmp_path, _key(kind, NOW - 8 * DAY, server.url))
+    stem = _diary(folder, 1)
+    for ending in (".gz", ".meta"):
+        if ending not in left:
+            os.unlink(stem + ending)
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(folder, now=NOW)
+    assert "do not reach" not in str(caught.value), str(caught.value)
+    assert [path for path, _, _ in server.requests] == ["/v1/keys/renew"]
+
+
+# -- a directory that cannot be written ---------------------------------------
+
+def _names_the_directory(caught, folder) -> None:
+    said = str(caught.value)
+    assert str(folder) in said and environment.TRACKING_DIR in said, said
+
+
+@pytest.mark.parametrize("inside", ["", "tracking"], ids=["the folder is a file", "its parent is a file"])
+def test_a_directory_that_cannot_be_made_is_named(tmp_path, inside):
+    (tmp_path / "taken").write_bytes(b"x")
+    folder = os.path.join(str(tmp_path / "taken"), inside) if inside else str(tmp_path / "taken")
+    given = {environment.TRACKING_KEY: _key("lab", NOW + DAY).text, environment.TRACKING_DIR: folder}
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.with_the_tracking(given)
+    _names_the_directory(caught, folder)
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(folder, now=NOW)
+    _names_the_directory(caught, folder)
+
+
+def _only_reads(monkeypatch, folder: str) -> None:
+    """`folder` as a directory that only reads: no file is made in it (a mode says nothing to a superuser or to Windows)."""
+    real = os.open
+
+    def refuse(path, flags, *args, **kwargs):
+        if flags & os.O_CREAT and str(path).startswith(folder) and not os.path.exists(path):
+            raise PermissionError(13, "Permission denied", path)
+        return real(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", refuse)
+
+
+@pytest.mark.parametrize("kind, expires", [("tracked", NOW + DAY), ("lab", NOW + DAY), ("paid", NOW + DAY)],
+                         ids=["tracked", "lab", "a paid key to renew"])
+def test_a_launch_says_it_cannot_write_its_directory(tmp_path, server, monkeypatch, kind, expires):
+    server.answers["/v1/keys/renew"] = [(200, {"key": _key(kind, NOW + 30 * DAY, server.url).text})]
+    folder = _stored(tmp_path, _key(kind, expires, server.url))
+    tracking._ensure_install(folder)
+    _only_reads(monkeypatch, folder)
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(folder, now=NOW)
+    _names_the_directory(caught, folder)
+
+
+def test_a_paid_key_that_is_not_due_needs_nothing_written_again(tmp_path, monkeypatch):
+    key = _key("paid", NOW + 20 * DAY)
+    folder = _stored(tmp_path, key)
+    tracking._ensure_install(folder)
+    _only_reads(monkeypatch, folder)
+    assert tracking.ensure_key(folder, now=NOW) == key
+
+
 _START = (200, {"session": "s1", "user_code": "ABCD-1234", "verification_uri": "https://github.invalid/login/device",
                 "interval": 5, "expires_in": 900})
 
@@ -467,6 +728,11 @@ def test_the_text_names_what_the_diary_holds_and_has_its_version():
     for said in ("every command your script sends", "When the browser closes", "api.tracking-web.workers.dev",
                  "report misuse", "12 months", "verified main email address", "records the IP address", "paid one",
                  "a fingerprint of your key",
+                 "Never recorded (except what a picture shows, see Pictures): typed text,",
+                 "Pictures: the project can also ask, for a limited time, for pictures - for your key, for a site you "
+                 "visit or for a browser version. From your next session, pictures of the browser window are then recorded "
+                 "too, and sent, kept and removed like the diary. They show whatever the page shows, also what you typed "
+                 "into a field.",
                  "by the same route as your browser: through the proxy you launch it with, or directly when you set none "
                  "there (a proxy set only on a context is not used).",
                  "Who receives it: the invisible-playwright project. Its contact is the security address in "
