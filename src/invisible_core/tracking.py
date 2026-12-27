@@ -388,7 +388,8 @@ def with_the_tracking(env: Dict[str, str], client: Optional[str] = None) -> Dict
         try:
             offered = parse_key(given)
         except TrackingError:
-            raise TrackingError("%s does not hold a tracking key" % environment.TRACKING_KEY) from None
+            raise TrackingError("%s does not hold a tracking key: unset it, or set it to the whole key. %s"
+                                % (environment.TRACKING_KEY, _how_to_get_one(client or _own_name()))) from None
         _keep_the_later(folder, offered)
     env[environment.TRACKING_DIR] = folder
     env[environment.TRACKING_CLIENT] = client or _own_name()
@@ -403,7 +404,8 @@ def _server(url: str) -> str:
     parts = urlsplit(url)
     if parts.scheme == "https" and parts.hostname or parts.scheme == "http" and parts.hostname in _LOOPBACK:
         return url.rstrip("/")
-    raise TrackingError("a tracking server is addressed with https: %s" % without_credentials(url))
+    raise TrackingError("a tracking server is addressed with https: %s. Unset %s, then get a new key."
+                        % (without_credentials(url), environment.TRACKING_SERVER))
 
 
 def _unreachable(url: str, why: str) -> TrackingError:
