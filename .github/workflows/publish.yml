@@ -129,10 +129,21 @@ jobs:
       - if: steps.asked.outputs.asked == 'yes'
         name: the wrapper commit it names pins this core
         run: python scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper-proof --version "${{ needs.already-published.outputs.version }}"
+      # The engine's repository is private: the run the proof names and the list of open defects are read with a token of it, and the logs of this
+      # repository are public, so what is read there prints only verdicts. This workflow starts from a push to release/** or by hand: trusted code.
+      - id: engine-key
+        name: the key of the engine
+        if: steps.asked.outputs.asked == 'yes'
+        uses: ./.github/actions/engine-token
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
       - if: steps.asked.outputs.asked == 'yes'
         name: the series run it names ran that wrapper commit
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.engine-key.outputs.token }}
+          FORK_PR: ${{ !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+          BASE_REF: ${{ github.base_ref }}
         run: bash scripts/verify_series_run.sh
       # THE ROUND OF THE LINE THAT TESTED THIS TREE, and the files it built.
       - id: line
@@ -178,14 +189,21 @@ jobs:
       - if: steps.asked.outputs.asked == 'yes'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
-          repository: oss-invisible/firefox_antidetect_patch
+          repository: oss-invisible/engine
+          token: ${{ steps.engine-key.outputs.token }}
           ref: main
           path: series
       - if: steps.asked.outputs.asked == 'yes'
         name: no known defect is open
         env:
           TAG: ${{ steps.engine.outputs.tag }}
-        run: python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release --release "${TAG#firefox-}"
+        shell: bash
+        run: |
+          if ! python series/tools/open_defects.py --file series/tools/open-defects.json --regressions series/tools/regressions.json --kind release --release "${TAG#firefox-}" >/dev/null 2>&1; then
+            echo "::error::no known defect is open: RED (run tools/open_defects.py of the engine's repository on main to read which)"
+            exit 1
+          fi
+          echo "no known defect is open: PASS"
       # THE ENGINE THE CORE NAMES IS PUBLISHED, with these very bytes.
       - if: steps.asked.outputs.asked == 'yes'
         name: the engine is published

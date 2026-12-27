@@ -74,7 +74,7 @@ class Gh:
             out = json.dumps({"id": RUN, "status": "completed", "conclusion": "success", "run_attempt": 1,
                               "path": ".github/workflows/published-gate.yml", "head_branch": "main",
                               "event": "workflow_dispatch", **self.record})
-        elif path.endswith("firefox_antidetect_patch"):
+        elif path == "repos/oss-invisible/engine":
             out = json.dumps({"id": 42})
         else:
             raise AssertionError(f"the script asked GitHub something this fake does not know: {text}")
