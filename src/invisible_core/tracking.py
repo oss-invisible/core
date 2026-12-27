@@ -82,6 +82,10 @@ address in https://github.com/oss-invisible/playwright/blob/main/SECURITY.md
 Your email: you sign in on github.com; the server reads only your verified main email address, once, and keeps no
 GitHub access token. Your key is tied to that email.
 
+Your IP address: when it creates your key, the server also records the IP address the request comes from, with the
+date. Only then, never at a renewal or with a diary. It is removed 12 months after your last diary (or after your
+sign-in, if no diary ever came), and when your records are deleted.
+
 A key without tracking will be a paid one.
 """
 

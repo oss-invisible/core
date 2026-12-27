@@ -257,7 +257,7 @@ def test_the_text_names_what_the_diary_holds_and_has_its_version():
     text = tracking.NOTICE_TEXT
     assert tracking.NOTICE_VERSION == "1"
     for said in ("every command your script sends", "When the browser closes", "api.tracking-web.workers.dev",
-                 "report misuse", "12 months", "verified main email address", "paid one"):
+                 "report misuse", "12 months", "verified main email address", "records the IP address", "paid one"):
         assert said in text, said
     assert text.isascii(), "a console of any code page shows it"
 
