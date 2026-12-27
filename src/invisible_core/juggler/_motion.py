@@ -97,8 +97,7 @@ from __future__ import annotations
 import math
 import random
 from bisect import bisect_left
-from dataclasses import dataclass, replace
-from functools import lru_cache
+from dataclasses import dataclass
 
 from .._floats import erf as exact_erf, exact_sum, log2 as exact_log2
 from ..seedmix import fnv1a
@@ -170,11 +169,9 @@ def _clamp(v: float, lo: float, hi: float) -> float:
 # ───────────────────────── per-session style ─────────────────────────
 
 
-@lru_cache(maxsize=1024)
 def _normal_quantile(u: float) -> float:
     """The z a standard normal stays below with probability ``u``: bisection on the error function of ``_floats``. Not the C
-    library's, whose last bit differs from machine to machine and would take the hand of a seed with it. Kept, because a
-    path reads its seed's quantiles at every report."""
+    library's, whose last bit differs from machine to machine and would take the hand of a seed with it."""
     lo, hi = -8.0, 8.0
     for _ in range(60):
         mid = 0.5 * (lo + hi)
@@ -291,9 +288,9 @@ class MotionStyle:
     # root of the speed. Everything here is zero for a mouse at rest.
     count_noise_px: float
     count_noise_aniso: float
-    # Where this seed's mouse stands among mice for how uneven it is, 0..1: ``report_noise`` reads it.
+    # Where this seed's mouse stands among mice for how uneven it is, 0..1: ``report_noise`` is born from it.
     noise_rank: float
-    # Where this seed's hand stands among hands for how unlike its corrections are in length: ``fix_spread`` reads it.
+    # Where this seed's hand stands among hands for how unlike its corrections are in length: ``fix_spread`` is born from it.
     fix_spread_rank: float
     # ── the reach and its corrections ───────────────────────────────────
     # Where the reach lands. The miss is a share of the travel, ``miss_aniso`` of
@@ -327,17 +324,16 @@ class MotionStyle:
     # miss and the tremor stay as they are.
     held_share: float
 
-    @property
-    def report_noise(self) -> float:
-        """This seed's mouse against the client's: multiplies ``read_lag_ms`` and ``count_noise_px``. Log-normal over the
-        seeds, ``noise_rank`` being its quantile."""
-        return REPORT_NOISE_MEDIAN * math.exp(REPORT_NOISE_SIGMA * _normal_quantile(self.noise_rank))
-
-    @property
-    def fix_spread(self) -> float:
-        """How widely the time one correction takes differs between this seed's movements: the sd of its log.
-        Log-normal over the seeds, ``fix_spread_rank`` being its quantile."""
-        return FIX_SPREAD_MEDIAN * math.exp(FIX_SPREAD_SIGMA * _normal_quantile(self.fix_spread_rank))
+    def __post_init__(self) -> None:
+        # Two values the ranks give, born once with the style and read from it. Derived, so not fields of their own.
+        # ``report_noise``: this seed's mouse against the client's, it multiplies ``read_lag_ms`` and
+        # ``count_noise_px``. Log-normal over the seeds, ``noise_rank`` being its quantile.
+        object.__setattr__(self, "report_noise",
+                           REPORT_NOISE_MEDIAN * math.exp(REPORT_NOISE_SIGMA * _normal_quantile(self.noise_rank)))
+        # ``fix_spread``: how widely the time one correction takes differs between this seed's movements, the sd of
+        # its log. Log-normal over the seeds, ``fix_spread_rank`` being its quantile.
+        object.__setattr__(self, "fix_spread",
+                           FIX_SPREAD_MEDIAN * math.exp(FIX_SPREAD_SIGMA * _normal_quantile(self.fix_spread_rank)))
 
 
 def style_for_seed(seed: int) -> MotionStyle:
@@ -586,13 +582,15 @@ def _reach_gain(axis: _Axis, st: MotionStyle) -> float:
     return min(1.0, math.sqrt(axis.dist / st.tremor_full_px))
 
 
-def _landing(rng: random.Random, axis: _Axis, st: MotionStyle) -> _Axis:
-    """The straight line of the reach: from the start to where it lands, which is near the target and not on it."""
-    across = st.miss_frac * st.miss_aniso * axis.dist * (
+def _landing(rng: random.Random, axis: _Axis, st: MotionStyle, share: float = 1.0) -> _Axis:
+    """The straight line of the reach: from the start to where it lands, which is near the target and not on it.
+    ``share`` is what is left of the miss: less than 1 with a button down."""
+    miss = st.miss_frac * share
+    across = miss * st.miss_aniso * axis.dist * (
         st.pivot_strength * _swing(axis, st.miss_angle)
         + (1.0 - st.pivot_strength) * rng.gauss(st.bow_bias, 1.0))
     # Log-normal along the way: no draw puts the landing behind the start.
-    along = axis.dist * (math.exp(rng.gauss(-st.reach_short, st.miss_frac)) - 1.0)
+    along = axis.dist * (math.exp(rng.gauss(-st.reach_short, miss)) - 1.0)
     # A limit and not a clamp: a clamp would pile the wide misses on one value.
     if along > 0:
         across *= PAST_ACROSS
@@ -601,8 +599,8 @@ def _landing(rng: random.Random, axis: _Axis, st: MotionStyle) -> _Axis:
                          *axis.at(axis.dist + along / size, across / size))
 
 
-def _control_polygon(rng: random.Random, axis: _Axis,
-                     st: MotionStyle) -> list[tuple[float, float]]:
+def _control_polygon(rng: random.Random, axis: _Axis, st: MotionStyle,
+                     share: float = 1.0) -> list[tuple[float, float]]:
     """Knots near their per-seed axial positions, displaced across the travel.
 
     How far, and on which side, is mostly decided by the session's arm
@@ -610,10 +608,10 @@ def _control_polygon(rng: random.Random, axis: _Axis,
     that joint, so the same two endpoints give one session a left-hand arc and
     another a right-hand one. That is deterministic given the direction of
     travel, which is exactly why it separates sessions instead of averaging out
-    over movements.
+    over movements. ``share`` is what is left of the bow, as in ``_landing``.
     """
     swing = _swing(axis, st.pivot_angle)
-    amp_scale = (st.bow_frac * axis.dist
+    amp_scale = (st.bow_frac * share * axis.dist
                  + st.bow_abs_px * axis.dist / (axis.dist + st.bow_knee_px))
 
     n_knots = 1 if axis.dist < st.short_move_px else st.knots
@@ -875,11 +873,10 @@ def _plan(
         return [Waypoint(float(to_x), float(to_y), 0.0, 0.0)]
 
     axis = _Axis.between(from_x, from_y, to_x, to_y)
-    if held:
-        st = replace(st, bow_frac=st.bow_frac * st.held_share, miss_frac=st.miss_frac * st.held_share)
+    share = st.held_share if held else 1.0
 
-    reach = _landing(rng, axis, st)
-    ctrl = _control_polygon(rng, reach, st)
+    reach = _landing(rng, axis, st, share)
+    ctrl = _control_polygon(rng, reach, st, share)
     times = _sample_times(_movement_duration(rng, axis, st, target_w))
     duration = times[-1]
     ease_a = rng.uniform(st.ease_a_lo, st.ease_a_hi)

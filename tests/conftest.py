@@ -26,6 +26,7 @@ installed copy is legitimately the one under test.
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import pathlib
 import ssl
@@ -44,9 +45,18 @@ if not hasattr(ssl, "enum_certificates"):
 # e2e, and a default test that tries is refused before the call happens
 # (`invisible_core.testing.world`, [B345]). The install job, whose runner has
 # no invisible_core on purpose, blocks it with -p no:invisible_core.testing.world.
-pytest_plugins = ["invisible_core.testing.world", "invisible_core.testing.hidden_keys"]
+pytest_plugins = ["invisible_core.testing.world"]
 
 _REPO = pathlib.Path(__file__).resolve().parents[1]
+
+# A tracking key is a secret and the log of a run is public: the report of every test is rewritten by
+# `invisible_core.testing.hidden_keys`, as the hook of this conftest.
+# ⛔ LOADED FROM ITS FILE. Under its dotted name the import runs `invisible_core/__init__.py` first, with every dependency of the core, and
+# the install job (user-install.yml) has none of them on purpose: it stopped on `No module named 'platformdirs'` before a single test.
+_spec = importlib.util.spec_from_file_location("hidden_keys_from_its_file", _REPO / "src" / "invisible_core" / "testing" / "hidden_keys.py")
+_hidden_keys = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_hidden_keys)
+pytest_no_key_in_a_report = _hidden_keys.pytest_no_key_in_a_report
 
 # ⛔ A SUBPROCESS ESCAPES EVERYTHING THIS FILE GUARDS, so this is where it is
 # caught. `pythonpath = ["src"]` in the pyproject points pytest ITSELF at this

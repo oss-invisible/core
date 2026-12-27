@@ -70,6 +70,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -150,8 +151,7 @@ def test_the_fingerprint_is_actually_sensitive():
 
     def nudged(seed):
         style = original(seed)
-        return style.__class__(**{**style.__dict__,
-                                  "bow_frac": style.bow_frac * 1.0001})
+        return replace(style, bow_frac=style.bow_frac * 1.0001)
 
     _motion.style_for_seed = nudged
     try:

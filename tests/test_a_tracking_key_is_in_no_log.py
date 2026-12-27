@@ -92,3 +92,9 @@ def test_no_report_and_no_junit_file_holds_a_key(tmp_path, verbosity):
         assert "A" * 40 not in written, "no key"
         assert "b" * 40 not in written, "no signature, with its tk1. or without"
         assert "tk1." + said in written
+
+
+def test_the_reports_of_this_suite_are_rewritten(request):
+    """The conftest of this suite loads the hook from its file, not by a plugin name: it is registered all the same."""
+    hooks = request.config.pluginmanager.hook.pytest_runtest_makereport.get_hookimpls()
+    assert "pytest_no_key_in_a_report" in [one.function.__name__ for one in hooks]

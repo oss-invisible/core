@@ -16,6 +16,7 @@ import json
 import os
 import threading
 import time
+from concurrent.futures import Future
 
 import pytest
 
@@ -173,29 +174,37 @@ def _say(fd, *messages):
 
 def _ends_by_itself(c, call):
     """What `call` raises, run on a thread of its own: it must end by itself."""
-    raised = []
+    ended = Future()
 
     def run():
         try:
             call()
         except BaseException as failure:  # noqa: BLE001 - read by the test
-            raised.append(failure)
+            ended.set_result([failure])
+        else:
+            ended.set_result([])
 
-    collecting = threading.Thread(target=run, daemon=True)
-    collecting.start()
-    collecting.join(5)
-    hung = collecting.is_alive()
-    if hung:
-        c.close()                                   # wakes it, so that the run goes on
-    assert not hung, "the call waits for a reply nobody will send"
-    return raised
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        return ended.result(timeout=5)              # raises: the call waits for a reply nobody will send
+    finally:
+        if not ended.done():
+            c.close()                               # wakes it, so that the run goes on
 
 
-def _until(condition):
-    ends = time.monotonic() + 5
-    while not condition():
-        assert time.monotonic() < ends, "the event never reached the connection"
-        time.sleep(0.001)
+_AFTER = {"method": "Runtime.console", "sessionId": "S1", "params": {}}
+
+
+def _reads_past(c):
+    """The wait for the reader to be past what is written before `_AFTER`. It handles one message at a time, to the end: when the
+    listener of `_AFTER` runs, the dialog written before it has ended the waits."""
+    seen = Future()
+
+    def listener(method, params, session):
+        if method == _AFTER["method"] and not seen.done():
+            seen.set_result(None)
+    c.add_listener(listener)
+    return lambda: seen.result(timeout=5)           # raises: the event never reached the connection
 
 
 def test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it():
@@ -203,8 +212,10 @@ def test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it():
     c.end_waits_when("S1", _dialogs)
     stroke = Stroke(c, "S1")
     stroke.send("Page.dispatchWheelEvent", {}, 0.0)
-    _say(from_w, _dialog("S1"))
-    _until(stroke._sent[0][0].done)                 # the sweep has been
+    read = _reads_past(c)
+    _say(from_w, _dialog("S1"), _AFTER)
+    read()
+    assert stroke._sent[0][0].done()                # the sweep has been
     stroke.send("Page.dispatchMouseEvent", {}, 0.0)
 
     raised = _ends_by_itself(c, stroke.finish)
@@ -219,10 +230,9 @@ def test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it():
 def test_a_gesture_that_starts_after_the_dialog_waits_for_its_replies(later):
     c, _to_r, from_w = _pipes()
     c.end_waits_when("S1", _dialogs)
-    seen = threading.Event()
-    c.add_listener(lambda method, params, session: seen.set() if method == "Runtime.console" else None)
-    _say(from_w, _dialog("S1"), {"method": "Runtime.console", "sessionId": "S1", "params": {}})
-    assert seen.wait(5)                             # the dialog has been read
+    read = _reads_past(c)
+    _say(from_w, _dialog("S1"), _AFTER)
+    read()                                          # the dialog has been read
     stroke = Stroke(c, "S1")
     answered = []
     stroke.send("Page.dispatchMouseEvent", {}, 0.0, on_result=answered.append)
@@ -239,16 +249,18 @@ def test_a_dialog_the_first_notch_opens_ends_the_wheel_turn():
     c.end_waits_when("S1", _dialogs)
     actions = Actions(c, "S1", None, None, acts=PageActs(1), session_seed=7)
     drawn = []
+    read = _reads_past(c)
 
     def plan(count, number):
         drawn.append(count)
         if len(drawn) == 2:                         # the series itself: the first notch has been answered
-            _until(lambda: c.endings("S1")[0] == 1)
+            read()
+            assert c.endings("S1")[0] == 1
         return [Step(0.0, 0.0, 1.0, "wheel") for _ in range(count)]
 
     def engine():                                   # answers the first notch, then the page's dialog is up
         os.read(to_r, 65536)
-        _say(from_w, {"id": 1, "result": {"pixels": 102}}, _dialog("S1"))
+        _say(from_w, {"id": 1, "result": {"pixels": 102}}, _dialog("S1"), _AFTER)
 
     threading.Thread(target=engine, daemon=True).start()
 
@@ -262,10 +274,12 @@ def _a_gesture_the_dialog_cuts():
     c, to_r, from_w = _pipes()
     c.end_waits_when("S1", _dialogs)
     actions = Actions(c, "S1", None, None, acts=PageActs(1), session_seed=7)
+    read = _reads_past(c)
 
     def dialog():                                   # up, and read, while no command of the gesture is waiting
-        _say(from_w, _dialog("S1"))
-        _until(lambda: c.endings("S1")[0] == 1)
+        _say(from_w, _dialog("S1"), _AFTER)
+        read()
+        assert c.endings("S1")[0] == 1
 
     def answer_the_first():
         os.read(to_r, 65536)
