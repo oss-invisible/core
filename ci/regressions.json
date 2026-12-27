@@ -4102,5 +4102,16 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_first_run_is_declared.py::test_declared_in_the_baseline_not_by_a_platform_table",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F508: a profile that is kept showed a bar of Firefox over the page on its second launch (the offer of the session of before, and on a Linux without unprivileged user namespaces a warning), which took a strip of innerHeight",
+  "fix": "oss-invisible/core@0b0be8c632b49a159474d567bbc24783192d59d2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]
