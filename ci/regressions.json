@@ -360,6 +360,17 @@
   "added": "2026-12-08"
  },
  {
+  "test": "tests/test_a_translation_reads_no_file.py::test_a_translation_reads_no_data_file_and_lists_no_zone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every translation of a profile read the GPU pool, the extension lists and the GPU devices again and walked the zone database: half of its time, and with the times of engine 162 in the digest the default selection ran past its 40 minutes",
+  "fix": "oss-invisible/core@474f3204a28e11865b935c956870f8eacce1e1ec",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_prefs_module_comment_says_what_the_baseline_does_with_safe_browsing.py::test_the_module_comment_says_safe_browsing_is_on_but_for_the_remote_check_of_a_download",
   "os": [
    "linux",
@@ -3893,16 +3904,5 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
- },
- {
-  "test": "tests/test_a_translation_reads_no_file.py::test_a_translation_reads_no_data_file_and_lists_no_zone",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "every translation of a profile read the GPU pool, the extension lists and the GPU devices again and walked the zone database: half of its time, and with the times of engine 162 in the digest the default selection ran past its 40 minutes",
-  "fix": "oss-invisible/core@474f3204a28e11865b935c956870f8eacce1e1ec",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
  }
 ]
