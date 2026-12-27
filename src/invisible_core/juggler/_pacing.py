@@ -297,7 +297,8 @@ class Pacer:
         self.delivered += 1
         self._last_emit = now
         ev = self._evs[self._i]
-        self._ref = (ev.x, ev.y)
+        if not ev.is_wheel:  # a notch turns the wheel where the pointer is, and moves nothing
+            self._ref = (ev.x, ev.y)
         self._advance()
 
     def dropped(self) -> None:

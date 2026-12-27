@@ -11,6 +11,8 @@ Every test below drives the pacer by hand, which is what the two real drivers do
 """
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from invisible_core.juggler._pacing import (
@@ -186,6 +188,31 @@ def test_the_reach_is_measured_from_where_the_pointer_actually_is():
     assert (first.x, first.y) == (2.0, 0.0), (
         "the first event sent is %r: measured from the plan's first point, "
         "not from the origin" % ((first.x, first.y),))
+
+
+def _creeping_under_the_wheel(notches):
+    """The pointer creeps a pixel between the notches of the wheel it turns, as the plan of a scroll draws it (`_behaviour`): each notch
+    carries the position the plan has reached."""
+    evs = [Ev(0.0, 0.0, 0.0)]
+    for i in range(notches):
+        evs.append(Ev(10.0 * i + 5.0, float(i), 0.0, "wheel", 0.0, 1.0))
+        evs.append(Ev(10.0 * i + 10.0, float(i + 1), 0.0))
+    return evs
+
+
+def test_a_wheel_notch_is_not_where_the_pointer_is():
+    """⛔ A notch turns the wheel where the pointer is and moves nothing. Counted as a position sent, it let a late machine drop every
+    move behind it, each one next to a notch, and the pointer stayed put until one move carried it across the whole path. [F534] To
+    watch this fail, let `emitted` take `_ref` from a notch.
+    """
+    evs = _creeping_under_the_wheel(30)
+    out = run(evs, Clock(drift=0.2), min_gap_ms=0.0)
+    planned = [ev for ev in evs if not ev.is_wheel]
+    moves = [ev for ev, _ in out if not ev.is_wheel]
+    assert len(moves) < len(planned), "nothing was dropped, so the reach rule was never asked"
+    reach = Pacer(evs)._reach
+    far = max(min(math.dist((p.x, p.y), (m.x, m.y)) for m in moves) for p in planned)
+    assert far <= reach + 1e-9, "a point of the path lies %.1f px from any move sent, the reach is %.1f" % (far, reach)
 
 
 def test_the_destination_is_never_dropped():
