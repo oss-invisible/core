@@ -125,6 +125,13 @@ SAMPLE_FLOOR_MS = float(REPORT_PERIOD_MS)
 
 #: The most corrections one movement can have.
 MAX_FIXES = 5
+#: The number of corrections varies between the movements of one hand, more than the room left for them
+#: says: what one takes is log-normal around the hand's `fix_ms`, with this spread.
+FIX_SPREAD = 0.3
+
+#: A reach that lands past its target is this many times further to the side than one that falls short by as much:
+#: fitted to how often recorded human movements leave the box of the target.
+PAST_ACROSS = 3.43
 
 # Below this the movement is a sub-pixel nudge and gets a single waypoint.
 _EPS = 1e-9
@@ -206,7 +213,7 @@ class MotionStyle:
     # r in [ease_r_lo, ease_r_hi], both redrawn per movement. Keeping a,b > 1
     # forces zero speed at both ends (no infinite initial acceleration); the
     # ranges keep the speed peak, which sits at (a-1)/(a+b-2), between roughly
-    # 0.22 and 0.55 of the stroke - never at the very first step, never at the
+    # 0.14 and 0.68 of the stroke - never at the very first step, never at the
     # last.
     ease_a_lo: float
     ease_a_hi: float
@@ -294,21 +301,21 @@ def style_for_seed(seed: int) -> MotionStyle:
     # Velocity-profile family: a sub-window of the plausible range, so two
     # sessions do not merely draw different samples, they draw from different
     # sub-ranges. Width is itself random.
-    a_lo = r.uniform(2.50, 3.80)
-    a_hi = a_lo + r.uniform(1.40, 2.80)
-    r_lo = r.uniform(0.90, 1.22)
-    r_hi = r_lo + r.uniform(0.50, 1.25)
+    a_lo = r.uniform(2.69, 3.12)
+    a_hi = a_lo + r.uniform(1.68, 1.91)
+    r_lo = r.uniform(0.874, 1.19)
+    r_hi = r_lo + r.uniform(0.531, 1.46)
 
-    creep_time = r.uniform(0.12, 0.32)
-    creep_way = r.uniform(0.10, 0.26)
+    creep_time = r.uniform(0.108, 0.368)
+    creep_way = r.uniform(0.335, 0.871)
 
     return MotionStyle(
         knots=r.randint(1, 3),
         knot_base=knot_base,
         knot_wobble=r.uniform(0.02, 0.07),
         bow_base=bow_base,
-        bow_frac=r.uniform(0.150, 0.270),
-        bow_abs_px=r.uniform(1.0, 4.2),
+        bow_frac=r.uniform(0.13, 0.262),
+        bow_abs_px=r.uniform(3.42, 14.4),
         bow_knee_px=r.uniform(30.0, 90.0),
         pivot_angle=r.uniform(0.0, 2.0 * math.pi),
         pivot_strength=r.uniform(0.55, 0.82),
@@ -316,32 +323,32 @@ def style_for_seed(seed: int) -> MotionStyle:
         bow_cap_px=r.uniform(140.0, 300.0),
         short_move_px=r.uniform(40.0, 90.0),
         target_w_px=r.uniform(28.0, 56.0),
-        fitts_a_ms=r.uniform(220.0, 380.0),
-        fitts_b_ms=r.uniform(55.0, 125.0),
-        dur_jitter=r.uniform(0.12, 0.28),
+        fitts_a_ms=r.uniform(215.0, 510.0),
+        fitts_b_ms=r.uniform(45.4, 144.0),
+        dur_jitter=r.uniform(0.183, 0.223),
         ease_a_lo=a_lo,
         ease_a_hi=a_hi,
         ease_r_lo=r_lo,
         ease_r_hi=r_hi,
-        tremor_across_px=r.uniform(0.16, 0.58),
+        tremor_across_px=r.uniform(0.201, 0.727),
         tremor_aniso=r.uniform(0.35, 0.95),
         tremor_full_px=r.uniform(70.0, 190.0),
-        tremor_burst_p=r.uniform(0.05, 0.20),
+        tremor_burst_p=r.uniform(0.028, 0.112),
         tremor_burst_mult=r.uniform(1.5, 2.8),
         tremor_shape=r.uniform(0.60, 1.60),
-        miss_frac=r.uniform(0.15, 0.25),
-        miss_cap_px=r.uniform(90.0, 180.0),
-        reach_short=r.uniform(0.06, 0.22),
-        reach_ms=r.uniform(230.0, 370.0),
-        reach_jitter=r.uniform(0.18, 0.30),
+        miss_frac=r.uniform(0.15, 0.249),
+        miss_cap_px=r.uniform(127.0, 255.0),
+        reach_short=r.uniform(0.0714, 0.262),
+        reach_ms=r.uniform(290.0, 402.0),
+        reach_jitter=r.uniform(0.372, 0.62),
         creep_time=creep_time,
         creep_way=creep_way,
-        fix_ms=r.uniform(90.0, 200.0),
-        fix_miss=r.uniform(0.25, 0.50),
-        fix_overlap=r.uniform(0.10, 0.50),
+        fix_ms=r.uniform(227.0, 505.0),
+        fix_miss=r.uniform(0.58, 2.43),
+        fix_overlap=r.uniform(0.238, 0.806),
         tremor_tau_ms=r.uniform(20.0, 80.0),
         held_share=r.uniform(0.20, 0.70),
-        miss_aniso=r.uniform(0.55, 0.90),
+        miss_aniso=r.uniform(0.726, 1.19),
         miss_angle=r.uniform(0.0, 2.0 * math.pi),
     )
 
@@ -516,6 +523,8 @@ def _landing(rng: random.Random, axis: _Axis, st: MotionStyle) -> _Axis:
     # Log-normal along the way: no draw puts the landing behind the start.
     along = axis.dist * (math.exp(rng.gauss(-st.reach_short, st.miss_frac)) - 1.0)
     # A limit and not a clamp: a clamp would pile the wide misses on one value.
+    if along > 0:
+        across *= PAST_ACROSS
     size = math.hypot(1.0, math.hypot(along, across) / st.miss_cap_px)
     return _Axis.between(axis.from_x, axis.from_y,
                          *axis.at(axis.dist + along / size, across / size))
@@ -618,7 +627,8 @@ def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float
     dx, dy = axis.to_x - reach.to_x, axis.to_y - reach.to_y
     along, across = dx * axis.ux + dy * axis.uy, dx * axis.nx + dy * axis.ny
     room -= length
-    n = max(1, min(MAX_FIXES, int(room / st.fix_ms + rng.random())))
+    each = st.fix_ms * math.exp(rng.gauss(0.0, FIX_SPREAD))  # what one correction takes in this movement
+    n = max(1, min(MAX_FIXES, int(room / each + rng.random())))
     parts = [math.exp(rng.gauss(0.0, st.reach_jitter)) for _ in range(n)]
     total = exact_sum(parts)
     fixes = []

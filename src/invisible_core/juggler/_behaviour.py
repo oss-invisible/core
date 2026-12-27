@@ -1438,7 +1438,7 @@ def overshoot_probability(persona: PointerPersona, distance: float,
     When every correction was planned here it was one movement of two.
     """
     idx = exact_log2(max(distance, 1.0) / max(width, 4.0) + 1.0)
-    p = (0.02 + 0.03 * idx) * persona.overshoot_bias
+    p = (0.0061 + 0.025 * idx) * persona.overshoot_bias
     return _clamp(p, 0.01, 0.88)
 
 
@@ -1489,9 +1489,9 @@ def plan_approach(
         # [lit] Primary-submovement endpoint scatter is roughly proportional
         # to the distance travelled; ~4-5% of D is the usual order. [judg] the
         # exact sigma and the lateral share.
-        over = abs(r.gauss(0.0, 0.045 * dist)) + r.uniform(1.5, 4.0)
-        over = _clamp(over, 2.0, max(8.0, 0.16 * dist))
-        lateral = r.gauss(0.0, 0.35 * over)
+        over = abs(r.gauss(0.0, 0.083 * dist)) + r.uniform(1.5, 4.0)
+        over = _clamp(over, 2.0, max(8.0, 0.184 * dist))
+        lateral = r.gauss(0.0, 0.523 * over)
         past = _in_viewport(
             (landing[0] + ux * over - uy * lateral,
              landing[1] + uy * over + ux * lateral),
@@ -1500,7 +1500,7 @@ def plan_approach(
         # The primary submovement is ballistic: it is not aiming at the
         # control's width, so it is fast for its distance.
         steps += _leg(persona, r, origin, past, kind="approach", render=render,
-                      target_w=max(width * 3.0, 160.0), bounds=viewport)
+                      target_w=max(width * 2.83, 150.0), bounds=viewport)
         pos = (steps[-1].x, steps[-1].y) if steps else origin
         # [lit] visual feedback latency before a correction can begin.
         dwell = _clamp(r.gauss(125.0, 40.0), 45.0, 280.0)
@@ -1509,7 +1509,7 @@ def plan_approach(
         steps += corr
         # [judg] a second, tiny correction on a minority of trials - the hand
         # that nudges once more before clicking.
-        if corr and r.random() < 0.22:
+        if corr and r.random() < 0.165:
             micro = _in_viewport(
                 (landing[0] + r.gauss(0.0, 1.6), landing[1] + r.gauss(0.0, 1.6)),
                 viewport,
@@ -1518,7 +1518,7 @@ def plan_approach(
                           render=render, duration_ms=r.uniform(50.0, 130.0),
                           bounds=viewport,
                           lead_ms=_clamp(r.gauss(110.0, 40.0), 40.0, 260.0))
-    elif r.random() < 0.05:  # [judg] undershoot then creep in
+    elif r.random() < 0.0376:  # [judg] undershoot then creep in
         short = _clamp(abs(r.gauss(0.0, 0.035 * dist)) + 1.5, 1.5,
                        max(3.0, 0.10 * dist))
         stop = (landing[0] - ux * short, landing[1] - uy * short)
