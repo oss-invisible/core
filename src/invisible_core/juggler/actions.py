@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import time
 from contextlib import contextmanager, nullcontext
+from functools import wraps
 from typing import Optional, Sequence
 
 from .. import _floats
@@ -132,6 +133,18 @@ NOTCH_PX = 102
 def _notches(distance: float, worth: int) -> int:
     """How many notches of `worth` CSS px cover `distance`: at least one."""
     return max(1, int(abs(distance) / (worth or NOTCH_PX) + 0.5))
+
+
+def _as_one_gesture(method):
+    """`method` is one gesture of the client (`Connection.gesture`): a dialog that opens anywhere in it ends its waits."""
+    @wraps(method)
+    def run(self, *args, **kwargs):
+        gesture = getattr(getattr(self, "c", None), "gesture", None)
+        if gesture is None:                     # a bench's stand-in
+            return method(self, *args, **kwargs)
+        with gesture(self.session):
+            return method(self, *args, **kwargs)
+    return run
 
 
 class Actions:
@@ -1485,7 +1498,7 @@ class Actions:
         return self.walk(evs, origin=(x0, y0), buttons=buttons, emit_last=not stop_short)
 
     def walk(self, events, *, origin: Optional[tuple] = None, buttons: Optional[int] = None,
-             emit_last: bool = True, now=None, sleep=None, since: Optional[int] = None) -> int:
+             emit_last: bool = True, now=None, sleep=None) -> int:
         """Walk a timeline of the pointer as ONE stroke. Returns the number of events delivered.
 
         ⛔ A PATH IS A STROKE, WHOEVER DREW IT. `events` are the `_pacing.Ev` of a plan (a move, or a wheel notch with its
@@ -1498,15 +1511,12 @@ class Actions:
 
         `origin` is where the pointer is before the first event (the pacer's reach is measured from it; the position by default).
         `emit_last` False leaves the last event to the caller, as `Pacer` defines it. `buttons` rides on every move
-        like on a single one. `now` and `sleep` are the pacer's clock (a test's); the real one by default. `since` is `Stroke.ended`
-        as the gesture began, for one that sent a command of its own before this walk."""
+        like on a single one. `now` and `sleep` are the pacer's clock (a test's); the real one by default."""
         evs = list(events)
         if not evs:
             return 0
         joined = self._stroke is not None
         with self._stroking() as stroke:
-            if since is not None:
-                stroke.began = min(stroke.began, since)
             # A walk inside a stroke that already runs (a gesture made of gestures) is measured from that stroke's start.
             base = stroke.elapsed_ms() if joined else 0.0
 
@@ -1719,7 +1729,6 @@ class Actions:
             squeeze = share / total if share and total > share else 1.0
             waiting.about_to_wait(False)
             wait(next(s for s in guess if s.kind == "wheel").delay_ms / 1000.0 * squeeze)
-            since = Stroke.ended(self.c, self.session)      # the dialog the first notch opens belongs to this turn
             count = _notches(d, self._notch(*notch))
             steps = plan(count, number)
             first = next(i for i, s in enumerate(steps) if s.kind == "wheel")
@@ -1733,7 +1742,7 @@ class Actions:
             if share:
                 share = max(0.001, share - (clock() - began))
             floors = None if notch_floor is None else [notch_floor(i) for i in range(count - 1)]
-            self.walk(_pacing.fit_notches(evs, share, floors), now=now, sleep=sleep, since=since)
+            self.walk(_pacing.fit_notches(evs, share, floors), now=now, sleep=sleep)
             sent += count
         return sent
 
@@ -2039,3 +2048,10 @@ class Actions:
             self.keyboard.type(text)
         else:
             self.keyboard.type(text, delay_ms=delay_ms)
+
+
+#: Every public call that acts on the page or waits for it. One inside another is the outer gesture.
+for _name in ("wait_for_selector", "hover", "click", "dblclick", "check", "uncheck", "focus", "blur", "select_text",
+              "select_option", "dispatch_event", "press", "type_text", "set_input_files", "tap", "fill", "drag_and_drop",
+              "glide_to", "walk", "move", "mouse_down", "mouse_up", "click_at", "wheel"):
+    setattr(Actions, _name, _as_one_gesture(getattr(Actions, _name)))
