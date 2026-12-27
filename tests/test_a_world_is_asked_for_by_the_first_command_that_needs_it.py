@@ -421,3 +421,37 @@ def test_it_does_not_go_through_what_a_consumer_put_in_place_of_send_async(brows
     browser.connection.send_async = of_a_consumer
     browser.connection.post(ASK, {"frameId": F, "worldName": UTILITY_WORLD}, on_done=lambda reply: None)
     assert browser.read_one()["method"] == ASK
+
+
+def test_a_wait_for_a_world_ends_when_its_page_goes(browser):
+    """A page that closed, or whose process crashed, detaches its session: the ask ends with the error that every command
+    of a closed page gets, and the wait with it."""
+    inj = InjectedScript(browser.connection, S)
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
+    assert browser.read_one()["method"] == ASK
+    browser.writes({"method": "Browser.detachedFromTarget", "params": {"sessionId": S, "targetId": "t1"}})
+    assert isinstance(waiting.ended().error, TargetClosedError), waiting.error
+
+
+def test_a_document_that_changed_after_the_world_was_made_is_the_vanished_world_it_was():
+    """The ask answered, the frame navigated, the call was sent to the world of the document that left: it is
+    `ContextDestroyed`, the read is made again, and the new world is asked for once."""
+    engine = _Engine()
+    inj = _injected(engine)
+    engine.document(context="main-1")
+    answered = engine.send
+
+    def send(method, params=None, session=None, timeout=None):
+        if params["executionContextId"] == "c1":
+            engine.document(context="main-2")
+            raise ProtocolError(method + ": Failed to find execution context with id = c1")
+        return answered(method, params, session, timeout)
+
+    engine.send = send
+    waiting = _Waiting(lambda: inj.evaluate(F, "1", timeout=None))
+    engine.heard()
+    engine.made(UTILITY_WORLD, "c1")
+    engine.heard()
+    engine.made(UTILITY_WORLD, "c2")
+    assert waiting.ended().got == "ran", waiting.error
+    assert [params["worldName"] for _, params, _ in engine.asked] == [UTILITY_WORLD, UTILITY_WORLD]
