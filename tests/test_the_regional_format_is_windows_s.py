@@ -17,6 +17,7 @@ from invisible_core import _geo
 from invisible_core._fpforge import generate_profile
 from invisible_core._locale import SessionLocale, decide_session_locale
 from invisible_core.launch import write_user_js
+from invisible_core.persona_file import persona_path, values_from_declaration, write_persona
 from invisible_core.prefs import translate_profile_to_prefs
 
 pytestmark = pytest.mark.unit
@@ -92,6 +93,19 @@ def test_a_language_without_a_country_takes_the_country_of_the_exit(monkeypatch,
     prefs = translate_profile_to_prefs(generate_profile(7), locale=locale, timezone=zone)
     assert (prefs["juggler.locale.regional"], prefs["invisible.server.exit_country"]) == ("de-AT", "AT")
     assert "invisible.server.exit_country" not in write_user_js(tmp_path, prefs).read_text(encoding="utf-8")
+
+
+def test_the_country_of_the_exit_is_written_in_no_file_of_a_profile(monkeypatch, tmp_path):
+    """The two writers of a launch, `user.js` and the persona file, and every byte of what they leave in the profile."""
+    _database(monkeypatch, "AT")
+    locale = _geo.session_geo_of(an_exit(IP), "Europe/Vienna", None, "de").locale
+    prefs = translate_profile_to_prefs(generate_profile(7), locale=locale, timezone="Europe/Vienna")
+    assert prefs["invisible.server.exit_country"] == "AT"  # the launch declares it
+    write_user_js(tmp_path, prefs)
+    write_persona(tmp_path, values_from_declaration(prefs, None, seed=7))
+    written = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert {"user.js", persona_path(tmp_path).name} <= {path.name for path in written}
+    assert [path.name for path in written if b"exit_country" in path.read_bytes()] == []
 
 
 @pytest.mark.parametrize("zone, regional", [("Europe/Vienna", "de-AT"), ("Asia/Tokyo", "de-DE")])
