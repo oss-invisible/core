@@ -199,7 +199,7 @@ def test_every_persona_parameter_actually_varies_across_sessions():
     """No field may be a constant - a constant is shared by every install."""
     personas = [PointerPersona.from_seed(s) for s in range(400)]
     for field in (
-        "sample_ms", "fitts_a_ms", "fitts_b_ms", "mt_sigma", "peak_frac",
+        "fitts_a_ms", "fitts_b_ms", "mt_sigma", "peak_frac",
         "curvature", "tremor_px", "drift_px", "reposition_px",
         "pause_median_ms", "pause_sigma", "overshoot_bias", "aimless_rate",
     ):
@@ -211,7 +211,6 @@ def test_every_persona_parameter_actually_varies_across_sessions():
 def test_persona_fields_stay_in_their_documented_ranges():
     for seed in range(500):
         p = PointerPersona.from_seed(seed)
-        assert 9.0 <= p.sample_ms <= 21.0
         assert 90.0 <= p.fitts_a_ms <= 210.0
         assert 105.0 <= p.fitts_b_ms <= 195.0
         assert 0.36 <= p.peak_frac <= 0.50
@@ -243,41 +242,17 @@ def test_all_coordinates_stay_inside_the_viewport():
             assert 0.0 <= s.y <= VIEWPORT[1]
 
 
-def test_duplicate_positions_happen_but_stay_rare():
-    """A band, not a zero. "Never" is a signature too.
+def test_no_step_sends_the_pointer_where_it_already_is():
+    """A mouse reports a change: no two consecutive moves share a pixel.
 
-    This asserted `== 0` until 2026-07-26, on the reasoning that a duplicate
-    mousemove is useless. The measurement said the opposite: a real pointer
-    moving slowly DOES report the same device pixel twice, and a generator that
-    never does it holds an invariant no hand holds - it was exactly 0.000000 in
-    12000 of 12000 paths across 300 seeds, which is as recognisable as being
-    always +0.5 px off.
-
-    The band's ends both matter. Zero fails, because that is the invariant we
-    removed. The upper end is the in-binary generator, which emitted 8.07% of
-    steps as duplicates with a run of 3 or more at the tail of EVERY movement;
-    landing there would trade one tell for another.
+    SapiMouse (https://ms.sapientia.ro/~manyi/sapimouse/sapimouse.html), 120
+    people: of the pairs of consecutive Move events less than 100 ms apart,
+    2.9% share a position over the whole set, and the median and the upper
+    quartile of the people are 0. Three people in four never repeat one.
     """
-    fracs = []
     for seed in SEEDS:
         stats = summarize(_plan(seed))
-        fracs.append(stats.n_duplicate_positions / max(1, stats.n_steps))
-    mean_frac = statistics.fmean(fracs)
-    assert mean_frac > 0.0, (
-        "no session ever repeated a pixel; 'never' is the invariant this "
-        "replaced, not the goal")
-    # UPPER END IS A REGRESSION GUARD, NOT A CLEAN BILL. Measured 2026-07-26
-    # through the full macro path: 0.073 mean here, 0.098 measuring plan_idle
-    # directly (max 0.294). The in-binary generator was 0.081. So on THIS tell
-    # the composed system is at parity with what it replaced, not better - the
-    # micro-movements a reading pointer makes have displacements that round to
-    # the same device pixel, and _motion's own deliberate 0.017 rate is a small
-    # part of it. This bound stops it getting worse; it does not claim it is
-    # good. Whether the dispatcher filters these before the wire is UNMEASURED,
-    # and that measurement is the open question - see the objectives list.
-    assert mean_frac < 0.12, (
-        "duplicates at %.3f of steps, worse than the legacy generator's 0.081"
-        % mean_frac)
+        assert stats.n_duplicate_positions == 0, (seed, stats.n_duplicate_positions)
 
 
 def test_delays_are_physically_possible():
@@ -800,16 +775,13 @@ def test_strokes_near_a_border_do_not_slide_along_it():
     assert cut > 0.10 * 600, "these strokes would not leave the page in any case, so the check above says nothing"
 
 
-def test_steps_from_waypoints_keeps_a_duplicate_that_is_separated_in_time():
-    """A stream in which two consecutive events NEVER share a pixel is as much
-    an invariant as one in which every event is offset by half a pixel."""
+def test_steps_from_waypoints_sends_no_point_that_did_not_move():
+    """A point on the pixel of the one before it is not a report; its wait is kept."""
     raw = [(10.0, 10.0, 0.0), (11.0, 11.0, 12.0), (11.0, 11.0, 40.0)]
     out = steps_from_waypoints(raw, kind="drift")
-    assert len(out) == 2
-    # ...while a repeat emitted in the same instant is wire noise and goes.
-    tight = steps_from_waypoints([(10.0, 10.0, 0.0), (11.0, 11.0, 12.0),
-                                  (11.0, 11.0, 0.0)], kind="drift")
-    assert len(tight) == 1
+    assert [(s.kind, s.x, s.y, s.delay_ms) for s in out] == [("drift", 11.0, 11.0, 12.0), ("wait", 11.0, 11.0, 40.0)]
+    moved_on = steps_from_waypoints(raw + [(15.0, 15.0, 8.0)], kind="drift")
+    assert [(s.kind, s.x, s.y, s.delay_ms) for s in moved_on] == [("drift", 11.0, 11.0, 12.0), ("drift", 15.0, 15.0, 48.0)]
 
 
 # ──────────────────────────────────────────────────────────────────────

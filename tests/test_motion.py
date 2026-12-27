@@ -98,10 +98,9 @@ bands it is outside of are set on people, with the functions of this file
                                       of 12000 paths - with ONE STROKE (0.024)
                                       and legacy (0.045) on its side, and a
                                       pointer that dithers all the way
-    check_duplicate_rate              BOTH ends: a planner that filters every
-                                      repeat, which PREVIOUS did, and the legacy
-                                      generator (8% of events, and a 3+ run on
-                                      EVERY movement)
+    check_no_repeated_pixel           the legacy generator (8% of events, and a
+                                      3+ run on EVERY movement); a mouse reports
+                                      a change
     check_shape_diverges              rejects PREVIOUS at 1.08 / 1.05 / 1.05 for
                                       50 / 200 / 600 px, and rejects the
                                       synthetic case of handing every seed the
@@ -131,6 +130,7 @@ known-bad arm.
 from __future__ import annotations
 
 import ast
+import contextlib
 import dataclasses
 import math
 import random
@@ -144,6 +144,7 @@ import pytest
 from invisible_core.juggler._motion import (
     MAX_DURATION_MS,
     MAX_STEPS,
+    REPORT_PERIOD_MS,
     MIN_DURATION_MS,
     CursorMotion,
     MotionStyle,
@@ -455,8 +456,8 @@ def check_duration_grows_with_distance(means: list[float]) -> None:
     assert means[-1] > 1.8 * means[0], means
 
 
-# The two rates that must be neither exactly zero nor large. Numbers, and the
-# reasoning for each end, in the module docstring of ``_motion``.
+# Backtracking must be neither exactly zero nor large; two consecutive events on
+# one pixel do not happen. Numbers and sources in the module docstring of ``_motion``.
 #
 #   backtracking: 1961 movements of people, 80 to 1100 px, measure a mean of
 #     0.128 with a p95 of 0.46, on 64 movements of 100. The end of a movement
@@ -464,14 +465,11 @@ def check_duration_grows_with_distance(means: list[float]) -> None:
 #     previous version of our own planner measured exactly 0.000000 on all
 #     12000 paths of a 300-seed sweep, because monotone progress was imposed by
 #     construction, and one stroke with an occasional overshoot 0.024.
-#   duplicates: the legacy generator repeats a device pixel on 8% of its events
-#     and ends EVERY movement with a run of at least three identical ones, which
-#     is what its flat ease-out tail produces. Ours filtered every repeat, so it
-#     measured exactly 0 on every path - the other exact invariant.
+#   duplicates: SapiMouse, 120 people: 2.9% of the pairs of consecutive Move
+#     events less than 100 ms apart share a position over the whole set, the
+#     median and the upper quartile of the people are 0.
 BACKTRACK_BAND = (0.07, 0.26)
 BACKTRACK_P95_MAX = 0.60
-DUPLICATE_BAND = (0.004, 0.050)
-DUPLICATE_RUN_MAX = 6
 
 
 def check_backtrack_rate(fractions: list[float], per_session: list[float]) -> None:
@@ -489,20 +487,10 @@ def check_backtrack_rate(fractions: list[float], per_session: list[float]) -> No
     assert _sd(per_session) > 0.002, "the backtracking rate is not a per-session property"
 
 
-def check_duplicate_rate(
-    fractions: list[float], runs: list[int], per_session: list[float]
-) -> None:
-    """Share of consecutive events that report the same device pixel."""
+def check_no_repeated_pixel(fractions: list[float]) -> None:
+    """No event reports the pixel of the one before it."""
     assert len(fractions) > 1_000, f"sample too small: {len(fractions)}"
-    assert_in_band(_mean(fractions), *DUPLICATE_BAND, label="mean duplicate fraction")
-    share = sum(1 for d in fractions if d > 0) / len(fractions)
-    assert_in_band(share, 0.10, 0.85, label="share of paths with any duplicate")
-    assert max(runs) <= DUPLICATE_RUN_MAX, f"a run of {max(runs)} events on one device pixel"
-    # The legacy tail signature is a LONG run on EVERY movement.
-    long_runs = sum(1 for r in runs if r >= 3) / len(runs)
-    assert long_runs < 0.20, f"{long_runs:.1%} of movements stall on one pixel for 3+ events"
-    assert min(per_session) > 0.0, "some session never repeats a pixel on any movement"
-    assert _sd(per_session) > 0.001, "the duplicate rate is not a per-session property"
+    assert max(fractions) == 0.0, f"a path repeats a pixel on {max(fractions):.4f} of its events"
 
 
 # Floor on (distance between two sessions) / (distance between two movements of
@@ -660,16 +648,23 @@ def _tremor_residuals(seed, style, index, pts):
     return out
 
 
-def _unfiltered(style: MotionStyle) -> MotionStyle:
-    """The same session with the duplicate filter switched off.
+@contextlib.contextmanager
+def _every_report():
+    """The generator with every report of the mouse kept, moved or not.
 
     Used when the *injected* noise is what is under test rather than the emitted
-    stream. The filter drops a waypoint precisely when it landed back on the
+    stream. The pixel filter drops a waypoint precisely when it landed back on the
     pixel already reported, which correlates with the sign of the along-travel
     component - so measuring on the emitted stream would measure the filter's
     selection on top of the noise itself.
     """
-    return dataclasses.replace(style, dup_keep_p=1.0, dup_run_max=10**6)
+    kept = _motion_module._collapse_duplicate_pixels
+    _motion_module._collapse_duplicate_pixels = lambda raw: [
+        Waypoint(x, y, t - raw[max(i - 1, 0)][2], t) for i, (x, y, t) in enumerate(raw)]
+    try:
+        yield
+    finally:
+        _motion_module._collapse_duplicate_pixels = kept
 
 
 def _neville(nodes: list[float], vals: list[float], at: float) -> float:
@@ -949,13 +944,13 @@ def _tremor_corpus(unfiltered: bool):
     across: list[float] = []
     for seed in range(12):
         style = style_for_seed(seed)
-        if unfiltered:
-            style = _unfiltered(style)
         for i in range(220):
             pts = _endpoints(rng)
             if math.hypot(pts[2] - pts[0], pts[3] - pts[1]) < 30:
                 continue
-            for a, c, _dx, _dy in _tremor_residuals(seed, style, i, pts):
+            with _every_report() if unfiltered else contextlib.nullcontext():
+                residuals = _tremor_residuals(seed, style, i, pts)
+            for a, c, _dx, _dy in residuals:
                 along.append(a)
                 across.append(c)
     return along, across
@@ -966,7 +961,7 @@ def test_tremor_is_zero_mean_on_both_components():
 
     Measured with the duplicate filter off, so this is the mean of the noise the
     generator injects and not the mean of what survives a downstream filter -
-    see ``_unfiltered``.
+    see ``_every_report``.
     """
     along, across = _tremor_corpus(unfiltered=True)
     assert len(across) > 100_000, f"sample too small: {len(across)}"
@@ -1002,12 +997,13 @@ def test_zero_mean_check_rejects_the_legacy_generator():
 
 
 def _axis_noise(pts, seed: int = 3, n: int = 120):
-    style = _unfiltered(style_for_seed(seed))
+    style = style_for_seed(seed)
     dx, dy = [], []
-    for i in range(n):
-        for _a, _c, ddx, ddy in _tremor_residuals(seed, style, i, pts):
-            dx.append(ddx)
-            dy.append(ddy)
+    with _every_report():
+        for i in range(n):
+            for _a, _c, ddx, ddy in _tremor_residuals(seed, style, i, pts):
+                dx.append(ddx)
+                dy.append(ddy)
     return dx, dy
 
 
@@ -1154,10 +1150,12 @@ def _clean_waypoint_counts(jitter_probability: float | None = None):
     rng = random.Random(808)
     clean = total = 0
     for seed in range(6):
-        style = _unfiltered(style_for_seed(seed))
+        style = style_for_seed(seed)
         for i in range(30):
             pts = _radial(rng, rng.uniform(50, 900))
-            for _a, _c, dx, dy in _tremor_residuals(seed, style, i, pts)[1:-1]:
+            with _every_report():
+                residuals = _tremor_residuals(seed, style, i, pts)
+            for _a, _c, dx, dy in residuals[1:-1]:
                 total += 1
                 if jitter_probability is not None and rng.random() >= jitter_probability:
                     clean += 1
@@ -1186,10 +1184,12 @@ def _tremor_memory(change=lambda style: style) -> list[float]:
     """The correlation of the tremor of two consecutive events, for each of 24 seeds."""
     out = []
     for seed in range(24):
-        style = change(_unfiltered(style_for_seed(seed)))
+        style = change(style_for_seed(seed))
         now, then = [], []
         for i in range(25):
-            across = [c for _a, c, _dx, _dy in _tremor_residuals(seed, style, i, (100.0, 120.0, 800.0, 460.0))][1:-1]
+            with _every_report():
+                residuals = _tremor_residuals(seed, style, i, (100.0, 120.0, 800.0, 460.0))
+            across = [c for _a, c, _dx, _dy in residuals][1:-1]
             now += across[1:]
             then += across[:-1]
         out.append(_corr(now, then))
@@ -1553,20 +1553,49 @@ def test_movements_overshoot_and_correct_sometimes_but_not_often():
     check_backtrack_rate(back, by_back)
 
 
-def test_consecutive_events_may_share_a_device_pixel_but_never_for_long():
+def test_no_two_consecutive_events_share_a_pixel():
     _MOTIONS.clear()
-    _back, dup, runs, _by_back, by_dup = _rate_corpus(_ours)
-    check_duplicate_rate(dup, runs, by_dup)
+    _back, dup, _runs, _by_back, _by_dup = _rate_corpus(_ours)
+    check_no_repeated_pixel(dup)
 
 
-def test_the_rate_bands_reject_a_generator_that_never_does_either():
-    """Known-bad, low end: monotone progress and an all-distinct pixel stream."""
-    back, dup, runs, by_back, by_dup = _rate_corpus(_straight, n_sessions=6, per_session=60)
-    assert max(back) == 0.0 and max(dup) == 0.0 and max(runs) == 1
+def test_the_points_of_a_movement_are_the_reports_of_the_mouse():
+    """One report every REPORT_PERIOD_MS, each at its instant, and only those that moved the pointer.
+
+    The period is the one the engine declares for the mouse
+    (`zoom.stealth.input.report_period_ms`, 125 Hz): `getCoalescedEvents()` lists
+    the reports that arrived within one frame, and points 9 to 21 ms apart leave
+    it at one.
+    """
+    rng = random.Random(8)
+    for seed in range(12):
+        style = style_for_seed(seed)
+        for i in range(60):
+            pts = _endpoints(rng, 1920, 1080)
+            seeded = fnv1a(seed, "motion:move:%d" % i) & 0x7FFFFFFF
+            with _every_report():
+                every = _plan(random.Random(seeded), *pts, style)
+            sent = _plan(random.Random(seeded), *pts, style)
+            assert [w.t_ms for w in every] == [REPORT_PERIOD_MS * k for k in range(len(every))]
+            keys = [(round(w.x), round(w.y)) for w in sent]
+            assert all(a != b for a, b in zip(keys, keys[1:]))
+            # A report that is not sent had not moved the pointer: it is on the pixel
+            # last sent, or on the one the movement ends on.
+            moved = {w.t_ms: (round(w.x), round(w.y)) for w in sent}
+            last = keys[0]
+            for w in every[:-1]:
+                if w.t_ms in moved:
+                    last = moved[w.t_ms]
+                else:
+                    assert (round(w.x), round(w.y)) in (last, keys[-1]), (seed, i, w)
+
+
+def test_the_rate_bands_reject_monotone_progress():
+    """Known-bad, low end: a path that never goes back."""
+    back, _dup, _runs, by_back, _by_dup = _rate_corpus(_straight, n_sessions=6, per_session=60)
+    assert max(back) == 0.0
     with pytest.raises(AssertionError):
         check_backtrack_rate(back, by_back)
-    with pytest.raises(AssertionError):
-        check_duplicate_rate(dup, runs, by_dup)
 
 
 def test_the_backtracking_band_rejects_one_stroke_that_lands_on_its_target():
@@ -1584,12 +1613,12 @@ def test_the_rate_bands_reject_a_generator_that_does_either_too_much():
     with pytest.raises(AssertionError):
         check_backtrack_rate(back, by_back)
     back, dup, runs, by_back, by_dup = _rate_corpus(_legacy, n_sessions=6, per_session=60)
-    assert _mean(dup) > DUPLICATE_BAND[1], f"legacy mean duplicate {_mean(dup):.4f}"
+    assert _mean(dup) > 0.050, f"legacy mean duplicate {_mean(dup):.4f}"
     assert min(runs) >= 3, "the legacy tail should stall on every single movement"
     with pytest.raises(AssertionError):
         check_backtrack_rate(back, by_back)
     with pytest.raises(AssertionError):
-        check_duplicate_rate(dup, runs, by_dup)
+        check_no_repeated_pixel(dup)
 
 
 # ════════════════════════════════════════════════════════════════════

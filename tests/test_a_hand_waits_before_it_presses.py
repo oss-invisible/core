@@ -39,7 +39,7 @@ def test_the_existing_hand_of_a_seed_does_not_move():
     got = {k: round(v, 6) for k, v in dataclasses.asdict(p).items()
            if isinstance(v, float) and not k.startswith("press_settle")}
     assert got == {
-        'sample_ms': 19.196257, 'fitts_a_ms': 153.487839, 'fitts_b_ms': 133.859506,
+        'fitts_a_ms': 153.487839, 'fitts_b_ms': 133.859506,
         'mt_sigma': 0.258474, 'peak_frac': 0.444423, 'curvature': 0.028779,
         'tremor_px': 1.394632, 'drift_px': 16.160688, 'reposition_px': 357.792079,
         'fidget_scale': 0.911775, 'pause_median_ms': 1643.74295, 'pause_sigma': 0.894945,

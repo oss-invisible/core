@@ -65,12 +65,13 @@ Design notes worth keeping
   is backwards. The part that does not depend on the difficulty, getting the
   hand going, fades out on a nudge: people take 130 ms for 10-20 px, 400 ms for
   a hundred and 630 ms for a thousand.
-* **Two consecutive events may share a device pixel.** Reported coordinates are
-  integers, so a pointer crawling through the slow ends of a movement really
-  does repeat one. A duplicate rate of exactly zero on every path is, again, an
-  exact invariant. The rate is per-seed, bounded and low, as it is in people,
-  and never becomes the long run of identical tail events that a fixed ease-out
-  produces.
+* **The points are the reports of the mouse.** A mouse reports on its own
+  period (`REPORT_PERIOD_MS`, the value the engine reads too) and only when it
+  has moved: every point sits on a multiple of the period, and a point on the
+  pixel already reported is not sent. In SapiMouse (120 users, browser mouse
+  events, https://ms.sapientia.ro/~manyi/sapimouse/sapimouse.zip) the share of
+  consecutive move events that repeat a position is 0 for the median user and
+  for the upper quartile.
 * **The per-seed difference lives in the SHAPE.** Fine timing does not survive
   dispatch (a scheduler quantises short sleeps), so a generator whose sessions
   differ only in tempo differs in nothing observable. The arm geometry below -
@@ -100,6 +101,7 @@ __all__ = [
     "style_for_seed",
     "MIN_STEPS",
     "MAX_STEPS",
+    "REPORT_PERIOD_MS",
     "MIN_DURATION_MS",
     "MAX_DURATION_MS",
     "SAMPLE_FLOOR_MS",
@@ -110,15 +112,16 @@ __all__ = [
 # These are deliberately NOT per-seed: they are the envelope inside which every
 # seed must land, and the tests assert them. A generator that is unpredictable
 # but implausible is worse than a constant one.
+#: The report period of the mouse, in ms: 125 Hz, the default rate of a USB mouse. The points of a movement are sampled
+#: on it, and the engine groups the points of a frame by it (`zoom.stealth.input.report_period_ms`).
+REPORT_PERIOD_MS = 8
 MIN_STEPS = 2
-MAX_STEPS = 160
 MIN_DURATION_MS = 40.0
 MAX_DURATION_MS = 2000.0
+MAX_STEPS = int(MAX_DURATION_MS) // REPORT_PERIOD_MS
 
-#: The fastest two pointer events can legitimately be apart. A 125 Hz mouse
-#: reports every 8 ms and the browser coalesces on top of that; below this is
-#: a rate no hardware produces.
-SAMPLE_FLOOR_MS = 8.0
+#: The fastest two pointer events can legitimately be apart: one report period. Below this is a rate the mouse does not have.
+SAMPLE_FLOOR_MS = float(REPORT_PERIOD_MS)
 
 #: The most corrections one movement can have.
 MAX_FIXES = 5
@@ -198,11 +201,6 @@ class MotionStyle:
     # Per-movement multiplicative spread on that duration - nobody moves at a
     # constant tempo all session.
     dur_jitter: float
-    # Nominal sampling interval. 8..18 ms is roughly 55..125 Hz of observed
-    # mousemove, which is what a browser coalesces a real mouse down to.
-    step_ms: float
-    # Relative sd of each individual interval.
-    step_jitter: float
     # Velocity profile family, of every stroke. Speed density is
     # t^(a-1) * (1-t)^(b-1) with a drawn in [ease_a_lo, ease_a_hi] and b = a * r,
     # r in [ease_r_lo, ease_r_hi], both redrawn per movement. Keeping a,b > 1
@@ -270,12 +268,6 @@ class MotionStyle:
     # drag is a little wider than this share of a move, because the cap of the
     # miss and the tremor stay as they are.
     held_share: float
-    # ── reporting ──────────────────────────────────────────────────────
-    # Probability that a waypoint landing on the pixel already reported is kept
-    # rather than dropped, and the longest run of identical positions allowed.
-    # A long run is the legacy tail signature; zero duplicates is an invariant.
-    dup_keep_p: float
-    dup_run_max: int
 
 
 def style_for_seed(seed: int) -> MotionStyle:
@@ -307,10 +299,6 @@ def style_for_seed(seed: int) -> MotionStyle:
     r_lo = r.uniform(0.90, 1.22)
     r_hi = r_lo + r.uniform(0.50, 1.25)
 
-    # The order of the draws keeps every field that was there before the reach
-    # and its corrections on the draw it had: the seven draws of the overshoot
-    # they replace serve these two and the five after the tremor, and the other
-    # seven come last. So the event interval of a seed, for one, did not move.
     creep_time = r.uniform(0.12, 0.32)
     creep_way = r.uniform(0.10, 0.26)
 
@@ -331,8 +319,6 @@ def style_for_seed(seed: int) -> MotionStyle:
         fitts_a_ms=r.uniform(220.0, 380.0),
         fitts_b_ms=r.uniform(55.0, 125.0),
         dur_jitter=r.uniform(0.12, 0.28),
-        step_ms=r.uniform(8.0, 18.0),
-        step_jitter=r.uniform(0.10, 0.35),
         ease_a_lo=a_lo,
         ease_a_hi=a_hi,
         ease_r_lo=r_lo,
@@ -348,8 +334,6 @@ def style_for_seed(seed: int) -> MotionStyle:
         reach_short=r.uniform(0.06, 0.22),
         reach_ms=r.uniform(230.0, 370.0),
         reach_jitter=r.uniform(0.18, 0.30),
-        dup_keep_p=r.uniform(0.04, 0.12),
-        dup_run_max=r.randint(1, 3),
         creep_time=creep_time,
         creep_way=creep_way,
         fix_ms=r.uniform(90.0, 200.0),
@@ -597,49 +581,15 @@ def _movement_duration(rng: random.Random, axis: _Axis, st: MotionStyle,
     return _clamp(duration, MIN_DURATION_MS, MAX_DURATION_MS)
 
 
-def _sample_times(rng: random.Random, duration: float,
-                  st: MotionStyle) -> list[float]:
-    """When each sample is taken, never closer together than a device can report.
+def _sample_times(duration: float) -> list[float]:
+    """When each sample is taken: every report of the mouse, from the start to the report that ends the movement.
 
-    PHYSICAL FLOOR. The increments are log-normal with no lower bound, so the
-    tail lands under any real sampling interval: measured 2026-07-26, 8.64% of
-    emitted gaps were below 8 ms and the smallest was 3.52 ms, i.e. 284 Hz,
-    while the per-seed nominal interval was a sane 9.7-17.9 ms. A mouse reports
-    at 125 Hz (8 ms) and the browser coalesces on top of that, so a gap under
-    that is not fast sampling - it is a rate no device produces, and it is
-    measurable on the wire without any statistics.
-
-    DROPPED, not compressed. Squeezing the gap back up would move every later
-    point and change the movement's duration; dropping the offending sample
-    keeps the schedule and the endpoint exactly as drawn. Same choice the
-    dispatcher makes for the time cap: fewer events, never faster ones.
+    The mouse reports on its own period and not when the hand likes, so every instant is a multiple of
+    `REPORT_PERIOD_MS` and the movement ends on a report: `duration` is rounded to a whole number of periods, at least
+    `MIN_STEPS` of them.
     """
-    n_steps = int(round(duration / st.step_ms))
-    n_steps = max(MIN_STEPS, min(MAX_STEPS, n_steps))
-
-    # Strictly positive increments -> strictly increasing times.
-    incs = [math.exp(rng.gauss(0.0, st.step_jitter)) for _ in range(n_steps)]
-    total_inc = exact_sum(incs)
-    times = [0.0]
-    acc = 0.0
-    for c in incs:
-        acc += c
-        times.append(duration * acc / total_inc)
-    times[-1] = duration
-
-    if len(times) <= 2:
-        return times
-    kept = [times[0]]
-    for tm in times[1:-1]:
-        if tm - kept[-1] >= SAMPLE_FLOOR_MS:
-            kept.append(tm)
-    # The endpoint always survives; if the drop left it too close to its new
-    # predecessor, that predecessor goes instead - a movement that stops short
-    # is a worse defect than one sample fewer.
-    if len(kept) > 1 and duration - kept[-1] < SAMPLE_FLOOR_MS:
-        kept.pop()
-    kept.append(duration)
-    return kept
+    n = max(MIN_STEPS, min(MAX_STEPS, round(duration / REPORT_PERIOD_MS)))
+    return [float(i * REPORT_PERIOD_MS) for i in range(n + 1)]
 
 
 def _small_share(rng: random.Random, typical: float) -> float:
@@ -752,36 +702,23 @@ def _apply_tremor(rng: random.Random, raw: list[tuple[float, float, float]],
                   py + axis.uy * a_off * along_px * w + axis.ny * c_off * across_px * w, tm)
 
 
-def _collapse_duplicate_pixels(rng: random.Random,
-                               raw: list[tuple[float, float, float]],
-                               st: MotionStyle) -> list[Waypoint]:
-    """Bounded runs of repeated device pixels.
+def _collapse_duplicate_pixels(raw: list[tuple[float, float, float]]) -> list[Waypoint]:
+    """The reports that moved the pointer: a point on the pixel already reported is not sent.
 
-    Keeping a repeat sometimes is the point (see the module docstring); what
-    must not happen is the long run of identical tail events a fixed ease-out
-    produces, so a run is cut at ``dup_run_max``. The final waypoint always
-    carries the exact endpoint, whether it repeats a pixel or replaces the
-    point that would have.
+    The final waypoint always carries the exact endpoint, replacing a point that had already reached its pixel.
     """
     out: list[Waypoint] = []
     keys: list[tuple[int, int]] = []
     prev_t = 0.0
-    run = 0
     for i, (px, py, tm) in enumerate(raw):
         key = (round(px), round(py))
-        last = i == len(raw) - 1
         if keys and key == keys[-1]:
-            run += 1
-            if not (run <= st.dup_run_max and rng.random() < st.dup_keep_p):
-                if not last:
-                    continue
-                # The endpoint is not negotiable: drop the point it repeats.
-                out.pop()
-                keys.pop()
-                prev_t = out[-1].t_ms if out else 0.0
-                run = 0
-        else:
-            run = 0
+            if i != len(raw) - 1:
+                continue
+            # The endpoint is not negotiable: drop the point it repeats.
+            out.pop()
+            keys.pop()
+            prev_t = out[-1].t_ms if out else 0.0
         out.append(Waypoint(px, py, tm - prev_t, tm))
         keys.append(key)
         prev_t = tm
@@ -821,8 +758,8 @@ def _plan(
 
     reach = _landing(rng, axis, st)
     ctrl = _control_polygon(rng, reach, st)
-    duration = _movement_duration(rng, axis, st, target_w)
-    times = _sample_times(rng, duration, st)
+    times = _sample_times(_movement_duration(rng, axis, st, target_w))
+    duration = times[-1]
     ease_a = rng.uniform(st.ease_a_lo, st.ease_a_hi)
     prof = _profile_table(ease_a, ease_a * rng.uniform(st.ease_r_lo, st.ease_r_hi))
     curve, fixes = _draw_strokes(rng, reach, axis, duration, st)
@@ -830,7 +767,7 @@ def _plan(
     raw = _sample_curve(ctrl, times, axis, prof, curve, fixes)
     if with_jitter:
         _apply_tremor(rng, raw, axis, st, duration)
-    return _collapse_duplicate_pixels(rng, raw, st)
+    return _collapse_duplicate_pixels(raw)
 
 
 class CursorMotion:

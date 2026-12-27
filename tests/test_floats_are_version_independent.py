@@ -70,39 +70,13 @@ def test_a_sum_of_counts_stays_an_integer():
     assert type(_floats.exact_sum(iter([1, 2, 3]))) is int
 
 
-def test_the_pointer_sampler_adds_its_steps_exactly():
-    """_sample_times divides by the TOTAL of its steps, so a last-bit difference in the total
-    is a last-bit difference in every time and in every coordinate after it. The 61 steps
-    below (the draws of seed 2) add to ...811 left to right and to ...812 exactly: this failed
-    on 3.11 with the builtin sum."""
-    st = _motion.style_for_seed(5)
-    n = 61
-    duration = n * st.step_ms
-
-    class Replay:
-        def __init__(self):
-            self.draws = random.Random(2)
-
-        def gauss(self, mu, sigma):
-            return self.draws.gauss(0.0, 0.3)
-
-    times = _motion._sample_times(Replay(), duration, st)
-    draws = random.Random(2)
-    incs = [math.exp(draws.gauss(0.0, 0.3)) for _ in range(n)]
-    total = float(sum(Fraction(v) for v in incs))
-    acc, expected = 0.0, [0.0]
-    for c in incs:
-        acc += c
-        expected.append(duration * acc / total)
-    expected[-1] = duration
-    kept = [expected[0]]
-    for tm in expected[1:-1]:
-        if tm - kept[-1] >= _motion.SAMPLE_FLOOR_MS:
-            kept.append(tm)
-    if len(kept) > 1 and duration - kept[-1] < _motion.SAMPLE_FLOOR_MS:
-        kept.pop()
-    kept.append(duration)
-    assert times == kept
+def test_the_pointer_sampler_has_no_float_to_round_differently():
+    """Every instant of a movement is a whole number of report periods, exact in every Python:
+    the sampler divides nothing by a total of floats."""
+    rng = random.Random(2)
+    for _ in range(500):
+        times = _motion._sample_times(rng.uniform(0.0, 3000.0))
+        assert all(t == int(t) and int(t) % _motion.REPORT_PERIOD_MS == 0 for t in times)
 
 
 # ── the logarithm ──────────────────────────────────────────────────────────

@@ -47,6 +47,11 @@ mean to change every path of every session", and the answer is almost always no.
 Recorded again on 2026-12-24, on purpose: a movement became a reach and its
 corrections, so every path of every session moved. The new digests are the same
 on Windows and on Linux, as the ones before them were.
+
+Recorded again on 2026-12-27, on purpose: the points of a movement are the
+reports of the mouse, one every `_motion.REPORT_PERIOD_MS`, and a point that
+did not move the pointer a pixel is not sent. The number of events and every
+path of every session moved.
 """
 from __future__ import annotations
 
@@ -65,14 +70,14 @@ CASES = [(0, 0, 50, 20), (0, 0, 600, 400), (100, 100, 105, 102), (0, 0, 3, 1),
 
 #: What a page receives: integer coordinates and the schedule to a tenth of a
 #: millisecond. Verified identical on Windows and Linux.
-PIXEL_FINGERPRINT = "b10a54e6b59883db965ad8f255d8a6c74f1167bda000a7b4b2f3fd370c12f83b"
+PIXEL_FINGERPRINT = "719ccbb1e9f2fafa58b715aaf623c326323e343c5086950843b168c594a948d2"
 
 #: How many events each case emits. Integer-valued, so it is immune to
 #: arithmetic drift and moves only when the rng is consumed differently.
-COUNT_FINGERPRINT = "764c68a239eea9ab76a5a20ec9feb1620fa5eb864fc432bafc6b442494fa60bf"
+COUNT_FINGERPRINT = "52555cb72d797a0f5beea793c772bbc568c8146d29dddc8bcef099eb8737715d"
 
 CASE_COUNT = 576
-WAYPOINT_COUNT = 13835
+WAYPOINT_COUNT = 21634
 
 
 def _grid():

@@ -344,12 +344,6 @@ class PointerPersona:
     """
 
     seed: int
-    # Sampling: mean gap between pointer events inside one burst of motion.
-    # [lit] A mouse reports at 125 Hz by default (8 ms) and the browser
-    # coalesces mousemove to the frame clock (~16.7 ms at 60 Hz), so real
-    # event spacing sits between those two. Drawn per session because polling
-    # rate and refresh rate genuinely differ between machines.
-    sample_ms: float
     # Fitts' law MT = a + b * ID, ID = log2(D/W + 1)  (Shannon form).
     # [lit] Mouse pointing regressions typically land near a = 0.1-0.2 s and
     # b = 0.1-0.2 s/bit. The point of using Fitts at all: movement time then
@@ -438,9 +432,11 @@ class PointerPersona:
     def from_seed(cls, seed: int) -> "PointerPersona":
         seed = check_seed(seed)
         r = _rng(seed, "pointer-persona")
+        # The draw of the event gap that was here: the points of a movement are the reports of the mouse, whose period is
+        # declared (`_motion.REPORT_PERIOD_MS`), and the rest of a seed's hand stays on its draws.
+        r.random()
         return cls(
             seed=seed,
-            sample_ms=r.uniform(9.0, 21.0),
             fitts_a_ms=r.uniform(90.0, 210.0),
             fitts_b_ms=r.uniform(105.0, 195.0),
             mt_sigma=r.uniform(0.14, 0.26),
@@ -907,23 +903,11 @@ def steps_from_waypoints(
     inclusive of both endpoints starts on the pointer's current position, and
     dispatching that would be an event with zero displacement.
 
-    Two adjacent waypoints that round to the same device pixel *and* are closer
-    together than a device could report them are merged. A duplicate that is
-    genuinely separated in time is left alone, because "no two consecutive
-    events ever share a pixel" is as much an invariant as "every event is
-    0.5 px off" - a hand holding still really does report the same pixel twice.
-
-    The threshold is one millisecond: two points scheduled in the same instant
-    are one sample written twice, while 40 ms apart is a hand holding still.
-
-    Raising it to the 8 ms sampling floor was TRIED on 2026-07-26 and reverted,
-    because it did not do what it was meant to: the duplicate rate through the
-    macro path only moved from 0.098 to 0.095 (the in-binary generator is
-    0.081). The duplicates are not merge-threshold artefacts - they come from
-    the small reading-and-drifting movements the macro layer plans, whose
-    displacements round to the same device pixel while being genuinely
-    separated in time. Fixing them means changing those movements, not this
-    merge. Recorded so the next person does not re-try the same lever.
+    A waypoint on the pixel of the one before it is not a report and is not
+    sent: a mouse reports a change. Its wait goes to the next step, and a wait
+    with no step after it is a ``"wait"`` step, so the plan still covers all of
+    its time. A last waypoint that falls on the pixel already reported gives that
+    report its exact coordinates: the endpoint is where the plan ends.
     """
     points: List[Point] = []
     waits: List[float] = []
@@ -952,11 +936,16 @@ def steps_from_waypoints(
             px = _clamp(px, 0.0, bounds[0])
             py = _clamp(py, 0.0, bounds[1])
         key = (round(px), round(py))
-        if key == last_key and pending < 1.0:
+        if key == last_key:
+            if i == len(points) - 1 and out:
+                # The endpoint is not negotiable: the report already on its pixel carries it.
+                out[-1] = replace(out[-1], x=px, y=py)
             continue
         out.append(Step(x=px, y=py, delay_ms=pending, kind=kind))
         pending = 0.0
         last_key = key
+    if out and pending > 0.0:
+        out.append(Step(x=out[-1].x, y=out[-1].y, delay_ms=pending, kind="wait"))
     return out
 
 

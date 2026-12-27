@@ -35,6 +35,7 @@ from . import _pacing, _reach_by_wheel, waiting
 from .connection import ProtocolError, ReplyTimeout
 from .deadline import Deadline
 from .injected import ContextDestroyed, EvaluationError
+from ._motion import REPORT_PERIOD_MS
 from ._stroke import Stroke
 from .keyboard import BUTTON_MASK, Keyboard
 
@@ -1238,7 +1239,7 @@ class Actions:
             self._mouse_event("mousemove", onto)
             return
         # The second instant is the caller's: `walk` waits for it and leaves the move back to the commit.
-        self.walk([_pacing.Ev(0.0, *onto), _pacing.Ev(self.motion.style.step_ms, *point)], emit_last=False)
+        self.walk([_pacing.Ev(0.0, *onto), _pacing.Ev(float(REPORT_PERIOD_MS), *point)], emit_last=False)
 
     def pointer_rest_ms(self) -> Optional[float]:
         """Milliseconds since the last pointer event, None before the first one or while a button is held (`presses_where_it_is`)."""
@@ -1333,8 +1334,15 @@ class Actions:
         if w and h:
             from ._behaviour import keep_in_page
             points = keep_in_page([(x0, y0), *points], (w - 1.0, h - 1.0))[1:]
-        evs = [_pacing.Ev(wp.t_ms, *_pacing.clamp_to_viewport(x, y, w, h))
-               for wp, (x, y) in zip(path[:-1], points)]
+        # A point the clamps leave on the pixel before it is not a report: the mouse did not move.
+        evs, at = [], (round(x0), round(y0))
+        for wp, (x, y) in zip(path[:-1], points):
+            x, y = _pacing.clamp_to_viewport(x, y, w, h)
+            if (round(x), round(y)) != at:
+                evs.append(_pacing.Ev(wp.t_ms, x, y))
+                at = (round(x), round(y))
+        if evs and (round(to_point[0]), round(to_point[1])) == at:
+            evs.pop()
         evs.append(_pacing.Ev(path[-1].t_ms, to_point[0], to_point[1]))
         if self.motion_budget_s:
             evs = _pacing.fit_timeline(evs, self.motion_budget_s)
