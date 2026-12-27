@@ -51,13 +51,22 @@ class _Registry(threading.Condition):
     def __init__(self):
         super().__init__()
         self._asleep = threading.Semaphore(0)
+        self._page_went = False
 
     def wait(self, timeout=None):
+        assert not self._page_went, "the wait goes to sleep again after its page went"
         self._asleep.release()      # with the lock held: the next event is written only after the waiter is waiting
         return super().wait(timeout)
 
     def settled(self):
         self._asleep.acquire()
+
+    def page_went(self):
+        """Said once the page is closed: every waiter is woken and none may sleep again, so a wait the close did not
+        end fails here and never hangs."""
+        with self:
+            self._page_went = True
+            self.notify_all()
 
 
 def _injected(engine):
@@ -453,6 +462,7 @@ def test_an_answered_ask_still_ends_its_wait_when_the_page_goes(reply, close):
     engine.heard()
     engine.answer[0](_Reply(reply))
     close(inj, engine)
+    inj._contexts_changed.page_went()
     assert isinstance(waiting.ended().error, TargetClosedError), waiting.error
 
 
@@ -460,6 +470,7 @@ def test_a_page_that_is_gone_is_not_asked_for_a_world():
     engine = _Engine()
     inj = _injected(engine)
     inj.detach()
+    inj._contexts_changed.page_went()
     with pytest.raises(TargetClosedError):
         inj.context_id(F, timeout=None)
     engine.silent()
