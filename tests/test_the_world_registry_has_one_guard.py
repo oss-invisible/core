@@ -16,6 +16,7 @@ import inspect
 import threading
 
 import pytest
+from _closed_world import check_command
 
 from invisible_core.juggler import injected as injected_module
 from invisible_core.juggler.connection import EventListeners, ProtocolError
@@ -105,6 +106,9 @@ class _Engine(EventListeners):
                 raise ProtocolError(_CONTEXT_GONE[0])
             return {"result": {"value": 3}}
         return {}
+
+    def post(self, method, params=None, session=None, on_done=None):
+        check_command(method, params)      # a world asked for: the engine answers with the world's creation event, sent by the test
 
     def world(self, context, name, frame=F):
         self.dispatch_event("Runtime.executionContextCreated",
