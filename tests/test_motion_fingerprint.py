@@ -60,6 +60,10 @@ Recorded again on 2026-12-27, on purpose: every report carries the error no
 curve has, white and growing with the speed, of an amount each seed draws.
 Which reports move the pointer a pixel changed with it, so the number of events
 moved too.
+
+Recorded again on 2026-12-27, on purpose: how unlike its corrections are in
+length is each seed's, so the times of the corrections, and with them the
+number of reports, moved.
 """
 from __future__ import annotations
 
@@ -78,14 +82,14 @@ CASES = [(0, 0, 50, 20), (0, 0, 600, 400), (100, 100, 105, 102), (0, 0, 3, 1),
 
 #: What a page receives: integer coordinates and the schedule to a tenth of a
 #: millisecond. Verified identical on Windows and Linux.
-PIXEL_FINGERPRINT = "3d3aa8e07eec06904533f01e09e04b3837c80233e138fef57089bf283678f9b9"
+PIXEL_FINGERPRINT = "6a541002ad74540f5b93f9a9bc0b3d5ff1ce450f857ad4faa3e3df983b2a7515"
 
 #: How many events each case emits. Integer-valued, so it is immune to
 #: arithmetic drift and moves only when the rng is consumed differently.
-COUNT_FINGERPRINT = "19fc91727d1868b8ab2f24cb60b629af07b23ec97a76f5c596c18e189a343126"
+COUNT_FINGERPRINT = "2fe0f53461aa16773c3fe40d04937e8bf92b251cc94cf6282e2db6da057eec49"
 
 CASE_COUNT = 576
-WAYPOINT_COUNT = 29212
+WAYPOINT_COUNT = 29279
 
 
 def _grid():

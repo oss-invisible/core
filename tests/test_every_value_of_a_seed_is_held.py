@@ -184,7 +184,7 @@ HELD = {
         "prefs on Linux": "bf1f378fba0defc7e305028bd576ef943d4550e44a74da2d644576a27fdc0de7",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-                 "win32": "755a6d30c0fc8a667e49592a0efa7f5bc80767060322bab89c79f2fa8158ec23"},
+                 "win32": "da8cae8368e9a23fba10a32286d84f66eea0332f02a0b11cc054492f732b8a4d"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -312,7 +312,7 @@ HELD_WIDE = {
     "prefs on Linux": "0b1439a6c0f97cfd4295da7a43f7c526fe95cba4ef6c961bf29394280a591637",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
-             "win32": "6100875bd6627401d1fc3b5ac0ad8c62d7000b1a29d488ecd68d284fd59a4ee7"},
+             "win32": "ac39cde718bcfb454b1e4d2ed6fcee9f431987673e2ac6a1f42aa36da94956a0"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
@@ -372,16 +372,17 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 #: The digests of main for what #419 does not touch: the hand, the WebRTC network and the position, over the 2,000
 #: seeds of the gate and the 200,000 of `wide`, taken on main's code (7e81d82), the hand's on Linux and on Windows; the
 #: hand's were taken again for F331, and for the wheel's notches of 8e94abb3 (the Linux value from the jobs of CI on 6e60a902),
-#: and for the reach and its corrections and the constants of the planned stop (a value per system, each taken on that system).
+#: and for the reach and its corrections and the constants of the planned stop (a value per system, each taken on that system),
+#: and for how unlike a hand's corrections are in length, now the seed's.
 MAIN = {
     "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-             "win32": "755a6d30c0fc8a667e49592a0efa7f5bc80767060322bab89c79f2fa8158ec23"},
+             "win32": "da8cae8368e9a23fba10a32286d84f66eea0332f02a0b11cc054492f732b8a4d"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
-             "win32": "6100875bd6627401d1fc3b5ac0ad8c62d7000b1a29d488ecd68d284fd59a4ee7"},
+             "win32": "ac39cde718bcfb454b1e4d2ed6fcee9f431987673e2ac6a1f42aa36da94956a0"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }

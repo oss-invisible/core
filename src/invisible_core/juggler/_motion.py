@@ -141,14 +141,21 @@ MAX_STEPS = int(MAX_DURATION_MS) // REPORT_PERIOD_MS
 #: The fastest two pointer events can legitimately be apart: one report period. Below this is a rate the mouse does not have.
 SAMPLE_FLOOR_MS = float(REPORT_PERIOD_MS)
 
-#: The most corrections one movement can have.
+#: The most corrections one movement can have. A safety limit, not part of the shape.
 MAX_FIXES = 5
 #: The number of corrections varies between the movements of one hand, more than the room left for them
-#: says: what one takes is log-normal around the hand's `fix_ms`, with this spread.
-FIX_SPREAD = 0.3
+#: says: what one takes is log-normal around the hand's `fix_ms`. How widely differs between hands: the sd of
+#: the log is itself log-normal over the seeds, around FIX_SPREAD_MEDIAN, FIX_SPREAD_SIGMA being how far people
+#: are from one another (0.12, 95% 0.10..0.14, beyond the 0.07 of error of each one's own; SapiMouse, 120
+#: people, 23,000 movements).
+FIX_SPREAD_MEDIAN = 0.3
+FIX_SPREAD_SIGMA = 0.12
 
 #: A reach that lands past its target is this many times further to the side than one that falls short by as much:
-#: fitted to how often recorded human movements leave the box of the target.
+#: fitted to how often recorded human movements leave the box of the target. The same for every hand: from one
+#: person to another the ratio moves by no more than the error of each one's own (SapiMouse, 120 people: sd of
+#: its log 0.10, 95% 0..0.17, against an error of 0.29; the two sessions of one person correlate 0.06). It is a
+#: physics of the gesture.
 PAST_ACROSS = 3.43
 
 # Below this the movement is a sub-pixel nudge and gets a single waypoint.
@@ -282,6 +289,8 @@ class MotionStyle:
     count_noise_aniso: float
     # Where this seed's mouse stands among mice for how uneven it is, 0..1: ``report_noise`` reads it.
     noise_rank: float
+    # Where this seed's hand stands among hands for how unlike its corrections are in length: ``fix_spread`` reads it.
+    fix_spread_rank: float
     # ── the reach and its corrections ───────────────────────────────────
     # Where the reach lands. The miss is a share of the travel, ``miss_aniso`` of
     # that to the side, and along the travel the reach falls short by
@@ -319,6 +328,12 @@ class MotionStyle:
         """This seed's mouse against the client's: multiplies ``read_lag_ms`` and ``count_noise_px``. Log-normal over the
         seeds, ``noise_rank`` being its quantile."""
         return REPORT_NOISE_MEDIAN * math.exp(REPORT_NOISE_SIGMA * _normal_quantile(self.noise_rank))
+
+    @property
+    def fix_spread(self) -> float:
+        """How widely the time one correction takes differs between this seed's movements: the sd of its log.
+        Log-normal over the seeds, ``fix_spread_rank`` being its quantile."""
+        return FIX_SPREAD_MEDIAN * math.exp(FIX_SPREAD_SIGMA * _normal_quantile(self.fix_spread_rank))
 
 
 def style_for_seed(seed: int) -> MotionStyle:
@@ -397,8 +412,10 @@ def style_for_seed(seed: int) -> MotionStyle:
         read_lag_ms=r.uniform(0.4, 1.0),
         count_noise_px=r.uniform(0.2, 0.4),
         count_noise_aniso=r.uniform(0.1, 0.5),
-        # The LAST draw of the list, so that it moves no other trait of a seed. No seed is past the 1st or 99th in a hundred.
+        # The last draws of the list, so that they move no other trait of a seed; a new one goes after them.
+        # No seed is past the 1st or 99th in a hundred.
         noise_rank=r.uniform(0.01, 0.99),
+        fix_spread_rank=r.uniform(0.01, 0.99),
     )
 
 
@@ -677,7 +694,7 @@ def _draw_strokes(rng: random.Random, reach: _Axis, axis: _Axis, duration: float
     dx, dy = axis.to_x - reach.to_x, axis.to_y - reach.to_y
     along, across = dx * axis.ux + dy * axis.uy, dx * axis.nx + dy * axis.ny
     room -= length
-    each = st.fix_ms * math.exp(rng.gauss(0.0, FIX_SPREAD))  # what one correction takes in this movement
+    each = st.fix_ms * math.exp(rng.gauss(0.0, st.fix_spread))  # what one correction takes in this movement
     n = max(1, min(MAX_FIXES, int(room / each + rng.random())))
     parts = [math.exp(rng.gauss(0.0, st.reach_jitter)) for _ in range(n)]
     total = exact_sum(parts)

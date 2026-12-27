@@ -1676,6 +1676,14 @@ def test_the_divergence_check_rejects_a_seed_independent_shape(dist):
 # ════════════════════════════════════════════════════════════════════
 
 
+def test_how_unlike_its_corrections_are_in_length_is_the_seed_s():
+    """A number of the shape that every hand had alike would tie the hands to one another (page-13). Between the
+    120 people of SapiMouse the sd of the log of this one is 0.12 (95% 0.10..0.14), beyond the error of each."""
+    logs = [math.log(style_for_seed(seed).fix_spread) for seed in range(1000)]
+    assert 0.10 <= _sd(logs) <= 0.14, f"sd of the log between seeds {_sd(logs):.3f}"
+    assert 0.27 <= math.exp(_pct(logs, 0.5)) <= 0.33, f"median {math.exp(_pct(logs, 0.5)):.3f}"
+
+
 def test_endpoints_are_exact():
     rng = random.Random(1)
     m = CursorMotion(123)
