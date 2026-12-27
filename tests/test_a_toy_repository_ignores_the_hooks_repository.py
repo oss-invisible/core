@@ -84,12 +84,16 @@ def _out(r):
 
 
 def _inner(tmp_path, tests):
-    """An empty rootdir with this repository's conftest and `tests` as its one test file."""
+    """A rootdir laid out as this repository is: its `tests/conftest.py`, the one file of the core that conftest loads by its
+    path, and `tests` as the one test file."""
     folder = tmp_path / "inner"
-    folder.mkdir()
+    loaded = folder / "src" / "invisible_core" / "testing"
+    loaded.mkdir(parents=True)
+    (loaded / "hidden_keys.py").write_bytes((ROOT / "src" / "invisible_core" / "testing" / "hidden_keys.py").read_bytes())
+    (folder / "tests").mkdir()
     (folder / "pytest.ini").write_bytes(b"[pytest]\nmarkers =\n    e2e: needs the world\n    unit: pure\n")
-    (folder / "conftest.py").write_bytes(CONFTEST.read_bytes())
-    (folder / "test_inner.py").write_bytes(textwrap.dedent(tests).encode())
+    (folder / "tests" / "conftest.py").write_bytes(CONFTEST.read_bytes())
+    (folder / "tests" / "test_inner.py").write_bytes(textwrap.dedent(tests).encode())
     return folder
 
 
