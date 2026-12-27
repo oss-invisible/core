@@ -916,7 +916,7 @@
    "windows"
   ],
   "defect": "F511: a GeoIP database directory left closed by an earlier core ended every launch that needed it",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
@@ -2239,7 +2239,7 @@
   ],
   "why_os": "the protected DACL that mode 0o700 writes is Windows's (CPython 3.12.4, CVE-2024-4030); on POSIX the mode stays 0700",
   "defect": "F511: an engine downloaded from an administrator terminal was closed to the same user in a normal one (tempfile.mkdtemp writes the same protected DACL)",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
@@ -2250,7 +2250,7 @@
    "windows"
   ],
   "defect": "F511: an engine directory left closed by an earlier core ended every launch of the user with a permission error",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
@@ -2261,7 +2261,7 @@
    "windows"
   ],
   "defect": "F511: with a closed engine directory and no way to download a second copy, the launch did not say which directory, why and how to remove it",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
@@ -4219,7 +4219,7 @@
    "windows"
   ],
   "defect": "F511: a security state generation left closed by an earlier core was no generation and could not be replaced: the next update removed the version's files and failed",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "fix": "oss-invisible/core@de9b0bb5f9add693b15fc43856c5cf53f7a29a91",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
