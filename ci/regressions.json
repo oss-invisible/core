@@ -3241,6 +3241,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_the_engine_key_is_read_only_by_trusted_code.py::test_the_series_is_read_from_the_engine_and_the_public_repository_only_for_releases",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The core's release and candidate rounds read the engine's series, its runs and its open defects from the public repository, which stops carrying the engine's code",
+  "fix": "oss-invisible/core@ee26f0e5c4e303d37e43bcdf9ab7bd3026abc863",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_browsers_output_pipe_is_closed_when_it_ends.py::test_the_read_end_is_closed_after_the_output_ends",
   "os": [
    "linux",
