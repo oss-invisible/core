@@ -2,7 +2,7 @@
 Do not edit by hand.
 
 Source: Protocol.js
-Commands: 93   Events: 35
+Commands: 94   Events: 35
 
 The browser enforces this schema in a CLOSED WORLD: an undeclared field is
 REJECTED at runtime, not ignored. It therefore serves to verify what WE
@@ -864,6 +864,7 @@ COMMANDS = {'Browser.addBinding': {'params': {'fields': {'browserContextId': {'k
                           'returns': {'fields': {'screencastId': {'k': 'String'}},
                                       'k': 'Object'}},
  'Page.stopScreencast': {'params': None, 'returns': None},
+ 'Page.takePastMessages': {'params': {'fields': {}, 'k': 'Object'}, 'returns': None},
  'Page.takePastRequests': {'params': {'fields': {}, 'k': 'Object'}, 'returns': None},
  'Page.title': {'params': {'fields': {}, 'k': 'Object'},
                 'returns': {'fields': {'title': {'k': 'String'}}, 'k': 'Object'}},
@@ -1246,7 +1247,9 @@ EVENTS = {'Browser.attachedToTarget': {'fields': {'sessionId': {'k': 'String'},
                                      'deviceWidth': {'k': 'Number'},
                                      'timestamp': {'k': 'Number'}},
                           'k': 'Object'},
- 'Page.uncaughtError': {'fields': {'frameId': {'k': 'String'},
+ 'Page.uncaughtError': {'fields': {'age': {'k': 'Optional', 'of': {'k': 'Number'}},
+                                   'frameId': {'k': 'String'},
+                                   'late': {'k': 'Optional', 'of': {'k': 'Boolean'}},
                                    'location': {'fields': {'columnNumber': {'k': 'Number'},
                                                            'lineNumber': {'k': 'Number'},
                                                            'url': {'k': 'String'}},
@@ -1283,7 +1286,8 @@ EVENTS = {'Browser.attachedToTarget': {'fields': {'sessionId': {'k': 'String'},
                                    'workerId': {'k': 'String'}},
                         'k': 'Object'},
  'Page.workerDestroyed': {'fields': {'workerId': {'k': 'String'}}, 'k': 'Object'},
- 'Runtime.console': {'fields': {'args': {'k': 'Array',
+ 'Runtime.console': {'fields': {'age': {'k': 'Optional', 'of': {'k': 'Number'}},
+                                'args': {'k': 'Array',
                                          'of': {'fields': {'objectId': {'k': 'Optional',
                                                                         'of': {'k': 'String'}},
                                                            'subtype': {'k': 'Optional',
@@ -1321,6 +1325,7 @@ EVENTS = {'Browser.attachedToTarget': {'fields': {'sessionId': {'k': 'String'},
                                                 'k': 'Object',
                                                 'ref': 'runtimeTypes.RemoteObject'}},
                                 'executionContextId': {'k': 'String'},
+                                'late': {'k': 'Optional', 'of': {'k': 'Boolean'}},
                                 'location': {'fields': {'columnNumber': {'k': 'Number'},
                                                         'lineNumber': {'k': 'Number'},
                                                         'url': {'k': 'String'}},
