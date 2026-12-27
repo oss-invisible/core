@@ -144,7 +144,6 @@ import pytest
 from invisible_core.juggler._motion import (
     MAX_DURATION_MS,
     MAX_STEPS,
-    REPORT_PERIOD_MS,
     MIN_DURATION_MS,
     CursorMotion,
     MotionStyle,
@@ -1573,10 +1572,13 @@ def test_the_points_of_a_movement_are_the_reports_of_the_mouse():
         for i in range(60):
             pts = _endpoints(rng, 1920, 1080)
             seeded = fnv1a(seed, "motion:move:%d" % i) & 0x7FFFFFFF
+            sent = _plan(random.Random(seeded), *pts, style)
+            # 125 Hz: every point that is sent is at the instant of a report.
+            assert all(w.t_ms % 8 == 0 for w in sent), (seed, i, [w.t_ms for w in sent])
             with _every_report():
                 every = _plan(random.Random(seeded), *pts, style)
-            sent = _plan(random.Random(seeded), *pts, style)
-            assert [w.t_ms for w in every] == [REPORT_PERIOD_MS * k for k in range(len(every))]
+            period = _motion_module.REPORT_PERIOD_MS
+            assert [w.t_ms for w in every] == [period * k for k in range(len(every))]
             keys = [(round(w.x), round(w.y)) for w in sent]
             assert all(a != b for a, b in zip(keys, keys[1:]))
             # A report that is not sent had not moved the pointer: it is on the pixel
