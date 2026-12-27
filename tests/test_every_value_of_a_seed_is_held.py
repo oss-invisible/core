@@ -184,7 +184,7 @@ HELD = {
         "prefs on Linux": "dcbe3aa56aaf08e9f521ecccf96c0b25b9f4276dc124451c7f687a523b2baa43",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-                 "win32": "0dd0b32a0a4e8758f871d54efdda5502e8b39ef8fbcd28755c79e31c7660a2ee"},
+                 "win32": "755a6d30c0fc8a667e49592a0efa7f5bc80767060322bab89c79f2fa8158ec23"},
         "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
@@ -227,7 +227,8 @@ HELD = {
 #: The reach and its corrections move the "hand" again, and `prefs` carry the report period of the mouse: a value of
 #: "hand" is of the system it was taken on, the Linux one comes from the jobs of CI. The chance of a planned stop then
 #: took its two constants from the people of SapiMouse (`overshoot_probability`), and the "hand" moved with them. A movement then has its
-#: last report at the end of its duration (F487), and the constants follow it.
+#: last report at the end of its duration (F487), and the constants follow it. Then every report carries the error a
+#: hand has, of an amount the seed draws (F502), and the "hand" moved with it.
 HELD_WIDE = {
     "prefs": "cdb575caf26806af93117d91af93de2b8250e0d23d7d4073ec6187bb3a39d4ac",
     "seed": "4141ff06ce60e8d6dda851e5b3130e6e8dbae941009b45878c53c7a65d13235f",
@@ -311,7 +312,7 @@ HELD_WIDE = {
     "prefs on Linux": "0b1439a6c0f97cfd4295da7a43f7c526fe95cba4ef6c961bf29394280a591637",
     "cookies": "a63e742318a8a1fe784e1849f637eb326209d9532b0ee1a6c31f87376a17ba65",
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
-             "win32": "f8d98b414dc2fccf940cde3dc585bc3fe0b9ef43257eddbcff92152337992093"},
+             "win32": "6100875bd6627401d1fc3b5ac0ad8c62d7000b1a29d488ecd68d284fd59a4ee7"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }
@@ -374,13 +375,13 @@ BEFORE_THE_WINDOWS_BUILD_PREFS = {
 #: and for the reach and its corrections and the constants of the planned stop (a value per system, each taken on that system).
 MAIN = {
     "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
-             "win32": "0dd0b32a0a4e8758f871d54efdda5502e8b39ef8fbcd28755c79e31c7660a2ee"},
+             "win32": "755a6d30c0fc8a667e49592a0efa7f5bc80767060322bab89c79f2fa8158ec23"},
     "webrtc": "1fdd077a89fd3a1732767222f5752859129b4612f8308271aac1c10a81082bf2",
     "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
 }
 MAIN_WIDE = {
     "hand": {"linux": "6d877174bf55530823737261b3ff7d63e8dbe985baa9b4141e0b9288a40de469",
-             "win32": "f8d98b414dc2fccf940cde3dc585bc3fe0b9ef43257eddbcff92152337992093"},
+             "win32": "6100875bd6627401d1fc3b5ac0ad8c62d7000b1a29d488ecd68d284fd59a4ee7"},
     "webrtc": "5b67625f0f060f1eca871d959e63dfc6a275e20917b472e924fc03ff2230796b",
     "geoposition": "b49184c43b92a2b312aa57f800a2f67ff846737ba9359f12db135b87f462236c",
 }

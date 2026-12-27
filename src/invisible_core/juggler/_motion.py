@@ -32,6 +32,14 @@ Design notes worth keeping
   horizontal or vertical, and an exactly noiseless axis lies on an analytic
   curve that can be solved from a handful of samples and used to predict the
   rest of the stream.
+* **What the mouse adds is white, and grows with the speed.** On SapiMouse the
+  error of a cubic through the four reports around one has the autocorrelation of
+  independent noise on the points (-0.79, 0.37, -0.09 at 8 ms), not that of a
+  slow swing of the hand, and it grows from a third of a pixel at rest to 1.5 px
+  at 40 px a report (2.6 px once a frame). It is put on each report where the
+  report is born, from the instant the sensor is read at and from the count of
+  pixels it reads, both zero for a mouse at rest. How much of it there is comes
+  from the seed, log-normally: people are not all as hard to predict.
 * **Every interior waypoint is displaced.** Not a random subset: a subset means
   a knowable fraction of the emitted points sit *exactly* on the underlying
   analytic curve, which is the same break in a slower form.
@@ -108,6 +116,13 @@ __all__ = [
 ]
 
 
+#: How unevenly one seed's mouse reports against another's: log-normal. With the spread of the two sds it multiplies, the
+#: seeds differ by about as much as the participants of SapiMouse do. The median is the highest that keeps the exits from
+#: a 42x20 box in people's band: at 1.5 the prediction error would be people's and the pointer would leave the box in 9
+#: movements of 100 instead of 6.4.
+REPORT_NOISE_MEDIAN = 1.2
+REPORT_NOISE_SIGMA = 0.2
+
 #: The report period of the mouse, in ms: 125 Hz, the default rate of a USB mouse. The points of a movement are sampled
 #: on it, and the engine groups the points of a frame by it (`zoom.stealth.input.report_period_ms`, which
 #: `prefs/desktop.py` declares without loading this package; a test holds the two equal).
@@ -145,6 +160,15 @@ def _clamp(v: float, lo: float, hi: float) -> float:
 
 
 # ───────────────────────── per-session style ─────────────────────────
+
+
+def _normal_quantile(u: float) -> float:
+    """The z a standard normal stays below with probability ``u``: bisection on ``math.erf``."""
+    lo, hi = -8.0, 8.0
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if 0.5 * (1.0 + math.erf(mid / math.sqrt(2.0))) < u else (lo, mid)
+    return lo
 
 
 @dataclass(frozen=True)
@@ -247,6 +271,17 @@ class MotionStyle:
     # How long the tremor remembers itself, as the time in which its correlation
     # falls to 1/e.
     tremor_tau_ms: float
+    # ── what the mouse adds ────────────────────────────────────────────
+    # A report does not read the hand at the report's own instant: sd of how far
+    # off it is, which moves the point along the travel by the speed times it.
+    read_lag_ms: float
+    # sd along the travel of the point of a report that is one pixel from its
+    # neighbours, and the across/along ratio of it; both grow with the square
+    # root of the speed. Everything here is zero for a mouse at rest.
+    count_noise_px: float
+    count_noise_aniso: float
+    # Where this seed's mouse stands among mice for how uneven it is, 0..1: ``report_noise`` reads it.
+    noise_rank: float
     # ── the reach and its corrections ───────────────────────────────────
     # Where the reach lands. The miss is a share of the travel, ``miss_aniso`` of
     # that to the side, and along the travel the reach falls short by
@@ -278,6 +313,12 @@ class MotionStyle:
     # drag is a little wider than this share of a move, because the cap of the
     # miss and the tremor stay as they are.
     held_share: float
+
+    @property
+    def report_noise(self) -> float:
+        """This seed's mouse against the client's: multiplies ``read_lag_ms`` and ``count_noise_px``. Log-normal over the
+        seeds, ``noise_rank`` being its quantile."""
+        return REPORT_NOISE_MEDIAN * math.exp(REPORT_NOISE_SIGMA * _normal_quantile(self.noise_rank))
 
 
 def style_for_seed(seed: int) -> MotionStyle:
@@ -353,6 +394,11 @@ def style_for_seed(seed: int) -> MotionStyle:
         held_share=r.uniform(0.20, 0.70),
         miss_aniso=r.uniform(0.726, 1.19),
         miss_angle=r.uniform(0.0, 2.0 * math.pi),
+        read_lag_ms=r.uniform(0.4, 1.0),
+        count_noise_px=r.uniform(0.2, 0.4),
+        count_noise_aniso=r.uniform(0.1, 0.5),
+        # The LAST draw of the list, so that it moves no other trait of a seed. No seed is past the 1st or 99th in a hundred.
+        noise_rank=r.uniform(0.01, 0.99),
     )
 
 
@@ -503,10 +549,11 @@ class _Stroke:
 #
 # THE ORDER IS PART OF THE CONTRACT. Every stage draws from the same rng, so
 # moving one past another changes every path for every seed - and `with_jitter`
-# differencing depends specifically on the tremor being LAST among the drawing
-# stages, so that switching it off leaves the rest of the stream untouched and
-# the two runs can be subtracted point by point. Extracting these was checked
-# against 576 recorded cases and 16135 waypoints for bit-identical output.
+# differencing depends specifically on the tremor drawing the same numbers whether
+# it is shown or not, so that switching it off leaves the rest of the stream
+# untouched and the two runs can be subtracted point by point. Extracting these
+# was checked against 576 recorded cases and 16135 waypoints for bit-identical
+# output.
 
 def _swing(axis: _Axis, angle: float) -> float:
     """Which way an arm that turns about a joint at ``angle`` throws a stroke along ``axis``, -1..1."""
@@ -702,10 +749,9 @@ def _apply_tremor(rng: random.Random, raw: list[tuple[float, float, float]],
                   axis: _Axis, st: MotionStyle, duration: float) -> None:
     """Two independent components on every interior waypoint, in place.
 
-    LAST among the drawing stages, deliberately: `with_jitter=False` skips only
-    this, so both runs share an rng stream up to here and can be differenced
-    point by point. That is how the zero-mean property and the tremor
-    covariance are measured at all.
+    Drawn whether `with_jitter` shows it or not, so both runs share the rng stream
+    and can be differenced point by point. That is how the zero-mean property and
+    the tremor covariance are measured at all.
     """
     across_px = st.tremor_across_px * _reach_gain(axis, st)
     along_px = across_px * st.tremor_aniso
@@ -724,6 +770,37 @@ def _apply_tremor(rng: random.Random, raw: list[tuple[float, float, float]],
         w = math.sin(math.pi * (tm / duration)) ** st.tremor_shape
         raw[i] = (px + axis.ux * a_off * along_px * w + axis.nx * c_off * across_px * w,
                   py + axis.uy * a_off * along_px * w + axis.ny * c_off * across_px * w, tm)
+
+
+def _apply_report_noise(rng: random.Random, path: list[tuple[float, float, float]],
+                        clean: list[tuple[float, float, float]], st: MotionStyle) -> None:
+    """What the mouse adds to every interior report of ``path``, in place: white, and growing with the speed.
+
+    A report reads the sensor at an instant of its own, so its point is where the hand was a little before or after
+    the report's time; and the counts of a report come out more unevenly the more of them there are. The speed is
+    the one of ``clean``, the path without the tremor. LAST of the drawing stages.
+
+    It never takes a report farther past the end, along the way from the first point to the last, than the report
+    already was: a movement passes its target where the hand passed it, not where a report was read. What would go
+    farther is mirrored back, so that no reports pile up on the line through the end.
+    """
+    (sx, sy, _), (tx, ty, _) = clean[0], clean[-1]
+    length = math.hypot(tx - sx, ty - sy)
+    ax, ay = ((tx - sx) / length, (ty - sy) / length) if length > 0.0 else (0.0, 0.0)
+    for i in range(1, len(path) - 1):
+        vx = (clean[i + 1][0] - clean[i - 1][0]) / 2.0
+        vy = (clean[i + 1][1] - clean[i - 1][1]) / 2.0
+        late = rng.gauss(0.0, st.read_lag_ms * st.report_noise) / REPORT_PERIOD_MS
+        speed = math.hypot(vx, vy)
+        sd = st.count_noise_px * st.report_noise * math.sqrt(speed)
+        along, across = rng.gauss(0.0, sd), rng.gauss(0.0, sd * st.count_noise_aniso)
+        ux, uy = (vx / speed, vy / speed) if speed > 0.0 else (0.0, 0.0)
+        px, py, tm = path[i]
+        nx, ny = px + vx * late + ux * along - uy * across, py + vy * late + uy * along + ux * across
+        over = (nx - tx) * ax + (ny - ty) * ay - max((px - tx) * ax + (py - ty) * ay, 0.0)
+        if over > 0.0:
+            nx, ny = nx - 2.0 * ax * over, ny - 2.0 * ay * over
+        path[i] = (nx, ny, tm)
 
 
 def _collapse_duplicate_pixels(raw: list[tuple[float, float, float]]) -> list[Waypoint]:
@@ -795,9 +872,11 @@ def _plan(
     pace = _arrival_ms(raw) / duration
     if pace < 1.0:
         raw = _sample_curve(ctrl, times, axis, prof, curve, fixes, pace)
-    if with_jitter:
-        _apply_tremor(rng, raw, axis, st, duration)
-    return _collapse_duplicate_pixels(raw)
+    shaken = list(raw)
+    _apply_tremor(rng, shaken, axis, st, duration)
+    path = shaken if with_jitter else list(raw)
+    _apply_report_noise(rng, path, raw, st)
+    return _collapse_duplicate_pixels(path)
 
 
 class CursorMotion:

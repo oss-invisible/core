@@ -2585,6 +2585,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_motion.py::test_the_pointer_is_as_hard_to_predict_as_a_hand",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the drawn pointer was smoother than a hand: the cubic through the four reports around one predicted it within a third of a pixel at every speed, rounding alone, while people miss it by 0.6 to 1.1 px at the median, more the faster they move",
+  "fix": "oss-invisible/core@0dd5569c5df5728822f34fe47b0390e5ab36e5f9",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_no_ctypes_class_is_defined_inside_a_function.py::test_no_ctypes_class_is_declared_inside_a_function_in_src",
   "os": [
    "linux",
