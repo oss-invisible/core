@@ -1,11 +1,6 @@
 [
  {
   "kind": "command",
-  "name": "Browser.addBinding",
-  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
- },
- {
-  "kind": "command",
   "name": "Browser.cancelDownload",
   "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
  },
@@ -207,11 +202,6 @@
  {
   "kind": "command",
   "name": "Network.setRequestInterception",
-  "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
- },
- {
-  "kind": "command",
-  "name": "Page.addBinding",
   "why": "the core's client never sends it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
  },
  {
@@ -427,11 +417,6 @@
  {
   "kind": "event",
   "name": "Network.responseReceived",
-  "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
- },
- {
-  "kind": "event",
-  "name": "Page.bindingCalled",
   "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
  },
  {

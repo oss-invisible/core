@@ -105,6 +105,7 @@ DIMENSIONS: Mapping[str, Tuple[str, ...]] = {
     "cores": (P + "hw_concurrency",),
     "render_noise": (P + "fpp.hw_seed",),
     "audio_latency": (P + "audio.output_latency_ms",),
+    "platform_authenticator": (P + "webauthn.platform_authenticator",),
 }
 
 #: group -> the prefs that are read together and have one value for every seed.
@@ -132,6 +133,18 @@ EXCLUDED: Mapping[str, str] = {
     P + "media.enumeration_ms": (
         "the time of the first enumerateDevices(): a draw from its own stream, hundreds of values, "
         "no class of seeds to cover"),
+    P + "webauthn.uvpaa_first_ms": (
+        "the time of the first isUserVerifyingPlatformAuthenticatorAvailable(), 0 without Windows Hello: a draw from "
+        "its own stream, tens of values, no class of seeds to cover"),
+    P + "webauthn.uvpaa_ms": (
+        "the times of the later ones, empty without Windows Hello: sixteen draws, each from its own stream, from the "
+        "measured times, no class of seeds to cover"),
+    P + "speech.available_first_ms": (
+        "the time of the first SpeechRecognition.available() the engine answers itself: a draw from its own stream, "
+        "tens of values, no class of seeds to cover"),
+    P + "speech.available_ms": (
+        "the times of the later ones: sixteen draws, each from its own stream, from the measured times, no class of "
+        "seeds to cover"),
     P + "storage.disk_capacity_kib": (
         "the size of the volume: a disk size and the partitions beside it, each a draw of its own stream, thousands "
         "of values, and the quota a page reads is the cap on every one of them"),

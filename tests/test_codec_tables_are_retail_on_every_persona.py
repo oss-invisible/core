@@ -1,6 +1,9 @@
 """The declared media tables are retail Windows's on every persona, for the card the persona declares.
 
-Retail Windows answers the same for every codec on every persona but one: AV1 is decoded by the video block of the
+HEVC is "no" on every persona, as on a retail Windows without the HEVC Video Extensions: the engine has no HEVC decoder
+of its own, so a persona never declares what only some hosts could play.
+
+Retail Windows answers the same for every other codec on every persona but one: AV1 is decoded by the video block of the
 device, and a card without an AV1 decoder (the makers' matrices, data/machine/video_decode.json) decodes it in
 software. Its decode_support says "sw" and its AV1 rows of decodingInfo are not power efficient, so the page reads
 what `gpu.device` can do. Every other persona keeps retail Windows's answer.
@@ -53,7 +56,7 @@ def test_the_devices_without_av1_are_of_the_pool():
 @pytest.mark.parametrize("renderer, device", persona_devices())
 def test_av1_is_what_the_declared_card_decodes(renderer, device):
     support, info = tables(renderer, device)
-    for mime in ("video/avc", "video/hevc", "video/vp8", "video/vp9"):
+    for mime in ("video/avc", "video/vp8", "video/vp9"):
         assert support[mime] == "swhw", (device, mime)
     rows = info.split(chr(10))
     retail = _WIN_DECODING_INFO.split(chr(10))
@@ -63,6 +66,15 @@ def test_av1_is_what_the_declared_card_decodes(renderer, device):
     else:
         assert support["video/av1"] == "swhw", device
         assert rows == retail, device
+
+
+@pytest.mark.parametrize("renderer, device", persona_devices())
+def test_hevc_is_no_on_every_persona(renderer, device):
+    """The engine decodes HEVC with what the host happens to have, so no persona declares it: a "yes" was a codec a
+    page was told of and could not play on a host without it."""
+    support, info = tables(renderer, device)
+    assert support["video/hevc"] == "no", device
+    assert {"video/mp4|hev1|000", "video/mp4|hvc1|000"} <= set(info.split(chr(10))), device
 
 
 @pytest.mark.parametrize("device", ["rtx3060_62101", "gtx980_58278"])

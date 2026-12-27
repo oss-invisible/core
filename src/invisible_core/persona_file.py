@@ -33,8 +33,9 @@ THE RULES OF A CHANGE, each with the test that holds it (``tests/test_persona_fi
 * A file that cannot be read, or that describes a machine no real one is (``_invariants.check_possible`` over the WHOLE machine the
   change makes: threads, family, quota, render seed), is refused as a whole, the previous values stay, and the reason goes to the log
   of the client (never to a page).
-* So is a GPU whose device does not decode AV1 as the running one's does: what the browser declares it decodes is a codec of the machine,
-  which holds from the next start, where the whole file holds.
+* So is a GPU that no real machine reads beside the running video decoder: what the browser declares it decodes is a codec of the machine,
+  which holds from the next start, and a renderer stands for several devices that do not all decode AV1. The change is taken when a device
+  of the new renderer that the whole machine admits declares what the running one declares, and refused when none does.
 * Only the differences of the changeable values are sent, computed from the prefs the core composes for the old and the new values
   (``translate_profile_to_prefs``) and typed as the pref is (int, bool or string): a fixed value that was edited is not in the message.
 * One message reaches the engine (``Browser.applyPersonaLive``): the context fields first, then the prefs of a closed list
@@ -62,7 +63,7 @@ from ._fpforge.draw import check_seed
 from ._zone_name import given_zone
 from .prefs import NODES
 from .prefs.desktop import quota_of_volume_kib
-from ._webgl_personas import WEBGL_PERSONA_PREF, parse_webgl_persona, persona_for, webgl_persona_of
+from ._webgl_personas import WEBGL_PERSONA_PREF, _gfx_devices, parse_webgl_persona, persona_for, webgl_persona_of
 from ._waits import about_to_wait
 
 #: The file, inside a profile directory.
@@ -729,18 +730,32 @@ class LiveChange:
         return bool(self.fields)
 
 
+def _read_beside(values: PersonaValues, running: Mapping[str, Any]) -> bool:
+    """Whether a real machine reads the GPU of ``values`` beside the video decoder ``running`` declares: a device of that renderer that the
+    whole machine takes (``check_possible``: its processors belong to the device's family) and that declares the same."""
+    for device in _gfx_devices()[values.gpu.renderer]:
+        try:
+            prefs = _composed_prefs(dataclasses.replace(values, pin={**values.pin, "gpu.device": device["label"]}))
+        except PersonaFileError:
+            continue
+        if all(prefs[name] == running[name] for name in _VIDEO_DECODER_PREFS):
+            return True
+    return False
+
+
 def diff(applied: PersonaValues, new: PersonaValues, *, default_location: Optional[Location] = None) -> LiveChange:
     """The change from ``applied`` to ``new``. The machine it is computed for is the applied one (its seed and its pin: a fixed value that
     was edited is not looked at) with the changeable values of ``new``, validated whole (``check_possible``): a change that makes an
     impossible machine is refused with the invariant it breaks. Of the changeable values, only a field that differs is named, and only
     the prefs of those fields whose value (composed for each of the two) differs are in the message. A value ``new`` did not write is
-    not a change. A GPU that changes what the browser declares it decodes is refused: that holds from the next start."""
+    not a change. A GPU that no device of the machine can read beside the running video decoder is refused: the decoder holds from the next
+    start."""
     effective = applied.with_live_of(new)
     fields = tuple(name for name in LIVE_FIELDS if getattr(applied, name) != getattr(effective, name))
     old_prefs, new_prefs = _composed_prefs(applied), _composed_prefs(effective)
-    if any(old_prefs[name] != new_prefs[name] for name in _VIDEO_DECODER_PREFS):
-        raise PersonaFileError("the GPU %r does not decode AV1 as %r does, and what the browser decodes holds from the next start: the GPU "
-                               "stays while this browser runs" % (effective.gpu.renderer, applied.gpu.renderer))
+    if any(old_prefs[name] != new_prefs[name] for name in _VIDEO_DECODER_PREFS) and not _read_beside(effective, old_prefs):
+        raise PersonaFileError("no device behind the GPU %r decodes AV1 as %r does on this machine, and what the browser decodes holds from "
+                               "the next start: the GPU stays while this browser runs" % (effective.gpu.renderer, applied.gpu.renderer))
     prefs = {name: new_prefs[name] for name in LIVE_PREFS
              if PREF_FIELD[name] in fields and new_prefs[name] != old_prefs[name]}
     return LiveChange(fields=fields, prefs=prefs, values=effective, location=effective.location or default_location)

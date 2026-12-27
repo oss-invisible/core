@@ -434,16 +434,14 @@ def test_the_font_manifest_travels_with_the_profile():
     from invisible_core._fpforge import generate_profile
     manifest = generate_profile(42).font.manifest
     assert manifest.count("\nF|") >= 60, "famiglie assenti dal manifest"
-    #: 55: the 17 localized names of the bundled fonts and 38 of the FontSubstitutes of the reference registry, sDirectWriteSubs and
-    #: the optical sizes. The same Firefox 159 retail (BuildID 20261022150525, Windows 11 26200) answers the seven
-    #: optical-size names (Segoe UI Variable Display/Small, five Sitka sizes) when a page asks for them before their
-    #: family, and draws the fallback only after the family was asked for; the engine answers them always (2a769b85).
-    #: The difference is compared with retail by the family_first reading of the wrapper's
-    #: tests/test_the_font_names_are_those_of_retail_e2e.py, where it is declared (F357).
+    #: 47: the 17 localized names of the bundled fonts and 30 of the FontSubstitutes of the reference registry and sDirectWriteSubs. The optical sizes of
+    #: Sitka and Segoe UI Variable are no aliases: retail Firefox 159 (BuildID 20261102144711, Windows 11 26200) has them as families of their own, named
+    #: from the variable font's instances, so asked after "Sitka" or "Segoe UI Variable" they fall back (probe optical-order-20261224). The wrapper's
+    #: tests/test_the_font_names_are_those_of_retail_e2e.py compares both orders with retail.
     #: kFontSubstitutes of StandardFonts-win10.inc is not
     #: one of the sources: gfxDWriteFontList applies it only under
     #: resistFingerprinting (RFPTarget::UseHardcodedFontSubstitutes).
-    assert manifest.count("\nA|") == 55, "the alias table is not the one of retail"
+    assert manifest.count("\nA|") == 47, "the alias table is not the one of retail"
     assert manifest.count("\nS|") >= 100, "the per-script fallback table is missing"
     #: ⛔ The `L|` row is NOT asserted any more, and it was taken out of the
     #: manifest on 2026-08-17. It was dead data protected by a test: the

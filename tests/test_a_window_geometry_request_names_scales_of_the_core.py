@@ -13,21 +13,23 @@ import json
 
 import pytest
 
-from _retail_scripts import ROOT, load_window_geometry
+from _retail_scripts import ROOT, load, load_window_geometry
 
 pytestmark = pytest.mark.unit
 
 req = load_window_geometry("request")
+port_release = load("port_release")
 frame_table = load_window_geometry("frame_table")
 GOOD = {"firefox_version": "159.0", "dpr": [1, 1.25, 1.5, 2], "launches": ["a", "b"],
         "resolutions": [[1920, 1080], [1600, 1200], [2560, 1440]], "round": 8}
 
 
-def test_the_committed_request_is_valid_and_is_the_four_scales_of_159_in_round_13():
+def test_the_committed_request_is_valid_and_is_the_four_scales_of_the_release_the_branch_serves_in_round_13():
+    expected = dict(GOOD, firefox_version=port_release.served(), round=13)
     committed = json.loads((ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json").read_text(encoding="utf-8"))
-    assert committed == dict(GOOD, round=13)
-    assert req.load(ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json") == dict(GOOD, round=13)
-    assert req.labels(GOOD) == ["1", "1.25", "1.5", "2"]
+    assert committed == expected
+    assert req.load(ROOT / "captures" / "WINDOW_GEOMETRY_REQUEST.json") == expected
+    assert req.labels(expected) == ["1", "1.25", "1.5", "2"]
 
 
 def test_the_table_read_from_the_source_is_the_table_of_the_package():

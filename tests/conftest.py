@@ -384,3 +384,12 @@ def _geoip_check_memory_is_per_test(monkeypatch):
     geoip_db = sys.modules.get("invisible_core._geoip_db")
     if geoip_db is not None:
         monkeypatch.setattr(geoip_db, "_CHECKED_THIS_PROCESS", False, raising=False)
+
+
+@pytest.fixture
+def disk_of_before(monkeypatch):
+    """The disk sizes of before in the generator, for the tests that find the digests of a time when the seeds drew them
+    (`test_every_value_of_a_seed_of_*.py`)."""
+    import _every_value_of_a_seed as judge
+    from invisible_core._fpforge import generate as generator
+    monkeypatch.setattr(generator, "TABLES", judge.tables_with_the_disk_of_before())

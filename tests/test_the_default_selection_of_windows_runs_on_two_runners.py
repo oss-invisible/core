@@ -3,8 +3,10 @@
 On one runner the step ran out of its 40 minutes on a windows-2025 runner 1.7 times slower than the usual one (run 52051075426): the
 job was red with no test at fault. Two things took the time back: the job runs on two runners, each with its part of the tests
 (tests/_shards.py), and a hermetic test no longer reads the certificate authorities for a request that conftest.py refuses.
+The legs of the suite (`tests`, every OS and Python) run in the same parts: 7 of 8 ran out of the 35 minutes of the job (run
+52055391908), with no test at fault.
 
-WHAT THE CASES JUDGE: the job has a leg for every part and gives the step the part of its leg; the parts of one collection share no test
+WHAT THE CASES JUDGE: each of the two jobs has a leg for every part and gives the step the part of its leg; the parts of one collection share no test
 and miss none; the file split by test is a file that exists; a refused measurement reads no certificate authority.
 """
 from __future__ import annotations
@@ -25,12 +27,13 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[1]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 JOB = "default-selection-stays-inside-windows"
+SUITE = "tests"
 VARIABLE = "CORE_TEST_SHARD"
 
 
-def problems(workflow: dict) -> list[str]:
+def problems(workflow: dict, name: str = JOB) -> list[str]:
     """What keeps the legs of the job from running every part of the selection once, one line each."""
-    job = (workflow.get("jobs") or {}).get(JOB) or {}
+    job = (workflow.get("jobs") or {}).get(name) or {}
     parts = (((job.get("strategy") or {}).get("matrix")) or {}).get("part") or []
     found = []
     if len(parts) < 2 or parts != list(range(1, len(parts) + 1)):
@@ -57,8 +60,8 @@ def test_the_windows_job_of_the_default_selection_runs_every_part(workflow):
     assert problems(workflow) == []
 
 
-def _step(workflow: dict) -> dict:
-    return next(s for s in workflow["jobs"][JOB]["steps"] if "python -m pytest" in str(s.get("run") or ""))
+def _step(workflow: dict, name: str = JOB) -> dict:
+    return next(s for s in workflow["jobs"][name]["steps"] if "python -m pytest" in str(s.get("run") or ""))
 
 
 @pytest.mark.parametrize("edit, needle", [
@@ -72,6 +75,16 @@ def test_a_job_that_would_leave_a_part_out_is_found(workflow, edit, needle):
     changed = copy.deepcopy(workflow)
     edit(changed)
     assert any(needle in line for line in problems(changed)), problems(changed)
+
+
+def test_the_legs_of_the_suite_run_every_part(workflow):
+    assert problems(workflow, SUITE) == []
+
+
+def test_a_suite_leg_that_is_not_given_its_part_is_found(workflow):
+    changed = copy.deepcopy(workflow)
+    _step(changed, SUITE).pop("env")
+    assert any("not the part of its leg" in line for line in problems(changed, SUITE)), problems(changed, SUITE)
 
 
 SPLIT = sorted(_shards.SPLIT_BY_TEST)[0]

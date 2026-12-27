@@ -28,8 +28,13 @@ _SOURCE = EngineSource.pinned()
 FIRST_RUN = {
     "browser.preonboarding.enabled": False,
     "termsofuse.acceptedVersion": 4,
-    "termsofuse.acceptedDate": "1785573000000",
+    "termsofuse.acceptedDate": "1797336000000",
+    "termsofuse.firstAcceptedDate": "1785573000000",
 }
+
+#: The targeting of the rollout updated-privacy-notice-notification-dec-2026 (main/nimbus-desktop-experiments of
+#: firefox.settings.services.mozilla.com): a Firefox of version 162 or later shows its bar to an acceptance older than this.
+_NOTICE_SHOWN_TO_ACCEPTANCES_BEFORE = 1797249600000
 
 
 @pytest.mark.parametrize("seed", [1, 7, 12, 29, 404])
@@ -49,6 +54,13 @@ def test_declared_in_the_baseline_not_by_a_platform_table():
     for k, v in FIRST_RUN.items():
         assert _BASELINE.get(k) == v, k
         assert type(_BASELINE[k]) is type(v), k
+
+
+def test_a_new_profile_is_not_shown_the_updated_privacy_notice():
+    """The bar takes a strip over the page at startup. What its targeting refuses is an acceptance at or after the
+    threshold, and what it writes when shown keeps the first one: a profile that declares both has already seen it."""
+    assert int(_BASELINE["termsofuse.acceptedDate"]) >= _NOTICE_SHOWN_TO_ACCEPTANCES_BEFORE
+    assert int(_BASELINE["termsofuse.firstAcceptedDate"]) < _NOTICE_SHOWN_TO_ACCEPTANCES_BEFORE
 
 
 def _firefox_js_int(text, name):

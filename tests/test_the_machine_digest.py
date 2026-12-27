@@ -20,9 +20,9 @@ pytestmark = pytest.mark.unit
 
 #: The build of Firefox a session runs as (`intl.locale.requested`) is told apart from its first language: `de-DE` asks for the
 #: build `de`, `it-IT` for `it`, `ja-JP` for `ja`. Only the entries of those languages moved; en-US is its own build.
-HELD = "477a157176c04dc877368e9e316c22119bf79b666b0065b9fa25d15cbd1593dc"
+HELD = "6e838736a8697d3b4f4126b4d90d14dc602ddb8938c927bb5b7486fcd2e52bae"
 #: The digest of before: found again with that one preference written as the first language of the session.
-BEFORE_THE_BUILD = "48c32eaf62fded13a607d4336f6db56dc87260d5d51cd04a218c19601ec45cbb"
+BEFORE_THE_BUILD = "2458cd8edcf003406617af1a4ab5e2fe67f0437a914970308860cb4154cc4b1a"
 
 
 def test_the_digest_is_the_one_held_here():
