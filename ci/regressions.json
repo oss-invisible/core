@@ -1550,6 +1550,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_install_job.py::test_a_file_named_only_in_a_comment_of_the_workflow_is_not_run",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the check of the install workflow took a test file named in a comment for a file the workflow runs, and refused the workflow for it",
+  "fix": "oss-invisible/core@7587d69fc404835116002bfc8ca2691eede58e99",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_wrapper_commit_is_resolved_once_per_run.py::test_no_leg_resolves_a_branch_and_every_checkout_takes_the_commit_handed_to_it",
   "os": [
    "linux",
@@ -4233,6 +4244,17 @@
    "fix": "oss-invisible/core@22398552bc25815a917e4380a5cf884e7672c73a",
    "pr": "oss-invisible/core#527",
    "added": "2026-12-25"
+ },
+ {
+   "test": "tests/test_the_key_of_the_tests_is_named_for_every_test.py::test_a_process_a_test_starts_has_the_key",
+   "os": [
+     "linux",
+     "windows"
+   ],
+   "defect": "the key of the run left the environment after the first test of a worker, because the world plugin takes the library's variables away around every test, so a client started in a process of its own had no tracking key",
+   "fix": "oss-invisible/core@76f900bbdc3ae9a068bfd898ff5640795a5d8103",
+   "pr": "oss-invisible/core#0",
+   "added": "2026-12-27"
  },
  {
    "test": "tests/test_the_next_navigation.py::test_a_navigation_replaced_before_it_commits_decides_nothing",
