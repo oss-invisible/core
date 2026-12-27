@@ -492,6 +492,17 @@
   "added": "2026-12-11"
  },
  {
+  "test": "tests/test_first_run_is_declared.py::test_declared_in_the_baseline_not_by_a_platform_table",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F508: a profile that is kept showed a bar of Firefox over the page on its second launch (the offer of the session of before, and on a Linux without unprivileged user namespaces a warning), which took a strip of innerHeight",
+  "fix": "oss-invisible/core@0b0be8c632b49a159474d567bbc24783192d59d2",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_candidate_plan_is_refused_from_any_workflow_but_release_with_one_problem[another-workflow]",
   "os": [
    "linux",
@@ -864,6 +875,50 @@
   "fix": "oss-invisible/core@61bc6c407b93bcfdbbedf8180d924ea90e745f76",
   "pr": "oss-invisible/core#400",
   "added": "2026-12-10"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_a_directory_that_stays_is_this_user_s_and_never_closed_to_them",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the protected DACL that mode 0o700 writes is Windows's (CPython 3.12.4, CVE-2024-4030); on POSIX the mode stays 0700",
+  "defect": "F511: the tracking key folder, made once from an administrator terminal, could not be read by the same user in a normal one (mode 0o700 is a protected DACL on Windows), and no launch started from there",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_no_source_file_but_the_helper_asks_mkdir_for_a_mode",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: eight places asked mkdir for mode 0o700, which on Windows closes the directory to its own user when it was made elevated",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_mkdtemp_makes_only_directories_that_end_with_their_process",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: directories that stay on the disk (the engine, the GeoIP database, the security state) were made with tempfile.mkdtemp, closed to the user when made elevated",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_a_geoip_database_this_user_cannot_read_is_downloaded_beside_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: a GeoIP database directory left closed by an earlier core ended every launch that needed it",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  },
  {
   "test": "tests/test_gfx_device_is_declared.py::test_every_device_sanitizes_to_its_bucket",
@@ -2178,6 +2233,39 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_seal_download.py::test_a_downloaded_engine_is_never_closed_to_its_user",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the protected DACL that mode 0o700 writes is Windows's (CPython 3.12.4, CVE-2024-4030); on POSIX the mode stays 0700",
+  "defect": "F511: an engine downloaded from an administrator terminal was closed to the same user in a normal one (tempfile.mkdtemp writes the same protected DACL)",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_seal_download.py::test_an_engine_this_user_cannot_read_is_downloaded_beside_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: an engine directory left closed by an earlier core ended every launch of the user with a permission error",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_seal_download.py::test_when_no_second_copy_can_be_made_one_line_says_what_to_remove",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: with a closed engine directory and no way to download a second copy, the launch did not say which directory, why and how to remove it",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_session_locale.py::test_a_lithuanian_session_takes_the_list_of_the_lithuanian_firefox",
   "os": [
    "linux",
@@ -2438,6 +2526,50 @@
   ],
   "defect": "the press of a drag on an element out of view scrolled it in with no wheel event",
   "fix": "oss-invisible/core@1bde0bbf1025be8bf9e1fdf33aadec782fe875f6",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_the_boxes_of_an_element_of_a_nested_frame_are_those_of_every_frame_above",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wheel read the boxes of the element's frame and of the top document only: those of a frame in between, and the scrollers around an iframe, were not seen and the wrong box was turned",
+  "fix": "oss-invisible/core@027d4e580aa41547ed0cbbf17a0ccc7ffd67fb3c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_frames_element_is_asked_to_stand_still_once_it_is_in_view[child-asked1]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an element of another site's frame out of view was asked to stand still before it was scrolled in: that frame draws few frames or none there, so the question got no answer and the click ended at its timeout",
+  "fix": "oss-invisible/core@027d4e580aa41547ed0cbbf17a0ccc7ffd67fb3c",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_the_hand_holds_still_from_the_last_notch_of_a_reach[7]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the hand moved the pointer after the last notch of the wheel, while the page was still scrolling to it",
+  "fix": "oss-invisible/core@87f4630bd0b2766e55fddc0032076867e5e9d273",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_the_box_is_waited_on_by_the_frames_of_the_page_until_it_stands",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the end of a wheel scroll was two looks a fixed time apart, so a scroll not yet begun or a slow one could be taken for done",
+  "fix": "oss-invisible/core@87f4630bd0b2766e55fddc0032076867e5e9d273",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
  },
@@ -3719,6 +3851,17 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py::test_a_new_document_of_a_frame_leaves_no_world_of_the_one_before",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "An evaluate made right after a frame changed process answered Execution context was destroyed: the world of the document it left stayed in the registry, and the caller's code, sent once, went to it (e2e test_nested_frame_actions.py::test_nested_navigation_updates_url and test_fission_frames_history_and_processes_e2e.py::test_a_goto_of_a_frame_that_changes_process_ends_with_its_answer)",
+  "fix": "oss-invisible/core@afd22905884fa25170f58995c59664e59276e3a9",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_an_empty_error_answer_is_a_response.py::test_goto_answers_the_navigation_of_an_error_status_with_no_body",
   "os": [
    "linux",
@@ -3928,6 +4071,28 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_clock_ahead_keeps_no_renewed_key_and_is_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A computer whose clock is days ahead saved the renewed tracking key, over already by that clock: the browser stopped saying the key had expired, and nothing said that the clock was wrong",
+  "fix": "oss-invisible/core@1678f93ffe3f8fdaffe17fc8294fbd6459e0d972",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_clock_ahead_is_said_for_the_key_a_diary_brings_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A computer whose clock is days ahead saved the renewed tracking key, over already by that clock: the browser stopped saying the key had expired, and nothing said that the clock was wrong",
+  "fix": "oss-invisible/core@1678f93ffe3f8fdaffe17fc8294fbd6459e0d972",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_the_startup_of_the_engine_adds_no_name_to_its_environment.py::test_the_process_is_born_with_every_name_its_startup_writes",
   "os": [
    "linux",
@@ -4046,6 +4211,17 @@
   "fix": "oss-invisible/core@57034399dc6bacd0995edc7b3a982f4db39a82ed",
   "pr": "oss-invisible/core#527",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_generation_this_user_cannot_read_is_made_again_beside_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "F511: a security state generation left closed by an earlier core was no generation and could not be replaced: the next update removed the version's files and failed",
+  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  },
  {
    "test": "tests/test_the_install_job_waits_for_the_index.py::test_the_install_after_the_upload_waits_for_and_installs_the_version_uploaded",
@@ -4178,181 +4354,5 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
- },
- {
-  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_a_directory_that_stays_is_this_user_s_and_never_closed_to_them",
-  "os": [
-   "windows"
-  ],
-  "why_os": "the protected DACL that mode 0o700 writes is Windows's (CPython 3.12.4, CVE-2024-4030); on POSIX the mode stays 0700",
-  "defect": "F511: the tracking key folder, made once from an administrator terminal, could not be read by the same user in a normal one (mode 0o700 is a protected DACL on Windows), and no launch started from there",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_seal_download.py::test_a_downloaded_engine_is_never_closed_to_its_user",
-  "os": [
-   "windows"
-  ],
-  "why_os": "the protected DACL that mode 0o700 writes is Windows's (CPython 3.12.4, CVE-2024-4030); on POSIX the mode stays 0700",
-  "defect": "F511: an engine downloaded from an administrator terminal was closed to the same user in a normal one (tempfile.mkdtemp writes the same protected DACL)",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_no_source_file_but_the_helper_asks_mkdir_for_a_mode",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "F511: eight places asked mkdir for mode 0o700, which on Windows closes the directory to its own user when it was made elevated",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_mkdtemp_makes_only_directories_that_end_with_their_process",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "F511: directories that stay on the disk (the engine, the GeoIP database, the security state) were made with tempfile.mkdtemp, closed to the user when made elevated",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_seal_download.py::test_an_engine_this_user_cannot_read_is_downloaded_beside_it",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "F511: an engine directory left closed by an earlier core ended every launch of the user with a permission error",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_seal_download.py::test_when_no_second_copy_can_be_made_one_line_says_what_to_remove",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "F511: with a closed engine directory and no way to download a second copy, the launch did not say which directory, why and how to remove it",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_a_directory_that_stays_is_never_closed_to_its_user.py::test_a_geoip_database_this_user_cannot_read_is_downloaded_beside_it",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "F511: a GeoIP database directory left closed by an earlier core ended every launch that needed it",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_the_security_state_is_ready_in_every_profile.py::test_a_generation_this_user_cannot_read_is_made_again_beside_it",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "F511: a security state generation left closed by an earlier core was no generation and could not be replaced: the next update removed the version's files and failed",
-  "fix": "oss-invisible/core@817f1a61bb9907af1522fb86f0154432f39666aa",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_first_run_is_declared.py::test_declared_in_the_baseline_not_by_a_platform_table",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "F508: a profile that is kept showed a bar of Firefox over the page on its second launch (the offer of the session of before, and on a Linux without unprivileged user namespaces a warning), which took a strip of innerHeight",
-  "fix": "oss-invisible/core@0b0be8c632b49a159474d567bbc24783192d59d2",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_clock_ahead_keeps_no_renewed_key_and_is_said",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "A computer whose clock is days ahead saved the renewed tracking key, over already by that clock: the browser stopped saying the key had expired, and nothing said that the clock was wrong",
-  "fix": "oss-invisible/core@1678f93ffe3f8fdaffe17fc8294fbd6459e0d972",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_clock_ahead_is_said_for_the_key_a_diary_brings_too",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "A computer whose clock is days ahead saved the renewed tracking key, over already by that clock: the browser stopped saying the key had expired, and nothing said that the clock was wrong",
-  "fix": "oss-invisible/core@1678f93ffe3f8fdaffe17fc8294fbd6459e0d972",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_a_world_is_asked_for_by_the_first_command_that_needs_it.py::test_a_new_document_of_a_frame_leaves_no_world_of_the_one_before",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "An evaluate made right after a frame changed process answered Execution context was destroyed: the world of the document it left stayed in the registry, and the caller's code, sent once, went to it (e2e test_nested_frame_actions.py::test_nested_navigation_updates_url and test_fission_frames_history_and_processes_e2e.py::test_a_goto_of_a_frame_that_changes_process_ends_with_its_answer)",
-  "fix": "oss-invisible/core@afd22905884fa25170f58995c59664e59276e3a9",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_the_boxes_of_an_element_of_a_nested_frame_are_those_of_every_frame_above",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the wheel read the boxes of the element's frame and of the top document only: those of a frame in between, and the scrollers around an iframe, were not seen and the wrong box was turned",
-  "fix": "oss-invisible/core@027d4e580aa41547ed0cbbf17a0ccc7ffd67fb3c",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_a_frames_element_is_asked_to_stand_still_once_it_is_in_view[child-asked1]",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "an element of another site's frame out of view was asked to stand still before it was scrolled in: that frame draws few frames or none there, so the question got no answer and the click ended at its timeout",
-  "fix": "oss-invisible/core@027d4e580aa41547ed0cbbf17a0ccc7ffd67fb3c",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_the_hand_holds_still_from_the_last_notch_of_a_reach[7]",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the hand moved the pointer after the last notch of the wheel, while the page was still scrolling to it",
-  "fix": "oss-invisible/core@87f4630bd0b2766e55fddc0032076867e5e9d273",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
- },
- {
-  "test": "tests/test_the_wheel_brings_an_element_into_view.py::test_the_box_is_waited_on_by_the_frames_of_the_page_until_it_stands",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the end of a wheel scroll was two looks a fixed time apart, so a scroll not yet begun or a slow one could be taken for done",
-  "fix": "oss-invisible/core@87f4630bd0b2766e55fddc0032076867e5e9d273",
-  "pr": "oss-invisible/core#0",
-  "added": "2026-12-27"
  }
 ]
