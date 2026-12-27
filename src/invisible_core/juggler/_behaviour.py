@@ -428,6 +428,14 @@ class PointerPersona:
     press_settle_median_ms: float = 180.0
     press_settle_sigma: float = 0.6
 
+    @property
+    def sample_ms(self) -> float:
+        """The gap between two points of a movement: the report period of the mouse, the same for every seed. A client
+        paces with it a stroke whose generator said no instant (the package's pointer)."""
+        from ._motion import REPORT_PERIOD_MS
+
+        return float(REPORT_PERIOD_MS)
+
     @classmethod
     def from_seed(cls, seed: int) -> "PointerPersona":
         seed = check_seed(seed)

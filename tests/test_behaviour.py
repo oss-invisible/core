@@ -185,6 +185,15 @@ def test_same_seed_replays_exactly():
         assert _plan(seed) == _plan(seed)
 
 
+def test_every_persona_answers_the_report_period_as_its_sampling_gap():
+    """The package paces with `persona.sample_ms` a stroke whose generator said no instant: the name stays, and its value
+    is the declared report period of the mouse, not a draw of the seed."""
+    from invisible_core.juggler import _motion
+
+    for seed in (1, 42, 43, 987654):
+        assert PointerPersona.from_seed(seed).sample_ms == float(_motion.REPORT_PERIOD_MS)
+
+
 def test_persona_is_a_pure_function_of_the_seed():
     assert PointerPersona.from_seed(42) == PointerPersona.from_seed(42)
     assert PointerPersona.from_seed(42) != PointerPersona.from_seed(43)
