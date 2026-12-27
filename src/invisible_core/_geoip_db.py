@@ -28,6 +28,7 @@ from pathlib import Path
 
 from . import _cached_asset as _asset
 from . import _trust, environment
+from ._user_dirs import open_dir
 from .constants import (
     GEOIP_ASSET,
     GEOIP_MMDB_NAME,
@@ -186,7 +187,7 @@ def _download_geoip_tag(tag: str, *, attempts: int) -> Path:
     opened with the real reader, and only then is the directory renamed into
     place in one step. A process that loses the rename uses the winner's.
     """
-    dst_dir = _geoip_root() / tag
+    dst_dir = open_dir(_geoip_root() / tag)    # an administrator terminal of an earlier core leaves it closed
     found = _mmdb_in(dst_dir)
     if found is not None:
         return found

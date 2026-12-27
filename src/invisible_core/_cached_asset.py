@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Optional
 
+from ._user_dirs import make_user_dir, new_kept_dir
 from ._waits import about_to_wait
 
 #: Where the time of the last good check is kept: a file of the asset's root, not inside a version directory (nothing that lists the versions sees it).
@@ -123,7 +124,7 @@ def writable_root(root: Path) -> Path:
     uid = os.getuid() if hasattr(os, "getuid") else None
     base = Path(tempfile.gettempdir()) / ("invisible-playwright-state" + ("" if uid is None else "-%d" % uid))
     try:
-        base.mkdir(mode=0o700)
+        make_user_dir(base)
     except FileExistsError:
         pass
     if uid is not None:
@@ -234,7 +235,7 @@ def new_staging(root: Path, prefix: str) -> Path:
     """A directory to build a version in: BESIDE the root, on the same filesystem so the rename into it is atomic, and outside it so nothing that lists the
     versions can see it."""
     root.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix=prefix, dir=root.parent))
+    return Path(new_kept_dir(prefix, root.parent))
 
 
 def put_in_place(staging: Path, dst: Path, complete: Callable[[Path], bool]) -> None:
