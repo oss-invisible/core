@@ -243,6 +243,20 @@ def test_features_are_the_engines():
     assert live == _FEATURES
 
 
+def _the_workflow():
+    return (pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+
+def _refused(what, how):
+    """Where, what, how to correct and which rule, for a round that lost a part."""
+    return (".github/workflows/ci.yml, job branding-is-retail: %s. To correct: %s. Rule: a test that skips without the engine's tree is "
+            "run by the job that rebuilds it, and a skip there is red." % (what, how))
+
+
+def _lacks(text):
+    return _refused("the step lacks %s" % text, "write %s back in that step" % text)
+
+
 def test_a_round_that_has_the_engine_tree_runs_the_tests_that_need_it():
     """These tests skip without the engine's tree, which is every unit leg, so
     a table or a pref of another Firefox was green on every round. The job that
@@ -251,19 +265,44 @@ def test_a_round_that_has_the_engine_tree_runs_the_tests_that_need_it():
                "tests/test_pref_types.py", "tests/test_prefs_surface.py",
                "tests/test_first_run_is_declared.py")
     root = pathlib.Path(__file__).resolve().parents[1]
-    ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    ci = _the_workflow()
+    assert "\n  branding-is-retail:\n" in ci, _refused("there is no such job",
+                                                       "give the job that rebuilds the engine's tree that name again")
     job = ci[ci.index("\n  branding-is-retail:\n") + 1:]
     nxt = re.search(r"^  [A-Za-z0-9_-]+:$", job[job.index("\n") + 1:], re.M)
     job = job[:job.index("\n") + 1 + nxt.start()] if nxt else job
     steps = [s for s in job.split("\n      - ") if needing[0] in s]
-    assert len(steps) == 1, "branding-is-retail runs the feature comparison %d times" % len(steps)
+    assert len(steps) == 1, _refused("%d steps run %s" % (len(steps), needing[0]), "run it in exactly one step of the job")
     step = steps[0]
     for name in needing:
-        assert re.search(re.escape(name) + r"(\s|$)", step), "the step does not run %s" % name
-        assert (root / name.split("::")[0]).is_file()
-    assert 'STEALTH_FIREFOX_SRC="$PWD/engine"' in step and "STEALTH_FIREFOX_COMMIT=HEAD" in step
-    assert "set -o pipefail" in step and "[0-9]+ skipped|^SKIPPED" in step and "exit 1" in step
-    assert "-p no:rerunfailures" in step
+        assert re.search(re.escape(name) + r"(\s|$)", step), _refused(
+            "the step does not run %s" % name, "add it to the pytest command of that step")
+        assert (root / name.split("::")[0]).is_file(), _refused(
+            "the step runs %s and there is no such file" % name, "write the new path of the test in the step and in this list")
+    assert 'STEALTH_FIREFOX_SRC="$PWD/engine"' in step, _lacks('STEALTH_FIREFOX_SRC="$PWD/engine"')
+    assert "STEALTH_FIREFOX_COMMIT=HEAD" in step, _lacks("STEALTH_FIREFOX_COMMIT=HEAD")
+    assert "set -o pipefail" in step, _lacks("set -o pipefail")
+    assert "[0-9]+ skipped|^SKIPPED" in step, _lacks("[0-9]+ skipped|^SKIPPED")
+    assert "exit 1" in step, _lacks("exit 1")
+    assert "-p no:rerunfailures" in step, _lacks("-p no:rerunfailures")
+
+
+@pytest.mark.parametrize("taken_out, said", [
+    ("\n  branding-is-retail:\n", "there is no such job"),
+    ("tests/test_gfx_device_is_declared.py::test_features_are_the_engines", "0 steps run"),
+    ("tests/test_pref_types.py", "does not run tests/test_pref_types.py"),
+    ("STEALTH_FIREFOX_COMMIT=HEAD", "lacks STEALTH_FIREFOX_COMMIT=HEAD"),
+    ("-p no:rerunfailures", "lacks -p no:rerunfailures"),
+])
+def test_a_round_that_lost_a_part_is_refused_with_where_what_and_how(monkeypatch, taken_out, said):
+    ci = _the_workflow()
+    assert taken_out in ci
+    monkeypatch.setitem(globals(), "_the_workflow", lambda: ci.replace(taken_out, "\n"))
+    with pytest.raises(AssertionError) as caught:
+        test_a_round_that_has_the_engine_tree_runs_the_tests_that_need_it()
+    message = str(caught.value)
+    assert ".github/workflows/ci.yml, job branding-is-retail: " in message and said in message, message
+    assert "To correct: " in message and "Rule: " in message, message
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux"])
