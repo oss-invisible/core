@@ -372,12 +372,23 @@ def prefs_with_the_manifest_of_before_the_localized_names(prefs):
     return dict(prefs, **{name: manifest_before_the_localized_names(prefs[name])})
 
 
+#: The coverage ladder the core declared until the engine stopped reading one (the text rasterizer computes the edge from
+#: the declared gamma and contrast): the pref `zoom.stealth.text.coverage_ladder` and the profile field `font.alpha_ladder`,
+#: the 17 levels of a (gamma, contrast) key. Kept here only to find the digests of before again, for the two keys the
+#: seeds of the gate declare: the one of every persona, and the gamma 2200 of the pin set "font".
+LADDERS_BEFORE = {
+    (1800, 100): (0, 18, 35, 53, 70, 87, 104, 121, 138, 153, 169, 185, 200, 215, 230, 243, 255),
+    (2200, 100): (0, 15, 29, 44, 59, 74, 89, 105, 120, 135, 151, 167, 183, 200, 217, 235, 255),
+}
+LADDER_PREF = "zoom.stealth.text.coverage_ladder"
+
+
 def with_the_ladder_of_before(prefs_of):
     """`prefs_of` with the coverage ladder Windows had before 400ad180 put back: the one of the declared ClearType, which
-    the Linux engine still takes; on Windows each byte keeps its value now."""
+    the Linux engine took too, until the engine stopped reading the pref."""
     def prefs(profile, platform):
-        ladder = ",".join(str(int(v)) for v in profile.font.alpha_ladder)
-        return dict(prefs_of(profile, platform), **{"zoom.stealth.text.coverage_ladder": ladder})
+        ladder = LADDERS_BEFORE[(profile.font.cleartype_gamma, profile.font.cleartype_contrast)]
+        return dict(prefs_of(profile, platform), **{LADDER_PREF: ",".join(str(v) for v in ladder)})
     return prefs
 
 

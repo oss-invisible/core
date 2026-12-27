@@ -93,10 +93,12 @@ def test_a_pin_outside_the_domain_of_its_field_is_refused_with_the_field_and_the
     assert "pin " + key + ":" in str(refused.value) and re.search(r"is not (one of|between|a text)", str(refused.value))
 
 
-def test_the_text_rendering_mode_that_does_not_match_retail_is_refused():
-    """page-05: DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC (5), measured against retail, does not match it."""
-    with pytest.raises(ValueError, match="font.cleartype_rendering_mode"):
-        generate_profile(1, pin={"font.cleartype_rendering_mode": 5})
+@pytest.mark.parametrize("mode", [5, 6])
+def test_the_text_rendering_mode_that_does_not_match_retail_is_refused(mode):
+    """NATURAL_SYMMETRIC (5) does not match retail (page-05); OUTLINE (6) would be GDI classic on Windows and the
+    default mode on Linux."""
+    with pytest.raises(ValueError, match="font.cleartype_rendering_mode cannot be %d" % mode):
+        generate_profile(1, pin={"font.cleartype_rendering_mode": mode})
 
 
 @pytest.mark.parametrize("key, first_refused", [("hardware.concurrency", 129), ("font.cleartype_contrast", 101),

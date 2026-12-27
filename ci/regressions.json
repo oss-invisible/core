@@ -3917,7 +3917,7 @@
   "added": "2026-12-24"
  },
  {
-  "test": "tests/test_coverage_ladder.py::test_on_windows_no_byte_of_a_glyph_mask_is_moved",
+  "test": "tests/test_cleartype_tuning.py::test_no_coverage_ladder_is_declared",
   "os": [
    "linux",
    "windows"
@@ -3925,10 +3925,15 @@
   "defect": "on Windows the declared coverage ladder snapped the alpha bytes of a glyph mask, which left 14 to 34 alpha values retail Firefox never draws",
   "fix": "oss-invisible/core@400ad180d1d3d5b39f666ba4246df93d31f2e30a",
   "pr": "oss-invisible/core#527",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "replaced": {
+   "old": "tests/test_coverage_ladder.py::test_on_windows_no_byte_of_a_glyph_mask_is_moved",
+   "why": "the coverage ladder pref and the file of its tests are gone, so no table can snap a glyph byte: what is checked is that no ladder is declared, on both engines",
+   "pr": "oss-invisible/core#PR-OF-THIS-MERGE"
+  }
  },
  {
-  "test": "tests/test_coverage_ladder.py::test_a_pinned_ladder_is_refused_on_windows_with_the_reason",
+  "test": "tests/test_profile.py::test_a_pinned_coverage_ladder_is_refused_on_both_engines",
   "os": [
    "linux",
    "windows"
@@ -3936,7 +3941,12 @@
   "defect": "a pin of font.alpha_ladder was taken on Windows, where no pref reads it (DirectWrite draws the edges): it changed nothing and said nothing",
   "fix": "oss-invisible/core@bb5514d5d5f9b38ea68f7eab4dba42262568c7f5",
   "pr": "oss-invisible/core#540",
-  "added": "2026-12-26"
+  "added": "2026-12-26",
+  "replaced": {
+   "old": "tests/test_coverage_ladder.py::test_a_pinned_ladder_is_refused_on_windows_with_the_reason",
+   "why": "the coverage ladder and its profile field are gone, so the pin names no field: it is refused on both engines, not only on Windows",
+   "pr": "oss-invisible/core#PR-OF-THIS-MERGE"
+  }
  },
  {
   "test": "tests/test_release_proof.py::test_the_first_core_of_an_engine_is_proved_with_the_head_of_the_wrappers_pull_request",

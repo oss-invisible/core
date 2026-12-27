@@ -16,6 +16,7 @@ from test_every_value_of_a_seed_is_held import (
     DISK_FIELDS,
     FOUR_FIELDS,
     _held_before_the_platform_authenticator,
+    _with_the_coverage_ladder,
     _without_the_data_of_engine_162,
     _without_the_platform_authenticator,
 )
@@ -31,6 +32,7 @@ def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name
     and no other pref moved."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
     monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
+    _with_the_coverage_ladder(monkeypatch)
     _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real = judge.with_the_ladder_of_before(judge._prefs)
@@ -49,6 +51,7 @@ def test_the_prefs_of_a_set_are_the_ones_of_before_the_gpu_pref_but_for_its_name
 def test_without_the_prefs_of_one_build_the_prefs_are_the_ones_of_before(pins, monkeypatch):
     """F374 and its class add prefs with one value for every seed: without them the prefs of every seed of the gate are the bytes of before,
     so no seed became another machine."""
+    _with_the_coverage_ladder(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     _without_the_data_of_engine_162(monkeypatch)
     real = judge._prefs
@@ -70,6 +73,7 @@ def test_without_the_prefs_of_the_windows_build_the_prefs_are_the_ones_of_before
     commit (6ee54375) took the digests of `HELD` again and not these."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
     monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
+    _with_the_coverage_ladder(monkeypatch)
     _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real = judge.with_the_ladder_of_before(judge._prefs)
@@ -90,6 +94,7 @@ def test_the_profile_of_a_set_with_a_pin_is_the_one_of_before_the_four_accessibi
     keys moved, no seed has another value of any other field. The generic-family table and the font manifest of before are put back the same way."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
     monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
+    _with_the_coverage_ladder(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real = judge.values
 
@@ -119,6 +124,7 @@ def test_without_the_last_changes_of_the_78_every_digest_is_the_one_of_before(pi
     the scale."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
     monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
+    _with_the_coverage_ladder(monkeypatch)
     _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real_prefs, real_values = judge.with_the_ladder_of_before(judge._prefs), judge.values
@@ -150,6 +156,7 @@ def test_with_the_noise_seed_of_eight_put_back_every_digest_is_the_one_of_before
     set has the digest `HELD` had before. The prefs and the profile of then had the manifest without the localized names."""
     monkeypatch.setenv(judge.NOISE_AS_BEFORE, "1")
     monkeypatch.setenv(judge.HEVC_AS_BEFORE, "1")
+    _with_the_coverage_ladder(monkeypatch)
     _without_the_data_of_engine_162(monkeypatch)
     _without_the_platform_authenticator(monkeypatch)
     real_prefs, real_values = judge.with_the_ladder_of_before(judge._prefs), judge.values
