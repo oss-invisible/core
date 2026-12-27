@@ -9,15 +9,18 @@ and what is no gesture are not here: they scroll as before. A drag is one until 
 """
 from __future__ import annotations
 
-import time
 from typing import Callable, Optional
 
 from . import waiting
 
 #: Wheel series of one action at most: the page can move the element away each time.
 _TURNS = 3
-#: A wheel scroll is smooth: the point is read until it stands still.
-_LOOK_S, _LOOKS = 0.06, 30
+#: A wheel scroll is smooth: the point is read until it is the same across two frames of the page, `_LOOKS` times at most.
+#: A point still where the series found it is believed only from the `_STARTS`th look: the scroll takes frames to begin.
+_LOOKS, _STARTS = 60, 8
+#: Two frames of the top document, from its utility world. A hidden document draws none, and none is waited for.
+_FRAMES_JS = ("document.hidden || new Promise(done => requestAnimationFrame(() => requestAnimationFrame("
+              "() => done(true))))")
 #: The budget of a series when the hand names none, the one of `mouse.wheel`.
 _BUDGET_S = 1.5
 #: Where in the visible part of a box the pointer may rest, as fractions of it.
@@ -193,17 +196,20 @@ class Reach:
         found = self._levels(element)
         if found is None:
             return False
-        levels, own, shift = found
-        nonce = actions.acts.next("reach")
-        rng = _rng(actions.session_seed, "reach-spot", nonce)
-        verdict = decide(levels, point, rng.uniform(0.35, 0.65))
-        self.point_in_view = verdict is None
-        if verdict is None or verdict[1] is None or self._turns <= 0:
-            return False
-        level, dy = verdict
-        rhythm = ReachRhythm(actions.session_seed, nonce)
-        budget = self._budget(dy, rhythm)
-        spot = None if budget is None else self._spot(element, levels, level, own, shift, dy, rng)
+        levels, where = found
+        try:
+            nonce = actions.acts.next("reach")
+            rng = _rng(actions.session_seed, "reach-spot", nonce)
+            verdict = decide(levels, point, rng.uniform(0.35, 0.65))
+            self.point_in_view = verdict is None
+            if verdict is None or verdict[1] is None or self._turns <= 0:
+                return False
+            level, dy = verdict
+            rhythm = ReachRhythm(actions.session_seed, nonce)
+            budget = self._budget(dy, rhythm)
+            spot = None if budget is None else self._spot(levels, level, where, dy, rng)
+        finally:
+            self._release(where, element)
         if spot is None:
             self._turns = 0
             return False
@@ -217,7 +223,7 @@ class Reach:
         actions.wheel(0.0, dy, plan=rhythm.plan(plan), budget_s=budget, notch_floor=rhythm.floor_ms,
                       now=self.hand.now, sleep=self.hand.sleep)
         self.away = True  # the element moved under the pointer, or from it
-        after = self._settled(element)
+        after = self._settled(element, point)
         self._turns -= 1
         if after is not None and abs(after[0] - point[0]) < 1 and abs(after[1] - point[1]) < 1:
             self._turns = 0  # the page does not scroll for a wheel
@@ -235,19 +241,53 @@ class Reach:
         return True
 
     def _levels(self, element: str) -> Optional[tuple]:
-        """The boxes of `element` in the main frame's px, how many are its frame's own, and where its frame starts."""
+        """The boxes that clip `element` in the main frame's px, the inner first, and for each the document that holds it,
+        as `(frame, node, index, origin)`, what SPOT_JS is asked. An element of a frame is clipped by its own document and
+        then, at every frame above, by what clips the frame that holds it: a frame in a scrolled frame is out of view while
+        its box still has a place in the main frame's viewport. None: a scaled or turned frame (its px are not the page's),
+        or a frame whose element is not found."""
         inj, main = self.actions.inj, self.actions.lifecycle.main_frame
-        levels = inj.call(self.frame, BOXES_JS, {"objectId": element})
-        if self.frame == main:
-            return levels, len(levels), (0.0, 0.0)
-        here = inj.frame_origin(self.frame)
-        ex, ey = here.get("ex"), here.get("ey")
-        if ex and ey and max(abs(ex["x"] - 1), abs(ex["y"]), abs(ey["x"]), abs(ey["y"] - 1)) > 1e-3:
-            return None  # a scaled or turned frame: its px are not the page's
-        moved = [dict(box, left=box["left"] + here["x"], top=box["top"] + here["y"]) for box in levels]
-        return moved + inj.call(main, BOXES_JS, None), len(levels), (here["x"], here["y"])
+        levels, where, frame, node = [], [], self.frame, element
+        while True:
+            x = y = 0.0
+            if frame != main:
+                here = inj.frame_origin(frame)
+                ex, ey = here.get("ex"), here.get("ey")
+                if ex and ey and max(abs(ex["x"] - 1), abs(ex["y"]), abs(ey["x"]), abs(ey["y"] - 1)) > 1e-3:
+                    break
+                x, y = here["x"], here["y"]
+            for index, box in enumerate(inj.call(frame, BOXES_JS, {"objectId": node})):
+                levels.append(dict(box, left=box["left"] + x, top=box["top"] + y))
+                where.append((frame, node, index, (x, y)))
+            if frame == main:
+                return levels, where
+            parent = self.actions.lifecycle.frames[frame].parent
+            node = self._owner(parent, frame)
+            if node is None:
+                break
+            frame = parent
+        self._release(where, element)
+        return None
 
-    def _spot(self, element, levels, level, own, shift, dy, rng) -> Optional[tuple]:
+    def _owner(self, parent: str, child: str) -> Optional[str]:
+        """The element of `parent` whose frame is `child`, a handle the caller disposes."""
+        actions = self.actions
+        found = None
+        for handle in actions.inj.query_selector_all(parent, "iframe, frame, object, embed"):
+            if found is None:
+                told = actions.c.send("Page.describeNode", {"frameId": parent, "objectId": handle},
+                                      session=actions.session, timeout=None)
+                if told.get("contentFrameId") == child:
+                    found = handle
+                    continue
+            actions.inj.dispose(parent, handle)
+        return found
+
+    def _release(self, where: list, element: str) -> None:
+        for frame, node in {(frame, node) for frame, node, _i, _o in where if node != element}:
+            self.actions.inj.dispose(frame, node)
+
+    def _spot(self, levels, level, where, dy, rng) -> Optional[tuple]:
         """Where the pointer rests to turn the wheel of box `level`: where it is, if that will do."""
         left, top, right, bottom = shown(levels)[level]
         points = [(left + (right - left) * fx, top + (bottom - top) * fy) for fx in _SPOTS for fy in _SPOTS]
@@ -258,11 +298,8 @@ class Reach:
             points = [p for p in points if abs(p[0] - here[0]) + abs(p[1] - here[1]) >= _BESIDE]
         elif here != (0, 0) and _inside(here, (left, top, right, bottom)):
             points.insert(0, here)
-        if level < own:
-            frame, node, index, (sx, sy) = self.frame, {"objectId": element}, level, shift
-        else:
-            frame, node, index, sx, sy = self.actions.lifecycle.main_frame, None, level - own, 0.0, 0.0
-        found = self.actions.inj.call(frame, SPOT_JS, node, index, dy, [[x - sx, y - sy] for x, y in points])
+        frame, node, index, (sx, sy) = where[level]
+        found = self.actions.inj.call(frame, SPOT_JS, {"objectId": node}, index, dy, [[x - sx, y - sy] for x, y in points])
         return points[found] if found >= 0 else None
 
     def _budget(self, dy: float, rhythm) -> Optional[float]:
@@ -278,15 +315,16 @@ class Reach:
             return None
         return min(budget, left / 2.0)
 
-    def _settled(self, element: str):
-        """The point once it stands still."""
-        sleep = self.hand.sleep or time.sleep
+    def _settled(self, element: str, start):
+        """The point once it stands still; `start` is where it was before the series."""
+        top = self.actions.lifecycle.main_frame
         last = None
         for i in range(_LOOKS):
             waiting.about_to_wait(False)
-            sleep(_LOOK_S)
+            left = self.deadline.left()
+            self.actions.inj.evaluate(top, _FRAMES_JS, timeout=30.0 if left is None else max(left, 0.1))
             point = self.actions._center_point(self.frame, element, self.position, self.deadline)
-            if i and point == last:
+            if i and point == last and (point != start or i >= _STARTS):
                 break
             last = point
             if self.deadline.passed():

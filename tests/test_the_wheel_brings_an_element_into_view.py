@@ -8,6 +8,8 @@ No browser starts here: the real `Actions` over the clock and the engine of `_st
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from _stroke_fakes import Clock, Engine
@@ -89,7 +91,7 @@ class Page:
 
 def _actions(monkeypatch, *, top=1500.0, room=2000.0, seed=7, engine_approach=True):
     clock = Clock()
-    for module in (actions_module, _pacing, _reach_by_wheel):
+    for module in (actions_module, _pacing):
         monkeypatch.setattr(module, "time", clock)
     page = Page(top, room)
     engine = Engine(clock, answer=page.answer)
@@ -233,3 +235,77 @@ def test_a_box_the_wheel_does_not_move_is_left_to_the_engine():
 def test_each_box_shows_only_what_the_ones_around_it_show():
     inner, outer = _box(0, 600, 300, 400), _box(0, 0, WIDTH, HEIGHT)
     assert shown([inner, outer]) == [(0, 600, 300, HEIGHT), (0, 0, WIDTH, HEIGHT)]
+
+
+def test_the_boxes_of_an_element_of_a_nested_frame_are_those_of_every_frame_above():
+    """A frame scrolled out of view inside another frame has a place in the main frame's viewport all the same: without the
+    boxes of the frame between, the wheel turned the main page and the frame stayed out of view."""
+    disposed = []
+
+    def box(width, height):
+        return {"left": 0.0, "top": 0.0, "width": width, "height": height, "wheel": True, "up": 100.0, "down": 100.0}
+
+    viewports = {("inner", "element"): box(400.0, 300.0), ("mid", "iframe-inner"): box(900.0, 400.0),
+                 ("main", "iframe-mid"): box(1280.0, 720.0), ("main", None): box(1280.0, 720.0)}
+    injected = SimpleNamespace(
+        call=lambda frame, declaration, node: [viewports[frame, node and node["objectId"]]],
+        frame_origin=lambda frame: {"inner": {"x": 310.0, "y": -280.0}, "mid": {"x": 10.0, "y": 200.0}}[frame],
+        query_selector_all=lambda frame, selector: {"mid": ["other", "iframe-inner"], "main": ["iframe-mid"]}[frame],
+        dispose=lambda frame, element: disposed.append((frame, element)))
+    content = {"iframe-inner": "inner", "iframe-mid": "mid"}
+    connection = SimpleNamespace(
+        send=lambda method, params, **kw: {"contentFrameId": content.get(params["objectId"])})
+    lifecycle = SimpleNamespace(main_frame="main", frames={"inner": SimpleNamespace(parent="mid"),
+                                                            "mid": SimpleNamespace(parent="main")})
+    actions = SimpleNamespace(inj=injected, c=connection, session="S", lifecycle=lifecycle)
+    found = _reach_by_wheel.Reach(actions, None, "inner", None, None)._levels("element")
+    levels = found[0]
+    assert len(levels) == 3, "a frame above the element's is not in the boxes"
+    # The point stands above the viewport of the middle frame: that is the box the wheel turns.
+    level, dy = _reach_by_wheel.decide(levels, (400.0, -100.0), 0.5)
+    assert (level, dy < 0) == (1, True)
+    assert [(frame, node) for frame, node, _index, _origin in found[1]] == [
+        ("inner", "element"), ("mid", "iframe-inner"), ("main", "iframe-mid")]
+    assert disposed == [("mid", "other")]
+
+
+@pytest.mark.parametrize("frame, asked", [("main", [("visible", "stable"), "scroll"]),
+                                          ("child", [("visible",), "scroll", ("stable",)])])
+def test_a_frames_element_is_asked_to_stand_still_once_it_is_in_view(monkeypatch, frame, asked):
+    """A frame scrolled out of its parent draws from the throttled refresh driver: `stable`, two frames, waited for more
+    than the action had."""
+    a, _engine, page, _clock = _actions(monkeypatch, top=100.0, engine_approach=False)
+    log = []
+
+    def states(frame_id, element, wanted, unless_hidden=False):
+        log.append(tuple(wanted))
+        return {"ok": True}
+
+    page.element_states = states
+    page.scroll_into_view = lambda frame_id, element, rect=None: log.append("scroll")
+    a._retry("#far", lambda f, element, point: point, frame_id=frame, states=["visible", "stable"])
+    assert log == asked
+
+
+@pytest.mark.parametrize("seed", [1, 7, 99, 4242, 31337])
+def test_the_hand_holds_still_from_the_last_notch_of_a_reach(monkeypatch, seed):
+    a, _engine, _page, _clock = _actions(monkeypatch, seed=seed)
+    paced = ReachRhythm(seed, 1).plan(a.hand_plan())
+    for series in range(10):
+        steps = paced(8, series)
+        assert sum(step.kind == "wheel" for step in steps) == 8
+        assert steps[-1].kind == "wheel", steps[-4:]
+
+
+def test_the_box_is_waited_on_by_the_frames_of_the_page_until_it_stands():
+    # the scroll begins three looks late, then runs for two
+    points = iter([(1.0, 100.0), (1.0, 100.0), (1.0, 100.0), (1.0, 60.0), (1.0, 40.0), (1.0, 40.0)])
+    asked = []
+    actions = SimpleNamespace(
+        inj=SimpleNamespace(evaluate=lambda frame, expression, **kw: asked.append((frame, expression))),
+        lifecycle=SimpleNamespace(main_frame="main"), _center_point=lambda *a: next(points))
+    deadline = SimpleNamespace(left=lambda: None, passed=lambda: False)
+    reach = _reach_by_wheel.Reach(actions, SimpleNamespace(), "child", None, deadline)
+    assert reach._settled("element", (1.0, 100.0)) == (1.0, 40.0)
+    assert len(asked) == 6
+    assert all(frame == "main" and "requestAnimationFrame" in expression for frame, expression in asked)

@@ -337,6 +337,14 @@ class Actions:
                        point[1] - min(p["y"] for p in corners))
 
     # ── the loop ────────────────────────────────────────────────────────────
+    def _states(self, frame_id: str, element: str, states: list) -> dict:
+        """`element_states`, with a covered page brought to the front first (see `_retry`)."""
+        result = self.inj.element_states(frame_id, element, states, unless_hidden=True)
+        if result.get("hidden"):
+            self.c.post("Page.bringToFront", {}, session=self.session)
+            result = self.inj.element_states(frame_id, element, states)
+        return result
+
     def _retry(self, selector: str, run, *, states=None,
                timeout: Optional[float] = 30.0, frame_id: Optional[str] = None,
                position=None, element_id: Optional[str] = None,
@@ -426,6 +434,11 @@ class Actions:
             # have done something, and a world that vanished is no longer a
             # reason to start over (see the `ContextDestroyed` branch below).
             acting = False
+            # An element of a frame is asked whether it stands still only once it is in view: a frame of another site that its
+            # parent has scrolled out of view draws from the throttled refresh driver (`PresShell::ComputeActiveness`), whose
+            # interval doubles each round, and the two frames `stable` waits for do not come within the action's time.
+            later = bool(states) and "stable" in states and not force and needs_point and f != self.lifecycle.main_frame
+            now = [state for state in states if state != "stable"] if later else states
             try:
                 if element_id is not None:
                     # The caller's node, fixed. Not re-queried and not ours.
@@ -451,10 +464,7 @@ class Actions:
                     # engine only brought the tab forward with the first input event, after this wait. So the tab is chosen first, as a
                     # user chooses it before moving the mouse, and only when the page says it is hidden: a page in front gets no command,
                     # and another page driven at the same time keeps its focus. A page that stays hidden waits as before.
-                    result = self.inj.element_states(f, element, states, unless_hidden=True)
-                    if result.get("hidden"):
-                        self.c.post("Page.bringToFront", {}, session=self.session)
-                        result = self.inj.element_states(f, element, states)
+                    result = self._states(f, element, now)
                     if not result.get("ok"):
                         reason = "missing %s" % result.get("missing",
                                                             "a state")
@@ -505,6 +515,12 @@ class Actions:
                                       "scrolled it in and starting over")
                             continue
                         point = moved
+                    if later and point is not None:
+                        result = self._states(f, element, ["stable"])
+                        if not result.get("ok"):
+                            reason = "missing %s" % result.get("missing", "a state")
+                            continue
+                        point = self._center_point(f, element, position, deadline)
                     if point is None:
                         reason = "the element has no quad (it isn't visible)"
                     elif trial:
