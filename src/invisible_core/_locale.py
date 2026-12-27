@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from ._exit import network_identity
+from ._firefox_locales import FIREFOX_BUILDS as _FIREFOX_BUILDS
 from ._floats import exact_sum
 
 if TYPE_CHECKING:
@@ -174,20 +175,6 @@ _ACCEPT_LANG_NO_EN = {
     "szl": "szl, pl-PL, pl, en, de",
 }
 
-
-#: The locales Firefox 151 ships: `browser/locales/shipped-locales` of the
-#: firefox-36 source (stealth/151), without the macOS-only ja-JP-mac. A
-#: Firefox "of a country" is one of these builds and nothing else: there is no
-#: en-AU, de-DE, es-CO or zh-HK build, so a list starting with one of those is
-#: a list no real Firefox produces.
-_FIREFOX_BUILDS = frozenset("""
-    ach af an ar ast az be bg bn br bs ca ca-valencia cak cs cy da de dsb el
-    en-CA en-GB en-US eo es-AR es-CL es-ES es-MX et eu fa ff fi fr fur fy-NL
-    ga-IE gd gl gn gu-IN he hi-IN hr hsb hu hy-AM ia id is it ja ka kab kk km
-    kn ko lij lt lv mk mr ms my nb-NO ne-NP nl nn-NO oc pa-IN pl pt-BR pt-PT rm
-    ro ru sat sc sco si sk skr sl son sq sr sv-SE szl ta te tg th tl tr trs uk
-    ur uz vi xh zh-CN zh-TW
-""".split())
 
 #: ISO 3166 country -> the Firefox builds people in that country run, with
 #: the percentage of Firefox desktop users on each. Firefox derives every
@@ -428,9 +415,15 @@ def _country_build(country: str, egress_ip: Optional[str]) -> str:
     return shares[-1][0]
 
 
-#: The region of the languages Firefox builds once per region, for a tag whose country does not choose: CLDR likely subtags
-#: (``en`` -> ``en_Latn_US``, ``es`` -> ``es_Latn_ES``, ``pt`` -> ``pt_Latn_BR``).
-_LIKELY_BUILD = {"en": "en-US", "es": "es-ES", "pt": "pt-BR"}
+def _likely_build(language: str) -> str:
+    """The build of ``language`` that the most Firefox users of the report run: the greatest sum of its shares over the
+    countries of `_COUNTRY_FIREFOX_BUILDS`. It answers for a tag whose country does not choose, in the languages Firefox
+    builds once per region (en, es, pt).
+    """
+    def total(build: str) -> float:
+        return exact_sum(share for shares in _COUNTRY_FIREFOX_BUILDS.values() for name, share in shares if name == build)
+
+    return max((total(build), build) for build in _FIREFOX_BUILDS if build.split("-")[0] == language)[1]
 
 
 def _build_of(tag: str) -> str:
@@ -438,8 +431,8 @@ def _build_of(tag: str) -> str:
 
     The tag itself, ``language-REGION`` or ``language``, whichever is a build; else the only build of the language. Chinese
     is chosen by script (Traditional is ``zh-TW``). English, Spanish and Portuguese take the build with the highest share in
-    the tag's country (`_COUNTRY_FIREFOX_BUILDS`), else the likely region. A language no build ships runs the build most
-    people of the tag's country run, else en-US.
+    the tag's country (`_COUNTRY_FIREFOX_BUILDS`), else the one most users of all countries run. A language no build ships
+    runs the build most people of the tag's country run, else en-US.
     """
     parts = tag.replace("_", "-").split("-")
     lang = parts[0].lower()
@@ -459,7 +452,7 @@ def _build_of(tag: str) -> str:
     shares = _COUNTRY_FIREFOX_BUILDS.get(region, ())
     if builds:
         in_country = [(weight, build) for build, weight in shares if build in builds]
-        return max(in_country)[1] if in_country else _LIKELY_BUILD[lang]
+        return max(in_country)[1] if in_country else _likely_build(lang)
     return max(shares, key=lambda share: share[1])[0] if shares else DEFAULT_LOCALE
 
 
