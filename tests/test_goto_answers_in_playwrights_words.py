@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 
+from _listening import Listening
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.injected import UTILITY_WORLD, FrameDetached, InjectedScript
 from invisible_core.juggler.lifecycle import Lifecycle
@@ -22,7 +23,7 @@ URL = "http://a.test/"
 LOG = '  - navigating to "%s", waiting until "%s"'
 
 
-class _Navigation(EventListeners):
+class _Navigation(Listening, EventListeners):
     """A `Page.navigate` that starts in `frame` and never commits."""
 
     def __init__(self, frame):
@@ -69,6 +70,7 @@ class _OneSleep:
 
 def tree(connection):
     lifecycle = Lifecycle(connection, S)
+    lifecycle.context_listens(("networkIdle",))
     connection.dispatch_event("Page.frameAttached", {"frameId": "F1"}, S)
     connection.dispatch_event("Page.frameAttached", {"frameId": "F2", "parentFrameId": "F1"}, S)
     return lifecycle

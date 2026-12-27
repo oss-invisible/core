@@ -23,13 +23,14 @@ import time
 
 import pytest
 
+from _listening import Listening
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle, NavigationInterrupted
 
 pytestmark = pytest.mark.unit
 
 
-class FakeConnection(EventListeners):
+class FakeConnection(Listening, EventListeners):
     def __init__(self, responses=None):
         super().__init__()
         self._responses = responses or {}
@@ -43,7 +44,9 @@ class FakeConnection(EventListeners):
 
 def lifecycle(responses=None):
     c = FakeConnection(responses)
-    return c, Lifecycle(c, "S1")
+    v = Lifecycle(c, "S1")
+    v.context_listens(("networkIdle",))
+    return c, v
 
 
 def events(v, *pairs):
