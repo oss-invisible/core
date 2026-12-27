@@ -25,7 +25,8 @@ import pytest
 
 from invisible_core.juggler import actions as actions_module
 from invisible_core.juggler import deadline as deadline_module
-from invisible_core.juggler._behaviour import DOUBLE_CLICK_TIME_MS, PageActs, TypingPersona, plan_hesitation
+from invisible_core.juggler._behaviour import (DOUBLE_CLICK_TIME_MS, _PRESS_AGAIN_OVER_MS, PageActs, TypingPersona,
+                                               plan_hesitation)
 from invisible_core.juggler.actions import ActionMissed, ElementNotActionable
 from invisible_core.juggler.injected import ContextDestroyed
 
@@ -206,9 +207,9 @@ def test_the_hand_stops_before_it_presses_again(monkeypatch):
     driver = _driver([(_down(), _up(kept=False)), _A_CLICK])
     driver.typing_persona = TypingPersona.from_seed(7)
     driver.click("#b")
-    hesitation = plan_hesitation(driver.typing_persona, "press-again", PageActs().next("press-again")) / 1000.0
-    # the hesitation comes on top of the double-click time, which alone is longer than what a short hesitation leaves
-    assert any(pause > DOUBLE_CLICK_TIME_MS / 1000.0 + hesitation for pause in slept)
+    hesitation = plan_hesitation(driver.typing_persona, "press-again", PageActs().next("press-again"))
+    # one hesitation of the typist, on top of the double-click time
+    assert (DOUBLE_CLICK_TIME_MS + _PRESS_AGAIN_OVER_MS + hesitation) / 1000.0 in slept
 
 
 class _Clocked(_Engine):
