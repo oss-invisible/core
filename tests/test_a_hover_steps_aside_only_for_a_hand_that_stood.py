@@ -92,3 +92,48 @@ def test_a_second_attempt_is_a_hand_that_stood_still(monkeypatch):
     page.hover("#x", position=POINT, walked=True)
     (_, beside), (_, onto) = _moves(engine)
     assert beside != POINT and onto == POINT
+
+
+def _drawing(page):
+    """Selenium and puppeteer: this side draws the approach. Returns the paths it draws."""
+    drawn, motion = [], page.motion
+
+    class Recorded:
+        def path(self, *args, **kwargs):
+            drawn.append(motion.path(*args, **kwargs))
+            return drawn[-1]
+
+        def __getattr__(self, name):
+            return getattr(motion, name)
+
+    page.engine_approach, page.motion = True, Recorded()
+    return drawn
+
+
+def test_a_drawn_hover_arrives_at_the_instant_its_path_says(monkeypatch):
+    """THE KNOWN-BAD: the arrival was taken off the walk, so the walk ended at the report before it and the commit, which is the
+    arrival, left as soon as that report was answered: the time the path draws between the two was gone."""
+    page, engine = _hovering(monkeypatch, session_seed=4242)
+    page._mouse_event("mousemove", (20.0, 300.0))
+    del engine.sent[:]
+    drawn = _drawing(page)
+    engine.rtt_ms = 0.0  # a slow reply to the report before would cover the wait
+    page.hover("#x", position=POINT)
+    moves = [(t, p) for t, method, p in engine.sent if method == "Page.dispatchMouseEvent"]
+    (first, opening), (arrival, onto) = moves[0], moves[-1]
+    assert (onto["x"], onto["y"]) == POINT and "at" not in onto, "the last move is the hover's own, outside the walk"
+    start = first - opening["at"] / 1000.0
+    assert (arrival - start) * 1000.0 == pytest.approx(drawn[0][-1].t_ms, abs=0.01)
+
+
+def test_a_drawn_hover_whose_path_is_only_the_arrival_waits_for_it_and_then_steps_aside(monkeypatch):
+    page, engine = _hovering(monkeypatch, session_seed=4242)
+    page._mouse_event("mousemove", (169.1, 120.0))  # under a pixel away: its path is the arrival alone
+    del engine.sent[:]
+    drawn = _drawing(page)
+    start = engine.clock.t
+    page.hover("#x", position=POINT)
+    (left, beside), (_back, onto) = _moves(engine)
+    assert beside != POINT and onto == POINT
+    assert len(drawn[0]) == 2 and drawn[0][-1].t_ms > 0, "the start and the arrival, some time apart"
+    assert (left - start) * 1000.0 >= drawn[0][-1].t_ms - 0.01
