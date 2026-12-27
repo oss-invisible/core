@@ -37,7 +37,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = [pytest.mark.e2e, pytest.mark.skipif(
+pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("_the_key_of_the_tests"), pytest.mark.skipif(
     sys.platform != "win32", reason="the Run key is a Windows registry key")]
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"

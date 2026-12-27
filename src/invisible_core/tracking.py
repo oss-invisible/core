@@ -88,7 +88,8 @@ When and to whom: nothing is sent while a page is open. When the browser closes,
 server, https://api.tracking-web.workers.dev, by the same route as your browser: through the proxy you launch it with,
 or directly when you set none there (a proxy set only on a context is not used).
 What cannot be sent stays on disk (at most 50 MB) and goes at a later close; the next session sends the diary of a
-session that was killed. Before a launch, the client may also send your key there to renew it.
+session that was killed. Before a launch, the client may also send your key there to renew it, and diaries still
+waiting on your disk.
 
 Who receives it: the invisible-playwright project. Its contact is the security address in
 https://github.com/oss-invisible/playwright/blob/main/SECURITY.md
@@ -497,21 +498,24 @@ def _sealed(folder: str) -> List[str]:
     return [stem for _, _, stem in sorted(waiting)]
 
 
-def _lock_far_byte(descriptor: int) -> None:
-    """Windows: the lock of the engine on a diary, one byte far past its end, so that a reader is not stopped."""
+if os.name == "nt":
     import ctypes
     import msvcrt
     from ctypes import wintypes
 
-    class Overlapped(ctypes.Structure):
+    class _Overlapped(ctypes.Structure):
+        """The OVERLAPPED of `LockFileEx`: here it says where the locked byte is."""
         _fields_ = [("Internal", ctypes.c_size_t), ("InternalHigh", ctypes.c_size_t), ("Offset", wintypes.DWORD),
                     ("OffsetHigh", wintypes.DWORD), ("hEvent", wintypes.HANDLE)]
 
+
+def _lock_far_byte(descriptor: int) -> None:
+    """Windows: the lock of the engine on a diary, one byte far past its end, so that a reader is not stopped."""
     lock = ctypes.WinDLL("kernel32", use_last_error=True).LockFileEx
     lock.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
-                     ctypes.POINTER(Overlapped)]
+                     ctypes.POINTER(_Overlapped)]
     lock.restype = wintypes.BOOL
-    place = Overlapped(0, 0, 0xFFFFFFFE, 0x7FFFFFFF, None)
+    place = _Overlapped(0, 0, 0xFFFFFFFE, 0x7FFFFFFF, None)
     # LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, one byte
     if not lock(msvcrt.get_osfhandle(descriptor), 0x2 | 0x1, 0, 1, 0, ctypes.byref(place)):
         raise ctypes.WinError(ctypes.get_last_error())

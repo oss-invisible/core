@@ -8,7 +8,7 @@ import os
 
 import pytest
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("_the_key_of_the_tests")]
 
 SEED = 42
 POLICY = "default-src 'none'; script-src 'self'"

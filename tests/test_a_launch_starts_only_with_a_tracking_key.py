@@ -285,6 +285,7 @@ class _Slow:
     def __init__(self, head: bytes = b"", drip: bool = False) -> None:
         self.connections: list = []
         self._head, self._drip, self._stop = head, drip, threading.Event()
+        self._pace = tracking.RENEWAL_BUDGET / 25    # between two bytes: far less than one read of the client waits
         self._listener = socket.create_server(("127.0.0.1", 0))
         self.port = self._listener.getsockname()[1]
         self.url = "http://127.0.0.1:%d" % self.port
@@ -303,7 +304,7 @@ class _Slow:
         try:
             taken.recv(65536)
             taken.sendall(self._head)
-            while self._drip and not self._stop.wait(0.2):
+            while self._drip and not self._stop.wait(self._pace):
                 taken.sendall(b"a")
         except OSError:
             pass
@@ -328,31 +329,60 @@ def slow():
         peer.close()
 
 
+@pytest.fixture
+def waits(monkeypatch):
+    """For each request a launch makes aside: how long the launch waits for it, which is all the request may cost it, and
+    why it ended when it ended without an answer."""
+    noted = {"waited": [], "failed": []}
+    join, within = threading.Thread.join, tracking._post_within
+
+    def joined(thread, timeout=None):
+        if thread.name == "tracking-request":
+            noted["waited"].append(timeout)
+        join(thread, timeout)
+
+    def asked(seconds, url, **options):
+        try:
+            return within(seconds, url, **options)
+        except tracking.TrackingError as exc:
+            noted["failed"].append(str(exc))
+            raise
+
+    monkeypatch.setattr(threading.Thread, "join", joined)
+    monkeypatch.setattr(tracking, "_post_within", asked)
+    return noted
+
+
+@pytest.mark.timeout(60)    # a launch a peer can hold for ever ends here
 @pytest.mark.parametrize("head, drip, through_a_proxy", [
     (b"", False, False),
     (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4096\r\n\r\n", True, False),
     (b"", False, True),
     (b"HTTP/1.1 200 Connection established\r\nX-Slow: ", True, True),
 ], ids=["a silent server", "a dripping server", "a silent proxy", "a dripping proxy"])
-def test_a_renewal_costs_a_launch_five_seconds_at_most(slow, tmp_path, head, drip, through_a_proxy):
+def test_a_renewal_costs_a_launch_five_seconds_at_most(slow, tmp_path, waits, head, drip, through_a_proxy):
+    assert tracking.RENEWAL_BUDGET == 5.0
     peer = slow(head, drip)
     old = _key("tracked", NOW - DAY, "https://keys.invalid" if through_a_proxy else peer.url)
     proxy = ProxyEndpoint("http", "127.0.0.1", peer.port, "", "", ()) if through_a_proxy else None
     folder = _stored(tmp_path, old)
-    started = time.monotonic()
     assert tracking.ensure_key(folder, proxy=proxy, now=NOW) == old
-    took = time.monotonic() - started
     assert len(peer.connections) == 1
-    assert 4 <= took < 5 * 1.2, "five seconds in all, with a fifth of margin for a loaded machine: %.1f s" % took
+    assert waits["waited"] == [tracking.RENEWAL_BUDGET], "one wait, and it is all a renewal may cost a launch"
+    failed, = waits["failed"]    # it ended for time, not on something the peer answered
+    assert "no answer within 5 seconds" in failed or "timed out" in failed, failed
+    if drip:    # each byte starts the wait of a read again: only the budget of the whole request ends this one
+        assert "no answer within 5 seconds" in failed, failed
 
 
-def test_a_launch_with_less_time_left_waits_less_for_a_renewal(slow, tmp_path):
+@pytest.mark.timeout(60)
+def test_a_launch_with_less_time_left_waits_less_for_a_renewal(slow, tmp_path, waits):
     peer = slow()
     old = _key("tracked", NOW - DAY, peer.url)
     folder = _stored(tmp_path, old)
-    started = time.monotonic()
-    assert tracking.ensure_key(folder, timeout=1.0, now=NOW) == old
-    assert time.monotonic() - started < 3
+    left = tracking.RENEWAL_BUDGET / 5
+    assert tracking.ensure_key(folder, timeout=left, now=NOW) == old
+    assert waits["waited"] == [left] and len(peer.connections) == 1, "what the launch had left, and no more"
 
 
 @pytest.mark.parametrize("kind, expires", [("tracked", NOW - DAY), ("lab", NOW - DAY), ("paid", NOW + DAY)])
@@ -545,22 +575,24 @@ def test_a_diary_another_sender_holds_is_left_to_it(tmp_path, server):
     assert [path for path, _, _ in server.requests].count("/v1/diary") == 1
 
 
-def test_sending_the_waiting_diaries_ends_when_its_time_does(tmp_path, server, monkeypatch):
+@pytest.mark.timeout(60)
+def test_sending_the_waiting_diaries_ends_when_its_time_does(tmp_path, server, monkeypatch, waits):
     assert tracking.SEND_BUDGET == 60.0
     monkeypatch.setattr(tracking, "SEND_BUDGET", 1.0)
     server.answers["/v1/keys/renew"] = [_NO_DIARIES]
     server.answers["/v1/diary"] = [(200, {"key": None})]
     let_go = threading.Event()
-    server.during = lambda path: let_go.wait(10) if path == "/v1/diary" else None
+    server.during = lambda path: let_go.wait() if path == "/v1/diary" else None    # this server answers no diary
     folder = _stored(tmp_path, _key("tracked", NOW - DAY, server.url))
     stems = [_diary(folder, 1), _diary(folder, 2)]
-    started = time.monotonic()
     try:
         with pytest.raises(tracking.TrackingError, match="do not reach the server"):
             tracking.ensure_key(folder, now=NOW)
     finally:
         let_go.set()
-    assert time.monotonic() - started < 5
+    renewal, sending = waits["waited"]
+    assert renewal == tracking.RENEWAL_BUDGET and 0 < sending <= tracking.SEND_BUDGET, "the diary got what was left"
+    assert [path for path, _, _ in server.requests].count("/v1/diary") == 1, "and the sending ends with it"
     assert all(os.path.exists(stem + ".gz") for stem in stems)
 
 
@@ -738,6 +770,8 @@ def test_the_text_names_what_the_diary_holds_and_has_its_version():
                  "into a field.",
                  "by the same route as your browser: through the proxy you launch it with, or directly when you set none "
                  "there (a proxy set only on a context is not used).",
+                 "Before a launch, the client may also send your key there to renew it, and diaries still waiting on "
+                 "your disk.",
                  "Who receives it: the invisible-playwright project. Its contact is the security address in "
                  "https://github.com/oss-invisible/playwright/blob/main/SECURITY.md",
                  "To have your records deleted, write to that address.",
@@ -944,7 +978,8 @@ def test_the_core_has_a_key_command_of_its_own(tmp_path, server, monkeypatch, ca
     _command_line(monkeypatch, server, tmp_path)
     assert core_command.main(["key"]) == 0
     assert tracking.read_key(str(tmp_path)) == key
-    assert server.agents == ["invisible-core/%s" % __version__] * 2
+    mine = "invisible-core/%s" % __version__
+    assert server.agents == [mine, mine]
     assert "This version of invisible-core starts" in capsys.readouterr().out
 
 
@@ -970,7 +1005,6 @@ def test_the_sign_in_goes_through_the_proxy_of_the_environment(tmp_path, monkeyp
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen(1)
-    listener.settimeout(30)
 
     def serve():
         try:
@@ -981,8 +1015,7 @@ def test_the_sign_in_goes_through_the_proxy_of_the_environment(tmp_path, monkeyp
             asked.append(peer.recv(65536))
             peer.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 
-    serving = threading.Thread(target=serve, daemon=True)
-    serving.start()
+    threading.Thread(target=serve, daemon=True).start()    # what was asked is noted before the 502 goes back
     for name in ("NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
     for name in ("HTTPS_PROXY", "https_proxy"):
@@ -991,7 +1024,6 @@ def test_the_sign_in_goes_through_the_proxy_of_the_environment(tmp_path, monkeyp
     try:
         with pytest.raises(tracking.TrackingError, match="cannot reach tracking.test"):
             tracking.get_key(env, say=lambda _line: None)
-        serving.join(30)
     finally:
         listener.close()
     assert asked and asked[0].startswith(b"CONNECT tracking.test:443 HTTP/1."), asked
