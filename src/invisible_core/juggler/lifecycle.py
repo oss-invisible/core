@@ -69,7 +69,7 @@ STATES = ("commit", "domcontentloaded", "load", "networkidle", "networkidle2")
 _QUIETS = ("networkidle", "networkidle2")
 
 #: The events whose listening makes the engine report a page's requests.
-_NETWORK_EVENTS = frozenset(("request", "response", "requestFinished", "requestFailed", "networkIdle"))
+_NETWORK_EVENTS = frozenset(("request", "response", "requestFinished", "requestFailed", "networkIdle", "webSocket"))
 
 
 class NavigationError(RuntimeError):

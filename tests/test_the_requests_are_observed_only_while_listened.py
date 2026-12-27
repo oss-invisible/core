@@ -159,6 +159,23 @@ def test_a_request_still_running_when_the_listening_starts_holds_networkidle(clo
     page.wait_for_state("F1", "networkidle", timeout=None)
 
 
+@pytest.mark.parametrize("event", ["request", "webSocket"])
+def test_a_listener_of_the_web_sockets_alone_has_networkidle_judged_as_one_of_the_requests(clock, event):
+    """The engine reports the requests of a page to a listener of its WebSockets too (the client reads from them why a handshake
+    was refused), so the quiets are counted from the reply on and a request still running holds them."""
+    engine, page = _loaded(clock)
+    page.listen(object(), (event,))
+    _request(engine, "r1", late=True)
+    while engine.pending:
+        engine.answer(quiet_ms=0)
+    clock.elapse(IDLE_QUIET * 2)
+    assert "networkidle" not in _states(page)
+    engine.say("Network.requestFinished", requestId="r1")
+    clock.elapse(IDLE_QUIET)
+    assert "networkidle" in _states(page)
+    page.wait_for_state("F1", "networkidle", timeout=None)
+
+
 def test_a_request_told_late_breaks_no_silence(clock):
     engine, page = _loaded(clock)
     page.listen(object(), ("request",))
