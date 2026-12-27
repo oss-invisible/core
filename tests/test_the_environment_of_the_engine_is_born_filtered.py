@@ -74,7 +74,7 @@ def test_the_environment_a_client_names_does_not_reach_the_engine(spawned):
 
 def test_the_core_writes_its_own_over_the_clients(spawned):
     env = spawned(env={"GDK_BACKEND": "wayland", "MOZ_ENABLE_WAYLAND": "1", "MOZ_CRASHREPORTER_DISABLE": "0",
-                       "LANG": "ja_JP.UTF-8"}, locale="it-IT")
+                       "LANG": "ja_JP.UTF-8"}, languages="it-IT, it, en-US, en")
     assert env["GDK_BACKEND"] == "x11"
     assert env["MOZ_ENABLE_WAYLAND"] == "0"
     assert env["MOZ_CRASHREPORTER_DISABLE"] == "1"
@@ -91,8 +91,8 @@ def test_composing_twice_is_composing_once():
     from invisible_core import _engine_env
     from invisible_core.launch import build_launch_env
 
-    once = build_launch_env({"intl.locale.requested": "de-CH"}, base_env=dict(HOST, PATH="/usr/bin"), exit_has_no_ipv4=False)
-    assert _engine_env.compose(once, "de-CH") == once
+    once = build_launch_env({"intl.accept_languages": "de-CH, de"}, base_env=dict(HOST, PATH="/usr/bin"), exit_has_no_ipv4=False)
+    assert _engine_env.compose(once, "de-CH, de") == once
 
 
 #: Read by libfontconfig itself: the root and the file of its configuration, its folders, its language, its trace.
