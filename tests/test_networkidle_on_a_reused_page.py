@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import pytest
 
+from _listening import Listening
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import IDLE_QUIET, Lifecycle
 
@@ -23,7 +24,7 @@ pytestmark = pytest.mark.unit
 S = "S1"
 
 
-class FakeConnection(EventListeners):
+class FakeConnection(Listening, EventListeners):
     def send(self, method, params=None, session=None, timeout=30):
         return None
 
@@ -31,6 +32,7 @@ class FakeConnection(EventListeners):
 def _page():
     c = FakeConnection()
     v = Lifecycle(c, S)
+    v.context_listens(("networkIdle",))
     c.dispatch_event("Page.frameAttached", {"frameId": "F1"}, S)
     return c, v
 

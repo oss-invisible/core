@@ -406,16 +406,6 @@
  },
  {
   "kind": "event",
-  "name": "Network.requestFinished",
-  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
- },
- {
-  "kind": "event",
-  "name": "Network.requestWillBeSent",
-  "why": "the core's client reads it (src/invisible_core/juggler) but no e2e of this core drives a page to it; the e2e that drive pages are the wrapper's"
- },
- {
-  "kind": "event",
   "name": "Network.responseReceived",
   "why": "the core's client never reads it; only the Playwright wrapper's server does, and the e2e that reach it are the wrapper's, not this core's"
  },

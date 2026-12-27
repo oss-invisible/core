@@ -30,6 +30,12 @@ THE WAITS, and which event closes each:
                        IDLE_QUIET seconds: pyppeteer's `networkidle2`, which
                        is Chrome's `networkAlmostIdle` (`_settle` too)
 
+⛔ THE ENGINE REPORTS A PAGE'S REQUESTS ONLY WHILE SOMEBODY LISTENS
+(`Lifecycle.listen`, `context_listens`): otherwise the documents arrive and
+nothing else, and no quiet is judged. A wait on a quiet listens by itself.
+What happened while nobody listened is told late (`late`): it may be in
+flight, but it breaks no silence.
+
 ⛔ networkidle IS A STATE LIKE THE OTHERS, kept in `Frame.states` and
 cleared with them, and `announce` hands it to the page so the client hears it
 too. It used to be a predicate evaluated inside `wait_for_state`, which only a
@@ -60,6 +66,10 @@ from .injected import FrameDetached
 IDLE_QUIET = 0.5
 
 STATES = ("commit", "domcontentloaded", "load", "networkidle", "networkidle2")
+_QUIETS = ("networkidle", "networkidle2")
+
+#: The events whose listening makes the engine report a page's requests.
+_NETWORK_EVENTS = frozenset(("request", "response", "requestFinished", "requestFailed", "networkIdle"))
 
 
 class NavigationError(RuntimeError):
@@ -295,7 +305,7 @@ class Wait:
 
     def __init__(self, lifecycle: "Lifecycle", frame_id: str, *, children: bool = False, timeout: Optional[float] = None,
                  deadline: Optional[Deadline] = None, decided: Optional[Callable[[], None]] = None,
-                 ready: Optional[Callable[[], bool]] = None) -> None:
+                 ready: Optional[Callable[[], bool]] = None, quiet: bool = False) -> None:
         self._lifecycle = lifecycle
         self.frame = frame_id
         self.children = children
@@ -311,6 +321,10 @@ class Wait:
         self._left = False
         self._value = None
         self._error: Optional[BaseException] = None
+        #: A wait on a quiet, or on the frames below, needs the page's requests for as long as it lasts (`drop`).
+        self._quiet = quiet
+        if quiet:
+            lifecycle.listen(self, ("networkIdle",))
 
     def follow(self, steps) -> "Wait":
         """What this wait reads, set once: a second call keeps the first."""
@@ -407,6 +421,9 @@ class Wait:
             self._left = True
             if self in self._lifecycle._watches:
                 self._lifecycle._watches.remove(self)
+            quiet, self._quiet = self._quiet, False
+        if quiet:
+            self._lifecycle.listen(self, ())
 
     def __enter__(self) -> "Wait":
         return self
@@ -449,6 +466,19 @@ class Lifecycle:
         #: where networkidle2's quiet is measured from.
         self._last_crowded = self._last_activity
         self._cv = threading.Condition()
+        #: What each holder listens to on this page (`listen`), what the context listens to (`context_listens`), and the union of
+        #: the holders' events the engine was last told.
+        self._listeners: dict = {}
+        self._context_listens: frozenset = frozenset()
+        self._page_told: frozenset = frozenset()
+        #: Whether the engine reports this page's requests, so that a quiet can be judged (`_settle`). Raised by the engine's reply
+        #: to the command that turns the observation on, or by a context that listens.
+        self._observing = False
+        #: The commands of `listen`, numbered, and the last that turned the observation off: an older reply turns nothing on.
+        self._listen_sent = 0
+        self._listen_off = 0
+        #: Orders the computing and the writing of `Page.setListenedEvents`. Never taken under `_cv`.
+        self._listen_lock = threading.Lock()
         #: How many events have ended this page's waits, and the last one,
         #: for the waits that began before it (`Connection.end_waits_when`,
         #: which keeps the rule; `_check_alive` raises it).
@@ -603,6 +633,80 @@ class Lifecycle:
         """
         return self.frames.get(frame_id)
 
+    # ── what is listened to ─────────────────────────────────────────────────
+    def listen(self, holder, events) -> None:
+        """The whole set of events `holder` listens to on this page; empty, it lets go. The engine is told the union of the
+        holders when it changes, without waiting for its reply: a command sent after is processed after. Not to be called
+        with `_cv` held."""
+        with self._listen_lock:
+            with self._cv:
+                if events:
+                    self._listeners[holder] = frozenset(events)
+                else:
+                    self._listeners.pop(holder, None)
+                wanted = frozenset().union(*self._listeners.values())
+                if wanted == self._page_told or self._gone or self._detached:
+                    return
+                was, now = self._watched(self._page_told), self._watched(wanted)
+                self._page_told = wanted
+                self._listen_sent += 1
+                number = self._listen_sent
+                if not now:
+                    self._observing = False
+                    self._listen_off = number
+            try:
+                self.c.send_async("Page.setListenedEvents", {"events": sorted(wanted)}, session=self.session,
+                                  on_done=functools.partial(self._listened, number) if now and not was else None)
+            except TargetClosedError:
+                pass  # the page or the browser is gone: whoever waits on it hears that
+
+    def context_listens(self, events) -> None:
+        """What the page's context listens to. Nothing is sent: the context has told the engine (`Browser.setListenedEvents`),
+        and this page's quiets are judged accordingly."""
+        with self._cv:
+            self._context_listens = frozenset(events)
+            if not self._watched(self._page_told):
+                self._observing = False
+            elif not self._observing and not _NETWORK_EVENTS.isdisjoint(self._context_listens):
+                self._observe(False)
+                self._cv.notify_all()
+
+    def _watched(self, page_events: frozenset) -> bool:
+        """Whether the engine reports the page's requests with `page_events` listened to on the page."""
+        return not _NETWORK_EVENTS.isdisjoint(page_events | self._context_listens)
+
+    def _listened(self, number: int, reply) -> None:
+        """The reply of the command `number`, which turned the observation on, on the reader. `quietMs` is the longest quiet the
+        page has had since its document arrived."""
+        try:
+            quiet = (reply.outcome()[0] or {}).get("quietMs") or 0
+        except Exception:  # noqa: BLE001 - interrupted by a dialog, the engine takes the command all the same
+            quiet = 0
+        with self._cv:
+            if number < self._listen_off or self._observing or self._gone or self._detached:
+                return
+            self._observe(quiet >= IDLE_QUIET * 1000)
+            self._judge()
+            self._cv.notify_all()
+
+    def _observe(self, been_quiet: bool) -> None:
+        """The engine reports the page's requests from here on: the quiets are counted from now, and those the page has had while
+        nobody listened (`been_quiet`) are given at once. Under the lock."""
+        self._observing = True
+        self._last_activity = self._last_crowded = time.monotonic()
+        if been_quiet:
+            for state in _QUIETS:
+                for f in list(self.frames.values()):
+                    if "load" in f.states and state not in f.states:
+                        f.states.add(state)
+                        self._tell(state, f.id)
+                        self._change(f.id)
+                    elif "load" not in f.states and f.over:
+                        f.idle_over.add(state)
+                        self._change(f.id)
+        for given in self._settle():
+            self._change(given)
+
     # ── event intake ────────────────────────────────────────────────────────
     def _on_event(self, method: str, p: dict) -> None:
         with self._cv:
@@ -645,8 +749,12 @@ class Lifecycle:
         Once given it stays until the next document, as in Playwright: a
         request the page makes later does not take it back.
 
+        Nothing is judged while the engine does not report the requests (`_observing`): no request would read as quiet.
+
         Returns the ids of the frames it gave a quiet to.
         """
+        if not self._observing:
+            return []
         now = time.monotonic()
         later = None
         given = []
@@ -988,9 +1096,11 @@ class Lifecycle:
             # its frame left, no end ever comes for it, and held here it would keep `networkidle` away for good.
             if rid is not None and frame_id not in self._left_frames:
                 self._open[rid] = (frame_id, nav)
-            self._last_activity = time.monotonic()
-            if len(self._open) > 2:
-                self._last_crowded = self._last_activity
+            # A request told late happened while nobody listened: it breaks no silence now.
+            if not p.get("late"):
+                self._last_activity = time.monotonic()
+                if len(self._open) > 2:
+                    self._last_crowded = self._last_activity
         elif method == "Network.responseReceived":
             hop = self._hop_of.get(p.get("requestId"))
             if hop is not None:
@@ -1004,7 +1114,7 @@ class Lifecycle:
                 hop["failed"] = True
                 hop["error"] = p.get("errorCode")
                 self._change(hop["frame"])
-            if len(self._open) > 2:
+            if len(self._open) > 2 and not p.get("late"):
                 self._last_crowded = time.monotonic()
             # An end for a request not held is nothing: a response without its request does arrive for real (a load
             # that started before we hooked in), an end can come twice, and a request may already have been forgotten
@@ -1019,7 +1129,8 @@ class Lifecycle:
                     self._finished_empty(*ended, hop, p.get("encodedBodySize"))
                 elif not self._answered_empty(*ended, hop):
                     self._remember_failed_document(*ended, p.get("errorCode"))
-            self._last_activity = time.monotonic()
+            if not p.get("late"):
+                self._last_activity = time.monotonic()
         return None
 
     def _remember_failed_document(self, frame_id: Optional[str], navigation: Optional[str],
@@ -1201,12 +1312,13 @@ class Lifecycle:
         `window.stop()` after it committed kept every such wait to its
         timeout. Such a child is over (`Frame.over`) once it is fetching
         nothing: HTML lets a `loading=lazy` iframe fetch on after its parent's
-        `load`. For the two quiets it must have had them too (`_settle`)."""
-        quiet = state in ("networkidle", "networkidle2")
+        `load`. For the two quiets it must have had them too (`_settle`).
+        Until the engine reports the requests, none is known to fetch nothing."""
+        quiet = state in _QUIETS
         for c in self.frames.values():
             if c.parent == f.id and c.started_loading:
                 if not self._reached(c, state):
-                    yield c, (c.over and not self._fetching(c.id)
+                    yield c, (c.over and self._observing and not self._fetching(c.id)
                               and (not quiet or state in c.idle_over))
                 yield from self._children_behind(c, state)
 
@@ -1305,7 +1417,8 @@ class Lifecycle:
                             decided: Optional[Callable[[], None]] = None) -> Wait:
         """`wait_for_new_navigation` as a `Wait`. With `decided`, it is made before the command that navigates, and its `arm` is that
         command's `on_done`."""
-        wait = Wait(self, frame_id, children=children, timeout=timeout, decided=decided)
+        wait = Wait(self, frame_id, children=children, timeout=timeout, decided=decided,
+                    quiet=state is not None and (children or state in _QUIETS))
         return wait.follow(self._moved_steps(wait, frame_id, since, state,
                                              timeout, replaced, children,
                                              new_document))
@@ -1558,7 +1671,7 @@ class Lifecycle:
         of the command, so what ended the page's waits while the command ran is not counted against this one. `timeout` None with a
         `deadline` bounds the wait by that deadline, whenever its first read comes."""
         wait = Wait(self, frame_id, children=children, timeout=timeout, deadline=deadline, decided=decided,
-                    ready=ready)
+                    ready=ready, quiet=children or state in _QUIETS)
         return wait.follow(self._state_steps(
             frame_id, state, navigation, timeout, after, url, began, replaced,
             children, asked, wait.deadline))
@@ -1791,7 +1904,7 @@ class Lifecycle:
                               % (sorted(f.states) or "none"))
                 raise TimeoutError(
                     "%s not reached in %.0fs (%s, inflight requests: "
-                    "%d)" % (state, timeout, reason, len(self._open)))
+                    "%s)" % (state, timeout, reason, len(self._open) if self._observing else "not observed"))
             # networkidle comes true on a SILENCE DEADLINE, when nothing
             # happens; `_settle`'s timer notifies then, so every state
             # can sleep until the next notify.
@@ -1864,7 +1977,8 @@ class Lifecycle:
             asked = f.asked
             # A wait on this frame for an earlier navigation reads what has been asked since.
             self._change(fid)
-        wait = Wait(self, fid, children=children, deadline=deadline, decided=decided)
+        wait = Wait(self, fid, children=children, deadline=deadline, decided=decided,
+                    quiet=until is not None and (children or until in _QUIETS))
 
         def steps(result, after):
             return self._goto_steps(

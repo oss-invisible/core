@@ -85,6 +85,7 @@ def test_a_load_on_the_reader_starts_no_thread_and_networkidle_still_comes(start
         conn = engine.connection
         reader = conn._reader.name
         life = Lifecycle(conn, S)
+        life.context_listens(("networkIdle",))
         del starts[:]       # whatever building the page started, it was not the reader
         engine.send("Page.frameAttached", {"frameId": "F1"})
         engine.send("Page.eventFired", {"frameId": "F1", "name": "load"})
@@ -105,6 +106,8 @@ def test_a_busy_page_is_settled_by_the_same_thread_for_every_page():
     try:
         conn = engine.connection
         one, two = Lifecycle(conn, S), Lifecycle(conn, "S2")
+        one.context_listens(("networkIdle",))
+        two.context_listens(("networkIdle",))
         assert one._clock is two._clock is conn.deadlines()
         for session in (S, "S2"):
             os.write(engine._to_us_w, json.dumps({"method": "Page.frameAttached", "params": {"frameId": "F-" + session},
@@ -121,6 +124,7 @@ def test_a_detached_page_has_no_check_left_and_the_clock_ends_with_the_connectio
     engine = _Engine()
     conn = engine.connection
     life = Lifecycle(conn, S)
+    life.context_listens(("networkIdle",))
     engine.send("Page.frameAttached", {"frameId": "F1"})
     engine.send("Page.eventFired", {"frameId": "F1", "name": "load"})
     assert _wait(lambda: life._settle_pending)
@@ -172,7 +176,8 @@ def test_a_page_built_on_the_reader_works_and_no_thread_is_started_there(starts)
 
         def on_event(method, params, session):
             if method == "Browser.attachedToTarget":
-                sessions[params["targetInfo"]["targetId"]] = Lifecycle(conn, params["sessionId"])
+                page = sessions[params["targetInfo"]["targetId"]] = Lifecycle(conn, params["sessionId"])
+                page.context_listens(("networkIdle",))
         conn.add_listener(on_event)
         os.write(engine._to_us_w, json.dumps({"method": "Browser.attachedToTarget", "sessionId": None,
                                               "params": {"sessionId": "S7", "targetInfo": {"targetId": "T7", "type": "page"}}}).encode() + b"\0")

@@ -15,6 +15,7 @@ import threading
 
 import pytest
 
+from _listening import Listening
 from invisible_core.juggler.connection import EventListeners
 from invisible_core.juggler.lifecycle import Lifecycle
 
@@ -27,7 +28,7 @@ class StillWaiting(Exception):
     """The wait would block with nothing left that could wake it."""
 
 
-class FakeConnection(EventListeners):
+class FakeConnection(Listening, EventListeners):
     """Answers the one command such a wait sends, `Page.describeNode`, after
     the events the asked frame's process had already said."""
 
@@ -100,6 +101,7 @@ def page():
     """A page whose document `A` has committed."""
     c = FakeConnection()
     v = Lifecycle(c, "S1")
+    v.context_listens(("networkIdle",))
     events(v, attached("F1"), started("F1", "A"), committed("F1", "A"))
     block = v._cv.wait
 
