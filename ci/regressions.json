@@ -4376,5 +4376,16 @@
   "fix": "oss-invisible/core@d05955a05c77541cd2cd705ce80a255797cc2366",
   "pr": "oss-invisible/core#0",
   "added": "2026-12-27"
+ },
+ {
+  "test": "tests/test_a_launch_starts_only_with_a_tracking_key.py::test_a_renewal_costs_a_launch_five_seconds_at_most",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "A renewal of the tracking key was bounded per read and not in all: a server or a proxy that sends a byte at a time held the launch. A silent, refusing or dropping proxy costs the launch no more than the budget, and the renewal never goes by another road.",
+  "fix": "oss-invisible/core@ec93f32ba18c9da65da06e9399b5966571af06ec",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
  }
 ]

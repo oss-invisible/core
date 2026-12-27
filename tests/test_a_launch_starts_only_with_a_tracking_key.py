@@ -331,11 +331,11 @@ def test_a_key_server_elsewhere_is_addressed_with_https(tmp_path):
 
 class _Slow:
     """A peer on this machine that takes a connection and never ends its answer: it says `head` and then, when `drip`,
-    one byte at a time, each long before a read of the client gives up."""
+    one byte at a time, each long before a read of the client gives up. With `drop` it closes after `head` instead."""
 
-    def __init__(self, head: bytes = b"", drip: bool = False) -> None:
+    def __init__(self, head: bytes = b"", drip: bool = False, drop: bool = False) -> None:
         self.connections: list = []
-        self._head, self._drip, self._stop = head, drip, threading.Event()
+        self._head, self._drip, self._drop, self._stop = head, drip, drop, threading.Event()
         self._accepted = threading.Condition()
         self._pace = tracking.RENEWAL_BUDGET / 25    # between two bytes: far less than one read of the client waits
         self._listener = socket.create_server(("127.0.0.1", 0))
@@ -360,6 +360,8 @@ class _Slow:
             taken.sendall(self._head)
             while self._drip and not self._stop.wait(self._pace):
                 taken.sendall(b"a")
+            if self._drop:
+                taken.close()
         except OSError:
             pass
 
@@ -381,8 +383,8 @@ class _Slow:
 def slow():
     made = []
 
-    def make(head: bytes = b"", drip: bool = False) -> _Slow:
-        made.append(_Slow(head, drip))
+    def make(head: bytes = b"", drip: bool = False, drop: bool = False) -> _Slow:
+        made.append(_Slow(head, drip, drop))
         return made[-1]
 
     yield make
@@ -395,7 +397,7 @@ def waits(monkeypatch):
     """For each request a launch makes aside: how long the launch waits for it, which is all the request may cost it, and
     why it ended when it ended without an answer."""
     noted = {"waited": [], "failed": []}
-    join, within = threading.Thread.join, tracking._post_within
+    join, within = threading.Thread.join, getattr(tracking, "_post_within", None)
 
     def joined(thread, timeout=None):
         if thread.name == "tracking-request":
@@ -410,28 +412,39 @@ def waits(monkeypatch):
             raise
 
     monkeypatch.setattr(threading.Thread, "join", joined)
-    monkeypatch.setattr(tracking, "_post_within", asked)
+    monkeypatch.setattr(tracking, "_post_within", asked, raising=False)
     return noted
 
 
+#: How a renewal that no one answers ends: for time.
+_FOR_TIME = ("no answer within 5 seconds", "timed out")
+#: How a renewal ends when its proxy refuses the tunnel, and when it closes without answering: on the proxy. The name of the
+#: server resolves nowhere, so no other road can end either way.
+_REFUSED = ("Tunnel connection failed: 403",)
+_DROPPED = ("Connection aborted", "Unable to connect to proxy", "Cannot connect to proxy")
+
+
 @pytest.mark.timeout(60)    # a launch a peer can hold for ever ends here
-@pytest.mark.parametrize("head, drip, through_a_proxy", [
-    (b"", False, False),
-    (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4096\r\n\r\n", True, False),
-    (b"", False, True),
-    (b"HTTP/1.1 200 Connection established\r\nX-Slow: ", True, True),
-], ids=["a silent server", "a dripping server", "a silent proxy", "a dripping proxy"])
-def test_a_renewal_costs_a_launch_five_seconds_at_most(slow, tmp_path, waits, head, drip, through_a_proxy):
-    assert tracking.RENEWAL_BUDGET == 5.0
-    peer = slow(head, drip)
+@pytest.mark.parametrize("head, drip, through_a_proxy, drop, ends", [
+    (b"", False, False, False, _FOR_TIME),
+    (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4096\r\n\r\n", True, False, False, _FOR_TIME),
+    (b"", False, True, False, _FOR_TIME),
+    (b"HTTP/1.1 200 Connection established\r\nX-Slow: ", True, True, False, _FOR_TIME),
+    (b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", False, True, True, _REFUSED),
+    (b"", False, True, True, _DROPPED),
+], ids=["a silent server", "a dripping server", "a silent proxy", "a dripping proxy", "a refusing proxy",
+        "a dropping proxy"])
+def test_a_renewal_costs_a_launch_five_seconds_at_most(slow, tmp_path, waits, head, drip, through_a_proxy, drop, ends):
+    assert getattr(tracking, "RENEWAL_BUDGET", None) == 5.0
+    peer = slow(head, drip, drop)
     old = _key("tracked", NOW - DAY, "https://keys.invalid" if through_a_proxy else peer.url)
     proxy = ProxyEndpoint("http", "127.0.0.1", peer.port, "", "", ()) if through_a_proxy else None
     folder = _stored(tmp_path, old)
     assert tracking.ensure_key(folder, proxy=proxy, now=NOW) == old
     assert peer.taken(1) == 1
     assert waits["waited"] == [tracking.RENEWAL_BUDGET], "one wait, and it is all a renewal may cost a launch"
-    failed, = waits["failed"]    # it ended for time, not on something the peer answered
-    assert "no answer within 5 seconds" in failed or "timed out" in failed, failed
+    failed, = waits["failed"]    # it ended for time, or on the proxy that refused or dropped it
+    assert any(end in failed for end in ends), failed
     if drip:    # each byte starts the wait of a read again: only the budget of the whole request ends this one
         assert "no answer within 5 seconds" in failed, failed
 
