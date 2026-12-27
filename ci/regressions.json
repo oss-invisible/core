@@ -437,6 +437,17 @@
   "added": "2026-12-11"
  },
  {
+  "test": "tests/test_differences_have_a_stock_test.py::test_a_file_reads_the_same_with_either_line_ending",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "scripts/ci_differences_have_a_stock_test.py never finished on a checkout that ends the lines with CRLF: a CR had two readings in its patterns, and the unit job on Windows ran into its limit on three machines out of three (run 52127089736).",
+  "fix": "oss-invisible/core@8137f86e1741e6ca8a34c13dd5415aef9b218250",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_download.py::test_another_threads_clock_read_takes_no_reading_of_the_download",
   "os": [
    "linux",
