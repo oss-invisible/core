@@ -1913,6 +1913,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_regressions_registry.py::test_a_line_the_console_has_no_byte_for_is_printed_escaped_and_the_rows_stay_proved",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proof job on a Windows runner ended red with every row proved: the checker printed what a test had written, its console was cp1252, and a character with no byte there raised UnicodeEncodeError",
+  "fix": "oss-invisible/core@d9cb46fc34886bc24d35f7321c92ea735a531caf",
+  "pr": "oss-invisible/core#545",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_declares_v4_none_on_a_road_without_a_udp_that_leaves_by_the_exit",
   "os": [
    "linux",
@@ -3639,6 +3650,28 @@
    "fix": "oss-invisible/core@22398552bc25815a917e4380a5cf884e7672c73a",
    "pr": "oss-invisible/core#527",
    "added": "2026-12-25"
+ },
+ {
+   "test": "tests/test_the_next_navigation.py::test_a_navigation_replaced_before_it_commits_decides_nothing",
+   "os": [
+     "linux",
+     "windows"
+   ],
+   "defect": "the wait of a history command anchored on the first navigation started after it, so a reload of an error page, which starts two navigations and commits only the second, raised 'interrupted by another navigation' where stock Playwright answers; a same-document move of the page being left also ended a reload before its load",
+   "fix": "oss-invisible/core@b5828a9f0b55717a2974ed67259256773ced7a23",
+   "pr": "oss-invisible/core#549",
+   "added": "2026-12-26"
+ },
+ {
+   "test": "tests/test_the_next_navigation.py::test_a_history_command_stopped_by_a_goto_raises_before_the_gotos_document",
+   "os": [
+     "linux",
+     "windows"
+   ],
+   "defect": "a goto of the client that stopped a back, forward or reload in flight had its document taken by the history command, which answered with it instead of raising as stock Playwright does",
+   "fix": "oss-invisible/core@6a1243f7c853e9482d3853bb0302131d5e4001a4",
+   "pr": "oss-invisible/core#549",
+   "added": "2026-12-26"
  },
  {
   "test": "tests/test_the_release_gate_passes_a_legitimate_release.py::test_the_promotion_asks_the_known_defects_of_the_engine_that_goes_out",
