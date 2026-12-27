@@ -204,6 +204,15 @@ def test_the_ci_gate_is_red_when_the_wrapper_jobs_run_but_are_not_required():
     assert _run_gate(results, False).returncode != 0, "a wrapper job that ran when no decision asked for it must be a red"
 
 
+def test_the_ci_gate_of_a_fork_wants_branding_is_retail_skipped(monkeypatch):
+    monkeypatch.setenv("ENGINE_READ", "no")
+    results = _results(True)
+    results["branding-is-retail"] = "skipped"
+    assert _run_gate(results, True).returncode == 0
+    results["branding-is-retail"] = "success"
+    assert _run_gate(results, True).returncode != 0, "a round that cannot read the engine must not report the branding as checked"
+
+
 # ---------------------------------------------------------------- the gate job of publish.yml, in order
 
 def _publish_steps() -> list[dict]:
