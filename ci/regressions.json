@@ -3366,6 +3366,39 @@
   "added": "2026-12-24"
  },
  {
+  "test": "tests/test_an_empty_error_answer_is_a_response.py::test_goto_answers_the_navigation_of_an_error_status_with_no_body",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "goto and reload of a 4xx or 5xx with an empty body raised NS_ERROR_NET_EMPTY_RESPONSE or NS_ERROR_NET_ERROR_RESPONSE instead of returning the Response, so response.status could not be read",
+  "fix": "oss-invisible/core@a60df59ce0683597aaf420839930de8ffba1ae24",
+  "pr": "oss-invisible/core#550",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_an_empty_error_answer_is_a_response.py::test_goto_of_a_frame_below_ends_on_the_error_page_of_an_error_status_with_no_body",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "in a frame below, a goto or a click that navigates to an error status with no body waited out its whole timeout, because the engine tells the error page as an abort and never as a commit",
+  "fix": "oss-invisible/core@a60df59ce0683597aaf420839930de8ffba1ae24",
+  "pr": "oss-invisible/core#550",
+  "added": "2026-12-26"
+ },
+ {
+  "test": "tests/test_an_empty_error_answer_is_a_response.py::test_an_answer_with_no_length_ends_on_its_error_page_and_is_told_once",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an error status whose answer has no Content-Length and no body still raised, or waited out the timeout in a frame, because the engine learns it is empty only once the error page took its place",
+  "fix": "oss-invisible/core@7c2f8ed161cc73b6ae69b17af7498fc187bf9514",
+  "pr": "oss-invisible/core#550",
+  "added": "2026-12-26"
+ },
+ {
   "test": "tests/test_the_version_proof_is_judged_where_a_release_is.py::test_a_release_pull_request_under_any_branch_name_is_judged",
   "os": [
    "linux",
