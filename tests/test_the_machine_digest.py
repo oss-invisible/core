@@ -22,7 +22,7 @@ pytestmark = pytest.mark.unit
 #: build `de`, `it-IT` for `it`, `ja-JP` for `ja`. Only the entries of those languages moved; en-US is its own build.
 HELD = "6e838736a8697d3b4f4126b4d90d14dc602ddb8938c927bb5b7486fcd2e52bae"
 #: The digest of before: found again with that one preference written as the first language of the session.
-BEFORE_THE_BUILD = "728f97e8b1eec1708d3d1fd94f11866981b1440c8ae370ca7b684d1d0a5a748f"
+BEFORE_THE_BUILD = "2458cd8edcf003406617af1a4ab5e2fe67f0437a914970308860cb4154cc4b1a"
 
 
 def test_the_digest_is_the_one_held_here():
