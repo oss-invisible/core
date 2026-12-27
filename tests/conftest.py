@@ -205,28 +205,47 @@ def _git_in_a_test_is_nobodys_git(monkeypatch, request, _empty_git_config):
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(_empty_git_config))
 
 
+#: The directory of the run's tracking key, one per process, made at its first use.
+_KEY_FOLDER: list = []
+
+
+def _the_folder_of_the_key(tmp_path_factory) -> str:
+    if not _KEY_FOLDER:
+        from invisible_core.testing.tracking import write_lab_key
+
+        _KEY_FOLDER.append(write_lab_key(str(tmp_path_factory.mktemp("tracking"))))
+    return _KEY_FOLDER[0]
+
+
 @pytest.fixture(scope="session")
 def _the_key_of_the_tests(tmp_path_factory):
-    """A launch starts only with a tracking key: the run has one of its own, never the person's. Named in the environment for
-    the rest of the run, so a browser a fixture of a module starts and a process a test starts have it too. Not autouse: the
-    install job runs its e2e tests with pytest alone, where the package cannot be imported. A module that is not `e2e` as a
-    whole gets it from the fixture below; an `e2e` module that starts a browser asks for it with `usefixtures`."""
+    """A launch starts only with a tracking key: the run has one of its own, never the person's. An `e2e` module that starts a
+    browser asks for it with `usefixtures`; every other test has it from the hook below. Not autouse: the install job runs its
+    e2e tests with pytest alone, where the package cannot be imported."""
     from invisible_core import environment
-    from invisible_core.testing.tracking import write_lab_key
 
-    folder = write_lab_key(str(tmp_path_factory.mktemp("tracking")))
+    folder = _the_folder_of_the_key(tmp_path_factory)
     with pytest.MonkeyPatch.context() as patched:
         patched.setenv(environment.TRACKING_DIR, folder)
         yield folder
 
 
-@pytest.fixture(scope="module", autouse=True)
-def _a_module_has_the_key_before_its_own_fixtures_start_anything(request):
-    """At the module's scope, so it is named before a fixture of the module starts a browser, and before a test takes the
-    environment it gives back at its end."""
-    if request.node.get_closest_marker("e2e"):
+@pytest.hookimpl(hookwrapper=True, trylast=True)
+def pytest_runtest_protocol(item, nextitem):
+    """The directory of the run's key is named in the environment of every test that is not `e2e`, from the setup of its
+    fixtures, whatever their scope, to their teardown, so a browser a fixture starts and a process a test starts have it.
+
+    Inside `invisible_core.testing.world` (`trylast`), which takes the library's variables out of the environment around such
+    a test and gives back only what was there before it: a name that a fixture of a wider scope sets is gone after the first
+    test."""
+    if item.get_closest_marker("e2e"):
+        yield
         return
-    request.getfixturevalue("_the_key_of_the_tests")
+    from invisible_core import environment
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setenv(environment.TRACKING_DIR, _the_folder_of_the_key(item.config._tmp_path_factory))
+        yield
 
 
 @pytest.fixture(autouse=True)
