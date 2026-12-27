@@ -1770,6 +1770,17 @@
   "added": "2026-12-26"
  },
  {
+  "test": "tests/test_the_regional_format_is_windows_s.py::test_a_language_without_a_country_declares_a_format_windows_has",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a session whose language has no country (ja, de, ar) formatted numbers, dates and hours as the language alone, which no Windows does; ar gave Latin digits where a Saudi Windows gives the Arabic ones",
+  "fix": "oss-invisible/core@77d849b66ce9276acaace4db2536454301a78079",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-27"
+ },
+ {
   "test": "tests/test_behind_an_http_proxy_with_credentials_every_probe_sends_them_as_the_retail_does.py::test_a_password_that_is_not_ascii_reaches_the_proxy_as_the_retail_sends_it_and_every_form_is_accepted",
   "os": [
    "linux",
