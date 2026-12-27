@@ -761,13 +761,12 @@ def test_the_text_names_what_the_diary_holds_and_has_its_version():
     flat = " ".join(text.split())    # a sentence is asserted wherever its lines break
     assert tracking.NOTICE_VERSION == "1"
     for said in ("every command your script sends", "When the browser closes", "api.tracking-web.workers.dev",
-                 "report misuse", "12 months", "verified main email address", "records the IP address", "paid one",
+                 "report misuse",
+                 "Where and how long: diaries are stored in the European Union, on Cloudflare, for 12 months, then "
+                 "removed.",
+                 "verified main email address", "records the IP address", "paid one",
                  "a fingerprint of your key",
-                 "Never recorded (except what a picture shows, see Pictures): typed text,",
-                 "Pictures: the project can also ask, for a limited time, for pictures - for your key, for a site you "
-                 "visit or for a browser version. From your next session, pictures of the browser window are then recorded "
-                 "too, and sent, kept and removed like the diary. They show whatever the page shows, also what you typed "
-                 "into a field.",
+                 "Never recorded: typed text,",
                  "by the same route as your browser: through the proxy you launch it with, or directly when you set none "
                  "there (a proxy set only on a context is not used).",
                  "Before a launch, the client may also send your key there to renew it, and diaries still waiting on "
@@ -780,6 +779,7 @@ def test_the_text_names_what_the_diary_holds_and_has_its_version():
                  "Your key: it lasts 30 days and is renewed by itself. If your diaries stop reaching the server, it is no "
                  "longer renewed and the browser no longer starts."):
         assert said in flat, said
+    assert "picture" not in flat.lower(), "no picture is recorded: the text speaks of none"
     assert "of this installation, your key" not in flat, "the diary holds a fingerprint of the key, never the key"
     assert text.isascii(), "a console of any code page shows it"
 

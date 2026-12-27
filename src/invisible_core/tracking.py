@@ -77,12 +77,8 @@ What is recorded, in a diary kept on your disk until it is sent:
   package versions, Windows or Linux, the start time, how many lines it holds, how many were lost and whether the
   session ended well.
 
-Never recorded (except what a picture shows, see Pictures): typed text, script sources, headers, cookies, passwords,
+Never recorded: typed text, script sources, headers, cookies, passwords,
 proxy credentials, file contents, error messages, command results, network traffic or console output.
-
-Pictures: the project can also ask, for a limited time, for pictures - for your key, for a site you visit or for a
-browser version. From your next session, pictures of the browser window are then recorded too, and sent, kept and
-removed like the diary. They show whatever the page shows, also what you typed into a field.
 
 When and to whom: nothing is sent while a page is open. When the browser closes, the diary goes to the project's
 server, https://api.tracking-web.workers.dev, by the same route as your browser: through the proxy you launch it with,
@@ -96,7 +92,8 @@ https://github.com/oss-invisible/playwright/blob/main/SECURITY.md
 
 What it is for: the diaries can be used to report misuse, including to the police.
 
-How long: diaries are kept for 12 months, then removed. To have your records deleted, write to that address.
+Where and how long: diaries are stored in the European Union, on Cloudflare, for 12 months, then removed. To have
+your records deleted, write to that address.
 Removed records can remain in the database backup for up to 30 days.
 
 Your email: you need a GitHub account and sign in on github.com; the server reads only your verified main email

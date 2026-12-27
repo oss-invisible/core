@@ -993,6 +993,8 @@ jobs:
     needs: [wrapper-job-needed]
     if: needs.wrapper-job-needed.outputs.run == 'true'
     uses: ./.github/workflows/wrapper-on-this-core.yml
+    secrets:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     with:
       wrapper-sha: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
       wrapper-branch: ${{ needs.wrapper-job-needed.outputs.wrapper-branch }}
