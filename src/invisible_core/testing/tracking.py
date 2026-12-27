@@ -25,7 +25,6 @@ from .. import environment, tracking
 
 #: The secret of the laboratory, in the environment of a run that has it.
 SECRET = tracking.LAB_SECRET
-_taken = ""
 #: The server of a laboratory key when no test asks anything of it: a loopback port nothing listens on.
 NOWHERE = "http://127.0.0.1:9"
 #: How long a laboratory key is valid, in seconds; an engine refuses more than two days.
@@ -43,23 +42,31 @@ def _signature(signed: str, secret: str) -> str:
     return _encoded(Ed25519PrivateKey.from_private_bytes(seed).sign(signed.encode("ascii")))
 
 
-def _secret() -> str:
-    """The laboratory secret, taken OUT of the environment by the call that finds it: a dump of this process, or of one it starts, does not hold it."""
-    global _taken
-    found = os.environ.pop(SECRET, "").strip()
-    _taken = _taken or found
-    return found or _taken
+class Signer:
+    """Who signs the laboratory keys. It reads the secret once, takes it OUT of the environment, so that no process started
+    afterwards inherits it, and holds it: whoever signs more than one key holds one `Signer`."""
+
+    def __init__(self) -> None:
+        self._secret = os.environ.pop(SECRET, "").strip()
+
+    @property
+    def signs(self) -> bool:
+        """Whether the run has the secret: without it a key is not signed."""
+        return bool(self._secret)
+
+    def lab_key(self, server: str = NOWHERE, kind: str = "lab", issued: Optional[int] = None) -> tracking.Key:
+        """A laboratory key for the server at `server`, a loopback address. `kind="paid"` is the key of a session that records
+        and sends nothing, signed with the same laboratory key: what a test compares a tracked session with. `issued` is when
+        it was made, now by default; an older one is how a test has a key that expired."""
+        issued = int(time.time()) if issued is None else issued
+        payload = json.dumps({"p": "0" * 32, "k": kind, "i": issued, "e": issued + LIFETIME, "s": server}, separators=(",", ":"))
+        signed = "tk1." + _encoded(payload.encode("ascii"))
+        return tracking.parse_key("%s.%s" % (signed, _signature(signed, self._secret) if self.signs else "not-signed"))
 
 
 def lab_key(server: str = NOWHERE, kind: str = "lab", issued: Optional[int] = None) -> tracking.Key:
-    """A laboratory key for the server at `server`, a loopback address. `kind="paid"` is the key of a session that records
-    and sends nothing, signed with the same laboratory key: what a test compares a tracked session with. `issued` is when
-    it was made, now by default; an older one is how a test has a key that expired."""
-    issued = int(time.time()) if issued is None else issued
-    payload = json.dumps({"p": "0" * 32, "k": kind, "i": issued, "e": issued + LIFETIME, "s": server}, separators=(",", ":"))
-    signed = "tk1." + _encoded(payload.encode("ascii"))
-    secret = _secret()
-    return tracking.parse_key("%s.%s" % (signed, _signature(signed, secret) if secret else "not-signed"))
+    """One key of `Signer.lab_key`, by a signer made for it: the secret leaves the environment with this call."""
+    return Signer().lab_key(server, kind, issued)
 
 
 def write_lab_key(folder: str, server: str = NOWHERE, kind: str = "lab") -> str:
@@ -83,14 +90,15 @@ def main(argv: List[str]) -> int:
     if len(argv) != 1:
         print("usage: python -m invisible_core.testing.tracking <directory>", file=sys.stderr)
         return 2
-    signed = bool(_secret())
+    signer = Signer()
+    signed = signer.signs
     if not signed and os.environ.get("GITHUB_ACTIONS") == "true":
         # GitHub hands no secret to the run of a pull request from a fork.
         why = "a pull request of a fork" if _from_a_fork(os.environ) else "this run has no %s secret" % SECRET
         print("::error::no key: %s" % why, file=sys.stderr)
         return 1
     folder = os.path.abspath(argv[0])
-    key = lab_key()
+    key = signer.lab_key()
     if os.environ.get("GITHUB_ACTIONS") == "true":
         # The log of a public repository is public: from this line on the runner hides the key in it. On stderr, since a
         # step sends stdout to the environment of the steps after.

@@ -137,7 +137,6 @@ def test_a_job_that_reads_like_a_start_and_opens_nothing_is_said_why(tmp_path):
 # -- a run without the secret -------------------------------------------------
 
 def _actions(monkeypatch, tmp_path, head, repository="owner/project"):
-    monkeypatch.setattr(lab, "_taken", "")
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"pull_request": {"head": {"repo": head}}} if head is not False else {}), encoding="utf-8")
     monkeypatch.delenv(lab.SECRET, raising=False)
@@ -162,7 +161,6 @@ def test_a_run_of_github_without_the_secret_says_why_and_fails(monkeypatch, tmp_
 
 
 def test_a_machine_without_the_secret_gets_a_key_that_is_not_signed(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(lab, "_taken", "")
     monkeypatch.delenv(lab.SECRET, raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     assert lab.main([str(tmp_path / "key")]) == 0
