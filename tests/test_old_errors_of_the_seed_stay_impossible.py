@@ -34,7 +34,9 @@ def test_no_seed_draws_a_direct3d_10_card():
 
 
 def test_no_seed_turns_the_speech_synthesis_of_firefox_off():
-    assert not [f.key for f in REGISTRY.fields if "speech" in f.key]
+    # hardware.speech_available_* are the times of SpeechRecognition.available(), not the synthesis
+    assert not [f.key for f in REGISTRY.fields
+                if "speech" in f.key and not f.key.startswith("hardware.speech_available_")]
     for seed in SEEDS:
         assert translate_profile_to_prefs(generate_profile(seed), timezone="Europe/Rome").get("media.webspeech.synth.enabled", True) is True, seed
 

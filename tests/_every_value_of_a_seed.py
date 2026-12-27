@@ -33,7 +33,7 @@ import random
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import fields, is_dataclass
+from dataclasses import fields, is_dataclass, replace
 from pathlib import Path
 from unittest import mock
 
@@ -45,7 +45,7 @@ from invisible_core import translate_profile_to_prefs  # noqa: E402
 # The loop of the generator and not `generate_profile` of the package, which refuses a pin that makes an impossible
 # machine: the pins below hold what each pin reaches, the taskbar, a codec and the thread count among them.
 from invisible_core._fpforge.generate import REGISTRY, generate_profile  # noqa: E402
-from invisible_core._fpforge.pick import option, pick_option  # noqa: E402
+from invisible_core._fpforge.pick import option, options_of, pick_option  # noqa: E402
 from invisible_core._cookies import persona_cookies  # noqa: E402
 from invisible_core._exit import Exit, Forms, UNMEASURED  # noqa: E402
 from invisible_core._geoposition import declared_position  # noqa: E402
@@ -106,12 +106,20 @@ VIEWPORT, BOX = (1280.0, 720.0), (620.0, 240.0, 180.0, 40.0)
 
 # ── the values ─────────────────────────────────────────────────────────────
 
+#: The prefs of the times a page's call takes when the engine answers it (F447, F459), added after the GPU pref.
+PLATFORM_AUTHENTICATOR_PREFS = ("zoom.stealth.webauthn.platform_authenticator",
+                                "zoom.stealth.webauthn.uvpaa_first_ms", "zoom.stealth.webauthn.uvpaa_ms")
+SPEECH_TIME_PREFS = ("zoom.stealth.speech.available_first_ms", "zoom.stealth.speech.available_ms")
+
+
 def _prefs(profile, platform):
     with mock.patch.object(sys, "platform", platform):
         prefs = translate_profile_to_prefs(profile, locale=LOCALE, timezone=ZONE)
     prefs["zoom.stealth.branding.archive"] = prefs["zoom.stealth.branding.archive"].rpartition("/invisible_core/")[2]
     if not os.environ.get(AS_THREE):
         return prefs
+    prefs = {k: v for k, v in prefs.items() if k not in PLATFORM_AUTHENTICATOR_PREFS + SPEECH_TIME_PREFS}
+    prefs = without_the_data_of_engine_162(prefs)
     before = with_the_fonts_of_before(prefs_of_before(without_the_windows_build_prefs(prefs_before_the_finale(prefs))))
     return with_the_ladder_of_before(lambda profile, platform: before)(profile, platform)
 
@@ -150,6 +158,20 @@ def without_the_one_build_prefs(prefs):
     return prefs
 
 
+def without_the_data_of_engine_162(prefs):
+    """The prefs without what reading Firefox 162.0.2 changed in them: the build has compression dictionaries on by
+    itself, so the core declares that rollout no more, and the release has one graphics feature more,
+    WEBRENDER_ANGLE_GL, on in the row of every card. Each has to be there to be taken back."""
+    prefs = dict(prefs)
+    assert "network.http.dictionaries.enable" not in prefs
+    prefs["network.http.dictionaries.enable"] = True
+    name = "zoom.stealth.gfx.feature_status"
+    features = prefs[name].split(",")
+    features.remove("WEBRENDER_ANGLE_GL|1")
+    prefs[name] = ",".join(features)
+    return prefs
+
+
 #: When this variable is set, the prefs are the ones of before the GPU a page reads became ONE pref, without the prefs added since: `wide-as-before` sets it, and the processes of the pool inherit it.
 AS_THREE = "EVERY_VALUE_OF_A_SEED_GPU_PREF_AS_THREE"
 
@@ -160,6 +182,18 @@ def prefs_of_before(prefs):
     prefs = gpu_pref_as_three(prefs)
     prefs["zoom.stealth.storage.quota_mb"] = quota_of_volume_kib(prefs.pop("zoom.stealth.storage.disk_capacity_kib"))
     return prefs
+
+
+#: The disk sizes and their weights before the capacity of the C: drive gave them: the total drive space of a PC in the
+#: Steam survey, every disk added up (2000 GB on 48.8% of the seeds).
+DISK_SIZES_BEFORE = ((256, 0.053707), (512, 0.205411), (1000, 0.126052), (1024, 0.126052), (2000, 0.488778))
+
+
+def tables_with_the_disk_of_before():
+    """The generator's tables with the disk sizes of before in place of today's."""
+    from invisible_core._fpforge import generate as generator
+    before = {(): options_of("disk_sizes", DISK_SIZES_BEFORE)}
+    return {**generator.TABLES, "disk_sizes": replace(generator.TABLES["disk_sizes"], options=before)}
 
 
 #: The output latency of every seed before it was drawn from the seed.

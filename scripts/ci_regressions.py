@@ -1937,6 +1937,11 @@ def ids(registry: str, os_name: str, kind: str = "pytest") -> tuple[list[str] | 
 
 
 def main(argv: list[str] | None = None) -> int:
+    # A line printed here carries what a test or a registry says, and a console that has no byte for one of its characters
+    # (cp1252 on a Windows runner) writes it escaped: a proof must not end in a traceback over how a line is written.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     ap = argparse.ArgumentParser(prog="ci_regressions.py", description=__doc__.split("\n", 1)[0])
     sub = ap.add_subparsers(dest="mode", required=True)
     c = sub.add_parser("check")

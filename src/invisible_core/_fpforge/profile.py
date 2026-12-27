@@ -4,7 +4,7 @@ from __future__ import annotations
 import zipfile
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Tuple, cast
 
 from ..data import RETAIL, read
 from .._webgl_personas import _gfx_devices
@@ -12,7 +12,7 @@ from .. import constants
 from ..constants import MSAA_SAMPLES, TASKBAR_PX, WINDOW_FRAME_BY_DPR, WindowFrame, declared_maximized_ui  # noqa: F401
 from ..window_frame import WINDOWS_SCALES, check_panel, css_of_device, max_offered_scale, offers_scale
 from .draw import draw
-from .pick import options_of, pick_option
+from .pick import Option, options_of, pick_option
 from .declare import Content, between, constant, derived, drawn, matching, one_of, part, the_seed
 from .palette import PALETTE
 
@@ -1027,17 +1027,32 @@ class ScreenProfile:
         area's full width, and its height minus the UI above the content."""
         return _content_area(self.width, self.height, self.dpr, self.taskbar_px)
 
-#: How many times of the later calls of isUserVerifyingPlatformAuthenticatorAvailable() a seed declares: at each call
-#: the engine takes one of them at random (dom/webauthn/StealthWebAuthnCapabilities.h).
-_UVPAA_LATER_CALLS = 16
-_UVPAA_LATER_TIMES = options_of("hardware.uvpaa_ms", ((row["ms"], row["calls"]) for row in read("uvpaa_ms")["times"]))
+#: How many times of the later calls a seed declares, for a call the engine answers itself after the time the declared
+#: machine would take: at each call it takes one of them at random (gfx/thebes/StealthDeclaredTimes.h).
+_LATER_CALLS = 16
+
+
+def _later_times(table: str) -> Tuple[Option, ...]:
+    """The measured times of the later calls, data/machine/<table>.json, as the options of hardware.<table>."""
+    return options_of("hardware." + table, ((row["ms"], row["calls"]) for row in read(table)["times"]))
+
+
+def _later_draws(seed: int, table: str, times: Tuple[Option, ...]) -> Tuple[int, ...]:
+    """A draw each, in a stream of its own, over the measured times."""
+    return tuple(cast(int, pick_option(seed, "hardware.%s.%d" % (table, i), times)) for i in range(_LATER_CALLS))
+
+
+_UVPAA_LATER_TIMES = _later_times("uvpaa_ms")
+_SPEECH_LATER_TIMES = _later_times("speech_available_ms")
 
 
 def _uvpaa_later_ms(seed: int, platform_authenticator: bool) -> Tuple[int, ...]:
-    """A draw each, in a stream of its own, over the measured times; none without Windows Hello."""
-    if not platform_authenticator:
-        return ()
-    return tuple(pick_option(seed, "hardware.uvpaa_ms.%d" % i, _UVPAA_LATER_TIMES) for i in range(_UVPAA_LATER_CALLS))
+    """None without Windows Hello."""
+    return _later_draws(seed, "uvpaa_ms", _UVPAA_LATER_TIMES) if platform_authenticator else ()
+
+
+def _speech_later_ms(seed: int) -> Tuple[int, ...]:
+    return _later_draws(seed, "speech_available_ms", _SPEECH_LATER_TIMES)
 
 
 def _volume_kib(quota_mb: int, size_gb: int, reserved_mib: int) -> int:
@@ -1064,7 +1079,7 @@ class HardwareProfile:
     #: navigator.storage.estimate().quota, in MB.
     storage_quota_mb: int = constant(STORAGE_QUOTA_MB, source="data/retail/storage_quota.json (R37)", domain=_INT32)
     #: The size the system disk is sold with, in GB.
-    disk_size_gb: int = drawn("disk_sizes", pref=False, domain=one_of(256, 512, 1000, 1024, 2000, source="the sizes of disk_sizes.json"))
+    disk_size_gb: int = drawn("disk_sizes", pref=False, domain=one_of(128, 256, 512, 1000, 1024, 2000, source="the sizes of disk_sizes.json"))
     #: What the EFI, reserved and recovery partitions take of the disk, in MiB.
     disk_reserved_mib: int = drawn("disk_reserved", pref=False, domain=between(616, 1376, source="the partitions of disk_reserved.json"))
     #: The size of the volume that holds the profile, in KiB: what Firefox asks Windows for, and starts every storage
@@ -1083,6 +1098,13 @@ class HardwareProfile:
     uvpaa_first_ms: int = drawn("uvpaa_first_ms", parents=("hardware.platform_authenticator",), domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
     uvpaa_ms: Tuple[int, ...] = derived(_uvpaa_later_ms, parents=("seed", "hardware.platform_authenticator"),
                                         source="sixteen draws from the measured times of the later calls (data/machine/uvpaa_ms.json)",
+                                        domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
+    #: How long SpeechRecognition.available({processLocally: true}) takes when the engine answers it itself, while a
+    #: context has a proxy of its own: the first call of a browser, then each later one one of these, at random. The
+    #: times of a HEAD to Mozilla's model hub from a home line. scripts/tables/speech_available_time.py.
+    speech_available_first_ms: int = drawn("speech_available_first_ms", domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
+    speech_available_ms: Tuple[int, ...] = derived(_speech_later_ms, parents=("seed",),
+                                        source="sixteen draws from the measured times of a HEAD on an open connection (data/machine/speech_available_ms.json)",
                                         domain=between(0, 60000, source="our limit on the pin: beyond a minute a page's call looks as if it never answered"))
     #: The speechSynthesis voices, "name|lang|default|localService" records. Empty is the voices of the session's
     #: language (`voices_for`), which only the prefs composition knows; a pin names a list instead.
@@ -1186,7 +1208,7 @@ class FontProfile:
     cleartype_pixel_structure: int = constant(FONT_CLEARTYPE_PIXEL_STRUCTURE, source=_UNTUNED, domain=one_of(0, 1, 2, source='DWRITE_PIXEL_GEOMETRY: flat, RGB, BGR'))
     #: DWRITE_RENDERING_MODE, without NATURAL_SYMMETRIC (5): measured against retail it does not match (page-05).
     cleartype_rendering_mode: int = constant(FONT_CLEARTYPE_RENDERING_MODE, source=_UNTUNED,
-                                             check=_rendering_mode, domain=between(0, 6, source='the values of DWRITE_RENDERING_MODE'))
+                                             check=_rendering_mode, domain=between(0, 4, source='the values of DWRITE_RENDERING_MODE below the two refused'))
     freetype_gamma: int = constant(FONT_FREETYPE_GAMMA, source="the FreeType curve that matches DirectWrite's",
                                    domain=between(50, 400, source='in hundredths, cut at 400 where Skia is set up (DrawTargetSkia.cpp:1929)'))
     freetype_contrast: int = constant(FONT_FREETYPE_CONTRAST, source="the FreeType curve that matches DirectWrite's",

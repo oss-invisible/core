@@ -1,31 +1,35 @@
 {
  "_meta": {
-  "source": "the total drive space of sources/steam-hardware-survey-disk.json, each class given to the disk sizes that read inside it",
-  "sha256": "2e4f8618c81a0a19fc9c14a071e615fcb866a24faf43beb135efb8ccc62f915f",
+  "source": "the C: drive capacity of sources/easeus-windows-storage-2026-h1.json, each class given to the disk sizes that read inside it",
+  "sha256": "0f2d6ce9951df4294ee848893c1dfc37fc48b448a715388c7a8c4dc51f72e163",
   "script": "scripts/tables/disk_volume.py"
  },
  "kind": "one",
  "parents": [],
  "rows": [
   {
+   "value": 128,
+   "weight": 0.1807
+  },
+  {
    "value": 256,
-   "weight": 0.053707
+   "weight": 0.3133
   },
   {
    "value": 512,
-   "weight": 0.205411
+   "weight": 0.2895
   },
   {
    "value": 1000,
-   "weight": 0.126052
+   "weight": 0.08395
   },
   {
    "value": 1024,
-   "weight": 0.126052
+   "weight": 0.08395
   },
   {
    "value": 2000,
-   "weight": 0.488778
+   "weight": 0.0486
   }
  ]
 }

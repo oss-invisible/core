@@ -105,7 +105,7 @@ _RANDOMNESS = {"random", "hashlib", "secrets", "hmac", "zlib", "binascii", "uuid
 #: What the seed may be handed to: the draws, and the calls that carry it to them. `generate_profile` is the loop of
 #: the generator, which reads the seed only with `draw` and `pick`: `_fpforge/possible.py` passes the seed to it.
 _HANDED_TO = {"check_seed", "draw", "pick", "pick_option", "include", "included", "compute", "_one", "_drawn",
-              "_drawn_record", "generate_profile"}
+              "_drawn_record", "_later_draws", "generate_profile"}
 
 
 def _seed_reads(source):

@@ -92,13 +92,19 @@ class NavigationInterrupted(NavigationError):
 class NavigationMark(NamedTuple):
     """Where a frame stood before a command that navigates (`Lifecycle.mark`):
     the navigation then current, and the count of same-document navigations.
-    The next navigation of either kind moves one of the two. And how many
+    The next navigation of either kind moves one of the two. How many
     events had ended the page's waits (`Connection.end_waits_when`), so one
-    that arrives after the mark ends the wait for that navigation."""
+    that arrives after the mark ends the wait for that navigation. How many
+    documents the frame had committed: the next one is the new document. And
+    how many `goto`s had been asked of it and events had been delivered: a
+    navigation started later is after the mark (`Frame.taken_by_goto`)."""
 
     navigation: Optional[str]
     same_document: int
     interruptions: int = 0
+    commits: int = 0
+    asked: int = 0
+    heard: int = 0
 
 
 def _millis(seconds: float):
@@ -140,6 +146,9 @@ class Frame:
         #: across a re-announcement of the frame; read by `outcome`.
         self._started: dict = {}
         self._commits: list = []
+        #: `same_document` as it stood at each of those commits, in step with
+        #: them: whether a same-document navigation came before a document.
+        self._moves_at_commits: list = []
         #: "over with a load above it": where in that stream a document above
         #: this frame loaded after its latest navigation began, and the quiets
         #: reached since by a document that sent no `load`. Kept apart from
@@ -200,6 +209,35 @@ class Frame:
         for place, nav, url in self._commits:
             if nav == navigation or (since is not None and place > since):
                 return nav, url
+        return None
+
+    def committed_after(self, commits: int):
+        """The first document committed after the frame's first `commits`, as
+        (place, navigation, `same_document` as it stood then), or None. The id
+        committed last among those is the same document announced again, not
+        a new one."""
+        last = self._commits[commits - 1][1] if commits else None
+        return next(((place, nav, moves) for (place, nav, _), moves
+                     in zip(self._commits[commits:],
+                            self._moves_at_commits[commits:])
+                     if nav != last), None)
+
+    def taken_by_goto(self, since: "NavigationMark") -> Optional[str]:
+        """The navigation of a command marked `since` that a `goto` asked
+        later took the place of, or None: the first one started after the
+        mark, not committed, when one of that `goto` started after it and
+        either has committed or the first is aborted."""
+        if self.asked == since.asked:
+            return None
+        begun = [nav for nav, place in self._started.items()
+                 if place > since.heard]
+        committed = {nav for _, nav, _ in self._commits}
+        if not begun or begun[0] in committed:
+            return None
+        theirs = {nav for nav in begun[1:]
+                  if self._asked_when[nav] > since.asked}
+        if theirs and (begun[0] in self.aborted or theirs & committed):
+            return begun[0]
         return None
 
     @property
@@ -748,6 +786,7 @@ class Lifecycle:
                 f.navigation = nav
                 f._begins(nav)
                 f._commits.append((self.c.delivered, nav, f.url))
+                f._moves_at_commits.append(f.same_document)
                 # The document request of this navigation failed (below):
                 # Firefox commits the empty document before it reports such a
                 # stop, so this commit aborts the navigation.
@@ -1031,18 +1070,31 @@ class Lifecycle:
             if f is None:
                 return NavigationMark(None, 0, self._interruptions)
             return NavigationMark(f.navigation, f.same_document,
-                                  self._interruptions)
+                                  self._interruptions, len(f._commits),
+                                  f.asked, self.c.delivered)
 
     def wait_for_new_navigation(self, frame_id: str, since: "NavigationMark",
                                 state: Optional[str] = "load",
                                 timeout: Optional[float] = 30.0, *,
                                 replaced: str = "raise",
-                                children: bool = False) -> Optional[str]:
+                                children: bool = False,
+                                new_document: bool = False) -> Optional[str]:
         """Wait for the frame's next navigation after the mark `since`, and
         answer with the id of the new document's navigation, or None when the
         next navigation stayed in the same document. `replaced` and `children`
         as in `wait_for_state`; with `replaced="follow"` the answer is the
-        document the wait ended on.
+        document the wait ended on. With `new_document` only a new document
+        answers.
+
+        ⛔ THE NEW DOCUMENT IS THE FIRST ONE COMMITTED AFTER THE MARK, as in
+        upstream Playwright (`_waitForNavigation`), not the first navigation
+        started. A navigation can start and give its
+        place to another before it commits: a `reload` of an error page starts
+        two, and only the second commits (Firefox 77 on Windows, offline).
+        Anchored on the first, the command raised "interrupted by another
+        navigation" where Playwright answers. A navigation that ends with no
+        document (a download, a 204, a failure) is the frame's current one,
+        aborted, and decides the wait at once.
 
         ⛔ A SAME-DOCUMENT NAVIGATION ENDS THE WAIT AT ONCE (B290). History has
         same-document entries - a hash, a `pushState` - and going to one starts
@@ -1054,7 +1106,18 @@ class Lifecycle:
         `hashchange` and `popstate`. The frame counts those navigations
         (`Page.sameDocumentNavigation`), so the mark carries the count.
 
-        With `state` None the answer comes when the new document's navigation
+        The first of the two decides: a same-document navigation reported after
+        the new document's commit is that document moving (a router's
+        `replaceState` as it boots), and the answer is the document.
+
+        ⛔ A `reload` PASSES `new_document`, as Playwright's `reload` requires
+        one (`requiresNewDocument`; `goBack` and `goForward` do not). A reload
+        always loads a document, so a `pushState` or a hash change of the page
+        being left - in `beforeunload`, in `pagehide`, in a timer while the
+        response is on its way - decides nothing. It ended the wait, and the
+        command answered before the load.
+
+        With `state` None the answer comes when the next navigation
         has started, which is what Selenium's "none" strategy waits for.
 
         ⛔ THE ID IS RETURNED BECAUSE ONLY THIS FUNCTION KNOWS IT. The caller
@@ -1075,32 +1138,59 @@ class Lifecycle:
 
         `goto` does not need this because `Page.navigate` hands back the
         navigationId to wait on. History gives no id, so the only thing to
-        anchor on is that the frame's CURRENT navigation has changed.
+        anchor on is what the frame does after the mark.
         """
-        return self.new_navigation_wait(frame_id, since, state, timeout,
-                                        replaced=replaced,
-                                        children=children).result()
+        return self.new_navigation_wait(
+            frame_id, since, state, timeout, replaced=replaced,
+            children=children, new_document=new_document).result()
 
     def new_navigation_wait(self, frame_id: str, since: "NavigationMark",
                             state: Optional[str] = "load",
                             timeout: Optional[float] = 30.0, *,
                             replaced: str = "raise", children: bool = False,
+                            new_document: bool = False,
                             decided: Optional[Callable[[], None]] = None) -> Wait:
         """`wait_for_new_navigation` as a `Wait`. With `decided`, it is made before the command that navigates, and its `arm` is that
         command's `on_done`."""
         wait = Wait(self, frame_id, children=children, timeout=timeout, decided=decided)
         return wait.follow(self._moved_steps(wait, frame_id, since, state,
-                                             timeout, replaced, children))
+                                             timeout, replaced, children,
+                                             new_document))
 
     def _moved_steps(self, wait: Wait, frame_id: str, since: "NavigationMark",
                      state: Optional[str], timeout: Optional[float],
-                     replaced: str, children: bool):
+                     replaced: str, children: bool, new_document: bool):
         deadline = wait.deadline
+        # Where `Frame.outcome` starts counting documents, when not from the
+        # navigation's own start.
+        after = None
         while True:
             f = self.frames.get(frame_id)
-            if f is not None and f.same_document != since.same_document:
+            started = f is not None and f.navigation != since.navigation
+            committed = (f.committed_after(since.commits)
+                         if f is not None and state is not None else None)
+            # It decides when it came before the new document's commit.
+            if (not new_document and f is not None
+                    and f.same_document != since.same_document
+                    and (committed is None
+                         or committed[2] != since.same_document)):
                 return None
-            if f is not None and f.navigation != since.navigation:
+            # A `goto` over the command: its document is not the command's,
+            # and the navigation it took the place of is judged as any
+            # replaced one (`_reach`), as Playwright's history waits are.
+            if state is not None and replaced == "raise" and f is not None:
+                navigation = f.taken_by_goto(since)
+                if navigation is not None:
+                    break
+            if committed is not None:
+                place, navigation, _ = committed
+                after = place - 1
+                break
+            # No state asked: its start answers. Else an abort decides it; at
+            # the deadline `_state_steps` says what the navigation that
+            # started has not done.
+            if started and (state is None or f.navigation in f.aborted
+                            or deadline.passed()):
                 navigation = f.navigation
                 break
             self._check_alive("the next navigation of frame %s" % frame_id,
@@ -1114,7 +1204,7 @@ class Lifecycle:
         if state is not None:
             left = deadline.left(floor=0.05)
             landed = yield from self._state_steps(
-                frame_id, state, navigation, left, None, None,
+                frame_id, state, navigation, left, after, None,
                 since.interruptions, replaced, children, None, Deadline(left))
             if replaced == "follow":
                 return landed
