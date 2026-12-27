@@ -2036,15 +2036,62 @@ class Lifecycle:
 
         landed = nav
         if until is not None:
-            landed = yield from self._state_steps(
-                fid, until, nav, timeout, after, url, began, replaced,
-                children, asked, deadline)
+            try:
+                landed = yield from self._state_steps(
+                    fid, until, nav, timeout, after, url, began, replaced,
+                    children, asked, deadline)
+            except NavigationInterrupted:
+                raise
+            except NavigationError as failed:
+                # A stop decides on its own (`_state_steps`); a document that failed is followed by Firefox's error page.
+                if str(failed) != "NS_BINDING_ABORTED":
+                    yield from self._error_page_steps(fid, failed.navigation,
+                                                      asked, began, deadline)
+                raise
             # HTTPS-First's fall back: the navigation that went on to the http address is the one this command made.
             nav = self.frames[fid].fallback.get(nav, nav)
             if landed == nav:
                 self._check_landed(fid, nav, url)
         return {"navigationId": nav, "landed": landed,
                 "url": self.frames[fid].url}
+
+    def _error_page_steps(self, fid: str, failed: str, asked: int,
+                          began: int, deadline: Deadline):
+        """Wait until the navigation the frame makes by itself after `failed` has ended: Firefox's error page.
+
+        ⛔ THE ENGINE SAYS THE FAILURE BEFORE THE ERROR PAGE HAS TAKEN THE
+        FRAME. A command sent right after `goto` raised found the document from
+        before it: `reload` after a failed goto loaded about:blank again, and a
+        `goto` of its own could be cut by the error page still on its way. The
+        error page's start is read after one round trip with the page's process
+        (`_ask_the_page`); a navigation no command asked for is then waited for
+        up to its commit, or its end. Never a time: the frame leaving, the page
+        closing, a dialog, another navigation or the goto's own deadline end
+        the wait, and the caller raises the failure it had."""
+        def barrier() -> bool:
+            try:
+                return self._ask_the_page(fid, deadline)
+            except TargetClosedError:
+                return False
+
+        answered = yield barrier
+        f = self.frames.get(fid)
+        if not answered or f is None:
+            return
+        page = f.navigation
+        while (page not in (None, failed) and f.navigation == page
+               and f.asked == asked and page not in f.aborted
+               and not any(nav == page for _, nav, _ in f._commits)):
+            try:
+                self._check_alive("the error page of %s" % failed, began)
+            except (TargetClosedError, Interrupted):
+                return
+            if deadline.passed():
+                return
+            yield deadline, deadline.left()
+            f = self.frames.get(fid)
+            if f is None:
+                return
 
     def _check_landed(self, fid: str, nav: str, url: str) -> None:
         """Refuse a success the engine made up: our navigation reported

@@ -50,7 +50,7 @@ from collections import OrderedDict
 from typing import Any, Callable, Optional
 
 from . import waiting
-from .connection import PendingReply, ProtocolError, ReplyTimeout
+from .connection import TARGET_GONE, PendingReply, ProtocolError, ReplyTimeout, TargetClosedError
 from .deadline import Deadline
 from .protocol import COMMANDS
 
@@ -286,6 +286,10 @@ class _Ask:
 class InjectedScript:
     """One `InjectedScript` per frame, in the utility world."""
 
+    #: The page is gone (`detach`, or the engine's `Browser.detachedFromTarget`): no world is coming, in any frame,
+    #: and every wait for one ends. Set once, under `_contexts_changed`.
+    _page_gone = False
+
     def __init__(self, connection, session: str):
         self.c = connection
         self.session = session
@@ -360,10 +364,18 @@ class InjectedScript:
                event_session: Optional[str]) -> None:
         if event_session == self.session:
             self._on_event(method, params)
+        elif method == "Browser.detachedFromTarget" and params.get("sessionId") == self.session:
+            self._on_page_gone()
 
     def detach(self) -> None:
-        """Stop listening. Called when the page this belongs to goes away."""
+        """Stop listening. Called when the page this belongs to goes away: nothing will wake a wait after this."""
         self.c.remove_listener(self._route)
+        self._on_page_gone()
+
+    def _on_page_gone(self) -> None:
+        with self._contexts_changed:
+            self._page_gone = True
+            self._contexts_changed.notify_all()
 
     def _on_frame_detached(self, frame_id: Optional[str]) -> None:
         """The frame left: what this holds of it goes, and every wait for one of its worlds ends."""
@@ -600,7 +612,11 @@ class InjectedScript:
         began or while it slept. It used to run out its whole bound (10 s) and
         answer "has not been born ... Worlds seen for that frame: none": a click
         aimed at an iframe that its page removed a moment later read the world,
-        found it destroyed and waited for the next one of a frame that was gone."""
+        found it destroyed and waited for the next one of a frame that was gone.
+
+        ⛔ NOR HAS A PAGE THAT CLOSED, and its main frame is told by no `Page.frameDetached`: the wait ends with
+        `TargetClosedError` when the page goes. An ask the engine had already answered, refusing the closing frame
+        as one between two documents, left the wait to run out (puppeteer's `test_fail_page_closed`)."""
         key = (frame_id, world)
         sleeping = waiting.Sleeps(self._contexts_changed)
         mine: Optional[_Ask] = None     # the ask this wait is behind
@@ -609,6 +625,8 @@ class InjectedScript:
             send = False
             with self._contexts_changed:
                 while True:
+                    if self._page_gone:
+                        break           # raised below: only the registry is read under the guard
                     if frame_id in self._gone:
                         raise FrameDetached("Frame was detached: %s is not attached "
                                             "to the page" % frame_id)
@@ -626,6 +644,8 @@ class InjectedScript:
                     if mine.reply is not None and mine.reply is not heard:
                         break
                     sleeping.sleep(deadline.left())
+            if self._page_gone:
+                raise TargetClosedError(TARGET_GONE)
             if send:
                 self._ask_for_world(key, mine)
             else:

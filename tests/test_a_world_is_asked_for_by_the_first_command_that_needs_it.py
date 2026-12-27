@@ -51,13 +51,22 @@ class _Registry(threading.Condition):
     def __init__(self):
         super().__init__()
         self._asleep = threading.Semaphore(0)
+        self._page_went = False
 
     def wait(self, timeout=None):
+        assert not self._page_went, "the wait goes to sleep again after its page went"
         self._asleep.release()      # with the lock held: the next event is written only after the waiter is waiting
         return super().wait(timeout)
 
     def settled(self):
         self._asleep.acquire()
+
+    def page_went(self):
+        """Said once the page is closed: every waiter is woken and none may sleep again, so a wait the close did not
+        end fails here and never hangs."""
+        with self:
+            self._page_went = True
+            self.notify_all()
 
 
 def _injected(engine):
@@ -431,6 +440,40 @@ def test_a_wait_for_a_world_ends_when_its_page_goes(browser):
     assert browser.read_one()["method"] == ASK
     browser.writes({"method": "Browser.detachedFromTarget", "params": {"sessionId": S, "targetId": "t1"}})
     assert isinstance(waiting.ended().error, TargetClosedError), waiting.error
+
+
+def _closed_by_the_client(inj, engine):
+    inj.detach()
+
+
+def _closed_by_the_engine(inj, engine):
+    engine.dispatch_event("Browser.detachedFromTarget", {"sessionId": S, "targetId": "t1"}, None)
+
+
+@pytest.mark.parametrize("close", [_closed_by_the_client, _closed_by_the_engine])
+@pytest.mark.parametrize("reply", [None, ProtocolError(ASK + ": Failed to find frame with id = " + F)])
+def test_an_answered_ask_still_ends_its_wait_when_the_page_goes(reply, close):
+    """The main frame of a page that closes is told by no `Page.frameDetached`: an ask the engine had answered (the world
+    made, or the closing frame refused as between two documents) left the wait to run out its bound."""
+    engine = _Engine()
+    inj = _injected(engine)
+    engine.document()
+    waiting = _Waiting(lambda: inj.context_id(F, timeout=None))
+    engine.heard()
+    engine.answer[0](_Reply(reply))
+    close(inj, engine)
+    inj._contexts_changed.page_went()
+    assert isinstance(waiting.ended().error, TargetClosedError), waiting.error
+
+
+def test_a_page_that_is_gone_is_not_asked_for_a_world():
+    engine = _Engine()
+    inj = _injected(engine)
+    inj.detach()
+    inj._contexts_changed.page_went()
+    with pytest.raises(TargetClosedError):
+        inj.context_id(F, timeout=None)
+    engine.silent()
 
 
 def test_a_document_that_changed_after_the_world_was_made_is_the_vanished_world_it_was():
