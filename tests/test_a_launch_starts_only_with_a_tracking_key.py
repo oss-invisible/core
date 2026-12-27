@@ -270,10 +270,10 @@ def test_a_renewal_goes_through_the_proxy_of_the_session(monkeypatch, tmp_path):
 
     monkeypatch.setattr(_trust, "post", post)
     folder = _stored(tmp_path, _key("tracked", NOW - 1, "https://keys.invalid"))
-    tracking.ensure_key(folder, proxy=ProxyEndpoint("http", "example.com", 8080, "u", "pw", ()), now=NOW)
+    tracking.ensure_key(folder, proxy=ProxyEndpoint("http", "localhost", 8080, "u", "pw", ()), now=NOW)
     [(url, options)] = asked
     assert url == "https://keys.invalid/v1/keys/renew"
-    assert options["proxies"]["https"] == "http://u:pw@example.com:8080"
+    assert options["proxies"]["https"] == "http://u:pw@localhost:8080"
     assert options["allow_redirects"] is False
 
 
