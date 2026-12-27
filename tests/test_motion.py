@@ -92,10 +92,12 @@ bands it is outside of are set on people, with the functions of this file
     check_duration_grows_with_distance
                                       legacy takes 1003 ms for 25 px and
                                       1003 ms for 1200 px
-    check_backtrack_rate              BOTH ends: a strictly monotone planner -
-                                      which PREVIOUS was, 0.000000 on every one
-                                      of 12000 paths - with ONE STROKE (0.024)
-                                      and legacy (0.045) on its side, and a
+    check_backtrack_rate              a strictly monotone planner - which
+                                      PREVIOUS was, 0.000000 on every one of
+                                      12000 paths
+    check_backtracking_is_a_hand_s    BOTH ends, on every length, read as a page
+                                      reads a movement: the monotone planner,
+                                      ONE STROKE and legacy on one side, and a
                                       pointer that dithers all the way
     check_no_repeated_pixel           the legacy generator (8% of events, and a
                                       3+ run on EVERY movement); a mouse reports
@@ -350,11 +352,11 @@ def check_peak_distribution(peaks: list[float], per_session: list[float]) -> Non
     )
 
 
-# The way of a movement over the straight line between its ends, on whole pixels as a page gets it, for the 120
-# people of SapiMouse (23,652 movements that end on a press). Median: the 10th and the 90th in a hundred of the
-# medians of the people, by length: 8-50 px (the 61 with 10 movements or more there), 50-400 and 400-1200.
-DETOUR_MEDIANS = {"short": (1.026, 6.258), "mid": (1.077, 1.706), "long": (1.046, 1.160)}
-# The longest way: the 99th in a hundred of their movements is 81.8, 12.75 and 3.0 times the line in the three
+# The way of a movement over the straight line between its ends, as a page reads it (the last point of each 60 Hz
+# frame), for the 120 people of SapiMouse (movements that end on a press). Median: the 10th and the 90th in a hundred
+# of the medians of the people, by length: 8-50 px (the 61 with 10 movements or more there), 50-400 and 400-1200.
+DETOUR_MEDIANS = {"short": (1.024, 6.143), "mid": (1.075, 1.700), "long": (1.046, 1.159)}
+# The longest way: the 99th in a hundred of their movements is 82.7, 12.74 and 3.0 times the line in the three
 # lengths, people wandering before they aim; the strictest of the three holds for every length.
 DETOUR_MAX = 3.0
 
@@ -373,9 +375,14 @@ def check_detour_is_a_hand_s(buckets: dict[str, list[float]]) -> None:
         assert_in_band(_pct(vals, 0.5), *DETOUR_MEDIANS[name], label=f"{name} bucket median detour")
 
 
+# A movement wanders when its way is this many times its straight distance or more: it starts, turns and comes back
+# near, so its length says little about it. What people's movements measure below is measured on the others.
+WANDER = 1.34
+
+
 # How far from the straight line between its ends a movement goes, px, by its
 # length: 8 of 10 movements of 120 people are between these two (SapiMouse; the
-# ones that wander, a way of 1.34 times the distance or more, are left out).
+# ones that wander (WANDER) are left out).
 WIDTH_BANDS = {
     (12, 25): (0.7, 2.6),
     (50, 100): (2.2, 14.0),
@@ -462,32 +469,59 @@ def check_duration_grows_with_distance(means: list[float]) -> None:
 # Backtracking must be neither exactly zero nor large; two consecutive events on
 # one pixel do not happen. Numbers and sources in the module docstring of ``_motion``.
 #
-#   backtracking: 1961 movements of people, 80 to 1100 px, measure a mean of
-#     0.128 with a p95 of 0.46, on 64 movements of 100. The end of a movement
-#     is short corrections, and a part of each goes back. A
-#     previous version of our own planner measured exactly 0.000000 on all
+#   backtracking: the share of the steps of a movement that take the pointer
+#     away from its end. The end of a movement is short corrections, and a part
+#     of each goes back. By length, read on both sides as a page reads a
+#     movement (the last point of each 60 Hz frame), and without the movements
+#     that wander (WANDER): a movement of the client is always aimed. SapiMouse,
+#     120 people, those with 5 movements or more in a length: the p10 of the
+#     share of their movements that are aimed bounds ours from below (a pointer
+#     that dithers only makes movements that wander), and the p10 and p90 of
+#     the means of the people bound our mean. The p90 of the p95 of each person
+#     with 20 movements or more bounds our p95; under 200 px one length has too
+#     few such people, so the three short lengths share the value of 20-200 px.
+#     A previous version of our own planner measured exactly 0.000000 on all
 #     12000 paths of a 300-seed sweep, because monotone progress was imposed by
-#     construction, and one stroke with an occasional overshoot 0.024.
+#     construction.
 #   duplicates: SapiMouse, 120 people: 2.9% of the pairs of consecutive Move
 #     events less than 100 ms apart share a position over the whole set, the
 #     median and the upper quartile of the people are 0.
-BACKTRACK_BAND = (0.07, 0.26)
-BACKTRACK_P95_MAX = 0.60
+BACKTRACK_BY_LENGTH = {
+    # length in px: (share aimed at least, mean at least, mean at most, p95 at most)
+    (20, 50): (0.32, 0.000, 0.036, 0.298),
+    (50, 100): (0.10, 0.000, 0.071, 0.298),
+    (100, 200): (0.19, 0.017, 0.136, 0.298),
+    (200, 400): (0.39, 0.050, 0.143, 0.460),
+    (400, 700): (0.62, 0.068, 0.167, 0.491),
+    (700, 1000): (0.80, 0.072, 0.179, 0.492),
+}
 
 
 def check_backtrack_rate(fractions: list[float], per_session: list[float]) -> None:
-    """Share of consecutive events that move away from the target."""
+    """Movements that go back at all, and each session in its own way."""
     assert len(fractions) > 1_000, f"sample too small: {len(fractions)}"
-    assert_in_band(_mean(fractions), *BACKTRACK_BAND, label="mean backtracking fraction")
-    assert _pct(fractions, 0.95) <= BACKTRACK_P95_MAX, (
-        f"p95 backtracking {_pct(fractions, 0.95):.4f} - the pointer dithers"
-    )
     share = sum(1 for b in fractions if b > 0) / len(fractions)
     assert_in_band(share, 0.45, 0.75, label="share of paths that backtrack at all")
     # No session may be the one that never does it: "this install never
     # overshoots" is a per-install invariant, which is the thing being fixed.
     assert min(per_session) > 0.0, "some session never backtracks on any movement"
     assert _sd(per_session) > 0.002, "the backtracking rate is not a per-session property"
+
+
+def check_backtracking_is_a_hand_s(by_length: dict[tuple[int, int], list[float | None]]) -> None:
+    """On every length, as many movements are aimed and as much of them goes back as of people's."""
+    assert set(by_length) == set(BACKTRACK_BY_LENGTH)
+    for length, moves in by_length.items():
+        aimed, low, high, p95 = BACKTRACK_BY_LENGTH[length]
+        assert len(moves) >= 500, f"sample too small on {length[0]}-{length[1]} px: {len(moves)}"
+        vals = [v for v in moves if v is not None]
+        assert len(vals) >= aimed * len(moves), (
+            f"{len(vals)} of {len(moves)} movements are aimed on {length[0]}-{length[1]} px - the pointer wanders"
+        )
+        assert_in_band(_mean(vals), low, high, label=f"mean backtracking on {length[0]}-{length[1]} px")
+        assert _pct(vals, 0.95) <= p95, (
+            f"p95 backtracking {_pct(vals, 0.95):.4f} on {length[0]}-{length[1]} px - the pointer dithers"
+        )
 
 
 def check_no_repeated_pixel(fractions: list[float]) -> None:
@@ -1518,6 +1552,30 @@ def _rate_corpus(make_path, n_sessions: int = 24, per_session: int = 100):
     return back, dup, runs, by_session_back, by_session_dup
 
 
+def _backtrack_by_length(make_path, n_sessions: int = 60, per_length: int = 40):
+    """The backtracking of each movement, read as a page reads it, under the length it has there; None where the
+    movement wanders."""
+    rng = random.Random(6)
+    by_length: dict[tuple[int, int], list[float | None]] = {length: [] for length in BACKTRACK_BY_LENGTH}
+    for session in range(n_sessions):
+        for low, high in BACKTRACK_BY_LENGTH:
+            for _ in range(per_length):
+                p = _as_a_page_reads(make_path(session, rng, *_radial(rng, rng.uniform(low, high))))
+                if len(p) < 3:
+                    continue
+                d = math.hypot(p[-1].x - p[0].x, p[-1].y - p[0].y)
+                length = next((k for k in by_length if k[0] <= d < k[1]), None)
+                if length is None:
+                    continue
+                wanders = _path_length(p) >= WANDER * d
+                by_length[length].append(None if wanders else backtrack_fraction(p, p[0].x, p[0].y, p[-1].x, p[-1].y))
+    return by_length
+
+
+def _aimed_mean(by_length, length) -> float:
+    return _mean([v for v in by_length[length] if v is not None])
+
+
 _MOTIONS = {}
 
 
@@ -1580,6 +1638,7 @@ def test_movements_overshoot_and_correct_sometimes_but_not_often():
     _MOTIONS.clear()
     back, _dup, _runs, by_back, _by_dup = _rate_corpus(_ours)
     check_backtrack_rate(back, by_back)
+    check_backtracking_is_a_hand_s(_backtrack_by_length(_ours))
 
 
 def test_no_two_consecutive_events_share_a_pixel():
@@ -1628,27 +1687,37 @@ def test_the_rate_bands_reject_monotone_progress():
     assert max(back) == 0.0
     with pytest.raises(AssertionError):
         check_backtrack_rate(back, by_back)
+    by_length = _backtrack_by_length(_straight)
+    assert _aimed_mean(by_length, (700, 1000)) == 0.0
+    with pytest.raises(AssertionError):
+        check_backtracking_is_a_hand_s(by_length)
 
 
 def test_the_backtracking_band_rejects_one_stroke_that_lands_on_its_target():
-    """Known-bad, low end, and the state this planner was in: one movement in five came back a little, people do on two of three."""
-    back, _dup, _runs, by_back, _by_dup = _rate_corpus(_one_stroke, n_sessions=12, per_session=100)
-    assert 0.0 < _mean(back) < BACKTRACK_BAND[0], f"one stroke backtracks {_mean(back):.4f}"
+    """Known-bad, low end, and the state this planner was in: on a long movement it almost never came back."""
+    by_length = _backtrack_by_length(_one_stroke)
+    mean = _aimed_mean(by_length, (700, 1000))
+    assert 0.0 < mean < BACKTRACK_BY_LENGTH[700, 1000][1], f"one stroke backtracks {mean:.4f}"
     with pytest.raises(AssertionError):
-        check_backtrack_rate(back, by_back)
+        check_backtracking_is_a_hand_s(by_length)
 
 
 def test_the_rate_bands_reject_a_generator_that_does_either_too_much():
     """Known-bad, high end: a pointer that dithers all the way, and the legacy generator, which stalls at the end of each one."""
-    back, _dup, _runs, by_back, _by_dup = _rate_corpus(_dithering, n_sessions=12, per_session=100)
-    assert _mean(back) > BACKTRACK_BAND[1], f"dithering backtracks {_mean(back):.4f}"
+    by_length = _backtrack_by_length(_dithering)
+    # On a short movement it goes back too much; on a long one it never gets there straight enough to be aimed.
+    mean = _aimed_mean(by_length, (20, 50))
+    assert mean > BACKTRACK_BY_LENGTH[20, 50][2], f"dithering backtracks {mean:.4f}"
+    assert all(v is None for v in by_length[700, 1000])
     with pytest.raises(AssertionError):
-        check_backtrack_rate(back, by_back)
-    back, dup, runs, by_back, by_dup = _rate_corpus(_legacy, n_sessions=6, per_session=60)
+        check_backtracking_is_a_hand_s(by_length)
+    _back, dup, runs, _by_back, _by_dup = _rate_corpus(_legacy, n_sessions=6, per_session=60)
     assert _mean(dup) > 0.050, f"legacy mean duplicate {_mean(dup):.4f}"
     assert min(runs) >= 3, "the legacy tail should stall on every single movement"
+    by_length = _backtrack_by_length(_legacy)
+    assert _aimed_mean(by_length, (700, 1000)) < BACKTRACK_BY_LENGTH[700, 1000][1]
     with pytest.raises(AssertionError):
-        check_backtrack_rate(back, by_back)
+        check_backtracking_is_a_hand_s(by_length)
     with pytest.raises(AssertionError):
         check_no_repeated_pixel(dup)
 
@@ -1755,24 +1824,32 @@ def test_waypoints_stay_inside_a_provable_box():
                 assert lo_y <= w.y <= hi_y
 
 
-def _whole_pixels(path: list[Waypoint]) -> list[Waypoint]:
-    """The path as a page gets it: whole pixels, and a report only where the pointer moved."""
+def _as_a_page_reads(path: list[Waypoint]) -> list[Waypoint]:
+    """The movement as a page on a 60 Hz screen gets it: the last point of each frame, whole pixels, and a frame only
+    where the pointer moved. One mousemove a frame at most, and people's movements were recorded that way."""
     out: list[Waypoint] = []
-    for w in path:
-        x, y = round(w.x), round(w.y)
+    start, i, frame = path[0].t_ms, 0, 0
+    last = path[0]
+    while i < len(path):
+        t = frame * 1000.0 / 60.0
+        while i < len(path) and path[i].t_ms - start <= t + 1e-9:
+            last = path[i]
+            i += 1
+        x, y = round(last.x), round(last.y)
         if not out or (x, y) != (out[-1].x, out[-1].y):
-            out.append(Waypoint(x, y, w.dt_ms, w.t_ms))
+            out.append(Waypoint(x, y, 0.0, t))
+        frame += 1
     return out
 
 
 def _detour_buckets(make_path) -> dict[str, list[float]]:
-    """Path-length / straight-line ratio, bucketed by movement distance, read as people's is: on whole pixels."""
+    """Path-length / straight-line ratio, bucketed by movement distance, read as a page reads it."""
     rng = random.Random(4)
     buckets: dict[str, list[float]] = {"short": [], "mid": [], "long": []}
     for _ in range(720):
         d = rng.choice([rng.uniform(8, 50), rng.uniform(50, 400), rng.uniform(400, 1200)])
         x0, y0, x1, y1 = _radial(rng, d)
-        p = _whole_pixels(make_path(rng, x0, y0, x1, y1))
+        p = _as_a_page_reads(make_path(rng, x0, y0, x1, y1))
         if len(p) < 3:
             continue
         buckets["short" if d < 50 else ("mid" if d < 400 else "long")].append(
@@ -1783,7 +1860,7 @@ def _detour_buckets(make_path) -> dict[str, list[float]]:
 
 def test_the_detour_is_a_hand_s_not_a_few_times_and_not_a_ruler_s():
     """Nobody travels 3.9x the distance to move 40 px, or 1.01x every time."""
-    motions = [CursorMotion(seed) for seed in range(6)]
+    motions = [CursorMotion(seed) for seed in range(60)]
     state = {"i": 0}
 
     def ours(_rng, x0, y0, x1, y1):
