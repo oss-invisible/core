@@ -259,6 +259,125 @@ def test_a_key_server_elsewhere_is_addressed_with_https(tmp_path):
         tracking.ensure_key(folder, now=NOW)
 
 
+# -- what a renewal costs a launch --------------------------------------------
+
+class _Slow:
+    """A peer on this machine that takes a connection and never ends its answer: it says `head` and then, when `drip`,
+    one byte at a time, each long before a read of the client gives up."""
+
+    def __init__(self, head: bytes = b"", drip: bool = False) -> None:
+        self.connections: list = []
+        self._head, self._drip, self._stop = head, drip, threading.Event()
+        self._listener = socket.create_server(("127.0.0.1", 0))
+        self.port = self._listener.getsockname()[1]
+        self.url = "http://127.0.0.1:%d" % self.port
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self) -> None:
+        while True:
+            try:
+                taken, _ = self._listener.accept()
+            except OSError:
+                return
+            self.connections.append(taken)
+            threading.Thread(target=self._answer, args=(taken,), daemon=True).start()
+
+    def _answer(self, taken) -> None:
+        try:
+            taken.recv(65536)
+            taken.sendall(self._head)
+            while self._drip and not self._stop.wait(0.2):
+                taken.sendall(b"a")
+        except OSError:
+            pass
+
+    def close(self) -> None:
+        self._stop.set()
+        self._listener.close()
+        for taken in self.connections:
+            taken.close()
+
+
+@pytest.fixture
+def slow():
+    made = []
+
+    def make(head: bytes = b"", drip: bool = False) -> _Slow:
+        made.append(_Slow(head, drip))
+        return made[-1]
+
+    yield make
+    for peer in made:
+        peer.close()
+
+
+@pytest.mark.parametrize("head, drip, through_a_proxy", [
+    (b"", False, False),
+    (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4096\r\n\r\n", True, False),
+    (b"", False, True),
+    (b"HTTP/1.1 200 Connection established\r\nX-Slow: ", True, True),
+], ids=["a silent server", "a dripping server", "a silent proxy", "a dripping proxy"])
+def test_a_renewal_costs_a_launch_five_seconds_at_most(slow, tmp_path, head, drip, through_a_proxy):
+    peer = slow(head, drip)
+    old = _key("tracked", NOW - DAY, "https://keys.invalid" if through_a_proxy else peer.url)
+    proxy = ProxyEndpoint("http", "127.0.0.1", peer.port, "", "", ()) if through_a_proxy else None
+    folder = _stored(tmp_path, old)
+    started = time.monotonic()
+    assert tracking.ensure_key(folder, proxy=proxy, now=NOW) == old
+    took = time.monotonic() - started
+    assert len(peer.connections) == 1
+    assert 4 <= took < 5 * 1.2, "five seconds in all, with a fifth of margin for a loaded machine: %.1f s" % took
+
+
+def test_a_launch_with_less_time_left_waits_less_for_a_renewal(slow, tmp_path):
+    peer = slow()
+    old = _key("tracked", NOW - DAY, peer.url)
+    folder = _stored(tmp_path, old)
+    started = time.monotonic()
+    assert tracking.ensure_key(folder, timeout=1.0, now=NOW) == old
+    assert time.monotonic() - started < 3
+
+
+@pytest.mark.parametrize("kind, expires", [("tracked", NOW - DAY), ("lab", NOW - DAY), ("paid", NOW + DAY)])
+def test_a_server_that_was_not_reached_is_asked_again_only_an_hour_later(tmp_path, server, kind, expires):
+    server.answers["/v1/keys/renew"] = [(500, {})]
+    old = _key(kind, expires, server.url)
+    folder = _stored(tmp_path, old)
+    for later in (0, 1, 3599):
+        assert tracking.ensure_key(folder, now=NOW + later) == old
+    assert len(server.requests) == 1, "within the hour nothing is asked"
+    for later in (3600, 3601):    # the hour runs from the last failure
+        assert tracking.ensure_key(folder, now=NOW + later) == old
+    assert len(server.requests) == 2
+
+
+@pytest.mark.parametrize("kind, expires", [("tracked", NOW - 7 * DAY), ("lab", NOW - 8 * DAY), ("paid", NOW)])
+def test_a_key_that_no_longer_holds_is_asked_for_at_every_launch(tmp_path, server, kind, expires):
+    server.answers["/v1/keys/renew"] = [(500, {})]
+    folder = _stored(tmp_path, _key(kind, expires, server.url))
+    for _ in range(2):
+        with pytest.raises(tracking.TrackingError, match="cannot reach"):
+            tracking.ensure_key(folder, now=NOW)
+    assert len(server.requests) == 2
+
+
+def test_a_no_does_not_put_off_the_next_renewal(tmp_path, server):
+    server.answers["/v1/keys/renew"] = [(403, {"error": "not_paid"})]
+    old = _key("paid", NOW + DAY, server.url)
+    folder = _stored(tmp_path, old)
+    for later in (0, 1):
+        assert tracking.ensure_key(folder, now=NOW + later) == old
+    assert len(server.requests) == 2
+
+
+@pytest.mark.parametrize("written", ["", "not a time", "%d\n" % (NOW + DAY)])
+def test_a_note_that_is_not_of_a_past_failure_puts_off_nothing(tmp_path, server, written):
+    new = _key("tracked", NOW + 30 * DAY, server.url)
+    server.answers["/v1/keys/renew"] = [(200, {"key": new.text})]
+    folder = _stored(tmp_path, _key("tracked", NOW - DAY, server.url))
+    (tmp_path / "renewal_failed").write_text(written, encoding="ascii")
+    assert tracking.ensure_key(folder, now=NOW) == new
+
 # -- the sign-in --------------------------------------------------------------
 
 _START = (200, {"session": "s1", "user_code": "ABCD-1234", "verification_uri": "https://github.invalid/login/device",
@@ -353,6 +472,7 @@ def test_the_text_names_what_the_diary_holds_and_has_its_version():
                  "Who receives it: the invisible-playwright project. Its contact is the security address in "
                  "https://github.com/oss-invisible/playwright/blob/main/SECURITY.md",
                  "To have your records deleted, write to that address.",
+                 "Removed records can remain in the database backup for up to 30 days.",
                  "you need a GitHub account and sign in on github.com",
                  "Your key: it lasts 30 days and is renewed by itself. If your diaries stop reaching the server, it is no "
                  "longer renewed and the browser no longer starts."):

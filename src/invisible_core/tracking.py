@@ -7,7 +7,9 @@ of the session. The client does three things, all of them here:
   stores the key;
 * `ensure_key`, before a launch with no page open: an expired `tracked` or `lab` key, or a `paid` key about to expire, is
   renewed; a server that cannot be reached leaves the key in use for as long as it holds (`Key.holds`), and only the
-  server's own refusal stops a `tracked` or `lab` one sooner; without a key to use the launch stops and says why;
+  server's own refusal stops a `tracked` or `lab` one sooner; without a key to use the launch stops and says why. A renewal
+  costs a launch `RENEWAL_BUDGET` seconds at most, and a server that was not reached is asked again `RETRY_AFTER` later
+  while the key still holds;
 * `with_the_tracking`, where the environment of the engine is composed: the engine is told the tracking directory and the
   client's name, and never gets the key or the server to ask for one.
 
@@ -15,8 +17,8 @@ The key is `tk1.<payload>.<signature>` (base64url without padding). The payload 
 (`tracked`, `paid` or `lab`), `i` (issued), `e` (expires) and `s` (the server it was signed for). The client reads it to know
 when to renew and where; the engine is the one that verifies the signature.
 
-The tracking directory holds `key` (one line, readable by the owner only), `install` (32 random hex, made once) and the files
-the engine keeps there.
+The tracking directory holds `key` (one line, readable by the owner only), `install` (32 random hex, made once),
+`renewal_failed` (when a renewal last did not reach the server) and the files the engine keeps there.
 """
 from __future__ import annotations
 
@@ -25,10 +27,11 @@ import binascii
 import json
 import os
 import secrets
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, Mapping, MutableMapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, MutableMapping, Optional, Tuple
 from urllib.parse import urlsplit
 
 import platformdirs
@@ -83,6 +86,7 @@ https://github.com/oss-invisible/playwright/blob/main/SECURITY.md
 What it is for: the diaries can be used to report misuse, including to the police.
 
 How long: diaries are kept for 12 months, then removed. To have your records deleted, write to that address.
+Removed records can remain in the database backup for up to 30 days.
 
 Your email: you need a GitHub account and sign in on github.com; the server reads only your verified main email
 address, once, and keeps no GitHub access token. Your key is tied to that email.
@@ -105,8 +109,14 @@ HOW_TO_GET_ONE = "Run `invisible-playwright key` to get one."
 PAID_RENEWAL_WINDOW = 7 * 24 * 3600
 #: How long after its expiry a `tracked` or `lab` key still starts a browser; the engine takes it for as long.
 GRACE = 7 * 24 * 3600
-#: The longest one request to the server may take, in seconds.
+#: How long one request of a sign-in waits on its connection, in seconds.
 REQUEST_TIMEOUT = 30.0
+#: The most a renewal costs a launch, in seconds, all of it: the name, the connection, the proxy and the answer.
+RENEWAL_BUDGET = 5.0
+#: After a renewal that did not reach the server, how long a key that still holds is used without another one.
+RETRY_AFTER = 3600.0
+#: The file of the tracking directory with the time of the last renewal that did not reach the server.
+_UNREACHED = "renewal_failed"
 
 _KINDS = ("tracked", "paid", "lab")
 _LOOPBACK = ("127.0.0.1", "localhost", "::1")
@@ -326,10 +336,34 @@ def _post(url: str, *, client: str, body: Optional[dict] = None, bearer: Optiona
     return answer.status_code, data if isinstance(data, dict) else {}
 
 
+def _post_within(seconds: float, url: str, **options: Any) -> Tuple[int, Dict[str, Any]]:
+    """`_post` that takes `seconds` at most, all of it. The timeout of `requests` bounds each wait on a socket and not their
+    sum: a server or a proxy that sends a byte at a time, or a slow resolver, would hold the launch for as long as it likes.
+    So the request is made aside; one that is cut ends on its own, and nothing reads what it brings."""
+    done: List[Tuple[bool, Any]] = []
+
+    def ask() -> None:
+        try:
+            done.append((True, _post(url, timeout=seconds, **options)))
+        except Exception as exc:
+            done.append((False, exc))
+
+    request = threading.Thread(target=ask, name="tracking-renewal", daemon=True)
+    request.start()
+    about_to_wait()
+    request.join(timeout=seconds)
+    if not done:
+        raise _unreachable(url, "no answer within %.3g seconds" % seconds)
+    answered, outcome = done[0]
+    if not answered:
+        raise outcome
+    return outcome
+
+
 def _renew(server: str, key: Key, client: str, proxy: Optional[ProxyEndpoint], timeout: float) -> Key:
     """The new key the server at `server` gives for `key`; `_Refused` for its own no, TrackingError for anything else."""
     url = server + "/v1/keys/renew"
-    status, data = _post(url, client=client, bearer=key.text, proxy=proxy, timeout=timeout)
+    status, data = _post_within(min(timeout, RENEWAL_BUDGET), url, client=client, bearer=key.text, proxy=proxy)
     error = str(data.get("error"))
     if status == 403 and error in _NOT_RENEWED:
         raise _Refused(_NOT_RENEWED[error])
@@ -339,6 +373,24 @@ def _renew(server: str, key: Key, client: str, proxy: Optional[ProxyEndpoint], t
         except TrackingError:
             pass
     raise _unreachable(url, _NOT_ITS_ANSWER % status)
+
+
+def _unreached_lately(folder: str, now: float) -> bool:
+    """Whether a renewal did not reach the server less than `RETRY_AFTER` before `now`."""
+    try:
+        with open(os.path.join(folder, _UNREACHED), encoding="ascii") as handle:
+            at = float(handle.read(32))
+    except (OSError, ValueError):
+        return False
+    return 0 <= now - at < RETRY_AFTER
+
+
+def _note_unreached(folder: str, now: float) -> None:
+    try:
+        with open(os.path.join(folder, _UNREACHED), "w", encoding="ascii") as handle:
+            handle.write("%d\n" % now)
+    except OSError:
+        pass    # a directory that cannot be written: the next launch asks again
 
 
 def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[ProxyEndpoint] = None,
@@ -356,11 +408,17 @@ def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[Pro
     if not key.due(now):
         return key
     server = _server(key.server)    # an address that may not be asked is a fault of the key, not a server out of reach
+    holds = key.holds(now)
+    if holds and _unreached_lately(folder, now):
+        return key
     try:
         renewed = _renew(server, key, client or _own_name(), proxy, timeout)
     except TrackingError as exc:
-        # The next launch asks again. A `paid` key runs to its expiry whatever the answer.
-        if key.holds(now) and (key.kind == "paid" or not isinstance(exc, _Refused)):
+        # A refusal is asked again by the next launch. A `paid` key runs to its expiry whatever the answer.
+        refused = isinstance(exc, _Refused)
+        if not refused:
+            _note_unreached(folder, now)
+        if holds and (key.kind == "paid" or not refused):
             return key
         raise TrackingError("the tracking key expired and was not renewed: %s. %s" % (exc, HOW_TO_GET_ONE)) from None
     save_key(folder, renewed)
