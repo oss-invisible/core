@@ -883,6 +883,7 @@ class Connection(EventListeners):
             try:
                 code = self._process.poll()
                 if code is None:
+                    waiting.about_to_wait(False)
                     code = self._process.wait(timeout=_EXIT_CODE_WAIT)
             except Exception:
                 code = None
