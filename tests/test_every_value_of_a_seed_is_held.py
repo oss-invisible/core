@@ -85,6 +85,11 @@ the engine: the same value for every seed, so `prefs` and `prefs on Linux` move 
 machine. The tests that find the digests of before run without it (the `before_the_report_period` fixture,
 `judge.without_the_report_period`), and the wide judge of the old prefs takes it out too.
 
+The prefs moved once more for the profile already in use (F508): the two prefs that keep the bars of a second launch from
+the page, `judge.PROFILE_IN_USE_PREFS`, each with the same value for every seed, so `prefs` and `prefs on Linux` move for
+all of them and none becomes another machine. The tests that find the digests of before run without them, with the report
+period (`judge.as_before_the_prefs_added_last`), and the wide judge of the old prefs takes them out too.
+
 A red here means that a seed became another machine, and `python tests/_every_value_of_a_seed.py against <checkout of
 main>` says how many seeds, and in what. A change that moves seeds on purpose takes the digests again in the same
 commit, and says how many seeds move and why.
@@ -102,7 +107,7 @@ pytestmark = pytest.mark.unit
 #: {pin set: {surface: sha256}} over the 2,000 seeds of `judge.SEEDS`.
 HELD = {
     "no pin": {
-        "prefs": "b2c31f9d858701ec58a6a9b470310373464b4c7a1ae51021dc049cf3540c2cd1",
+        "prefs": "c892bc8f80e58634990daaa8d75e5f03edda9f28c314a0a80e37c001ebfb4286",
         "seed": "add9cf75d598115ecd2ff06d8653b9d33397dceec7e60401fc894067679747b6",
         "gpu.persona": "86b80d35af6cf04aec611df1714eca0389e52359efbdd79b0ac01c680397c8ea",
         "gpu.vendor": "9f16e7664ce9799ede3a22ad5faf2f24914974eb90176f4701caf4039c24323d",
@@ -181,7 +186,7 @@ HELD = {
         "dark_theme": "493ba390e4f8121884bd7e11177237cd0d0fa6e3f3dfba6d6ee461fc0477c6d4",
         "branding": "0204f823d5e9e2ffbafe8b33862797b79a59b1ebd7b91348817aaf6e89d75942",
         "browsing_history": "c24054d1806101ac2153c9552c8eac0842b344fe8fa611546d0478e43cd1a68f",
-        "prefs on Linux": "dcbe3aa56aaf08e9f521ecccf96c0b25b9f4276dc124451c7f687a523b2baa43",
+        "prefs on Linux": "11b96cae43912234eab955369b3e3853d8a928e630c57a55b6e26d5c51485709",
         "cookies": "6f92d2f91ce7ae4e86499fed148743acbe41dfb36b79c899a589ec5d93ae8292",
         "hand": {"linux": "0227b92f297324782f9c9933886a5f8aef61efc52e301b333162d0d095e41133",
                  "win32": "0dd0b32a0a4e8758f871d54efdda5502e8b39ef8fbcd28755c79e31c7660a2ee"},
@@ -189,31 +194,31 @@ HELD = {
         "geoposition": "da7efae024ade282fa8b5d5275cbad87f15636a91d66ef6037f8bd1f17ff1cdf",
     },
     "gpu.renderer": {
-        "prefs": "bb19e1b7ec6784e90f3d91acd80f5f268d3e3763f08b4673b4f7f295306042c2",
+        "prefs": "ce3666e1895183931da4d7fcfc7115db723bd942251e0ace4bcb4abb45f4fa0d",
         "profile": "5362c2dd4fb5cf5dd43d60f92af234a7686713801f1e6158d530e229025ee7f0",
     },
     "screen": {
-        "prefs": "2d020e6faa0a9e49783d3b33948f947aa339ac03731b4c01ed6d04caa7fa9b3e",
+        "prefs": "008b524e08e51ca18dfe02ee2d13b723ad1b29814cf88cfadac17f63f91779e5",
         "profile": "b8f6ed4f6d82c71790abb17a4a12f02ff06b1e4a1186fce74e7ef4631e2c4454",
     },
     "gpu.device": {
-        "prefs": "58c2b25445f43d425836a7e32c3393a1858329d31881b6ea7ee9b75716efd40e",
+        "prefs": "13d9012ce3a64e4edcea3c16c2bf257b7e12b2158c5e56b4cef935edd21e88ad",
         "profile": "03fe3758acbf0ebb51fee0172dd3c303a88470e045ac333a3834b3864aa35b70",
     },
     "screen.taskbar_px": {
-        "prefs": "d1a5e4bf2cdb84440ee4fff57a86728acacedbf5e96139c39f07aff688320ce9",
+        "prefs": "5a2287b56610d515ec56808617dcdd0fc9c29c312f93e4550cfe8d57bbc22c0c",
         "profile": "6ac622eeef0a680e43d1afcd1353500edd1fa9b815491b51e7fa500cdb20daf8",
     },
     "codec": {
-        "prefs": "06a34aacb982cd2c767201f7044e2732de418a084435fd4fc3172461afc52321",
+        "prefs": "e68bc1034a6964a4c30ef0b6e1395089abbe1006f1f75c08210763a867212590",
         "profile": "7cbdb626e5e3e576539ce5a151abde7f700793fde91544df16355fab77a319d4",
     },
     "hardware.concurrency": {
-        "prefs": "2fd92b3b6ce43864d26cfa994a4cab22c8ab24d4ee16e706db601acd80f56421",
+        "prefs": "d22612fa0814dcebd59ec7263f54a59aeb88abfb89a1ea50f0e609c18eb26101",
         "profile": "b1e88ce3e94c6ab18eb24efc1fb36993ec04cc64e2d45f546bdef4eb1d1d949d",
     },
     "font": {
-        "prefs": "d90a85c1dd8c195f9364da76d376bacbd150dd8d4d06d9987f444547cb5c4797",
+        "prefs": "5a65cc47f286084e68929cfe7e60cb9a80c79367647e62802db10560df9caa2d",
         "profile": "1261ef295f18885c898d21c3fcc28aff3a401a602d1d5a768c4cf1d557b8367d",
     },
 }
