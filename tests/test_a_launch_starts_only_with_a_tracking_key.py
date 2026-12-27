@@ -291,6 +291,7 @@ class _Slow:
     def __init__(self, head: bytes = b"", drip: bool = False) -> None:
         self.connections: list = []
         self._head, self._drip, self._stop = head, drip, threading.Event()
+        self._accepted = threading.Condition()
         self._pace = tracking.RENEWAL_BUDGET / 25    # between two bytes: far less than one read of the client waits
         self._listener = socket.create_server(("127.0.0.1", 0))
         self.port = self._listener.getsockname()[1]
@@ -303,7 +304,9 @@ class _Slow:
                 taken, _ = self._listener.accept()
             except OSError:
                 return
-            self.connections.append(taken)
+            with self._accepted:
+                self.connections.append(taken)
+                self._accepted.notify_all()
             threading.Thread(target=self._answer, args=(taken,), daemon=True).start()
 
     def _answer(self, taken) -> None:
@@ -314,6 +317,13 @@ class _Slow:
                 taken.sendall(b"a")
         except OSError:
             pass
+
+    def taken(self, count: int) -> int:
+        """How many connections the peer has, once it has `count` of them. It accepts on a thread of its own, so a
+        caller can be back before that thread has run; the limit of the wait only ends a test that would hang."""
+        with self._accepted:
+            self._accepted.wait_for(lambda: len(self.connections) >= count, timeout=30)
+            return len(self.connections)
 
     def close(self) -> None:
         self._stop.set()
@@ -373,7 +383,7 @@ def test_a_renewal_costs_a_launch_five_seconds_at_most(slow, tmp_path, waits, he
     proxy = ProxyEndpoint("http", "127.0.0.1", peer.port, "", "", ()) if through_a_proxy else None
     folder = _stored(tmp_path, old)
     assert tracking.ensure_key(folder, proxy=proxy, now=NOW) == old
-    assert len(peer.connections) == 1
+    assert peer.taken(1) == 1
     assert waits["waited"] == [tracking.RENEWAL_BUDGET], "one wait, and it is all a renewal may cost a launch"
     failed, = waits["failed"]    # it ended for time, not on something the peer answered
     assert "no answer within 5 seconds" in failed or "timed out" in failed, failed
@@ -388,7 +398,7 @@ def test_a_launch_with_less_time_left_waits_less_for_a_renewal(slow, tmp_path, w
     folder = _stored(tmp_path, old)
     left = tracking.RENEWAL_BUDGET / 5
     assert tracking.ensure_key(folder, timeout=left, now=NOW) == old
-    assert waits["waited"] == [left] and len(peer.connections) == 1, "what the launch had left, and no more"
+    assert waits["waited"] == [left] and peer.taken(1) == 1, "what the launch had left, and no more"
 
 
 @pytest.mark.parametrize("kind, expires", [("tracked", NOW - DAY), ("lab", NOW - DAY), ("paid", NOW + DAY)])
@@ -631,13 +641,21 @@ def test_sending_the_waiting_diaries_ends_when_its_time_does(tmp_path, server, m
     monkeypatch.setattr(tracking, "SEND_BUDGET", 1.0)
     server.answers["/v1/keys/renew"] = [_NO_DIARIES]
     server.answers["/v1/diary"] = [(200, {"key": None})]
-    let_go = threading.Event()
-    server.during = lambda path: let_go.wait() if path == "/v1/diary" else None    # this server answers no diary
+    arrived, let_go = threading.Event(), threading.Event()
+
+    def never_answered(path):    # this server answers no diary
+        if path == "/v1/diary":
+            arrived.set()
+            let_go.wait()
+
+    server.during = never_answered
     folder = _stored(tmp_path, _key("tracked", NOW - DAY, server.url))
     stems = [_diary(folder, 1), _diary(folder, 2)]
     try:
         with pytest.raises(tracking.TrackingError, match="do not reach the server"):
             tracking.ensure_key(folder, now=NOW)
+        # The request is made aside: on a slow machine the launch is back before it reaches the server.
+        assert arrived.wait(30), "no diary was ever asked of the server"
     finally:
         let_go.set()
     renewal, sending = waits["waited"]
