@@ -7,6 +7,7 @@ Known-bad: the tables of the core copied by hand from Firefox 151, which nothing
 Lithuanian went on answering a list Firefox no longer answers.
 """
 import importlib.util
+import json
 import re
 from pathlib import Path
 
@@ -109,3 +110,18 @@ def test_the_engine_ships_these_builds():
     text = _SOURCE.show("browser/locales/shipped-locales")
     assert text is not None, f"browser/locales/shipped-locales is not in {_SOURCE.commit}"
     assert frozenset(_script().builds(text)) == _locale._FIREFOX_BUILDS
+
+
+@_NEEDS_ENGINE
+def test_the_package_of_the_engine_holds_the_language_of_every_build():
+    """Known-bad: an engine packaged with English only, and a core that declares the other builds.
+
+    The series mounts on the package the official language packs listed in `scripts/ci/language_packs.json`, each pinned by
+    its SHA-256; a build the core declares and that list lacks would show a page the browser's texts in English."""
+    for script in ("scripts/ci/package_win.sh", "scripts/ci/package_linux.sh"):
+        text = _SOURCE.show(script)
+        assert text is not None and "language_packs.py mount" in text, f"{script} of {_SOURCE.commit} mounts no language"
+    packs = _SOURCE.show("scripts/ci/language_packs.json")
+    assert packs is not None, f"scripts/ci/language_packs.json is not in {_SOURCE.commit}"
+    missing = _locale._FIREFOX_BUILDS - {"en-US"} - set(json.loads(packs)["sha256"])
+    assert not missing, f"builds the core declares and the engine's package lacks: {sorted(missing)}"
