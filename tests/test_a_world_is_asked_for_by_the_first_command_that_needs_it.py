@@ -455,3 +455,30 @@ def test_a_document_that_changed_after_the_world_was_made_is_the_vanished_world_
     engine.made(UTILITY_WORLD, "c2")
     assert waiting.ended().got == "ran", waiting.error
     assert [params["worldName"] for _, params, _ in engine.asked] == [UTILITY_WORLD, UTILITY_WORLD]
+
+
+@pytest.mark.parametrize("old_end", ["never said", "said after the new document"])
+def test_a_new_document_of_a_frame_leaves_no_world_of_the_one_before(old_end):
+    """A frame that changes process has the end of its old worlds said by another process than the one of its new
+    document: later, or never. A named world is announced again only when it is asked for, so the entry of the old one
+    stayed, and the caller's code, sent once, went to a dead context: `Execution context was destroyed` for an
+    `evaluate` made after the navigation of the frame had been told."""
+    engine = _Engine()
+    inj = _injected(engine)
+    engine.document(context="main-1")
+    engine.made(CALLER_WORLD, "caller-1")
+    engine.made(UTILITY_WORLD, "utility-1")
+    engine.made(CALLER_WORLD, "caller-of-another-frame", frame="another")
+    engine.document(context="main-2")
+    assert inj._worlds_seen(F) == [""], "a world of the document the frame left is still held"
+    assert inj.caller_context("another") == "caller-of-another-frame"
+    ran = _Waiting(lambda: inj.evaluate_in_caller(F, "1", timeout=None))
+    engine.heard()
+    engine.made(CALLER_WORLD, "caller-2")
+    assert ran.ended().error is None
+    assert engine.sent[-1][1]["executionContextId"] == "caller-2"
+    if old_end == "said after the new document":
+        for context in ("caller-1", "utility-1", "main-1"):
+            engine.dispatch_event("Runtime.executionContextDestroyed", {"executionContextId": context}, S)
+        assert inj.caller_context(F) == "caller-2"
+        engine.silent()

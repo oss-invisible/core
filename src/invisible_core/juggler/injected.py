@@ -389,6 +389,13 @@ class InjectedScript:
             with self._contexts_changed:
                 if not name:
                     self._documents[frame_id] = self._documents.get(frame_id, 0) + 1
+                    # ⛔ The main world is the first of a document (`_onGlobalObjectCleared` in Juggler's FrameTree.js),
+                    # so what is held of the frame by now is of a document it left. Nothing else says so in time: a
+                    # frame that changes process has the end of the old worlds said by another process than the new
+                    # ones, later or never, and a world made on request is not announced again to replace its entry.
+                    # The caller's code is sent once, so a dead id here is the caller's error.
+                    for key in [k for k in self.contexts if k[0] == frame_id]:
+                        self.contexts.pop(key, None)
                 self.contexts[(frame_id, name)] = p["executionContextId"]
                 self._asked.pop((frame_id, name), None)
                 self._contexts_changed.notify_all()
