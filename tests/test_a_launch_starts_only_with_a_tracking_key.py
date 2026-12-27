@@ -40,8 +40,9 @@ CORE_KEY = "python -m invisible_core key"
 DIRECTORY = tracking.directory
 
 
-def _key(kind: str, expires: int, server: str = "http://127.0.0.1:1", persona: str = "p1") -> tracking.Key:
-    payload = json.dumps({"p": persona, "k": kind, "i": NOW - DAY, "e": expires, "s": server})
+def _key(kind: str, expires: int, server: str = "http://127.0.0.1:1", persona: str = "p1",
+         issued: int = NOW - DAY) -> tracking.Key:
+    payload = json.dumps({"p": persona, "k": kind, "i": issued, "e": expires, "s": server})
     encoded = base64.urlsafe_b64encode(payload.encode("ascii")).decode("ascii").rstrip("=")
     return tracking.parse_key("tk1.%s.signed" % encoded)
 
@@ -479,6 +480,50 @@ def _hold(path: str):
         handle.close()
         return None
     return handle
+
+
+# -- a clock that is wrong ----------------------------------------------------
+
+
+def _given(kind: str, days_ago: int, server: str) -> tracking.Key:
+    """The key a server gives `days_ago` days before NOW, what the clock of this computer says: it holds 30 days."""
+    issued = NOW - days_ago * DAY
+    return _key(kind, issued + 30 * DAY, server, issued=issued)
+
+
+@pytest.mark.parametrize("kind, days", [("tracked", 40), ("tracked", 37), ("lab", 40), ("paid", 30)])
+def test_a_clock_ahead_keeps_no_renewed_key_and_is_said(tmp_path, server, kind, days):
+    old = _key(kind, NOW - 8 * DAY, server.url)
+    server.answers["/v1/keys/renew"] = [(200, {"key": _given(kind, days, server.url).text})]
+    folder = _stored(tmp_path, old)
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(folder, now=NOW)
+    said = str(caught.value)
+    assert said.startswith("the clock of this computer is %d days ahead: set it right." % days), said
+    assert "\n" not in said, said
+    assert tracking.read_key(folder) == old
+
+
+@pytest.mark.parametrize("kind, days", [("tracked", 36), ("paid", 29), ("tracked", -40)],
+                         ids=["ahead, inside the grace", "ahead, a paid key not over", "behind"])
+def test_a_clock_by_which_the_renewed_key_still_holds_keeps_it(tmp_path, server, kind, days):
+    new = _given(kind, days, server.url)
+    server.answers["/v1/keys/renew"] = [(200, {"key": new.text})]
+    folder = _stored(tmp_path, _key(kind, NOW - 8 * DAY, server.url))
+    assert tracking.ensure_key(folder, now=NOW) == new
+    assert tracking.read_key(folder) == new
+
+
+def test_a_clock_ahead_is_said_for_the_key_a_diary_brings_too(tmp_path, server):
+    old = _key("tracked", NOW - 8 * DAY, server.url)
+    server.answers["/v1/keys/renew"] = [_NO_DIARIES]
+    server.answers["/v1/diary"] = [(200, {"key": _given("tracked", 40, server.url).text})]
+    folder = _stored(tmp_path, old)
+    _diary(folder, 1)
+    with pytest.raises(tracking.TrackingError) as caught:
+        tracking.ensure_key(folder, now=NOW)
+    assert str(caught.value).startswith("the clock of this computer is 40 days ahead: set it right."), str(caught.value)
+    assert tracking.read_key(folder) == old
 
 
 @pytest.mark.parametrize("kind", ["tracked", "lab"])
@@ -1043,7 +1088,7 @@ _PACKAGES = [
 def test_a_launch_without_a_key_names_the_command_of_the_package_that_speaks(spawn, tmp_path, package, command):
     with pytest.raises(tracking.TrackingError) as caught:
         _launch(tmp_path, {environment.TRACKING_DIR: str(tmp_path / "empty")}, client="%s/80.1.0" % package)
-    assert str(caught.value).endswith("starts only with one. Run %s to get one." % command), str(caught.value)
+    assert str(caught.value).endswith("takes commands only with one. Run %s to get one." % command), str(caught.value)
 
 
 @pytest.mark.parametrize("package, command", _PACKAGES)
@@ -1054,7 +1099,8 @@ def test_the_sign_in_names_the_package_that_asks(tmp_path, server, package, comm
     env = {environment.TRACKING_SERVER: server.url, environment.TRACKING_DIR: str(tmp_path)}
     with pytest.raises(tracking.TrackingError) as caught:
         tracking.get_key(env, client="%s/80.1.0" % package, say=said.append, sleep=lambda _seconds: None)
-    assert "\nThis version of %s starts only with a personal key, and a key turns tracking on.\n" % package in said[0]
+    first = "With this version of %s, the browser takes commands only with a personal key" % package
+    assert "\n%s, and a key turns tracking on.\n" % first in said[0]
     assert "{" not in said[0]
     assert str(caught.value) == "no key: the code expired before it was confirmed. Run %s to get one." % command
 
@@ -1101,7 +1147,7 @@ def test_the_core_has_a_key_command_of_its_own(tmp_path, server, monkeypatch, ca
     assert tracking.read_key(str(tmp_path)) == key
     mine = "invisible-core/%s" % __version__
     assert server.agents == [mine, mine]
-    assert "This version of invisible-core starts" in capsys.readouterr().out
+    assert "With this version of invisible-core, the browser takes commands" in capsys.readouterr().out
 
 
 def test_the_key_command_that_gets_no_key_says_why_and_exits_one(tmp_path, server, monkeypatch, capsys):

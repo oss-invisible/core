@@ -59,7 +59,7 @@ NOTICE_VERSION = "1"
 NOTICE_TEXT = """\
 Tracking
 
-This version of {package} starts only with a personal key, and a key turns tracking on.
+With this version of {package}, the browser takes commands only with a personal key, and a key turns tracking on.
 Read this before you go on. If you do not agree, stop now (Ctrl+C).
 If you stop before you confirm the sign-in, no key is made, and without a key the launch stops.
 
@@ -293,6 +293,16 @@ def save_key(folder: str, key: Key) -> None:
     with _writing(folder):
         make_user_dir(folder, parents=True, exist_ok=True)
         _replace(os.path.join(folder, "key"), key.text.encode("ascii") + b"\n")
+
+
+def _save_renewed(folder: str, renewed: Key, now: float) -> None:
+    """`renewed`, a key the server just gave, stored; TrackingError when it is over already by the clock of this
+    computer, which is then ahead: the server gives a key for the days to come."""
+    if not renewed.holds(now):
+        raise TrackingError(
+            "the clock of this computer is %d days ahead: set it right. By that clock the new tracking key the server "
+            "gave is over already, so it was not saved" % ((now - renewed.issued) // 86400))
+    save_key(folder, renewed)
 
 
 def _keep_the_later(folder: str, offered: Key) -> None:
@@ -565,7 +575,7 @@ def _lock_diary(path: str) -> Optional[int]:
     return descriptor
 
 
-def _keep_brought_key(folder: str, sent: Key, offered: Any) -> None:
+def _keep_brought_key(folder: str, sent: Key, offered: Any, now: float) -> None:
     """The key an answer to a diary brought, stored when the file still holds the key the diary went with: one put there
     meanwhile stays (PROTOCOL.md 9)."""
     try:
@@ -574,10 +584,10 @@ def _keep_brought_key(folder: str, sent: Key, offered: Any) -> None:
         return
     stored = read_key(folder)
     if stored is not None and stored.text == sent.text:
-        save_key(folder, brought)
+        _save_renewed(folder, brought, now)
 
 
-def _send_diaries(folder: str, client: str, proxy: Optional[ProxyEndpoint]) -> Tuple[int, str]:
+def _send_diaries(folder: str, client: str, proxy: Optional[ProxyEndpoint], now: float) -> Tuple[int, str]:
     """Sends the sealed diaries of `folder` the way the engine does (PROTOCOL.md 9), `SEND_BUDGET` seconds at most for
     all of them: how many the server took, and why one of the others did not reach it ("" when none failed)."""
     end = time.monotonic() + SEND_BUDGET
@@ -613,7 +623,7 @@ def _send_diaries(folder: str, client: str, proxy: Optional[ProxyEndpoint]) -> T
         if status == 401:
             return taken, "the server refuses the key (status 401)"
         if status == 200:
-            _keep_brought_key(folder, key, data.get("key"))
+            _keep_brought_key(folder, key, data.get("key"), now)
         if status not in (200, 409):
             why = why or "the server answered %d" % status
             continue
@@ -629,7 +639,7 @@ def _send_diaries(folder: str, client: str, proxy: Optional[ProxyEndpoint]) -> T
 def _send_for_a_key(folder: str, key: Key, client: str, proxy: Optional[ProxyEndpoint], now: float, refusal: str) -> Key:
     """What a launch does before it stops on `no_diaries` with diaries still on this disk (PROTOCOL.md 4): it sends them,
     and goes on with the key the server answers them with. No renewal is asked again."""
-    taken, why = _send_diaries(folder, client, proxy)
+    taken, why = _send_diaries(folder, client, proxy, now)
     current = read_key(folder) or key
     if not current.due(now):
         return current
@@ -652,7 +662,7 @@ def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[Pro
     except TrackingError as exc:
         raise TrackingError("%s. %s" % (exc, _how_to_get_one(client))) from None
     if key is None:
-        raise TrackingError("there is no tracking key, and this version starts only with one. " + _how_to_get_one(client))
+        raise TrackingError("there is no tracking key, and the browser takes commands only with one. " + _how_to_get_one(client))
     if key.kind != "paid":    # the engine of a paid key writes nothing
         _check_writable(folder)
     now = time.time() if now is None else now
@@ -674,7 +684,7 @@ def ensure_key(folder: str, *, client: Optional[str] = None, proxy: Optional[Pro
         if refused and exc.reason == "no_diaries" and key.kind != "paid" and _sealed(folder):
             return _send_for_a_key(folder, key, client, proxy, now, str(exc))
         raise TrackingError("the tracking key expired and was not renewed: %s. %s" % (exc, _how_to_get_one(client))) from None
-    save_key(folder, renewed)
+    _save_renewed(folder, renewed, now)
     return renewed
 
 
