@@ -10,9 +10,9 @@ The rules, each held here: a press that landed and took the element away, or cov
 the element the selector names now did it too; a click that reached anything else is a miss and is never repeated; with no
 click at all and the element gone, the driver presses once more, as a person does.
 
-The second press comes later than the double-click time of Windows: within it, on the same spot, Windows Firefox counts a
-press as the second of a double click (detail 2 and dblclick, widget/windows/nsWindow.cpp), and the driver sends it as a
-click of its own (F399).
+The second press comes later than the double-click time of Windows. The engine counts the presses as Windows does
+(dom/base/StealthClickCount.h), so within that time, on the same spot, the page would read a double click (detail 2 and
+dblclick) that the client never asked for (F399).
 
 No call here names a time limit: every case ends on an outcome, and the one that ends because no time is left runs on a
 clock of its own.
