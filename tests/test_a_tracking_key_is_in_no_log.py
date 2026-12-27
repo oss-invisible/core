@@ -32,6 +32,7 @@ def test_a_run_of_github_is_told_to_hide_the_key_it_makes(monkeypatch, capsys, t
     from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
     seed = Ed25519PrivateKey.generate().private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
+    monkeypatch.setattr(lab, "_taken", "")
     monkeypatch.setenv(lab.SECRET, base64.urlsafe_b64encode(seed).decode("ascii").rstrip("="))
     if actions:
         monkeypatch.setenv("GITHUB_ACTIONS", "true")

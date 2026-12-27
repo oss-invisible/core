@@ -242,7 +242,10 @@ jobs:
         if: always()
         with:
           name: retail-window-geometry-${{ needs.request.outputs.firefox_version }}-dpr${{ matrix.dpr }}
-          path: ${{ runner.temp }}/out
+          path: |
+            ${{ runner.temp }}/out
+            !${{ runner.temp }}/out/**/*.dmp
+            !${{ runner.temp }}/out/**/*.mdmp
           if-no-files-found: warn
           retention-days: 90
 

@@ -75,6 +75,9 @@ jobs:
         if: always()
         with:
           name: retail-gfx-features-${{ matrix.version }}
-          path: ${{ runner.temp }}/gfx
+          path: |
+            ${{ runner.temp }}/gfx
+            !${{ runner.temp }}/gfx/**/*.dmp
+            !${{ runner.temp }}/gfx/**/*.mdmp
           if-no-files-found: warn
           retention-days: 90

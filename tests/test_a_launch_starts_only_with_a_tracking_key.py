@@ -1069,6 +1069,7 @@ def test_the_text_names_what_the_diary_holds_and_has_its_version():
 # -- the laboratory key of a run ----------------------------------------------
 
 def test_a_laboratory_key_is_signed_with_the_secret_of_the_run(monkeypatch):
+    monkeypatch.setattr(lab, "_taken", "")
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
@@ -1084,6 +1085,7 @@ def test_a_laboratory_key_is_signed_with_the_secret_of_the_run(monkeypatch):
 
 
 def test_a_run_without_the_secret_has_a_key_the_client_accepts(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(lab, "_taken", "")
     monkeypatch.delenv(lab.SECRET, raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)    # a run of GitHub without the secret fails, and says why
     folder = str(tmp_path / "run")
@@ -1093,6 +1095,15 @@ def test_a_run_without_the_secret_has_a_key_the_client_accepts(monkeypatch, caps
     assert lab.SECRET in err
     key = tracking.ensure_key(folder)
     assert key.text.endswith(".not-signed") and key.server == lab.NOWHERE
+
+
+def test_the_secret_leaves_the_environment_of_the_process_that_signs_with_it(monkeypatch):
+    monkeypatch.setattr(lab, "_taken", "", raising=False)    # red by assertion on the code that has no _taken
+    monkeypatch.setenv(lab.SECRET, "A" * 43)
+    first = lab.lab_key(issued=1000)
+    assert lab.SECRET not in os.environ
+    assert not first.text.endswith(".not-signed")
+    assert lab.lab_key(issued=1000).text == first.text
 
 
 # -- the environment of the engine --------------------------------------------
