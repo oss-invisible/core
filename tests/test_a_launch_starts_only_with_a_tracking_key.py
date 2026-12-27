@@ -821,6 +821,22 @@ def test_a_sign_in_that_gives_no_key_says_why(tmp_path, server, error, said):
     assert tracking.read_key(str(tmp_path)) is None
 
 
+def test_a_sign_in_stopped_before_the_confirmation_keeps_no_key_and_the_launch_stops(tmp_path, server):
+    """What the first-run text says of Ctrl+C. The interrupt arrives in the first wait, before any poll."""
+    server.answers["/v1/keys/start"] = [_START]
+
+    def stopped(_seconds):
+        raise KeyboardInterrupt
+
+    env = {environment.TRACKING_SERVER: server.url, environment.TRACKING_DIR: str(tmp_path)}
+    with pytest.raises(KeyboardInterrupt):
+        tracking.get_key(env, say=lambda _line: None, sleep=stopped)
+    assert len(server.requests) == 1, "the start, and nothing after the interrupt"
+    assert not (tmp_path / "key").exists()
+    with pytest.raises(tracking.TrackingError, match=CORE_KEY):
+        tracking.ensure_key(str(tmp_path), now=NOW)
+
+
 @pytest.mark.parametrize("refused", ["/v1/keys/start", "/v1/keys/finish"])
 def test_the_sign_in_says_it_cannot_reach_a_server_behind_the_platforms_refusal(tmp_path, server, refused):
     server.answers["/v1/keys/start"] = [_START]
@@ -876,7 +892,9 @@ def test_the_text_names_what_the_diary_holds_and_has_its_version():
                  "your disk.",
                  "Who receives it: the invisible-playwright project. Its contact is the security address in "
                  "https://github.com/oss-invisible/playwright/blob/main/SECURITY.md",
-                 "To have your records deleted, write to that address.",
+                 "If you do not agree, stop now (Ctrl+C). If you stop before you confirm the sign-in, no key is made, "
+                 "and without a key the launch stops.",
+                 "To have your records deleted, write to that address from the email of your GitHub account.",
                  "Removed records can remain in the database backup for up to 30 days.",
                  "you need a GitHub account and sign in on github.com",
                  "Your key: it lasts 30 days and is renewed by itself. If your diaries stop reaching the server, it is no "

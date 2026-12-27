@@ -60,6 +60,7 @@ Tracking
 
 This version of {package} starts only with a personal key, and a key turns tracking on.
 Read this before you go on. If you do not agree, stop now (Ctrl+C).
+If you stop before you confirm the sign-in, no key is made, and without a key the launch stops.
 
 What is recorded, in a diary kept on your disk until it is sent:
 - every command your script sends to the browser: its name, which page, when, whether it worked and how long it took;
@@ -96,7 +97,7 @@ https://github.com/oss-invisible/playwright/blob/main/SECURITY.md
 What it is for: the diaries can be used to report misuse, including to the police.
 
 Where and how long: diaries are stored in the European Union, on Cloudflare, for 12 months, then removed. To have
-your records deleted, write to that address.
+your records deleted, write to that address from the email of your GitHub account.
 Removed records can remain in the database backup for up to 30 days.
 
 Your email: you need a GitHub account and sign in on github.com; the server reads only your verified main email
