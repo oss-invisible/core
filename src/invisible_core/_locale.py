@@ -31,6 +31,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from ._exit import network_identity
+from ._firefox_locales import (
+    ACCEPT_LANG_CA_VALENCIA as _ACCEPT_LANG_CA_VALENCIA, ACCEPT_LANG_EN as _ACCEPT_LANG_EN,
+    ACCEPT_LANG_EN_ELSE as _ACCEPT_LANG_EN_ELSE, ACCEPT_LANG_NO_EN as _ACCEPT_LANG_NO_EN,
+    ACCEPT_LANG_TABLE as _ACCEPT_LANG_TABLE, ACCEPT_LANG_ZH_CN as _ACCEPT_LANG_ZH_CN,
+    FIREFOX_BUILDS as _FIREFOX_BUILDS,
+)
 from ._floats import exact_sum
 
 if TYPE_CHECKING:
@@ -87,8 +93,9 @@ class SessionLocale:
     def application_locale(self) -> str:
         """``intl.locale.requested``: the build this Firefox runs as, whose interface texts a page reads (validation messages,
         control labels, error pages). It is a build and not the first tag of the list: the Italian build is ``it`` and declares
-        ``it-IT`` first, and there is no ``de-DE`` build."""
-        return self.firefox_language or _build_of(self.primary)
+        ``it-IT`` first, and there is no ``de-DE`` build. A language of Firefox the caller sets is a tag too, and it is the
+        build of that tag, the one a launch would run for it."""
+        return _build_of(self.firefox_language or self.primary)
 
     @property
     def accept_languages(self) -> str:
@@ -122,72 +129,9 @@ class SessionLocale:
 
 
 # ──────────────────────────────────────────────────────────────────────
-#  The table: how Firefox turns a locale into its default language list
+#  Which build the people of a country run. The builds, and the list each one
+#  answers, are Firefox's own: `_firefox_locales.py`.
 # ──────────────────────────────────────────────────────────────────────
-
-#: Ported from `intl/locale/rust/locale_service_glue/src/lib.rs:89-222`
-#: (`locale_service_default_accept_languages`). The key is the LANGUAGE code,
-#: not the whole locale.
-_ACCEPT_LANG_TABLE = {
-    "ace": "ace, id", "ach": "ach, en-GB", "af": "af, en-ZA, en-GB",
-    "ak": "ak, ak-GH", "an": "an, es-ES, es, ca", "ast": "ast, es-ES, es",
-    "az": "az-AZ, az", "bo": "bo-CN, bo-IN, bo", "br": "br, fr-FR, fr",
-    "brx": "brx, as", "bs": "bs-BA, bs", "cak": "cak, kaq, es",
-    "crh": "tr-TR, tr", "cs": "cs, sk", "csb": "csb, csb-PL, pl",
-    "cy": "cy-GB, cy", "dsb": "dsb, hsb, de", "el": "el-GR, el",
-    "et": "et, et-EE", "fa": "fa-IR, fa", "ff": "ff, fr-FR, fr, en-GB",
-    "fi": "fi-FI, fi", "fr": "fr, fr-FR", "frp": "frp, fr-FR, fr",
-    "fur": "fur-IT, fur, it-IT, it", "fy": "fy-NL, fy, nl",
-    "ga": "ga-IE, ga, en-IE, en-GB", "gd": "gd-GB, gd, en-GB",
-    "gl": "gl-ES, gl", "gn": "gn, es", "gv": "gv, en-GB", "he": "he, he-IL",
-    "hr": "hr, hr-HR", "hsb": "hsb, dsb, de",
-    "hto": "es-MX, es-ES, es, es-AR, es-CL", "hu": "hu-HU, hu",
-    "hye": "hye, hy", "ilo": "ilo-PH, ilo", "it": "it-IT, it",
-    "ixl": "ixl, es-MX, es", "ja": "ja", "ka": "ka-GE, ka",
-    "kab": "kab-DZ, kab, fr-FR, fr", "kk": "kk, ru, ru-RU", "kn": "kn-IN, kn",
-    "ko": "ko-KR, ko", "lb": "lb, de-DE, de", "lg": "lg, en-GB",
-    "lij": "lij, it", "lt": "lt, ru, pl", "ltg": "ltg, lv",
-    "mai": "mai, hi-IN, en", "meh": "meh, es-MX, es", "mix": "mix, es-MX, es",
-    "mk": "mk-MK, mk", "ml": "ml-IN, ml", "mr": "mr-IN, mr",
-    "nb": "nb-NO, nb, no-NO, no, nn-NO, nn",
-    "nn": "nn-NO, nn, no-NO, no, nb-NO, nb", "nr": "nr-ZA, nr, en-ZA, en-GB",
-    "nso": "nso-ZA, nso, en-ZA, en-GB", "oc": "oc, ca, fr, es, it",
-    "pa": "pa, pa-IN", "ppl": "ppl, es-MX, es", "rm": "rm, rm-CH, de-CH, de",
-    "ru": "ru-RU, ru", "sah": "sah, ru-RU, ru", "sc": "sc, it-IT, it",
-    "scn": "scn, it-IT, it", "si": "si-LK, si", "sk": "sk, cs",
-    "son": "son, son-ML, fr", "sq": "sq, sq-AL", "sr": "sr-RS, sr",
-    "st": "st-ZA, st, en-ZA, en-GB", "ta": "ta-IN, ta", "te": "te-IN, te",
-    "tl": "tl-PH, tl", "tr": "tr-TR, tr", "trs": "trs, es-MX, es",
-    "ts": "ts-ZA, ts, en-ZA, en-GB", "uk": "uk-UA, uk", "ur": "ur-PK, ur",
-    "uz": "uz, ru", "ve": "ve-ZA, ve, en-ZA, en-GB", "vi": "vi-VN, vi",
-    "xcl": "xcl, hy", "xh": "xh-ZA, xh", "zam": "zam, es-MX, es",
-}
-
-#: The SIX languages where Firefox does NOT append ", en-US, en"
-#: (`add_en_us = false` in the source cited above). Every other one appends it.
-_ACCEPT_LANG_NO_EN = {
-    "en": None,          # the `en` table depends on the region, see below
-    "my": "my, en-GB, en",
-    "ro": "ro-RO, ro-GB, en",
-    "sco": "sco, en-GB, en",
-    "sl": "sl, en-GB, en",
-    "szl": "szl, pl-PL, pl, en, de",
-}
-
-
-#: The locales Firefox 151 ships: `browser/locales/shipped-locales` of the
-#: firefox-36 source (stealth/151), without the macOS-only ja-JP-mac. A
-#: Firefox "of a country" is one of these builds and nothing else: there is no
-#: en-AU, de-DE, es-CO or zh-HK build, so a list starting with one of those is
-#: a list no real Firefox produces.
-_FIREFOX_BUILDS = frozenset("""
-    ach af an ar ast az be bg bn br bs ca ca-valencia cak cs cy da de dsb el
-    en-CA en-GB en-US eo es-AR es-CL es-ES es-MX et eu fa ff fi fr fur fy-NL
-    ga-IE gd gl gn gu-IN he hi-IN hr hsb hu hy-AM ia id is it ja ka kab kk km
-    kn ko lij lt lv mk mr ms my nb-NO ne-NP nl nn-NO oc pa-IN pl pt-BR pt-PT rm
-    ro ru sat sc sco si sk skr sl son sq sr sv-SE szl ta te tg th tl tr trs uk
-    ur uz vi xh zh-CN zh-TW
-""".split())
 
 #: ISO 3166 country -> the Firefox builds people in that country run, with
 #: the percentage of Firefox desktop users on each. Firefox derives every
@@ -200,7 +144,7 @@ _FIREFOX_BUILDS = frozenset("""
 #: desktop/usage-behavior/<country>/locale), the top five locale settings per
 #: country, averaged over the weeks 2026-09-07 to 2026-09-28. Cleaned in three
 #: ways and no other: ja-JP-macos counted as ja (the target is Windows), the
-#: entries that are not a Firefox 151 build dropped (und, en-ZA), the shares
+#: entries that are not a Firefox build dropped (und, en-ZA), the shares
 #: that round to 0.0 dropped. The weights need not sum to 100: the top five
 #: never do, and the pick normalizes. Updated BY HAND, owner's decision
 #: (2026-10-06): the data moves slowly and the product must not depend on that
@@ -428,9 +372,15 @@ def _country_build(country: str, egress_ip: Optional[str]) -> str:
     return shares[-1][0]
 
 
-#: The region of the languages Firefox builds once per region, for a tag whose country does not choose: CLDR likely subtags
-#: (``en`` -> ``en_Latn_US``, ``es`` -> ``es_Latn_ES``, ``pt`` -> ``pt_Latn_BR``).
-_LIKELY_BUILD = {"en": "en-US", "es": "es-ES", "pt": "pt-BR"}
+def _likely_build(language: str) -> str:
+    """The build of ``language`` that the most Firefox users of the report run: the greatest sum of its shares over the
+    countries of `_COUNTRY_FIREFOX_BUILDS`. It answers for a tag whose country does not choose, in the languages Firefox
+    builds once per region (en, es, pt).
+    """
+    def total(build: str) -> float:
+        return exact_sum(share for shares in _COUNTRY_FIREFOX_BUILDS.values() for name, share in shares if name == build)
+
+    return max((total(build), build) for build in _FIREFOX_BUILDS if build.split("-")[0] == language)[1]
 
 
 def _build_of(tag: str) -> str:
@@ -438,8 +388,8 @@ def _build_of(tag: str) -> str:
 
     The tag itself, ``language-REGION`` or ``language``, whichever is a build; else the only build of the language. Chinese
     is chosen by script (Traditional is ``zh-TW``). English, Spanish and Portuguese take the build with the highest share in
-    the tag's country (`_COUNTRY_FIREFOX_BUILDS`), else the likely region. A language no build ships runs the build most
-    people of the tag's country run, else en-US.
+    the tag's country (`_COUNTRY_FIREFOX_BUILDS`), else the one most users of all countries run. A language no build ships
+    runs the build most people of the tag's country run, else en-US.
     """
     parts = tag.replace("_", "-").split("-")
     lang = parts[0].lower()
@@ -459,12 +409,17 @@ def _build_of(tag: str) -> str:
     shares = _COUNTRY_FIREFOX_BUILDS.get(region, ())
     if builds:
         in_country = [(weight, build) for build, weight in shares if build in builds]
-        return max(in_country)[1] if in_country else _LIKELY_BUILD[lang]
+        return max(in_country)[1] if in_country else _likely_build(lang)
     return max(shares, key=lambda share: share[1])[0] if shares else DEFAULT_LOCALE
 
 
+def _has_a_build(tag: str) -> bool:
+    """Whether a Firefox build speaks the language of ``tag``."""
+    return _build_of(tag).split("-")[0] == tag.split("-")[0].lower()
+
+
 def _language_list(tag: str) -> str:
-    """The language list Firefox 151 builds for ``tag``. PRIVATE on purpose.
+    """The language list Firefox builds for ``tag``. PRIVATE on purpose.
 
     It is applied in exactly one place, :func:`decide_session_locale`. It was
     public for one unreleased commit as `accept_languages`, for the wrapper's
@@ -475,16 +430,18 @@ def _language_list(tag: str) -> str:
     ⛔ THIS FUNCTION USED TO RETURN TWO ENTRIES FOR EVERY LOCALE, AND FOR 89
     LANGUAGES OUT OF 95 THAT WAS WRONG. It returned `"<locale>, <base>"` with the
     comment "the desktop default form (e.g. `en-US, en`)". That form is right
-    **only for English**, which is one of the six languages where Firefox does
+    **only for English**, which is one of the few languages where Firefox does
     not append the tail.
 
     The source is `locale_service_default_accept_languages`
-    (`intl/locale/rust/locale_service_glue/src/lib.rs:82-234`) and it does two
-    things: a TABLE of per-language special cases, and then
+    (`intl/locale/rust/locale_service_glue/src/lib.rs`, its arms generated into
+    `_firefox_locales.py`) and it does two things: a TABLE of per-language
+    special cases, and then
 
         if add_en_us { format!("{langs}, en-US, en") } else { langs }
 
-    with `add_en_us` TRUE by default and false only for en, my, ro, sco, sl, szl.
+    with `add_en_us` TRUE by default and false for the arms that say so
+    (`_ACCEPT_LANG_NO_EN`, and English).
     The table's default branch is `"{lang}-{region}, {lang}"`, that is, exactly
     our old formula: only the tail was missing, which is the part that shows.
 
@@ -507,15 +464,14 @@ def _language_list(tag: str) -> str:
 
     if base == "en":
         # the only branch with per-region sub-cases, and with no tail
-        return {"CA": "en-CA, en-US, en", "GB": "en-GB, en",
-                "ZA": "en-ZA, en-GB, en-US, en"}.get(region, "en-US, en")
+        return _ACCEPT_LANG_EN.get(region, _ACCEPT_LANG_EN_ELSE)
     if base in _ACCEPT_LANG_NO_EN:
         return _ACCEPT_LANG_NO_EN[base]
 
     if base == "ca" and "valencia" in lang.lower():
-        langs = "ca-valencia, ca"
+        langs = _ACCEPT_LANG_CA_VALENCIA
     elif base == "zh" and region == "CN":
-        langs = "zh-CN, zh, zh-TW, zh-HK"
+        langs = _ACCEPT_LANG_ZH_CN
     elif base in _ACCEPT_LANG_TABLE:
         langs = _ACCEPT_LANG_TABLE[base]
     elif region:

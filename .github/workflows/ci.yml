@@ -678,6 +678,18 @@ jobs:
             echo "Rule: a constant the core duplicates from the Juggler changes together with the engine's, and a check that did not run is not a pass."
             exit 1
           fi
+      # THE BUILDS AND THE LANGUAGE LISTS OF THE CORE ARE THIS ENGINE'S. tests/test_the_language_lists_are_firefoxs.py reads the engine's
+      # shipped-locales and language packs here: a port to a Firefox that changed them is red until the module is generated again. It skips without a tree, so a
+      # skip fails the step.
+      - name: the builds and language lists of the core are the engine's, and none of their tests skips
+        run: |
+          set -o pipefail
+          STEALTH_FIREFOX_SRC="$PWD/engine" STEALTH_FIREFOX_COMMIT=HEAD python -m pytest -q -rs -p no:cacheprovider -p no:rerunfailures tests/test_the_language_lists_are_firefoxs.py | tee language-lists.out
+          if grep -Eq "[0-9]+ skipped|^SKIPPED" language-lists.out || ! grep -Eq "[0-9]+ passed" language-lists.out; then
+            echo "tests/test_the_language_lists_are_firefoxs.py: a test skipped or none passed in the job that has the engine's tree (STEALTH_FIREFOX_SRC=$PWD/engine, see the SKIPPED line above for why)."
+            echo "Fix: make the engine's tree readable to EngineSource (tests/_engine_source.py) here; a guard that skips on every round checks nothing."
+            exit 1
+          fi
       # WHAT THE CORE DECLARES IS WHAT THE ENGINE READS. These tests read the engine's source and skip without a tree, which is every unit leg: here the
       # tree is the one rebuilt above at the sealed commit, so a skip is a guard that did not run, and fails the step. A declared pref the engine has no
       # reader for, or reads with another type, is ignored or wrong with no error; on a gfx feature it does not know, and on a live feature the

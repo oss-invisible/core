@@ -34,7 +34,7 @@ from invisible_core.juggler.keyboard import KEYBOARD_LAYOUT_PREF, Keyboard
 from invisible_core import persona_file as pf
 from invisible_core.persona_file import (APPLY_PERSONA_LIVE, FIELDS, LIVE_FIELDS, LIVE_PREFS, MACHINE_FIELDS, MACHINE_PINS, PERSONA_PREF,
                                          PREF_FIELD, SET_GEOLOCATION, Gpu, LiveContext, LiveState, Location, PersonaFileError,
-                                         PersonaWatcher, diff, follows, live_commands, live_prefs, machine_profile, parse_persona, persona_pref,
+                                         PersonaWatcher, diff, follows, live_commands, live_prefs, machine_profile, parse_persona, persona_bytes, persona_pref,
                                          pin_of_profile, read_machine, take_persona, values_from_declaration, values_of_launch,
                                          write_persona)
 
@@ -1047,6 +1047,27 @@ def test_the_language_of_firefox_is_written_by_the_locale_of_the_session_and_not
     assert translate_profile_to_prefs(profile, locale=other, timezone="Europe/Rome")["intl.locale.requested"] == "de"
     assert other.primary == "it-IT"
     assert live_prefs(dataclasses.replace(_values(), firefox_language="de"))["intl.locale.requested"] == "de"
+
+
+def _edited_file(**changes):
+    """The bytes a launch writes, with the values a person changed in them."""
+    doc = json.loads(persona_bytes(_values()))
+    doc.update(changes)
+    return json.dumps(doc).encode()
+
+
+@pytest.mark.parametrize("written, build", [("de-DE", "de"), ("it-IT", "it"), ("ja-JP", "ja"), ("es-CO", None)])
+def test_a_file_runs_the_build_a_launch_runs_for_the_tag_it_names(written, build):
+    """One value and one truth: a tag a person wrote in the file asks the engine for the build a launch for that tag asks for."""
+    launched = translate_profile_to_prefs(generate_profile(SEED), locale=SessionLocale.of(written),
+                                          timezone="Europe/Rome")["intl.locale.requested"]
+    asked = live_prefs(parse_persona(_edited_file(firefox_language=written)))["intl.locale.requested"]
+    assert asked == launched and (build is None or asked == build), (written, asked, launched)
+
+
+def test_a_file_that_names_a_language_no_firefox_speaks_is_refused():
+    with pytest.raises(PersonaFileError, match="a Firefox build speaks"):
+        parse_persona(_edited_file(firefox_language="sw"))
 
 
 def test_reading_the_machine_for_the_next_start_holds_no_value_of_the_session_at_all(tmp_path):
