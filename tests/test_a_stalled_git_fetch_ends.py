@@ -29,8 +29,8 @@ from pathlib import Path
 
 import yaml
 
-from test_published_names_job import JOB as PINNED_WHOLE  # the job every repository has as it is, with no `env`
-from test_published_names_job import jobs as job_texts
+from _published_names_job import JOB as PINNED_WHOLE  # the job every repository has as it is, with no `env`
+from _published_names_job import jobs as job_texts
 
 GITHUB = Path(__file__).resolve().parents[1] / ".github"
 WORKFLOWS = GITHUB / "workflows"
