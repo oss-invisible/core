@@ -13,6 +13,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -423,3 +424,12 @@ def test_the_script_needs_nothing_but_the_standard_library():
     wanted |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     outside = sorted(w for w in wanted if w.split(".")[0] not in sys.stdlib_module_names)
     assert not outside, outside
+
+
+def test_no_file_of_the_action_enters_the_sdist():
+    """A bare name of the sdist include list matches at any depth: such a file here would ship to the index, and a replay of the
+    last release would build other files than the signed ones."""
+    project = tomllib.loads((ACTION.parents[2] / "pyproject.toml").read_text(encoding="utf-8"))
+    named = {n for n in project["tool"]["hatch"]["build"]["targets"]["sdist"]["include"] if "/" not in n}
+    inside = [p.relative_to(ACTION) for p in ACTION.rglob("*") if "__pycache__" not in p.parts]
+    assert "README.md" in named and not [str(p) for p in inside if named.intersection(p.parts)]
