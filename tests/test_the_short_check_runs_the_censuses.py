@@ -49,6 +49,7 @@ CENSUSES = (
     "test_way_in",
     "test_ci_scripts_read_a_command_in_utf8",
     "test_a_step_asks_the_network_more_than_once",
+    "test_a_stalled_git_fetch_ends",
 )
 LATE = (
     "test_ci_round_key",

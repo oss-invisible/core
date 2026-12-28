@@ -56,14 +56,23 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
    the newest version an install takes of each of them, on the line of the engine, pins with one plain `==` a core the index
    serves that is not older; the command that starts its core-follow is printed, and a yanked core version does not have to
    be followed), and the ledger admits the version.
-2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
+2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`). The ledger entry is pushed to
+   `ledger/<version>`, never to the line or to `main`, and the run's summary gives the command that opens its pull request: a
+   person runs it (a pull request opened by a job of Actions starts no required check).
 
 3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. No job starts the packages
    that pin the core: each of those repositories has its own `core-follow`, started by hand (`gh workflow run core-follow
    -R oss-invisible/<repository> -f expect=<version>`), and the next release of the core is red in `gate` until they followed.
 4. `release`, last: the tag `v<version>` and the release page, with the files, published once (releases are immutable).
-5. `main-says-the-index`: the default branch carries the number and the ledger entry of what has just been published (the
-   entry may wait in its own pull request). Red here holds nothing that has gone out: it says that a pull request is missing.
+5. `main-says-the-index`: the default branch carries the number and the ledger entry of what has just been published. The
+   entry may still wait on `ledger/<version>` when its pull request goes into `main`, and there it is compared with the signed
+   files and the released commit: a branch that is missing or records anything else is red. After a release from a line,
+   `main` records it by a pull request of its own and the job is red until then. Red here holds nothing that has gone out: it
+   says that a pull request is missing. A record left unmerged stops the next release (`release check --verify-index`).
+
+A record on top of a released commit is known by what it changes (`PUBLISHED.json`, and nothing but it, `_version.py` and
+`CHANGELOG.md`), not by its subject, so that a merged or squashed pull request of `ledger/<version>` is read as one. The push
+that brings it is judged as itself.
 
 Every round of `ci.yml` also installs the wheel of the change as a user does (`user-install.yml` with `source: git`), so a
 change that breaks the install is red before it is merged.

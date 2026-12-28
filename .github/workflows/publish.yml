@@ -56,6 +56,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
@@ -90,7 +94,12 @@ jobs:
             echo "::notice::a replay: the released tree of $LAST is walked again"
           fi
           SHA="$(git rev-parse HEAD)"
-          while git log -1 --format=%s "$SHA" | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do SHA="$(git rev-parse "$SHA^")"; done
+          # A record on top of a released commit is known by what it brings, not by its subject: the ledger entry, and nothing but the
+          # record files (the pull request of ledger/<version> arrives merged or squashed, under any title). The push that brings
+          # one is judged as itself: it must not publish the release again.
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            while files="$(git diff --name-only "$SHA^1" "$SHA" 2>/dev/null)" && grep -qx PUBLISHED.json <<<"$files" && ! grep -qvxE 'PUBLISHED\.json|src/invisible_core/_version\.py|CHANGELOG\.md' <<<"$files"; do SHA="$(git rev-parse "$SHA^1")"; done
+          fi
           git checkout --quiet --detach "$SHA"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
       - id: probe
@@ -136,7 +145,7 @@ jobs:
           SHA: ${{ needs.already-published.outputs.sha }}
         run: |
           set -euo pipefail
-          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          while [ "$(git rev-parse HEAD)" != "$SHA" ] && files="$(git diff --name-only HEAD^1 HEAD 2>/dev/null)" && grep -qx PUBLISHED.json <<<"$files" && ! grep -qvxE 'PUBLISHED\.json|src/invisible_core/_version\.py|CHANGELOG\.md' <<<"$files"; do git checkout --quiet --detach HEAD^1; done
           if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
             git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
           fi
@@ -374,7 +383,7 @@ jobs:
           SHA: ${{ needs.already-published.outputs.sha }}
         run: |
           set -euo pipefail
-          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          while [ "$(git rev-parse HEAD)" != "$SHA" ] && files="$(git diff --name-only HEAD^1 HEAD 2>/dev/null)" && grep -qx PUBLISHED.json <<<"$files" && ! grep -qvxE 'PUBLISHED\.json|src/invisible_core/_version\.py|CHANGELOG\.md' <<<"$files"; do git checkout --quiet --detach HEAD^1; done
           if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
             git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
           fi
@@ -458,8 +467,7 @@ jobs:
     environment: pypi          # the credential lives HERE, behind `needs: gate`
     permissions:
       id-token: write          # trusted publishing, no long-lived token anywhere
-      contents: write          # to commit the ledger entry back
-      pull-requests: write     # and to open one when protection declines the push
+      contents: write          # to push the branch that carries the ledger entry
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
@@ -473,7 +481,7 @@ jobs:
           SHA: ${{ needs.already-published.outputs.sha }}
         run: |
           set -euo pipefail
-          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          while [ "$(git rev-parse HEAD)" != "$SHA" ] && files="$(git diff --name-only HEAD^1 HEAD 2>/dev/null)" && grep -qx PUBLISHED.json <<<"$files" && ! grep -qvxE 'PUBLISHED\.json|src/invisible_core/_version\.py|CHANGELOG\.md' <<<"$files"; do git checkout --quiet --detach HEAD^1; done
           if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
             git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
           fi
@@ -504,38 +512,31 @@ jobs:
           git config user.name "feder-cr"
           git config user.email "85809106+feder-cr@users.noreply.github.com"
           python scripts/release_line.py ledger --default "${{ github.event.repository.default_branch }}"
-      # The entry goes to the line the version was released from, or to the default branch (scripts/release_line.py, which also
-      # makes the commit and refuses one that touches more than the record). main requires status checks, which a commit
-      # that does not exist yet cannot have passed: the declined push leaves the entry on a branch of its own, with a pull
-      # request when the repository lets the token open one. Green when the entry is preserved, red only when it is lost.
+      # The entry is for the line the version was released from, or for the default branch (scripts/release_line.py, which also
+      # makes the commit and refuses one that touches more than the record). Both take a pull request only: the job pushes a branch
+      # of its own, ledger/<version>, and writes the command that opens its pull request. A job of Actions does not open it: a pull
+      # request opened with the token of a job starts no required check. Green when the entry is preserved, red only when it is lost.
+      # A pull request left unopened does not stay silent: main-says-the-index reads the entry on that branch, and the next release
+      # is refused over a missing entry (python -m invisible_core.release check --verify-index).
       - name: push the ledger entry
         if: steps.ledger.outputs.branch != ''
         env:
           BRANCH: ${{ steps.ledger.outputs.branch }}
           VERSION: ${{ steps.ledger.outputs.version }}
+          REPO: ${{ github.repository }}
         run: |
-          if git push origin "HEAD:refs/heads/$BRANCH"; then
-            echo "::notice::ledger entry for $VERSION committed to $BRANCH"
-            exit 0
-          fi
-          echo "the direct push was declined; falling back to a branch and a pull request"
           LEDGER_BRANCH="ledger/$VERSION"
           if ! git push -f origin "HEAD:refs/heads/$LEDGER_BRANCH"; then
-            echo "::error::the ledger entry for $VERSION reached NEITHER $BRANCH NOR a branch of its own. It exists only in this run. Back-fill it by hand from the artifacts the index serves, or the next release is refused over a missing entry."
+            echo "::error::the ledger entry for $VERSION did not reach $LEDGER_BRANCH. It exists only in this run. Back-fill it by hand from the artifacts the index serves, or the next release is refused over a missing entry."
             exit 1
           fi
-          echo "::notice::the ledger entry for $VERSION is preserved on branch $LEDGER_BRANCH"
-          CODE=$(curl -s -o /tmp/pr.json -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/pulls" \
-            -d "{\"title\":\"record $VERSION as published\",\"head\":\"$LEDGER_BRANCH\",\"base\":\"$BRANCH\",\"body\":\"The upload succeeded and the ledger could not be pushed to $BRANCH directly: branch protection declines this token, which has no bypass. Merging this keeps the next release from being refused over a missing entry.\"}")
-          if [ "$CODE" = "201" ] || [ "$CODE" = "422" ]; then
-            echo "::error::the ledger for $VERSION is NOT on $BRANCH. Branch $LEDGER_BRANCH carries it and a pull request is open (HTTP $CODE; 422 means one already exists). Merge it before the next release."
-          else
-            echo "::error::the ledger for $VERSION is NOT on $BRANCH. Branch $LEDGER_BRANCH carries it and the pull request could NOT be created (HTTP $CODE - 403 means the repository forbids Actions from creating pull requests). Open and merge it by hand before the next release."
-          fi
-          exit 0
+          OPEN="gh pr create -R $REPO --base $BRANCH --head $LEDGER_BRANCH --title \"record $VERSION as published\" --body \"\""
+          echo "::notice::the ledger entry for $VERSION is on branch $LEDGER_BRANCH, not yet on $BRANCH. Open its pull request: $OPEN"
+          {
+            echo "### the ledger entry of $VERSION waits for its pull request into \`$BRANCH\`"
+            echo
+            echo "    $OPEN"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # WHAT THE INDEX SERVES IS WHAT WAS SIGNED, after an upload and on a version that was already there.
   on-index:
@@ -555,7 +556,7 @@ jobs:
           SHA: ${{ needs.already-published.outputs.sha }}
         run: |
           set -euo pipefail
-          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          while [ "$(git rev-parse HEAD)" != "$SHA" ] && files="$(git diff --name-only HEAD^1 HEAD 2>/dev/null)" && grep -qx PUBLISHED.json <<<"$files" && ! grep -qvxE 'PUBLISHED\.json|src/invisible_core/_version\.py|CHANGELOG\.md' <<<"$files"; do git checkout --quiet --detach HEAD^1; done
           if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
             git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
           fi
@@ -643,7 +644,7 @@ jobs:
           SHA: ${{ needs.already-published.outputs.sha }}
         run: |
           set -euo pipefail
-          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          while [ "$(git rev-parse HEAD)" != "$SHA" ] && files="$(git diff --name-only HEAD^1 HEAD 2>/dev/null)" && grep -qx PUBLISHED.json <<<"$files" && ! grep -qvxE 'PUBLISHED\.json|src/invisible_core/_version\.py|CHANGELOG\.md' <<<"$files"; do git checkout --quiet --detach HEAD^1; done
           if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
             git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
           fi
@@ -712,12 +713,11 @@ jobs:
   # THE DEFAULT BRANCH SAYS WHAT WAS PUBLISHED. A release leaves from its line, and its number and its record reach the default branch
   # by pull requests of their own: one left behind is red here, at the end of the publication, and nothing that has gone out is held.
   main-says-the-index:
-    needs: [already-published, on-index, release]
+    needs: [already-published, gate, on-index, release]
     if: ${{ !cancelled() && ((inputs.dry_run && inputs.replay && needs.on-index.result == 'success') || (needs.release.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.repository == 'pypi'))) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
         with:
@@ -730,7 +730,7 @@ jobs:
           SHA: ${{ needs.already-published.outputs.sha }}
         run: |
           set -euo pipefail
-          while git log -1 --format=%s | grep -qE '^record [0-9]+(\.[0-9]+)+ as published$'; do git checkout --quiet --detach HEAD^; done
+          while [ "$(git rev-parse HEAD)" != "$SHA" ] && files="$(git diff --name-only HEAD^1 HEAD 2>/dev/null)" && grep -qx PUBLISHED.json <<<"$files" && ! grep -qvxE 'PUBLISHED\.json|src/invisible_core/_version\.py|CHANGELOG\.md' <<<"$files"; do git checkout --quiet --detach HEAD^1; done
           if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
             git checkout --quiet --detach "$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v[0-9]*')"
           fi
@@ -759,19 +759,24 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           path: main
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          name: verified-dist
+          path: dist
+      - name: the files are still the signed ones
+        env:
+          DIGESTS: ${{ needs.gate.outputs.digests }}
+        run: python3 scripts/signed_dist.py check dist "$DIGESTS"
       - name: the default branch says what the index serves
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.already-published.outputs.version }}
+          SHA: ${{ needs.already-published.outputs.sha }}
           DEFAULT: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          # The entry of this publication may wait in its own pull request to the default branch: the record is read there.
-          waiting="$(gh pr list --head "ledger/$VERSION" --base "$DEFAULT" --state open --json number --jq length)"
-          if [ "$waiting" != "0" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/contents/PUBLISHED.json?ref=ledger/$VERSION" -H "Accept: application/vnd.github.raw" \
-              > "$RUNNER_TEMP/PUBLISHED.json"
-            python3 scripts/ci_main_says_the_index.py --tree main --published "$VERSION" --ledger "$RUNNER_TEMP/PUBLISHED.json"
-          else
-            python3 scripts/ci_main_says_the_index.py --tree main --published "$VERSION"
-          fi
+          # The entry of this publication may still wait on ledger/<version> for its pull request: it is read there, and it is
+          # compared with the signed files and the released commit, not only found. A branch that is missing or records something
+          # else is red. A pull request left unmerged is refused by the gate of the next release (invisible_core.release check
+          # --verify-index).
+          python3 scripts/ci_main_says_the_index.py --tree main --published "$VERSION" --dist dist --commit "$SHA" \
+            --waiting "origin/ledger/$VERSION" --default "$DEFAULT"
