@@ -62,9 +62,16 @@ PLAN_ARTIFACT = "release-plan"
 RELEASE_ARTIFACT = "release-files"
 
 API_TIMEOUT_SECONDS = 60
-DOWNLOAD_TIMEOUT_SECONDS = 900
+#: one try of a download. A job ends at its own limit, and a try still running then is never tried again: all the tries and the waits between them
+#: fit in half of the limit of the narrowest job that asks for the engine (the test computes it from the workflows). Healthy runs download the
+#: archive of the engine, about 425 MB, in 25 to 100 s.
+DOWNLOAD_TIMEOUT_SECONDS = 180
 #: a download whose file has not grown for this long is dead, long before the limit above
 STALL_SECONDS = 60
+#: a download that still grows, but whose average speed after this long is below the lowest one, is closed and tried again: at that speed the
+#: archive of the engine does not end within the limit above
+SLOW_AFTER_SECONDS = 60
+MIN_BYTES_PER_SECOND = 1_000_000
 TRIES = 3
 WAIT_SECONDS = 5
 
@@ -114,8 +121,9 @@ def _close_tree(process: subprocess.Popen) -> None:
 
 
 def _download(command: list[str], path: str, dest: str) -> subprocess.CompletedProcess:
-    """`command` with its answer written to `dest`, closed (with its children) when the file stops growing for STALL_SECONDS
-    or the whole download passes DOWNLOAD_TIMEOUT_SECONDS. Both are a dropped connection for `_ask`."""
+    """`command` with its answer written to `dest`, closed (with its children) when the file stops growing for STALL_SECONDS, when
+    after SLOW_AFTER_SECONDS its average is below MIN_BYTES_PER_SECOND, or when the whole download passes DOWNLOAD_TIMEOUT_SECONDS.
+    Each is a dropped connection for `_ask`."""
     with open(dest, "wb") as handle, tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(command, stdout=handle, stderr=errors, start_new_session=True)
         started = grown = time.monotonic()
@@ -129,6 +137,8 @@ def _download(command: list[str], path: str, dest: str) -> subprocess.CompletedP
                     size, grown = written, now
                 elif process.poll() is None and now - grown >= STALL_SECONDS:
                     raise GhError(None, "the download stalled, no byte in %s s: timed out asking GitHub for %s" % (STALL_SECONDS, path))
+                if process.poll() is None and now - started >= SLOW_AFTER_SECONDS and written < MIN_BYTES_PER_SECOND * (now - started):
+                    raise GhError(None, "the download is too slow, %d bytes in %d s: timed out asking GitHub for %s" % (written, now - started, path))
                 if now - started >= DOWNLOAD_TIMEOUT_SECONDS:
                     raise GhError(None, "timed out asking GitHub for %s" % path)
         finally:

@@ -527,6 +527,108 @@ def test_a_renamed_row_that_is_not_run_again_is_named_for_the_judge(toy, capsys,
     assert code == 0 and "JUDGE %s: replaces %s" % (new_id, old_id) in out and said in out, out
 
 
+# -------------------------------------------------------------------- a rule that was wrong is overturned: the heir is proved as a new row
+
+OLD_RULE = "tests/test_toy.py::test_the_value_is_two"
+NEW_RULE = "tests/test_rule.py::test_the_value_is_three"
+WHY_WRONG = "two was never right: the product is three"
+
+
+def _overturned(toy, new_body="assert VALUE == 3", **changes):
+    """main holds the old rule (VALUE is two), with its test and its fix; the change under judgement corrects the product (VALUE is
+    three), removes the old test and brings the new one. Returns (repo, c, the row of main, its heir)."""
+    repo, c = toy
+    git(repo, "update-ref", "refs/remotes/origin/main", c["head"])
+    put(repo, "src/toy/__init__.py", "VALUE = 3\n")
+    c["fix2"] = commit(repo, "the correction")
+    (Path(repo) / "tests" / "test_toy.py").unlink()
+    commit(repo, "the old rule goes")
+    put(repo, "tests/test_rule.py", "from toy import VALUE\n\n\ndef test_the_value_is_three():\n    %s\n" % new_body)
+    c["head2"] = commit(repo, "the new rule")
+    old = row(OLD_RULE, c["fix"])
+    says = {"old": OLD_RULE, "why": "the rule is the other one", "pr": REPO + "#2", "overturned": WHY_WRONG}
+    new = row(NEW_RULE, c["fix2"], defect="the rule asked for two", replaced=says)
+    new.update(changes)
+    return repo, c, old, new
+
+
+def judged_overturned(out):
+    return [ln for ln in out.splitlines() if ln.startswith("JUDGE OVERTURNED ")]
+
+
+def test_an_overturned_rule_is_proved_as_a_new_row_and_named_for_the_judge(toy, capsys):
+    repo, c, old, new = _overturned(toy)
+    code, out = run_prove(repo, capsys, [new], main=[old])
+    assert code == 0, out
+    assert "OK %s: it fails on the parent %s" % (NEW_RULE, c["head"][:12]) in out, out
+    assert "JUDGE %s: fix %s@%s; on the parent of the fix: assert 2 == 3" % (NEW_RULE, REPO, c["fix2"][:12]) in out, out
+    assert judged_overturned(out) == [
+        "JUDGE OVERTURNED %s: was \"the value was one\", fix %s@%s; now %s: \"the rule asked for two\", fix %s@%s; why: %s"
+        % (OLD_RULE, REPO, c["fix"][:12], NEW_RULE, REPO, c["fix2"][:12], WHY_WRONG)], out
+
+
+def test_an_overturned_rule_whose_test_passes_on_the_parent_of_its_fix_is_red(toy, capsys):
+    repo, c, old, new = _overturned(toy, new_body="assert VALUE")
+    code, out = run_prove(repo, capsys, [new], main=[old])
+    assert code == 1 and "this test does not prove the defect" in lines_of(out)[0], out
+    assert len(judged_overturned(out)) == 1, out
+
+
+def test_an_overturned_rule_is_run_even_when_its_body_is_the_old_one(toy, capsys):
+    """A renamed row with the same body is not run again; an overturned one is a new row whatever its body says."""
+    repo, c, old, new = _overturned(toy, new_body="assert VALUE == 2")
+    code, out = run_prove(repo, capsys, [new], main=[old])
+    assert code == 1 and "not run again" not in out and NEW_RULE in lines_of(out)[0], out
+
+
+@pytest.mark.parametrize("case, said", [
+    ("on-main", "is already on main"),
+    ("the-old-fix", "is already on main"),
+    ("only-the-test", "changes only the test, the registry or documents"),
+    ("another-repository", "an overturned rule is proved here"),
+])
+def test_the_fix_of_an_overturned_rule_is_a_correction_of_this_change(toy, capsys, case, said):
+    repo, c, old, new = _overturned(toy)
+    if case == "on-main":
+        git(repo, "update-ref", "refs/remotes/origin/main", c["head2"])
+    elif case == "the-old-fix":
+        new["fix"] = old["fix"]
+    elif case == "only-the-test":
+        new["fix"] = "%s@%s" % (REPO, c["head2"])
+    else:
+        new["fix"] = "oss-invisible/elsewhere@%s" % c["fix2"]
+    code, out = run_prove(repo, capsys, [new], main=[old])
+    assert code == 1 and said in lines_of(out)[0], out
+    assert len(judged_overturned(out)) == 1, out
+
+
+def test_an_overturned_rule_is_never_proved_by_the_older_rule(toy, capsys, monkeypatch):
+    repo, c, old, new = _overturned(toy)
+    git(repo, "update-ref", "refs/remotes/origin/main", c["head2"])
+    monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
+    monkeypatch.delenv("GITHUB_REF", raising=False)
+    monkeypatch.setattr(reg, "_rows_before_the_rules", lambda root: {(new["test"], new["fix"])})
+    code, out = run_prove(repo, capsys, [new], main=[old])
+    assert code == 1 and "is already on main" in lines_of(out)[0], out
+
+
+def test_the_overturned_line_is_printed_on_the_leg_that_does_not_run_the_row(toy, capsys):
+    repo, c, old, new = _overturned(toy)
+    code, out = run_prove(repo, capsys, [dict(new, os=["linux"])], main=[dict(old, os=["linux"])], extra=["--os", "windows"])
+    assert code == 0 and len(judged_overturned(out)) == 1, out
+
+
+def test_an_overturned_row_is_new_and_neither_renamed_nor_filled(toy, tmp_path):
+    repo, c, old, new = _overturned(toy)
+    pending = dict(old, red_on_old="pending", red_kind="test-on-base")
+    for main_row in (old, pending):
+        main = tmp_path / "main.json"
+        main.write_text(json.dumps([main_row]), encoding="utf-8")
+        assert reg.new_rows([new], str(main)) == ([new], [])
+        assert reg.renamed_rows([new], str(main)) == []
+        assert reg.filled_rows([new], str(main)) == ([], [])
+
+
 def test_with_no_new_row_the_job_says_so_and_is_green(toy, capsys):
     repo, _ = toy
     code, out = run_prove(repo, capsys, [])
@@ -1889,3 +1991,65 @@ def test_red_run_refuses_a_correction_that_is_not_a_commit(toy, monkeypatch, cap
     fake = gtest_run(c)
     code, out = red_run_cli(monkeypatch, capsys, fake, repo, GT, "--fix", "main")
     assert code == 1 and "40 digit commit sha" in out[0] and fake.calls == [], out
+
+
+# -------------------------------------------------------------------- an overturned rule of a kind that no job runs on the parent of its fix
+
+
+def _prove_overturned(toy, tmp_path, new_test, *, fix=None, main_at=None, changed="netwerk/x.cpp"):
+    """The heir `new_test` of a gtest row of main, proved by a red run on the parent of `fix` (a commit of the change that changes
+    `changed`). Returns (lines, problems, fix)."""
+    repo, c = toy
+    put(repo, changed, "the correction\n")
+    made = commit(repo, "the correction")
+    if main_at == "the-fix":
+        git(repo, "update-ref", "refs/remotes/origin/main", made)
+    old = row("gtest:Suite.Old", c["fix"], red_on_old=RUN.replace("777", "111"), red_kind="test-on-base")
+    says = {"old": old["test"], "why": "the rule is the other one", "pr": REPO + "#2", "overturned": WHY_WRONG}
+    extra = dict(ON_BASE)
+    if new_test.startswith("compile:"):
+        extra = {"red_on_old": RUN + "/job/55", "red_kind": "compile-on-base", "error": "x.cpp(1): error C1: x", "why": "a flag"}
+    new = row(new_test, fix or made, defect="the rule asked for two", replaced=says, **extra)
+    (tmp_path / "r.json").write_text(json.dumps([new]), encoding="utf-8")
+    (tmp_path / "m.json").write_text(json.dumps([old]), encoding="utf-8")
+    fake = gtest_run(c, junit=junit_xml(("Suite", "Name", "failed"), ("xpcshell", "toolkit/x/test_a.js", "failed")))
+    lines, problems = reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(repo), sys.executable, None, None, run=fake)
+    return lines, problems, made
+
+
+KINDS = [GT, "xpcshell:toolkit/x/test_a.js", "compile:-Werror:x"]
+
+
+@pytest.mark.parametrize("new_test", KINDS[:2], ids=["gtest", "xpcshell"])
+def test_an_overturned_run_row_says_it_was_not_run_on_the_parent_of_its_fix(toy, tmp_path, new_test):
+    lines, problems, _ = _prove_overturned(toy, tmp_path, new_test)
+    assert problems == [], problems
+    judged = [ln for ln in lines if ln.startswith("JUDGE %s: " % new_test)]
+    assert len(judged) == 1 and "not run on the parent of the fix" in judged[0] and "changes only test files" not in judged[0], lines
+    assert len(judged_overturned("\n".join(lines))) == 1, lines
+
+
+@pytest.mark.parametrize("new_test", KINDS, ids=["gtest", "xpcshell", "compile"])
+def test_the_fix_of_an_overturned_rule_of_any_kind_is_a_commit_of_this_change(toy, tmp_path, new_test):
+    lines, problems, _ = _prove_overturned(toy, tmp_path, new_test, main_at="the-fix")
+    assert len(problems) == 1 and "is already on main" in problems[0], (lines, problems)
+
+
+def test_an_overturned_rule_whose_fix_cannot_be_read_is_red(toy, tmp_path):
+    lines, problems, _ = _prove_overturned(toy, tmp_path, GT, fix="a" * 40)
+    assert len(problems) == 1 and "cannot be found in this repository" in problems[0], (lines, problems)
+
+
+@pytest.mark.parametrize("new_test, changed", [
+    (GT, "tools/regressions.json"), (GT, "notes.md"), ("xpcshell:toolkit/x/test_a.js", "toolkit/x/test_a.js"),
+], ids=["only-the-registry", "only-a-document", "only-its-own-test"])
+def test_an_overturned_rule_is_not_corrected_by_its_registry_or_its_test(toy, tmp_path, new_test, changed):
+    lines, problems, _ = _prove_overturned(toy, tmp_path, new_test, changed=changed)
+    assert len(problems) == 1 and "changes only the test, the registry or documents" in problems[0], (lines, problems)
+
+
+def test_a_fix_of_test_files_alone_is_named_for_the_judge_of_an_overturned_gtest(toy, tmp_path):
+    """The id of a gtest does not name its file, so it cannot be refused: the line says it."""
+    lines, problems, _ = _prove_overturned(toy, tmp_path, GT, changed="netwerk/test/gtest/TestX.cpp")
+    assert problems == [], problems
+    assert [ln for ln in lines if ln.startswith("JUDGE %s: " % GT) and "changes only test files" in ln], lines
