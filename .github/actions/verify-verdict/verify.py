@@ -2,7 +2,8 @@
 
 `gh attestation verify` checks the signature, the repository and the signer workflow. Here every field of the predicate is
 compared with what is expected and with what the certificate says (GitHub writes the certificate, the run writes the
-predicate), and the tree of the certified commit is read from the API. Standard library and `gh` only.
+predicate), and the tree of the certified commit is read from the API, as is every run the round says it reused.
+Standard library and `gh` only.
 """
 from __future__ import annotations
 
@@ -10,11 +11,13 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 PREDICATE_TYPE = "https://github.com/oss-invisible/core/verdict/v1"
+MERGE_OF_A_PULL_REQUEST = re.compile(r"refs/pull/(\d+)/merge")
 
 
 def sha256(path: Path) -> str:
@@ -43,7 +46,66 @@ def expected_engine(seal: str, listed: str) -> dict:
     return want
 
 
-def problems(result: dict, expect: dict, name: str, digest: str, tree_of) -> list[str]:
+def base_fault(run: dict, repo: str, tree: str, get) -> str:
+    """Why the branch a green run was aimed at does not let it stand for `tree`; "" where it does.
+
+    A run of the merge queue executes its own commit: it has to be a run of the queue of main. The workflows such a run executes are those of the merge of its head with its base, not those of its head: a base that rewrote them judges
+    with them while the head carries today's tree. GitHub names that merge in `referenced_workflows` (every workflow of this repository the run
+    called: the merge ref and its sha). It has to be of this very tree, of the head of the run and of a pull request toward main, with a base
+    that is on main. get(path) is the answer of the API, {} where there is none; a run GitHub says nothing about is not reused. The one reading
+    of both places that ask: scripts/ci_reuse_verdict.py when it reuses, verify-verdict when the signed verdict says it did."""
+    if run.get("event") == "merge_group":
+        return "" if str(run.get("head_branch") or "").startswith("gh-readonly-queue/main/") else "it is not a run of the queue of main"
+    called = [w for w in run.get("referenced_workflows") or [] if str(w.get("path") or "").startswith(repo + "/.github/workflows/")]
+    merges = {(str(w.get("ref") or ""), str(w.get("sha") or "")) for w in called}
+    ref, sha = merges.pop() if len(merges) == 1 else ("", "")
+    named = MERGE_OF_A_PULL_REQUEST.fullmatch(ref)
+    if not named or not sha:
+        return "GitHub does not say which merge of a pull request it ran"
+    commit = get("repos/%s/git/commits/%s" % (repo, sha))
+    if (commit.get("tree") or {}).get("sha") != tree:
+        return "the merge it ran (%s) is not of this tree" % sha
+    parents = [p.get("sha") for p in commit.get("parents") or []]
+    if len(parents) != 2 or parents[1] != run.get("head_sha"):
+        return "%s is not a merge of the head of the run" % sha
+    base = get("repos/%s/pulls/%s" % (repo, named[1])).get("base") or {}
+    if base.get("ref") != "main" or (base.get("repo") or {}).get("full_name") != repo:
+        return "pull request %s is not toward main of %s" % (named[1], repo)
+    if get("repos/%s/compare/%s...main?per_page=1" % (repo, parents[0])).get("status") not in ("ahead", "identical"):
+        return "the base it was merged with (%s) is not on main" % parents[0]
+    return ""
+
+
+def reused_faults(reused, expect: dict, run_of, get=None) -> list[str]:
+    """Every run the signed round stands on instead of running its jobs: GitHub has to say it was a green run of the same workflow of this
+    repository, of a pull request or of the merge queue, on the very tree that entered, one of the queue of main, and a pull request's run one
+    whose merge was of that tree toward main (base_fault). `run_of(id)` is the run as the API gives it, `get(path)` any other answer, {} where it gives none."""
+    if reused in (None, []):
+        return []
+    if not isinstance(reused, list):
+        return ["reused: got %r, expected a list of runs" % (reused,)]
+    wrong = []
+    for one in reused:
+        run_id = one.get("run") if isinstance(one, dict) else None
+        if type(run_id) is not int or one.get("tree") != expect["tree"]:
+            wrong.append("reused: got %r, expected a run and the tree %s" % (one, expect["tree"]))
+            continue
+        run = run_of(run_id) if run_of else {}
+        got = ((run.get("head_commit") or {}).get("tree_id"), (run.get("head_repository") or {}).get("full_name"), run.get("conclusion"),
+               str(run.get("path") or "").split("@")[0])
+        wanted = (expect["tree"], expect["repo"], "success", expect["workflow"])
+        if got != wanted:
+            wrong.append("reused: run %s is %r, expected %r (tree, repository, conclusion, workflow)" % (run_id, got, wanted))
+        elif run.get("event") not in ("pull_request", "merge_group"):
+            wrong.append("reused: run %s is a %r, expected a pull_request or a merge_group" % (run_id, run.get("event")))
+        else:
+            why = base_fault(run, expect["repo"], expect["tree"], get or (lambda path: {}))
+            if why:
+                wrong.append("reused: run %s: %s" % (run_id, why))
+    return wrong
+
+
+def problems(result: dict, expect: dict, name: str, digest: str, tree_of, run_of=None, get=None) -> list[str]:
     """What does not match in one verified attestation of the file `name` with sha256 `digest`. Empty: it holds."""
     predicate = result["statement"]["predicate"]
     cert = result["signature"]["certificate"]
@@ -86,7 +148,7 @@ def problems(result: dict, expect: dict, name: str, digest: str, tree_of) -> lis
     check("file %s" % name, digest, files.get(name) == digest, "the sha256 the predicate lists for it (%r)" % files.get(name))
     count = (predicate.get("proofs") or {}).get("count")
     check("proofs", count, isinstance(count, int) and count > 0, "more than none")
-    return wrong
+    return wrong + reused_faults((predicate.get("inputs") or {}).get("reused"), expect, run_of, get)
 
 
 def paths(patterns: str) -> list[Path]:
@@ -116,6 +178,13 @@ def main(env=os.environ, run=subprocess.run) -> int:
         done = run(["gh", "api", "repos/%s/git/commits/%s" % (repo, commit), "-q", ".tree.sha"], capture_output=True, text=True)
         return done.stdout.strip() if done.returncode == 0 else "unknown (%s)" % done.stderr.strip()
 
+    def get(path: str) -> dict:
+        done = run(["gh", "api", path], capture_output=True, text=True)
+        return json.loads(done.stdout) if done.returncode == 0 else {}
+
+    def run_of(run_id: int) -> dict:
+        return get("repos/%s/actions/runs/%d" % (repo, run_id))
+
     bad, first = 0, None
     for path in paths(env["VERIFY_FILES"]):
         done = run(["gh", "attestation", "verify", str(path), "--repo", repo, "--signer-workflow", "%s/%s" % (repo, signer),
@@ -127,7 +196,7 @@ def main(env=os.environ, run=subprocess.run) -> int:
         found = [entry["verificationResult"] for entry in json.loads(done.stdout)]
         refusals = []
         for result in found:
-            wrong = problems(result, expect, path.name, sha256(path), tree_of)
+            wrong = problems(result, expect, path.name, sha256(path), tree_of, run_of, get)
             if not wrong:
                 first = first or result["statement"]["predicate"]
                 print("ok %s: run %s of %s, tree %s" % (path.name, result["statement"]["predicate"]["run_id"], repo, expect["tree"]))

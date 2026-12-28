@@ -143,6 +143,13 @@ jobs:
           git show origin/main:scripts/ci_regressions.py > "$RUNNER_TEMP/core-main/ci_regressions.py"
           git show origin/main:scripts/ci_skips.py > "$RUNNER_TEMP/core-main/ci_skips.py"
           echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
+      # THIS CORE'S CHECKER ON THE WRAPPER'S REGISTRY, so a branch whose checker would turn the wrapper red is red here, before it is merged.
+      # On one leg, before the suite and with nothing running beside it: it was a test of the wrapper's suite that ran the whole check under
+      # four workers, and it passed its limit of 240 s as the registry grew (job 161668713972).
+      - name: this core's regression checker accepts the wrapper's registry
+        if: matrix.os == 'linux' && matrix.part == 1
+        working-directory: wrapper
+        run: python ../scripts/ci_regressions.py check --registry ci/regressions.json --root . --suites ci/required-suites.json
       # On four workers, one FILE to a worker, as the wrapper's own leg runs it (its tests.yml): the runners have four cores. In one process the Windows
       # leg took 26 minutes, and run 50995512958 was cut at the 30 of the job with a fifth of the suite still to run. A worker that dies is not replaced.
       - name: the wrapper's unit suite (this part of the selection of its gate), on this core
