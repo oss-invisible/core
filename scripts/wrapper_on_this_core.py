@@ -554,7 +554,8 @@ def choose_wrapper_ref(event: str, body: str | None, ls_remote=None, ref_type: s
 
     Outside a release, in this order: (1) the branch a pull request DECLARES (`wrapper-ref:`); (2) the TWIN, the wrapper's branch with the
     name of the branch of the core being tried (``head_ref``), when it exists AND has a commit the wrapper's main lacks (a branch that was
-    merged and not deleted is not a twin); (3) the wrapper LINE of the release, the branch ``line_file``
+    merged and not deleted is not a twin, where main holds its commits: one merged by a squash keeps commits main lacks, so it is still taken
+    for the twin until it is deleted); (3) the wrapper LINE of the release, the branch ``line_file``
     (ci/wrapper-line) names, which must exist; (4) the wrapper's main. ``line_file`` None skips (3). A merge group has no branch or body of its
     own: (3), then (4). So a line that is named and does not exist is red in EVERY run but a push to main, also in one that tries a declared
     branch or a twin: that run alone would be green, and the queue red (run 50992338883). A line that ended has no file: it is deleted, with
