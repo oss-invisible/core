@@ -48,13 +48,6 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
    and the ledger admits the version.
 2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
 
-The publication installs only `ci/py-lock/release.txt`, with `--require-hashes` (`scripts/release_lock.py`), and this tree
-with nothing fetched for it; the build of the files that get signed (`package-dist` of `ci.yml`, a job that signs) installs
-only `ci/py-lock/build.txt`, the build tools at the same versions. `wheel-carries-the-tables` runs the gate's tools step on a
-copy of the tree one version ahead, because the tree of a release has a version that no index serves yet. `gate` records the sha256 the signed verdict lists before it installs anything, and every job that takes the files
-compares them with those (`scripts/signed_dist.py`). After a change of the dependencies in `pyproject.toml`, run
-`python scripts/release_lock.py write` (it needs `uv`); until then
-`tests/test_the_publication_installs_only_a_hashed_lock.py` is red.
 3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does. `follow` starts
    the core-follow workflow of the three packages that pin the core, with the version just published, and waits for them
    (`scripts/ci_follow.py`). Red there holds nothing back. Its token is the follow App's, read from the `pypi` environment
@@ -67,6 +60,35 @@ Every round of `ci.yml` also installs the wheel of the change as a user does (`u
 change that breaks the install is red before it is merged.
 
 By hand (`publish.yml` on the release line) it does what is missing and uploads nothing twice.
+
+The publication installs only `ci/py-lock/release.txt`, with `--require-hashes` (`scripts/release_lock.py`), and this tree
+with nothing fetched for it; the build of the files that get signed (`package-dist` of `ci.yml`, a job that signs) installs
+only `ci/py-lock/build.txt`, the build tools at the same versions. `wheel-carries-the-tables` runs the gate's tools step on a
+copy of the tree one version ahead, because the tree of a release has a version that no index serves yet. `gate` records the sha256 the signed verdict lists before it installs anything, and every job that takes the files
+compares them with those (`scripts/signed_dist.py`). After a change of the dependencies in `pyproject.toml`, run
+`python scripts/release_lock.py write` (it needs `uv`); until then
+`tests/test_the_publication_installs_only_a_hashed_lock.py` is red.
+
+### The dry run
+
+`publish-dry-run.yml` walks the same road before the day of a publication: it calls `publish.yml` with `dry_run: true`, so
+the jobs and the checks are the same, without the upload, the ledger entry, the tag, the release page and the start of the
+clients. In the place of the upload, the job `rehearse` runs its steps up to the upload, `publish --dry-run`, and what only
+the act itself would say (`scripts/publish_rehearsal.py`): that the index will read the two files, and that the rules of
+GitHub admit the tag and the environment. It starts on a pull request to `main` or `release/**` that changes anything a
+publication is made of, the number included, and by hand.
+
+- A pull request to a release line that asks for a release is judged as that release.
+- Every other run is a **replay**: the tree of the newest `v*` tag, with `scripts/`, `.github/` and `ci/py-lock/` of the
+  change laid over it (the step prints which files are whose). It is how a change of the road is run before it is needed.
+
+A replay needs the artifacts of the last release (GitHub keeps the series' `release-plan` and this repository's
+`package-dist` for a limited time): after they expire it is red until a new version is out. A replay does not prove the
+`src/` and the `pyproject.toml` of the change, which stay those of the released tree; so a change that removes a runtime
+dependency together with its lock is red in `pip check` of a replay.
+
+A check added to the publication goes in a job or a step that both roads run:
+`tests/test_the_dry_run_walks_the_whole_road.py` is red otherwise.
 
 ## The other workflows
 
@@ -87,7 +109,8 @@ this repository it runs only with the repository variable `WORKFLOW_GUARD` set t
 | `ci.yml` | push (branches: main, engine/firefox-*), pull_request, merge_group (types: checks_requested) | short (calls short.yml), tests, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, images, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), package-round, wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, user-install (calls user-install.yml), gate | gate: noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, package-round, short | the merge (required check `gate`) |
 | `guard.yml` | pull_request, merge_group | guard | - | - |
 | `noreply-identity.yml` | workflow_call, push (branches-ignore: main, gh-readonly-queue/**; tags: **) | noreply-identity | - | - |
-| `publish.yml` | push (branches: release/**), workflow_dispatch | already-published, gate, upload, on-index, user-install (calls user-install.yml), follow, release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
+| `publish-dry-run.yml` | pull_request (branches: main, release/**; paths: .github/workflows/publish.yml, .github/workflows/publish-dry-run.yml, .github/workflows/user-install.yml, .github/actions/**, scripts/**, ci/py-lock/**, ci/wrapper-proof.json, src/invisible_core/_version.py, src/invisible_core/release.py, src/invisible_core/seal.json, pyproject.toml), workflow_dispatch | plan, dry-run (calls publish.yml) | - | - |
+| `publish.yml` | workflow_call, push (branches: release/**), workflow_dispatch | already-published, gate, rehearse, upload, on-index, user-install (calls user-install.yml), follow, release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
 | `retail-capture.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | capture | - | - |
 | `retail-window-geometry.yml` | push (branches: main; paths: captures/WINDOW_GEOMETRY_REQUEST.json), pull_request (paths: captures/WINDOW_GEOMETRY_REQUEST.json) | request, capture, judge | - | - |
 | `sheets.yml` | push (branches: main; paths: scripts/sheets/**, .github/workflows/sheets.yml), pull_request (paths: scripts/sheets/**, .github/workflows/sheets.yml) | tests, bite, verdict | verdict: tests, bite | - |

@@ -2288,6 +2288,28 @@
   "added": "2026-12-20"
  },
  {
+  "test": "tests/test_the_workflow_rules_refuse_what_they_forbid.py::test_a_job_that_runs_when_the_short_check_fails_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the workflow rules accepted a job whose `if:` (always(), !cancelled(), failure()) runs it although the short check failed, as long as the short check was among its ancestors",
+  "fix": "oss-invisible/core@a84452857b601f1c913da3e2c4d7b297aa212391",
+  "pr": "oss-invisible/core#554",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_the_workflow_rules_refuse_what_they_forbid.py::test_an_event_that_is_neither_a_change_nor_a_request_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the workflow rules accepted a workflow started by an event that is neither a change nor a request (create, issues, issue_comment, delete, fork, watch)",
+  "fix": "oss-invisible/core@a84452857b601f1c913da3e2c4d7b297aa212391",
+  "pr": "oss-invisible/core#554",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_scale_a_page_lives_is_sixty_over_the_app_units_per_device_pixel.py::test_a_screen_at_175_percent_reads_what_the_retail_159_reads[1600x1200]",
   "os": [
    "linux",
