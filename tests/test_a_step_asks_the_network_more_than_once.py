@@ -17,7 +17,6 @@ import re
 import signal
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -25,7 +24,8 @@ import pytest
 from _module_time import own_time
 
 
-pytestmark = pytest.mark.unit
+#: The limit of the mark only ends a test whose fake git neither says it is ready nor ends.
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -220,9 +220,11 @@ lock = Path(folder.stdout.strip()) / "shallow.lock"
 if not (state / "child").exists():
     if not lock.exists():
         lock.write_text("of the try that hangs", encoding="utf-8")
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    # the child holds none of the pipe the fake git writes to, so ending the fake git alone closes it
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
     (state / "child").write_text(str(child.pid), encoding="utf-8")
-    (state / "ready").write_text("", encoding="utf-8")
+    print("ready", flush=True)
     time.sleep(120)
 if lock.exists():
     print("fatal: Unable to create '%s': File exists." % lock, file=sys.stderr)
@@ -278,15 +280,13 @@ class Hanging:
         monkeypatch.setattr(network, "_wait", self._wait, raising=False)
 
     def _wait(self, proc, timeout):
-        last = time.monotonic() + 60
-        while proc.poll() is None:
-            if (self.state / "ready").exists():
-                (self.state / "ready").unlink()
-                self.ended += 1
-                raise subprocess.TimeoutExpired(proc.args, timeout)
-            assert time.monotonic() < last, "the fake git neither ended nor got ready in 60 s"
-            time.sleep(0.02)
-        return proc.returncode
+        # the read returns when the fake git says it is ready, and hangs from then on, or when it ends without a word
+        with proc.stdout:
+            ready = proc.stdout.readline()
+        if ready:
+            self.ended += 1
+            raise subprocess.TimeoutExpired(proc.args, timeout)
+        return proc.wait()
 
     def child(self):
         return int((self.state / "child").read_text(encoding="utf-8"))
@@ -295,7 +295,8 @@ class Hanging:
         """The exit code the script would end with."""
         try:
             network.run([sys.executable, str(self.fake), *where, "fetch", str(self.state)], cwd=self.repo if not where else self.state, env=self.env,
-                        sleep=lambda seconds: None, say=self.said.append)
+                        stdout=subprocess.PIPE, sleep=lambda seconds: None,
+                        say=self.said.append)
         except subprocess.CalledProcessError as exc:
             return exc.returncode
         return 0
@@ -334,7 +335,8 @@ def test_a_lock_that_was_there_before_the_try_is_not_touched_and_the_command_is_
 def test_the_processes_of_an_ended_command_are_gone_when_the_next_try_starts(network, hanging, monkeypatch):
     monkeypatch.setattr(network, "WAITS_S", ())
     with pytest.raises(subprocess.TimeoutExpired):
-        network.run([sys.executable, str(hanging.fake), "fetch", str(hanging.state)], cwd=hanging.repo, env=hanging.env, say=hanging.said.append)
+        network.run([sys.executable, str(hanging.fake), "fetch", str(hanging.state)], cwd=hanging.repo, env=hanging.env, stdout=subprocess.PIPE,
+                    say=hanging.said.append)
     assert not _alive(hanging.child()), "the child of the ended command still runs: it can still write in the repository"
 
 
