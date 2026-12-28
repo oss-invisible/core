@@ -855,6 +855,17 @@
   "added": "2026-12-14"
  },
  {
+  "test": "tests/test_the_dry_run_walks_the_whole_road.py::test_no_checkout_takes_its_ref_from_another_job",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the publication jobs checked out a ref another job had printed and then ran scripts from that tree, where nothing proved which commit it was (code scanning: poisonable step)",
+  "fix": "oss-invisible/core@aeda9d7888b23d272982128b02f785941dd58561",
+  "pr": "oss-invisible/core#555",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py::test_a_published_plan_is_refused_with_one_problem_when_the_seal_lists_no_archive[no-assets]",
   "os": [
    "linux",
