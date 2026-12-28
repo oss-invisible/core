@@ -60,6 +60,7 @@ JOB = "wrapper-on-this-core"
 UNIT_JOB = "wrapper-unit-on-this-core"
 #: The job of the same file that runs the unit suite in parts; `wrapper-unit-on-this-core` judges their junit.
 PART_JOB = "wrapper-unit-part"
+REGISTRY_CHECK = "python ../scripts/ci_regressions.py check --registry ci/regressions.json --root . --suites ci/required-suites.json"
 CALLED = {"wrapper-on-this-core": ROOT / ".github" / "workflows" / "wrapper-on-this-core.yml",
           "wrapper-unit-on-this-core": ROOT / ".github" / "workflows" / "wrapper-unit-on-this-core.yml"}
 JOB_FILES = (".github/workflows/ci.yml", ".github/workflows/wrapper-on-this-core.yml",
@@ -227,6 +228,23 @@ def fetch_problems(part, job):
     return []
 
 
+def registry_problems(part):
+    """The wrapper's registry of regressions is checked by THIS core's checker, on one leg, before the suite and with nothing running beside it.
+    The one check of it in this round was a test of the wrapper's suite that ran it whole under four workers: it passed its limit of 240 s
+    (job 161668713972) as the registry grew. Red here is red for the job: the step swallows nothing."""
+    steps = part.get("steps") or []
+    checks = [i for i, s in enumerate(steps) if "ci_regressions.py check" in str(s.get("run", ""))]
+    install = next((i for i, s in enumerate(steps) if 'pip install -e ".[dev]"' in str(s.get("run", ""))), len(steps))
+    suite = next((i for i, s in enumerate(steps) if "-m pytest" in str(s.get("run", ""))), -1)
+    if len(checks) != 1 or not install < checks[0] < suite:
+        return ["a part does not check the wrapper's registry once, after the install and before its suite"]
+    step = steps[checks[0]]
+    if (str(step.get("run", "")).strip() != REGISTRY_CHECK or step.get("working-directory") != "wrapper"
+            or _flat(step.get("if")) != "matrix.os=='linux'&&matrix.part==1" or "continue-on-error" in step):
+        return ["the check of the wrapper's registry is not this core's `check`, on the Linux leg of part 1, red for the job"]
+    return []
+
+
 def unit_job_problems(spec: dict) -> list[str]:
     """`wrapper-unit-on-this-core`: the wrapper's required unit suite, run in parts as the wrapper's own unit job runs it, and judged as one by
     the wrapper's main."""
@@ -296,6 +314,7 @@ def unit_job_problems(spec: dict) -> list[str]:
     if run_step.get("working-directory") != "wrapper":
         out.append("pytest does not run in the wrapper's checkout")
     out += fetch_problems(part, job)
+    out += registry_problems(part)
     upload = next((s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")), {})
     if (_flat((upload.get("with") or {}).get("name")) != "wrapper-unit-part-${{matrix.os}}-${{matrix.part}}-${{github.run_attempt}}"
             or (upload.get("with") or {}).get("if-no-files-found") != "error" or "!cancelled()" not in str(upload.get("if", ""))):
@@ -453,6 +472,11 @@ def test_a_part_fetches_the_wrappers_main_before_its_suite():
     assert fetch_problems(spec["jobs"][PART_JOB], spec["jobs"][UNIT_JOB]) == []
 
 
+def test_the_wrappers_registry_is_checked_by_this_cores_checker_before_the_suite():
+    """It was one test of the wrapper's suite: the whole check under four workers, past its limit of 240 s as the registry grew (job 161668713972)."""
+    assert registry_problems(_spec()["jobs"][PART_JOB]) == []
+
+
 def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
     def broken(edit, name=UNIT_JOB):
         spec = _spec()
@@ -490,6 +514,17 @@ def test_a_unit_job_that_selects_judges_or_installs_otherwise_is_caught():
     assert any("fetch the wrapper's main" in p for p in part(lambda j: j["steps"].remove(step(j, fetch))))
     assert any("fetch the wrapper's main" in p for p in part(lambda j: step(j, fetch).update(run=step(j, fetch)["run"].replace("--depth=1", "--depth=2"))))
     assert any("fetch the wrapper's main" in p for p in part(lambda j: j["steps"].append(j["steps"].pop(j["steps"].index(step(j, fetch))))))
+    # the registry of the wrapper: the check gone, after the suite, on another leg, by main's checker, or one whose red is not the job's
+    check = "ci_regressions.py check"
+    once = "check the wrapper's registry once"
+    ours = "not this core's `check`"
+    assert any(once in p for p in part(lambda j: j["steps"].remove(step(j, check))))
+    assert any(once in p for p in part(lambda j: j["steps"].append(j["steps"].pop(j["steps"].index(step(j, check))))))
+    assert any(ours in p for p in part(lambda j: step(j, check).update({"if": "matrix.os == 'linux'"})))
+    assert any(ours in p for p in part(lambda j: step(j, check).update(run=step(j, check)["run"] + " || true")))
+    assert any(ours in p for p in part(lambda j: step(j, check).update({"continue-on-error": True})))
+    assert any(ours in p for p in part(lambda j: step(j, check).update(
+        run=step(j, check)["run"].replace("../scripts/ci_regressions.py", '"$INVISIBLE_CORE_MAIN_CHECKER" ci_regressions.py'))))
     # the split: a part that is not run, runs a share that is not its own, keeps its junit to itself, or a judge that counts fewer parts
     assert any("the parts are" in p for p in part(lambda j: j["strategy"]["matrix"]["include"].pop()))
     assert any("share of the selection" in p for p in part(lambda j: step(j, "-m pytest").update(
