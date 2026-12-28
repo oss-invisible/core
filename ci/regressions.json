@@ -2673,6 +2673,17 @@
   "added": "2026-12-22"
  },
  {
+  "test": "tests/test_the_wrapper_a_run_tries_follows_the_line.py::test_a_branch_of_the_same_name_with_nothing_main_lacks_is_no_twin",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a wrapper branch merged and never deleted was still the twin of a core branch of the same name, so the run tried an old wrapper (run 52266809967: 0 ahead of main, 46 behind)",
+  "fix": "oss-invisible/core@37189bb5121f7e07f68f5ba004442a24e96ba41d",
+  "pr": "oss-invisible/core#555",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_runs_on_four_workers_by_file_as_in_the_wrappers_own_leg",
   "os": [
    "linux",
