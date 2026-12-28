@@ -29,6 +29,9 @@ git config core.hooksPath .githooks       # the pre-push hook: name scan, disclo
    The row is proved by GitHub on the parent of its fix: the test must fail there by assertion (a failed `assert`, an
    AssertionError, or an expected exception that was not raised; an ImportError or an AttributeError is not a proof), and
    the fix is a commit of this change, not yet on `main`, that changes more than the test, the registry and documents.
+   When the old code raises, catch that one error and assert on it (`except TheError as error: got = error`). An
+   `except Exception` that fails the test is red. One that does not, or one of AttributeError, ImportError or
+   NameError, is printed as `JUDGE`, and the judge of the diff reads every such row.
 2. Push the branch and open a pull request: the `gate` job of `.github/workflows/ci.yml` decides. Pull requests to
    `main` go through the merge queue. While writing, `python -m pytest <test file>` runs the file you changed.
    Every round starts with the short check (`.github/workflows/short.yml`, under five minutes: lint, the registry of

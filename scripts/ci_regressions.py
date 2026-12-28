@@ -136,7 +136,11 @@ one test in it; without a title every test of the file counts).
         For a new row that is a failed assert, a raised AssertionError or an expected exception that was not raised: any other exception in the
         body (an ImportError, an AttributeError, a NameError on code the parent does not have) is red. The `fix` of a new row must not be on
         origin/main already, and must change more than the row's test, the registry and documents. The rows that the engine lines named in
-        `_BEFORE_THE_RULES` already hold, the same test and fix, are proved by the older rule: any failure of the test, any fix.
+        `_BEFORE_THE_RULES` already hold, the same test and fix, are proved by the older rule (any failure of the test, any fix) in a run
+        that is not on its way into main (a pull request into main, its merge queue and a push of main are). A new pytest row whose test
+        catches every exception (a bare except, Exception, BaseException) and fails there is red; one that catches them all and does not
+        fail there, or catches what an old code that lacks something raises (AttributeError, ImportError, NameError), is printed as
+        "JUDGE <test>: ..." for the judge of the diff.
         A test that passes on the parent is red ("this test
         does not prove the defect"), and so is one that cannot run at all (an id the file does not hold, a timeout). A row whose fix is in
         another repository is listed as proved by that repository's pull request and is not red. A `tree:` id cannot be proved here and is
@@ -1341,6 +1345,72 @@ def _not_by_assertion(junit: Path) -> str | None:
     return (said[0].splitlines() or ["no message"])[0][:160] if said else "no failed case"
 
 
+_BROAD = ("Exception", "BaseException")
+_MISSING = ("AttributeError", "ImportError", "ModuleNotFoundError", "NameError")  # what an old code that lacks something raises
+
+
+def _catches(handler_type: ast.expr | None, names: tuple) -> bool:
+    """A bare `except:`, or a handler that names one of `names`, alone or in a tuple."""
+    if handler_type is None:
+        return True
+    named = handler_type.elts if isinstance(handler_type, ast.Tuple) else [handler_type]
+    return any(isinstance(n, ast.Name) and n.id in names for n in named)
+
+
+def _fails(body: list) -> bool:
+    """True when the statements of a handler end the test with a failed assertion: an `assert`, a raised AssertionError, `self.assert*`
+    or a `fail`."""
+    for node in (n for statement in body for n in ast.walk(statement)):
+        if isinstance(node, ast.Assert):
+            return True
+        if isinstance(node, ast.Raise) and node.exc is not None:
+            raised = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
+            if isinstance(raised, ast.Name) and raised.id == "AssertionError":
+                return True
+        if isinstance(node, ast.Call):
+            name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+            if name == "fail" or name.startswith("assert"):
+                return True
+    return False
+
+
+def _broad_handlers(root: Path, test: str) -> tuple[list[int], list[int]]:
+    """(lines of the broad handlers that fail the test, lines a judge reads: broad handlers that do not fail and handlers of what an old
+    code that lacks something raises), in the function of a pytest id and in the functions of its file that it names (helpers,
+    fixtures, methods). ([], []) for a file that cannot be read: running it says why."""
+    parts = test.split("[", 1)[0].split("::")
+    try:
+        tree = ast.parse((root / parts[0]).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return [], []
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+    known: dict[str, list] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, functions):
+            known.setdefault(node.name, []).append(node)
+    todo, seen, failing, quiet = [parts[-1]], set(), [], []
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for node in (n for function in known.get(name, []) for n in ast.walk(function)):
+            if isinstance(node, ast.Name):
+                todo.append(node.id)
+            elif isinstance(node, ast.Attribute):
+                todo.append(node.attr)
+            elif isinstance(node, ast.arg):
+                todo.append(node.arg)
+            elif isinstance(node, ast.ExceptHandler) and _catches(node.type, _BROAD) and _fails(node.body):
+                failing.append(node.lineno)
+            elif isinstance(node, ast.ExceptHandler) and _catches(node.type, _BROAD + _MISSING):
+                quiet.append(node.lineno)
+            elif isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) == "suppress":
+                if any(_catches(a, _BROAD + _MISSING) for a in node.args):
+                    quiet.append(node.lineno)
+    return sorted(set(failing)), sorted(set(quiet))
+
+
 def _missing_fixture(junit: Path) -> str | None:
     """The name X of the first "fixture 'X' not found" that pytest wrote as an error in the junit file, or None."""
     try:
@@ -1439,8 +1509,9 @@ def _prove_pytest(row: dict, root: Path, python: str, any_failure: bool = False)
                 other = None if any_failure else _not_by_assertion(junit)
                 if other is not None:
                     return False, ("not a proof: on the parent %s the test fails, but not by assertion (%s); an error says that something is "
-                                   "missing, not what the defect does: the test must fail on an `assert` or on a `pytest.raises` that "
-                                   "nothing meets" % (parent[:12], other))
+                                   "missing, not what the defect does. Rewrite the call that raises as `try: got = call()` / `except TheError as "
+                                   "error: got = error` (that one error, never `except Exception`) and `assert` on `got`; when the old code "
+                                   "accepts what it must refuse, use `pytest.raises`" % (parent[:12], other))
                 if forced is None:
                     return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
                 held, why = _holds_on_head(test, root, python, plugin)
@@ -2016,8 +2087,9 @@ def _prove_one(row: dict, root: Path, python: str, run=_run_cmd, os_name: str | 
 
 # ---------------------------------------------------------------- what a new row must show (2026-12-28)
 
-# The heads of the engine lines when the two rules below arrived: a row one of these registries holds was written before them, and a
-# round of its line proves it as it was proved then. A commit cannot be rewritten, so nothing can be added to this set later.
+# The heads of the engine lines when the rules below arrived: a row one of these registries holds was written before them, and a
+# round of its line proves it as it was proved then, as long as the round is not on its way into main (`_into_main`): there the row is a
+# new row like any other. A commit cannot be rewritten, so nothing can be added to this set later.
 _BEFORE_THE_RULES = ("12ec5b24cfee0eb0d7c8c09e31d25eef731db812", "3f751358aca6106e97500541397dfbf6f342d38a",
                      "2a7e6dc69c59c337a31b1c991ad05729a4070125")
 
@@ -2032,6 +2104,14 @@ def _rows_before_the_rules(root: Path) -> set[tuple[str, str]]:
         if got.returncode == 0:
             held.update((r.get("test"), r.get("fix")) for r in json.loads(got.stdout))
     return held
+
+
+def _into_main() -> bool:
+    """True in a run whose code is on its way into main: a pull request into main, its merge queue, a push of main. GitHub sets these two
+    variables and no workflow can overwrite them."""
+    ref = os.environ.get("GITHUB_REF", "")
+    return (os.environ.get("GITHUB_BASE_REF") == "main" or ref == "refs/heads/main"
+            or ref.startswith("refs/heads/gh-readonly-queue/main/"))
 
 
 def _not_of_the_change(root: Path, test: str, sha: str) -> str:
@@ -2136,18 +2216,32 @@ def red_run_proof(url: str, test: str, root: Path | None, fix: str | None, os_na
         shutil.rmtree(work, ignore_errors=True)
 
 
+def _only_filled(old: dict, heir: dict) -> bool:
+    """True when the heir of a pending row differs from it, besides its name, only in what the red run writes into it."""
+    if not is_pending(old) or kind_of(old.get("test")) != kind_of(heir.get("test")):
+        return False
+    filling = {"red_on_old", "red_kind", "error", "why"} if is_compile_gtest(heir) else {"red_on_old"}
+    return {k for k in set(old) | set(heir) if k not in ("test", "replaced") and old.get(k) != heir.get(k)} <= filling
+
+
 def new_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], list[str]]:
-    """(the rows of `rows` that main's registry does not have, problems). A registry that is not on main yet makes every row new; a row
-    that replaces a row of main (`replaced.old`) is that row under a new id, and is not new."""
+    """(the rows of `rows` that main's registry does not have, problems). A registry that is not on main yet makes every row new. A row
+    that replaces a row of main is that row under a new id, and is not new, only as `check` accepts it: the old id is gone, it is the
+    first row that says so, and it keeps every other field (`heir_of`). `replaced.old` alone makes no row old."""
     if main_registry is None or not Path(main_registry).exists():
         return list(rows), []
     old_rows, problems = load_registry(main_registry, "main registry")
     if old_rows is None:
         return [], problems
     known = {r.get("test") for r in old_rows}
-    fresh = [r for r in rows if r.get("test") not in known
-             and not (isinstance(r.get("replaced"), dict) and r["replaced"].get("old") in known)]
-    return fresh, []
+    here = {r.get("test") for r in rows}
+    renamed = set()
+    for old in old_rows:
+        if old.get("test") not in here:
+            heir, refused = heir_of(old, rows)
+            if heir is not None and (refused is None or _only_filled(old, heir)):
+                renamed.add(heir.get("test"))
+    return [r for r in rows if r.get("test") not in known and r.get("test") not in renamed], []
 
 
 def filled_rows(rows: list[dict], main_registry: str | None) -> tuple[list[dict], list[str]]:
@@ -2178,7 +2272,7 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
     lines: list[str] = []
     problems: list[str] = []
     cases: list[tuple[str, str | None]] = []  # (test id, the failure text or None)
-    before = _rows_before_the_rules(root) if fresh or filled else set()
+    before = _rows_before_the_rules(root) if (fresh or filled) and not _into_main() else set()
     for row, late in [(r, False) for r in fresh] + [(r, True) for r in filled]:
         test = row.get("test")
         fix = row.get("fix")
@@ -2204,6 +2298,13 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
                 continue
         old = (test, fix) in before
         why = "" if late or old or kind_of(test) not in ("pytest", "node") else _not_of_the_change(root, test, sha)
+        failing, quiet = _broad_handlers(root, test) if not why and not old and kind_of(test) == "pytest" else ([], [])
+        if failing:
+            why = ("the test catches every exception and fails there (line %s): any error of the old code becomes a failed assertion, so "
+                   "the failure shows nothing about the defect; catch the one error that the defect raises" % ", ".join(map(str, failing)))
+        elif quiet:
+            lines.append("JUDGE %s: the test catches every exception or one that says something is missing (line %s): a judge reads it, "
+                         "to see that the assertion is about the defect" % (test, ", ".join(map(str, quiet))))
         ok, what = (False, why) if why else _prove_one(row, root, python, run, system, any_failure=old)
         if ok:
             lines.append("OK %s: %s" % (test, what))
