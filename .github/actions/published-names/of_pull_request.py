@@ -1,4 +1,4 @@
-"""The listed names in a pull request of an author who is not us (.github/workflows/names-of-pr.yml, from main only).
+"""The listed names in a pull request of an author who is not us (.github/workflows/names-of-pr.yml, started by hand).
 
 Such a pull request gets no secret in its own rounds. Here main's check reads it as data: a bare clone of the public
 repository, refs/pull/N/head fetched into it, title, body and branch name from GitHub's API, then published_names.py on
