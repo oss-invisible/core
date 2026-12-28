@@ -54,6 +54,7 @@ jobs:
 
   tests:
     needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     runs-on: ${{ matrix.os }}
     # A hung leg without a ceiling lasts six hours. A test still running after 300 s writes its stacks to the log (pyproject.toml).
     timeout-minutes: 35
@@ -523,6 +524,7 @@ jobs:
   # for every platform the seal ships.
   branding-is-retail:
     needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -679,6 +681,7 @@ jobs:
   # because a run with the network on would be a green that checked nothing.
   default-selection-stays-inside:
     needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -752,6 +755,7 @@ jobs:
   # An empty profile (USERPROFILE, APPDATA, LOCALAPPDATA) stands for the empty HOME.
   default-selection-stays-inside-windows:
     needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     # TWO RUNNERS, each running part of the tests (tests/_shards.py): together they run every test once. The options of pytest, the
     # limits and the firewall are the ones of the Linux twin. On one runner the step ran out of its 40 minutes on a runner 1.7 times
     # slower than the usual one (run 52051075426): most of the selection is work of the processor, and one file alone holds a worker
@@ -876,8 +880,14 @@ jobs:
     name: wrapper-job-needed
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read          # the merge group runs of this commit and their jobs
+      contents: read
     outputs:
-      run: ${{ steps.decide.outputs.run }}
+      # A push to main of a commit the merge queue has already tested reuses that verdict (the step `reuse`): the long jobs below are
+      # skipped (`reuse-core`), and the wrapper's jobs are not asked for when the queue ran them (`run` is false then).
+      run: ${{ steps.reuse.outputs.wrapper != 'true' && steps.decide.outputs.run || 'false' }}
+      reuse-core: ${{ steps.reuse.outputs.core }}
       # The wrapper commit this run tries, resolved ONCE below and handed to every leg (empty where `run` is not true).
       wrapper-sha: ${{ steps.wrapper.outputs.sha }}
       wrapper-main-sha: ${{ steps.wrapper.outputs.main_sha }}
@@ -922,6 +932,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify_series_run.sh
+      # WHAT THE MERGE QUEUE ALREADY PROVED (scripts/ci_reuse_verdict.py): only a push to main, only of a sha a green merge group run of this
+      # workflow tested. Anything else, or an answer of the API that cannot be read, reuses nothing.
+      - id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: python3 scripts/ci_reuse_verdict.py
       # The rule is scripts/wrapper_job_needed.py, one for every event: a push, a pull request,
       # a merge group; an event it does not know is red. The base and the head are the pull
       # request's or the merge group's. The body is untrusted: it reaches the script through
@@ -989,6 +1008,10 @@ jobs:
     needs: [short, wrapper-job-needed]
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      # For the job of the verdict, which needs only this one. No `if:` on either job: the script says `run=false` on a reuse, and the
+      # jobs are green saying so.
+      reused: ${{ needs.wrapper-job-needed.outputs.reuse-core }}
     strategy:
       fail-fast: false
       matrix:
@@ -1005,6 +1028,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          REUSED: ${{ needs.wrapper-job-needed.outputs.reuse-core }}
         run: python3 scripts/wide_judge_needed.py
       - if: steps.decide.outputs.run == 'true'
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
@@ -1041,6 +1065,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          REUSED: ${{ needs.wide-judge-piece.outputs.reused }}
         run: python3 scripts/wide_judge_needed.py
       - if: steps.decide.outputs.run == 'true'
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
@@ -1205,6 +1230,7 @@ jobs:
   # that pair: the machine's time zone and region are set, the build is started plain and a page reads the zone.
   zone-names-are-the-ones-of-windows:
     needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     runs-on: windows-2025
     timeout-minutes: 20
     # The profile of the browser is made in TEMP: on D:, like every Windows job that launches a browser
@@ -1247,6 +1273,8 @@ jobs:
           # The same condition as the `if:` of wrapper-on-this-core and wrapper-unit-on-this-core
           # (tests/test_the_wrapper_job_runs_on_the_core.py holds the two alike).
           WRAPPER_JOB_REQUIRED: ${{ needs.wrapper-job-needed.outputs.run == 'true' }}
+          # The same condition as the `if:` of the long jobs: a push to main whose commit the merge queue tested.
+          REUSE_CORE: ${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' }}
         run: |
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
           echo "tests: ${{ needs.tests.result }}"
@@ -1271,24 +1299,35 @@ jobs:
           echo "package-dist: ${{ needs.package-dist.result }}"
           test "${{ needs.package-dist.result }}" = "success"
           echo "zone-names-are-the-ones-of-windows: ${{ needs.zone-names-are-the-ones-of-windows.result }}"
-          test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "success"
           test "${{ needs.noreply-identity.result }}" = "success"
-          test "${{ needs.tests.result }}" = "success"
           # Never skipped, so never waved through: a leg with nothing to prove is green by saying "no new row".
           test "${{ needs.regressions-prove.result }}" = "success"
           test "${{ needs.msix-host.result }}" = "success"
           test "${{ needs.arm64-host.result }}" = "success"
-          test "${{ needs.branding-is-retail.result }}" = "success"
           test "${{ needs.repair-through-the-installer.result }}" = "success"
           test "${{ needs.wheel-carries-the-tables.result }}" = "success"
-          test "${{ needs.default-selection-stays-inside.result }}" = "success"
-          test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
           test "${{ needs.engine-born-in-the-job.result }}" = "success"
           test "${{ needs.linux-deps-headless.result }}" = "success"
           test "${{ needs.headless-display.result }}" = "success"
-          # Never skipped: where nothing can move a value of a seed, the job says so and is green.
+          # Never skipped: where nothing can move a value of a seed, or the merge queue already judged the commit, the job says so
+          # and is green.
           test "${{ needs.wide-judge-piece.result }}" = "success"
           test "${{ needs.wide-judge.result }}" = "success"
+          # The long jobs. A push to main of a commit the merge queue has tested does not run them (wrapper-job-needed, step
+          # `reuse`): there they are `skipped`, everywhere else `success`. Nothing else passes.
+          if [ "$REUSE_CORE" = "true" ]; then
+            test "${{ needs.tests.result }}" = "skipped"
+            test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "skipped"
+            test "${{ needs.branding-is-retail.result }}" = "skipped"
+            test "${{ needs.default-selection-stays-inside.result }}" = "skipped"
+            test "${{ needs.default-selection-stays-inside-windows.result }}" = "skipped"
+          else
+            test "${{ needs.tests.result }}" = "success"
+            test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "success"
+            test "${{ needs.branding-is-retail.result }}" = "success"
+            test "${{ needs.default-selection-stays-inside.result }}" = "success"
+            test "${{ needs.default-selection-stays-inside-windows.result }}" = "success"
+          fi
           # The decision itself must have been made: without it the job below would
           # read as "not needed" and a skip would pass.
           test "${{ needs.wrapper-job-needed.result }}" = "success"
@@ -1309,7 +1348,9 @@ jobs:
         uses: ./.github/actions/verdict
         with:
           needs: ${{ toJSON(needs) }}
-          declared-skips: ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
+          declared-skips: |
+            ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
+            ${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' && 'tests, default-selection-stays-inside, default-selection-stays-inside-windows, branding-is-retail, zone-names-are-the-ones-of-windows' || '' }}
       # THE SIGNED VERDICT publish.yml asks for: only of a round of an engine line or of the merge queue, and only when the
       # wrapper's tests ran on this core. A pull request never signs.
       - name: the version and the engine of the files to sign

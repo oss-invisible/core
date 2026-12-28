@@ -16,6 +16,10 @@ A rule about these workflows lives here; other files link to it.
   version the index serves and the ledger lacks is red there, before `publish.yml` would refuse it.
 - While the engine of a line has no release yet, `ci/engine-candidate.json` names the run that built it
   (`.github/actions/engine-candidate`).
+- A push to `main` of a commit the merge queue has tested (a green `merge_group` run of `ci.yml` on that very sha) reuses that
+  verdict (`scripts/ci_reuse_verdict.py`): the long jobs (`tests`, both `default-selection-stays-inside`, `branding-is-retail`,
+  `zone-names-are-the-ones-of-windows`) are skipped and declared to `gate`, the wide judge says it has nothing to do, and the
+  wrapper's jobs are not asked for when the queue ran them. Every other push runs everything.
 
 ## The release
 

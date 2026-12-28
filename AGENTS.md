@@ -30,6 +30,7 @@ git config core.hooksPath .githooks       # the pre-push hook: name scan, disclo
    `main` go through the merge queue. While writing, `python -m pytest <test file>` runs the file you changed.
    Every round starts with the short check (`.github/workflows/short.yml`, one to two minutes: lint, the registry of
    regressions, the language of the repository, the rules of the workflows, the documents against the workflows) and
-   nothing else starts until it is green. A push of a branch without a pull request runs the short check only.
+   nothing else starts until it is green. A push of a branch without a pull request runs the short check only, and a push
+   to `main` of a commit the merge queue has tested does not run the long jobs again.
 3. A value a page can read is declared here and read by the engine; it never comes from the machine the session runs
    on. The decisions under `docs/decisions/page-*` say which value, and the engine side is in the series.

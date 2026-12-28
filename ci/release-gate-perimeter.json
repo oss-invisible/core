@@ -722,6 +722,46 @@
       "twin": "ci-gate-wrapper-unit-on-this-core-is-green"
     },
     {
+      "id": "ci-gate-tests-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "tests=skipped",
+      "kind": "negative",
+      "covers": "job tests is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-tests-is-green"
+    },
+    {
+      "id": "ci-gate-default-selection-stays-inside-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "default-selection-stays-inside=skipped",
+      "kind": "negative",
+      "covers": "job default-selection-stays-inside is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-default-selection-stays-inside-is-green"
+    },
+    {
+      "id": "ci-gate-default-selection-stays-inside-windows-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "default-selection-stays-inside-windows=skipped",
+      "kind": "negative",
+      "covers": "job default-selection-stays-inside-windows is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-default-selection-stays-inside-windows-is-green"
+    },
+    {
+      "id": "ci-gate-branding-is-retail-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "branding-is-retail=skipped",
+      "kind": "negative",
+      "covers": "job branding-is-retail is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-branding-is-retail-is-green"
+    },
+    {
+      "id": "ci-gate-zone-names-are-the-ones-of-windows-did-not-run-on-a-reuse",
+      "source": "ci.yml:gate",
+      "check": "zone-names-are-the-ones-of-windows=skipped",
+      "kind": "negative",
+      "covers": "job zone-names-are-the-ones-of-windows is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-zone-names-are-the-ones-of-windows-is-green"
+    },
+    {
       "id": "publish-gate-asked",
       "source": "publish.yml:gate",
       "check": "if [ \"$PRESENT\" = \"yes\" ]; then echo \"asked=yes\" >> \"$GITHUB_OUTPUT\"; exit 0; fi",

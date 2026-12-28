@@ -103,9 +103,12 @@ def test_the_round_publish_trusts_ran_both_wrapper_jobs():
     gate = ci["gate"]
     assert {E2E, UNIT, "wrapper-job-needed"} <= set(_needs(gate)), "ci.yml's `gate` does not wait for the wrapper jobs"
     verdict = next(s for s in gate["steps"] if s.get("uses") == "./.github/actions/verdict")
-    # They may be skipped in the verdict only where they were not asked for.
-    assert _flat(verdict["with"]["declared-skips"]) == _flat(
+    # They may be skipped in the verdict only where they were not asked for. The other line is the long jobs of a push to main whose
+    # commit the merge queue tested (tests/test_ci_reuse_verdict.py holds that list): no wrapper job is in it.
+    declared = verdict["with"]["declared-skips"].strip().splitlines()
+    assert _flat(declared[0]) == _flat(
         "${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}")
+    assert len(declared) == 2 and "reuse-core == 'true'" in declared[1] and "wrapper-on" not in declared[1] and "wrapper-unit" not in declared[1]
     sign = next(s for s in gate["steps"] if s.get("id") == "sign")
     # And a round is signed only where they were: so every signed round ran them.
     assert _flat(sign["if"]).startswith("needs.wrapper-job-needed.outputs.run=='true'&&("), sign["if"]

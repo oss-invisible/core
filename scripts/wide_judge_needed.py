@@ -6,7 +6,8 @@ suite. `python tests/_every_value_of_a_seed.py wide` takes them over 200,000 see
 the same file: what a rare seed gives, which 2,000 seeds do not reach. They cost minutes, so the job runs them where a
 value of a seed can move:
 
-  * the event is a push (to main: the workflow only runs on main);
+  * the event is a push (to main: the workflow only runs on main), unless REUSED is `true`: the merge queue has judged that very
+    commit green, the digests with it (scripts/ci_reuse_verdict.py);
   * the change touches the package (anything under `src/`: every value the judge reads is computed there) or its build
     (`pyproject.toml`);
   * the change touches the judge or the job (JOB_FILES).
@@ -14,7 +15,7 @@ value of a seed can move:
 A merge group is decided from the files between its `merge_group.base_sha` and `head_sha`, with the same rule as a
 pull request. An event this script does not know is exit 1 with no output, never "not needed".
 
-    wide_judge_needed.py        reads EVENT, BASE_SHA and HEAD_SHA from the environment (the pull request's or the
+    wide_judge_needed.py        reads EVENT, REUSED, BASE_SHA and HEAD_SHA from the environment (the pull request's or the
                                 merge group's), asks git for the files of `BASE_SHA...HEAD_SHA`, writes `run=true|false`
                                 to $GITHUB_OUTPUT and the reason to $GITHUB_STEP_SUMMARY. A diff that cannot be read is
                                 exit 1, never "nothing changed".
@@ -28,6 +29,7 @@ import sys
 #: The judge and the job: a change of any of them takes the digests.
 JOB_FILES = (
     ".github/workflows/ci.yml",
+    "scripts/ci_reuse_verdict.py",
     "scripts/wide_judge_needed.py",
     "tests/_every_value_of_a_seed.py",
     "tests/test_every_value_of_a_seed_is_held.py",
@@ -37,7 +39,7 @@ JOB_FILES = (
 #: The build of the package.
 BUILD_FILES = ("pyproject.toml",)
 
-#: The events that are decided from a diff. A push always runs; anything else is red.
+#: The events that are decided from a diff. A push runs unless the merge queue judged the commit; anything else is red.
 DIFF_EVENTS = ("pull_request", "merge_group")
 
 
@@ -56,10 +58,12 @@ def reason(path: str) -> str | None:
     return None
 
 
-def decide(event: str, changed: list[str] | None = None) -> tuple[bool, str]:
+def decide(event: str, changed: list[str] | None = None, reused: bool = False) -> tuple[bool, str]:
     """(needed, why). `changed` is the list of files of a pull request or a merge group; a push does not look at it.
-    Raises UnknownEvent."""
+    `reused` counts on a push only. Raises UnknownEvent."""
     if event == "push":
+        if reused:
+            return False, "the merge queue judged this very commit green: a push to main reuses it"
         return True, "a push to main"
     if event not in DIFF_EVENTS:
         raise UnknownEvent(f"the event `{event}` has no rule: it is not known whether the wide judge is needed")
@@ -93,7 +97,7 @@ def main() -> int:
         except (subprocess.CalledProcessError, ValueError, OSError) as exc:
             print(f"wide-judge-needed: the diff cannot be read: {exc}", file=sys.stderr)
             return 1
-    needed, why = decide(event, changed)
+    needed, why = decide(event, changed, os.environ.get("REUSED", "") == "true")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as fh:
