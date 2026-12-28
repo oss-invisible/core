@@ -109,7 +109,10 @@ def test_a_geoip_database_this_user_cannot_read_is_downloaded_beside_it(tmp_path
     monkeypatch.setattr(_geoip_db, "_extract", lambda archive, into: (Path(into) / GEOIP_MMDB_NAME).write_bytes(b"the database"))
     monkeypatch.setattr(_geoip_db, "_check_readable", lambda mmdb: None)
 
-    got = _geoip_db._download_geoip_tag(tag, attempts=1)
+    try:
+        got = _geoip_db._download_geoip_tag(tag, attempts=1)
+    except PermissionError as error:    # the closed directory is taken for the database
+        got = error
 
     assert got == tmp_path / "geoip" / (tag + "-2") / GEOIP_MMDB_NAME and got.read_bytes() == b"the database"
     assert _geoip_db._cached_geoip_mmdb() == got

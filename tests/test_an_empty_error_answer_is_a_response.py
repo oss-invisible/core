@@ -100,7 +100,11 @@ def frame_answer(status, text):
 def test_goto_answers_the_navigation_of_an_error_status_with_no_body(status, text):
     c, v = page()
     c.after_navigate = main_answer(status, text)
-    result = v.goto(URL)
+    try:
+        result = v.goto(URL)
+    except NavigationError as error:    # the answer is taken for a lost navigation
+        result = error
+    assert not isinstance(result, NavigationError), repr(result)
     assert (result["navigationId"], result["landed"], result["url"]) == ("N1", "N1", URL)
     assert v.frames["F1"].states >= {"commit", "domcontentloaded", "load"}
     assert v.frames["F1"].error_page and v.answered_empty("R1")
@@ -117,7 +121,11 @@ def test_the_content_written_over_the_error_page_says_its_own_load():
 def test_goto_of_a_frame_below_ends_on_the_error_page_of_an_error_status_with_no_body():
     c, v = page()
     c.after_navigate = frame_answer(500, ERROR)
-    result = v.goto(URL, frame_id="F2")
+    try:
+        result = v.goto(URL, frame_id="F2")
+    except TimeoutError as error:    # the navigation never ends
+        result = error
+    assert not isinstance(result, TimeoutError), repr(result)
     assert (result["navigationId"], result["landed"], result["url"]) == ("N1", "N1", URL)
 
 
@@ -205,7 +213,11 @@ def test_an_answer_with_no_length_ends_on_its_error_page_and_is_told_once(status
     c, v = page()
     told = watch(v)
     c.after_navigate = unsized_answer(status, size, encoding, late) + error_page_over()
-    result = v.goto(URL)
+    try:
+        result = v.goto(URL)
+    except TimeoutError as error:    # the navigation never ends
+        result = error
+    assert not isinstance(result, TimeoutError), repr(result)
     assert (result["navigationId"], result["landed"], result["url"]) == ("N1", "N1", URL)
     frame = v.frames["F1"]
     assert frame.error_page and frame.states >= {"commit", "domcontentloaded", "load"}

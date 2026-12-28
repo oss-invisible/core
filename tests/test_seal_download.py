@@ -874,9 +874,13 @@ def test_an_engine_this_user_cannot_read_is_downloaded_beside_it(cache, tmp_path
     build_tree(named, sys.platform, build_id=build_id)    # what an administrator terminal left
     closed_to_this_user(named)
 
-    got = ensure_binary(seal=seal)
+    try:
+        got = ensure_binary(seal=seal)
+    except PermissionError as error:    # the closed directory is taken for the engine
+        got = error
 
     beside = named.with_name(named.name + "-2")
+    assert not isinstance(got, PermissionError), got
     assert beside in got.parents and got.exists()
     assert cache_dir_for_seal(seal) == beside
     assert ensure_binary(seal=seal) == got and len(responses.calls) == 1
@@ -895,10 +899,13 @@ def test_when_no_second_copy_can_be_made_one_line_says_what_to_remove(cache, tmp
     build_tree(named, sys.platform, build_id=build_id)
     closed_to_this_user(named)
 
-    with pytest.raises(RuntimeError) as caught:
-        ensure_binary(seal=seal)
+    try:
+        got = ensure_binary(seal=seal)
+    except (RuntimeError, PermissionError) as error:
+        got = error
 
-    message = str(caught.value)
+    assert isinstance(got, RuntimeError), repr(got)    # not the bare refusal of the closed directory
+    message = str(got)
     assert "\n" not in message, message
     assert str(named) in message and "no route to the release" in message
     command = 'Remove-Item -Recurse -Force "%s"' % named if os.name == "nt" else "sudo rm -rf %s" % shlex.quote(str(named))

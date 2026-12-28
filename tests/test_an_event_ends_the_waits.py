@@ -173,7 +173,8 @@ def _say(fd, *messages):
 
 
 def _ends_by_itself(c, call):
-    """What `call` raises, run on a thread of its own: it must end by itself."""
+    """What `call` raises, run on a thread of its own: it must end by itself. A call that does not is returned as the
+    `TimeoutError` of this wait, for the caller to assert on."""
     ended = Future()
 
     def run():
@@ -186,7 +187,9 @@ def _ends_by_itself(c, call):
 
     threading.Thread(target=run, daemon=True).start()
     try:
-        return ended.result(timeout=5)              # raises: the call waits for a reply nobody will send
+        return ended.result(timeout=5)
+    except TimeoutError as error:                   # the call waits for a reply nobody will send
+        return [error]
     finally:
         if not ended.done():
             c.close()                               # wakes it, so that the run goes on

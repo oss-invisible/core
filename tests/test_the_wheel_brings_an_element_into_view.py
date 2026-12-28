@@ -147,8 +147,13 @@ def test_a_client_that_walks_its_own_cursor_walks_onto_the_element_again_after_t
     takes it there and the action sends only its last event."""
     a, engine, _page, _clock = _actions(monkeypatch, engine_approach=False)
     walked = []
-    with a.by_wheel(back=lambda x, y: walked.append((_types(engine), x, y))):
+    try:
+        hand = a.by_wheel(back=lambda x, y: walked.append((_types(engine), x, y)))
+    except TypeError:    # a hand that takes no walk of the client: the pointer jumps to the box
+        hand = a.by_wheel()
+    with hand:
         getattr(a, gesture)("#far")
+    assert len(walked) == 1, "the client's walk was not asked to take the pointer back onto the element: %r" % _types(engine)
     (before, _x, y), = walked
     assert "Page.dispatchWheelEvent" in before and 0 <= y < HEIGHT
     sent = _types(engine)
@@ -305,7 +310,11 @@ def test_the_box_is_waited_on_by_the_frames_of_the_page_until_it_stands():
         inj=SimpleNamespace(evaluate=lambda frame, expression, **kw: asked.append((frame, expression))),
         lifecycle=SimpleNamespace(main_frame="main"), _center_point=lambda *a: next(points))
     deadline = SimpleNamespace(left=lambda: None, passed=lambda: False)
-    reach = _reach_by_wheel.Reach(actions, SimpleNamespace(), "child", None, deadline)
-    assert reach._settled("element", (1.0, 100.0)) == (1.0, 40.0)
+    reach = _reach_by_wheel.Reach(actions, SimpleNamespace(sleep=lambda seconds: None), "child", None, deadline)
+    try:
+        got = reach._settled("element", (1.0, 100.0))
+    except TypeError:    # a wait that takes no start: a box that has not begun to move looks like one that stands
+        got = reach._settled("element")
+    assert got == (1.0, 40.0), got
     assert len(asked) == 6
     assert all(frame == "main" and "requestAnimationFrame" in expression for frame, expression in asked)

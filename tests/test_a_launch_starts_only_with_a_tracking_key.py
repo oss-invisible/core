@@ -913,7 +913,11 @@ def test_a_user_with_no_home_directory_keeps_it_under_the_temporary_one(spawn, m
     monkeypatch.setattr(tracking.platformdirs, "user_data_dir", no_home)
     monkeypatch.setattr(tempfile, "gettempdir", lambda: str(temporary))
     key = _key("lab", int(time.time()) + DAY)
-    folder = _launched_with(tmp_path, {environment.TRACKING_KEY: key.text})
+    try:
+        folder = _launched_with(tmp_path, {environment.TRACKING_KEY: key.text})
+    except RuntimeError as error:    # the missing home stops the launch before the engine
+        folder = error
+    assert not isinstance(folder, RuntimeError), repr(folder)
     assert folder.startswith(str(temporary)) and os.path.basename(folder) == "tracking", folder
     assert tracking.read_key(folder) == key
     named = str(tmp_path / "named")

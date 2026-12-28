@@ -1755,7 +1755,9 @@ def test_the_divergence_check_rejects_a_seed_independent_shape(dist):
 def test_how_unlike_its_corrections_are_in_length_is_the_seed_s():
     """A number of the shape that every hand had alike would tie the hands to one another (page-13). Between the
     120 people of SapiMouse the sd of the log of this one is 0.12 (95% 0.10..0.14), beyond the error of each."""
-    logs = [math.log(style_for_seed(seed).fix_spread) for seed in range(1000)]
+    own = [getattr(style_for_seed(seed), "fix_spread", None) for seed in range(1000)]
+    assert None not in own, "no hand has a number of its own for this: every hand is alike in it"
+    logs = [math.log(one) for one in own]
     assert 0.10 <= _sd(logs) <= 0.14, f"sd of the log between seeds {_sd(logs):.3f}"
     assert 0.27 <= math.exp(_pct(logs, 0.5)) <= 0.33, f"median {math.exp(_pct(logs, 0.5)):.3f}"
 
