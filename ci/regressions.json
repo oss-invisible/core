@@ -3021,6 +3021,17 @@
   "added": "2026-12-28"
  },
  {
+  "test": "tests/test_the_short_check_runs_the_censuses.py::test_a_short_check_that_loses_a_late_test_or_the_proof_of_the_rows_is_caught",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests of the key of the round, of the release with its wrapper and of the release gate, and the proof of the new rows of the ledger, ran only after the legs: their red was met a whole round late",
+  "fix": "oss-invisible/core@dc48ac2182b7445d071502c626456307229a6555",
+  "pr": "oss-invisible/core#556",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_probes_speak_to_a_proxy_as_the_browser_does.py::test_the_connect_of_the_probe_on_443_is_the_one_of_the_browser",
   "os": [
    "linux",
