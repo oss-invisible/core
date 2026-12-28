@@ -45,9 +45,6 @@ ONLY_IN_THE_REAL_ROAD = {
     ("upload", "gate, upload, record"): ("upload", "record"),
     ("upload", "commit the ledger entry"): ("record",),
     ("upload", "push the ledger entry"): ("record",),
-    ("follow", "actions/checkout"): ("follow",),
-    ("follow", "actions/create-github-app-token"): ("follow",),
-    ("follow", "the packages that pin the core follow it"): ("follow",),
     ("release", "create the release page for this version"): ("tag", "release"),
 }
 
@@ -59,12 +56,12 @@ ONLY_IN_THE_DRY_RUN = {
     ("rehearse", "the rules of GitHub that will judge the tag and the environment"),
     ("rehearse", "what a dry run cannot try"),
     ("gate", REPORT),
+    ("gate", "a replay walks the question of the round and reports its answer"),
 }
 
 # Steps a replay does not reach (the version is already out): only the dry run of a pull request that asks for a release runs them.
 ONLY_ON_A_RELEASE_PULL_REQUEST = {
-    ("gate", "actions/checkout", "package-main"),
-    ("gate", "a round of the package proved this core", ""),
+    ("gate", "a round of the package proved this core", ""),   # a replay walks it with --report
     ("gate", "the tools of the publication, from the lock", ""),
     ("gate", "version gate", ""),
     ("gate", DEFECTS, ""),   # a replay runs REPORT in its place
@@ -210,7 +207,7 @@ def walk(jobs: dict, world: dict) -> dict[str, list[dict]]:
         for other in _needs(job):
             visit(other)
         context = dict(world)
-        context.update({"vars.FOLLOW_CLIENT_ID": "x", "steps.asked.outputs.asked": "yes", "steps.ledger.outputs.branch": "main"})
+        context.update({"steps.asked.outputs.asked": "yes", "steps.ledger.outputs.branch": "main"})
         for other in _needs(job):
             done = results[other] == "success"
             context[f"needs.{other}.result"] = results[other]
@@ -411,10 +408,10 @@ def test_the_dry_run_is_started_by_a_pull_request_and_granted_what_the_called_fi
     assert caller_problems(_text("publish.yml"), _text("publish-dry-run.yml")) == []
 
 
-def test_what_is_not_rehearsed_is_five_things_each_with_its_reason():
+def test_what_is_not_rehearsed_is_four_things_each_with_its_reason():
     from publish_rehearsal import NOT_REHEARSED
 
-    assert set(NOT_REHEARSED) == {"upload", "record", "tag", "release", "follow"}
+    assert set(NOT_REHEARSED) == {"upload", "record", "tag", "release"}
     assert all(reason.strip() and usual.strip() for reason, usual in NOT_REHEARSED.values())
     assert {k for keys in ONLY_IN_THE_REAL_ROAD.values() for k in keys} == set(NOT_REHEARSED)
 
@@ -589,7 +586,7 @@ def test_a_caller_that_passes_anything_but_the_one_key_under_the_condition_is_re
 
 
 @pytest.mark.parametrize("replay", [False, True])
-def test_a_pull_request_from_a_fork_skips_the_engine_and_a_step_says_so(replay):
+def test_a_pull_request_from_a_fork_skips_the_engine_and_a_step_says_so(tmp_path, replay):
     jobs = _jobs()
 
     def steps_of(head: str) -> set:
@@ -600,6 +597,11 @@ def test_a_pull_request_from_a_fork_skips_the_engine_and_a_step_says_so(replay):
     judge = REPORT if replay else DEFECTS
     assert own - forked == {("gate", KEY_STEP, ""), ("gate", "actions/checkout", "series"), ("gate", judge, "")}
     assert forked - own == {("gate", FORK_STEP, "")}
+    [said] = [s for s in jobs["gate"]["steps"] if s.get("name") == FORK_STEP]
+    summary = tmp_path / "summary.md"
+    ran = _run(tmp_path, said["run"], tmp_path, GITHUB_STEP_SUMMARY=summary.as_posix())
+    assert ran.returncode == 0 and "::warning::NOT A WHOLE DRY RUN" in ran.stdout, ran.stdout + ran.stderr
+    assert "NOT A WHOLE DRY RUN" in summary.read_text(encoding="utf-8")
     whole = yaml.safe_load(_text("publish-dry-run.yml"))["jobs"]["whole-road"]
     passed = _passed_to_the_dry_run()[KEY]
     for head, trusted in (("oss-invisible/core", True), ("somebody/core", False)):
@@ -856,7 +858,7 @@ def test_no_checkout_takes_its_ref_from_another_job():
             given = step.get("with") or {}
             if not str(step.get("uses", "")).startswith("actions/checkout@") or "repository" in given:
                 continue
-            if index == 0 and name not in ("already-published", "follow"):
+            if index == 0 and name != "already-published":
                 assert given.get("fetch-depth") == 0, f"job {name!r}: a replay moves to a tag, and a ledger entry is stripped"
                 assert steps[1] == _step("gate", TREE), f"job {name!r}: it does not go to the commit the first job named"
                 moved.add(name)

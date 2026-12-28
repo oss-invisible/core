@@ -560,6 +560,16 @@
       ]
     },
     {
+      "id": "publish-gate-packages-followed",
+      "source": "publish.yml:gate",
+      "check": "the packages that pin the core followed the release before this one",
+      "kind": "positive",
+      "covers": "a release while a package that pins the core is left on a core older than the one before it (positive: all pin it)",
+      "proved_by": [
+        "test_the_release_goes_on_when_the_three_packages_pin_the_core_before_it"
+      ]
+    },
+    {
       "id": "publish-gate-package-round",
       "source": "publish.yml:gate",
       "check": "a round of the package proved this core",
@@ -567,6 +577,16 @@
       "covers": "a core that no round of the package proved on its very tree (positive: one did)",
       "proved_by": [
         "test_the_promotion_passes_with_a_round_of_the_package_on_the_commit_that_goes_out"
+      ]
+    },
+    {
+      "id": "publish-gate-package-round-replayed",
+      "source": "publish.yml:gate",
+      "check": "a replay walks the question of the round and reports its answer",
+      "kind": "positive",
+      "covers": "a replay in which the question of the round cannot be walked is red, the answer itself is reported and not judged (positive: it walks)",
+      "proved_by": [
+        "test_only_a_replay_goes_on_without_a_round"
       ]
     },
     {
@@ -871,6 +891,16 @@
       "covers": "a core no wrapper pins",
       "proved_by": [
         "test_the_wrapper_release_that_pins_this_core_is_green"
+      ]
+    },
+    {
+      "id": "publish-gate-fork-says-it-is-not-whole",
+      "source": "publish.yml:gate",
+      "check": "a pull request from a fork does not walk the engine",
+      "kind": "positive",
+      "covers": "a dry run of a fork read as a whole one: the steps that read the engine are skipped, and this one says so",
+      "proved_by": [
+        "test_a_pull_request_from_a_fork_skips_the_engine_and_a_step_says_so"
       ]
     },
     {

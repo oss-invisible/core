@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -76,6 +77,105 @@ def test_a_predicate_that_disagrees_with_the_certificate_is_red(key, field):
     result = copy.deepcopy(signed())
     result["signature"]["certificate"][key] = "https://elsewhere"
     assert any(line.startswith(field + ":") for line in wrong(result))
+
+
+def _merged(tree="t" * 40, parents=("b" * 40, "e" * 40), base="main", compare="ahead"):
+    """What GitHub says of the merge a pull request's run executed, keyed by the path asked for."""
+    return {"repos/o/r/git/commits/" + "9" * 40: {"tree": {"sha": tree}, "parents": [{"sha": p} for p in parents]},
+            "repos/o/r/pulls/1": {"base": {"ref": base, "repo": {"full_name": "o/r"}}},
+            "repos/o/r/compare/%s...main?per_page=1" % ("b" * 40): {"status": compare}}
+
+
+CALLED = [{"path": "o/r/.github/workflows/short.yml@" + "9" * 40, "ref": "refs/pull/1/merge", "sha": "9" * 40}]
+
+
+def _standing_on(reused, run=None, github=None):
+    """The signed verdict of a round that reused `reused`, and what GitHub says of a run."""
+    result = signed()
+    result["statement"]["predicate"]["inputs"] = {"reused": reused}
+    said = {"head_commit": {"tree_id": "t" * 40}, "head_repository": {"full_name": "o/r"}, "conclusion": "success",
+            "path": ".github/workflows/ci.yml", "event": "pull_request", "head_sha": "e" * 40, "referenced_workflows": CALLED, **(run or {})}
+    answers = _merged() if github is None else github
+    return v.problems(result, EXPECT, "p.whl", "w" * 64, lambda c: "t" * 40, lambda run_id: said if run_id == 5 else {},
+                      lambda path: answers.get(path, {}))
+
+
+def test_a_verdict_that_reused_a_run_of_the_same_tree_verifies():
+    assert _standing_on([{"run": 5, "tree": "t" * 40}]) == [] and _standing_on([]) == []
+
+
+@pytest.mark.parametrize("reused, run", [
+    ([{"run": 5, "tree": "u" * 40}], None),                                   # it names another tree
+    ([{"run": 5, "tree": "t" * 40}], {"head_commit": {"tree_id": "u" * 40}}),  # GitHub says the run was of another tree
+    ([{"run": 5, "tree": "t" * 40}], {"head_repository": {"full_name": "someone/r"}}),
+    ([{"run": 5, "tree": "t" * 40}], {"conclusion": "failure"}),
+    ([{"run": 5, "tree": "t" * 40}], {"path": ".github/workflows/other.yml"}),
+    ([{"run": 5, "tree": "t" * 40}], {"event": "push"}),                       # only a pull request or the queue gives a verdict to reuse
+    ([{"run": 5, "tree": "t" * 40}], {"event": "workflow_dispatch"}),
+    ([{"run": 5, "tree": "t" * 40}], {"event": "pull_request_target"}),
+    ([{"run": 5, "tree": "t" * 40}], {"event": None}),
+    ([{"run": True, "tree": "t" * 40}], None),
+    (False, None),                                                             # empty in another shape is not "nothing reused"
+    ({}, None),
+    ("", None),
+    ([{"run": 6, "tree": "t" * 40}], None),                                    # a run GitHub does not give
+    ([{"run": "5", "tree": "t" * 40}], None),
+    ([{"tree": "t" * 40}], None),
+    ("5", None),
+])
+def test_a_verdict_that_reused_anything_else_is_red(reused, run):
+    assert any(line.startswith("reused:") for line in _standing_on(reused, run)), _standing_on(reused, run)
+
+
+def test_a_verdict_that_reused_a_run_of_the_merge_queue_verifies_without_a_merge_to_ask_about():
+    queued = {"event": "merge_group", "head_branch": "gh-readonly-queue/main/pr-1-abc", "referenced_workflows": []}
+    assert _standing_on([{"run": 5, "tree": "t" * 40}], queued, {}) == []
+
+
+@pytest.mark.parametrize("run, github", [
+    (None, _merged(base="release/x")),                          # the twin pull request: the same head, toward another branch
+    (None, _merged(tree="u" * 40)),                             # the merge that ran is another tree than the head's
+    (None, _merged(parents=("b" * 40, "1" * 40))),
+    (None, _merged(compare="diverged")),
+    (None, {}),                                                 # GitHub does not say
+    ({"referenced_workflows": []}, None),
+    ({"event": "merge_group", "head_branch": "gh-readonly-queue/release/80.x/pr-1-abc"}, None),
+    ({"event": "merge_group", "head_branch": None}, None),
+    ({"referenced_workflows": [{**CALLED[0], "ref": None}]}, None),
+])
+def test_a_verdict_that_reused_a_pull_request_not_merged_toward_main_as_this_tree_is_red(run, github):
+    wrong_ones = _standing_on([{"run": 5, "tree": "t" * 40}], run, github)
+    assert any(line.startswith("reused:") for line in wrong_ones), wrong_ones
+
+
+@pytest.mark.parametrize("base, code", [("main", 0), ("release/x", 1)])
+def test_the_step_asks_github_for_the_merge_a_reused_pull_request_ran(tmp_path, monkeypatch, base, code):
+    result = signed()
+    result["statement"]["predicate"]["inputs"] = {"reused": [{"run": 5, "tree": "t" * 40}]}
+    wheel = tmp_path / "p.whl"
+    wheel.write_bytes(b"x")
+    result["statement"]["predicate"]["package"] = {"files": {"p.whl": v.sha256(wheel)}}
+    said = {"head_commit": {"tree_id": "t" * 40}, "head_repository": {"full_name": "o/r"}, "conclusion": "success",
+            "path": ".github/workflows/ci.yml", "event": "pull_request", "head_sha": "e" * 40, "referenced_workflows": CALLED}
+    answers = {**_merged(base=base), "repos/o/r/actions/runs/5": said}
+
+    def run(command, **_):
+        if command[1] == "attestation":
+            return SimpleNamespace(returncode=0, stdout=json.dumps([{"verificationResult": result}]), stderr="")
+        if command[2].startswith("repos/o/r/git/commits/" + "c" * 40):
+            return SimpleNamespace(returncode=0, stdout="t" * 40, stderr="")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(answers[command[2]]), stderr="")
+
+    env = {"VERIFY_REPO": "o/r", "VERIFY_WORKFLOW": ".github/workflows/ci.yml", "VERIFY_TREE": "t" * 40, "VERIFY_EVENTS": "push,merge_group",
+           "VERIFY_REFS": "refs/heads/engine/firefox-*", "VERIFY_ENGINE_TAG": "firefox-79", "VERIFY_FILES": str(wheel),
+           "VERIFY_ENGINE": "%s linux.tar.gz\n%s seal.json" % ("l" * 64, "s" * 64), "VERIFY_OUT": str(tmp_path / "predicate.json")}
+    assert v.main(env, run) == code
+
+
+def test_a_verdict_that_reused_is_red_for_a_caller_that_cannot_ask_for_the_run():
+    result = signed()
+    result["statement"]["predicate"]["inputs"] = {"reused": [{"run": 5, "tree": "t" * 40}]}
+    assert any(line.startswith("reused:") for line in wrong(result))
 
 
 def test_a_pull_request_is_refused_even_when_allowed():

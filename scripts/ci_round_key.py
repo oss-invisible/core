@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""The key of a round of ci.yml: everything its verdict depends on (job `wrapper-job-needed`, on a merge group and on a push to main).
+"""The key of a round of ci.yml: everything its verdict depends on (job `wrapper-job-needed`, on a pull request, a merge group, a push to main).
 
     ci_round_key.py --images DIR --event E --ref REF --ref-type T --head-ref H --line-file F --dir DIR
-        reads GH_TOKEN; writes DIR/round-key.json (read by scripts/ci_reuse_verdict.py), on a merge group also DIR/core-round.json and
-        DIR/wrapper-round.json where that key exists (ci.yml uploads them), and to $GITHUB_OUTPUT `core=` and `wrapper=`
+        reads GH_TOKEN and PR_BODY; writes DIR/round-key.json (read by scripts/ci_reuse_verdict.py), on a pull request and a merge group also
+        DIR/core-round.json and DIR/wrapper-round.json where that key exists, and to $GITHUB_OUTPUT `core=`, `wrapper=` and, with a key of
+        the wrapper, `keyed-sha=` (its commit in that key; the gate records the key only if the legs tried that commit)
 
-scripts/ci_reuse_verdict.py reuses the merge queue's verdict on main only where this key is the same: the tree (the judge and the lists
+scripts/ci_reuse_verdict.py reuses a verdict, in the merge queue and on main, only where this key is the same: the tree (the judge and the lists
 are files of it: `./` actions, ci/), the image of every machine the round runs on (read by the job `images`), the version of every package a step
 installs (the core has no lock file, so they are resolved here, for every platform and Python), the things a job downloads by a moving name, and
 for the wrapper's jobs the wrapper's commit and what it installs. Every install command of the round is resolved on its own: resolved
@@ -15,12 +16,12 @@ workflows and refuses an install command with no set here.
 
 The wrapper's commit is the one the rule of scripts/wrapper_on_this_core.py chooses, asked here a second time: the step that resolves the commit
 of the legs has to be the last of its job, after the decision this key feeds. A wrapper key exists only where the round tries the wrapper's
-main, which is the branch a push to main always tries; main only moves forward, so a commit read here a moment before the legs' one can lose a
-reuse and can never give one.
+main, which is the branch the queue and a push to main try; a pull request that tries its twin or a declared branch records none. The commit
+read here and the legs' one are asked a moment apart, so the gate records the key only where the two are the same commit.
 
 The distribution packages the shared linux-deps workflow installs are not listed here: its cache entry of .deb files is named by the runner image
 and the sha of the package list, and both follow from parts of the key (the images; the tree and the wrapper's Playwright pin). What the key does
-not see: that cache entry evicted between the merge queue and main, and a label whose image changes while the round is running.
+not see: that cache entry evicted between the run that recorded and the one that reuses, and a label whose image changes while the round is running.
 """
 from __future__ import annotations
 
@@ -188,15 +189,23 @@ def api_heads(get):
     return ask
 
 
-def tried_wrapper(event: str, ref_type: str, head_ref: str, line_file: str, get) -> tuple[str, str]:
+def api_compare(get):
+    """(behind, ahead) of a branch of the wrapper's repository against its main, asked to the API: the other input of the chooser."""
+    def ask(main_sha: str, twin_sha: str) -> tuple[int, int]:
+        answer = get(f"{API}/repos/{WRAPPER}/compare/{main_sha}...{twin_sha}")
+        return int(answer["behind_by"]), int(answer["ahead_by"])
+    return ask
+
+
+def tried_wrapper(event: str, ref_type: str, head_ref: str, line_file: str, body: str, get) -> tuple[str, str]:
     """(sha, "") of the wrapper's main where the round tries it, else ("", why there is no key of the wrapper)."""
     try:
-        branch, sha, _, _ = chooser.resolve_wrapper_shas(event, None, ls_remote=api_heads(get), ref_type=ref_type, head_ref=head_ref,
-                                                         line_file=line_file)
+        branch, sha, _, _ = chooser.resolve_wrapper_shas(event, body, ls_remote=api_heads(get), ref_type=ref_type, head_ref=head_ref,
+                                                         line_file=line_file, compare=api_compare(get))
     except Exception as err:
         return "", f"no key of the wrapper: its commit could not be read ({type(err).__name__}: {err})"
     if branch != chooser.WRAPPER_DEFAULT_REF:
-        return "", (f"no key of the wrapper: this round tries its branch `{branch}`, a push to main tries "
+        return "", (f"no key of the wrapper: this round tries its branch `{branch}`, the queue and a push to main try "
                     f"`{chooser.WRAPPER_DEFAULT_REF}`")
     return sha, ""
 
@@ -206,11 +215,12 @@ def main(argv: list[str] | None = None, get=None, run=subprocess.run) -> int:
     for flag in ("--images", "--event", "--ref", "--ref-type", "--head-ref", "--line-file", "--dir"):
         parser.add_argument(flag, required=True)
     args = parser.parse_args(argv)
-    record = args.event == "merge_group"
+    record = args.event in ("pull_request", "merge_group")
+    sha = ""
     if record or (args.event == "push" and args.ref == "refs/heads/main"):
         token = os.environ.get("GH_TOKEN", "")
         ask = get or (lambda url: fetch(url, token))
-        sha, why = tried_wrapper(args.event, args.ref_type, args.head_ref, args.line_file, ask)
+        sha, why = tried_wrapper(args.event, args.ref_type, args.head_ref, args.line_file, os.environ.get("PR_BODY", ""), ask)
         answer = keys(Path(__file__).resolve().parents[1], Path(args.images), sha, ask, run)
         answer["why"] += [why] if why else []
     else:
@@ -229,6 +239,8 @@ def main(argv: list[str] | None = None, get=None, run=subprocess.run) -> int:
     if out:
         with open(out, "a", encoding="utf-8") as handle:
             handle.write(f"core={answer['core']}\nwrapper={answer['wrapper']}\n")
+            if answer["wrapper"]:
+                handle.write(f"keyed-sha={sha}\n")
     return 0
 
 

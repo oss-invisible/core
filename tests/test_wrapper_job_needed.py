@@ -8,8 +8,8 @@ What is held here:
 
   1. A pull request that changes only `src/invisible_core/x.py` needs the job on the new rule, and did NOT on the old one (the inline step of
      c17bc63, kept below as OLD_DECIDE and run for real: it says `run=false`).
-  2. `pyproject.toml` and a lock file of the root are part of what the installed core is made of; a docs-only change, a test of the core and a
-     script that is not the job's are not, and say why.
+  2. The job is skipped only when EVERY changed file is in the closed list of what the wrapper's jobs never read (the docs, the core's own
+     ledger rows, a test of the core the jobs do not run): a file outside it, one nobody has seen included, needs the job.
   3. A push, a `release/*` head branch, a `wrapper-ref:` line in the body and a file of the job itself still need it.
   4. The reason is written to the step summary; a diff that cannot be read is exit 1, never "not needed".
 """
@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -72,14 +73,17 @@ def _repo(tmp_path: Path, changed: list[str]) -> tuple[Path, str, str]:
         return subprocess.run(list(cmd), cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
 
     run(*git, "init", "-q")
-    (repo / "keep.txt").write_text("a", encoding="utf-8")
+    # the file that gives both commits a content lies under docs/, which the jobs never read: the diff the
+    # decision sees is the case's files and one it may skip
+    (repo / "docs").mkdir()
+    (repo / "docs" / "keep.txt").write_text("a", encoding="utf-8")
     run(*git, "add", "-A")
     run(*git, "commit", "-q", "-m", "base")
     base = run("git", "rev-parse", "HEAD")
     for rel in changed:
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text("b", encoding="utf-8")
-    (repo / "keep.txt").write_text("b", encoding="utf-8")
+    (repo / "docs" / "keep.txt").write_text("b", encoding="utf-8")
     run(*git, "add", "-A")
     run(*git, "commit", "-q", "-m", "head")
     return repo, base, run("git", "rev-parse", "HEAD")
@@ -133,13 +137,34 @@ def test_what_the_installed_core_is_made_of_needs_the_job(tmp_path, changed):
     assert changed[0] in summary
 
 
-@pytest.mark.parametrize("changed", [["docs/a.md"], ["README.md", "docs/b.md"], ["tests/test_other.py"], ["scripts/other.py"],
-                                     ["ci/regressions.json"], ["PUBLISHED.json"], ["tests/requirements.txt"],
-                                     ["srcs/x.py"], ["docs/src/x.py"]])
-def test_a_change_that_is_not_the_core_is_not_needed_with_its_reason(tmp_path, changed):
+@pytest.mark.parametrize("changed", [["docs/a.md"], ["README.md", "docs/b.md"], ["AGENTS.md", "CONTRIBUTING.md", "LICENSE"],
+                                     ["tests/test_other.py"], ["ci/regressions.json", "ci/pytest-os.json"], ["docs/src/x.py"]])
+def test_a_change_the_wrapper_never_reads_is_not_needed_with_its_reason(tmp_path, changed):
     code, out, summary = _new_rule(tmp_path, changed)
     assert (code, out) == (0, "run=false")
-    assert "not needed" in summary and "nothing in the change" in summary
+    assert "not needed" in summary and "never reads" in summary
+
+
+@pytest.mark.parametrize("path", ["scripts/retail/firefox_build.py", "captures/runner/runner.py", "scripts/ci_regressions.py",
+                                  "scripts/ci_skips.py", "a/file/nobody/has/seen.bin", "NOTES.cfg", "scripts/other.py",
+                                  "PUBLISHED.json", "tests/requirements.txt", "tests/_shards.py", "tests/conftest.py",
+                                  "tests/data/test_x.py", "srcs/x.py", ".github/workflows/short.yml"])
+def test_one_file_outside_the_closed_list_needs_the_job(tmp_path, path):
+    code, out, summary = _new_rule(tmp_path, [path, "docs/a.md"])
+    assert (code, out) == (0, "run=true"), summary
+    assert path in summary
+
+
+def test_a_test_the_jobs_run_is_read_by_them_and_needs_the_job():
+    """The legs run e2e files of this repository: a change of one is a change of what the job does. The names are read from the two
+    workflows; those files and the conftest they run under import no other test module, which the list would let through."""
+    mod = _mod()
+    run_by_the_jobs = sorted(path for path in mod.tests_of_the_jobs() if (ROOT / path).exists())
+    assert "tests/test_the_engine_is_born_in_the_job.py" in run_by_the_jobs and len(run_by_the_jobs) >= 6, run_by_the_jobs
+    for path in run_by_the_jobs:
+        assert mod.decide("pull_request", "fix/x", "", [path])[0] is True, path
+    for path in [*run_by_the_jobs, "tests/conftest.py"]:
+        assert not re.search(r"^\s*(?:from|import) test_", (ROOT / path).read_text(encoding="utf-8"), re.M), path
 
 
 def test_a_push_a_release_branch_a_declared_wrapper_branch_and_a_file_of_the_job_still_need_it(tmp_path):
