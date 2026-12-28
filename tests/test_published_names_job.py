@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from _published_names_job import JOB, jobs
+
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 GATE = "ci.yml"  # the workflow that holds `gate`
 NAME = "published-names"
@@ -15,24 +17,6 @@ KEY = "INVISIBLE_NAMES_KEY"
 ASKED = ('echo "published-names: ${{ needs.published-names.result }}"',
          'test "${{ needs.published-names.result }}" = "success"',
          '"published-names=${{ needs.published-names.result }}" \\')
-
-# The whole job, comments aside. No `needs`, no `if`, no `env` and no step but these two: it runs on every round, and the
-# job that holds the key runs none of the code of the change it reads.
-JOB = re.compile(
-    r"    runs-on: ubuntu-latest\n"
-    r"    timeout-minutes: 5\n"
-    r"    permissions:\n"
-    r"      contents: read\n"
-    r"      pull-requests: read(?: +#.*)?\n"
-    r"    steps:\n"
-    r"      - uses: actions/checkout@[0-9a-f]{40}(?: +#.*)?\n"
-    r"        with:\n"
-    r"          fetch-depth: 0\n"
-    r"          persist-credentials: false\n"
-    r"      - uses: oss-invisible/core/\.github/actions/published-names@[0-9a-f]{40}(?: +#.*)?\n"
-    r"        with:\n"
-    r"          key: \$\{\{ secrets\.INVISIBLE_NAMES_KEY \}\}\n")
-
 
 # The by-hand workflow and the whole of its one job: main's checkout of this repository and one step, the only one
 # that sees the key. Nothing of the pull request is checked out, installed or run.
@@ -56,7 +40,7 @@ BY_HAND_JOB = re.compile(
 BY_HAND_KEY = "          INVISIBLE_NAMES_KEY: ${{ secrets.INVISIBLE_NAMES_KEY }}\n"
 # The whole of what its top `env` may hold: the two limits of git every workflow that checks out has
 # (test_a_stalled_git_fetch_ends.py). Anything else up there, the key first, would reach every step.
-BY_HAND_ENV = {"GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
+BY_HAND_ENV = {"GIT_HTTP_LOW_SPEED_LIMIT": "50000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
 RUN_NAME = "names of ${{ inputs.repo }}#${{ inputs.pr }} at ${{ inputs.sha }}"
 
 
@@ -75,13 +59,6 @@ def by_hand_problems(text):
     if list(of_it) != ["names"] or not BY_HAND_JOB.fullmatch(of_it["names"]):
         found.append("the job of %s is not the one that reads and runs nothing of the pull request" % BY_HAND)
     return found
-
-
-def jobs(text):
-    """{name: the lines of the job, without comments and blank lines}."""
-    parts = re.split(r"(?m)^  ([A-Za-z0-9_-]+):[ \t]*\n", text.split("\njobs:\n", 1)[1])
-    return {name: "".join(line + "\n" for line in block.splitlines() if line.strip() and not line.lstrip().startswith("#"))
-            for name, block in zip(parts[1::2], parts[2::2])}
 
 
 def problems(workflows):

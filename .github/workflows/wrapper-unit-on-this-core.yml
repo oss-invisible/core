@@ -21,9 +21,10 @@ permissions:
 
 # A called workflow does not see the caller's `env`: the two values every job of ci.yml sets there are set again, the same.
 env:
-  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
-  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
-  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  # git gives up a transfer that stands still or crawls (under 50 kB/s for 60 s; a job of another kind says its own in its env), and
+  # actions/checkout tries it again: without this, one such fetch holds its job until the time limit
+  # (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "50000"
   GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
   STEALTHFOX_SECURITY_STATE: ${{ github.workspace }}/ci/security-state
