@@ -196,6 +196,24 @@ SHORT_MISS = _Miss(along=(-1.652, -0.330), along_sd=(1.201, 0.035), across=(-2.8
 #: The sd of the log-odds of passing the end between hands.
 PAST_HAND = 0.43
 
+# ───────────────────────── how wide one hand's shapes spread ─────────
+# Fitted to the aimed movements of SapiMouse at 50, 100, 200, 400 and 800 px: the mean distance between two movements
+# of one hand and of two hands, shapes turned on the line from start to end, and the typical distance off that line. Half
+# of the participants gave the four numbers below, the other half checked them. A share of the bow that rises with the
+# travel as D^2 / (D^2 + knee^2), as (share at a long travel, knee px): BOW_HAND of the part that is the same at every
+# movement of a hand, BOW_OWN of the part each movement draws. Under the shortest travel the landing was read at, the
+# miss shrinks in proportion to the travel. Neither is read under SHORTEST_FIT, the shortest travel fitted: below it the
+# two shares and the shrink stay what they are there.
+SHORTEST_FIT = 50.0
+BOW_HAND = (0.86, 165.0)
+BOW_OWN = (4.5, 100.0)
+
+
+def _by_travel(pair: tuple[float, float], dist: float) -> float:
+    share, knee = pair
+    dist = max(dist, SHORTEST_FIT)
+    return share * (dist * dist / (dist * dist + knee * knee))
+
 # ───────────────────────── where a hand rests ─────────────────────────
 # A hand stops, looks and starts again: a rest of 100 ms or more near the end, one of the movement's own strokes done and
 # the next not begun. Fitted to the same half of the people of SapiMouse (a movement's last rest, within 20 px or a fifth
@@ -687,8 +705,9 @@ def _landing(rng: random.Random, axis: _Axis, st: MotionStyle, share: float = 1.
         # The way there and from there to the end, in shares of D.
         if math.hypot(1.0 + along, across) + math.hypot(along, across) < AIMED_WAY:
             break
-    along *= share * axis.dist
-    across = math.copysign(across, side) * share * axis.dist
+    scale = share * axis.dist * min(1.0, max(axis.dist, SHORTEST_FIT) / LANDING_D[0])
+    along *= scale
+    across = math.copysign(across, side) * scale
     # A limit and not a clamp, of a high order: it leaves the tail people have and stops only what is far past it.
     wide = math.hypot(along, across) / st.miss_cap_px
     size = math.sqrt(math.sqrt(1.0 + wide * wide * wide * wide))
@@ -712,6 +731,8 @@ def _control_polygon(rng: random.Random, axis: _Axis, st: MotionStyle,
     amp_scale = (st.bow_frac * share * axis.dist
                  + st.bow_abs_px * axis.dist / (axis.dist + st.bow_knee_px))
 
+    whole, own = _by_travel(BOW_HAND, axis.dist) * hand, _by_travel(BOW_OWN, axis.dist) * (1.0 - st.pivot_strength)
+
     n_knots = 1 if axis.dist < st.short_move_px else st.knots
     axial = sorted(
         _clamp(st.knot_base[j] + rng.gauss(0.0, st.knot_wobble), 0.04, 0.96)
@@ -720,7 +741,7 @@ def _control_polygon(rng: random.Random, axis: _Axis, st: MotionStyle,
     ctrl = [(axis.from_x, axis.from_y)]
     for j, u in enumerate(axial):
         mag = st.bow_base[j]
-        amp = amp_scale * mag * (hand + (1.0 - st.pivot_strength) * rng.gauss(0.0, 1.0))
+        amp = amp_scale * mag * (whole + own * rng.gauss(0.0, 1.0))
         amp /= math.hypot(1.0, amp / st.bow_cap_px)
         # Written as (ux * dist) * u, NOT ux * (dist * u), and not via
         # ``axis.at``. Floating-point multiplication is not associative, so the
