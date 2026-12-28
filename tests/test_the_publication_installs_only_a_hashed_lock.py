@@ -52,7 +52,7 @@ def test_the_publication_and_its_build_install_nothing_but_the_lock():
     jobs["package-dist"] = _jobs("ci.yml")["package-dist"]
     assert {name: _installs(job) for name, job in jobs.items() if _installs(job)} == {}
     installing = sorted(name for name, job in jobs.items() if any(LOCKED in str(s.get("run", "")) for s in job.get("steps", [])))
-    assert installing == ["gate", "package-dist", "upload"]
+    assert installing == ["gate", "package-dist", "rehearse", "upload"]
 
 
 def test_the_digests_are_recorded_before_anything_is_installed_and_compared_after():
@@ -75,7 +75,7 @@ def test_every_job_that_takes_the_files_compares_them_with_the_signed_digests():
     jobs = _jobs("publish.yml")
     takers = {name: job for name, job in jobs.items()
               if any("download-artifact" in str(s.get("uses", "")) and s["with"]["name"] == "verified-dist" for s in job.get("steps", []))}
-    assert sorted(takers) == ["on-index", "release", "upload"]
+    assert sorted(takers) == ["on-index", "rehearse", "release", "upload"]
     for name, job in takers.items():
         steps = job["steps"]
         check = _at(steps, CHECKED)
@@ -83,8 +83,9 @@ def test_every_job_that_takes_the_files_compares_them_with_the_signed_digests():
         assert steps[check]["env"]["DIGESTS"] == "${{ needs.gate.outputs.digests }}", name
         assert "if" not in steps[check], name
         assert _at(steps, "download-artifact") < check, name
-    upload = takers["upload"]["steps"]
-    assert _at(upload, LOCKED) < _at(upload, CHECKED) < _at(upload, "invisible_core.release publish")
+    for name in ("upload", "rehearse"):
+        steps = takers[name]["steps"]
+        assert _at(steps, LOCKED) < _at(steps, CHECKED) < _at(steps, "invisible_core.release publish"), name
 
 
 def test_the_gate_runs_its_scripts_before_the_tools_step_on_a_bare_python():
@@ -95,13 +96,14 @@ def test_the_gate_runs_its_scripts_before_the_tools_step_on_a_bare_python():
     before += "".join((ROOT / name).read_text(encoding="utf-8") for name in shells)
     scripts = sorted(set(re.findall(r"(?<!series/tools/)\bscripts/\w+\.py", before)))
     assert {"scripts/release_line.py", "scripts/wrapper_on_this_core.py", "scripts/ci_package_round.py"} <= set(scripts)
-    commands = [[name, "--help"] for name in scripts]
+    # ci_git_network.py only runs git and has no --help: it is given the question git answers without a network
+    commands = [[name, "git", "--version"] if name == "scripts/ci_git_network.py" else [name, "--help"] for name in scripts]
     commands.append(["scripts/wrapper_on_this_core.py", "read-wrapper-proof", "--file", "ci/wrapper-proof.json"])
     commands.append(["scripts/ci_regressions.py", "publishable", "--registry", "ci/regressions.json"])
     for command in commands:
         ran = subprocess.run([sys.executable, "-S", "-E", *command], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
         assert "ModuleNotFoundError" not in ran.stderr, ran.stderr
-        if command[1] == "--help":
+        if command[1] in ("--help", "git"):
             assert ran.returncode == 0, (command, ran.stderr)
 
 
@@ -235,6 +237,19 @@ def test_a_dist_that_is_not_what_was_signed_is_red(tmp_path, capsys, touch, said
     assert said in capsys.readouterr().out
     assert dist_tool.main(["check", str(dist), json.dumps(signed)]) == 1
     assert said in capsys.readouterr().out
+
+
+def test_each_refusal_of_the_files_says_the_rule_and_what_to_do(tmp_path, capsys):
+    dist_tool = _script("signed_dist")
+    predicate, dist, signed = _signed_files(tmp_path)
+    (dist / "extra.whl").write_bytes(b"extra")
+    empty = tmp_path / "empty.json"
+    empty.write_text("{}", encoding="utf-8")
+    refusals = (["check", str(dist), json.dumps(signed)], ["check", str(dist), ""], ["signed", str(empty), str(dist)])
+    for argv in refusals:
+        assert dist_tool.main(argv) == 1
+        said = capsys.readouterr().out
+        assert "Fix: " in said and "Rule: " in said, said
 
 
 @pytest.mark.parametrize("verdict", [{}, {"package": None}, {"package": {"files": {}}}])

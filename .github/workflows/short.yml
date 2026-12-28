@@ -101,6 +101,7 @@ jobs:
             branch.yml:route = decides whether the branch round starts at all
             ci.yml:images = reads the image of every machine the round runs on, and proves nothing
             publish.yml = the release road: a push of a release line promotes what an engine line proved and runs no round
+            publish-dry-run.yml = walks the release road without publishing; ci.yml runs the short check on the same pull request
             noreply-identity.yml = reads only the commits of a push: it is itself a check of the short kind
             chain-guard.yml = the tests of one tool under scripts/, started only by a change of that tool
             sheets.yml = the tests of one tool under scripts/, started only by a change of that tool

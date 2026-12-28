@@ -15,6 +15,9 @@ import sys
 from pathlib import Path
 
 
+RULE = "Rule: the files of a publication are those the signed verdict lists, byte for byte (scripts/signed_dist.py)"
+
+
 class Refused(Exception):
     """The files are not the signed ones: the step is red."""
 
@@ -33,17 +36,21 @@ def differences(signed: dict, found: dict) -> list:
 
 def compare(signed: dict, directory: Path) -> None:
     if not signed:
-        raise Refused("no signed file to compare with")
+        raise Refused("no signed file to compare with: the digests of the job `gate` are empty. Fix: run the whole workflow again, "
+                      "so that `gate` verifies the signature and records them. " + RULE)
     wrong = differences(signed, digests_of(directory))
     if wrong:
-        raise Refused("the files are not what was signed: " + "; ".join(wrong))
+        raise Refused("the files are not what was signed: " + "; ".join(wrong) + ". Fix: run the whole workflow again, so that the "
+                      "signed files are downloaded anew; content that changed goes to the engine line, whose round builds and signs it. "
+                      + RULE)
 
 
 def cmd_signed(args) -> None:
     verdict = json.loads(Path(args.predicate).read_text(encoding="utf-8"))
     signed = (verdict.get("package") or {}).get("files")
     if not signed:
-        raise Refused("the signed verdict lists no file of a package")
+        raise Refused("the signed verdict lists no file of a package. Fix: push the content to engine/firefox-<N>, so that a round "
+                      "of ci.yml builds the package and signs its files. " + RULE)
     compare(signed, Path(args.dir))
     line = "digests=%s\n" % json.dumps(signed, separators=(",", ":"), sort_keys=True)
     print(line, end="")
