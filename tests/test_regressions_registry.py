@@ -581,11 +581,13 @@ W = "tests/test_x.py::test_new_on_the_branch"
 REPLACED = {"old": X, "why": "the test got a better name", "pr": "oss-invisible/core#13"}
 
 
-def run_renames(tmp_path, main_rows, branch_rows, results, *, extra=None):
+def run_renames(tmp_path, main_rows, branch_rows, results, *, extra=None, origin=None):
     """`candidate --renames` as the workflow calls it: a sub-process, the registries and the junit written in tmp_path."""
     import os
     import subprocess
     tmp_path.mkdir(parents=True, exist_ok=True)
+    if origin is not None:
+        _checkout_of(tmp_path, origin)
     _write(tmp_path / "main.json", main_rows)
     if branch_rows is not None:
         _write(tmp_path / "branch.json", branch_rows)
@@ -658,33 +660,47 @@ OVERTURNED = {"old": GONE, "why": "the rule is the opposite now", "pr": "oss-inv
               "overturned": "the old rule let the lab excuse a name that the browser never sends"}
 
 
+def _checkout_of(folder, repo):
+    """`folder` as CI holds a registry: a git checkout whose `origin` is the GitHub repository `repo`."""
+    import subprocess
+    for args in (["init", "-q"], ["remote", "add", "origin", "https://github.com/%s" % repo]):
+        subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True)
+
+
+@pytest.fixture
+def home(tree):
+    """`tree` as a checkout of oss-invisible/core, the repository of its registry."""
+    _checkout_of(tree, "oss-invisible/core")
+    return tree
+
+
 def heir(test=X, **kw):
     """The heir of row(GONE) that overturns it: another test, another defect, the fix of the correction."""
     return row(test, **{"defect": "the rule excused a name", "fix": FIX2, "replaced": OVERTURNED, **kw})
 
 
-def test_an_overturned_rule_changes_its_defect_and_its_fix(tree, capsys):
-    code, out = run_check(tree, capsys, [heir()], main=[row(GONE)])
+def test_an_overturned_rule_changes_its_defect_and_its_fix(home, capsys):
+    code, out = run_check(home, capsys, [heir()], main=[row(GONE)])
     assert code == 0, out
 
 
-def test_without_overturned_a_replaced_row_keeps_its_defect_and_its_fix(tree, capsys):
+def test_without_overturned_a_replaced_row_keeps_its_defect_and_its_fix(home, capsys):
     plain = {k: v for k, v in OVERTURNED.items() if k != "overturned"}
-    code, out = run_check(tree, capsys, [heir(replaced=plain)], main=[row(GONE)])
+    code, out = run_check(home, capsys, [heir(replaced=plain)], main=[row(GONE)])
     assert code == 1
     red(out, "also changed defect, fix", "replaced.overturned")
 
 
 @pytest.mark.parametrize("value", ["", "   ", "two\nlines", "two\rlines", 7, None])
-def test_overturned_is_one_line_that_says_why(tree, capsys, value):
-    code, out = run_check(tree, capsys, [heir(replaced=dict(OVERTURNED, overturned=value))], main=[row(GONE)])
+def test_overturned_is_one_line_that_says_why(home, capsys, value):
+    code, out = run_check(home, capsys, [heir(replaced=dict(OVERTURNED, overturned=value))], main=[row(GONE)])
     assert code == 1
     red(out, "replaced.overturned is empty or not one line")
 
 
 @pytest.mark.parametrize("fix", [FIX, "OSS-Invisible/Core@" + "a" * 40], ids=["the-same", "another-spelling-of-the-repository"])
-def test_an_overturned_rule_names_another_fix(tree, capsys, fix):
-    code, out = run_check(tree, capsys, [heir(fix=fix)], main=[row(GONE)])
+def test_an_overturned_rule_names_another_fix(home, capsys, fix):
+    code, out = run_check(home, capsys, [heir(fix=fix)], main=[row(GONE)])
     assert code == 1
     red(out, "overturns %s with the same fix" % GONE)
 
@@ -694,79 +710,120 @@ def test_an_overturned_rule_names_another_fix(tree, capsys, fix):
     ({"pr": "oss-invisible/core#30"}, "also changed pr"),
     ({"added": "2026-12-28"}, "also changed added"),
 ], ids=["a-narrower-os", "another-pr", "another-day"])
-def test_an_overturned_rule_changes_nothing_but_defect_and_fix(tree, capsys, change, named):
-    code, out = run_check(tree, capsys, [heir(**change)], main=[row(GONE)])
+def test_an_overturned_rule_changes_nothing_but_defect_and_fix(home, capsys, change, named):
+    code, out = run_check(home, capsys, [heir(**change)], main=[row(GONE)])
     assert code == 1
     red(out, named)
 
 
-def test_the_heir_of_an_overturned_rule_is_a_new_row_for_its_proof(tree, capsys):
+def test_the_heir_of_an_overturned_rule_is_a_new_row_for_its_proof(home, capsys):
     """The red run that the old row holds as history proved the old rule: the heir carries none."""
     history = {"red_on_old": "oss-invisible/core/actions/runs/1", "red_kind": "test-on-base"}
-    code, out = run_check(tree, capsys, [heir()], main=[row(GONE, **history)])
+    code, out = run_check(home, capsys, [heir()], main=[row(GONE, **history)])
     assert code == 0, out
-    code, out = run_check(tree, capsys, [heir(**history)], main=[row(GONE, **history)])
+    code, out = run_check(home, capsys, [heir(**history)], main=[row(GONE, **history)])
     assert code == 1
     red(out, "a new row carries red_on_old and red_kind")
 
 
 @pytest.mark.parametrize("old_run, new_run", [("pending", "oss-invisible/core/actions/runs/2"), ("oss-invisible/core/actions/runs/1", "pending")],
                          ids=["the-old-row-is-pending", "the-heir-is-pending"])
-def test_a_pending_row_is_not_overturned(tree, capsys, old_run, new_run):
+def test_a_pending_row_is_not_overturned(home, capsys, old_run, new_run):
     old = row("gtest:Toy.Old", red_on_old=old_run, red_kind="test-on-base")
     new = heir("gtest:Toy.New", red_on_old=new_run, red_kind="test-on-base", replaced=dict(OVERTURNED, old="gtest:Toy.Old"))
-    code, out = run_check(tree, capsys, [new], main=[old])
+    code, out = run_check(home, capsys, [new], main=[old])
     assert code == 1
     red(out, "a pending row is not overturned")
 
 
 @pytest.mark.parametrize("second", ["overturned", "plain"])
-def test_an_overturned_rule_has_one_heir(tree, capsys, second):
+def test_an_overturned_rule_has_one_heir(home, capsys, second):
     says = OVERTURNED if second == "overturned" else {k: v for k, v in OVERTURNED.items() if k != "overturned"}
     other = heir(P, replaced=says) if second == "overturned" else row(P, replaced=says)
     for rows in ([heir(), other], [other, heir()]):
-        code, out = run_check(tree, capsys, rows, main=[row(GONE)])
+        code, out = run_check(home, capsys, rows, main=[row(GONE)])
         assert code == 1, out
         red(out, "two rows replace %s and one overturns it" % GONE)
 
 
-def test_the_heir_does_not_take_the_name_of_another_row(tree, capsys):
-    code, out = run_check(tree, capsys, [heir(), row(X)], main=[row(GONE), row(X)])
+def test_the_heir_does_not_take_the_name_of_another_row(home, capsys):
+    code, out = run_check(home, capsys, [heir(), row(X)], main=[row(GONE), row(X)])
     assert code == 1
     red(out, "appears twice")
 
 
 @pytest.mark.parametrize("case", ["the-row-is-still-there", "main-has-no-such-row"])
-def test_overturned_on_a_row_that_overturns_nothing_is_red(tree, capsys, case):
+def test_overturned_on_a_row_that_overturns_nothing_is_red(home, capsys, case):
     says = dict(OVERTURNED, old=P if case == "the-row-is-still-there" else GONE)
     rows = [row(P), heir(replaced=says)]
-    code, out = run_check(tree, capsys, rows, main=[row(P)])
+    code, out = run_check(home, capsys, rows, main=[row(P)])
     assert code == 1
     red(out, "it says it overturns %s, and it replaces no row of main" % says["old"])
 
 
-def test_a_rule_is_not_overturned_in_its_own_place(tree, capsys):
-    code, out = run_check(tree, capsys, [heir(replaced=dict(OVERTURNED, old=X))], main=[row(X)])
+def test_a_rule_is_not_overturned_in_its_own_place(home, capsys):
+    code, out = run_check(home, capsys, [heir(replaced=dict(OVERTURNED, old=X))], main=[row(X)])
     assert code == 1
     red(out, "a row of main changed")
 
 
-def test_an_overturned_row_already_on_main_stays_green(tree, capsys):
-    code, out = run_check(tree, capsys, [heir()], main=[heir()])
+def test_an_overturned_row_already_on_main_stays_green(home, capsys):
+    code, out = run_check(home, capsys, [heir()], main=[heir()])
     assert code == 0, out
 
 
 def test_a_candidate_judges_an_overturned_row_by_its_heir(tmp_path):
     overturned = row(Y, defect="the opposite", fix=FIX2, replaced=dict(REPLACED, overturned="the rule was wrong"))
-    code, out = run_renames(tmp_path, [row(X)], [overturned], [("test_renamed", PASS)])
+    code, out = run_renames(tmp_path, [row(X)], [overturned], [("test_renamed", PASS)], origin="oss-invisible/core")
     assert code == 0 and "%s: judged by its heir %s" % (X, Y) in out, out
-    code, out = run_renames(tmp_path / "failed", [row(X)], [overturned], [("test_renamed", FAIL)])
+    code, out = run_renames(tmp_path / "failed", [row(X)], [overturned], [("test_renamed", FAIL)], origin="oss-invisible/core")
     assert code == 1 and "the result of %s, the heir of %s" % (Y, X) in out, out
-    code, out = run_renames(tmp_path / "same", [row(X)], [dict(overturned, fix=FIX)], [("test_renamed", PASS)])
+    code, out = run_renames(tmp_path / "same", [row(X)], [dict(overturned, fix=FIX)], [("test_renamed", PASS)], origin="oss-invisible/core")
     assert code == 1 and "overturns %s with the same fix" % X in out, out
     other = row(W, defect="the opposite", fix=FIX2, replaced=overturned["replaced"])
-    code, out = run_renames(tmp_path / "two", [row(X)], [overturned, other], [("test_renamed", PASS)])
+    code, out = run_renames(tmp_path / "two", [row(X)], [overturned, other], [("test_renamed", PASS)], origin="oss-invisible/core")
     assert code == 1 and "two rows replace %s and one overturns it" % X in out, out
+
+
+ELSEWHERE = "oss-invisible/engine@" + "c" * 40
+
+
+@pytest.mark.parametrize("repo, fix, said", [
+    ("oss-invisible/core", ELSEWHERE, "its fix is a commit of oss-invisible/engine, not of oss-invisible/core"),
+    (None, FIX2, "the repository of the registry is not known"),
+], ids=["a-fix-of-another-repository", "no-origin"])
+def test_the_fix_of_an_overturned_rule_is_in_the_repository_of_the_registry(tree, tmp_path, capsys, repo, fix, said):
+    """`check` and `candidate` refuse it, not only `prove`: the row of a registry of main is judged by what these two say."""
+    if repo:
+        _checkout_of(tree, repo)
+    code, out = run_check(tree, capsys, [heir(fix=fix)], main=[row(GONE)])
+    assert code == 1, out
+    red(out, said)
+    overturned = row(Y, defect="the opposite", fix=fix, replaced=dict(REPLACED, overturned="the rule was wrong"))
+    code, out = run_renames(tmp_path / "candidate", [row(X)], [overturned], [("test_renamed", PASS)], origin=repo)
+    assert code == 1 and "that replaces it is refused" in out and said in out, out
+
+
+def test_the_repository_of_the_registry_is_its_origin_and_not_the_one_of_the_old_fix(home, capsys):
+    """A registry holds rows that an older repository fixed; the correction of a wrong one is a commit of the repository of today."""
+    code, out = run_check(home, capsys, [heir()], main=[row(GONE, fix=ELSEWHERE)])
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("test, extra", [
+    ("gtest:Toy.New", {"red_kind": "test-on-base"}),
+    ("xpcshell:toolkit/x/test_new.js", {"red_kind": "test-on-base"}),
+    ("compile:-Werror:New", {"red_kind": "compile-on-base", "error": "x.cpp(1): error C1: x", "why": "a flag"}),
+], ids=["gtest", "xpcshell", "compile"])
+def test_the_heir_does_not_hold_the_run_of_the_old_rule(home, capsys, test, extra):
+    """The run of the old row was red for the old rule: it proves nothing of the new one."""
+    run = "oss-invisible/core/actions/runs/1/job/2"
+    old = row(test.replace("ew", "ld"), red_on_old=run, **extra)
+    says = dict(OVERTURNED, old=old["test"])
+    for again in (run, run.replace("/job/2", "/job/3")):
+        code, out = run_check(home, capsys, [heir(test, replaced=says, red_on_old=again, **extra)], main=[old])
+        assert code == 1, out
+        red(out, "holds the run of the old rule")
 
 
 # -------------------------------------------------------------------- usage

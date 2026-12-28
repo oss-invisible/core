@@ -1991,3 +1991,65 @@ def test_red_run_refuses_a_correction_that_is_not_a_commit(toy, monkeypatch, cap
     fake = gtest_run(c)
     code, out = red_run_cli(monkeypatch, capsys, fake, repo, GT, "--fix", "main")
     assert code == 1 and "40 digit commit sha" in out[0] and fake.calls == [], out
+
+
+# -------------------------------------------------------------------- an overturned rule of a kind that no job runs on the parent of its fix
+
+
+def _prove_overturned(toy, tmp_path, new_test, *, fix=None, main_at=None, changed="netwerk/x.cpp"):
+    """The heir `new_test` of a gtest row of main, proved by a red run on the parent of `fix` (a commit of the change that changes
+    `changed`). Returns (lines, problems, fix)."""
+    repo, c = toy
+    put(repo, changed, "the correction\n")
+    made = commit(repo, "the correction")
+    if main_at == "the-fix":
+        git(repo, "update-ref", "refs/remotes/origin/main", made)
+    old = row("gtest:Suite.Old", c["fix"], red_on_old=RUN.replace("777", "111"), red_kind="test-on-base")
+    says = {"old": old["test"], "why": "the rule is the other one", "pr": REPO + "#2", "overturned": WHY_WRONG}
+    extra = dict(ON_BASE)
+    if new_test.startswith("compile:"):
+        extra = {"red_on_old": RUN + "/job/55", "red_kind": "compile-on-base", "error": "x.cpp(1): error C1: x", "why": "a flag"}
+    new = row(new_test, fix or made, defect="the rule asked for two", replaced=says, **extra)
+    (tmp_path / "r.json").write_text(json.dumps([new]), encoding="utf-8")
+    (tmp_path / "m.json").write_text(json.dumps([old]), encoding="utf-8")
+    fake = gtest_run(c, junit=junit_xml(("Suite", "Name", "failed"), ("xpcshell", "toolkit/x/test_a.js", "failed")))
+    lines, problems = reg.prove(str(tmp_path / "r.json"), str(tmp_path / "m.json"), REPO, Path(repo), sys.executable, None, None, run=fake)
+    return lines, problems, made
+
+
+KINDS = [GT, "xpcshell:toolkit/x/test_a.js", "compile:-Werror:x"]
+
+
+@pytest.mark.parametrize("new_test", KINDS[:2], ids=["gtest", "xpcshell"])
+def test_an_overturned_run_row_says_it_was_not_run_on_the_parent_of_its_fix(toy, tmp_path, new_test):
+    lines, problems, _ = _prove_overturned(toy, tmp_path, new_test)
+    assert problems == [], problems
+    judged = [ln for ln in lines if ln.startswith("JUDGE %s: " % new_test)]
+    assert len(judged) == 1 and "not run on the parent of the fix" in judged[0] and "changes only test files" not in judged[0], lines
+    assert len(judged_overturned("\n".join(lines))) == 1, lines
+
+
+@pytest.mark.parametrize("new_test", KINDS, ids=["gtest", "xpcshell", "compile"])
+def test_the_fix_of_an_overturned_rule_of_any_kind_is_a_commit_of_this_change(toy, tmp_path, new_test):
+    lines, problems, _ = _prove_overturned(toy, tmp_path, new_test, main_at="the-fix")
+    assert len(problems) == 1 and "is already on main" in problems[0], (lines, problems)
+
+
+def test_an_overturned_rule_whose_fix_cannot_be_read_is_red(toy, tmp_path):
+    lines, problems, _ = _prove_overturned(toy, tmp_path, GT, fix="a" * 40)
+    assert len(problems) == 1 and "cannot be found in this repository" in problems[0], (lines, problems)
+
+
+@pytest.mark.parametrize("new_test, changed", [
+    (GT, "tools/regressions.json"), (GT, "notes.md"), ("xpcshell:toolkit/x/test_a.js", "toolkit/x/test_a.js"),
+], ids=["only-the-registry", "only-a-document", "only-its-own-test"])
+def test_an_overturned_rule_is_not_corrected_by_its_registry_or_its_test(toy, tmp_path, new_test, changed):
+    lines, problems, _ = _prove_overturned(toy, tmp_path, new_test, changed=changed)
+    assert len(problems) == 1 and "changes only the test, the registry or documents" in problems[0], (lines, problems)
+
+
+def test_a_fix_of_test_files_alone_is_named_for_the_judge_of_an_overturned_gtest(toy, tmp_path):
+    """The id of a gtest does not name its file, so it cannot be refused: the line says it."""
+    lines, problems, _ = _prove_overturned(toy, tmp_path, GT, changed="netwerk/test/gtest/TestX.cpp")
+    assert problems == [], problems
+    assert [ln for ln in lines if ln.startswith("JUDGE %s: " % GT) and "changes only test files" in ln], lines

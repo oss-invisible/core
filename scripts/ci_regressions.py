@@ -37,8 +37,11 @@ must pass. The plugin is copied onto the parent with what it imports from `tests
 `os` and `why_os` and `replaced` are optional; `os` defaults to both, and a list narrower than both needs a non-empty `why_os`.
 A replaced row is the old row under a new test: it keeps every other field. `replaced.overturned` is for the one other case, a rule that was
 wrong: one line that says why. The heir that holds it may also change `defect` and `fix`, and nothing else; it is then a NEW row for its
-proof (no run or run of its own as for a new row; `prove` requires it red on the parent of its fix, a commit of this change), it names
-another fix, neither row is pending, it is the only row that replaces the old one, and its fix is in the repository of the registry.
+proof. `check` and `candidate` require it to name another fix, one of the repository of the registry (the GitHub `origin` of the checkout
+that holds it; not known, the heir is refused), neither row pending, one heir only, and no run of the old row. `prove` requires that fix
+to be a commit of this change (not on origin/main) that changes more than the row's own test (where the id names its file), the registry
+and .md files. A pytest or node: heir is then red on the parent of that fix. A gtest:, xpcshell: or compile: heir is not run there: it is
+red in a run of the old code, which lacks the fix, and what that run ran is judgement; its JUDGE line says so.
 A test id is one of: a pytest node id (`tests/test_x.py::test_y`, a parametrized `[..]` allowed; the file may be in any folder, such as
 `tools/tests/` or `scripts/ci/`), `tree:<path>::<name>` (pytest in another tree), `gtest:<Suite>.<Name>`, `xpcshell:<path>`,
 `compile:<flag>:<what>` (a guard that is a compiler flag, such as `compile:thread-safety-analysis:StealthBundleFileCache`),
@@ -127,9 +130,11 @@ one test in it; without a title every test of the file counts).
         <defect>, fix; now <test>: <defect>, fix; why" line, whatever the result: that the old rule was wrong is judgement, and the judge of
         the diff reads that line.
         WHAT IS IMPOSED AND WHAT IS JUDGEMENT. Imposed, red in this run: a new pytest or node: row fails by assertion on the parent of its
-        fix; its `fix` is a commit of this change (not on origin/main) that changes more than the row's own test, the registry and .md
-        files; a handler of every exception that fails the test is red. Judgement, because any list of forbidden forms can be walked
-        around: that the assertion is about the defect, and that the fix named is the correction. So every row this run judges, and does
+        fix; the `fix` of such a row, and of an overturned row of any kind, is a commit of this change (not on origin/main) that changes
+        more than the row's own test (where the id names its file), the registry and .md files; a handler of every exception that fails the
+        test is red. Judgement, because any list of forbidden forms can be walked around: that the assertion is about the defect, that the
+        fix named is the correction, and, for an overturned gtest:, xpcshell: or compile: row, what the run of the old code ran (it is not
+        the parent of the fix). So every row this run judges, and does
         not turn red, prints one "JUDGE <test>: ..." line with its fix, the first line of what failed on the parent and what the script
         noticed (a handler of every exception or of a missing thing; a fix that changes only test files and documents): the judge of the
         diff reads all of them. A renamed row (`replaced.old`) whose test says something else than main's (the syntax tree of a pytest
@@ -643,12 +648,19 @@ def _suite_covers(entry: str, test: str) -> bool:
 _PROOF = ("red_on_old", "red_kind", "error", "why")  # what a row holds about the run that showed it red
 
 
-def heir_of(old: dict, rows: list[dict]) -> tuple[dict | None, str | None]:
+def _run_of(row: dict) -> str:
+    """The run that `red_on_old` names, without its job; "" when the row names none (also while it is pending)."""
+    red = row.get("red_on_old")
+    return red.partition("/job/")[0] if isinstance(red, str) and not is_pending(row) else ""
+
+
+def heir_of(old: dict, rows: list[dict], repo: str | None) -> tuple[dict | None, str | None]:
     """The heir of the row `old` (a row of main) among `rows` (the registry of a branch): the first row whose `replaced.old` is the test of
     `old`. (None, None): no row replaces it. (heir, None): the heir is valid, every field but `test` and `replaced` equal to `old`.
     (heir, reason): a row replaces it and is refused (reason says why). An heir that overturns the rule (`replaced.overturned`) may also
-    change `defect` and `fix`, and holds its own proof instead of the old one's: it then names another fix, neither row is pending, and no
-    other row replaces `old`. One rule for `check` and `candidate`."""
+    change `defect` and `fix`, and holds its own proof instead of the old one's: it then names another fix, one of `repo` (the repository of
+    the registry; None, not known, refuses it), neither row is pending, a gtest:, xpcshell: or compile: heir does not name the old row's
+    run, and no other row replaces `old`. One rule for `check` and `candidate`."""
     test = old.get("test")
     heirs = [r for r in rows if isinstance(r.get("replaced"), dict) and r["replaced"].get("old") == test]
     if not heirs:
@@ -662,6 +674,15 @@ def heir_of(old: dict, rows: list[dict]) -> tuple[dict | None, str | None]:
             return heir, "the row that replaces %s overturns it, and a pending row is not overturned: its proof is still due" % test
         if str(old.get("fix")).partition("@")[2] == str(heir.get("fix")).partition("@")[2]:
             return heir, "%s overturns %s with the same fix: a rule that was wrong is corrected by another commit" % (heir.get("test"), test)
+        if repo is None:
+            return heir, ("%s overturns %s, and the repository of the registry is not known (its checkout has no GitHub `origin` remote), "
+                          "so its fix cannot be told to be a commit of it" % (heir.get("test"), test))
+        fix_repo = str(heir.get("fix")).partition("@")[0]
+        if fix_repo.lower() != repo.lower():
+            return heir, ("%s overturns %s, and its fix is a commit of %s, not of %s, the repository of the registry: name the commit there "
+                          "that corrects the rule" % (heir.get("test"), test, fix_repo, repo))
+        if kind_of(heir.get("test")) in ("gtest", "xpcshell", "compile") and _run_of(heir) and _run_of(heir) == _run_of(old):
+            return heir, "%s holds the run of the old rule, which was red for the old rule: name a run of the new test" % heir.get("test")
         free.update(("defect", "fix"), _PROOF)
     a = {k: v for k, v in old.items() if k not in free}
     b = {k: v for k, v in heir.items() if k not in free}
@@ -821,7 +842,7 @@ def check(registry: str, main_registry: str | None, root: Path, suites: str | No
                             problems.append(_line("%s row (%s)" % (registry, test), "a row of main changed (%s)" % ", ".join(changed),
                                                   "the registry only grows: restore the fields; a replaced test is a new row with 'replaced'"))
                         continue
-                    heir, refused = heir_of(old, rows)
+                    heir, refused = heir_of(old, rows, repo)
                     if heir is None:
                         problems.append(_line("%s" % registry, "the row of %s is lost against main" % test,
                                               "put the row back; a test that was renamed or replaced keeps its row with 'replaced'"))
@@ -1119,12 +1140,12 @@ def _read_cases(junit_dir: Path) -> tuple[list[ci_skips.Case], list[Path], list[
     return cases, files, problems
 
 
-def _valid_heir(old: dict, branch_rows: list[dict]) -> tuple[dict | None, str | None]:
+def _valid_heir(old: dict, branch_rows: list[dict], repo: str | None) -> tuple[dict | None, str | None]:
     """(heir, None) when the branch's registry holds a valid heir of the row `old` of main, (None, reason) when a row replaces it and is
     refused, (None, None) when none does. `check`'s rule (heir_of), then the schema of the heir (its `replaced` well formed)."""
     if any(r.get("test") == old.get("test") for r in branch_rows):
         return None, None  # the row is still in the branch: it is judged by itself
-    heir, refused = heir_of(old, branch_rows)
+    heir, refused = heir_of(old, branch_rows, repo)
     if heir is None or heir["test"] == old.get("test"):
         return None, None
     if refused is None:
@@ -1152,6 +1173,8 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
         if loaded is None:
             continue  # the branch's registry cannot be read: the line above is red, and no row is taken as renamed
         branch[main_path] = loaded
+    # the repository of a registry of main is the `origin` of the checkout that holds it
+    homes = {main_path: _repo_of(Path(main_path).resolve().parent, None) for main_path in branch}
     cases, xmls, read_problems = _read_cases(Path(junit_dir))
     problems.extend(read_problems)
     if not xmls:
@@ -1183,7 +1206,7 @@ def candidate(registries: list[str], junit_dir: str, os_name: str, due_in: dict[
             continue
         judged += 1
         where = "%s (os %s)" % (test, os_name)
-        heir, refused = _valid_heir(row, branch[reg_path]) if reg_path in branch else (None, None)
+        heir, refused = _valid_heir(row, branch[reg_path], homes[reg_path]) if reg_path in branch else (None, None)
         by = ""  # what the result is "of", when it is the heir's
         if heir is not None:
             by = "%s, the heir of %s" % (heir["test"], test)
@@ -2179,6 +2202,8 @@ _BEFORE_THE_RULES = ("12ec5b24cfee0eb0d7c8c09e31d25eef731db812", "3f751358aca610
 
 _MAIN = "refs/remotes/origin/main"
 
+_REGISTRIES = ("ci/regressions.json", "tools/regressions.json")  # where the repositories hold their registry
+
 
 def _rows_before_the_rules(root: Path) -> set[tuple[str, str]]:
     """(test, fix) of every row of the registries of `_BEFORE_THE_RULES`. A commit the clone lacks exempts nothing."""
@@ -2199,9 +2224,9 @@ def _into_main() -> bool:
 
 
 def _not_of_the_change(root: Path, test: str, sha: str) -> str:
-    """"" when `sha` can be the fix of a new pytest or node: row; else why not. The test runs on the parent of the fix, so a fix chosen
-    at will proves the defect of some other day: it must be a commit of the change under judgement (not on main yet) and it must change
-    the product or a check, not only the test of the row, the registry and documents."""
+    """"" when `sha` can be the fix of a new pytest or node: row, or of an overturned row of any kind; else why not. A pytest or node:
+    test runs on the parent of the fix, so a fix chosen at will proves the defect of some other day: it must be a commit of the change under
+    judgement (not on main yet) and it must change the product or a check, not only the test of the row, the registry and documents."""
     parent, why = _resolve_parent(root, sha)
     if parent is None:
         return why
@@ -2218,9 +2243,14 @@ def _not_of_the_change(root: Path, test: str, sha: str) -> str:
     changed, why = _fix_files(root, parent, sha)
     if changed is None:
         return why
-    own = node_path(test) if kind_of(test) == "node" else test.split("::")[0]
-    if not [name for name in changed
-            if not (name == own or name.endswith("/" + own) or name == "ci/regressions.json" or name.endswith(".md"))]:
+    # the file of the test, where the id names it (a gtest: or compile: id does not)
+    if kind_of(test) == "node":
+        own = node_path(test)
+    elif kind_of(test) == "xpcshell":
+        own = test[len("xpcshell:"):].partition("#")[0]
+    else:
+        own = test.split("::")[0]
+    if not [name for name in changed if not (name == own or name.endswith("/" + own) or name in _REGISTRIES or name.endswith(".md"))]:
         return ("the fix %s changes only the test, the registry or documents: name the commit that changes the product or the check "
                 "that the test proves" % sha[:12])
     return ""
@@ -2329,7 +2359,7 @@ def _renames(rows: list[dict], old_rows: list[dict]) -> list[tuple[dict, dict]]:
     out = []
     for old in old_rows:
         if old.get("test") not in here:
-            heir, refused = heir_of(old, rows)
+            heir, refused = heir_of(old, rows, None)  # the repository matters to an overturning heir alone, which is never one of these
             if heir is not None and not overturns(heir) and (refused is None or _only_filled(old, heir)):
                 out.append((old, heir))
     return out
@@ -2396,7 +2426,7 @@ def _test_or_document(name: str) -> bool:
     """A file of a test suite (under tests/, or named as a test) or a document, whatever it holds: a change to it alone corrects nothing
     by itself."""
     *folders, last = name.split("/")
-    return (name == "ci/regressions.json" or last.endswith((".md", ".rst", ".txt")) or name.startswith("docs/")
+    return (name in _REGISTRIES or last.endswith((".md", ".rst", ".txt")) or name.startswith("docs/")
             or "tests" in folders or "test" in folders or last == "conftest.py" or last.startswith("test_")
             or last.endswith(("_test.py", ".test.mjs", ".test.js")))
 
@@ -2499,10 +2529,12 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
                 continue
         old = (test, fix) in before and not overturns(row)
         # the fix of a renamed row is not chosen: it is the one main's row names
-        why = "" if late or old or renamed or kind_of(test) not in ("pytest", "node") else _not_of_the_change(root, test, sha)
+        why = ""
         if overturns(row) and fix_repo.lower() != repo.lower():
             why = ("an overturned rule is proved here, and its fix %s is a commit of %s: name the commit of %s that corrects the rule"
                    % (sha[:12], fix_repo, repo))
+        elif not (late or old or renamed) and (overturns(row) or kind_of(test) in ("pytest", "node")):
+            why = _not_of_the_change(root, test, sha)
         failing, quiet = _broad_handlers(root, test) if not why and not old and kind_of(test) == "pytest" else ([], [])
         notes, said = [], []
         if failing:
@@ -2514,10 +2546,13 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
         ok, what = (False, why) if why else _prove_one(row, root, python, run, system, any_failure=old, said=said)
         if ok:
             lines.append("OK %s: %s" % (test, what))
-            only = _only_tests_and_documents(root, sha) if kind_of(test) in ("pytest", "node") else []
+            only = _only_tests_and_documents(root, sha) if overturns(row) or kind_of(test) in ("pytest", "node") else []
             if only:
                 notes.append("the fix changes only test files and documents (%s): it proves nothing by itself" % ", ".join(only[:5]))
             shown = ("on the parent of the fix: %s" % said[0][:200]) if said else "no assertion is read for this row, see its OK line"
+            if overturns(row) and kind_of(test) not in ("pytest", "node"):
+                shown = ("no assertion is read for this row and it was not run on the parent of the fix: its OK line names the run of the "
+                         "old code, and what that run ran is judged")
             lines.append("JUDGE %s: %sfix %s; %s" % (test, "".join(note + "; " for note in notes), _short(fix), shown))
             cases.append((test, None))
         else:
