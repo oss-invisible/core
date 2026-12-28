@@ -650,6 +650,125 @@ def test_renames_names_a_registry_of_main_and_a_branch_registry_that_can_be_read
     red(out, "branch registry")
 
 
+# -------------------------------------------------------------------- a rule that was wrong is overturned (replaced.overturned)
+
+GONE = "tests/test_x.py::test_gone"
+FIX2 = "oss-invisible/core@" + "b" * 40
+OVERTURNED = {"old": GONE, "why": "the rule is the opposite now", "pr": "oss-invisible/core#30",
+              "overturned": "the old rule let the lab excuse a name that the browser never sends"}
+
+
+def heir(test=X, **kw):
+    """The heir of row(GONE) that overturns it: another test, another defect, the fix of the correction."""
+    return row(test, **{"defect": "the rule excused a name", "fix": FIX2, "replaced": OVERTURNED, **kw})
+
+
+def test_an_overturned_rule_changes_its_defect_and_its_fix(tree, capsys):
+    code, out = run_check(tree, capsys, [heir()], main=[row(GONE)])
+    assert code == 0, out
+
+
+def test_without_overturned_a_replaced_row_keeps_its_defect_and_its_fix(tree, capsys):
+    plain = {k: v for k, v in OVERTURNED.items() if k != "overturned"}
+    code, out = run_check(tree, capsys, [heir(replaced=plain)], main=[row(GONE)])
+    assert code == 1
+    red(out, "also changed defect, fix", "replaced.overturned")
+
+
+@pytest.mark.parametrize("value", ["", "   ", "two\nlines", "two\rlines", 7, None])
+def test_overturned_is_one_line_that_says_why(tree, capsys, value):
+    code, out = run_check(tree, capsys, [heir(replaced=dict(OVERTURNED, overturned=value))], main=[row(GONE)])
+    assert code == 1
+    red(out, "replaced.overturned is empty or not one line")
+
+
+@pytest.mark.parametrize("fix", [FIX, "OSS-Invisible/Core@" + "a" * 40], ids=["the-same", "another-spelling-of-the-repository"])
+def test_an_overturned_rule_names_another_fix(tree, capsys, fix):
+    code, out = run_check(tree, capsys, [heir(fix=fix)], main=[row(GONE)])
+    assert code == 1
+    red(out, "overturns %s with the same fix" % GONE)
+
+
+@pytest.mark.parametrize("change, named", [
+    ({"os": ["linux"], "why_os": "needs a shell"}, "also changed os, why_os"),
+    ({"pr": "oss-invisible/core#30"}, "also changed pr"),
+    ({"added": "2026-12-28"}, "also changed added"),
+], ids=["a-narrower-os", "another-pr", "another-day"])
+def test_an_overturned_rule_changes_nothing_but_defect_and_fix(tree, capsys, change, named):
+    code, out = run_check(tree, capsys, [heir(**change)], main=[row(GONE)])
+    assert code == 1
+    red(out, named)
+
+
+def test_the_heir_of_an_overturned_rule_is_a_new_row_for_its_proof(tree, capsys):
+    """The red run that the old row holds as history proved the old rule: the heir carries none."""
+    history = {"red_on_old": "oss-invisible/core/actions/runs/1", "red_kind": "test-on-base"}
+    code, out = run_check(tree, capsys, [heir()], main=[row(GONE, **history)])
+    assert code == 0, out
+    code, out = run_check(tree, capsys, [heir(**history)], main=[row(GONE, **history)])
+    assert code == 1
+    red(out, "a new row carries red_on_old and red_kind")
+
+
+@pytest.mark.parametrize("old_run, new_run", [("pending", "oss-invisible/core/actions/runs/2"), ("oss-invisible/core/actions/runs/1", "pending")],
+                         ids=["the-old-row-is-pending", "the-heir-is-pending"])
+def test_a_pending_row_is_not_overturned(tree, capsys, old_run, new_run):
+    old = row("gtest:Toy.Old", red_on_old=old_run, red_kind="test-on-base")
+    new = heir("gtest:Toy.New", red_on_old=new_run, red_kind="test-on-base", replaced=dict(OVERTURNED, old="gtest:Toy.Old"))
+    code, out = run_check(tree, capsys, [new], main=[old])
+    assert code == 1
+    red(out, "a pending row is not overturned")
+
+
+@pytest.mark.parametrize("second", ["overturned", "plain"])
+def test_an_overturned_rule_has_one_heir(tree, capsys, second):
+    says = OVERTURNED if second == "overturned" else {k: v for k, v in OVERTURNED.items() if k != "overturned"}
+    other = heir(P, replaced=says) if second == "overturned" else row(P, replaced=says)
+    for rows in ([heir(), other], [other, heir()]):
+        code, out = run_check(tree, capsys, rows, main=[row(GONE)])
+        assert code == 1, out
+        red(out, "two rows replace %s and one overturns it" % GONE)
+
+
+def test_the_heir_does_not_take_the_name_of_another_row(tree, capsys):
+    code, out = run_check(tree, capsys, [heir(), row(X)], main=[row(GONE), row(X)])
+    assert code == 1
+    red(out, "appears twice")
+
+
+@pytest.mark.parametrize("case", ["the-row-is-still-there", "main-has-no-such-row"])
+def test_overturned_on_a_row_that_overturns_nothing_is_red(tree, capsys, case):
+    says = dict(OVERTURNED, old=P if case == "the-row-is-still-there" else GONE)
+    rows = [row(P), heir(replaced=says)]
+    code, out = run_check(tree, capsys, rows, main=[row(P)])
+    assert code == 1
+    red(out, "it says it overturns %s, and it replaces no row of main" % says["old"])
+
+
+def test_a_rule_is_not_overturned_in_its_own_place(tree, capsys):
+    code, out = run_check(tree, capsys, [heir(replaced=dict(OVERTURNED, old=X))], main=[row(X)])
+    assert code == 1
+    red(out, "a row of main changed")
+
+
+def test_an_overturned_row_already_on_main_stays_green(tree, capsys):
+    code, out = run_check(tree, capsys, [heir()], main=[heir()])
+    assert code == 0, out
+
+
+def test_a_candidate_judges_an_overturned_row_by_its_heir(tmp_path):
+    overturned = row(Y, defect="the opposite", fix=FIX2, replaced=dict(REPLACED, overturned="the rule was wrong"))
+    code, out = run_renames(tmp_path, [row(X)], [overturned], [("test_renamed", PASS)])
+    assert code == 0 and "%s: judged by its heir %s" % (X, Y) in out, out
+    code, out = run_renames(tmp_path / "failed", [row(X)], [overturned], [("test_renamed", FAIL)])
+    assert code == 1 and "the result of %s, the heir of %s" % (Y, X) in out, out
+    code, out = run_renames(tmp_path / "same", [row(X)], [dict(overturned, fix=FIX)], [("test_renamed", PASS)])
+    assert code == 1 and "overturns %s with the same fix" % X in out, out
+    other = row(W, defect="the opposite", fix=FIX2, replaced=overturned["replaced"])
+    code, out = run_renames(tmp_path / "two", [row(X)], [overturned, other], [("test_renamed", PASS)])
+    assert code == 1 and "two rows replace %s and one overturns it" % X in out, out
+
+
 # -------------------------------------------------------------------- usage
 
 
