@@ -413,3 +413,37 @@ jobs:
           fi
           echo "::error::the tag $TAG could not be created (the tag ruleset of the organization). The package IS on the index; when the rule admits this number, run this workflow by hand on the release line."
           exit 1
+
+  # THE DEFAULT BRANCH SAYS WHAT WAS PUBLISHED. A release leaves from its line, and its number and its record reach the default branch
+  # by pull requests of their own: one left behind is red here, at the end of the publication, and nothing that has gone out is held.
+  main-says-the-index:
+    needs: [already-published, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.repository == 'pypi') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ needs.already-published.outputs.sha }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: main
+      - name: the default branch says what the index serves
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.already-published.outputs.version }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # The entry of this publication may wait in its own pull request to the default branch: the record is read there.
+          waiting="$(gh pr list --head "ledger/$VERSION" --base "$DEFAULT" --state open --json number --jq length)"
+          if [ "$waiting" != "0" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/PUBLISHED.json?ref=ledger/$VERSION" -H "Accept: application/vnd.github.raw" \
+              > "$RUNNER_TEMP/PUBLISHED.json"
+            python3 scripts/ci_main_says_the_index.py --tree main --published "$VERSION" --ledger "$RUNNER_TEMP/PUBLISHED.json"
+          else
+            python3 scripts/ci_main_says_the_index.py --tree main --published "$VERSION"
+          fi

@@ -122,7 +122,7 @@ def test_the_jobs_of_a_run_are_read_page_by_page():
 
 #: The jobs that take long, skipped on a reuse. Every other job (the short check, the decisions, the jobs of under two minutes) still runs.
 REUSED = ["tests", "default-selection-stays-inside", "default-selection-stays-inside-windows", "branding-is-retail",
-          "zone-names-are-the-ones-of-windows"]
+          "zone-names-are-the-ones-of-windows", "user-install"]
 _NOT_REUSED = "needs.wrapper-job-needed.outputs.reuse-core!='true'"
 
 

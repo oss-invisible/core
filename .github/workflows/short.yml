@@ -105,7 +105,7 @@ jobs:
             sheets.yml = the tests of one tool under scripts/, started only by a change of that tool
             retail-capture.yml = a measurement asked by its request file, not a proof of the change
             retail-window-geometry.yml = a measurement asked by its request file, not a proof of the change
-            user-install.yml = installs a published version, started by the publication and by the pull request that records it
+            user-install.yml = installs what a user gets: called by ci.yml and by the publication, and started by the pull request that records a version
       - name: the documents say what the workflows do
         uses: ./.github/actions/workflow-map
       # The tests that only read files. They also run in `tests` with the whole suite, on both systems: here they fail in a minute instead of

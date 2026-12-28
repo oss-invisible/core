@@ -1255,8 +1255,19 @@ jobs:
         shell: bash
         run: python scripts/retail/zone_names_on_windows.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/zones"
 
+  # THE INSTALL OF THIS CHANGE'S OWN WHEEL: the README's lines in a clean venv, on the two systems, before the change is merged.
+  # The publication runs the same workflow on what it uploaded. It is one of the long jobs.
+  user-install:
+    needs: [short, wrapper-job-needed]
+    if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
+    permissions:
+      contents: read
+    uses: ./.github/workflows/user-install.yml
+    with:
+      source: git
+
   gate:
-    needs: [noreply-identity, tests, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
+    needs: [noreply-identity, tests, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
             engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, short]
     if: always()
@@ -1296,6 +1307,7 @@ jobs:
           echo "wide-judge: ${{ needs.wide-judge.result }}"
           echo "short: ${{ needs.short.result }}"
           test "${{ needs.short.result }}" = "success"
+          echo "user-install: ${{ needs.user-install.result }}"
           echo "package-dist: ${{ needs.package-dist.result }}"
           test "${{ needs.package-dist.result }}" = "success"
           echo "zone-names-are-the-ones-of-windows: ${{ needs.zone-names-are-the-ones-of-windows.result }}"
@@ -1321,8 +1333,10 @@ jobs:
             test "${{ needs.branding-is-retail.result }}" = "skipped"
             test "${{ needs.default-selection-stays-inside.result }}" = "skipped"
             test "${{ needs.default-selection-stays-inside-windows.result }}" = "skipped"
+            test "${{ needs.user-install.result }}" = "skipped"
           else
             test "${{ needs.tests.result }}" = "success"
+            test "${{ needs.user-install.result }}" = "success"
             test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "success"
             test "${{ needs.branding-is-retail.result }}" = "success"
             test "${{ needs.default-selection-stays-inside.result }}" = "success"
@@ -1350,7 +1364,7 @@ jobs:
           needs: ${{ toJSON(needs) }}
           declared-skips: |
             ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
-            ${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' && 'tests, default-selection-stays-inside, default-selection-stays-inside-windows, branding-is-retail, zone-names-are-the-ones-of-windows' || '' }}
+            ${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' && 'tests, default-selection-stays-inside, default-selection-stays-inside-windows, branding-is-retail, zone-names-are-the-ones-of-windows, user-install' || '' }}
       # THE SIGNED VERDICT publish.yml asks for: only of a round of an engine line or of the merge queue, and only when the
       # wrapper's tests ran on this core. A pull request never signs.
       - name: the version and the engine of the files to sign

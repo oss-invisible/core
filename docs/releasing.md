@@ -33,6 +33,11 @@ A release is the merge of the engine line into `release/<N>.x`. `publish.yml` pr
 2. `upload`: the signed files go to PyPI through the `pypi` environment (branches `release/*`); the ledger is written.
 3. `on-index`: PyPI serves those very files. `user-install.yml` installs them as a user does.
 4. `release`, last: the tag `v<version>` and the release page, with the files, published once (releases are immutable).
+5. `main-says-the-index`: the default branch carries the number and the ledger entry of what has just been published (the
+   entry may wait in its own pull request). Red here holds nothing that has gone out: it says that a pull request is missing.
+
+Every round of `ci.yml` also installs the wheel of the change as a user does (`user-install.yml` with `source: git`), so a
+change that breaks the install is red before it is merged.
 
 By hand (`publish.yml` on the release line) it does what is missing and uploads nothing twice.
 
@@ -48,14 +53,14 @@ By hand (`publish.yml` on the release line) it does what is missing and uploads 
 |---|---|---|---|---|
 | `branch.yml` | push (branches-ignore: main, engine/**, gh-readonly-queue/**, release/**, probe/**, proof/**, study/**, caccia/**, hunt/**) | route, ci (calls short.yml), verdict | verdict: route, ci | - |
 | `chain-guard.yml` | push (branches: main; paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml), pull_request (paths: scripts/chain_guard/**, .github/workflows/chain-guard.yml) | tests, bite, verdict | verdict: tests, bite | - |
-| `ci.yml` | push (branches: main, engine/firefox-*), pull_request, merge_group (types: checks_requested) | short (calls short.yml), tests, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, gate | gate: noreply-identity, tests, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, short | the merge (required check `gate`) |
+| `ci.yml` | push (branches: main, engine/firefox-*), pull_request, merge_group (types: checks_requested) | short (calls short.yml), tests, msix-host, repair-through-the-installer, wheel-carries-the-tables, engine-born-in-the-job, linux-deps-headless (calls linux-deps.yml), headless-display, arm64-host, package-dist, branding-is-retail, default-selection-stays-inside, default-selection-stays-inside-windows, wrapper-job-needed, wrapper-on-this-core (calls wrapper-on-this-core.yml), wrapper-unit-on-this-core (calls wrapper-unit-on-this-core.yml), wide-judge-piece, wide-judge, regressions-prove, noreply-identity (calls noreply-identity.yml), zone-names-are-the-ones-of-windows, user-install (calls user-install.yml), gate | gate: noreply-identity, tests, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer, wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows, engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, short | the merge (required check `gate`) |
 | `noreply-identity.yml` | workflow_call, push (branches-ignore: main, gh-readonly-queue/**; tags: **) | noreply-identity | - | - |
-| `publish.yml` | push (branches: release/**), workflow_dispatch | already-published, gate, upload, on-index, user-install (calls user-install.yml), release | gate: already-published | publishing: `release` after already-published, gate, on-index |
+| `publish.yml` | push (branches: release/**), workflow_dispatch | already-published, gate, upload, on-index, user-install (calls user-install.yml), release, main-says-the-index | gate: already-published | publishing: `release` after already-published, gate, on-index |
 | `retail-capture.yml` | push (branches: main; paths: captures/REQUEST.json), pull_request (paths: captures/REQUEST.json) | capture | - | - |
 | `retail-window-geometry.yml` | push (branches: main; paths: captures/WINDOW_GEOMETRY_REQUEST.json), pull_request (paths: captures/WINDOW_GEOMETRY_REQUEST.json) | request, capture, judge | - | - |
 | `sheets.yml` | push (branches: main; paths: scripts/sheets/**, .github/workflows/sheets.yml), pull_request (paths: scripts/sheets/**, .github/workflows/sheets.yml) | tests, bite, verdict | verdict: tests, bite | - |
 | `short.yml` | workflow_call | short | - | - |
-| `user-install.yml` | workflow_call, workflow_dispatch, schedule 05 6 * * *, pull_request (paths: PUBLISHED.json) | install | - | - |
+| `user-install.yml` | workflow_call, workflow_dispatch, pull_request (paths: PUBLISHED.json) | install | - | - |
 | `wrapper-on-this-core.yml` | workflow_call | linux-deps (calls linux-deps.yml), wrapper-on-this-core | - | - |
 | `wrapper-unit-on-this-core.yml` | workflow_call | wrapper-unit-on-this-core | - | - |
 <!-- workflow-map:end -->

@@ -31,6 +31,7 @@ git config core.hooksPath .githooks       # the pre-push hook: name scan, disclo
    Every round starts with the short check (`.github/workflows/short.yml`, one to two minutes: lint, the registry of
    regressions, the language of the repository, the rules of the workflows, the documents against the workflows) and
    nothing else starts until it is green. A push of a branch without a pull request runs the short check only, and a push
-   to `main` of a commit the merge queue has tested does not run the long jobs again.
+   to `main` of a commit the merge queue has tested does not run the long jobs again. One of those is the install of the
+   change's own wheel as a user does it (`.github/workflows/user-install.yml` with `source: git`). Nothing runs on a date.
 3. A value a page can read is declared here and read by the engine; it never comes from the machine the session runs
    on. The decisions under `docs/decisions/page-*` say which value, and the engine side is in the series.

@@ -163,3 +163,33 @@ def test_a_run_with_no_ledger_pull_request_runs_the_user_path_once(tmp_path, upl
     _passed(job.run(USER_PATH_STEP))
     _passed(job.run(REFUSE_STEP))
     assert job.lines("runs.log") == [uploaded]
+
+
+@pytest.mark.parametrize("source", ["git", "index", None], ids=["a-change", "a-release", "a-dispatch"])
+def test_a_change_installs_the_wheel_of_its_checkout_and_a_release_what_the_readme_says(monkeypatch, tmp_path, source):
+    import importlib.util
+    import shlex
+
+    spec = importlib.util.spec_from_file_location("user_install_e2e_for_the_source", ROOT / "tests" / "test_user_install_e2e.py")
+    e2e = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(e2e)
+    ran = []
+
+    def build(cmd, **kwargs):
+        ran.append([str(c) for c in cmd])
+        out = Path(cmd[cmd.index("--out-dir") + 1])
+        out.mkdir(parents=True)
+        (out / "invisible_core-9.9.9-py3-none-any.whl").write_bytes(b"")
+
+    monkeypatch.setattr(e2e, "_run", build)
+    monkeypatch.delenv("INVCORE_E2E_VERSION", raising=False)
+    monkeypatch.delenv("INVPW_E2E_SOURCE", raising=False)
+    if source:
+        monkeypatch.setenv("INVPW_E2E_SOURCE", source)
+    lines = e2e.install_lines(tmp_path, "uv", {})
+    added = [shlex.split(line) for line in lines if line.startswith("uv add")]
+    if source == "git":
+        assert ran == [["uv", "build", "--wheel", "--out-dir", str(tmp_path / "dist"), str(ROOT)]]
+        assert added == [["uv", "add", (tmp_path / "dist" / "invisible_core-9.9.9-py3-none-any.whl").as_posix()]]
+    else:
+        assert ran == [] and lines == e2e.readme_install_lines()

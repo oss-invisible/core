@@ -796,9 +796,11 @@ def test_the_core_checks_daily_that_its_published_seals_still_resolve():
     below firefox-14) happened while every published core still named
     firefox-18. Escaping by luck is not a property.
 
-    So `user-install.yml` asks the question directly, daily, against every
-    version the index still serves. This asserts the step is there and that it
-    fails on a missing tag rather than merely printing - the shape that made
+    So `user-install.yml` asks the question directly, at every run, against
+    every version the index still serves (nothing runs on a date: the runs are
+    every pull request, every merge group and every publication; the name of this
+    test is the one its history knows). This asserts the step is there and that
+    it fails on a missing tag rather than merely printing - the shape that made
     every earlier fail-open in this codebase.
     """
     path = _RELEASE / "invisible_core" / ".github" / "workflows" / "user-install.yml"
@@ -816,7 +818,7 @@ def test_the_core_checks_daily_that_its_published_seals_still_resolve():
     # satisfied a gate.
     marker = "- name: every published seal points at an engine that still exists"
     assert marker in text, (
-        "the daily check that a published seal still resolves is gone. Without it, "
+        "the check that a published seal still resolves is gone. Without it, "
         "retiring an engine strands every version sealed to it and we find out "
         "from a user")
     start = text.index(marker)
@@ -824,7 +826,7 @@ def test_the_core_checks_daily_that_its_published_seals_still_resolve():
     step = text[start:nxt if nxt != -1 else len(text)]
     flat = " ".join(step.split())
     assert "every published seal points at an engine that still exists" in flat, (
-        "the daily check that a published seal still resolves is gone. Without it, "
+        "the check that a published seal still resolves is gone. Without it, "
         "retiring an engine strands every version sealed to it and we find out "
         "from a user")
     assert "sys.exit(1)" in flat, (

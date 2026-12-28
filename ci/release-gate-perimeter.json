@@ -530,6 +530,25 @@
       ]
     },
     {
+      "id": "ci-gate-user-install-is-green",
+      "source": "ci.yml:gate",
+      "check": "user-install=success",
+      "kind": "positive",
+      "covers": "the wheel of a change does not install in a clean environment",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "ci-gate-user-install-did-not-run-on-a-push",
+      "source": "ci.yml:gate",
+      "check": "user-install=skipped",
+      "kind": "negative",
+      "covers": "job user-install is skipped on a push to main that reuses the merge queue's verdict of the commit",
+      "twin": "ci-gate-user-install-is-green"
+    },
+    {
       "id": "ci-gate-tests-is-green",
       "source": "ci.yml:gate",
       "check": "tests=success",
