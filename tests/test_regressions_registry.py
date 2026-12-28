@@ -664,8 +664,10 @@ OVERTURNED = {"old": GONE, "why": "the rule is the opposite now", "pr": "oss-inv
 def _checkout_of(folder, repo):
     """`folder` as CI holds a registry: a git checkout whose `origin` is the GitHub repository `repo`."""
     import subprocess
-    for args in (["init", "-q"], ["remote", "add", "origin", "https://github.com/%s" % repo]):
-        subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(folder), "init", "-q"], check=True, capture_output=True)
+    # Written into the config as text: the address is data the registry reads back, and no command is given a real host.
+    with open(folder / ".git" / "config", "a", encoding="utf-8") as config:
+        config.write('[remote "origin"]\n\turl = https://github.com/%s\n' % repo)
 
 
 @pytest.fixture
