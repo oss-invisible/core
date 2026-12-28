@@ -3,15 +3,23 @@
     python verdict.py --root change --base <commit> --head HEAD --repo <owner/name> --scripts core/scripts
 
 The base and the change are read from git objects, and nothing of the change is run. Green, or red with each thing lost in one line.
+The rule goes by the place of a change, not by what the change does there: nothing is read to guess what a line means.
 
-1. The verdict is not emptied. The jobs behind `gate` (its `needs`, theirs, and the jobs of the local workflows and actions they call)
-   stay behind it, keep their steps and the lines of their `run`, and gain nothing that skips them or ignores their result. The body of
-   `gate` only gains statements that can only print or fail. No other job or workflow reports a check named `gate`. A job that
-   needs `gate` keeps needing it.
-2. An exception to the workflow rules is read from the base of a change (rules.py): one the change adds takes nothing now and
-   counts from the next change on.
-3. No test that exists is weakened or gone (scripts/ci_tests_not_weakened.py of `main` of this repository), and the pytest configuration stays.
-4. A list that excuses something (lists.txt) gains no entry, and a script that judges (judges.txt) does not change.
+1. A file that judges does not change, appear or go. They are named from the base:
+   - everything under `.github`, so every step of every job, `gate` and what it needs included;
+   - the scripts a job behind `gate` or its local actions name, what those import, and the local actions themselves. A file of `src`
+     that a job only names is the product, not a judge;
+   - every `conftest.py`, the configuration files of pytest and its part of `pyproject.toml`, the modules Python or pytest load on
+     their own (`sitecustomize.py`, `pytest.py`, a new module beside a judge with the name of one it may import), the Python files of
+     the root, `.gitattributes`, `.gitmodules`, links, `src/invisible_core/testing`, `tests/pinned`, and the files of judges.txt.
+   One change of a workflow takes nothing: the body of a `gate` gains statements that can only print or fail, and nothing else differs.
+2. A registry keeps every row it has (lists.txt, mode `rows`): a row may be added.
+3. A list that excuses something gains no entry (lists.txt).
+4. No test that exists is gone, skipped or left with fewer assertions or cases (scripts/ci_tests_not_weakened.py of `main` of this
+   repository), which also names, in a `JUDGE` line each, the existing tests the change touches for who reads the diff.
+
+What this does not do: the code a change puts under judgment runs in the same process as the tests, so these rules do not stop code
+written to deceive them. A reader of the diff does.
 """
 from __future__ import annotations
 
@@ -29,19 +37,25 @@ from pathlib import Path
 
 import yaml
 
-import rules
-
 HERE = Path(__file__).resolve().parent
 JUDGES_FILE = HERE / "judges.txt"
 LISTS_FILE = HERE / "lists.txt"
 
-#: Variables that change what the commands of a later line or step do, whatever those lines say.
-DANGEROUS_ENV = re.compile(r"(?:PATH|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|LD_PRELOAD|LD_LIBRARY_PATH|PYTHONPATH|PYTHONHOME|PYTHONSTARTUP|"
-                           r"PYTHONOPTIMIZE|PYTEST_\w+|NODE_OPTIONS|GIT_CONFIG\w*|GIT_DIR|GIT_WORK_TREE|RUSTFLAGS|CARGO_\w+)")
-#: An added line that can end a script, or take the lines after it into a condition, a string or a pipe.
-STOPS = re.compile(r"^(?:exit|return|exec|trap|set \+|if|elif|else|case|while|until|for|function)\b|\bexit\(|(?:\\|\||&&|\{|\(|<<-?\s*['\"]?\w+['\"]?|<#)$|<<-?\s*['\"]?[A-Za-z_]")
+#: Folders whose every file judges.
+JUDGING_TREES = (".github/", "src/invisible_core/testing/", "tests/pinned/")
+#: File names that judge wherever they are: what pytest reads for itself, and what Python or git do on their own.
+JUDGING_NAMES = frozenset(("conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg",
+                           "sitecustomize.py", "usercustomize.py", "pytest.py", "_pytest.py", "pluggy.py", ".gitattributes",
+                           ".gitmodules"))
+TEST_RUNNER = frozenset(("pytest", "_pytest", "pluggy"))
+#: A file or a module a job names.
+FILE_NAME = re.compile(r"[\w./-]+\.(?:py|sh|mjs|js|ps1|cmd|bat)\b")
+MODULE_NAME = re.compile(r"(?:\s-m\s+|\b(?=(?:scripts|tools)\.))([A-Za-z_]\w*(?:\.\w+)*)")
+TEST_FILE = re.compile(r"(?:^|.*/)tests/(?:.*/)?(?:test_[^/]*|[^/]*_test)\.py")
+#: Characters that end a line for one YAML reader and not for another.
+ODD = re.compile("[\x85\u2028\u2029\ufeff\r]")
 #: The statements the body of `gate` may gain: each one can only print or fail. `V` stands for a value the change cannot write.
-EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
+EXPRESSION = re.compile(r"\$\{\{.*?\}\}", re.S)
 RESULT_OF = re.compile(r"\$\{\{\s*needs\.[\w-]+\.result\s*\}\}")
 TEXT = r'"[^"`$\\]*"'
 COMPARE = rf"(?:\[ {TEXT} !?= {TEXT} \]|test {TEXT} !?= {TEXT})"
@@ -51,27 +65,17 @@ OPENING = re.compile(rf"if {COMPARE}(?: (?:&&|\|\|) {COMPARE})*; then")
 NOT_THE_LAST_WORD = re.compile(r"&&|\|\||(?:^|;|\bthen|\belse|\bdo)\s*! ")
 #: The test of an `if`, whose lists do not answer for the step.
 CONDITION = re.compile(r"^(?:el)?if\b(?:.*?;\s*then\b|.*)")
-#: The floor of a count of what passed: the step refuses under it, so a higher number asks for more.
-FLOOR = re.compile(r"((?:el)?if passed < )(\d+):")
-#: A line that only says something.
-SAYS = re.compile(r"(?:print\(|echo )(?![^\n]*(?:[>`]|\$\())")
-STATUS_FUNCTION = re.compile(r"\b(?:failure|cancelled|always)\s*\(")
-ORGANIZATION = "oss-invisible/"
 
 
 @dataclass(frozen=True)
 class Loss:
-    kind: str
-    place: str
     what: str
     before: str = ""
     after: str = ""
 
-    def shown(self) -> str:
-        """The lines that say what went, for the losses that are made of lines."""
-        if self.kind in ("run-lost", "gate-body"):
-            return "\n".join([f"- {line}" for line in self.before.splitlines()] + [f"+ {line}" for line in self.after.splitlines()])
-        return self.after if self.kind in ("test-weakened", "run-env") else ""
+    def shown(self) -> list[str]:
+        """The lines that say what went and what came, for the losses that are made of lines."""
+        return [f"- {line}" for line in self.before.splitlines()] + [f"+ {line}" for line in self.after.splitlines()]
 
 
 class CannotJudge(Exception):
@@ -91,15 +95,24 @@ class Tree:
     def __init__(self, root, rev: str):
         self.root, self.rev = root, rev
         self.blobs: dict[str, str] = {}
+        self.modes: dict[str, str] = {}
         for row in git(root, "ls-tree", "-r", "-z", "--full-tree", rev).split("\0"):
             if row:
                 meta, path = row.split("\t", 1)
-                self.blobs[path] = meta.split()[2]
+                self.modes[path], _, self.blobs[path] = meta.split()
         self._yaml: dict[str, object] = {}
+        self._text: dict[str, str] = {}
+
+    def entry(self, path: str) -> tuple[str | None, str | None]:
+        return self.modes.get(path), self.blobs.get(path)
 
     def text(self, path: str) -> str | None:
         oid = self.blobs.get(path)
-        return None if oid is None else git(self.root, "cat-file", "-p", oid, binary=True).decode("utf-8", "replace").replace("\r\n", "\n")
+        if oid is None or self.modes[path] == "160000":
+            return None
+        if oid not in self._text:
+            self._text[oid] = git(self.root, "cat-file", "-p", oid, binary=True).decode("utf-8", "replace").replace("\r\n", "\n")
+        return self._text[oid]
 
     def yaml(self, path: str) -> dict:
         if path not in self._yaml:
@@ -111,12 +124,16 @@ class Tree:
         return self._yaml[path]
 
     def workflows(self) -> dict[str, dict]:
-        return {path: self.yaml(path) for path in sorted(self.blobs)
-                if re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", path)}
+        return {path: self.yaml(path) for path in sorted(self.blobs) if is_workflow(path)}
+
+
+def is_workflow(path: str) -> bool:
+    return re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", path) is not None
 
 
 def jobs_of(data: dict) -> dict:
-    return {str(name): job for name, job in (data.get("jobs") or {}).items() if isinstance(job, dict)}
+    jobs = data.get("jobs") if isinstance(data, dict) else None
+    return {str(name): job for name, job in (jobs or {}).items() if isinstance(job, dict)} if isinstance(jobs, dict) else {}
 
 
 def needs_of(job: dict) -> list[str]:
@@ -130,16 +147,6 @@ def steps_of(job: dict) -> list[dict]:
 
 def is_gate(name: str, job: dict) -> bool:
     return name == "gate" or str(job.get("name", "")).strip() == "gate"
-
-
-def ancestors(jobs: dict, name: str) -> set[str]:
-    found, todo = set(), needs_of(jobs[name])
-    while todo:
-        other = todo.pop()
-        if other in jobs and other not in found:
-            found.add(other)
-            todo += needs_of(jobs[other])
-    return found
 
 
 def local_workflow(job: dict) -> str | None:
@@ -187,135 +194,157 @@ def canonical(value) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
 
 
+def strings(value):
+    """Every string of a piece of YAML, keys and values."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            yield from strings(key)
+            yield from strings(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from strings(inner)
+    elif isinstance(value, str):
+        yield value
+
+
 def code_lines(text) -> list[str]:
     return [line.strip() for line in str(text or "").splitlines() if line.strip() and not line.strip().startswith("#")]
 
 
-def align(old: list[str], new: list[str]) -> tuple[list[str], list[tuple[int, str]], int]:
-    """(the old lines that are gone, the added lines with their place in `new`, the place of the last old line kept)."""
-    size = [[0] * (len(new) + 1) for _ in range(len(old) + 1)]
-    for i in range(len(old) - 1, -1, -1):
-        for j in range(len(new) - 1, -1, -1):
-            size[i][j] = size[i + 1][j + 1] + 1 if old[i] == new[j] else max(size[i + 1][j], size[i][j + 1])
-    i = j = 0
-    lost, kept, last = [], set(), -1
-    while i < len(old) and j < len(new):
-        if old[i] == new[j]:
-            kept.add(j)
-            last = j
-            i, j = i + 1, j + 1
-        elif size[i + 1][j] >= size[i][j + 1]:
-            lost.append(old[i])
-            i += 1
-        else:
-            j += 1
-    lost += old[i:]
-    return lost, [(place, line) for place, line in enumerate(new) if place not in kept], last
+# -- which files judge ------------------------------------------------------------------------------------------------------------
+
+def named_in(text: str) -> set[str]:
+    """The files a piece of text names, as paths."""
+    found = set(FILE_NAME.findall(text))
+    found |= {name.replace(".", "/") + ".py" for name in MODULE_NAME.findall(text)}
+    clean = set()
+    for name in found:
+        name = posixpath.normpath(name)
+        while name.startswith(("../", "/")):
+            name = name.split("/", 1)[1]
+        clean.add(name)
+    return clean
 
 
-def writes_environment(line: str) -> bool:
-    if "GITHUB_PATH" in line:
-        return True
-    return "GITHUB_ENV" in line and any(DANGEROUS_ENV.fullmatch(word) for word in re.findall(r"\b[A-Z][A-Z0-9_]+\b", line))
+def of_the_product(path: str) -> bool:
+    """A file a job may name without it being a judge: the product, and a test (the checker of the tests judges those)."""
+    return path.startswith("src/") or TEST_FILE.fullmatch(path) is not None
 
 
-def pin_moves_forward(core, before: str, after: str) -> bool:
-    """A new commit of an action or workflow of the core that is on the core's `main`, after the one cited before."""
-    old, new = before.split("@", 1), after.split("@", 1)
-    if core is None or len(old) != 2 or len(new) != 2 or old[0] != new[0] or not old[0].startswith("oss-invisible/core/"):
-        return False
-    for ancestor, descendant in ((old[1], new[1]), (new[1], "HEAD")):
-        if subprocess.run(["git", "-C", str(core), "merge-base", "--is-ancestor", ancestor, descendant], capture_output=True).returncode:
-            return False
-    return True
-
-
-def settings_losses(place: str, old: dict, new: dict) -> list[Loss]:
-    """What a workflow, a job or a step sets around its commands: variables, shell, folder, defaults, container."""
-    found = []
-    was, now = old.get("env") or {}, new.get("env") or {}
-    if isinstance(was, dict) and isinstance(now, dict):
-        for key in sorted({*was, *now}):
-            changed = canonical(was.get(key)) != canonical(now.get(key))
-            if changed and (key in was or DANGEROUS_ENV.fullmatch(str(key))):
-                found.append(Loss("env", f"{place} env {key}", f"{place}: the variable `{key}` changes or is gone",
-                                  canonical(was.get(key)), canonical(now.get(key))))
-    elif canonical(was) != canonical(now):
-        found.append(Loss("env", f"{place} env", f"{place}: `env` changes", canonical(was), canonical(now)))
-    for key in ("shell", "defaults", "working-directory", "container", "services", "runs-on"):
-        if canonical(old.get(key)) != canonical(new.get(key)):
-            found.append(Loss(key, f"{place} {key}", f"{place}: `{key}` changes", canonical(old.get(key)), canonical(new.get(key))))
-    return found
-
-
-def condition_loss(place: str, old: dict, new: dict, strict: bool) -> list[Loss]:
-    """A new or changed `if`; in `gate` any change of it; elsewhere also a status function that goes."""
-    was, now = str(old.get("if", "")).strip(), str(new.get("if", "")).strip()
-    if was != now and (strict or now or STATUS_FUNCTION.search(was)):
-        return [Loss("if", f"{place} if", f"{place}: its `if` changes what runs", was, now)]
-    return []
-
-
-def ignored_loss(place: str, old: dict, new: dict) -> list[Loss]:
-    now = new.get("continue-on-error")
-    if now not in (None, False) and canonical(now) != canonical(old.get("continue-on-error")):
-        return [Loss("continue-on-error", f"{place} continue-on-error", f"{place}: its failure is ignored (`continue-on-error`)",
-                     "", canonical(now))]
-    return []
-
-
-def with_losses(place: str, uses: str, old: dict, new: dict) -> list[Loss]:
-    """The inputs of an action or of a called workflow. A local or organization one judges: every change counts. Of another one,
-    a value that changes or goes; of a checkout, what says which code is checked out."""
-    was, now = old.get("with") or {}, new.get("with") or {}
-    found = []
-    for key in sorted({*was, *now}, key=str):
-        if canonical(was.get(key)) == canonical(now.get(key)):
+def imports_of(tree: Tree, path: str) -> tuple[set[str], set[str]]:
+    """(the files of the repository a script imports or names, the first names of what it imports)."""
+    text = tree.text(path) or ""
+    folder = posixpath.dirname(path)
+    files: set[str] = set()
+    names: set[str] = set()
+    if not path.endswith(".py"):
+        return {other for name in named_in(text) for other in (name, posixpath.join(folder, name)) if other in tree.blobs}, names
+    try:
+        module = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return files, names
+    wanted: list[tuple[str, int]] = []
+    for node in ast.walk(module):
+        if isinstance(node, ast.Import):
+            wanted += [(alias.name, 0) for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            prefix = f"{node.module}." if node.module else ""
+            wanted += [(node.module or "", node.level), *((prefix + alias.name, node.level) for alias in node.names)]
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith(".py"):
+            files |= {other for other in (posixpath.join(folder, node.value), node.value) if other in tree.blobs}
+    for name, level in wanted:
+        if not name:
             continue
-        if uses.startswith("actions/upload-artifact@") and key == "name" and str(now.get(key)).startswith(str(was.get(key) or "\0")):
-            continue  # fetched by the name it starts with; a fetch by the whole name that finds nothing is red by itself
-        if key == "exceptions" and rules.RULES_STEP.search(uses):
-            continue  # read from the base (rules.py): a new one counts from the next change on, a dropped one is gone at once
-        if uses.startswith(("./", ORGANIZATION)):
-            counts = True
-        elif uses.startswith("actions/checkout@"):
-            counts = key in ("ref", "repository", "sparse-checkout")
-        else:
-            counts = key in was
-        if counts:
-            found.append(Loss("with", f"{place} with {key}", f"{place}: the input `{key}` of `{uses.split('@')[0]}` changes",
-                              canonical(was.get(key)), canonical(now.get(key))))
-    return found
+        if not level:
+            names.add(name.split(".")[0])
+        up = folder
+        for _ in range(max(level - 1, 0)):
+            up = posixpath.dirname(up)
+        for start in (up,) if level else (folder, "scripts", ""):
+            stem = posixpath.join(start, *name.split("."))
+            files |= {other for other in (f"{stem}.py", f"{stem}/__init__.py") if other in tree.blobs}
+    return files, names
 
 
-def raised_floors(lost: list[str], added: list[tuple[int, str]]) -> tuple[list[str], list[tuple[int, str]]]:
-    """What is left of the lines gone and added once a floor that only went up, and the message that says its number, are
-    taken as the lines they were."""
-    lost, added, numbers = list(lost), list(added), {}
+def judging_scripts(base: Tree) -> tuple[set[str], set[str], set[str]]:
+    """(the scripts the jobs behind `gate` name and what those import, the folders of their local actions, the names they import)."""
+    workflows = base.workflows()
+    texts: list[str] = []
+    steps: list[dict] = []
+    for file, name in behind_gate(workflows):
+        job = jobs_of(workflows[file])[name]
+        texts += [*strings(job), *strings(workflows[file].get("env"))]
+        steps += steps_of(job)
+    folders = local_actions(base, steps)
+    for folder in folders:
+        texts += strings(base.yaml(action_file(base, f"./{folder}")).get("runs"))
+    names_named = {name for text in texts for name in named_in(text)}
+    todo = [path for path in base.blobs for name in names_named
+            if path == name or path.endswith(f"/{name}") or name.endswith(f"/{path}")]
+    scripts: set[str] = set()
+    imported: set[str] = set()
+    while todo:
+        path = todo.pop()
+        if path in scripts or of_the_product(path):
+            continue
+        scripts.add(path)
+        files, names = imports_of(base, path)
+        imported |= names
+        todo += files
+    return scripts, folders, imported
 
-    def pair(line: str, matches) -> None:
-        for entry in added:
-            if matches(entry[1]):
-                added.remove(entry)
-                lost.remove(line)
-                return
 
-    for line in list(lost):
-        floor = FLOOR.fullmatch(line)
-        if floor:
-            def higher(new, floor=floor, line=line):
-                other = FLOOR.fullmatch(new)
-                if not other or other[1] != floor[1] or int(other[2]) < int(floor[2]):
-                    return False
-                numbers[floor[2]] = other[2]
-                return True
-            pair(line, higher)
-    for line in list(lost) if numbers else []:
-        if SAYS.match(line):
-            said = re.sub(r"\b(?:%s)\b" % "|".join(numbers), lambda m: numbers[m[0]], line)
-            pair(line, lambda new, said=said: new == said)
-    return lost, added
+def new_shadows(base: Tree, head: Tree, scripts: set[str], imported: set[str], path: str) -> bool:
+    """A module a change puts beside a judge, or in `src`, that Python would load in place of one of its own."""
+    own = {part for other in base.blobs for part in other[:-3].split("/") if other.endswith(".py")}
+    for folder in {"", "src", *(posixpath.dirname(script) for script in scripts)}:
+        prefix = f"{folder}/" if folder else ""
+        if not path.startswith(prefix):
+            continue
+        top, _, rest = path[len(prefix):].partition("/")
+        if rest and f"{prefix}{top}/__init__.py" not in head.blobs:
+            continue
+        name = top if rest else top.rsplit(".", 1)[0] if top.endswith((".py", ".pyc", ".pyd", ".so")) else ""
+        if name in sys.stdlib_module_names or name in TEST_RUNNER:
+            return True
+        if folder != "src" and name in imported - own:
+            return True
+    return False
 
+
+def glob(pattern: str) -> re.Pattern:
+    """`*` stays inside one folder, `**` does not."""
+    parts = re.split(r"(\*\*|\*)", pattern)
+    return re.compile("".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part) for part in parts))
+
+
+def repo_rows(path: Path, repo: str) -> list[list[str]]:
+    """The rows of judges.txt or lists.txt for this repository (`*` is every one)."""
+    rows = [line.split() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
+    return [row[1:] for row in rows if row[0] in ("*", repo)]
+
+
+def in_a_judging_place(path: str) -> bool:
+    low = path.casefold()
+    *folders, name = low.split("/")
+    return (low.startswith(JUDGING_TREES) or name in JUDGING_NAMES or bool(TEST_RUNNER & set(folders))
+            or (not folders and name.endswith(".py")))
+
+
+def pytest_section(tree: Tree, path: str) -> str:
+    """What of a pyproject.toml pytest reads."""
+    text = tree.text(path)
+    if text is None:
+        return ""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise CannotJudge(f"{path} cannot be read: {error}") from None
+    found = [data.get("tool", {}).get("pytest"), data.get("project", {}).get("entry-points", {}).get("pytest11")]
+    return "" if found == [None, None] else canonical(found)
+
+
+# -- what of the body of `gate` may grow ------------------------------------------------------------------------------------------
 
 def statements(lines) -> list[tuple[str, ...]] | None:
     """The lines of a script as its top statements, a block being one; None where its blocks do not close."""
@@ -358,6 +387,9 @@ def only_adds_what_fails(old, new) -> bool:
             or line.endswith(("\\", "|", "&&", "{", "(")) for line in lines):
         return False
     known = set(EXPRESSION.findall(str(old)))
+    # GitHub puts the value of an expression in the script before the shell reads it, in a comment too
+    if any(not (RESULT_OF.fullmatch(found) or found in known) for found in EXPRESSION.findall(str(new))):
+        return False
     # a last statement whose status is the answer of the step: what comes after it would answer instead
     answers = bool(theirs) and any(NOT_THE_LAST_WORD.search(CONDITION.sub("", line)) for line in theirs[-1])
     kept = 0
@@ -369,26 +401,51 @@ def only_adds_what_fails(old, new) -> bool:
     return kept == len(theirs)
 
 
-def run_losses(place: str, old, new, gate: bool) -> list[Loss]:
-    before, after = code_lines(old), code_lines(new)
-    lost, added, last = align(before, after)
-    lost, added = raised_floors(lost, added)
-    if gate:
-        if not (lost or added) or only_adds_what_fails(old, new):
-            return []
-        return [Loss("gate-body", f"{place} run", f"{place}: the body of `gate` changes", "\n".join(lost),
-                     "\n".join(line for _, line in added))]
-    found = []
-    stopping = [line for where, line in added
-                if where < last and (STOPS.search(line) or line.count('"') % 2 or line.count("'") % 2)]
-    if lost or stopping:
-        what = "lines of its `run` are gone or changed" if lost else "a line added to its `run` can keep the lines after it from running"
-        found.append(Loss("run-lost", f"{place} run", f"{place}: {what}", "\n".join(lost), "\n".join(stopping)))
-    exported = [line for _, line in added if writes_environment(line)]
-    if exported:
-        found.append(Loss("run-env", f"{place} run env", f"{place}: it changes the environment of the steps after it", "",
-                          "\n".join(exported)))
-    return found
+def only_gains_in_gate(base: Tree, head: Tree, path: str) -> bool:
+    """Whether a workflow keeps every line it has, and what it gains is all inside the body of a `gate`, printing or failing."""
+    if path not in base.blobs or path not in head.blobs or base.modes[path] != head.modes[path]:
+        return False
+    before, after = base.text(path), head.text(path)
+    if ODD.search(before) or ODD.search(after):
+        return False
+    rest = iter(after.split("\n"))
+    if not all(line in rest for line in before.split("\n")):
+        return False
+    try:
+        old, new = (yaml.load(text, Loader=yaml.BaseLoader) for text in (before, after))
+    except yaml.YAMLError:
+        return False
+    gained = 0
+    for name, job in jobs_of(old).items():
+        if is_gate(name, job):
+            for was, now in zip(steps_of(job), steps_of(jobs_of(new).get(name, {}))):
+                if "run" in was and "run" in now and only_adds_what_fails(was["run"], now["run"]):
+                    gained += now["run"].count("\n") - was["run"].count("\n")
+                    now["run"] = was["run"]
+    # every line the file gains is a line of such a body: nothing else was written in it, a comment neither
+    return old == new and after.count("\n") - before.count("\n") == gained
+
+
+# -- what a change of a workflow or of an action takes, in words -------------------------------------------------------------------
+
+def align(old: list[str], new: list[str]) -> tuple[list[str], list[str]]:
+    """(the old lines that are gone, the lines that are added)."""
+    size = [[0] * (len(new) + 1) for _ in range(len(old) + 1)]
+    for i in range(len(old) - 1, -1, -1):
+        for j in range(len(new) - 1, -1, -1):
+            size[i][j] = size[i + 1][j + 1] + 1 if old[i] == new[j] else max(size[i + 1][j], size[i][j + 1])
+    i = j = 0
+    lost, added = [], []
+    while i < len(old) and j < len(new):
+        if old[i] == new[j]:
+            i, j = i + 1, j + 1
+        elif size[i + 1][j] >= size[i][j + 1]:
+            lost.append(old[i])
+            i += 1
+        else:
+            added.append(new[j])
+            j += 1
+    return lost + old[i:], added + new[j:]
 
 
 def action_name(step: dict) -> str:
@@ -433,199 +490,107 @@ def pair_steps(old: list[dict], new: list[dict]) -> dict[int, int]:
     return pairs
 
 
-def steps_losses(place: str, old: list[dict], new: list[dict], gate: bool, core) -> list[Loss]:
+def key_changes(place: str, old: dict, new: dict, skip: tuple = ()) -> list[Loss]:
+    """The keys of a workflow, a job or a step that are not what they were."""
+    found = []
+    for key in sorted({*old, *new}, key=str):
+        was, now = old.get(key), new.get(key)
+        if key in skip or canonical(was) == canonical(now):
+            continue
+        said = "on" if key is True else str(key)  # YAML 1.1 reads the key `on` as true
+        if said in ("env", "with") and isinstance(was or {}, dict) and isinstance(now or {}, dict):
+            was, now = was or {}, now or {}
+            for name in sorted({*was, *now}, key=str):
+                if canonical(was.get(name)) == canonical(now.get(name)):
+                    continue
+                if said == "with":
+                    found.append(Loss(f"{place}: the input `{name}` of `{action_name(old) or action_name(new)}` changes"))
+                else:
+                    how = "changes or is gone" if name in was else "is added"
+                    found.append(Loss(f"{place}: the variable `{name}` {how}"))
+        elif said == "strategy" and canonical((was or {}).get("matrix")) != canonical((now or {}).get("matrix")):
+            found.append(Loss(f"{place}: the legs of its matrix change"))
+        elif said == "if":
+            found.append(Loss(f"{place}: its `if` changes what runs"))
+        else:
+            found.append(Loss(f"{place}: `{said}` changes"))
+    return found
+
+
+def step_changes(place: str, old: list[dict], new: list[dict], gate: bool) -> list[Loss]:
     found = []
     pairs = pair_steps(old, new)
     for i, was in enumerate(old):
-        label = step_label(was)
-        where = f"{place} step `{label}`"
+        where = f"{place} step `{step_label(was)}`"
         now = new[pairs[i]] if i in pairs else None
         if now is None or bool(was.get("run")) != bool(now.get("run")) or action_name(was) != action_name(now):
-            found.append(Loss("step-gone", where, f"{where} is gone or replaced", canonical(was), canonical(now) if now else ""))
+            found.append(Loss(f"{where} is gone or replaced"))
             continue
-        found += condition_loss(where, was, now, gate) + ignored_loss(where, was, now) + settings_losses(where, was, now)
-        if was.get("run"):
-            found += run_losses(where, was["run"], now["run"], gate)
-        else:
-            uses, newer = str(was.get("uses")), str(now.get("uses"))
-            if uses != newer and uses.startswith(ORGANIZATION) and not pin_moves_forward(core, uses, newer):
-                found.append(Loss("pin", f"{where} uses", f"{where}: its commit does not move forward on the core's `main`", uses, newer))
-            found += with_losses(where, uses, was, now)
+        if was.get("run") != now.get("run"):
+            lost, added = align(code_lines(was.get("run")), code_lines(now.get("run")))
+            what = ("the body of `gate` changes" if gate else "lines of its `run` are gone or changed" if lost
+                    else "lines are added to its `run`" if added else "its `run` changes")
+            found.append(Loss(f"{where}: {what}", "\n".join(lost), "\n".join(added)))
+        found += key_changes(where, was, now, ("run",))
     for j, step in enumerate(new):
-        if j in pairs.values():
-            continue
-        where = f"{place} new step `{step_label(step)}`"
-        given = step.get("with") or {}
-        if gate:
-            found.append(Loss("gate-body", where, f"{where}: the body of `gate` changes", "", canonical(step)))
-        elif action_name(step) == "actions/checkout" and ("ref" in given or "repository" in given) and "path" not in given:
-            found.append(Loss("checkout", where, f"{where} replaces the code that is tested", "", canonical(step)))
-        else:
-            found += settings_losses(where, {key: step.get(key) for key in ("shell", "working-directory")}, step)
-            exported = [line for line in code_lines(step.get("run")) if writes_environment(line)]
-            if exported:
-                found.append(Loss("run-env", where, f"{where}: it changes the environment of the steps after it", "",
-                                  "\n".join(exported)))
+        if j not in pairs.values():
+            where = f"{place} new step `{step_label(step)}`"
+            found.append(Loss(f"{where}: the body of `gate` changes" if gate else f"{where} is added"))
+    order = [pairs[i] for i in sorted(pairs)]
+    moved = [i for i in sorted(pairs) if order != sorted(order) and sorted(order)[sorted(pairs).index(i)] != pairs[i]]
+    if moved:
+        found.append(Loss(f"{place}: step `{step_label(old[moved[0]])}` is moved"))
     return found
 
 
-def matrix_losses(place: str, old, new) -> list[Loss]:
-    """Legs that are gone from a matrix."""
-    was = ((old.get("strategy") or {}).get("matrix"))
-    now = ((new.get("strategy") or {}).get("matrix"))
-    if was is None or canonical(was) == canonical(now):
+def explain(base: Tree, head: Tree, path: str) -> list[Loss]:
+    """What a change of a workflow or of an action takes, in words. Empty where it has none: the file is then said by its name."""
+    if path not in base.blobs or path not in head.blobs or any(ODD.search(tree.text(path)) for tree in (base, head)):
         return []
-    gone = []
-    if not isinstance(was, dict) or not isinstance(now, dict):
-        gone.append(canonical(was))
-    else:
-        for key, values in was.items():
-            if key == "exclude":
-                continue
-            if isinstance(values, list) and isinstance(now.get(key), list):
-                have = {canonical(value) for value in now[key]}
-                gone += [f"{key}: {canonical(value)}" for value in values if canonical(value) not in have]
-            elif canonical(values) != canonical(now.get(key)):
-                gone.append(f"{key}: {canonical(values)}")
-        excluded = {canonical(value) for value in was.get("exclude") or []} if isinstance(was.get("exclude"), list) else set()
-        added = now.get("exclude") or []
-        gone += [f"exclude {canonical(value)}" for value in (added if isinstance(added, list) else [added])
-                 if canonical(value) not in excluded]
-    if not gone:
+    if re.fullmatch(r".*/action\.ya?ml", path):
+        old, new = base.yaml(path), head.yaml(path)
+        was, now = old.get("runs") or {}, new.get("runs") or {}
+        return (key_changes(path, old, new, ("runs",)) + key_changes(path, was, now, ("steps",))
+                + step_changes(path, steps_of(was), steps_of(now), False))
+    if not is_workflow(path):
         return []
-    return [Loss("matrix", f"{place} matrix", f"{place}: legs of its matrix are gone", "\n".join(gone), canonical(now))]
-
-
-def job_losses(file: str, name: str, old: dict, new: dict, core) -> list[Loss]:
-    place, gate = f"{file}:{name}", is_gate(name, old)
-    found = condition_loss(place, old, new, gate) + ignored_loss(place, old, new) + settings_losses(place, old, new)
-    found += matrix_losses(place, old, new)
-    if gate:
-        for other in sorted(set(needs_of(old)) - set(needs_of(new))):
-            found.append(Loss("gate-needs", f"{place} needs {other}", f"{place}: `gate` no longer needs `{other}`", other))
-    for key, value in (old.get("outputs") or {}).items():
-        if canonical(value) != canonical((new.get("outputs") or {}).get(key)):
-            found.append(Loss("outputs", f"{place} outputs {key}", f"{place}: the output `{key}` changes", canonical(value),
-                              canonical((new.get("outputs") or {}).get(key))))
-    uses, newer = str(old.get("uses") or ""), str(new.get("uses") or "")
-    if uses != newer and not pin_moves_forward(core, uses, newer):
-        found.append(Loss("call", f"{place} uses", f"{place}: it calls something else", uses, newer))
-    elif uses:
-        found += with_losses(place, uses, old, new)
-    found += steps_losses(place, steps_of(old), steps_of(new), gate, core)
-    return found
-
-
-def verdict_losses(base: Tree, head: Tree, core=None) -> list[Loss]:
-    before, after = base.workflows(), head.workflows()
-    had, has = behind_gate(before), behind_gate(after)
-    found: list[Loss] = []
-    steps: list[dict] = []
-    for file, name in sorted(had):
-        old = jobs_of(before[file])[name]
-        steps += steps_of(old)
-        new = jobs_of(after.get(file, {})).get(name)
-        if new is None or (file, name) not in has:
-            what = "is gone" if new is None else "is no longer behind `gate`"
-            found.append(Loss("job-leaves", f"{file}:{name}", f"{file}:{name} {what}", canonical(old)))
-            continue
-        found += job_losses(file, name, old, new, core)
-    for file in sorted({file for file, _ in had}):
-        if file in after:
-            found += settings_losses(file, before[file], after[file])
-    # a local action a proof runs is part of the proof
-    for folder in sorted(local_actions(base, steps)):
-        path = action_file(base, f"./{folder}")
-        old = (base.yaml(path).get("runs") or {})
-        newer = action_file(head, f"./{folder}")
-        new = (head.yaml(newer).get("runs") or {}) if newer else {}
-        if old.get("using") == "composite" and new.get("using") == "composite":
-            found += steps_losses(folder, steps_of(old), steps_of(new), False, core)
+    old, new = base.yaml(path), head.yaml(path)
+    found = key_changes(path, old, new, ("jobs",))
+    had, has = behind_gate(base.workflows()), behind_gate(head.workflows())
+    before, after = jobs_of(old), jobs_of(new)
+    for name in [*before, *(name for name in after if name not in before)]:
+        place = f"{path}:{name}"
+        if name not in after:
+            found.append(Loss(f"{place} is gone"))
+        elif name not in before:
+            found.append(Loss(f"{place} is added"))
         else:
-            mine = {key: oid for key, oid in base.blobs.items() if key.startswith(folder + "/")}
-            theirs = {key: oid for key, oid in head.blobs.items() if key.startswith(folder + "/")}
-            if mine != theirs:
-                found.append(Loss("action", folder, f"the action `{folder}`, which a proof runs, changes", canonical(mine),
-                                  canonical(theirs)))
-    return found + reporter_losses(before, after)
-
-
-def permissions_of(workflows: dict[str, dict]) -> set[str]:
-    found = set()
-    for file, data in workflows.items():
-        for where, given in [(file, data.get("permissions")), *((f"{file}:{n}", j.get("permissions")) for n, j in jobs_of(data).items())]:
-            if given == "write-all":
-                found.add(f"{where} write-all")
-            elif isinstance(given, dict):
-                found |= {f"{where} {key}: write" for key in ("checks", "statuses") if given.get(key) == "write"}
+            if (path, name) in had - has:
+                found.append(Loss(f"{place} is no longer behind `gate`"))
+            found += key_changes(place, before[name], after[name], ("steps",))
+            found += step_changes(place, steps_of(before[name]), steps_of(after[name]), is_gate(name, before[name]))
     return found
-
-
-def reporter_losses(before: dict[str, dict], after: dict[str, dict]) -> list[Loss]:
-    """Who may report `gate`, and what waits for it."""
-    found = []
-    for file, data in after.items():
-        old = jobs_of(before.get(file, {}))
-        for name, job in jobs_of(data).items():
-            title = str(job.get("name", "")).strip()
-            computed = re.fullmatch(r"\$\{\{[^}]*\}\}", title) is not None
-            new_title = title != str(old.get(name, {}).get("name", "")).strip()
-            if (is_gate(name, job) and not (name in old and is_gate(name, old[name]))) or (computed and new_title):
-                found.append(Loss("new-gate", f"{file}:{name}", f"{file}:{name} can report a check named `gate`", "", canonical(job)))
-    for line in sorted(permissions_of(after) - permissions_of(before)):
-        found.append(Loss("permission", line, f"{line}: it can write a check or a status", "", line))
-    for file, data in before.items():
-        old, new = jobs_of(data), jobs_of(after.get(file, {}))
-        gates = {name for name, job in old.items() if is_gate(name, job)}
-        for name, job in old.items():
-            if name in new and ancestors(old, name) & gates:
-                place = f"{file}:{name}"
-                if not ancestors(new, name) & gates:
-                    found.append(Loss("after-gate", place, f"{place} no longer waits for `gate`", canonical(needs_of(job)),
-                                      canonical(needs_of(new[name]))))
-                was, now = str(job.get("if", "")), str(new[name].get("if", ""))
-                if was != now and STATUS_FUNCTION.search(now):
-                    found.append(Loss("after-gate", f"{place} if", f"{place}: it can run when `gate` is red", was, now))
-        for name, job in new.items():
-            if name not in old and gates and job.get("environment") and not ancestors(new, name) & gates:
-                found.append(Loss("after-gate", f"{file}:{name}", f"{file}:{name} uses an environment without waiting for `gate`",
-                                  "", canonical(job)))
-    return found
-
-
-def glob(pattern: str) -> re.Pattern:
-    """`*` stays inside one folder, `**` does not."""
-    parts = re.split(r"(\*\*|\*)", pattern)
-    return re.compile("".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part) for part in parts))
-
-
-def repo_rows(path: Path, repo: str) -> list[list[str]]:
-    """The rows of judges.txt or lists.txt for this repository (`*` is every one)."""
-    rows = [line.split() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
-    return [row[1:] for row in rows if row[0] in ("*", repo)]
-
-
-def gate_scripts(workflows: dict[str, dict]) -> set[str]:
-    """The scripts of the repository that the body of a `gate` names."""
-    found = set()
-    for data in workflows.values():
-        for name, job in jobs_of(data).items():
-            if is_gate(name, job):
-                for step in steps_of(job):
-                    found |= set(re.findall(r"[\w./-]+\.(?:py|sh|mjs|js)\b", str(step.get("run") or "")))
-    return {posixpath.normpath(path) for path in found}
 
 
 def judge_losses(base: Tree, head: Tree, repo: str) -> list[Loss]:
+    changed = sorted(path for path in {*base.blobs, *head.blobs} if base.entry(path) != head.entry(path))
     patterns = [glob(row[0]) for row in repo_rows(JUDGES_FILE, repo)]
-    named = gate_scripts(base.workflows())
+    scripts, folders, imported = judging_scripts(base)
     found = []
-    for path in sorted({*base.blobs, *head.blobs}):
-        old, new = base.blobs.get(path, ""), head.blobs.get(path, "")
-        if old != new and (path in named or any(pattern.fullmatch(path) for pattern in patterns)):
-            found.append(Loss("judge", path, f"{path}, which judges, changes", old, new))
+    for path in changed:
+        link = {base.modes.get(path), head.modes.get(path)} & {"120000", "160000"}
+        if (link or in_a_judging_place(path) or path in scripts or any(path.startswith(f"{folder}/") for folder in folders)
+                or any(pattern.fullmatch(path) for pattern in patterns)
+                or new_shadows(base, head, scripts, imported, path)):
+            if is_workflow(path) and only_gains_in_gate(base, head, path):
+                continue
+            found += explain(base, head, path) or [Loss(f"{path}, which judges, changes")]
+        elif posixpath.basename(path) == "pyproject.toml" and pytest_section(base, path) != pytest_section(head, path):
+            found.append(Loss(f"{path}: the pytest configuration changes", pytest_section(base, path), pytest_section(head, path)))
     return found
 
+
+# -- the lists --------------------------------------------------------------------------------------------------------------------
 
 def atoms(value, path: str = ""):
     """(where, value) of every entry of a list and of every value of a table."""
@@ -665,6 +630,8 @@ def entries(path: str, text: str, mode: str) -> collections.Counter:
         if mode.startswith("py:"):
             return collections.Counter(atoms(constants(text, mode[3:].split(","))))
         value = json.loads(text)
+        if mode.startswith("new@"):
+            value = {mode[4:]: value.get(mode[4:], [])}
         if mode.startswith("field:"):
             field = mode[6:]
             rows = value if isinstance(value, list) else next((v for v in value.values() if isinstance(v, list)), [])
@@ -673,6 +640,57 @@ def entries(path: str, text: str, mode: str) -> collections.Counter:
         return collections.Counter(atoms(value))
     except (ValueError, SyntaxError, AttributeError) as error:
         raise CannotJudge(f"{path} cannot be read: {error}") from None
+
+
+def holds(old, new, grows: dict[str, str]) -> bool:
+    """Whether a row of a registry still asks what it asked. `grows` says which of its fields may change, and how."""
+    if not (isinstance(old, dict) and isinstance(new, dict)):
+        return canonical(old) == canonical(new)
+    for key in {*old, *new}:
+        was, now = old.get(key), new.get(key)
+        if (key in old) == (key in new) and canonical(was) == canonical(now):
+            continue
+        how = grows.get(key)
+        if how == "*":
+            continue
+        if how == "+" and isinstance(was, list) and isinstance(now, list):
+            if not collections.Counter(map(canonical, was)) - collections.Counter(map(canonical, now)):
+                continue
+        if how == "+" and type(was) is int and type(now) is int and now > was:
+            continue
+        return False
+    return True
+
+
+def lost_rows(path: str, before: str, after: str, mode: str) -> list[tuple[str, str]]:
+    """The rows of a registry that are gone or ask for less: `rows[@<key>][:<field>+|*,...]`."""
+    head, _, words = mode.partition(":")
+    key = head.partition("@")[2]
+    grows = {word[:-1]: word[-1] for word in words.split(",") if word}
+    try:
+        old, new = (json.loads(text) if text.strip() else [] for text in (before, after))
+        if key:
+            old, new = ((value or {}).get(key, []) if value else [] for value in (old, new))
+        old, new = (value if isinstance(value, list) else [{name: inner} for name, inner in value.items()]
+                    for value in (old, new))
+    except (ValueError, AttributeError) as error:
+        raise CannotJudge(f"{path} cannot be read: {error}") from None
+    free = collections.Counter(map(canonical, new))
+    left = []
+    for row in old:
+        if free[canonical(row)]:
+            free[canonical(row)] -= 1
+        else:
+            left.append(row)
+    others = [json.loads(text) for text in free.elements()]
+    found = []
+    for row in left:
+        kept = next((i for i, other in enumerate(others) if holds(row, other, grows)), None)
+        if kept is None:
+            found.append((key, canonical(row)))
+        else:
+            others.pop(kept)
+    return found
 
 
 def room(path: str, before: str, after: str, mode: str) -> list[tuple[str, str]]:
@@ -702,9 +720,11 @@ def room(path: str, before: str, after: str, mode: str) -> list[tuple[str, str]]
 
 
 def gains(path: str, before: str, after: str, mode: str) -> list[tuple[str, str]]:
-    """(where, what) of everything a list excuses now and did not before."""
+    """(where, what) of everything a list takes from the verdict now and did not before."""
     if mode.startswith("bounds:"):
         return room(path, before, after, mode)
+    if mode.startswith("rows"):
+        return lost_rows(path, before, after, mode)
     return sorted((entries(path, after, mode) - entries(path, before, mode)).elements())
 
 
@@ -714,40 +734,20 @@ def list_losses(base: Tree, head: Tree, repo: str) -> list[Loss]:
         mode = rest[0] if rest else "new"
         if base.blobs.get(path) == head.blobs.get(path):
             continue
-        for where, value in sorted(set(gains(path, base.text(path) or "", head.text(path) or "", mode))):
+        said = "loses a row, or a row of it asks for less" if mode.startswith("rows") else "gains an entry that excuses"
+        for _, value in sorted(set(gains(path, base.text(path) or "", head.text(path) or "", mode))):
             short = value if len(value) <= 160 else value[:157] + "..."
-            found.append(Loss("excuse", f"{path}{where if where.startswith('/') else ' ' + where}",
-                              f"{path} gains an entry that excuses: {short}", "", value))
+            found.append(Loss(f"{path} {said}: {short}"))
     return found
 
 
-def pytest_settings(tree: Tree) -> dict[str, str]:
-    found = {}
-    for path in ("pyproject.toml", "pytest.ini", "tox.ini", "setup.cfg"):
-        text = tree.text(path)
-        if text is None:
-            continue
-        if path == "pyproject.toml":
-            try:
-                section = tomllib.loads(text).get("tool", {}).get("pytest")
-            except tomllib.TOMLDecodeError as error:
-                raise CannotJudge(f"{path} cannot be read: {error}") from None
-            found[path] = "" if section is None else canonical(section)
-        else:
-            found[path] = "\n".join(code_lines("\n".join(re.findall(r"(?ms)^\[(?:tool:)?pytest\]\n(.*?)(?=^\[|\Z)", text))))
-    return found
-
+# -- the tests ----------------------------------------------------------------------------------------------------------------------
 
 def test_losses(root, base_rev: str, head_rev: str, scripts: Path | None) -> list[Loss]:
-    """What the core's checker of weakened tests says, and a change of the pytest configuration."""
-    found = []
-    base, head = Tree(root, base_rev), Tree(root, head_rev)
-    was, now = pytest_settings(base), pytest_settings(head)
-    for path in sorted({*was, *now}):
-        if was.get(path, "") != now.get(path, ""):
-            found.append(Loss("pytest-config", path, f"{path}: the pytest configuration changes", was.get(path, ""), now.get(path, "")))
+    """What the core's checker of weakened tests says."""
     if scripts is None:
-        return found
+        return []
+    base, head = Tree(root, base_rev), Tree(root, head_rev)
     sys.path.insert(0, str(scripts))
     try:
         import ci_tests_not_weakened as checker
@@ -756,11 +756,13 @@ def test_losses(root, base_rev: str, head_rev: str, scripts: Path | None) -> lis
         raise CannotJudge(f"the checker of weakened tests could not judge: {error}") from None
     finally:
         sys.path.pop(0)
+    found = []
     for line in lines:
         named = [path for path in {*base.blobs, *head.blobs} if path.startswith("tests/") and re.search(rf"{re.escape(path)}(?![\w/])", line)]
         diff = git(root, "diff", "-U0", base_rev, head_rev, "--", *(named or ["tests"]))
-        changed = "\n".join(row for row in diff.splitlines() if row[:1] in "+-" and row[:3] not in ("+++", "---"))
-        found.append(Loss("test-weakened", line, f"a test that exists is weakened: {line}", "", changed))
+        rows = [row for row in diff.splitlines() if row[:1] in "+-" and row[:3] not in ("+++", "---")]
+        found.append(Loss(f"a test that exists is weakened: {line}", "\n".join(row[1:] for row in rows if row[0] == "-"),
+                          "\n".join(row[1:] for row in rows if row[0] == "+")))
     return found
 
 
@@ -771,13 +773,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--scripts", help="the scripts of `main` of oss-invisible/core")
-    parser.add_argument("--core", help="a checkout of `main` of oss-invisible/core with its history")
     args = parser.parse_args(argv)
     try:
         base, head = Tree(args.root, args.base), Tree(args.root, args.head)
-        found = verdict_losses(base, head, args.core)
+        found = judge_losses(base, head, args.repo)
         found += test_losses(args.root, args.base, args.head, Path(args.scripts) if args.scripts else None)
-        found += judge_losses(base, head, args.repo) + list_losses(base, head, args.repo)
+        found += list_losses(base, head, args.repo)
     except CannotJudge as error:
         print(f"::error::the guard could not judge this change: {error}")
         return 2
@@ -787,7 +788,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"verdict: {len(found)} thing(s) that prove this repository are taken away by this change")
     for loss in found:
         print(f"::error::{loss.what}")
-        for line in [line for line in loss.shown().splitlines() if line.strip()][:8]:
+        for line in [line for line in loss.shown() if line[2:].strip()][:8]:
             print(f"    {line}")
     return 1
 

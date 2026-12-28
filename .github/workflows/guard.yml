@@ -61,4 +61,4 @@ jobs:
           BASE: ${{ steps.base.outputs.sha }}
         run: >-
           python core/.github/actions/workflow-rules/verdict.py --root change --base "$BASE" --head HEAD
-          --repo "$GITHUB_REPOSITORY" --scripts core/scripts --core core
+          --repo "$GITHUB_REPOSITORY" --scripts core/scripts

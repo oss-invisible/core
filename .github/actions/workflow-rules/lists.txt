@@ -1,6 +1,14 @@
-# The lists that excuse something: `<owner/repo> <path> [mode]`. A new entry is a loss (verdict.py, rule 4).
+# The lists that excuse something and the registries: `<owner/repo or *> <path> [mode]` (verdict.py, rules 2 and 3).
 # mode: `new` (default) every entry and value; `field:<name>` the rows that gain or change this field; `py:<NAMES>` the module constants;
-# `bounds:<key>+|-|~<n>,...` the numbers of a judge that may only tighten.
+# `bounds:<key>+|-|~<n>,...` the numbers of a judge that may only tighten; `new@<key>` only what is under that key.
+# `rows[@<key>][:<field>+|*,...]` a registry: every row stays; a field marked `+` may gain entries or go up, `*` may change.
+* ci/regressions.json rows:os+,why_os*
+oss-invisible/engine tools/regressions.json rows:os+,why_os*
+oss-invisible/firefox_antidetect_patch tools/regressions.json rows:os+,why_os*
+oss-invisible/playwright ci/required-suites.json rows:min_tests+,tests+,note*
+oss-invisible/core ci/release-gate-perimeter.json rows@checks:proved_by+
+oss-invisible/core ci/release-gate-perimeter.json new@exceptions
+oss-invisible/core ci/pytest-os.json rows
 oss-invisible/core ci/allowed-skips.json
 oss-invisible/core ci/runs-in-no-job.json
 oss-invisible/core ci/unrun-tests.json

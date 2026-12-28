@@ -120,7 +120,10 @@ A check added to the publication goes in a job or a step that both roads run:
 
 `guard.yml` holds the rules of the workflows on a change from outside it: it reads the change's files as data, takes the rules
 from `main` and their configuration from the base of the change, and is red when the change takes something from the verdict,
-naming each thing it takes. An organization ruleset is what requires it, and in this repository it runs on every change.
+naming each thing it takes. It goes by the place of a change: a file that judges changed (workflows, the scripts their jobs run,
+`conftest.py`, the configuration of pytest), a row gone from a registry, an entry more in a list of exceptions, a weakened test.
+It does not stop code written to deceive the tests it runs with; a reader of the diff does. An organization ruleset is what
+requires it, and in this repository it runs on every change.
 
 ## The map, written by `scripts/workflow_map.py`
 

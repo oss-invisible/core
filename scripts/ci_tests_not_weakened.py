@@ -25,10 +25,13 @@ An assertion is an `assert` (each operand of its `and` counts), a call of `raise
 WHAT IT CANNOT CALL RED it lists, green or red, under the title `assertions changed, for the judge`: every assertion that is gone or
 replaced, by test, with the file and the line before and after (another expected value, `==` turned into `>=`, `assert True` in its place).
 
-LEFT TO THE JUDGE (judgement, not a check). Cases that a test takes from code or from another module are not counted, and a value replaced
-while the cases stay as many is not red. Each such test that the change reaches (its file changes, or a module its cases are imported from
-does) gets a line `JUDGE <file>::<test> ...`, which turns nothing red. A fixture of a conftest.py gets the same. On 28 December 2026, 63 of
-the 5173 tests of invisible-core and 125 of the 9369 of invisible-playwright took their cases so.
+LEFT TO THE JUDGE (judgement, not a check). Every test that was there and that the change touches gets a line `JUDGE <file>::<test> ...`,
+which turns nothing red: its code changes, it moved, what its file holds around the tests changes and it uses it, it uses a helper of
+tests/ that changes, or its cases come from code or another module that changes. A conftest.py and a file of tests/ that is not code are
+named in one line each. A test that was weakened in a way the counts above do not see is read there.
+
+WHAT IT CANNOT DO. The code a change puts under judgment runs in the same process as the tests, so this check does not stop code written
+to deceive them. A reader of the diff does.
 
 A TEST THAT WAS WRONG (against its source: retail, stock Firefox, the formula) is corrected with the label `test-corrected-from-source`,
 read from the event payload, with the source written in the card of the pull request. Only the pm sets the label, and the pm is the one who
@@ -419,6 +422,119 @@ def from_a_touched_module(root: str, base: str, head: str) -> list[str]:
     return found
 
 
+#: What a module binds that reaches every test of it without being named.
+REACHING = IGNORE | {"pytestmark", "__test__", "pytest_plugins"}
+
+
+def around_tests(tree: ast.Module) -> tuple[collections.Counter, dict]:
+    """What a module holds around its tests, one entry by statement and by imported name, keyed by (class of tests or "", code); and for
+    each the names it binds, None where it reaches every test of its scope without being named."""
+    found: collections.Counter = collections.Counter()
+    bound: dict = {}
+
+    def put(scope: str, code: str, names: set[str] | None) -> None:
+        found[scope, code] += 1
+        bound[scope, code] = names
+
+    def walk(body: list[ast.stmt], scope: str) -> None:
+        for at, n in enumerate(body):
+            if not at and isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant):
+                continue
+            if isinstance(n, FUNCTIONS) and n.name.startswith("test_"):
+                continue
+            if isinstance(n, ast.ClassDef) and n.name.startswith("Test"):
+                inner = scope + n.name + "."
+                put(inner, "class %s %s %s" % (ast.dump(ast.Tuple(n.decorator_list)), ast.dump(ast.Tuple(n.bases)), len(n.keywords)), None)
+                walk(n.body, inner)
+                continue
+            names: set[str] | None = None
+            if isinstance(n, (ast.Import, ast.ImportFrom)):
+                for a in n.names:
+                    where = "." * getattr(n, "level", 0) + (getattr(n, "module", "") or "")
+                    put(scope, "import %s %s %s" % (where, a.name, a.asname), None if a.name == "*" else {a.asname or a.name.split(".")[0]})
+                continue
+            if isinstance(n, (*FUNCTIONS, ast.ClassDef)):
+                fixture = fixture_of(n)
+                said = {k.value.value for d in n.decorator_list for k in getattr(d, "keywords", [])
+                        if k.arg == "name" and isinstance(k.value, ast.Constant)}
+                if not (n.name.startswith("pytest_") or (fixture and fixture[1]) or scope):
+                    names = {n.name} | said
+            elif isinstance(n, (ast.Assign, ast.AnnAssign)):
+                targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+                plain = all(isinstance(x, (ast.Name, ast.Tuple, ast.List, ast.Store)) for t in targets for x in ast.walk(t))
+                written_names = {x.id for t in targets for x in ast.walk(t) if isinstance(x, ast.Name)}
+                if plain and not written_names & REACHING and not scope:
+                    names = written_names
+            put(scope, as_written(n), names)
+
+    walk(tree.body, "")
+    return found, bound
+
+
+def used_by(node: ast.AST, defined: dict) -> set[str]:
+    """The names a test uses: its own, its arguments, and what the definitions of its file lead them to."""
+    direct = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} | {a.arg for n in ast.walk(node) if isinstance(n, ast.arguments)
+                                                                        for a in (*n.posonlyargs, *n.args, *n.kwonlyargs)}
+    direct |= {x.value for x in ast.walk(node) if isinstance(x, ast.Constant) and isinstance(x.value, str) and x.value in defined}
+    through = {n.id for name in reached(direct, defined) for d in defined[name] for n in ast.walk(d) if isinstance(n, ast.Name)}
+    return direct | through
+
+
+def touched_in_file(path: str, old: ast.Module, new: ast.Module) -> dict[str, str]:
+    """The tests that stay in a file the change modifies and that it touches, each with why."""
+    had, has = tests_of(old), tests_of(new)
+    stays = had.keys() & has.keys()
+    found = {name: "changes its code" for name in stays if as_written(had[name]) != as_written(has[name])}
+    (before, names_before), (after, names_after) = around_tests(old), around_tests(new)
+    defined = definitions(new.body)
+    uses = {name: used_by(has[name], defined) for name in stays}
+    for key in (before - after) + (after - before):
+        names = names_after[key] if key in names_after else names_before[key]
+        for name in stays:
+            if name.startswith(key[0]) and (names is None or names & uses[name]):
+                found.setdefault(name, "is in a file that changes around it, in what it uses or what reaches every test")
+    return {"%s::%s" % (path, name): why for name, why in found.items()}
+
+
+def from_a_touched_helper(root: str, base: str, head: str, helpers: list[str]) -> dict[str, str]:
+    """The tests that use a module of tests/ the change modifies, through other helpers too."""
+    if not helpers:
+        return {}
+    there = set(_git(root, "ls-tree", "-r", "--name-only", base, "--", "tests").splitlines())
+    tracked = _git(root, "ls-tree", "-r", "--name-only", head).splitlines()
+    existing = set().union(*(modules(path) for path in tracked if path.endswith(".py")))
+    candidates = [path for path in tracked if path.startswith("tests/") and path.endswith(".py")]
+    texts = dict(zip(candidates, _texts(root, head, candidates)))
+    touched = set().union(*(modules(path) for path in helpers))
+    found: dict[str, str] = {}
+    seen: set[str] = set(helpers)
+    while True:
+        words = {name.rpartition(".")[2] for name in touched}
+        reached_now = [path for path in candidates if path not in seen and any(word in texts[path] for word in words)]
+        grew = False
+        for path in reached_now:
+            tree = _parse(texts[path], head, path)
+            names = {name for name, origins in imported(tree, existing).items() if origins & touched}
+            if not names:
+                continue
+            seen.add(path)
+            if not collected_file(path):
+                if path.rsplit("/", 1)[-1] != "conftest.py":
+                    touched |= modules(path)
+                    grew = True
+                continue
+            if path not in there:
+                continue
+            defined = definitions(tree.body)
+            everywhere = any(isinstance(n, (ast.Expr, ast.If, ast.With, ast.Try))
+                             and names & {x.id for x in ast.walk(n) if isinstance(x, ast.Name)} for n in tree.body)
+            for name, node in tests_of(tree).items():
+                if everywhere or names & used_by(node, defined):
+                    found["%s::%s" % (path, name)] = "uses a helper of tests/ that this change modifies"
+        if not grew:
+            return found
+
+
 class Test:
     """One test as a test that must be the same as another: its code, what gives it its parameters, what it uses and what skips it."""
 
@@ -510,10 +626,20 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
     old_all, new_all = collections.Counter(), collections.Counter()
     fewer, skipped = [], []
     judged: dict[str, str] = {}  # what the judge is to look at -> why
+    touched: dict[str, str] = {}  # every test that was there and that the change touches -> why
     gone, added, fresh = [], [], []  # the tests that left their place, the ones that are new in theirs; the files whose new tests or classes skip
+    helpers: list[str] = []  # the modules of tests/ that are neither tests nor conftest.py
+    conftests: list[str] = []
     for row in filter(None, listed):
         columns = row.split("\t")
         status, old, new = columns[0][0], columns[1], columns[-1]
+        base_name = new.rsplit("/", 1)[-1]
+        if base_name == "conftest.py":
+            conftests.append(new)
+        elif status != "A" and not old.endswith(".py"):
+            judged[old] = "is not code and changes, a test may read it"
+        elif status != "A" and not collected_file(old):
+            helpers.append(old)
         trees = {}
         for side, path, sha, everything in (("old", old, base, old_all), ("new", new, head, new_all)):
             if (side == "old" and status == "A") or (side == "new" and status == "D") or not path.endswith(".py"):
@@ -532,6 +658,9 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
             if "new" in trees and facts(trees["new"])[1]:
                 fresh.append(new)
             continue
+        if status != "A":
+            for subject, why in touched_in_file(new, trees["old"], trees["new"]).items():
+                touched.setdefault(subject, why)
         outside = {}
         for side, tests in (("old", had), ("new", has)):
             outside[side] = facts(trees[side])[1] - sum(facts(n)[1] for n in tests.values())
@@ -579,6 +708,7 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
     for test in moved:
         if test.cases is None:
             judged.setdefault("%s::%s" % (test.path, test.name), "takes its cases from code or another module, they are not counted")
+        touched.setdefault("%s::%s" % (test.path, test.name), "moved or was renamed")
     found += ["the test %s::%s is gone, and no test this change adds has its body, its parameters and its skips" % (test.path, test.name)
               for test in lost_tests]
     found += skipped
@@ -592,6 +722,11 @@ def judge(root: str, base: str, head: str, rewritten: list[str]) -> list[str]:
               for assertion in sorted(lost) if shape(assertion) in by_shape]
     for subject in from_a_touched_module(root, base, head):
         judged.setdefault(subject, "takes its cases from a module this change touches")
+    for subject, why in [*touched.items(), *from_a_touched_helper(root, base, head, helpers).items()]:
+        judged.setdefault(subject, why)
+    for path in conftests:  # one line for all its tests, unless a line already names what of it changes
+        if not any(subject.endswith(" of " + path) for subject in judged):
+            judged["the tests under %s/" % path.rpartition("/")[0]] = "have a conftest.py that changes"
     for subject in sorted(judged):
         print("JUDGE %s %s" % (subject, judged[subject]))
     return found

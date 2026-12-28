@@ -1,6 +1,5 @@
-# The files that judge: `<owner/repo or *> <path>`, `*` stays in one folder and `**` does not. A change of one is a loss (verdict.py, rule 4).
-# The scripts that the body of a `gate` names count without being listed.
-* conftest.py
+# Files that judge and that verdict.py does not already know by their place or by the jobs that name them:
+# `<owner/repo or *> <path>`, `*` stays in one folder and `**` does not (verdict.py, rule 1).
 
 oss-invisible/core .github/actions/verdict/**
 oss-invisible/core .github/actions/attest-verdict/**

@@ -7,6 +7,7 @@ of the workflow fails by its assertion.
 """
 from __future__ import annotations
 
+import ast
 import importlib.util
 import os
 import shutil
@@ -364,22 +365,41 @@ HELD = "from _lab import CASES\n" + case("CASES")
     ({"tests/conftest.py": "def pytest_generate_tests(metafunc):\n    metafunc.parametrize('n', [1, 2])\n"},
      {"tests/conftest.py": "def pytest_generate_tests(metafunc):\n    metafunc.parametrize('n', [1])\n"},
      "JUDGE the pytest_generate_tests of tests/conftest.py takes its cases from code or another module, they are not counted"),
+    ({"tests/test_old.py": case("[1, 2]")}, {"tests/test_old.py": case("[1, 2, 3]")}, "JUDGE tests/test_old.py::test_n changes its code"),
+    ({"tests/test_old.py": OLD}, {"tests/test_old.py": OLD.replace("def test_", "def helper():\n    pass\n\n\ndef test_", 1)
+                                  + "\n\npytestmark = []\n"}, None),
+    ({"tests/test_old.py": "from _lab import value\n\n\ndef test_n():\n    assert value()\n\n\ndef test_other():\n    assert 1\n",
+      "tests/_lab.py": "def value():\n    return 1\n"}, {"tests/_lab.py": "def value():\n    return 2\n"},
+     "JUDGE tests/test_old.py::test_n uses a helper of tests/ that this change modifies"),
+    ({"tests/test_old.py": "from _lab import value\n\n\ndef test_n():\n    assert value()\n", "tests/_lab.py": "from _deep import value\n",
+      "tests/_deep.py": "def value():\n    return 1\n"}, {"tests/_deep.py": "def value():\n    return 2\n"},
+     "JUDGE tests/test_old.py::test_n uses a helper of tests/ that this change modifies"),
+    ({"tests/test_old.py": "LIMIT = 1\n\n\ndef test_n():\n    assert LIMIT\n\n\ndef test_other():\n    assert 1\n"},
+     {"tests/test_old.py": "LIMIT = 2\n\n\ndef test_n():\n    assert LIMIT\n\n\ndef test_other():\n    assert 1\n"},
+     "JUDGE tests/test_old.py::test_n is in a file that changes around it, in what it uses or what reaches every test"),
+    ({"tests/test_old.py": OLD, "tests/data.json": "[1]\n"}, {"tests/data.json": "[2]\n"},
+     "JUDGE tests/data.json is not code and changes, a test may read it"),
 ], ids=["another-module-and-the-test-changes", "code-and-its-file-changes", "a-value-replaced", "the-module-of-the-cases",
-        "the-module-read-by-attribute", "a-product-module", "a-name-the-package-gives", "a-conftest-value", "a-conftest-module", "a-conftest-hook"])
+        "the-module-read-by-attribute", "a-product-module", "a-name-the-package-gives", "a-conftest-value", "a-conftest-module", "a-conftest-hook",
+        "a-value-added", "a-mark-that-reaches-every-test", "a-helper", "a-helper-of-a-helper", "a-value-the-test-uses", "a-data-file"])
 def test_what_the_count_cannot_say_is_named_for_the_judge(tmp_path, capsys, before, after, said):
     found, lines = judged(tmp_path, capsys, before, after)
-    assert found == [] and lines == [said], (found, lines)
+    if said is None:  # a mark of the module reaches every test that was there, by name
+        said = [line for line in lines if " is in a file that changes around it" in line]
+        assert found == [] and said == lines and len(lines) == len(_load().tests_of(ast.parse(before["tests/test_old.py"]))), (found, lines)
+    else:
+        assert found == [] and lines == [said], (found, lines)
 
 
 @pytest.mark.parametrize("before,after", [
-    ({"tests/test_old.py": case("[1, 2]")}, {"tests/test_old.py": case("[1, 2, 3]")}),
-    ({"tests/test_old.py": OLD}, {"tests/test_old.py": OLD + "\n\nX = 1\n"}),
+    ({"tests/test_old.py": OLD}, {"tests/test_old.py": OLD + "\n\ndef test_new():\n    assert 1\n"}),
+    ({"tests/test_old.py": OLD}, {"tests/test_old.py": "import os\n" + OLD + "\n\nX = 1\n"}),
     ({"tests/test_old.py": HELD, "tests/_lab.py": "CASES = [1, 2]\n"}, {"src/pkg/other.py": "A = 1\n"}),
     ({"tests/test_old.py": "from pkg.launch import go\nfrom _lab import CASES\n" + case("CASES"), "src/pkg/launch.py": "go = 1\n"},
      {"src/pkg/launch.py": "go = 2\n"}),
     ({"tests/test_old.py": "from pkg import data\n" + case("data.ALL"), "src/pkg/data.py": "ALL = [1, 2]\n", "src/pkg/launch.py": "go = 1\n"},
      {"src/pkg/launch.py": "go = 2\n"}),
-], ids=["a-value-added", "a-test-with-no-parameters", "a-module-no-cases-come-from", "a-module-the-file-imports-but-not-for-its-cases",
+], ids=["a-new-test", "names-no-test-uses", "a-module-no-cases-come-from", "a-module-the-file-imports-but-not-for-its-cases",
         "another-module-of-the-same-package"])
 def test_the_judge_is_not_sent_to_a_test_the_change_does_not_reach(tmp_path, capsys, before, after):
     found, lines = judged(tmp_path, capsys, before, after)

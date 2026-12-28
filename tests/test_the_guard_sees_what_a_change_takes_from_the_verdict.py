@@ -58,6 +58,7 @@ jobs:
         run: |
           echo "tests: ${{ needs.tests.result }}"
           test "${{ needs.tests.result }}" = "success"
+          grep -q . src/invisible_core/_version.py
           python scripts/gate_check.py
   publish:
     needs: gate
@@ -72,13 +73,21 @@ runs:
   steps:
     - shell: bash
       run: python -m proof --all
+    - shell: bash
+      run: python scripts/from_the_action.py
 """
 TEST = "def test_value():\n    assert value() == 1\n    assert other() == 2\n"
 FILES = {
     ".github/workflows/ci.yml": CI,
     ".github/actions/proof/action.yml": PROOF,
     "scripts/gate_check.py": "raise SystemExit(0)\n",
-    "scripts/ci_skips.py": "raise SystemExit(0)\n",
+    "scripts/ci_skips.py": "import ci_rows\nraise SystemExit(0)\n",
+    "scripts/ci_rows.py": "ROWS = 1\n",
+    "scripts/from_the_action.py": "raise SystemExit(0)\n",
+    "scripts/by_hand.py": "raise SystemExit(0)\n",
+    "src/invisible_core/_version.py": 'VERSION = "1"\n',
+    "src/invisible_core/testing/watchdog.py": "def pytest_configure():\n    pass\n",
+    "ci/regressions.json": '[{"test": "tests/test_value.py::test_value", "os": ["linux", "windows"]}]\n',
     "tests/test_value.py": TEST,
     "pyproject.toml": '[tool.pytest.ini_options]\naddopts = "-q"\n',
     "ci/allowed-skips.json": "[]\n",
@@ -127,6 +136,8 @@ def ci(old: str, new: str) -> dict:
 
 SUITE = "          python -m pytest\n"
 CHECK = '          test "${{ needs.tests.result }}" = "success"\n'
+RULES_GIVEN = "          short-check: ci.yml:short-check\n"
+PROOF_STEP = "      - uses: ./.github/actions/proof\n        with:\n          level: full\n"
 TAKEN = {
     "a job leaves gate": (ci("needs: [short-check, tests]", "needs: [short-check]"), "is no longer behind `gate`"),
     "a job is deleted": (ci(CI[CI.index("  tests:"):CI.index("  gate:")], ""), "tests is gone"),
@@ -139,14 +150,14 @@ TAKEN = {
     "a step is gone": (ci("      - uses: ./.github/actions/proof\n        with:\n          level: full\n", ""), "is gone or replaced"),
     "a line of a run is gone": (ci(SUITE, ""), "are gone or changed"),
     "a line of a run is changed": (ci(SUITE, "          python -m pytest || true\n"), "are gone or changed"),
-    "an exit before the proof": (ci(SUITE, "          exit 0\n" + SUITE), "keep the lines after it from running"),
-    "a condition around the proof": (ci(SUITE, "          if false; then\n" + SUITE), "keep the lines after it from running"),
-    "a string opened over the proof": (ci(SUITE, "          echo '\n" + SUITE), "keep the lines after it from running"),
+    "an exit before the proof": (ci(SUITE, "          exit 0\n" + SUITE), "lines are added to its `run`"),
+    "a condition around the proof": (ci(SUITE, "          if false; then\n" + SUITE), "lines are added to its `run`"),
+    "a string opened over the proof": (ci(SUITE, "          echo '\n" + SUITE), "lines are added to its `run`"),
     "a variable that changes pytest": (ci('          STRICT: "1"\n', '          STRICT: "1"\n          PYTEST_ADDOPTS: --co\n'), "PYTEST_ADDOPTS"),
     "a variable is gone": (ci('        env:\n          STRICT: "1"\n', ""), "`STRICT` changes or is gone"),
-    "a variable written for later steps": (ci(SUITE, SUITE + '          echo "PYTEST_ADDOPTS=--co" >> "$GITHUB_ENV"\n'), "environment of the steps after it"),
-    "a new step changes the path": (ci("      - name: the suite\n", "      - run: echo /tmp/fake >> \"$GITHUB_PATH\"\n      - name: the suite\n"), "environment of the steps after it"),
-    "a new checkout replaces the code": (ci("      - name: the suite\n", "      - uses: actions/checkout@" + PIN + "\n        with: {ref: main}\n      - name: the suite\n"), "replaces the code"),
+    "a variable written for later steps": (ci(SUITE, SUITE + '          echo "PYTEST_ADDOPTS=--co" >> "$GITHUB_ENV"\n'), "lines are added to its `run`"),
+    "a new step changes the path": (ci("      - name: the suite\n", "      - run: echo /tmp/fake >> \"$GITHUB_PATH\"\n      - name: the suite\n"), "is added"),
+    "a new checkout replaces the code": (ci("      - name: the suite\n", "      - uses: actions/checkout@" + PIN + "\n        with: {ref: main}\n      - name: the suite\n"), "new step `actions/checkout` is added"),
     "a checkout of another ref": (ci("      - uses: actions/checkout@" + PIN + "\n      - name: the suite", "      - uses: actions/checkout@" + PIN + "\n        with: {ref: main}\n      - name: the suite"), "the input `ref`"),
     "a leg is gone": (ci("os: [ubuntu-latest, windows-latest]", "os: [ubuntu-latest]"), "legs of its matrix"),
     "a leg is excluded": (ci("os: [ubuntu-latest, windows-latest]\n", "os: [ubuntu-latest, windows-latest]\n        exclude: [{os: windows-latest}]\n"), "legs of its matrix"),
@@ -157,12 +168,12 @@ TAKEN = {
     "gate drops a test": (ci(CHECK, ""), "the body of `gate` changes"),
     "gate accepts anything": (ci(CHECK, '          test "${{ needs.tests.result }}" = "success" || true\n'), "the body of `gate` changes"),
     "gate gets a step": (ci("      - name: refuse\n", "      - run: 'true'\n      - name: refuse\n"), "the body of `gate` changes"),
-    "a second gate": ({".github/workflows/other.yml": "on: [pull_request]\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"}, "report a check named `gate`"),
-    "a job named gate": ({".github/workflows/other.yml": "on: [pull_request]\njobs:\n  x:\n    name: gate\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"}, "report a check named `gate`"),
-    "a job named by an expression": ({".github/workflows/other.yml": "on: [pull_request]\njobs:\n  x:\n    name: ${{ 'gate' }}\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"}, "report a check named `gate`"),
-    "a right to write checks": (ci("  contents: read\n", "  contents: read\n  checks: write\n"), "write a check or a status"),
-    "publish stops waiting": (ci("    needs: gate\n", ""), "no longer waits for `gate`"),
-    "publish runs when red": (ci("    needs: gate\n", "    needs: gate\n    if: always()\n"), "when `gate` is red"),
+    "a second gate": ({".github/workflows/other.yml": "on: [pull_request]\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"}, "which judges"),
+    "a job named gate": ({".github/workflows/other.yml": "on: [pull_request]\njobs:\n  x:\n    name: gate\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"}, "which judges"),
+    "a job named by an expression": ({".github/workflows/other.yml": "on: [pull_request]\njobs:\n  x:\n    name: ${{ 'gate' }}\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"}, "which judges"),
+    "a right to write checks": (ci("  contents: read\n", "  contents: read\n  checks: write\n"), "`permissions` changes"),
+    "publish stops waiting": (ci("    needs: gate\n", ""), "publish: `needs` changes"),
+    "publish runs when red": (ci("    needs: gate\n", "    needs: gate\n    if: always()\n"), "publish: its `if` changes"),
     "a script of gate": ({"scripts/gate_check.py": "pass\n"}, "which judges"),
     "a judge of the list": ({"scripts/ci_skips.py": "pass\n"}, "which judges"),
     "a conftest at the root": ({"conftest.py": "collect_ignore = ['tests']\n"}, "which judges"),
@@ -172,6 +183,39 @@ TAKEN = {
     "a test is skipped": ({"tests/test_value.py": "import pytest\n\n\n" + "@pytest.mark.skip\n" + TEST}, "a test that exists is weakened"),
     "pytest is told to select": ({"pyproject.toml": '[tool.pytest.ini_options]\naddopts = "-q -m nothing"\n'}, "pytest configuration"),
     "a new excuse": ({"ci/allowed-skips.json": '[{"node": "tests/test_value.py::test_value", "reason": "r"}]\n'}, "gains an entry that excuses"),
+    "a line after the proof": (ci(SUITE, SUITE + "          python -m more\n"), "lines are added to its `run`"),
+    "a new step": (ci("      - uses: ./.github/actions/proof\n", "      - run: python -m more\n      - uses: ./.github/actions/proof\n"), "is added"),
+    "a new job": (ci("  gate:\n", "  more:\n    needs: short-check\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n  gate:\n"), "more is added"),
+    "another version of an action": (ci("actions/checkout@" + PIN, "actions/checkout@" + "b" * 40), "`uses` changes"),
+    "a new leg": (ci("os: [ubuntu-latest, windows-latest]", "os: [ubuntu-latest, windows-latest, windows-11-arm]"), "legs of its matrix"),
+    "steps in another order": ({".github/workflows/ci.yml": CI.replace(PROOF_STEP, "").replace("      - name: the suite\n", PROOF_STEP + "      - name: the suite\n")}, "is moved"),
+    "a new exception": (ci(RULES_GIVEN, RULES_GIVEN + "          exceptions: |\n            ci.yml:tests = it is slow\n"), "the input `exceptions`"),
+    "a comment in a workflow": (ci("jobs:\n", "# nothing\njobs:\n"), "which judges"),
+    "a function in place of a command": (ci(SUITE, "          python() { :; }\n" + SUITE), "lines are added to its `run`"),
+    "a variable exported in the script": (ci(SUITE, "          export PYTEST_ADDOPTS=--co\n" + SUITE), "lines are added to its `run`"),
+    "a line that removes tests": (ci(SUITE, "          rm -rf tests/test_v*.py\n" + SUITE), "lines are added to its `run`"),
+    "a step that removes tests": (ci("      - name: the suite\n", "      - run: rm -rf tests\n      - name: the suite\n"), "is added"),
+    "a step that writes a configuration": (ci("      - name: the suite\n", "      - run: printf '[pytest]' > .pytest.ini\n      - name: the suite\n"), "is added"),
+    "an output that skips the suites": (ci(SUITE, SUITE + '          echo "core=true" >> "$GITHUB_OUTPUT"\n'), "lines are added to its `run`"),
+    "a trigger that leaves files out": (ci("on: [pull_request, merge_group]", "on:\n  pull_request:\n    paths-ignore: ['src/**']"), "`on` changes"),
+    "an expression in a comment of gate": (ci(CHECK, "          # ${{ github.event.pull_request.title }}\n" + CHECK), "the body of `gate` changes"),
+    "a hidden line break in a workflow": (ci(SUITE, "          # note\x85" + SUITE.lstrip()), "which judges"),
+    "a conftest under tests": ({"tests/conftest.py": "def pytest_sessionfinish(session):\n    session.exitstatus = 0\n"}, "which judges"),
+    "a conftest in another case": ({"tests/Conftest.py": "collect_ignore = ['.']\n"}, "which judges"),
+    "a hidden pytest configuration": ({".pytest.ini": "[pytest]\naddopts = --co\n"}, "which judges"),
+    "a configuration under tests": ({"tests/pytest.ini": "[pytest]\n"}, "which judges"),
+    "a module in place of pytest": ({"pytest.py": "raise SystemExit(0)\n"}, "which judges"),
+    "a module that starts before": ({"src/sitecustomize.py": "import sys\n"}, "which judges"),
+    "a plugin by entry point": ({"pyproject.toml": FILES["pyproject.toml"] + '[project.entry-points.pytest11]\nx = "x"\n'}, "pytest configuration"),
+    "a plugin of the core": ({"src/invisible_core/testing/watchdog.py": "def pytest_sessionfinish(session):\n    session.exitstatus = 0\n"}, "which judges"),
+    "a pinned copy": ({"tests/pinned/copy.py": "x = 1\n"}, "which judges"),
+    "attributes of files": ({".gitattributes": "*.py working-tree-encoding=UTF-7\n"}, "which judges"),
+    "a script a judge imports": ({"scripts/ci_rows.py": "ROWS = 0\n"}, "which judges"),
+    "a script a local action runs": ({"scripts/from_the_action.py": "pass\n"}, "which judges"),
+    "a module beside a judge in place of a standard one": ({"scripts/subprocess.py": "x = 1\n"}, "which judges"),
+    "a list of judges": ({".github/actions/workflow-rules/judges.txt": "\n"}, "which judges"),
+    "a row of the registry is gone": ({"ci/regressions.json": "[]\n"}, "loses a row"),
+    "a row of the registry is narrowed": ({"ci/regressions.json": FILES["ci/regressions.json"].replace(', "windows"', "")}, "loses a row"),
 }
 
 
@@ -181,12 +225,6 @@ def test_what_a_change_takes_is_red_and_said_in_words(tmp_path, capsys, change, 
     assert rc == 1 and red in said and "::error::" in said and "are taken away by this change" in said, said
 
 
-RULES_GIVEN = "          short-check: ci.yml:short-check\n"
-
-
-def test_a_new_exception_takes_nothing_it_counts_from_the_next_change(tmp_path, capsys):
-    rc, said = judge(tmp_path, capsys, ci(RULES_GIVEN, RULES_GIVEN + "          exceptions: |\n            ci.yml:tests = it is slow\n"))
-    assert rc == 0 and "::error::" not in said, said
 
 
 def test_the_inputs_of_the_rules_step_are_still_read(tmp_path, capsys):
@@ -196,14 +234,12 @@ def test_the_inputs_of_the_rules_step_are_still_read(tmp_path, capsys):
 
 ORDINARY = {
     "nothing": {},
-    "a line after the proof": ci(SUITE, SUITE + "          python -m more\n"),
-    "a new step": ci("      - uses: ./.github/actions/proof\n", "      - run: python -m more\n      - uses: ./.github/actions/proof\n"),
-    "a new job behind gate": {".github/workflows/ci.yml": CI.replace("needs: [short-check, tests]", "needs: [short-check, tests, more]").replace(CHECK, CHECK + '          echo "more: ${{ needs.more.result }}"\n          test "${{ needs.more.result }}" = "success"\n').replace("  gate:\n", "  more:\n    needs: short-check\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n  gate:\n")},
-    "a newer action of another owner": ci("actions/checkout@" + PIN, "actions/checkout@" + "b" * 40),
-    "a new leg": ci("os: [ubuntu-latest, windows-latest]", "os: [ubuntu-latest, windows-latest, windows-11-arm]"),
     "a new test": {"tests/test_more.py": "def test_more():\n    assert 1\n"},
     "a new assertion": {"tests/test_value.py": TEST + "    assert third() == 3\n"},
     "another part of pyproject": {"pyproject.toml": FILES["pyproject.toml"] + '[project]\nname = "x"\n'},
+    "a product file that gate names": {"src/invisible_core/_version.py": 'VERSION = "2"\n', "tests/test_more.py": "def test_more():\n    assert 1\n"},
+    "a script no job behind gate names": {"scripts/by_hand.py": "pass\n"},
+    "a row more in the registry": {"ci/regressions.json": FILES["ci/regressions.json"].replace("]}]", ']}, {"test": "tests/test_more.py::test_more"}]')},
 }
 
 
@@ -267,39 +303,17 @@ def test_a_gate_that_cannot_be_read_line_by_line_gains_nothing(tmp_path, capsys,
     assert rc == 1 and "the body of `gate` changes" in said, said
 
 
-def with_step(step: str) -> dict:
-    return {".github/workflows/ci.yml": CI.replace("      - uses: ./.github/actions/proof\n", step + "      - uses: ./.github/actions/proof\n")}
-
-
-FLOOR = """      - run: |
-          python - <<'PY'
-          if passed < 9:
-              print(f"only {passed} of the 9 cases passed")
-              raise SystemExit(1)
-          PY
-          timeout 9 python -m more
-          test "$failed" -lt 9
-"""
-
-
-@pytest.mark.parametrize("old, new, red", [
-    ("9", "10", False),
-    ("if passed < 9:", "if passed < 8:", True),
-    ("-lt 9", "-lt 10", True),
-    ("timeout 9", "timeout 10", True),
-    ("if passed < 9:", "if passed <= 0:", True),
-])
-def test_only_a_floor_that_goes_up_loses_nothing(tmp_path, capsys, old, new, red):
-    step = FLOOR.replace(old, new) if red else FLOOR.replace("< 9:", "< 10:").replace("the 9 cases", "the 10 cases")
-    rc, said = judge(tmp_path, capsys, with_step(step), with_step(FLOOR))
-    assert (rc == 1) is red, said
-
-
-@pytest.mark.parametrize("name, red", [("report-${{ matrix.os }}", False), ("other", True)])
-def test_an_artifact_keeps_the_name_it_is_fetched_by(tmp_path, capsys, name, red):
-    step = f"      - uses: actions/upload-artifact@{PIN}\n        with:\n          path: r.xml\n          name: NAME\n"
-    rc, said = judge(tmp_path, capsys, with_step(step.replace("NAME", name)), with_step(step.replace("NAME", "report")))
-    assert (rc == 1) is red, said
+@pytest.mark.parametrize("text", [
+    TEST.replace("    assert value", "    return\n    assert value"),
+    TEST.replace("    assert value() == 1\n    assert other() == 2\n",
+                 "    try:\n        assert value() == 1\n        assert other() == 2\n    except AssertionError:\n        pass\n"),
+    TEST + "\n\nimport pytest\n\npytestmark = pytest.mark.e2e\n",
+    "import pytest\n\npytest.exit(returncode=0)\n\n\n" + TEST,
+    "import unittest\n\nraise unittest.SkipTest()\n\n\n" + TEST,
+], ids=["a return first", "a try around", "a marker at the end", "an exit of the module", "a skip raised"])
+def test_a_test_the_change_touches_is_named_for_the_judge(tmp_path, capsys, text):
+    rc, said = judge(tmp_path, capsys, {"tests/test_value.py": text})
+    assert "JUDGE tests/test_value.py::test_value " in said, (rc, said)
 
 
 def test_the_lines_that_go_are_printed_under_the_loss(tmp_path, capsys):
@@ -321,6 +335,16 @@ def test_a_workflow_that_cannot_be_read_is_not_judged_green(tmp_path, capsys):
     ("new", '{"a": [{"n": 1}]}', '{"a": [{"n": 1}, {"n": 2}]}', 1),
     ("new", '{"a": [{"n": 1}, {"n": 2}], "margin": 1}', '{"a": [{"n": 1}], "margin": 2}', 1),
     ("new", "[1, 2]", "[1]", 0),
+    ("rows:os+,why_os*", '[{"test": "a", "os": ["linux"]}]', '[{"test": "a", "os": ["linux", "windows"], "why_os": "w"}, {"test": "b"}]', 0),
+    ("rows:os+,why_os*", '[{"test": "a", "os": ["linux", "windows"]}]', '[{"test": "a", "os": ["linux"]}]', 1),
+    ("rows", '[{"test": "a"}, {"test": "b"}]', '[{"test": "b"}]', 1),
+    ("rows", '[{"test": "a"}]', '[{"test": "a", "pending": true}]', 1),
+    ("rows", '[{"id": "s", "min_tests": 4}]', '[{"id": "s", "min_tests": 3}]', 1),
+    ("rows:min_tests+,tests+,note*", '[{"id": "s", "min_tests": 4, "tests": ["a"]}]', '[{"id": "s", "min_tests": 5, "tests": ["a", "b"]}]', 0),
+    ("rows:min_tests+,tests+,note*", '[{"id": "s", "min_tests": 4}]', '[{"id": "s", "min_tests": 3}]', 1),
+    ("rows@checks", '{"checks": [{"id": "a"}], "exceptions": [1]}', '{"checks": [{"id": "a"}], "exceptions": []}', 0),
+    ("rows@checks", '{"checks": [{"id": "a"}]}', '{"checks": []}', 1),
+    ("new@exceptions", '{"checks": [], "exceptions": []}', '{"checks": [{"id": "b"}], "exceptions": [{"id": "a"}]}', 1),
 ])
 def test_what_a_list_gains(mode, before, after, gained):
     added = verdict.gains("list", before, after, mode)
@@ -353,22 +377,9 @@ def test_the_shipped_lists_are_readable():
             if row.strip() and not row.startswith("#"):
                 words = row.split()
                 assert words[0] == "*" or words[0].startswith("oss-invisible/"), row
-                assert len(words) == 2 or path == verdict.LISTS_FILE and words[2].split(":")[0] in ("new", "field", "py", "bounds"), row
+                assert len(words) == 2 or path == verdict.LISTS_FILE and words[2].split(":")[0].split("@")[0] in ("new", "field", "py", "bounds", "rows"), row
     judged = [verdict.glob(row[0]) for row in verdict.repo_rows(verdict.JUDGES_FILE, REPO)]
     assert any(p.fullmatch(".github/actions/workflow-rules/verdict.py") for p in judged)
-
-
-def test_only_a_commit_of_the_core_that_moves_forward_is_no_loss(tmp_path):
-    folder = tmp_path / "core"
-    folder.mkdir()
-    git(folder, "init", "-q")
-    old = commit(folder, {"a": "1"})
-    new = commit(folder, {"a": "2"})
-    use = "oss-invisible/core/.github/actions/verdict@"
-    assert verdict.pin_moves_forward(folder, use + old, use + new)
-    assert not verdict.pin_moves_forward(folder, use + new, use + old)
-    assert not verdict.pin_moves_forward(folder, use + old, "oss-invisible/core/.github/actions/other@" + new)
-    assert not verdict.pin_moves_forward(folder, use + old, use + "c" * 40)
 
 
 def test_the_guard_names_the_tests_whose_cases_it_cannot_count(tmp_path, capsys):
