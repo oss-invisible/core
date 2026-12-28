@@ -45,6 +45,10 @@ HOME_PATH = re.compile(r"(?i)(?:\b[a-z]:[\\/]+users\b|/mnt/[a-z]/|(?<![\w.])/[a-
 EMAIL = re.compile(r"(?i)\b[a-z0-9._%+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\b")
 EMAIL_OK = re.compile(r"(?i)(?:@users\.noreply\.github\.com$|^noreply@anthropic\.com$|@example\.(?:com|org|net)$|"
                       r"@(?:[a-z0-9-]+\.)*mozilla\.(?:com|org)$)")
+# RFC 2606 and 6761 reserve these top-level names: nobody has an address there. The domain has to END there, and the
+# pattern of an address stops before a part it cannot read, so what follows the match is read as well.
+RESERVED_END = re.compile(r"(?i)\.(?:invalid|test|example|localhost)$")
+GOES_ON = re.compile(r"(?i)[a-z0-9_-]|\.[a-z0-9-]")
 IPV4 = re.compile(r"(?<![\d.])((?:\d{1,3}\.){3}\d{1,3})(?![\d.])")
 NOT_PUBLIC = [ipaddress.ip_network(n) for n in (
     "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.2.0/24",
@@ -146,6 +150,11 @@ class Listed:
         return all(mac(self.key, "allow\0%s\0%s\0%s" % (repo, path, name)) in self.rows["allow"] for name in names)
 
 
+def reserved(match):
+    """An address under a reserved top-level name, with nothing of the domain after it."""
+    return bool(RESERVED_END.search(match[0])) and not GOES_ON.match(match.string, match.end())
+
+
 def public_address(text: str) -> bool:
     for match in IPV4.finditer(text):
         try:
@@ -169,7 +178,7 @@ def kinds(text: str, listed: Listed | None, allowed_at: tuple[str, str] | None =
             out.append("listed name")
     if HOME_PATH.search(text) or (listed and listed.own_directory(text)):
         out.append("local path")
-    if any(not EMAIL_OK.search(match[0]) for match in EMAIL.finditer(text)):
+    if any(not EMAIL_OK.search(match[0]) and not reserved(match) for match in EMAIL.finditer(text)):
         out.append("e-mail address")
     if public_address(text):
         out.append("public address")

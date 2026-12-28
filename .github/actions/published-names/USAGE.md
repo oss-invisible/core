@@ -34,6 +34,9 @@ author and the committer only the listed names are looked for. In a commit GitHu
 queue, its editor: GitHub itself as committer, author on a `users.noreply.github.com` address) the author is not read:
 it is the name the account shows, which no commit chooses.
 
+An e-mail address under a top-level name that RFC 2606 and 6761 reserve (`.test`, `.example`, `.invalid`,
+`.localhost`) is nobody's address and is not counted; the domain has to end in that name.
+
 A binary file is read like the others, so a NUL byte hides nothing. In a file that is not text (it has a NUL byte and is
 neither UTF-16 with its byte order mark nor UTF-8) e-mail and public addresses are not looked for: fonts and archives
 carry those of their authors.
