@@ -1,9 +1,11 @@
 """Every change of this public repository is read for names we do not publish: the job `published-names` runs the core's
-action with the organization's key, and `gate` waits for it."""
+action with the organization's key, and `gate` waits for it. A pull request of an author who is not us gets no key, so
+names-of-pr.yml reads it by hand, from main: the only other place that names the key."""
 import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 GATE = "ci.yml"  # the workflow that holds `gate`
@@ -32,6 +34,44 @@ JOB = re.compile(
     r"          key: \$\{\{ secrets\.INVISIBLE_NAMES_KEY \}\}\n")
 
 
+# The by-hand workflow and the whole of its one job: main's checkout of this repository and one step, the only one
+# that sees the key. Nothing of the pull request is checked out, installed or run.
+BY_HAND = "names-of-pr.yml"
+BY_HAND_JOB = re.compile(
+    r"    if: github\.ref == 'refs/heads/main'\n"
+    r"    runs-on: ubuntu-latest\n"
+    r"    timeout-minutes: 20\n"
+    r"    steps:\n"
+    r"      - uses: actions/checkout@[0-9a-f]{40}(?: +#.*)?\n"
+    r"        with:\n"
+    r"          persist-credentials: false\n"
+    r"      - name: [^\n]+\n"
+    r"        env:\n"
+    r"          TARGET_REPO: \$\{\{ inputs\.repo \}\}\n"
+    r"          PR_NUMBER: \$\{\{ inputs\.pr \}\}\n"
+    r"          PR_SHA: \$\{\{ inputs\.sha \}\}\n"
+    r"          GITHUB_TOKEN: \$\{\{ github\.token \}\}\n"
+    r"          INVISIBLE_NAMES_KEY: \$\{\{ secrets\.INVISIBLE_NAMES_KEY \}\}\n"
+    r"        run: python3 -I \.github/actions/published-names/of_pull_request\.py\n")
+BY_HAND_KEY = "          INVISIBLE_NAMES_KEY: ${{ secrets.INVISIBLE_NAMES_KEY }}\n"
+RUN_NAME = "names of ${{ inputs.repo }}#${{ inputs.pr }} at ${{ inputs.sha }}"
+
+
+def by_hand_problems(text):
+    found = []
+    document = yaml.safe_load(text)
+    if list(document[True]) != ["workflow_dispatch"]:
+        found.append("%s starts by hand and in no other way" % BY_HAND)
+    if document.get("run-name") != RUN_NAME:
+        found.append("%s: the title of a run says what it read" % BY_HAND)
+    if document.get("permissions") != {"contents": "read", "pull-requests": "read"} or "env" in document:
+        found.append("%s reads and writes nothing" % BY_HAND)
+    of_it = jobs(text)
+    if list(of_it) != ["names"] or not BY_HAND_JOB.fullmatch(of_it["names"]):
+        found.append("the job of %s is not the one that reads and runs nothing of the pull request" % BY_HAND)
+    return found
+
+
 def jobs(text):
     """{name: the lines of the job, without comments and blank lines}."""
     parts = re.split(r"(?m)^  ([A-Za-z0-9_-]+):[ \t]*\n", text.split("\njobs:\n", 1)[1])
@@ -53,8 +93,11 @@ def problems(workflows):
         found.append("gate does not wait for %s" % NAME)
     elif any(NAME in line and line.strip() not in ASKED for line in gate.replace(needs.group(0), "").splitlines()):
         found.append("gate names %s where only its result is asked for: a skip of it is never accepted" % NAME)
-    if sum(text.count(KEY) for text in workflows.values()) != 1:
-        found.append("the key is named in the one job and nowhere else")
+    found += by_hand_problems(workflows[BY_HAND])
+    # One line of the by-hand workflow, whose whole job is pinned above, is set aside; every other naming is counted.
+    rest = {**workflows, BY_HAND: workflows[BY_HAND].replace(BY_HAND_KEY, "", 1)}
+    if sum(text.count(KEY) for text in rest.values()) != 1:
+        found.append("the key is named in the one job, in the one step by hand, and nowhere else")
     for file, text in workflows.items():
         for name, block in jobs(text).items():
             calls = "\n    uses: ./.github/workflows/%s\n" % GATE in "\n" + block
@@ -100,3 +143,27 @@ def appended(job):
 def test_a_job_that_reads_less_or_lets_the_key_out_is_red(change):
     workflows = tree()
     assert problems({**workflows, GATE: change(workflows[GATE])}) != []
+
+
+@pytest.mark.parametrize("change", [
+    pytest.param(replaced(r"\n    if: github\.ref == 'refs/heads/main'", ""), id="from any branch"),
+    pytest.param(replaced(r"\non:\n", "\non:\n  push:\n"), id="another way to start"),
+    pytest.param(replaced(r"\nrun-name: [^\n]+", "\nrun-name: names"), id="a title that says nothing"),
+    pytest.param(replaced(r"  contents: read\n", "  contents: write\n"), id="writes"),
+    pytest.param(replaced(r"(          persist-credentials: false\n)", r"\1          ref: refs/pull/1/head\n"),
+                 id="checks the pull request out"),
+    pytest.param(replaced(r"(      - name: )", r"      - run: pip install -e .\n\1"), id="another step"),
+    pytest.param(replaced(r"(\n    timeout-minutes: 20\n)", r"\1    env:\n      K: ${{ secrets.INVISIBLE_NAMES_KEY }}\n"),
+                 id="the key for the whole job"),
+    pytest.param(appended("\n  other:\n    runs-on: ubuntu-latest\n    steps:\n      - env:\n" + BY_HAND_KEY
+                          + "        run: env\n"), id="the key in a second job"),
+])
+def test_a_by_hand_read_that_lets_more_in_or_the_key_out_is_red(change):
+    workflows = tree()
+    assert problems({**workflows, BY_HAND: change(workflows[BY_HAND])}) != []
+
+
+def test_the_line_of_the_by_hand_step_is_refused_anywhere_else():
+    workflows = tree()
+    moved = workflows[GATE] + "\n  other:\n    runs-on: ubuntu-latest\n    env:\n  " + BY_HAND_KEY.strip() + "\n"
+    assert problems({**workflows, GATE: moved}) != []

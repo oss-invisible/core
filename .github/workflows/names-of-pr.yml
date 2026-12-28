@@ -1,0 +1,45 @@
+name: names-of-pr
+run-name: names of ${{ inputs.repo }}#${{ inputs.pr }} at ${{ inputs.sha }}
+
+# A pull request of an author who is not us gets no secret in its own rounds, so the names we do not publish are not
+# read in it there. This reads them before it is merged: started by hand, from main only, so the code that holds the key
+# is main's. The pull request is read as data (of_pull_request.py): nothing of it is checked out or run, and the log
+# says `clean`, `found N` or `not read`. The title of the run says which commit of which pull request it read.
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: The repository of the pull request
+        type: choice
+        required: true
+        options: [core, playwright, selenium, puppeteer, playwright_mcp, firefox_antidetect_patch, dots]
+      pr:
+        description: The number of the pull request
+        type: string
+        required: true
+      sha:
+        description: The head commit of the pull request, 40 characters
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  names:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          persist-credentials: false
+      - name: read the pull request for the names we do not publish
+        env:
+          TARGET_REPO: ${{ inputs.repo }}
+          PR_NUMBER: ${{ inputs.pr }}
+          PR_SHA: ${{ inputs.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          INVISIBLE_NAMES_KEY: ${{ secrets.INVISIBLE_NAMES_KEY }}
+        run: python3 -I .github/actions/published-names/of_pull_request.py
