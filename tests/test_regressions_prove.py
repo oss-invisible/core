@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -68,13 +69,14 @@ def test_the_value_is_a_number():
 @pytest.fixture
 def toy(tmp_path):
     """c1: toy.VALUE = 1 (the defect). c2: the fix, toy.VALUE = 2 and a function `double`. c3: the tests, in the head only.
-    Returns (repo, {"parent": c1, "fix": c2, "head": c3})."""
+    main is at c1: the fix and the tests are the change under judgement. Returns (repo, {"parent": c1, "fix": c2, "head": c3})."""
     repo = tmp_path / "toy"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
     put(repo, "src/toy/__init__.py", "VALUE = 1\n")
     put(repo, "README.md", "toy\n")
     c1 = commit(repo, "the defect")
+    git(repo, "update-ref", "refs/remotes/origin/main", c1)
     put(repo, "src/toy/__init__.py", "VALUE = 2\n\n\ndef double(x):\n    return 2 * x\n")
     c2 = commit(repo, "the fix")
     put(repo, "tests/test_toy.py", TESTS)
@@ -160,14 +162,117 @@ def test_a_test_that_errors_in_a_fixture_at_setup_on_the_parent_is_red(toy, caps
     assert code == 1 and NO_IMPORT_PROOF in lines_of(out)[0], out
 
 
-def test_a_test_that_raises_inside_its_body_on_the_parent_is_green(toy, capsys):
-    """An old function called with a new keyword raises a TypeError in the call phase: the boundary exists on the old code."""
+# What a failing call may prove: the test says something the fix makes true. An error is what any name, argument or key that the old
+# code lacks gives, whatever the defect is (rule of 2026-12-28: before it, any exception of the call phase was a proof).
+_NOT_BY_ASSERTION = {
+    "an-import-in-the-body": "    from toy import double\n    assert double(2) == 4\n",
+    "a-missing-attribute": "    assert toy.double(2) == 4\n",
+    "a-missing-name": "    assert double(2) == 4\n",
+    "a-new-keyword": "    toy.VALUE.bit_length(bogus=True)\n",
+    "a-missing-key": "    assert vars(toy)['double'](2) == 4\n",
+    "pytest-fail": "    pytest.fail('the old code')\n",
+    "a-message-that-talks-of-assertions": "    raise RuntimeError('AssertionError: assert False')\n",
+    "a-class-named-like-the-assertion": "    class AssertionErrorOfMine(Exception):\n        pass\n\n    raise AssertionErrorOfMine()\n",
+}
+_BY_ASSERTION = {
+    "a-plain-assert": "    assert toy.VALUE == 2\n",
+    "an-assert-with-a-message": "    assert toy.VALUE == 2, 'ImportError is only a word here'\n",
+    "an-assertion-raised": "    if toy.VALUE != 2:\n        raise AssertionError('one')\n",
+    "a-raise-that-does-not-happen": "    with pytest.raises(TypeError):\n        toy.VALUE + (None if toy.VALUE == 2 else 1)\n",
+}
+
+
+def _prove_a_body(toy, capsys, body):
     repo, c = toy
-    put(repo, "tests/test_old_boundary.py", "import toy\n\n\ndef test_value_with_a_keyword():\n    toy.VALUE.bit_length(bogus=True)\n")
-    commit(repo, "a test that calls an old function with a new keyword")
-    code, out = run_prove(repo, capsys, [row("tests/test_old_boundary.py::test_value_with_a_keyword", c["fix"])])
+    put(repo, "tests/test_body.py", "import pytest\nimport toy\n\n\ndef test_body():\n" + body)
+    commit(repo, "a test of the fix")
+    return c, run_prove(repo, capsys, [row("tests/test_body.py::test_body", c["fix"])])
+
+
+@pytest.mark.parametrize("body", _NOT_BY_ASSERTION.values(), ids=_NOT_BY_ASSERTION.keys())
+def test_a_test_that_fails_on_the_parent_but_not_by_assertion_is_red(toy, capsys, body):
+    c, (code, out) = _prove_a_body(toy, capsys, body)
+    assert code == 1, out
+    (line,) = lines_of(out)
+    assert "on the parent %s the test fails, but not by assertion" % c["parent"][:12] in line, line
+
+
+@pytest.mark.parametrize("body", _BY_ASSERTION.values(), ids=_BY_ASSERTION.keys())
+def test_a_test_that_fails_by_assertion_on_the_parent_is_green(toy, capsys, body):
+    c, (code, out) = _prove_a_body(toy, capsys, body)
     assert code == 0, out
-    assert "it fails on the parent %s" % c["parent"][:12] in out and "TypeError" in out
+    assert "it fails on the parent %s" % c["parent"][:12] in out
+
+
+def test_one_case_that_fails_by_assertion_is_enough_among_the_parameters(toy, capsys):
+    repo, c = toy
+    put(repo, "tests/test_cases.py", "import pytest\nimport toy\n\n\n@pytest.mark.parametrize('name', ['VALUE', 'double'])\n"
+                                     "def test_cases(name):\n    assert getattr(toy, name) != 1\n")
+    commit(repo, "a parametrized test: one case asserts, the other misses a name")
+    code, out = run_prove(repo, capsys, [row("tests/test_cases.py::test_cases", c["fix"])])
+    assert code == 0, out
+
+
+# -------------------------------------------------------------------- the fix of a new row is a commit of the change that corrects
+
+
+def test_a_fix_that_is_already_on_main_is_red(toy, capsys):
+    """An old commit chosen at will has an old parent, and many tests are red there: the fix must be of the change."""
+    repo, c = toy
+    git(repo, "update-ref", "refs/remotes/origin/main", c["fix"])
+    code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_two", c["fix"])])
+    assert code == 1, out
+    assert "the fix %s is already on main" % c["fix"][:12] in lines_of(out)[0]
+
+
+def test_an_old_fix_of_a_node_row_is_red_before_anything_runs(toy, capsys):
+    repo, c = toy
+    git(repo, "update-ref", "refs/remotes/origin/main", c["fix"])
+    code, out = run_prove(repo, capsys, [row("node:tests/toy.test.mjs#the value is two", c["fix"])])
+    assert code == 1 and "is already on main" in lines_of(out)[0], out
+
+
+@pytest.mark.parametrize("changed", [("tests/test_toy.py",), ("notes.md",), ("tests/test_toy.py", "ci/regressions.json", "docs/a.md")],
+                         ids=["only-the-test", "only-a-document", "test-registry-document"])
+def test_a_fix_that_changes_no_product_and_no_check_is_red(toy, capsys, changed):
+    repo, c = toy
+    for rel in changed:
+        put(repo, rel, TESTS + "\n# touched\n" if rel == "tests/test_toy.py" else "[]\n")
+    other = commit(repo, "not the correction")
+    code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_two", other)])
+    assert code == 1, out
+    assert "the fix %s changes only the test, the registry or documents" % other[:12] in lines_of(out)[0]
+
+
+def test_a_row_a_line_held_before_the_rules_is_proved_as_it_was_then(toy, capsys, monkeypatch):
+    """The rounds of an engine line prove again every row main lacks: the ones written before the two rules keep their proof."""
+    repo, c = toy
+    put(repo, "tests/test_body.py", "import toy\n\n\ndef test_body():\n    assert toy.double(2) == 4\n")
+    held = row("tests/test_body.py::test_body", c["fix"])
+    put(repo, "ci/regressions.json", json.dumps([held]))
+    line = commit(repo, "the line, with its row")
+    git(repo, "update-ref", "refs/remotes/origin/main", c["fix"])  # and main has its fix since
+    assert run_prove(repo, capsys, [held])[0] == 1
+    monkeypatch.setattr(reg, "_BEFORE_THE_RULES", (line,))
+    code, out = run_prove(repo, capsys, [held])
+    assert code == 0, out
+    git(repo, "update-ref", "refs/remotes/origin/main", c["head"])
+    other = row("tests/test_body.py::test_body", c["head"])  # the same test with another fix is not the row the line held
+    assert "the fix %s is already on main" % c["head"][:12] in run_prove(repo, capsys, [other])[1]
+    added = row("tests/test_toy.py::test_the_value_is_two", c["fix"])  # not a row of that line
+    code, out = run_prove(repo, capsys, [held, added])
+    assert code == 1 and "test_the_value_is_two): the fix %s is already on main" % c["fix"][:12] in out, out
+
+
+def test_the_rows_from_before_the_rules_are_read_from_commits_and_from_nothing_that_moves():
+    assert reg._BEFORE_THE_RULES and all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in reg._BEFORE_THE_RULES)
+
+
+def test_without_main_in_the_checkout_the_age_of_a_fix_is_not_guessed(toy, capsys):
+    repo, c = toy
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    code, out = run_prove(repo, capsys, [row("tests/test_toy.py::test_the_value_is_two", c["fix"])])
+    assert code == 1 and "origin/main is not in this checkout" in lines_of(out)[0], out
 
 
 def test_a_test_that_passes_on_the_parent_is_red(toy, capsys):
@@ -197,8 +302,10 @@ def test_an_unknown_fix_is_red(toy, capsys):
 
 def test_a_fix_the_clone_lacks_is_fetched_from_origin(toy, tmp_path, capsys):
     repo, c = toy
+    git(repo, "checkout", "-q", "-b", "change")  # the change is a branch of the origin, and main is where it was before it
+    git(repo, "branch", "-q", "-f", "main", git(repo, "rev-parse", "refs/remotes/origin/main"))
     clone = tmp_path / "clone"
-    git(tmp_path, "clone", "-q", "--depth=1", repo.as_uri(), str(clone))
+    git(tmp_path, "clone", "-q", "--depth=1", "--no-single-branch", repo.as_uri(), str(clone))
     assert git(clone, "rev-parse", "--is-shallow-repository") == "true"
     assert subprocess.run(["git", "-C", str(clone), "cat-file", "-e", c["fix"] + "^{commit}"]).returncode != 0
     code, out = run_prove(clone, capsys, [row("tests/test_toy.py::test_the_value_is_two", c["fix"])])
@@ -574,6 +681,7 @@ def series(tmp_path):
     put(repo, "tools/engine.py", "VALUE = 1\n")
     put(repo, "tools/tests/conftest.py", "import pytest\n\n\n" + "\n".join(["@pytest.fixture", "def two():", "    return 2", ""]))
     c1 = commit(repo, "the defect")
+    git(repo, "update-ref", "refs/remotes/origin/main", c1)
     put(repo, "tools/engine.py", "VALUE = 2\n")
     c2 = commit(repo, "the fix")
     put(repo, "tools/tests/_helper.py", "EXPECTED = 2\n")
@@ -1048,6 +1156,7 @@ def fix_repo(tmp_path, before, fix):
     for rel, text in before.items():
         put(repo, rel, text)
     c1 = commit(repo, "the defect")
+    git(repo, "update-ref", "refs/remotes/origin/main", c1)  # main is where it was before the change that fixes
     for rel, text in fix.items():
         put(repo, rel, text)
     c2 = commit(repo, "the fix")
@@ -1181,7 +1290,7 @@ def racy(tmp_path):
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
     put(repo, "README.md", "racy\n")
-    commit(repo, "start")
+    git(repo, "update-ref", "refs/remotes/origin/main", commit(repo, "start"))
     return repo
 
 

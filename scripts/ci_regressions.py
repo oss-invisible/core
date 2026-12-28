@@ -133,6 +133,10 @@ one test in it; without a title every test of the file counts).
         that one id with PY from the root of the temporary tree as the working directory, with PYTHONPATH=<tree>/src when the tree has a
         src/ folder, so the parent's code is what the test imports (a test computes its repository root from its own file, so the copy in
         the parent tree reads the parent's code), and `-o addopts=`. The test must FAIL by assertion: an import, collection or setup error is no proof (core #371).
+        For a new row that is a failed assert, a raised AssertionError or an expected exception that was not raised: any other exception in the
+        body (an ImportError, an AttributeError, a NameError on code the parent does not have) is red. The `fix` of a new row must not be on
+        origin/main already, and must change more than the row's test, the registry and documents. The rows that the engine lines named in
+        `_BEFORE_THE_RULES` already hold, the same test and fix, are proved by the older rule: any failure of the test, any fix.
         A test that passes on the parent is red ("this test
         does not prove the defect"), and so is one that cannot run at all (an id the file does not hold, a timeout). A row whose fix is in
         another repository is listed as proved by that repository's pull request and is not red. A `tree:` id cannot be proved here and is
@@ -1318,6 +1322,25 @@ def _junit_phases(junit: Path) -> tuple[int, int]:
     return (sum(1 for c in cases if c.find("failure") is not None), sum(1 for c in cases if c.find("error") is not None))
 
 
+# What pytest writes at the start of the <failure> message of a call that failed by assertion: a rewritten `assert`, an AssertionError
+# (`assert` with a message, unittest, `pytest.raises(match=)`), and a `pytest.raises` or `pytest.warns` that nothing met.
+_BY_ASSERTION = re.compile(r"assert |AssertionError(:|$)|Failed: DID NOT ")
+
+
+def _not_by_assertion(junit: Path) -> str | None:
+    """None when a failed case of the junit file failed by assertion; else the first line of what the first failed case raised. An
+    error of the call phase (ImportError, AttributeError, NameError, TypeError) says that the old code lacks something, not that it
+    has the defect."""
+    try:
+        cases = list(ET.parse(junit).getroot().iter("testcase"))
+    except (OSError, ET.ParseError):
+        return "no junit file"
+    said = [(f.get("message") or "").strip() for case in cases for f in case.findall("failure")]
+    if any(_BY_ASSERTION.match(message) for message in said):
+        return None
+    return (said[0].splitlines() or ["no message"])[0][:160] if said else "no failed case"
+
+
 def _missing_fixture(junit: Path) -> str | None:
     """The name X of the first "fixture 'X' not found" that pytest wrote as an error in the junit file, or None."""
     try:
@@ -1358,7 +1381,7 @@ def _holds_on_head(test: str, root: Path, python: str, plugin: list[str]) -> tup
     return run.returncode == 0 and ran, tail
 
 
-def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
+def _prove_pytest(row: dict, root: Path, python: str, any_failure: bool = False) -> tuple[bool, str]:
     """(proved, what happened) for one pytest row whose fix is in this repository: its test runs on the parent of the fix."""
     test = row["test"]
     sha = row["fix"].partition("@")[2]
@@ -1413,6 +1436,11 @@ def _prove_pytest(row: dict, root: Path, python: str) -> tuple[bool, str]:
         if run.returncode in (1, 2):
             failed, errored = _junit_phases(junit)
             if failed:
+                other = None if any_failure else _not_by_assertion(junit)
+                if other is not None:
+                    return False, ("not a proof: on the parent %s the test fails, but not by assertion (%s); an error says that something is "
+                                   "missing, not what the defect does: the test must fail on an `assert` or on a `pytest.raises` that "
+                                   "nothing meets" % (parent[:12], other))
                 if forced is None:
                     return True, "it fails on the parent %s (as required): %s" % (parent[:12], tail)
                 held, why = _holds_on_head(test, root, python, plugin)
@@ -1967,11 +1995,13 @@ def _junit_hint(what: str) -> str:
     return "%s junit holds a failed case of this id" % m.group(1) if m else "junit artifact holds a failed case of this id"
 
 
-def _prove_one(row: dict, root: Path, python: str, run=_run_cmd, os_name: str | None = None) -> tuple[bool, str]:
-    """(proved, what happened) for one row whose fix is in this repository."""
+def _prove_one(row: dict, root: Path, python: str, run=_run_cmd, os_name: str | None = None,
+               any_failure: bool = False) -> tuple[bool, str]:
+    """(proved, what happened) for one row whose fix is in this repository. `any_failure`: a row written before a proof had to fail by
+    assertion."""
     kind = kind_of(row["test"])
     if kind == "pytest":
-        return _prove_pytest(row, root, python)
+        return _prove_pytest(row, root, python, any_failure)
     if kind == "node":
         return _prove_node(row, root)
     if is_compile_gtest(row):
@@ -1982,6 +2012,54 @@ def _prove_one(row: dict, root: Path, python: str, run=_run_cmd, os_name: str | 
     if kind == "compile":
         return _prove_compile(row, root, run, os_name)
     return False, "a %s id cannot be proved here: only a pytest, node:, gtest:, xpcshell: or compile: id can" % kind
+
+
+# ---------------------------------------------------------------- what a new row must show (2026-12-28)
+
+# The heads of the engine lines when the two rules below arrived: a row one of these registries holds was written before them, and a
+# round of its line proves it as it was proved then. A commit cannot be rewritten, so nothing can be added to this set later.
+_BEFORE_THE_RULES = ("12ec5b24cfee0eb0d7c8c09e31d25eef731db812", "3f751358aca6106e97500541397dfbf6f342d38a",
+                     "2a7e6dc69c59c337a31b1c991ad05729a4070125")
+
+_MAIN = "refs/remotes/origin/main"
+
+
+def _rows_before_the_rules(root: Path) -> set[tuple[str, str]]:
+    """(test, fix) of every row of the registries of `_BEFORE_THE_RULES`. A commit the clone lacks exempts nothing."""
+    held: set[tuple[str, str]] = set()
+    for sha in _BEFORE_THE_RULES:
+        got = _git_out(root, "show", sha + ":ci/regressions.json")
+        if got.returncode == 0:
+            held.update((r.get("test"), r.get("fix")) for r in json.loads(got.stdout))
+    return held
+
+
+def _not_of_the_change(root: Path, test: str, sha: str) -> str:
+    """"" when `sha` can be the fix of a new pytest or node: row; else why not. The test runs on the parent of the fix, so a fix chosen
+    at will proves the defect of some other day: it must be a commit of the change under judgement (not on main yet) and it must change
+    the product or a check, not only the test of the row, the registry and documents."""
+    parent, why = _resolve_parent(root, sha)
+    if parent is None:
+        return why
+    main = _git_out(root, "rev-parse", "--verify", "-q", _MAIN + "^{commit}")
+    if main.returncode != 0:
+        return "origin/main is not in this checkout, so it cannot be decided whether the fix %s is a commit of this change" % sha[:12]
+    main_sha = main.stdout.strip()
+    absent, why = _fix_is_absent(_run_cmd, root, sha, main_sha)
+    if not absent:
+        if _git_out(root, "merge-base", "--is-ancestor", sha, main_sha).returncode == 0:
+            return ("the fix %s is already on main: the fix of a new row is a commit of the change that corrects the defect, so that the "
+                    "test runs on the code that change replaced" % sha[:12])
+        return "it cannot be decided whether main already holds the fix %s" % sha[:12]
+    changed, why = _fix_files(root, parent, sha)
+    if changed is None:
+        return why
+    own = node_path(test) if kind_of(test) == "node" else test.split("::")[0]
+    if not [name for name in changed
+            if not (name == own or name.endswith("/" + own) or name == "ci/regressions.json" or name.endswith(".md"))]:
+        return ("the fix %s changes only the test, the registry or documents: name the commit that changes the product or the check "
+                "that the test proves" % sha[:12])
+    return ""
 
 
 # ---------------------------------------------------------------- red-run: the same proof for a test that no registry row holds
@@ -2100,6 +2178,7 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
     lines: list[str] = []
     problems: list[str] = []
     cases: list[tuple[str, str | None]] = []  # (test id, the failure text or None)
+    before = _rows_before_the_rules(root) if fresh or filled else set()
     for row, late in [(r, False) for r in fresh] + [(r, True) for r in filled]:
         test = row.get("test")
         fix = row.get("fix")
@@ -2123,7 +2202,9 @@ def prove(registry: str, main_registry: str | None, repo: str, root: Path, pytho
             if os_name not in (None, system):
                 lines.append("%s: its %s proof is judged on the %s leg" % (test, "filled" if late else "compile", system))
                 continue
-        ok, what = _prove_one(row, root, python, run, system)
+        old = (test, fix) in before
+        why = "" if late or old or kind_of(test) not in ("pytest", "node") else _not_of_the_change(root, test, sha)
+        ok, what = (False, why) if why else _prove_one(row, root, python, run, system, any_failure=old)
         if ok:
             lines.append("OK %s: %s" % (test, what))
             cases.append((test, None))
