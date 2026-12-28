@@ -1442,7 +1442,7 @@ jobs:
   gate:
     needs: [noreply-identity, tests, images, user-install, regressions-prove, zone-names-are-the-ones-of-windows, msix-host, arm64-host, branding-is-retail, repair-through-the-installer,
             wheel-carries-the-tables, default-selection-stays-inside, default-selection-stays-inside-windows,
-            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, package-round, short, published-names]
+            engine-born-in-the-job, linux-deps-headless, headless-display, wrapper-job-needed, wrapper-on-this-core, wrapper-unit-on-this-core, wide-judge-piece, wide-judge, package-dist, package-round, published-names, short]
     if: always()
     runs-on: ubuntu-latest
     permissions:

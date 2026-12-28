@@ -132,7 +132,7 @@ def appended(job):
 
 
 @pytest.mark.parametrize("change", [
-    pytest.param(replaced(r", published-names\]", "]"), id="out of the needs of gate"),
+    pytest.param(replaced(r", published-names(?=[,\]])", ""), id="out of the needs of gate"),
     pytest.param(replaced(r"\n  published-names:\n", "\n  other-name:\n"), id="no job of that name"),
     pytest.param(replaced(r"\n  published-names:\n", "\n  published-names:\n    if: false\n"), id="skipped"),
     pytest.param(replaced(r"\n  published-names:\n", "\n  published-names:\n    needs: short\n"), id="waits for a job"),
