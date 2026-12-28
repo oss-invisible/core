@@ -1131,6 +1131,9 @@ jobs:
           GH_TOKEN: ${{ steps.engine-key.outputs.token }}
           FORK_PR: ${{ !(github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
           BASE_REF: ${{ github.base_ref }}
+          # empty here: only publish.yml is called with them, and the step is the same text in both
+          DRY_RUN: ${{ inputs.dry_run }}
+          REPLAY: ${{ inputs.replay }}
         run: bash scripts/verify_series_run.sh
       # THE KEY OF THE ROUND (scripts/ci_round_key.py): a pull request and the merge queue record their verdict with it, the queue and a push to
       # main compare it. The job must not be skippable: a key is computed only on those three, and an upload with no file uploads nothing.
