@@ -1,0 +1,37 @@
+# The lists that excuse something and the registries: `<owner/repo or *> <path> [mode]` (verdict.py, rules 2 and 3).
+# mode: `new` (default) every entry and value; `field:<name>` the rows that gain or change this field; `py:<NAMES>` the module constants;
+# `bounds:<key>+|-|~<n>,...` the numbers of a judge that may only tighten; `new@<key>` only what is under that key.
+# `rows[@<key>][:<field>+|*,...]` a registry: every row stays; a field marked `+` may gain entries or go up, `*` may change.
+* ci/regressions.json rows:os+,why_os*
+oss-invisible/engine tools/regressions.json rows:os+,why_os*
+oss-invisible/firefox_antidetect_patch tools/regressions.json rows:os+,why_os*
+oss-invisible/playwright ci/required-suites.json rows:min_tests+,tests+,note*
+oss-invisible/core ci/release-gate-perimeter.json rows@checks:proved_by+
+oss-invisible/core ci/release-gate-perimeter.json new@exceptions
+oss-invisible/core ci/pytest-os.json rows
+oss-invisible/core ci/allowed-skips.json
+oss-invisible/core ci/runs-in-no-job.json
+oss-invisible/core ci/unrun-tests.json
+oss-invisible/core ci/juggler-unexercised.json
+oss-invisible/core ci/no-seconds-exceptions.json
+oss-invisible/core ci/real-sites-exceptions.json
+oss-invisible/core ci/mozilla-defects.json
+oss-invisible/playwright ci/retired-tests.json
+oss-invisible/playwright ci/mozilla-defects.json
+oss-invisible/playwright ci/two-looks.json bounds:margin+,noise+,between_runs+,doubt+,red+,copies-,more-,rounds-,share~1,fixed~0
+oss-invisible/playwright_mcp ci/unrun-tests.json
+oss-invisible/engine tools/open-defects.json field:closed_by
+oss-invisible/engine tools/open_defects.py py:WITHDRAWN,ACCEPTED_FOR_79,ACCEPTED_FOR_80,LAST_RELEASE_WITH_ACCEPTED
+oss-invisible/engine tools/unrun-tests.json
+oss-invisible/engine tools/no-seconds-exceptions.json
+oss-invisible/engine tools/real-sites-exceptions.json
+oss-invisible/engine tools/mozilla-defects.json
+oss-invisible/engine tools/failure-scan-exemptions.json
+oss-invisible/engine tools/hook-budget-raises.json
+oss-invisible/engine tools/removed-budget.json
+oss-invisible/firefox_antidetect_patch tools/open-defects.json field:closed_by
+oss-invisible/firefox_antidetect_patch tools/open_defects.py py:WITHDRAWN,ACCEPTED_FOR_79,ACCEPTED_FOR_80,LAST_RELEASE_WITH_ACCEPTED
+oss-invisible/firefox_antidetect_patch tools/unrun-tests.json
+oss-invisible/firefox_antidetect_patch tools/no-seconds-exceptions.json
+oss-invisible/firefox_antidetect_patch tools/real-sites-exceptions.json
+oss-invisible/firefox_antidetect_patch tools/mozilla-defects.json
