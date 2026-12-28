@@ -2,7 +2,7 @@
 
 A verdict reused on another image, another package or another download proves nothing, and nothing says so afterwards. So: each part moves the
 key, a part that cannot be read leaves it empty (nothing is reused), and ci.yml is held to the lists of the script: the labels of the job
-`images`, the version of the resolver, and every `pip install` and every download of the round naming something the key covers.
+`images`, the version of the resolver, every install command of the round having its own set and every download being in the key.
 """
 from __future__ import annotations
 
@@ -114,10 +114,31 @@ def test_the_wrapper_and_its_commit_move_the_key_of_the_wrapper_alone(tmp_path):
 def test_what_is_resolved_is_what_the_steps_install(tmp_path):
     world = World()
     _keys(tmp_path, world)
-    core, wrapper = world.asked
-    assert {"requests[socks]>=2", "pytest>=8", "hatchling", *rk.EXTRA} <= set(core)
-    assert "greenlet" in wrapper and "h2" in wrapper and "playwright==1.61.0" in wrapper
-    assert not [r for r in wrapper if r.startswith("invisible") or r == "playwright==1.60.0"], wrapper
+    core, wrapper = rk.requirement_sets(PYPROJECT), rk.wrapper_requirement_sets(WRAPPER_PYPROJECT, "1.61.0\n")
+    assert world.asked == [*core.values(), *wrapper.values()]
+    assert len(core) == len(rk.INSTALLS) and len(wrapper) == len(rk.WRAPPER_INSTALLS)
+    assert core["."] == ["requests[socks]>=2"] and core[".[dev]"] == ["requests[socks]>=2", "pytest>=8"]
+    assert core["build-system"] == ["hatchling", rk.EDITABLE] and core["pip build hatchling"] == ["pip", "build", "hatchling"]
+    assert wrapper["wrapper/.[dev]"] == ["greenlet", "playwright==1.60.0", "h2"], "the core is the tree, not a package of the index"
+    assert wrapper["playwright==pin"] == ["playwright==1.61.0"]
+
+
+def test_a_constraint_of_one_install_does_not_hide_what_another_gets(tmp_path):
+    """The dev extra can hold a package back that `pip install pip build hatchling` gets at its newest: resolved as one set, only the held
+    version would be in the key, and a new newest one would change nothing."""
+    world, newest = World(), ["2.8.1"]
+    git = world.run
+
+    def run(argv, **kwargs):
+        if argv[0] == "git":
+            return git(argv, **kwargs)
+        held = "pytest>=8" in Path(argv[3]).read_text(encoding="utf-8").splitlines()
+        return subprocess.CompletedProcess(argv, 0, stdout=f"urllib3=={'1.26.0' if held else newest[0]}\n")
+
+    world.run = run
+    before = _keys(tmp_path, world)["core"]
+    newest[0] = "2.8.2"
+    assert _keys(tmp_path, world)["core"] != before
 
 
 @pytest.mark.parametrize("image", [None, "", "-20261213.1", "ubuntu24-"])
@@ -212,9 +233,9 @@ def _yaml(path: str) -> dict:
     return yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))
 
 
-def _round_steps() -> list[tuple[str, str]]:
-    """(file, run) of every step of ci.yml, of the local workflows it calls and of the local actions they use."""
-    found, seen, todo = [], set(), [".github/workflows/ci.yml"]
+def _round() -> tuple[list[tuple[str, str]], list[str]]:
+    """([(file, run of a step)], [every `uses:` of another repository]) of ci.yml, of the local workflows it calls and of their local actions."""
+    runs, calls, seen, todo = [], [], set(), [".github/workflows/ci.yml"]
     while todo:
         path = todo.pop()
         if path in seen:
@@ -223,32 +244,94 @@ def _round_steps() -> list[tuple[str, str]]:
         data = _yaml(path)
         jobs = data.get("jobs")
         groups = [job.get("steps") or [] for job in jobs.values()] if jobs else [data["runs"]["steps"]]
-        calls = [job["uses"] for job in (jobs or {}).values() if job.get("uses")]
+        used = [job["uses"] for job in (jobs or {}).values() if job.get("uses")]
         for step in (s for group in groups for s in group):
             if step.get("uses"):
-                calls.append(step["uses"])
+                used.append(step["uses"])
             if step.get("run"):
-                found.append((path, step["run"]))
-        for uses in calls:
+                runs.append((path, step["run"]))
+        for uses in used:
             if uses.startswith("./.github/workflows/"):
                 todo.append(uses[2:])
             elif uses.startswith("./.github/actions/"):
                 todo.append(uses[2:] + "/action.yml")
+            elif not uses.startswith("actions/"):     # the actions of GitHub install nothing from an index
+                calls.append(uses)
+    return runs, calls
+
+
+#: What each workflow or action of another repository that the round calls installs from the index, one tuple per command. Named with the
+#: commit: a new one is read again.
+INSTALLS_OF_CALLS = {
+    # `pip install playwright==<pin>` on a cache miss, where the call names a wrapper ref; its .deb files are in a cache entry the image names.
+    "oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53": [("playwright==pin",)],
+}
+PIN_WORD = "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
+OTHER_INSTALLERS = re.compile(r"(?<![`\w-])(?:apt(?:-get)?(?: [^\s;&|]+)*? install|(?:brew|choco|winget|cargo|gem|dnf|zypper|pipx|conda) install"
+                              r"|(?:npm|yarn|pnpm) (?:i|ci|add|install)|npx|uvx|uv (?:pip install|tool|add|sync|run))(?![\w-])")
+
+
+def pip_sets(rest: str, tree: str) -> list[tuple[str, ...]] | None:
+    """The sets of `pip install <rest>`: one resolution of its words, and the build of the tree where one of them is a tree."""
+    words, built, alone = [], False, False
+    for word in shlex.split(rest):
+        if word == "-e":
+            built = True
+        elif word == "--no-deps":
+            alone = True
+        elif word in ("--upgrade", "--quiet", "--force-reinstall"):
+            continue
+        elif word.startswith("-"):
+            return None                               # an option that changes what is installed
+        elif word == "$DIST/*.whl":
+            continue                                  # the wheels of a candidate line: test_the_round_installs_no_wheel_of_a_line
+        elif word == PIN_WORD:
+            words.append("playwright==pin")
+        elif word == "." or word.startswith(".["):
+            words.append(tree + word)
+            built = True
+        else:
+            words.append(word)
+    if alone:                                         # --no-deps: nothing from the index but what builds the tree
+        return [(tree + "build-system",)] if built and words == [tree + "."] else None
+    return ([tuple(words)] if words else []) + ([(tree + "build-system",)] if built else [])
+
+
+def installs_of(script: str) -> list[tuple[str, list[tuple[str, ...]] | None]]:
+    """[(command, the sets it needs, or None where the key cannot name them)] of one script of the round."""
+    found = []
+    for line in script.replace("\\\n", " ").split("\n"):
+        if line.strip().startswith("#"):
+            continue
+        tree = "wrapper/" if re.match(r"\s*\(\s*cd wrapper\s*&&", line) else ""
+        for part in re.split(r"\s#|;|&&|\|\||\s\|\s|\s\d?>>?", line):
+            command = part.strip()
+            pip = re.search(r"(?<![`\w-])(?<!uv )pip3? install(?![\w-])", command)
+            if pip:
+                found.append((command, pip_sets(command[pip.end():].rstrip(")"), tree)))
+            elif re.search(r"(?<![\w-])python3? -m build(?![\w-])", command):
+                found.append((command, [] if "--no-isolation" in command else [("build-system",)]))
+            elif OTHER_INSTALLERS.search(command):
+                # apt with --no-download installs the files the linux-deps job put in the run: nothing is asked of a mirror.
+                found.append((command, [] if re.search(r"\bapt(-get)?\s", command) and "--no-download" in command else None))
     return found
 
 
-def _installed(run: str) -> list[str]:
-    """The package names a shell text installs with pip; paths and wheels are the tree's or an artifact the tree names."""
-    names = []
-    for line in run.splitlines():
-        if line.strip().startswith("#"):
+def unresolved(runs, calls) -> tuple[list[str], set]:
+    """(the faults, the sets the round needs)."""
+    known = {frozenset(words) for words in rk.INSTALLS + rk.WRAPPER_INSTALLS}
+    listed = [(path, command, sets) for path, script in runs for command, sets in installs_of(script)]
+    listed += [("uses", used, INSTALLS_OF_CALLS.get(used)) for used in calls]
+    faults, needed = [], set()
+    for path, command, sets in listed:
+        if sets is None:
+            faults.append(f"{path}: {command}: not an install the key can name")
             continue
-        for tail in line.split("pip install")[1:]:
-            for token in shlex.split(re.split(r"&&|\|\||;|\s\|\s", tail)[0]):
-                name = re.split(r"[\s\[<>=!~;@]", token.rstrip(")"), maxsplit=1)[0].lower().replace("_", "-")
-                if name and not name.startswith(("-", ".")) and "/" not in name:
-                    names.append(name)
-    return names
+        for words in sets:
+            needed.add(frozenset(words))
+            if frozenset(words) not in known:
+                faults.append(f"{path}: {command}: no set of the key resolves {' '.join(words)}")
+    return faults, needed
 
 
 def _downloaded(run: str) -> list[str]:
@@ -256,36 +339,64 @@ def _downloaded(run: str) -> list[str]:
             for url in re.findall(r"https?://[^\s\"'|]+", line)]
 
 
-def _covered() -> set[str]:
-    declared = rk.requirements((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    return {rk._named(r) for r in declared} | {"playwright", rk.UV.split("==")[0]}
-
-
 #: The one thing a step of the round fetches by hand: the installer of the latest uv (one per system), whose tag is in the key.
 FETCHED = {"https://astral.sh/uv/install.sh", "https://astral.sh/uv/install.ps1"}
 
 
 def test_the_round_is_read_whole():
-    files = {path for path, _ in _round_steps()}
+    files = {path for path, _ in _round()[0]}
     assert {".github/workflows/ci.yml", ".github/workflows/wrapper-on-this-core.yml", ".github/workflows/wrapper-unit-on-this-core.yml",
             ".github/workflows/user-install.yml", ".github/actions/engine-candidate/action.yml"} <= files, files
 
 
-def test_every_package_a_step_of_the_round_installs_is_in_the_key():
-    covered = _covered()
-    wrong = sorted({f"{path}: {name}" for path, run in _round_steps() for name in _installed(run) if name not in covered})
-    assert not wrong, f"add them to EXTRA of scripts/ci_round_key.py or to pyproject.toml: {wrong}"
+def test_every_install_of_the_round_has_its_own_set_in_the_key():
+    faults, needed = unresolved(*_round())
+    assert faults == [], "add the set to INSTALLS or WRAPPER_INSTALLS of scripts/ci_round_key.py"
+    assert needed == {frozenset(words) for words in rk.INSTALLS + rk.WRAPPER_INSTALLS}, "a set of the key that no command installs"
+
+
+@pytest.mark.parametrize("script, fault", [
+    ("pip install requests-mock==1.0", "resolves requests-mock==1.0"),
+    ('python -m pip install "$EXTRA_PACKAGE"', "resolves $EXTRA_PACKAGE"),
+    ("python -m pip install --upgrade build twine", "resolves build twine"),
+    ('(cd wrapper && python -m pip install ".[dev]" requests)', "resolves wrapper/.[dev] requests"),
+    ("pip install -r requirements.txt", "not an install the key can name"),
+    ("uv pip install --system ruff", "not an install the key can name"),
+    ("sudo apt-get install -y jq", "not an install the key can name"),
+    ("npm install -g prettier", "not an install the key can name"),
+    ("uvx ruff check", "not an install the key can name"),
+])
+def test_an_install_without_its_set_is_caught(script, fault):
+    runs, calls = _round()
+    faults, _ = unresolved(runs + [(".github/workflows/ci.yml", "set -e\n" + script + "\n")], calls)
+    assert len(faults) == 1 and fault in faults[0], faults
+
+
+def test_a_call_at_a_commit_nobody_read_is_caught():
+    runs, calls = _round()
+    faults, _ = unresolved(runs, calls + ["oss-invisible/playwright/.github/workflows/linux-deps.yml@" + "0" * 40])
+    assert len(faults) == 1 and "not an install the key can name" in faults[0], faults
+
+
+def test_the_round_installs_no_wheel_of_a_line():
+    """`pip install "$DIST"/*.whl` of the action engine-candidate has no set: it runs only for a call that asks for a wheel, and none does."""
+    steps = [step for path in (".github/workflows/ci.yml", ".github/workflows/wrapper-on-this-core.yml",
+                               ".github/workflows/wrapper-unit-on-this-core.yml", ".github/workflows/user-install.yml")
+             for job in _yaml(path)["jobs"].values() for step in job.get("steps") or []
+             if step.get("uses") == "./.github/actions/engine-candidate"]
+    assert steps
+    for step in steps:
+        asked = step.get("with") or {}
+        assert asked.get("core") == "false" and asked.get("wrapper", "false") == "false", step
 
 
 def test_every_download_of_the_round_is_in_the_key():
-    wrong = sorted({f"{path}: {url}" for path, run in _round_steps() for url in _downloaded(run) if url not in FETCHED})
+    wrong = sorted({f"{path}: {url}" for path, run in _round()[0] for url in _downloaded(run) if url not in FETCHED})
     assert not wrong, f"a download by a moving name must move the key (scripts/ci_round_key.py, LATEST_OF): {wrong}"
 
 
-def test_a_package_or_a_download_outside_the_key_is_seen():
-    text = ('python -m pip install --upgrade pip requests-mock==1.0 "$EXTRA_PACKAGE"\n(cd w && pip install -e ".[dev]" "$DIST"/*.whl)\n'
-            "curl -sSf https://example.com/tool.sh | sh\n# pip install commented-out\n")
-    assert [n for n in _installed(text) if n not in _covered()] == ["requests-mock", "$extra-package"]
+def test_a_download_outside_the_key_is_seen():
+    text = "curl -sSf https://example.com/tool.sh | sh\n# curl https://example.com/commented\n"
     assert [u for u in _downloaded(text) if u not in FETCHED] == ["https://example.com/tool.sh"]
 
 

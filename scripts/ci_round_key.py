@@ -8,8 +8,10 @@
 scripts/ci_reuse_verdict.py reuses the merge queue's verdict on main only where this key is the same: the tree (the judge and the lists
 are files of it: `./` actions, ci/), the image of every machine the round runs on (read by the job `images`), the version of every package a step
 installs (the core has no lock file, so they are resolved here, for every platform and Python), the things a job downloads by a moving name, and
-for the wrapper's jobs the wrapper's commit and what it installs. A part that cannot be read leaves the key empty, and an empty key reuses
-nothing; the script never fails the run for it. Tested by tests/test_ci_round_key.py.
+for the wrapper's jobs the wrapper's commit and what it installs. Every install command of the round is resolved on its own: resolved
+together, a constraint of one holds a package back and the key misses the version another command gets. A part that cannot be read leaves the
+key empty, and an empty key reuses nothing; the script never fails the run for it. Tested by tests/test_ci_round_key.py, which also reads the
+workflows and refuses an install command with no set here.
 
 The wrapper's commit is the one the rule of scripts/wrapper_on_this_core.py chooses, asked here a second time: the step that resolves the commit
 of the legs has to be the last of its job, after the decision this key feeds. A wrapper key exists only where the round tries the wrapper's
@@ -47,8 +49,27 @@ LABELS = ("ubuntu-latest", "ubuntu-24.04", "windows-latest", "windows-2025", "wi
 UV = "uv==0.14.0"
 #: The lowest Python the core accepts: `--universal` then covers every platform and every later Python.
 PYTHON = "3.11"
-#: Installed by a step of the round, beyond what the project declares.
-EXTRA = ("pip", "build", "packaging", "pyyaml==6.0.3")
+#: One set for every way a step of the round installs from the index, worded as the command words it. `.` and `.[dev]` are the core's
+#: dependencies, `build-system` the isolated environment that builds the tree (`pip install .`, `-e`, `uv build`).
+INSTALLS = (
+    ("pip",),
+    (".",),
+    (".[dev]",),
+    (".[dev]", "hatchling"),
+    ("build-system",),
+    ("pip", "build", "hatchling"),
+    ("pip", "pytest", "packaging"),     # user-install.yml
+    (UV,),
+    ("pyyaml==6.0.3",),                 # the actions workflow-rules and workflow-map
+)
+#: What the wrapper's jobs install beyond those: from the wrapper's pyproject at its commit, and the Playwright it pins.
+WRAPPER_INSTALLS = (
+    ("wrapper/.[dev]",),                # the core is there already: it is the tree
+    ("wrapper/build-system",),
+    ("playwright==pin",),               # scripts/playwright_pin.txt of the wrapper
+)
+#: What hatchling asks for on top of the build requirements, for an editable install.
+EDITABLE = "editables~=0.3"
 SERIES = "oss-invisible/firefox_antidetect_patch"
 WRAPPER = "oss-invisible/playwright"
 #: What a job downloads by a moving name: the latest release of these repositories.
@@ -73,18 +94,27 @@ def _named(requirement: str) -> str:
     return re.split(r"[\s\[<>=!~;@]", requirement.strip(), maxsplit=1)[0].lower().replace("_", "-")
 
 
-def requirements(pyproject_text: str) -> list[str]:
-    """What the steps of the round install from a project: its dependencies, its `dev` extra and its build system."""
+def _sets(installs: tuple, of_tree: dict) -> dict[str, list[str]]:
+    return {" ".join(words): [requirement for word in words for requirement in of_tree.get(word, [word])] for words in installs}
+
+
+def requirement_sets(pyproject_text: str) -> dict[str, list[str]]:
+    """{the words of a command of INSTALLS: what it asks the index for}."""
     data = tomllib.loads(pyproject_text)
     project = data.get("project", {})
-    found = list(project.get("dependencies", [])) + list(project.get("optional-dependencies", {}).get("dev", []))
-    return found + list(data.get("build-system", {}).get("requires", [])) + list(EXTRA)
+    runtime = list(project.get("dependencies", []))
+    return _sets(INSTALLS, {".": runtime, ".[dev]": runtime + list(project.get("optional-dependencies", {}).get("dev", [])),
+                            "build-system": list(data.get("build-system", {}).get("requires", [])) + [EDITABLE]})
 
 
-def wrapper_requirements(pyproject_text: str, playwright_pin: str) -> list[str]:
-    """The wrapper's, without the core (it is the tree) and without its own Playwright line: the step installs the pinned one."""
-    kept = [r for r in requirements(pyproject_text) if _named(r) not in ("invisible-core", "playwright")]
-    return kept + [f"playwright=={playwright_pin.strip()}"]
+def wrapper_requirement_sets(pyproject_text: str, playwright_pin: str) -> dict[str, list[str]]:
+    """{the words of a command of WRAPPER_INSTALLS: what it asks the index for}, without the core, which is the tree."""
+    data = tomllib.loads(pyproject_text)
+    project = data.get("project", {})
+    dev = list(project.get("dependencies", [])) + list(project.get("optional-dependencies", {}).get("dev", []))
+    return _sets(WRAPPER_INSTALLS, {"wrapper/.[dev]": [r for r in dev if _named(r) != "invisible-core"],
+                                    "wrapper/build-system": list(data.get("build-system", {}).get("requires", [])) + [EDITABLE],
+                                    "playwright==pin": [f"playwright=={playwright_pin.strip()}"]})
 
 
 def compile_with_uv(reqs: list[str], run=subprocess.run) -> list[str]:
@@ -98,6 +128,11 @@ def compile_with_uv(reqs: list[str], run=subprocess.run) -> list[str]:
     if not lines:
         raise ValueError("uv pip compile named no package")
     return lines
+
+
+def resolved(sets: dict[str, list[str]], run=subprocess.run) -> list[str]:
+    """`command: name==version ; marker`, every set resolved on its own."""
+    return [f"{command}: {line}" for command, wanted in sets.items() for line in compile_with_uv(wanted, run)]
 
 
 def downloads(get, series_ref: str) -> dict[str, str]:
@@ -127,7 +162,7 @@ def keys(root: Path, images_folder: Path, wrapper_sha: str, get, run=subprocess.
     try:
         tree = run(["git", "-C", str(root), "rev-parse", "HEAD^{tree}"], capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
         parts = {"format": FORMAT, "tree": tree, "images": images(images_folder),
-                 "packages": compile_with_uv(requirements((root / "pyproject.toml").read_text(encoding="utf-8")), run),
+                 "packages": resolved(requirement_sets((root / "pyproject.toml").read_text(encoding="utf-8")), run),
                  "downloads": downloads(get, engine_line(root))}
         answer["parts"]["core"], answer["core"] = parts, digest(parts)
     except Exception as err:  # a part that cannot be read proves nothing: no key, no reuse, and the run goes on
@@ -139,7 +174,7 @@ def keys(root: Path, images_folder: Path, wrapper_sha: str, get, run=subprocess.
     try:
         pin = _content(WRAPPER, "scripts/playwright_pin.txt", wrapper_sha, get)
         wparts = {"core": answer["core"], "wrapper": wrapper_sha,
-                  "packages": compile_with_uv(wrapper_requirements(_content(WRAPPER, "pyproject.toml", wrapper_sha, get), pin), run)}
+                  "packages": resolved(wrapper_requirement_sets(_content(WRAPPER, "pyproject.toml", wrapper_sha, get), pin), run)}
         answer["parts"]["wrapper"], answer["wrapper"] = wparts, digest(wparts)
     except Exception as err:
         answer["why"].append(f"no key of the wrapper: {type(err).__name__}: {err}")

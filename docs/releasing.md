@@ -25,8 +25,9 @@ A rule about these workflows lives here; other files link to it.
   (`.github/actions/engine-candidate`).
 - A push to `main` of a commit the merge queue has tested reuses that verdict (`scripts/ci_reuse_verdict.py`) only where the
   queue's green `merge_group` run of that very sha recorded the same key (`scripts/ci_round_key.py`: the tree, the image of
-  every machine the round runs on, which the job `images` reads, the versions of the packages a step installs, since the core
-  has no lock file, what a job downloads by a moving name, and for the wrapper's jobs the wrapper's commit). Then the long
+  every machine the round runs on, which the job `images` reads, the versions each install command of the round would get,
+  resolved one command at a time since the core has no lock file, what a job downloads by a moving name, and for the wrapper's
+  jobs the wrapper's commit). Then the long
   jobs (`tests`, both `default-selection-stays-inside`, `branding-is-retail`, `zone-names-are-the-ones-of-windows`,
   `user-install`) are skipped and declared to `gate`, the wide judge says it has nothing to do, and the wrapper's jobs are not
   asked for when the queue ran them. Another key, a part of it that cannot be read, or a record that is gone (it is kept 7
