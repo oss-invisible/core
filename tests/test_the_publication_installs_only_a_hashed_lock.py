@@ -106,16 +106,24 @@ def test_the_gate_runs_its_scripts_before_the_tools_step_on_a_bare_python():
 
 
 def test_every_round_runs_the_tools_step_on_a_version_the_index_does_not_serve():
-    steps = _jobs("ci.yml")["package-dist"]["steps"]
-    last = steps[-1]
+    job = _jobs("ci.yml")["wheel-carries-the-tables"]
+    last = job["steps"][-1]
     lines = last["run"].splitlines()
-    assert "if" not in last
+    assert "if" not in job and "ubuntu-24.04" in job["strategy"]["matrix"]["os"]
+    assert last["if"] == "matrix.os == 'ubuntu-24.04'"
     assert lines[1].startswith("echo '__version__ = ") and lines[1].endswith('>> "$RUNNER_TEMP/next-version/src/invisible_core/_version.py"')
-    assert lines[2] == 'python "$RUNNER_TEMP/next-version/scripts/release_lock.py" install --core'
+    assert lines[3] == '"$RUNNER_TEMP/tools/bin/python" "$RUNNER_TEMP/next-version/scripts/release_lock.py" install --core'
     gate = _jobs("publish.yml")["gate"]["steps"]
     assert gate[_at(gate, LOCKED)]["run"] == "python scripts/release_lock.py install --core"
-    # The build and the upload of the files come first: the copy at another version reaches neither.
-    assert _at(steps, "python -m build") < _at(steps, "upload-artifact") < len(steps) - 1
+
+
+def test_a_job_that_holds_an_identity_installs_the_list_of_what_it_uses():
+    """`package-dist` signs and builds: the build list. `upload` publishes, and builds the tree again to compare it: the whole list."""
+    build = _jobs("ci.yml")["package-dist"]
+    upload = _jobs("publish.yml")["upload"]
+    assert build["permissions"]["id-token"] == "write" and upload["permissions"]["id-token"] == "write"
+    assert [s["run"] for s in build["steps"] if "release_lock" in str(s.get("run", ""))] == ["python scripts/release_lock.py install --build"]
+    assert [s["run"] for s in upload["steps"] if "release_lock" in str(s.get("run", ""))] == ["python scripts/release_lock.py install --core"]
 
 
 # ── the lock ─────────────────────────────────────────────────────────────────
@@ -150,6 +158,21 @@ def test_the_release_lock_is_what_its_sources_say():
     assert wanted <= set(entries)
 
 
+def test_the_build_lock_is_what_its_source_says_and_part_of_the_release_lock():
+    """The signed files are built with the versions the publication builds them again with, and with nothing that only uploads."""
+    lock = _script("release_lock")
+    written = lock.BUILD_IN_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert written == lock.make_build_in(), "run `python scripts/release_lock.py write`"
+    compiled = lock.BUILD_TXT_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert "# input: ci/py-lock/build.in sha256 %s" % lock.sha256_text(written) in compiled
+    release = lock.TXT_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
+    entries = [block for block in re.split(r"\n(?=[A-Za-z0-9])", compiled) if not block.startswith("#")]
+    assert entries and [block for block in entries if block.strip() not in release] == []
+    names = set(_entries(compiled))
+    assert {"build", "hatchling"} <= names
+    assert not names & {"twine", "editables", "requests", "keyring"}
+
+
 def test_the_lock_holds_no_package_of_ours_so_no_version_of_ours_can_miss_from_the_index():
     lock = _script("release_lock")
     assert [name for name in _entries(lock.TXT_PATH.read_text(encoding="utf-8")) if name.startswith("invisible")] == []
@@ -169,6 +192,8 @@ def test_the_lock_is_installed_with_hashes_and_the_tree_with_nothing_fetched():
     core = lock.commands(core=True)
     assert core[0] == tools[0]
     assert [c[2:] for c in core[1:]] == [["pip", "install", "--no-index", "--no-deps", "--no-build-isolation", "-e", str(lock.ROOT)], ["pip", "check"]]
+    build = lock.commands(core=False, build=True)
+    assert [c[2:] for c in build] == [["pip", "install", "--require-hashes", "--only-binary=:all:", "-r", str(lock.BUILD_TXT_PATH)]]
 
 
 # ── the signed files ─────────────────────────────────────────────────────────

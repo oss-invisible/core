@@ -1,0 +1,4 @@
+# Input of the build lock; `python scripts/release_lock.py write` writes it and build.txt.
+# What builds the files that get signed (build>=1, hatchling>=1).
+build>=1
+hatchling>=1

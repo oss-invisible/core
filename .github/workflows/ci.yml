@@ -319,6 +319,17 @@ jobs:
               sys.exit(1)
           print(f"{passed} cases ran")
           PY
+      # THE TOOLS STEP OF publish.yml ON A VERSION THE INDEX DOES NOT SERVE, which is what the tree of a release is on its day: the lock holds
+      # no package of ours and the core comes from the tree, with nothing fetched. In an environment of its own, and in a job that holds
+      # no permission to sign.
+      - name: the tools of the publication, with the core at a version the index does not serve
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          cp -r . "$RUNNER_TEMP/next-version"
+          echo '__version__ = "9999.0.0"' >> "$RUNNER_TEMP/next-version/src/invisible_core/_version.py"
+          python -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/python" "$RUNNER_TEMP/next-version/scripts/release_lock.py" install --core
+          "$RUNNER_TEMP/tools/bin/python" -c 'import importlib.metadata as m; assert m.version("invisible_core") == "9999.0.0", m.version("invisible_core")'
 
   # THE ENGINE IS BORN INSIDE THE PROCESS'S JOB OBJECT (Windows). The spawn creates
   # it suspended, assigns it and resumes it, so its whole tree, late children
@@ -479,8 +490,9 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
-      # The files that get signed are built with the tools of the publication, from the same lock with hashes.
-      - run: python scripts/release_lock.py install
+      # The files that get signed are built with the tools the publication builds them again with, from a lock with hashes of
+      # their own: a job that signs installs what it uses, and nothing that only uploads.
+      - run: python scripts/release_lock.py install --build
       - run: python -m build --wheel --sdist --no-isolation --outdir dist .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
         with:
@@ -499,14 +511,6 @@ jobs:
       - name: the ledger of the line records every version the index serves
         if: startsWith(github.ref, 'refs/heads/engine/firefox-')
         run: python scripts/release_line.py covered
-      # THE TOOLS STEP OF publish.yml ON A VERSION THE INDEX DOES NOT SERVE, which is what the tree of a release is on its day: the lock holds
-      # no package of ours and the core comes from the tree, with nothing fetched. Last, so it replaces nothing a step above uses.
-      - name: the tools of the publication, with the core at a version the index does not serve
-        run: |
-          cp -r . "$RUNNER_TEMP/next-version"
-          echo '__version__ = "9999.0.0"' >> "$RUNNER_TEMP/next-version/src/invisible_core/_version.py"
-          python "$RUNNER_TEMP/next-version/scripts/release_lock.py" install --core
-          python -c 'import importlib.metadata as m; assert m.version("invisible_core") == "9999.0.0", m.version("invisible_core")'
 
   # ONE CONTEXT FOR THE BRANCH PROTECTION, and that is the reason this job
   # exists. The protection used to list `tests (windows-latest)` and
