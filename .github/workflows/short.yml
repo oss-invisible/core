@@ -14,6 +14,10 @@ permissions:
 
 # the tests below may download the engine: with the job's token, never anonymously
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (tests/test_a_stalled_git_fetch_ends.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
@@ -163,6 +167,7 @@ jobs:
           tests/test_way_in.py
           tests/test_ci_scripts_read_a_command_in_utf8.py
           tests/test_a_step_asks_the_network_more_than_once.py
+          tests/test_a_stalled_git_fetch_ends.py
           tests/test_the_zone_name_is_the_one_windows_shows.py
           tests/test_seal_version.py
           tests/test_the_short_check_runs_the_censuses.py

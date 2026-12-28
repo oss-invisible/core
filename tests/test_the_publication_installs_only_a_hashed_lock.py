@@ -75,7 +75,9 @@ def test_every_job_that_takes_the_files_compares_them_with_the_signed_digests():
     jobs = _jobs("publish.yml")
     takers = {name: job for name, job in jobs.items()
               if any("download-artifact" in str(s.get("uses", "")) and s["with"]["name"] == "verified-dist" for s in job.get("steps", []))}
-    assert sorted(takers) == ["on-index", "rehearse", "release", "upload"]
+    # main-says-the-index takes them to compare the ledger entry with what was signed (version, digest, commit); it can write nothing.
+    assert sorted(takers) == ["main-says-the-index", "on-index", "rehearse", "release", "upload"]
+    assert jobs["main-says-the-index"]["permissions"] == {"contents": "read"}
     for name, job in takers.items():
         steps = job["steps"]
         check = _at(steps, CHECKED)

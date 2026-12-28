@@ -103,7 +103,7 @@ def preflight(wrapper_pull: int | None = None) -> dict:
     version = release_line.tree_version()
     major = version.split(".")[0]
     line = f"release/{major}.x"
-    if branch == "HEAD" or branch.startswith("release/"):
+    if branch == "HEAD" or branch.startswith(("release/", "engine/")):
         raise Stop(f"run it on the branch of the release pull request into {line}, not on `{branch}`")
     git("fetch", "--quiet", "origin", line, branch)
     if git("rev-parse", f"origin/{branch}") != head:

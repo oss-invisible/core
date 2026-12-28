@@ -36,9 +36,6 @@ ONLY_IN_THE_REAL_ROAD = {
     ("upload", "gate, upload, record"): ("upload", "record"),
     ("upload", "commit the ledger entry"): ("record",),
     ("upload", "push the ledger entry"): ("record",),
-    ("follow", "actions/checkout"): ("follow",),
-    ("follow", "actions/create-github-app-token"): ("follow",),
-    ("follow", "the packages that pin the core follow it"): ("follow",),
     ("release", "create the release page for this version"): ("tag", "release"),
 }
 
@@ -50,12 +47,12 @@ ONLY_IN_THE_DRY_RUN = {
     ("rehearse", "the rules of GitHub that will judge the tag and the environment"),
     ("rehearse", "what a dry run cannot try"),
     ("gate", REPORT),
+    ("gate", "a replay walks the question of the round and reports its answer"),
 }
 
 # Steps a replay does not reach (the version is already out): only the dry run of a pull request that asks for a release runs them.
 ONLY_ON_A_RELEASE_PULL_REQUEST = {
-    ("gate", "actions/checkout", "package-main"),
-    ("gate", "a round of the package proved this core", ""),
+    ("gate", "a round of the package proved this core", ""),   # a replay walks it with --report
     ("gate", "the tools of the publication, from the lock", ""),
     ("gate", "version gate", ""),
     ("gate", DEFECTS, ""),   # a replay runs REPORT in its place
@@ -199,7 +196,7 @@ def walk(jobs: dict, world: dict) -> dict[str, list[dict]]:
         for other in _needs(job):
             visit(other)
         context = dict(world)
-        context.update({"vars.FOLLOW_CLIENT_ID": "x", "steps.asked.outputs.asked": "yes", "steps.ledger.outputs.branch": "main"})
+        context.update({"steps.asked.outputs.asked": "yes", "steps.ledger.outputs.branch": "main"})
         for other in _needs(job):
             done = results[other] == "success"
             context[f"needs.{other}.result"] = results[other]
@@ -369,10 +366,10 @@ def test_the_dry_run_is_started_by_a_pull_request_and_granted_what_the_called_fi
     assert caller_problems(_text("publish.yml"), _text("publish-dry-run.yml")) == []
 
 
-def test_what_is_not_rehearsed_is_five_things_each_with_its_reason():
+def test_what_is_not_rehearsed_is_four_things_each_with_its_reason():
     from publish_rehearsal import NOT_REHEARSED
 
-    assert set(NOT_REHEARSED) == {"upload", "record", "tag", "release", "follow"}
+    assert set(NOT_REHEARSED) == {"upload", "record", "tag", "release"}
     assert all(reason.strip() and usual.strip() for reason, usual in NOT_REHEARSED.values())
     assert {k for keys in ONLY_IN_THE_REAL_ROAD.values() for k in keys} == set(NOT_REHEARSED)
 
@@ -660,6 +657,9 @@ def test_every_job_ends_on_the_commit_the_first_job_named(tmp_path, head, sha, w
     repo, git = _repo(tmp_path)
     commits = {}
     for name, message in (("older", "older"), ("released", "released"), ("record", "record 79.93.0 as published"), ("change", "a change")):
+        if name == "record":      # a record commit writes the ledger: it is known by that, not by its subject
+            (repo / "PUBLISHED.json").write_text("{}", encoding="utf-8")
+            git("add", "PUBLISHED.json")
         git("commit", "-q", "--allow-empty", "-m", message)
         commits[name] = git("rev-parse", "HEAD")
         if name in ("older", "released"):
@@ -669,6 +669,73 @@ def test_every_job_ends_on_the_commit_the_first_job_named(tmp_path, head, sha, w
     assert (ran.returncode == 0) is walked, ran.stdout + ran.stderr
     if walked:
         assert git("rev-parse", "HEAD") == commits[sha]
+
+
+COMMIT = "the commit that is released (a replay walks the last release again)"
+
+
+def _on_top_of_the_release(repo: pathlib.Path, git, how: str) -> None:
+    """What is on top of the released commit, when a later release is the newest tag: only stripping can get back."""
+    def commit(files: dict, message: str) -> str:
+        for name, body in files.items():
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text(body, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", message)
+        return git("rev-parse", "HEAD")
+
+    record = {"PUBLISHED.json": "new", "src/invisible_core/_version.py": "new", "CHANGELOG.md": "new"}
+    released = commit({"PUBLISHED.json": "old", "src/invisible_core/_version.py": "old", "CHANGELOG.md": "old"}, "released")
+    git("checkout", "-q", "-b", "newer")
+    commit({"a": "newer"}, "a newer release")
+    git("tag", "v80.1.0")
+    git("checkout", "-q", "--detach", released)
+    if how == "merge":            # the pull request of ledger/<version> merged: same tree as the record, another commit
+        recorded = commit(record, "record 79.93.0 as published")
+        git("checkout", "-q", "--detach", released)
+        git("merge", "-q", "--no-ff", recorded, "-m", "Merge pull request #1 from owner/ledger/79.93.0")
+    elif how == "squash":
+        commit(record, "record 79.93.0 as published (#1)")
+    elif how == "direct":
+        commit({"PUBLISHED.json": "new"}, "record 79.93.0 as published")
+    elif how == "subject only":
+        commit({"a": "a change"}, "record 79.93.0 as published")
+    elif how == "a change with it":
+        commit({**record, "a": "a change"}, "record 79.93.0 as published")
+    elif how == "no ledger":
+        commit({"CHANGELOG.md": "new"}, "record 79.93.0 as published")
+    return released
+
+
+@pytest.mark.parametrize("how, stripped", [
+    ("direct", True), ("squash", True), ("merge", True), ("subject only", False), ("a change with it", False), ("no ledger", False),
+])
+def test_a_record_on_top_of_the_released_commit_is_known_by_what_it_changes(tmp_path, how, stripped):
+    repo, git = _repo(tmp_path)
+    released = _on_top_of_the_release(repo, git, how)
+    head = git("rev-parse", "HEAD")
+    output = tmp_path / "output"
+    ran = _run(tmp_path, _step("already-published", COMMIT)["run"], repo, REPLAY="", GITHUB_EVENT_NAME="workflow_dispatch",
+               GITHUB_OUTPUT=output.as_posix())
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert output.read_text().split() == [f"sha={released if stripped else head}"]
+    git("checkout", "-q", "--detach", head)
+    ran = _run(tmp_path, _step("gate", TREE)["run"], repo, SHA=released)
+    assert (ran.returncode == 0) is stripped, ran.stdout + ran.stderr
+
+
+def test_the_push_that_brings_a_record_is_judged_as_itself(tmp_path):
+    """The merge of ledger/<version> into a line is a push: it must not publish the release again."""
+    repo, git = _repo(tmp_path)
+    _on_top_of_the_release(repo, git, "merge")
+    head = git("rev-parse", "HEAD")
+    output = tmp_path / "output"
+    ran = _run(tmp_path, _step("already-published", COMMIT)["run"], repo, REPLAY="", GITHUB_EVENT_NAME="push",
+               GITHUB_OUTPUT=output.as_posix())
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert output.read_text().split() == [f"sha={head}"]
+    ran = _run(tmp_path, _step("gate", TREE)["run"], repo, SHA=head)
+    assert ran.returncode == 0 and git("rev-parse", "HEAD") == head, ran.stdout + ran.stderr
 
 
 def _refs_a_checkout_may_not_take(jobs: dict) -> list[str]:
@@ -716,7 +783,7 @@ def test_no_checkout_takes_its_ref_from_another_job():
             given = step.get("with") or {}
             if not str(step.get("uses", "")).startswith("actions/checkout@") or "repository" in given:
                 continue
-            if index == 0 and name not in ("already-published", "follow"):
+            if index == 0 and name != "already-published":
                 assert given.get("fetch-depth") == 0, f"job {name!r}: a replay moves to a tag, and a ledger entry is stripped"
                 assert steps[1] == _step("gate", TREE), f"job {name!r}: it does not go to the commit the first job named"
                 moved.add(name)

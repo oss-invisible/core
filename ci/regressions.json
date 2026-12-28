@@ -338,6 +338,50 @@
   "added": "2026-12-06"
  },
  {
+  "test": "tests/test_ci_package_round.py::test_a_green_round_of_a_package_pull_request_that_was_never_merged_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the core's publication accepted a green round of the package on any tree, also of a pull request of the package that was never merged: it proved the core against code that no user would get",
+  "fix": "oss-invisible/core@b595d22413da22567bf9e55cf8b5d93d528057cf",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_package_round.py::test_a_round_that_names_a_tree_github_did_not_run_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the round of the package was believed on the tree its own record names: a run of a branch with a rewritten workflow could name the tree of the package's main and prove the core",
+  "fix": "oss-invisible/core@8bd92202ed4836e2731430079e35a8ce24bc1838",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_package_round.py::test_a_round_of_a_pull_request_is_refused_even_with_the_tree_of_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the publication of the core accepted a round of the package started by a pull request: GitHub names for it the tree of the head, while the workflow that runs is the one of the merge with a base that can have rewritten it",
+  "fix": "oss-invisible/core@e5843aa2661a8e68d57f13e96105e962ebeb3e33",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_package_round.py::test_no_command_is_printed_for_a_line_that_records_no_round_and_the_red_says_why",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with no round for a core, the red printed a command for a release line of the package that uploads no record: a round started with it could not prove anything",
+  "fix": "oss-invisible/core@e5843aa2661a8e68d57f13e96105e962ebeb3e33",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_wrapper_job_runs_on_the_core.py::test_the_wrappers_unit_suite_gets_the_regression_checker_of_the_cores_main",
   "os": [
    "linux",
@@ -1583,6 +1627,28 @@
   "added": "2026-12-19"
  },
  {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_every_workflow_that_checks_out_ends_a_stalled_fetch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a git fetch the server never answered held its job until the time limit, because no transfer limit made actions/checkout try again",
+  "fix": "oss-invisible/core@b0c4914343521e49da5063817eddda27e3517d4c",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_stalled_git_fetch_ends.py::test_the_suite_of_the_package_does_not_run_under_the_limits_of_the_checkouts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the stall limits of the checkout steps reached the suite of the package: the tests that read what a git fetch is given saw values the workflow had set, not the ones the script declares",
+  "fix": "oss-invisible/core@c00646a7cfd5afc89749859b71f8e73a48b5560a",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_headless_display_job_runs_the_real_xvfb_cases_behind_the_gate.py::test_a_job_of_ci_runs_the_real_xvfb_cases_of_test_headless_behind_the_gate",
   "os": [
    "linux",
@@ -2013,6 +2079,61 @@
   "added": "2026-12-26"
  },
  {
+  "test": "tests/test_release_line_cuts_the_tag_and_writes_only_the_ledger.py::test_a_package_left_on_an_older_core_stops_the_next_release",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nothing stopped a release of the core while a package that pins it was still on an older core: a job with an app of the organization tried to start the packages, and where it could not, the packages stayed behind without a red",
+  "fix": "oss-invisible/core@0fae7cdf8b3f6660ed339e81385fe57e88e93b25",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_release_line_cuts_the_tag_and_writes_only_the_ledger.py::test_a_pin_that_holds_nobody_does_not_count",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a package counted as having followed the core with a pin no install applies (an environment marker), and with a second requirement of the core beside it",
+  "fix": "oss-invisible/core@ccb44cf2d73f6930a708dbecdf84e59f51352d24",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_release_line_cuts_the_tag_and_writes_only_the_ledger.py::test_a_package_with_no_version_on_the_line_stops_the_next_release",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a package with no version an install can take on the line of the engine only got a warning: the core could be released again and again without it",
+  "fix": "oss-invisible/core@ccb44cf2d73f6930a708dbecdf84e59f51352d24",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_release_line_cuts_the_tag_and_writes_only_the_ledger.py::test_a_list_of_packages_that_is_not_what_the_repositories_say_stops_the_release",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a new package that requires the core and is not in the list of the packages was never asked whether it followed the last core, and nothing was red",
+  "fix": "oss-invisible/core@56b675e5ea5a6be6840a73763497393d7fc3771a",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_release_line_cuts_the_tag_and_writes_only_the_ledger.py::test_no_workflow_and_no_script_pushes_to_a_line",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the publication pushed a commit to the release branch itself, with no pull request and no check",
+  "fix": "oss-invisible/core@4ac8bfb159b8595a8d7471c16d436aa5e74ad068",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_an_exit_without_ipv4_is_told_to_the_engine_apart_from_the_udp_road.py::test_an_exit_with_ipv6_only_declares_v4_none_on_a_road_without_a_udp_that_leaves_by_the_exit",
   "os": [
    "linux",
@@ -2022,6 +2143,28 @@
   "fix": "oss-invisible/core@e56bf0e46ba9b18bd29a38d3f0895f0076defd54",
   "pr": "oss-invisible/core#453",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tests/test_attest_verify_verdict.py::test_a_verdict_that_reused_anything_else_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the check of a signed verdict asked the tree, the repository, the conclusion and the workflow of a reused run, not its event: a run started by a push or by hand verified as a reused one",
+  "fix": "oss-invisible/core@14f12d3ee8902e5e2c624fe9cc91640321296c68",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_attest_verify_verdict.py::test_a_verdict_that_reused_a_pull_request_not_merged_toward_main_as_this_tree_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a signed verdict that stood on a pull request run was accepted without asking GitHub which merge the run executed, so a run toward a rewritten base verified",
+  "fix": "oss-invisible/core@f4bae3c1430f1760005731f28703aa39c2527af3",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_the_screens_of_a_seed_are_the_formula_of_their_sources.py::test_the_screen_has_no_parent",
@@ -3230,6 +3373,50 @@
   "added": "2026-12-26"
  },
  {
+  "test": "tests/test_ci_reuse_verdict.py::test_nothing_is_reused_from_a_run_that_lacks_a_job_or_a_leg_of_one",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a verdict was reused from a run whose listed jobs were all green without asking that every job of the workflow and every leg was in the list: a run with fewer jobs passed",
+  "fix": "oss-invisible/core@14f12d3ee8902e5e2c624fe9cc91640321296c68",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_reuse_verdict.py::test_a_leg_listed_twice_does_not_stand_in_for_one_that_is_missing",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a verdict was reused from a run whose legs were counted by name with repeats: a leg listed twice made up for a leg that was missing",
+  "fix": "oss-invisible/core@c979a86bd989d867909fdf7df0dd0434fe471589",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_reuse_verdict.py::test_the_queue_reuses_nothing_of_a_pull_request_whose_merge_is_not_of_this_tree_toward_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the merge queue reused a green run of a pull request by the tree of its head: a second pull request with the same head toward a rewritten base gave a green verdict for that tree without running its jobs",
+  "fix": "oss-invisible/core@f4bae3c1430f1760005731f28703aa39c2527af3",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_reuse_verdict.py::test_the_queue_reuses_nothing_of_a_run_of_the_queue_of_another_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a green run of a merge queue was reused whichever branch that queue served, not only the queue of main",
+  "fix": "oss-invisible/core@662870979698ce82fcb6f822d927736f66717257",
+  "pr": "oss-invisible/core#558",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_ci_round_key.py::test_each_side_of_a_single_ampersand_is_a_command_of_its_own",
   "os": [
    "linux",
@@ -3338,6 +3525,127 @@
   "fix": "oss-invisible/core@fc42f1575e16c7429c20ebcdff6c36d6af055f2f",
   "pr": "oss-invisible/core#519",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_test_that_fails_on_the_parent_but_not_by_assertion_is_red[an-import-in-the-body]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test that errored on the parent of its fix (a missing module, attribute or name) counted as proof that it failed on the old code",
+  "fix": "oss-invisible/core@e6caabbc9970df802eff5f9163475d5a8081b8da",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_fix_that_is_already_on_main_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a new row could name any old commit of main as its fix and so choose the parent its test fails on",
+  "fix": "oss-invisible/core@e6caabbc9970df802eff5f9163475d5a8081b8da",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_broad_except_in_a_helper_of_the_test_file_is_read_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an except that catches every exception could turn an error on the old code into a failed assertion",
+  "fix": "oss-invisible/core@0bb8201eb746740426bd1f13a5fbb0ce4541e1bc",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_row_of_a_line_is_a_new_row_on_its_way_into_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row written on a release line before the rule would never be proved on its way into main",
+  "fix": "oss-invisible/core@0bb8201eb746740426bd1f13a5fbb0ce4541e1bc",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_row_that_only_says_it_replaces_an_old_one_is_proved",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row that said it replaced an old one was taken as old and never proved, also when the old row was still there",
+  "fix": "oss-invisible/core@0bb8201eb746740426bd1f13a5fbb0ce4541e1bc",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_report_a_plugin_turned_into_text_is_read_for_what_it_raised",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a real assertion was refused as a proof when a plugin had rewritten the report into text",
+  "fix": "oss-invisible/core@e7717b2559df0f907aaba07f05b06a215e7ec594",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_a_step_asks_the_network_more_than_once.py::test_the_limits_of_the_script_are_the_ones_git_gets_whatever_the_environment_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the script that retries a git command let the stall limit of the environment take the place of its own",
+  "fix": "oss-invisible/core@a9093cf9124bbec1740e861a65739898aae88443",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_report_a_plugin_turned_into_text_is_read_for_what_it_raised[a-long-report-of-an-assert]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a real assertion was still refused when the report a plugin turned into text was long enough to be cut in the message",
+  "fix": "oss-invisible/core@0b613684252dff9eaa0a05bba2acc9a043cc508c",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_every_new_row_is_shown_to_the_judge_with_its_fix_and_what_failed_on_the_parent",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proved row printed only OK: the judge saw neither the fix nor the assertion that failed, so a red that says nothing about the defect passed unread",
+  "fix": "oss-invisible/core@c00646a7cfd5afc89749859b71f8e73a48b5560a",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_fix_that_changes_only_test_files_and_documents_is_named_for_the_judge[a-file-of-the-tests]",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a fix that changes only test files and documents was accepted as silently as a correction of the product",
+  "fix": "oss-invisible/core@c00646a7cfd5afc89749859b71f8e73a48b5560a",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_regressions_prove.py::test_a_renamed_row_whose_test_says_something_else_is_proved",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a row of main renamed with another test body was not run at all: any test could take the place of a proved one",
+  "fix": "oss-invisible/core@c00646a7cfd5afc89749859b71f8e73a48b5560a",
+  "pr": "oss-invisible/core#560",
+  "added": "2026-12-28"
  },
  {
   "test": "tests/test_juggler_lifecycle.py::test_the_http_document_is_the_fall_back_whenever_the_abort_and_the_https_end_are_told",
