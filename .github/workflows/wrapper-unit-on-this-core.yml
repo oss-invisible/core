@@ -27,7 +27,7 @@ env:
 jobs:
   # THE WRAPPER'S WHOLE UNIT SUITE, ON THIS CORE (ci-12). `wrapper-on-this-core` runs only the wrapper's tests that stand on the Juggler
   # client (a computed list of about 70 files), so core PR #328 changed src/, broke the wrapper main's unit tests and nothing was red. This job runs
-  # the required suite `wrapper.unit.all.<os>` of the wrapper exactly as the wrapper's own `unit` job does (tests.yml, the leg of Python 3.11): the
+  # the required suite `wrapper.unit.all.<os>` of the wrapper, in parts (`wrapper-unit-part`), as the wrapper's own `unit` job runs it (tests.yml, the leg of Python 3.11): the
   # selection printed by the wrapper's scripts/ci_verdict.py `args` (the files and the marker of the row of ci/required-suites.json), pytest with
   # `-p no:rerunfailures` and a junit, then the verdict with the JUDGE of the wrapper's MAIN (always: every judge is read from main, so a newer rule applies to a release too) and the
   # LIST of main on a pull request and a push, of the wrapper's previous PUBLISHED release on a tag or a manual run (read in the wrapper checkout; a
@@ -35,16 +35,128 @@ jobs:
   # the exact count of the row, no skip, every file of the row passed. The wrapper is the same commit as above (`wrapper-sha`, resolved once per run by the caller: the head of main by default, the commit of ci/wrapper-proof.json on a tag) with its dev extra; THIS checkout's core goes over the
   # pin, as above. Under the same `if:` as `wrapper-on-this-core`, and `gate` treats it with the same rule: required where the decision says so,
   # and a skip there is red. The suite launches no browser: no engine, no display.
-  wrapper-unit-on-this-core:
-    name: wrapper-unit-on-this-core (${{ matrix.os }})
+  wrapper-unit-part:
+    name: wrapper-unit-part (${{ matrix.os }} ${{ matrix.part }}/${{ matrix.of }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: linux, runner: ubuntu-24.04}
-          - {os: windows, runner: windows-2025}
+          - {os: linux, runner: ubuntu-24.04, part: 1, of: 2}
+          - {os: linux, runner: ubuntu-24.04, part: 2, of: 2}
+          - {os: windows, runner: windows-2025, part: 1, of: 4}
+          - {os: windows, runner: windows-2025, part: 2, of: 4}
+          - {os: windows, runner: windows-2025, part: 3, of: 4}
+          - {os: windows, runner: windows-2025, part: 4, of: 4}
+    defaults:
+      run:
+        shell: bash
+    # TEMP and TMP on D:\a\_temp, as the jobs above and the wrapper's unit job.
+    env:
+      TEMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      INVISIBLE_CORE_PIN: allow
+      INVISIBLE_CORE_AUTOFIX: "off"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+      # The version the wrapper judges its suite on (the leg of Python 3.11 of its unit job).
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
+        with:
+          python-version: "3.11"
+      # The same commit as `wrapper-on-this-core`: resolved ONCE for the run by the caller (ci.yml: `wrapper-job-needed`) and passed as the input
+      # `wrapper-sha`; a leg never asks the network for a branch. On a tag or a manual run the wrapper is the commit of ci/wrapper-proof.json
+      # (the caller passes nothing), not its main.
+      - id: wrapper_sha
+        name: which commit of the wrapper this leg checks out (the one the caller resolved)
+        env:
+          GIVEN: ${{ inputs.wrapper-sha }}
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          python scripts/wrapper_on_this_core.py leg-sha --input wrapper-sha --given "$GIVEN" --event "$EVENT" --ref-type "$REF_TYPE"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/playwright
+          ref: ${{ steps.wrapper_sha.outputs.sha }}
+          path: wrapper
+      # A RELEASE (tag or manual run): the wrapper is the declared commit, and it pins exactly this core's version.
+      - name: the wrapper is the release that ships with this core (a tag, a manual run)
+        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION="$(python scripts/wrapper_on_this_core.py proof-version --event "$EVENT" --ref-type "$REF_TYPE" --ref-name "$REF_NAME")"
+          python scripts/wrapper_on_this_core.py check-wrapper-proof --file ci/wrapper-proof.json --wrapper wrapper --version "$VERSION"
+      - name: the wrapper with its dev extra, then THIS core over its pin
+        run: |
+          python -m pip install --upgrade pip
+          # THIS core first (a wrapper branch pins the release this one is made for, which the index may not have), then the wrapper as its
+          # unit job installs it, then this core again over whatever the wrapper's pin brought.
+          python -m pip install .
+          (cd wrapper && python -m pip install -e ".[dev]")
+          python -m pip install --force-reinstall --no-deps .
+          python -c "import invisible_core; print('core under test:', invisible_core.__file__)"
+      - name: the GeoIP database (made by the wrapper, same bytes every run)
+        working-directory: wrapper
+        run: python scripts/ci_lab_geoip.py build
+      # The wrapper's own unit job hands its tests the regression checker of the core's MAIN (rule ci-14 of the wrapper, tests/test_the_regression_registry_is_checked_in_the_pr_round.py:
+      # they fail when INVISIBLE_CORE_MAIN_CHECKER names no file). Here the core is this repository: main's checker and its sibling, read from origin/main
+      # (the checkout above fetches every branch), never from this branch, so a branch that edits its own judge does not pass itself.
+      - name: the regression checker of the core's main, for the wrapper's tests that run it
+        run: |
+          mkdir -p "$RUNNER_TEMP/core-main"
+          git show origin/main:scripts/ci_regressions.py > "$RUNNER_TEMP/core-main/ci_regressions.py"
+          git show origin/main:scripts/ci_skips.py > "$RUNNER_TEMP/core-main/ci_skips.py"
+          echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
+      # On four workers, one FILE to a worker, as the wrapper's own leg runs it (its tests.yml): the runners have four cores. In one process the Windows
+      # leg took 26 minutes, and run 50995512958 was cut at the 30 of the job with a fifth of the suite still to run. A worker that dies is not replaced.
+      - name: the wrapper's unit suite (this part of the selection of its gate), on this core
+        working-directory: wrapper
+        env:
+          SUITE_OS: ${{ matrix.os }}
+          PART: ${{ matrix.part }}/${{ matrix.of }}
+        run: |
+          unset PYTEST_ADDOPTS
+          python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args_all.txt"
+          # This part's share of the selection: whole files, in turn in the order of their names (scripts/ci_unit_part.py).
+          python ../scripts/ci_unit_part.py select --args "$RUNNER_TEMP/unit_args_all.txt" --part "$PART" --out "$RUNNER_TEMP/unit_args.txt"
+          # The selection goes to pytest in a file (`@file`, one argument to a line): on the command line it passes the 32767 characters of Windows.
+          python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
+      - name: the leg ran with the pinned GeoIP database
+        if: always()
+        working-directory: wrapper
+        run: |
+          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
+          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+      # The junit of this part, for the job that judges the whole suite. The name must not start with `unit-junit-`: that is the core's own suite.
+      - name: the junit of this part
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: wrapper-unit-part-${{ matrix.os }}-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-junit.xml
+          if-no-files-found: error
+          retention-days: 7
+
+  # The verdict on the whole suite, one per system, from the junit of every part. It runs when every part is green; a red part is a red of the
+  # called workflow anyway, so nothing here can be skipped into a green.
+  wrapper-unit-on-this-core:
+    needs: [wrapper-unit-part]
+    name: wrapper-unit-on-this-core (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: linux, runner: ubuntu-24.04, parts: 2}
+          - {os: windows, runner: windows-2025, parts: 4}
     defaults:
       run:
         shell: bash
@@ -121,44 +233,18 @@ jobs:
           echo "the judge is read from main at $MAIN_PIN, the list from $JUDGE_REF"
           echo "JUDGE_REF=$JUDGE_REF" >> "$GITHUB_ENV"
           echo "MAIN_PIN=$MAIN_PIN" >> "$GITHUB_ENV"
-      - name: the wrapper with its dev extra, then THIS core over its pin
-        run: |
-          python -m pip install --upgrade pip
-          # THIS core first (a wrapper branch pins the release this one is made for, which the index may not have), then the wrapper as its
-          # unit job installs it, then this core again over whatever the wrapper's pin brought.
-          python -m pip install .
-          (cd wrapper && python -m pip install -e ".[dev]")
-          python -m pip install --force-reinstall --no-deps .
-          python -c "import invisible_core; print('core under test:', invisible_core.__file__)"
-      - name: the GeoIP database (made by the wrapper, same bytes every run)
-        working-directory: wrapper
-        run: python scripts/ci_lab_geoip.py build
-      # The wrapper's own unit job hands its tests the regression checker of the core's MAIN (rule ci-14 of the wrapper, tests/test_the_regression_registry_is_checked_in_the_pr_round.py:
-      # they fail when INVISIBLE_CORE_MAIN_CHECKER names no file). Here the core is this repository: main's checker and its sibling, read from origin/main
-      # (the checkout above fetches every branch), never from this branch, so a branch that edits its own judge does not pass itself.
-      - name: the regression checker of the core's main, for the wrapper's tests that run it
-        run: |
-          mkdir -p "$RUNNER_TEMP/core-main"
-          git show origin/main:scripts/ci_regressions.py > "$RUNNER_TEMP/core-main/ci_regressions.py"
-          git show origin/main:scripts/ci_skips.py > "$RUNNER_TEMP/core-main/ci_skips.py"
-          echo "INVISIBLE_CORE_MAIN_CHECKER=$RUNNER_TEMP/core-main/ci_regressions.py" >> "$GITHUB_ENV"
-      # On four workers, one FILE to a worker, as the wrapper's own leg runs it (its tests.yml): the runners have four cores. In one process the Windows
-      # leg took 26 minutes, and run 50995512958 was cut at the 30 of the job with a fifth of the suite still to run. A worker that dies is not replaced.
-      - name: the wrapper's unit suite (the selection of its gate), on this core
-        working-directory: wrapper
+      - name: the junit of every part
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (v4.3.0)
+        with:
+          pattern: wrapper-unit-part-${{ matrix.os }}-*
+          path: ${{ runner.temp }}/parts
+      # One junit of the whole suite: the last attempt of each part. A part with no junit is red here, and the judge then counts short.
+      - name: one junit of the parts
         env:
           SUITE_OS: ${{ matrix.os }}
+          PARTS: ${{ matrix.parts }}
         run: |
-          unset PYTEST_ADDOPTS
-          python scripts/ci_verdict.py args --required ci/required-suites.json --suite "wrapper.unit.all.$SUITE_OS" --os "$SUITE_OS" --with-marker | tr -d '\r' > "$RUNNER_TEMP/unit_args.txt"
-          # The selection goes to pytest in a file (`@file`, one argument to a line): on the command line it passes the 32767 characters of Windows.
-          python -m pytest "@$RUNNER_TEMP/unit_args.txt" -n 4 --dist loadfile --max-worker-restart 0 -o addopts='' -p invisible_core.testing.stack_watchdog -o stack_watchdog_after=300 -o junit_family=xunit2 -q --tb=short -p no:cacheprovider -p no:rerunfailures -rs --junitxml="$RUNNER_TEMP/unit-junit.xml"
-      - name: the leg ran with the pinned GeoIP database
-        if: always()
-        working-directory: wrapper
-        run: |
-          python scripts/ci_lab_geoip.py evidence --out "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" > /dev/null
-          python scripts/ci_lab_geoip.py verify --evidence "$(dirname "$GEOIP_USED_OUT")/geoip-evidence.json" --used "$GEOIP_USED_OUT"
+          python scripts/ci_unit_part.py merge --parts "$RUNNER_TEMP/parts" --os "$SUITE_OS" --of "$PARTS" --out "$RUNNER_TEMP/unit-junit.xml"
       # The judge of the wrapper's own unit job, main's copy always; the list it compares with is JUDGE_REF's (main, or the previous release on a tag):
       # the exact count of the row, no skip, every file of the row passed, and the list only grows against it. The retired tests are main's always.
       # Never the judge, the list or the retired tests of the branch under judgment.
