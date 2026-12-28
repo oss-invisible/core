@@ -318,6 +318,34 @@ def test_the_shapes_that_are_public_by_nature_are_green(repo, run):
     assert code == 0, printed
 
 
+AT = "@"  # an address is put together here: written whole, this file would be read as holding it
+
+
+@pytest.mark.parametrize("domain", ["proxy.invalid", "a.b.test", "mail.example", "box.localhost", "Proxy.INVALID"])
+def test_an_address_under_a_reserved_top_level_name_is_green(repo, run, domain):
+    """RFC 2606 and 6761 reserve .test, .example, .invalid and .localhost: nobody has an address there."""
+    repo.commit("a change", {"a.txt": "socks5://user:password" + AT + domain + ":1080\nwrite to nome" + AT + domain + ".\n"})
+    code, printed = run()
+    assert code == 0, printed
+
+
+@pytest.mark.parametrize("text", [
+    "nome" + AT + "proxy.invalid.com",
+    "nome" + AT + "test.example.org.evil.com",
+    "nome" + AT + "studio.test.it",
+    "nome" + AT + "invalid.co",
+    "nome" + AT + "proxy.mytest.net",
+    "nome" + AT + "studio.test.xn--p1ai",  # cut at `.test` by the pattern of an address: what follows is still its domain
+    "nome" + AT + "studio.invalid-mail",
+    "nome" + AT + "proxy.invalid and someone" + AT + "mailbox.net",
+    "someone" + AT + "mailbox.net,nome" + AT + "proxy.invalid",
+])
+def test_an_address_that_only_looks_reserved_is_red(repo, run, text):
+    repo.commit("a change", {"a.txt": "at " + text + " now\n"})
+    code, printed = run()
+    assert code == 1 and "e-mail address" in printed, printed
+
+
 @pytest.mark.parametrize("listed, why", [
     ("missing", "no list"),
     ("empty", "lists no name"),

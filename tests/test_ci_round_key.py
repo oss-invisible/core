@@ -299,7 +299,7 @@ INSTALLS_OF_CALLS = {
     # `pip install playwright==<pin>` on a cache miss, where the call names a wrapper ref; its .deb files are in a cache entry the image names.
     "oss-invisible/playwright/.github/workflows/linux-deps.yml@e888fee23474b73a3993b64be35e41dc2bc66d53": [("playwright==pin",)],
     # The read for the names we do not publish: the standard library of the runner, and nothing from an index.
-    "oss-invisible/core/.github/actions/published-names@5cc98c2f95914e4331f47ff13d0ac148c94ead1a": [],
+    "oss-invisible/core/.github/actions/published-names@d406e5512fe05dccae506d5a7859ad5af0b55214": [],
 }
 def unresolved(runs, calls) -> tuple[list[str], set]:
     """(the faults, the sets the round needs)."""
