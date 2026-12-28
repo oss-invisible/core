@@ -6,14 +6,15 @@ suite. `python tests/_every_value_of_a_seed.py wide` takes them over 200,000 see
 the same file: what a rare seed gives, which 2,000 seeds do not reach. They cost minutes, so the job runs them where a
 value of a seed can move:
 
-  * the event is a push (to main: the workflow only runs on main), unless REUSED is `true`: the merge queue has judged that very
-    commit green, the digests with it (scripts/ci_reuse_verdict.py);
+  * the event is a push (to main: the workflow only runs on main), unless REUSED is `true`;
   * the change touches the package (anything under `src/`: every value the judge reads is computed there) or its build
     (`pyproject.toml`);
   * the change touches the judge or the job (JOB_FILES).
 
 A merge group is decided from the files between its `merge_group.base_sha` and `head_sha`, with the same rule as a
-pull request. An event this script does not know is exit 1 with no output, never "not needed".
+pull request, unless REUSED is `true`: then a run of that very tree judged it green, the digests with it
+(scripts/ci_reuse_verdict.py), and neither the queue nor a push to main takes them again. A pull request always decides
+from its files. An event this script does not know is exit 1 with no output, never "not needed".
 
     wide_judge_needed.py        reads EVENT, REUSED, BASE_SHA and HEAD_SHA from the environment (the pull request's or the
                                 merge group's), asks git for the files of `BASE_SHA...HEAD_SHA`, writes `run=true|false`
@@ -39,7 +40,7 @@ JOB_FILES = (
 #: The build of the package.
 BUILD_FILES = ("pyproject.toml",)
 
-#: The events that are decided from a diff. A push runs unless the merge queue judged the commit; anything else is red.
+#: The events that are decided from a diff. A push runs, and the queue decides, unless the tree was judged already; anything else is red.
 DIFF_EVENTS = ("pull_request", "merge_group")
 
 
@@ -60,10 +61,10 @@ def reason(path: str) -> str | None:
 
 def decide(event: str, changed: list[str] | None = None, reused: bool = False) -> tuple[bool, str]:
     """(needed, why). `changed` is the list of files of a pull request or a merge group; a push does not look at it.
-    `reused` counts on a push only. Raises UnknownEvent."""
+    `reused` counts on a push and a merge group, never on a pull request. Raises UnknownEvent."""
+    if reused and event in ("push", "merge_group"):
+        return False, f"a run of this very tree judged it green: this {event} reuses it"
     if event == "push":
-        if reused:
-            return False, "the merge queue judged this very commit green: a push to main reuses it"
         return True, "a push to main"
     if event not in DIFF_EVENTS:
         raise UnknownEvent(f"the event `{event}` has no rule: it is not known whether the wide judge is needed")

@@ -160,9 +160,12 @@ def test_a_round_that_tries_no_wrapper_has_no_key_of_the_wrapper(tmp_path):
     assert len(answer["core"]) == 64 and answer["wrapper"] == ""
 
 
-def _api(world: World, heads: dict[str, str]):
-    """The world's API, plus the heads of the wrapper's repository."""
+def _api(world: World, heads: dict[str, str], ahead: int = 1):
+    """The world's API, plus the heads of the wrapper's repository and how far a branch is ahead of its main."""
     def get(url):
+        if "/compare/" in url:
+            assert url.endswith(f"/repos/oss-invisible/playwright/compare/{heads['main']}...{'c' * 40}"), url
+            return {"ahead_by": ahead, "behind_by": 3}
         if "/git/matching-refs/heads/" in url:
             asked = url.split("/git/matching-refs/heads/")[1]
             return [{"ref": f"refs/heads/{name}", "object": {"sha": sha}} for name, sha in heads.items() if name.startswith(asked)]
@@ -170,7 +173,7 @@ def _api(world: World, heads: dict[str, str]):
     return get
 
 
-def _main(tmp_path: Path, monkeypatch, event: str, ref: str, heads: dict[str, str], line: str = "", world=None):
+def _main(tmp_path: Path, monkeypatch, event: str, ref: str, heads: dict[str, str], line: str = "", world=None, body="", head="main", ahead=1):
     world = world or World()
     folder = tmp_path / "temp"
     folder.mkdir(exist_ok=True)
@@ -180,8 +183,9 @@ def _main(tmp_path: Path, monkeypatch, event: str, ref: str, heads: dict[str, st
     output = tmp_path / "output"
     output.write_text("", encoding="utf-8")
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("PR_BODY", body)
     code = rk.main(["--images", str(_images(tmp_path / "images")), "--event", event, "--ref", ref, "--ref-type", "branch",
-                    "--head-ref", "main", "--line-file", str(line_file), "--dir", str(folder)], get=_api(world, heads), run=world.run)
+                    "--head-ref", head, "--line-file", str(line_file), "--dir", str(folder)], get=_api(world, heads, ahead), run=world.run)
     assert code == 0
     written = sorted(path.name for path in folder.iterdir())
     keys = dict(row.split("=", 1) for row in output.read_text(encoding="utf-8").splitlines())
@@ -211,12 +215,40 @@ def test_a_wrapper_that_cannot_be_read_leaves_the_key_of_the_core(tmp_path, monk
     assert written == ["core-round.json", "round-key.json"]
 
 
-@pytest.mark.parametrize("event, ref", [("pull_request", "refs/pull/1/merge"), ("push", "refs/heads/engine/firefox-80")])
+@pytest.mark.parametrize("event, ref", [("push", "refs/heads/release/80.x"), ("push", "refs/heads/engine/firefox-80")])
 def test_another_run_asks_nothing_and_has_no_key(tmp_path, monkeypatch, event, ref):
     world = World()
     world.get = world.run = lambda *a, **k: (_ for _ in ()).throw(AssertionError("asked"))
     keys, written, _ = _main(tmp_path, monkeypatch, event, ref, {}, world=world)
     assert keys == {"core": "", "wrapper": ""} and written == ["round-key.json"]
+
+
+def _pull(tmp_path, monkeypatch, heads, **over):
+    tmp_path.mkdir(exist_ok=True)
+    return _main(tmp_path, monkeypatch, "pull_request", "refs/pull/1/merge", heads, head=over.pop("head", "fix/x"), **over)
+
+
+def test_a_pull_request_records_the_keys_the_queue_of_the_same_tree_computes(tmp_path, monkeypatch):
+    keys, written, answer = _pull(tmp_path / "pr", monkeypatch, {"main": WRAPPER_SHA}, body="a change\n")
+    assert written == ["core-round.json", "round-key.json", "wrapper-round.json"] and answer["why"] == []
+    (tmp_path / "q").mkdir()
+    queued, _, _ = _main(tmp_path / "q", monkeypatch, "merge_group", "refs/heads/gh-readonly-queue/main/pr-1", {"main": WRAPPER_SHA})
+    assert keys == queued and keys["keyed-sha"] == WRAPPER_SHA
+
+
+@pytest.mark.parametrize("heads, body, said", [
+    ({"main": WRAPPER_SHA, "fix/x": "c" * 40}, "", "tries its branch `fix/x`"),                       # a twin of the core's branch
+    ({"main": WRAPPER_SHA, "other": "c" * 40}, "wrapper-ref: other\n", "tries its branch `other`"),   # a branch the body declares
+])
+def test_a_pull_request_that_tries_another_branch_records_no_key_of_the_wrapper(tmp_path, monkeypatch, heads, body, said):
+    keys, written, answer = _pull(tmp_path / "pr", monkeypatch, heads, body=body)
+    assert keys["wrapper"] == "" and "keyed-sha" not in keys and said in answer["why"][-1]
+    assert written == ["core-round.json", "round-key.json"]
+
+
+def test_a_branch_of_the_wrapper_with_nothing_main_lacks_is_no_twin(tmp_path, monkeypatch):
+    keys, _, _ = _pull(tmp_path / "pr", monkeypatch, {"main": WRAPPER_SHA, "fix/x": "c" * 40}, ahead=0)
+    assert keys["keyed-sha"] == WRAPPER_SHA
 
 
 def test_a_run_whose_parts_cannot_be_read_is_not_failed(tmp_path, monkeypatch, capsys):

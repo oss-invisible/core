@@ -919,7 +919,7 @@ jobs:
   # e2e job does. INVISIBLE_CORE_PIN=allow and INVISIBLE_CORE_AUTOFIX=off: the
   # wrapper checks its pin at import, and the repair would put the pinned core back
   # over the one under test.
-  # THE IMAGE OF EVERY MACHINE OF THE ROUND, one of the parts of the key a push to main needs to reuse the merge queue's verdict
+  # THE IMAGE OF EVERY MACHINE OF THE ROUND, one of the parts of the key that a run needs to reuse the verdict of another
   # (scripts/ci_round_key.py). The labels are the ones the round's jobs run on: the rule of .github/actions/workflow-rules (short.yml) holds them.
   images:
     name: images
@@ -953,10 +953,16 @@ jobs:
       actions: read          # the merge group runs of this commit and their jobs
       contents: read
     outputs:
-      # A push to main of a commit the merge queue has already tested reuses that verdict (the step `reuse`): the long jobs below are
-      # skipped (`reuse-core`), and the wrapper's jobs are not asked for when the queue ran them (`run` is false then).
+      # The merge queue and a push to main reuse the verdict already given on the same whole tree (the step `reuse`): the long jobs below
+      # are skipped (`reuse-core`), and the wrapper's jobs are not asked for when a run of that tree ran them (`run` is false then).
       run: ${{ steps.reuse.outputs.wrapper != 'true' && steps.decide.outputs.run || 'false' }}
       reuse-core: ${{ steps.reuse.outputs.core }}
+      reuse-wrapper: ${{ steps.reuse.outputs.wrapper }}
+      # The runs this one stands on instead of running those jobs: the signed verdict names them.
+      reused: ${{ steps.reuse.outputs.reused }}
+      # The key of the wrapper and the commit of it that is in that key: the gate records the key where the legs tried that commit.
+      wrapper-key: ${{ steps.key.outputs.wrapper }}
+      keyed-sha: ${{ steps.key.outputs.keyed-sha }}
       # What `user-install` installs in a run of this workflow: the wheel of this tree, since nothing of it is published yet.
       user-install-source: git
       user-install-version: ''
@@ -1004,8 +1010,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/verify_series_run.sh
-      # THE KEY OF THE ROUND (scripts/ci_round_key.py): the merge queue records its verdict with it, a push to main compares it. These steps
-      # carry no `if:` (the job must not be skippable): a key is computed only on those two events, and an upload with no file uploads nothing.
+      # THE KEY OF THE ROUND (scripts/ci_round_key.py): a pull request and the merge queue record their verdict with it, the queue and a push to
+      # main compare it. The job must not be skippable: a key is computed only on those three, and an upload with no file uploads nothing.
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (v5.6.0)
         with:
           python-version: "3.12"
@@ -1021,28 +1027,16 @@ jobs:
           REF: ${{ github.ref }}
           REF_TYPE: ${{ github.ref_type }}
           HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          # Read for one line, `wrapper-ref: <branch>`, never interpolated.
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          if [ "$EVENT" = "merge_group" ] || [ "$REF" = "refs/heads/main" ]; then
+          if [ "$EVENT" = "pull_request" ] || [ "$EVENT" = "merge_group" ] || [ "$REF" = "refs/heads/main" ]; then
             python -m pip install --quiet "uv==0.14.0"
           fi
           python3 scripts/ci_round_key.py --images runner-images --event "$EVENT" --ref "$REF" --ref-type "$REF_TYPE" --head-ref "$HEAD_REF" --line-file ci/wrapper-line --dir "$RUNNER_TEMP"
-      # The merge group run that succeeds with these uploaded is the only verdict a push to main may reuse.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
-        with:
-          name: core-round-${{ steps.key.outputs.core }}
-          path: ${{ runner.temp }}/core-round.json
-          if-no-files-found: ignore
-          retention-days: 7
-          overwrite: true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
-        with:
-          name: wrapper-round-${{ steps.key.outputs.wrapper }}
-          path: ${{ runner.temp }}/wrapper-round.json
-          if-no-files-found: ignore
-          retention-days: 7
-          overwrite: true
-      # WHAT THE MERGE QUEUE ALREADY PROVED (scripts/ci_reuse_verdict.py): only a push to main, only of a sha a green merge group run of this
-      # workflow tested and recorded with today's key. Anything else, or an answer of the API that cannot be read, reuses nothing.
+      # WHAT A RUN OF THIS VERY TREE ALREADY PROVED (scripts/ci_reuse_verdict.py): only the merge queue of main and a push to main, only from a
+      # green run of this workflow, of a pull request or of the queue, that ran every job and recorded today's key. Anything else, or an answer
+      # of the API that cannot be read, reuses nothing.
       - id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1050,6 +1044,15 @@ jobs:
           REF: ${{ github.ref }}
           SHA: ${{ github.sha }}
         run: python3 scripts/ci_reuse_verdict.py
+      # The key of the core this run records. A run that reused skipped jobs, so no run reuses it. The wrapper's is recorded by `gate`, after
+      # its legs.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        with:
+          name: core-round-${{ steps.key.outputs.core }}
+          path: ${{ runner.temp }}/core-round.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
       # The rule is scripts/wrapper_job_needed.py, one for every event: a push, a pull request,
       # a merge group; an event it does not know is red. The base and the head are the pull
       # request's or the merge group's. The body is untrusted: it reaches the script through
@@ -1433,7 +1436,7 @@ jobs:
           # The same condition as the `if:` of wrapper-on-this-core and wrapper-unit-on-this-core
           # (tests/test_the_wrapper_job_runs_on_the_core.py holds the two alike).
           WRAPPER_JOB_REQUIRED: ${{ needs.wrapper-job-needed.outputs.run == 'true' }}
-          # The same condition as the `if:` of the long jobs: a push to main whose commit the merge queue tested.
+          # The same condition as the `if:` of the long jobs: a run of this very tree already ran them.
           REUSE_CORE: ${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' }}
         run: |
           echo "noreply-identity: ${{ needs.noreply-identity.result }}"
@@ -1474,12 +1477,12 @@ jobs:
           test "${{ needs.engine-born-in-the-job.result }}" = "success"
           test "${{ needs.linux-deps-headless.result }}" = "success"
           test "${{ needs.headless-display.result }}" = "success"
-          # Never skipped: where nothing can move a value of a seed, or the merge queue already judged the commit, the job says so
-          # and is green.
+          # Never skipped: where nothing can move a value of a seed, or a run of this tree already judged it, the job says so and is
+          # green.
           test "${{ needs.wide-judge-piece.result }}" = "success"
           test "${{ needs.wide-judge.result }}" = "success"
-          # The long jobs. A push to main of a commit the merge queue has tested does not run them (wrapper-job-needed, step
-          # `reuse`): there they are `skipped`, everywhere else `success`. Nothing else passes.
+          # The long jobs. The merge queue or a push to main of a tree a run already tested does not run them (wrapper-job-needed,
+          # step `reuse`): there they are `skipped`, everywhere else `success`. Nothing else passes.
           if [ "$REUSE_CORE" = "true" ]; then
             test "${{ needs.tests.result }}" = "skipped"
             test "${{ needs.zone-names-are-the-ones-of-windows.result }}" = "skipped"
@@ -1510,8 +1513,8 @@ jobs:
             test "${{ needs.wrapper-on-this-core.result }}" = "skipped"
             test "${{ needs.wrapper-unit-on-this-core.result }}" = "skipped"
           fi
-      # Every test of the suite passed in some job of this run (the action says why). A push to main that reuses the verdict of the merge queue runs
-      # no suite: it was judged there.
+      # Every test of the suite passed in some job of this run (the action says why). A run that reuses the verdict of another runs no suite: it was
+      # judged there.
       - name: every test of the suite passed in some job of this run
         if: needs.wrapper-job-needed.outputs.reuse-core != 'true'
         uses: ./.github/actions/passed-somewhere
@@ -1524,10 +1527,10 @@ jobs:
             ${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}
             ${{ needs.wrapper-job-needed.outputs.reuse-core == 'true' && 'tests, default-selection-stays-inside, default-selection-stays-inside-windows, branding-is-retail, zone-names-are-the-ones-of-windows, user-install' || '' }}
       # THE SIGNED VERDICT publish.yml asks for: only of a round of an engine line or of the merge queue, and only when the
-      # wrapper's tests ran on this core. A pull request never signs.
+      # wrapper's tests ran on this core, here or in the run of this tree the verdict names. A pull request never signs.
       - name: the version and the engine of the files to sign
         id: sign
-        if: needs.wrapper-job-needed.outputs.run == 'true' && (github.event_name == 'merge_group' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-')))
+        if: (needs.wrapper-job-needed.outputs.run == 'true' || needs.wrapper-job-needed.outputs.reuse-wrapper == 'true') && (github.event_name == 'merge_group' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/engine/firefox-')))
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, pathlib, re
@@ -1549,5 +1552,23 @@ jobs:
           engine-tag: ${{ steps.sign.outputs.engine-tag }}
           package-name: invisible-core
           package-version: ${{ steps.sign.outputs.version }}
+          # The runs the verdict stands on instead of running those jobs (`[]` where it ran everything): verify-verdict asks GitHub for each.
+          inputs: >-
+            {"reused": ${{ needs.wrapper-job-needed.outputs.reused || '[]' }}}
           package-files: |
             dist/*
+      # THE KEY OF THE WRAPPER'S ROUND, recorded last and only where the legs tried the commit that is in it: a branch pushed between the key
+      # and the legs would otherwise leave a key that says the wrapper's main was tried.
+      - name: what the legs tried, for the run that may reuse it
+        env:
+          KEY: ${{ needs.wrapper-job-needed.outputs.wrapper-key }}
+          SHA: ${{ needs.wrapper-job-needed.outputs.wrapper-sha }}
+        run: printf '{"key":"%s","wrapper":"%s"}\n' "$KEY" "$SHA" > "$RUNNER_TEMP/wrapper-round.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (v4.6.2)
+        if: needs.wrapper-job-needed.outputs.keyed-sha != '' && needs.wrapper-job-needed.outputs.wrapper-sha == needs.wrapper-job-needed.outputs.keyed-sha
+        with:
+          name: wrapper-round-${{ needs.wrapper-job-needed.outputs.wrapper-key }}
+          path: ${{ runner.temp }}/wrapper-round.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true

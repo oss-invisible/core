@@ -107,13 +107,14 @@ def test_a_push_needs_it_and_a_merge_group_is_decided_as_a_pull_request(tmp_path
     assert _decide(tmp_path / "queue-docs", ["docs/a.md"], "merge_group")[:2] == (0, "run=false")
 
 
-def test_a_push_of_a_commit_the_queue_judged_is_not_needed_and_nothing_else_is_reused(tmp_path, monkeypatch):
+def test_a_commit_already_judged_is_not_judged_again_by_a_push_or_the_queue(tmp_path, monkeypatch):
     monkeypatch.setenv("REUSED", "true")
     code, out, summary = _decide(tmp_path / "reused", ["src/invisible_core/x.py"], "push")
     assert (code, out) == (0, "run=false") and "reuses it" in summary, summary
-    # a pull request and a merge group are decided from their files whatever the variable says
-    for event in ("pull_request", "merge_group"):
-        assert _decide(tmp_path / event, ["src/invisible_core/x.py"], event)[:2] == (0, "run=true"), event
+    # the queue of a tree a pull request's run judged reuses it too; a pull request is decided from its files whatever the variable says
+    code, out, summary = _decide(tmp_path / "queued", ["src/invisible_core/x.py"], "merge_group")
+    assert (code, out) == (0, "run=false") and "reuses it" in summary, summary
+    assert _decide(tmp_path / "pr", ["src/invisible_core/x.py"], "pull_request")[:2] == (0, "run=true")
     monkeypatch.setenv("REUSED", "false")
     assert _decide(tmp_path / "not-reused", ["docs/a.md"], "push")[:2] == (0, "run=true")
 

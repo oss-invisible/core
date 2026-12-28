@@ -111,8 +111,10 @@ def test_the_round_publish_trusts_ran_both_wrapper_jobs():
         "${{ needs.wrapper-job-needed.outputs.run != 'true' && 'wrapper-on-this-core, wrapper-unit-on-this-core' || '' }}")
     assert len(declared) == 2 and "reuse-core == 'true'" in declared[1] and "wrapper-on" not in declared[1] and "wrapper-unit" not in declared[1]
     sign = next(s for s in gate["steps"] if s.get("id") == "sign")
-    # And a round is signed only where they were: so every signed round ran them.
-    assert _flat(sign["if"]).startswith("needs.wrapper-job-needed.outputs.run=='true'&&("), sign["if"]
+    # And a round is signed only where they were: so every signed round ran them, itself or in the run of the same tree its verdict names
+    # (`reused`, which verify-verdict checks).
+    assert _flat(sign["if"]).startswith(
+        "(needs.wrapper-job-needed.outputs.run=='true'||needs.wrapper-job-needed.outputs.reuse-wrapper=='true')&&("), sign["if"]
     attest = [s for s in gate["steps"] if s.get("uses") == "./.github/actions/attest-verdict"]
     assert len(attest) == 1 and _flat(attest[0]["if"]) == "steps.sign.outcome=='success'", "a round can be signed without the sign step"
 

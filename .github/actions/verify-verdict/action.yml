@@ -1,6 +1,7 @@
 # Red unless every file carries a signed verdict (attest-verdict) that matches what is expected. Cite it by commit,
 #   uses: oss-invisible/core/.github/actions/verify-verdict@<40 hex>
-# The job has `permissions: contents: read, attestations: read`. No checkout is needed.
+# The job has `permissions: contents: read, attestations: read`, and `actions: read` where the verdict may name a run it reused
+# (the run is asked to the API). No checkout is needed.
 name: verify-verdict
 description: Verifies the signed verdict of the files to publish, field by field.
 inputs:

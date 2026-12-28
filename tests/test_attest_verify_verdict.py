@@ -78,6 +78,40 @@ def test_a_predicate_that_disagrees_with_the_certificate_is_red(key, field):
     assert any(line.startswith(field + ":") for line in wrong(result))
 
 
+def _standing_on(reused, run=None):
+    """The signed verdict of a round that reused `reused`, and what GitHub says of a run."""
+    result = signed()
+    result["statement"]["predicate"]["inputs"] = {"reused": reused}
+    said = {"head_commit": {"tree_id": "t" * 40}, "head_repository": {"full_name": "o/r"}, "conclusion": "success",
+            "path": ".github/workflows/ci.yml", **(run or {})}
+    return v.problems(result, EXPECT, "p.whl", "w" * 64, lambda c: "t" * 40, lambda run_id: said if run_id == 5 else {})
+
+
+def test_a_verdict_that_reused_a_run_of_the_same_tree_verifies():
+    assert _standing_on([{"run": 5, "tree": "t" * 40}]) == [] and _standing_on([]) == []
+
+
+@pytest.mark.parametrize("reused, run", [
+    ([{"run": 5, "tree": "u" * 40}], None),                                   # it names another tree
+    ([{"run": 5, "tree": "t" * 40}], {"head_commit": {"tree_id": "u" * 40}}),  # GitHub says the run was of another tree
+    ([{"run": 5, "tree": "t" * 40}], {"head_repository": {"full_name": "someone/r"}}),
+    ([{"run": 5, "tree": "t" * 40}], {"conclusion": "failure"}),
+    ([{"run": 5, "tree": "t" * 40}], {"path": ".github/workflows/other.yml"}),
+    ([{"run": 6, "tree": "t" * 40}], None),                                    # a run GitHub does not give
+    ([{"run": "5", "tree": "t" * 40}], None),
+    ([{"tree": "t" * 40}], None),
+    ("5", None),
+])
+def test_a_verdict_that_reused_anything_else_is_red(reused, run):
+    assert any(line.startswith("reused:") for line in _standing_on(reused, run)), _standing_on(reused, run)
+
+
+def test_a_verdict_that_reused_is_red_for_a_caller_that_cannot_ask_for_the_run():
+    result = signed()
+    result["statement"]["predicate"]["inputs"] = {"reused": [{"run": 5, "tree": "t" * 40}]}
+    assert any(line.startswith("reused:") for line in wrong(result))
+
+
 def test_a_pull_request_is_refused_even_when_allowed():
     result = signed()
     result["statement"]["predicate"]["event"] = result["signature"]["certificate"]["buildTrigger"] = "pull_request"
