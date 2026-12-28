@@ -1329,17 +1329,21 @@ def _junit_phases(junit: Path) -> tuple[int, int]:
 # What pytest says of a call that failed by assertion: a rewritten `assert`, an AssertionError (`assert` with a message, unittest,
 # `pytest.raises(match=)`), and a `pytest.raises` or `pytest.warns` that nothing met.
 _BY_ASSERTION = re.compile(r"assert |AssertionError(:|$)|Failed: DID NOT ")
+# What pytest writes where it cuts a long `message` short: "..." at the end of a first line that did not fit, and a line that says so.
+_CUT = re.compile(r"(\.\.\.)?\n\[[^\n]*full report in element text\]$")
 
 
 def _said(failure) -> str:
     """The first line of what a failed case raised. It is the `message` of the case, which pytest takes from the crash itself. A plugin that
-    turns a report into text (to hide a key) leaves no crash: the message is then the whole report, and what was raised is the first of its
-    last run of `E` lines (the earlier runs are the causes it was chained from)."""
+    turns a report into text (to hide a key) leaves no crash: the message is then the start of the report, which pytest may cut short, and
+    what was raised is the first of the last run of `E` lines of the whole text (the earlier runs are the causes it was chained from)."""
     message = (failure.get("message") or "").strip()
-    if message != (failure.text or "").strip():
+    text = (failure.text or "").strip()
+    kept = _CUT.sub("", message)
+    if not kept or not text.startswith(kept):
         return (message.splitlines() or [""])[0]
     first, inside = "", False
-    for line in message.splitlines():
+    for line in text.splitlines():
         marked = line == "E" or line.startswith("E ")
         if marked and not inside:
             first = line[1:].strip()

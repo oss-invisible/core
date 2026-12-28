@@ -221,9 +221,15 @@ def pytest_runtest_makereport(item, call):
 """
 
 
+# Forty lines before the assertion: pytest keeps the first lines of so long a report in the `message` of its junit case, and says so.
+_LONG = "    value = toy.VALUE  # a line of the test, printed in its report before what was raised\n" * 40
+
+
 @pytest.mark.parametrize("body, wanted", [(_BY_ASSERTION["a-plain-assert"], 0), (_BY_ASSERTION["a-raise-that-does-not-happen"], 0),
-                                          (_NOT_BY_ASSERTION["a-missing-attribute"], 1), (_NOT_BY_ASSERTION["a-message-that-talks-of-assertions"], 1)],
-                         ids=["a-plain-assert", "a-raise-that-does-not-happen", "a-missing-attribute", "a-message-that-talks-of-assertions"])
+                                          (_NOT_BY_ASSERTION["a-missing-attribute"], 1), (_NOT_BY_ASSERTION["a-message-that-talks-of-assertions"], 1),
+                                          (_LONG + _BY_ASSERTION["a-plain-assert"], 0), (_LONG + _NOT_BY_ASSERTION["a-missing-attribute"], 1)],
+                         ids=["a-plain-assert", "a-raise-that-does-not-happen", "a-missing-attribute", "a-message-that-talks-of-assertions",
+                              "a-long-report-of-an-assert", "a-long-report-of-a-missing-attribute"])
 def test_a_report_a_plugin_turned_into_text_is_read_for_what_it_raised(toy, capsys, body, wanted):
     repo, c = toy
     # The plugin is in the parent, as any conftest the proof runs with: it goes before the fix, and main is there.
