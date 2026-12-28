@@ -27,7 +27,9 @@ A rule about these workflows lives here; other files link to it.
   (`.github/actions/engine-candidate`).
 - The merge queue and a push to `main` reuse a verdict already given on the same whole tree (`scripts/ci_reuse_verdict.py`). A
   run is reused only if it is a green `ci.yml` run of this repository (never of a fork), of a pull request or of the queue, on
-  that tree, that ran every job green (a run that reused skipped some, so it is reused by nobody) and recorded today's key
+  that tree, that ran every job green (a run that reused skipped some, so it is reused by nobody). A pull request's run
+  executes the merge of its head with its base, so it counts only if GitHub says that merge is of that very tree too, of a
+  pull request toward `main`; where GitHub does not say, nothing is reused. The run also recorded today's key
   (`scripts/ci_round_key.py`: the tree, the image of every machine the round runs on, which the job `images` reads, the versions
   each install command of the round would get, resolved one command at a time since the core has no lock file, what a job
   downloads by a moving name, and for the wrapper's jobs the wrapper's commit). A push to `main` also needs the green
