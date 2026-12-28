@@ -102,9 +102,9 @@ A check added to the publication goes in a job or a step that both roads run:
 `chain-guard.yml`, `noreply-identity.yml`, `sheets.yml`, `retail-capture.yml`, `retail-window-geometry.yml`;
 `wrapper-on-this-core.yml` and `wrapper-unit-on-this-core.yml` are called by `ci.yml`.
 
-`guard.yml` holds the rules of the workflows on a change from outside it: it reads the change's workflow files as data, takes
-the rules from `main` and their configuration from the base of the change. An organization ruleset is what requires it; in
-this repository it runs only with the repository variable `WORKFLOW_GUARD` set to `on`.
+`guard.yml` holds the rules of the workflows on a change from outside it: it reads the change's files as data, takes the rules
+from `main` and their configuration from the base of the change, and is red when the change takes something from the verdict,
+naming each thing it takes. An organization ruleset is what requires it, and in this repository it runs on every change.
 
 ## The map, written by `scripts/workflow_map.py`
 
