@@ -42,6 +42,11 @@ def git(cwd, *args):
     return subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=cwd, env=env, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def base(repo, sha):
+    """main of the repository is at `sha`, as in the checkout of a pull request: what comes after it is the change."""
+    git(repo, "update-ref", "refs/remotes/origin/main", sha)
+
+
 def put(repo, rel, text):
     path = Path(repo) / rel
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -271,6 +276,7 @@ def toy(tmp_path):
     put(repo, SRC + "/Thing.mjs", THING_OLD)
     put(repo, "README.md", "toy\n")
     c1 = commit(repo, "the defect")
+    base(repo, c1)
     put(repo, SRC + "/Thing.mjs", THING_NEW)
     c2 = commit(repo, "the fix")
     put(repo, SRC + "/tests/value.test.mjs", TESTS)
@@ -319,6 +325,7 @@ def test_a_node_test_whose_path_is_in_the_tree_without_a_src_folder_is_proved(tm
     git(repo, "init", "-q", "-b", "main")
     put(repo, "Thing.mjs", THING_OLD)
     c1 = commit(repo, "the defect")
+    base(repo, c1)
     put(repo, "Thing.mjs", THING_NEW)
     c2 = commit(repo, "the fix")
     put(repo, "tests/value.test.mjs", TESTS)
@@ -419,7 +426,7 @@ def test_a_helper_the_fix_adds_and_the_test_imports_is_red(tmp_path, capsys):
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
     put(repo, SRC + "/Thing.mjs", THING_OLD)
-    commit(repo, "the defect")
+    base(repo, commit(repo, "the defect"))
     put(repo, SRC + "/Thing.mjs", THING_NEW)
     put(repo, SRC + "/tests/_h.mjs", "export const EXPECTED = 2;\n")
     c2 = commit(repo, "the fix, with a helper")
@@ -484,6 +491,7 @@ def series_repo(tmp_path, extra=()):
     for rel, text in extra:
         put(repo, rel, text)
     c1 = commit(repo, "the defect")
+    base(repo, c1)
     put(repo, SRC + "/Thing.mjs", THING_NEW)
     c2 = commit(repo, "the fix")
     put(repo, SRC + "/tests/disk.test.mjs", DISK_TEST)
@@ -531,6 +539,7 @@ def module_repo(tmp_path, extra=()):
     for rel, text in extra:
         put(repo, rel, text)
     c1 = commit(repo, "the defect")
+    base(repo, c1)
     put(repo, MODULE, "export const VALUE = 2;\n")
     c2 = commit(repo, "the fix")
     put(repo, SRC + "/tests/module.test.mjs", MODULE_TEST)
@@ -560,6 +569,7 @@ def test_a_node_row_of_a_series_outside_juggler_is_red_in_check_and_in_prove(tmp
     put(repo, "automation/x/src/other/Thing.mjs", THING_OLD)
     put(repo, "automation/x/src/other/tests/x.test.mjs", TESTS)
     c1 = commit(repo, "the defect")
+    base(repo, c1)
     put(repo, "automation/x/src/other/Thing.mjs", THING_NEW)
     c2 = commit(repo, "the fix")
     rows = [row("node:other/tests/x.test.mjs", c2)]

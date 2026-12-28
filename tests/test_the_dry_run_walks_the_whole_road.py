@@ -657,6 +657,9 @@ def test_every_job_ends_on_the_commit_the_first_job_named(tmp_path, head, sha, w
     repo, git = _repo(tmp_path)
     commits = {}
     for name, message in (("older", "older"), ("released", "released"), ("record", "record 79.93.0 as published"), ("change", "a change")):
+        if name == "record":      # a record commit writes the ledger: it is known by that, not by its subject
+            (repo / "PUBLISHED.json").write_text("{}", encoding="utf-8")
+            git("add", "PUBLISHED.json")
         git("commit", "-q", "--allow-empty", "-m", message)
         commits[name] = git("rev-parse", "HEAD")
         if name in ("older", "released"):
@@ -666,6 +669,73 @@ def test_every_job_ends_on_the_commit_the_first_job_named(tmp_path, head, sha, w
     assert (ran.returncode == 0) is walked, ran.stdout + ran.stderr
     if walked:
         assert git("rev-parse", "HEAD") == commits[sha]
+
+
+COMMIT = "the commit that is released (a replay walks the last release again)"
+
+
+def _on_top_of_the_release(repo: pathlib.Path, git, how: str) -> None:
+    """What is on top of the released commit, when a later release is the newest tag: only stripping can get back."""
+    def commit(files: dict, message: str) -> str:
+        for name, body in files.items():
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text(body, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", message)
+        return git("rev-parse", "HEAD")
+
+    record = {"PUBLISHED.json": "new", "src/invisible_core/_version.py": "new", "CHANGELOG.md": "new"}
+    released = commit({"PUBLISHED.json": "old", "src/invisible_core/_version.py": "old", "CHANGELOG.md": "old"}, "released")
+    git("checkout", "-q", "-b", "newer")
+    commit({"a": "newer"}, "a newer release")
+    git("tag", "v80.1.0")
+    git("checkout", "-q", "--detach", released)
+    if how == "merge":            # the pull request of ledger/<version> merged: same tree as the record, another commit
+        recorded = commit(record, "record 79.93.0 as published")
+        git("checkout", "-q", "--detach", released)
+        git("merge", "-q", "--no-ff", recorded, "-m", "Merge pull request #1 from owner/ledger/79.93.0")
+    elif how == "squash":
+        commit(record, "record 79.93.0 as published (#1)")
+    elif how == "direct":
+        commit({"PUBLISHED.json": "new"}, "record 79.93.0 as published")
+    elif how == "subject only":
+        commit({"a": "a change"}, "record 79.93.0 as published")
+    elif how == "a change with it":
+        commit({**record, "a": "a change"}, "record 79.93.0 as published")
+    elif how == "no ledger":
+        commit({"CHANGELOG.md": "new"}, "record 79.93.0 as published")
+    return released
+
+
+@pytest.mark.parametrize("how, stripped", [
+    ("direct", True), ("squash", True), ("merge", True), ("subject only", False), ("a change with it", False), ("no ledger", False),
+])
+def test_a_record_on_top_of_the_released_commit_is_known_by_what_it_changes(tmp_path, how, stripped):
+    repo, git = _repo(tmp_path)
+    released = _on_top_of_the_release(repo, git, how)
+    head = git("rev-parse", "HEAD")
+    output = tmp_path / "output"
+    ran = _run(tmp_path, _step("already-published", COMMIT)["run"], repo, REPLAY="", GITHUB_EVENT_NAME="workflow_dispatch",
+               GITHUB_OUTPUT=output.as_posix())
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert output.read_text().split() == [f"sha={released if stripped else head}"]
+    git("checkout", "-q", "--detach", head)
+    ran = _run(tmp_path, _step("gate", TREE)["run"], repo, SHA=released)
+    assert (ran.returncode == 0) is stripped, ran.stdout + ran.stderr
+
+
+def test_the_push_that_brings_a_record_is_judged_as_itself(tmp_path):
+    """The merge of ledger/<version> into a line is a push: it must not publish the release again."""
+    repo, git = _repo(tmp_path)
+    _on_top_of_the_release(repo, git, "merge")
+    head = git("rev-parse", "HEAD")
+    output = tmp_path / "output"
+    ran = _run(tmp_path, _step("already-published", COMMIT)["run"], repo, REPLAY="", GITHUB_EVENT_NAME="push",
+               GITHUB_OUTPUT=output.as_posix())
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert output.read_text().split() == [f"sha={head}"]
+    ran = _run(tmp_path, _step("gate", TREE)["run"], repo, SHA=head)
+    assert ran.returncode == 0 and git("rev-parse", "HEAD") == head, ran.stdout + ran.stderr
 
 
 def _refs_a_checkout_may_not_take(jobs: dict) -> list[str]:
