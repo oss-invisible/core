@@ -87,7 +87,7 @@ def _every_job_green(jobs: list[dict]) -> bool:
     (a skipped caller is just its name)."""
     if not all(j.get("conclusion") == "success" or (j.get("conclusion") == "skipped" and j.get("name") in WRAPPER_CALLERS) for j in jobs):
         return False
-    names = [str(j.get("name", "")) for j in jobs]
+    names = {str(j.get("name", "")) for j in jobs}  # a leg listed twice is one leg
     return all(sum(n == job or n.startswith((job + " (", job + " / ")) for n in names) >= legs for job, legs in JOBS.items())
 
 

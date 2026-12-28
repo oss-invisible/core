@@ -99,6 +99,12 @@ def test_a_verdict_that_reused_a_run_of_the_same_tree_verifies():
     ([{"run": 5, "tree": "t" * 40}], {"path": ".github/workflows/other.yml"}),
     ([{"run": 5, "tree": "t" * 40}], {"event": "push"}),                       # only a pull request or the queue gives a verdict to reuse
     ([{"run": 5, "tree": "t" * 40}], {"event": "workflow_dispatch"}),
+    ([{"run": 5, "tree": "t" * 40}], {"event": "pull_request_target"}),
+    ([{"run": 5, "tree": "t" * 40}], {"event": None}),
+    ([{"run": True, "tree": "t" * 40}], None),
+    (False, None),                                                             # empty in another shape is not "nothing reused"
+    ({}, None),
+    ("", None),
     ([{"run": 6, "tree": "t" * 40}], None),                                    # a run GitHub does not give
     ([{"run": "5", "tree": "t" * 40}], None),
     ([{"tree": "t" * 40}], None),

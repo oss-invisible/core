@@ -151,6 +151,15 @@ def test_nothing_is_reused_from_a_run_that_lacks_a_job_or_a_leg_of_one(job):
     assert _decide(_get([_run()], jobs)) == (False, False)
 
 
+@pytest.mark.parametrize("job", ["tests", "default-selection-stays-inside", "wide-judge-piece", "images"])
+def test_a_leg_listed_twice_does_not_stand_in_for_one_that_is_missing(job):
+    jobs = _jobs()
+    mine = [j for j in jobs if j["name"].startswith((job + " (", job + " / "))]
+    jobs.remove(mine[-1])
+    jobs.append(dict(mine[0]))
+    assert _decide(_get([_run()], jobs)) == (False, False)
+
+
 @pytest.mark.parametrize("runs", [
     [],
     [_run(conclusion="failure")],
