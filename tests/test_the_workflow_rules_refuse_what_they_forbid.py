@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -320,10 +321,21 @@ def test_the_guard_is_red_whatever_the_change_writes_in_its_own_files(tmp_path, 
     assert rc == 1 and red in said, said
 
 
-def test_the_guard_accepts_a_new_exception_and_names_it(tmp_path, capsys):
-    other = "on: [push]\njobs:\n  alone:\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"
-    rc, said = guard(tmp_path, capsys, holds(), holds(exceptions="other.yml = a measurement"), other=other)
-    assert rc == 0 and "::warning::the change adds to `exceptions`: other.yml = a measurement" in said, said
+ALONE = "on: [push]\njobs:\n  alone:\n    runs-on: ubuntu-latest\n    steps: [{run: 'true'}]\n"
+NEW = "::warning::the change adds to `exceptions`: other.yml = a measurement"
+
+
+def test_the_guard_does_not_count_an_exception_the_change_adds(tmp_path, capsys):
+    rc, said = guard(tmp_path, capsys, holds(), holds(exceptions="other.yml = a measurement"), other=ALONE)
+    assert rc == 1 and f"{NEW} (not counted yet)" in said and "other.yml, job alone: it does not wait" in said, said
+
+
+def test_an_exception_of_the_base_counts_and_one_the_change_drops_does_not(tmp_path, capsys):
+    both = holds(exceptions="other.yml = a measurement")
+    rc, said = guard(tmp_path, capsys, both, both, other=ALONE)
+    assert rc == 0 and "::warning::" not in said, said
+    rc, said = guard(tmp_path, capsys, both, holds(), other=ALONE)
+    assert rc == 1 and "other.yml, job alone: it does not wait" in said, said
 
 
 def test_the_guard_has_nothing_to_hold_a_repository_without_the_step_to(tmp_path, capsys):
