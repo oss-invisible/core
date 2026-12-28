@@ -1329,6 +1329,12 @@ jobs:
     if: needs.wrapper-job-needed.outputs.reuse-core != 'true'   # the merge queue proved this commit: see wrapper-job-needed
     runs-on: windows-2025
     timeout-minutes: 20
+    # The cases in four parts: each one changes the time zone of its own machine and starts the browser once per case
+    # (tests/test_zone_names_run_in_parts.py).
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     # The profile of the browser is made in TEMP: on D:, like every Windows job that launches a browser
     # (tests/test_ci_windows_temp_is_on_d.py).
     env:
@@ -1349,7 +1355,7 @@ jobs:
         run: python scripts/retail/firefox_build.py fetch --version "${{ steps.request.outputs.firefox_version }}" --work "$RUNNER_TEMP/ff"
       - name: set each time zone and region, read the zone from a page
         shell: bash
-        run: python scripts/retail/zone_names_on_windows.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/zones"
+        run: python scripts/retail/zone_names_on_windows.py --install "$RUNNER_TEMP/ff/extracted/core" --out "$RUNNER_TEMP/zones" --part "${{ matrix.part }}/4"
 
   # THE INSTALL OF THIS CHANGE'S OWN WHEEL: the README's lines in a clean venv, on the two systems, before the change is merged.
   # The publication runs the same workflow on what it uploaded. It is one of the long jobs.
