@@ -1,0 +1,56 @@
+# published-names
+
+Red when a change brings into a public repository a listed name, a path of ours, an e-mail or public address, or a
+machine name. It is the check on GitHub; a pre-push hook on the writer's side runs before it, and only the hook can
+stop a word before it is public.
+
+## In a workflow
+
+```yaml
+  published-names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oss-invisible/core/.github/actions/published-names@<40 hex>
+        with:
+          key: ${{ secrets.INVISIBLE_NAMES_KEY }}
+```
+
+The `gate` of the workflow has the job in its `needs` and demands `success` of it.
+
+## What it reads
+
+The added lines, the names of added files and the commit messages of the range, both the net change and every commit of
+it; the title, the body and the branch name of a pull request. A line the base already has in the same file, and a
+file the base already has, are not counted.
+
+| Event | Range | Already public |
+|---|---|---|
+| pull request | merge base to head | the base |
+| merge queue | the group | its base |
+| push to the default branch, `release/**`, `engine/**` | before to after | before (and the default branch) |
+| push to another branch, anything else | merge base with the default branch to head | the default branch |
+
+A pull request from a fork, or by Dependabot, gets no secret: the job says
+`not checked here: read again in the merge queue / on the push`, checks what needs no list, and the listed names are
+read in the merge queue or on the push to the default branch. Every other run without the key is red.
+
+## The list
+
+`names.hmac` holds `HMAC-SHA256(key, sha256(name))` for each name, for each directory of ours and for each exception,
+and a last control row that only the right key matches. It is written by the holder of the key, never by hand. A new
+name is a new commit of this file, and every workflow then cites that commit.
+
+A name matches across case, punctuation and line-internal separators, over runs of up to three words; a longer word
+that contains it does not match. Binary files are not read.
+
+## The log
+
+It is public: how many, of which kind, in which sort of place, and the command that shows the places on a PC that has
+the key. The command is refused inside a run.

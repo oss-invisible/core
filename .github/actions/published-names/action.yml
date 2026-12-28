@@ -1,0 +1,18 @@
+# What enters a public repository is read for names and details we do not publish. Cite it by commit,
+#   uses: oss-invisible/core/.github/actions/published-names@<40 hex>
+# never as ./.github/actions/published-names: the job that holds the key runs no code of the change it reads.
+# The job checks out with `fetch-depth: 0` and passes the organization secret as `key`. The rule is in published_names.py.
+name: published-names
+description: Red when a change brings in a listed name, a path of ours, an address or a machine name.
+inputs:
+  key:
+    description: "secrets.INVISIBLE_NAMES_KEY; empty in a pull request from a fork, which is read again later"
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INVISIBLE_NAMES_KEY: ${{ inputs.key }}
+      run: python3 -I "$GITHUB_ACTION_PATH/published_names.py"
