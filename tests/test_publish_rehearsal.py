@@ -94,7 +94,7 @@ def test_an_index_that_does_not_answer_is_neither(monkeypatch):
 
 
 def _rulesets(**more):
-    email = {"operator": "regex", "pattern": r"(@users\.noreply\.github\.com|^noreply@github\.com)$"}
+    email = {"operator": "regex", "pattern": r"@users\.noreply\.github\.com$"}
     rows = [
         {"id": 1, "name": "number", "target": "tag", "enforcement": "active", "conditions": {"ref_name": {"include": ["refs/tags/v*"]}},
          "rules": [{"type": "tag_name_pattern", "parameters": {"operator": "regex", "pattern": r"^v79\.[0-9]+\.[0-9]+$"}}]},
@@ -107,7 +107,7 @@ def _rulesets(**more):
 
 
 def _commit(email=NOREPLY):
-    return {"author": {"email": email}, "committer": {"email": "noreply@github.com"}, "message": "m"}
+    return {"author": {"email": email}, "committer": {"email": NOREPLY}, "message": "m"}
 
 
 def test_the_tag_of_a_release_is_admitted_by_the_rules_of_the_repository():
