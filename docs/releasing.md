@@ -5,7 +5,9 @@ A rule about these workflows lives here; other files link to it.
 ## The rounds
 
 - Every round starts with the short check, `short.yml` (the job `short` of `ci.yml`): what only reads files. Every job that
-  proves something waits for it: a red there starts nothing else.
+  proves something waits for it: a red there starts nothing else. A job with `always()`, `!cancelled()` or `failure()` in
+  its `if` asks for the success of a job that waits, or is a named exception of the `workflow-rules` step (the two that
+  read the results of the others).
 - A pull request runs `ci.yml`; `gate` is the check the branch protection asks for.
 - The long suites run in parts, each on its own machine: `tests` and both `default-selection-stays-inside` jobs, the wrapper's
   unit suite (`scripts/ci_unit_part.py`: one job judges the junit of all its parts) and the zone names. Which test is in which

@@ -15,8 +15,9 @@
 # The organization's guard (.github/workflows/guard.yml) instead gives `root` and `config-from`: a change cannot switch it off.
 name: workflow-rules
 description: >-
-  Red for a runner outside the standard list, a workflow on a date, pull_request_target, workflow_run,
-  a job of a change that does not wait for the short check, or a label of a round whose image is not recorded.
+  Red for a runner outside the standard list, an event that is neither a change nor a request (a date, pull_request_target,
+  workflow_run), a job of a change that does not wait for the short check or runs when it fails, or a label of a round
+  whose image is not recorded.
 inputs:
   short-check:
     description: "The job every proof job waits for: `file.yml:job`, or `job`; required without config-from"

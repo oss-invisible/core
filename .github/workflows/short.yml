@@ -107,6 +107,8 @@ jobs:
             retail-capture.yml = a measurement asked by its request file, not a proof of the change
             retail-window-geometry.yml = a measurement asked by its request file, not a proof of the change
             user-install.yml = installs what a user gets: called by ci.yml and by the publication, and started by the pull request that records a version
+            ci.yml:gate = reads the result of every job and is red when one did not succeed: it has to run when one failed
+            branch.yml:verdict = reads the result of the round it started: it has to run when the round failed
             guard.yml = the required check of the rules, started by the organization: it reads the files of the change and proves nothing else
           # A push to main reuses the merge queue's verdict only on the same images (scripts/ci_round_key.py): the job `images` records
           # every label the round runs on.

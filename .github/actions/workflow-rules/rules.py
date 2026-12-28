@@ -5,9 +5,13 @@
 
 1. Every `runs-on` is one of ALLOWED. Matrix values, include entries, the options of a dispatch choice and the
    expressions that end in a literal are followed; whatever cannot be followed to labels is red.
-2. No `schedule`, `pull_request_target` or `workflow_run`.
-3. A job that a change starts (push, pull_request, merge_group, release, repository_dispatch), directly or through
-   local reusable workflows, has the short check among its ancestors, or is an exception with its reason.
+2. A workflow starts on a change (push, pull_request, merge_group, release, repository_dispatch) or on a request
+   (workflow_dispatch, workflow_call), and on nothing else: no `schedule`, `pull_request_target`, `workflow_run`, nor
+   any event not named here.
+3. A job that a change starts, directly or through local reusable workflows, has the short check among its ancestors
+   and cannot run when it fails: no status function (`always()`, `!cancelled()`, `failure()`) in its `if`, or an `if`
+   that cannot hold unless `needs.<job>.result == 'success'` for a job it needs that waits in the same way. Else it is
+   an exception with its reason.
 4. A reusable workflow of another repository is one of the organization, cited by commit: its own repository checks
    its runners.
 5. With `round` and `images-job`: the matrix of the images job (what the key of a reused verdict records) holds the
@@ -32,6 +36,9 @@ FORBIDDEN_EVENTS = {
     "workflow_run": "call the workflow with `uses:`, or add the job to the workflow that produces the result",
 }
 CHANGE_EVENTS = {"push", "pull_request", "merge_group", "release", "repository_dispatch"}
+REQUEST_EVENTS = {"workflow_dispatch", "workflow_call"}
+#: The status functions of an `if`: with one, GitHub no longer skips a job whose chain failed.
+STATUS_FUNCTION = re.compile(r"\b(?:success|failure|cancelled|always)\s*\(")
 ORGANIZATION_CALL = re.compile(r"oss-invisible/[\w.-]+/\.github/workflows/[\w.-]+\.ya?ml@[0-9a-f]{40}")
 #: A step that runs these rules: the local path in this repository, or this path cited by commit in another one.
 RULES_STEP = re.compile(r"(?:^|/)\.github/actions/workflow-rules(?:@[\w./-]+)?$")
@@ -64,6 +71,20 @@ def split_top(text: str, operator: str) -> list[str]:
         i += 1
     parts.append(text[start:])
     return [part.strip() for part in parts]
+
+
+def demands(expression: str, proofs: set[str]) -> bool:
+    """True when the expression of an `if` cannot hold unless one of `proofs` does: every side of an `||`, one of an `&&`."""
+    sides = split_top(expression, "||")
+    if len(sides) > 1:
+        return all(demands(side, proofs) for side in sides)
+    sides = split_top(expression, "&&")
+    if len(sides) > 1:
+        return any(demands(side, proofs) for side in sides)
+    term = sides[0]
+    if term.startswith("(") and term.endswith(")"):
+        return demands(term[1:-1], proofs)
+    return re.sub(r"\s", "", term) in proofs
 
 
 def of_expression(expression: str, reference) -> list:
@@ -315,6 +336,8 @@ def check(root: Path, short_check: str, exceptions_text: str = "", round_files: 
         for event, how in FORBIDDEN_EVENTS.items():
             if event in events:
                 wrong.append(f"{file}: it starts on `{event}`. Fix: remove the event; {how}")
+        for event in sorted(str(e) for e in set(events) - CHANGE_EVENTS - REQUEST_EVENTS - set(FORBIDDEN_EVENTS)):
+            wrong.append(f"{file}: it starts on `{event}`, which is neither a change nor a request of ours. Fix: remove the event")
         for name, job in (data.get("jobs") or {}).items():
             uses = job.get("uses")
             if uses:
@@ -346,12 +369,27 @@ def check(root: Path, short_check: str, exceptions_text: str = "", round_files: 
         wrong.append(f"short check `{short_check}`: no job has this name. Fix: the `short-check` input")
         return wrong
 
+    def waits(file: str, name: str, asked: frozenset = frozenset()) -> bool:
+        """The job cannot run unless the short check succeeded: GitHub skips it with its chain, or its `if` asks for the success."""
+        jobs = workflows[file]["jobs"]
+        if not any(provides(file, other) for other in ancestors(jobs, name)):
+            return False
+        condition = str(jobs[name].get("if", "")).strip()
+        if not STATUS_FUNCTION.search(condition):
+            return True
+        proofs = {"success()"}
+        for other in needs_of(jobs[name]):
+            if other in jobs and other not in asked and (provides(file, other) or waits(file, other, asked | {name})):
+                proofs |= {f"needs.{other}.result=='success'", f"'success'==needs.{other}.result"}
+        whole = re.fullmatch(r"\$\{\{(.*)\}\}", condition, re.DOTALL)
+        return demands(whole.group(1).strip() if whole else condition, proofs)
+
     used, reported = set(), set()
 
     def walk(file: str, behind: bool, chain: list[tuple[str, str]]) -> None:
         jobs = workflows[file].get("jobs") or {}
         for name, job in jobs.items():
-            here = behind or any(provides(file, other) for other in ancestors(jobs, name))
+            here = behind or waits(file, name)
             callee = local_call(job)
             if callee in workflows and len(chain) < 4:
                 walk(callee, here, [*chain, (file, name)])
@@ -363,8 +401,12 @@ def check(root: Path, short_check: str, exceptions_text: str = "", round_files: 
                 elif (file, name) not in reported:
                     reported.add((file, name))
                     via = f" (reached from {', '.join(f'{f}:{n}' for f, n in chain)})" if chain else ""
-                    wrong.append(f"{file}, job {name}: it does not wait for the short check `{short_check}`{via}. Fix: "
-                                 f"add `needs: [{short_job}]`, or an exception with its reason")
+                    if any(provides(file, other) for other in ancestors(jobs, name)):
+                        wrong.append(f"{file}, job {name}: its `if` lets it run when the short check `{short_check}` fails{via}. "
+                                     "Fix: ask `needs.<job>.result == 'success'` in the `if`, or an exception with its reason")
+                    else:
+                        wrong.append(f"{file}, job {name}: it does not wait for the short check `{short_check}`{via}. Fix: "
+                                     f"add `needs: [{short_job}]`, or an exception with its reason")
 
     for file, data in workflows.items():
         if CHANGE_EVENTS & set(events_of(data)):
