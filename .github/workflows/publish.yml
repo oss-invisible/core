@@ -212,6 +212,19 @@ jobs:
           if wrong:
               raise SystemExit("::error::the release does not serve the bytes the seal names: %s" % wrong)
           PY
+      # The browser rows ran once, in the package: a green round on a core of this very tree, on the published engine and judged by the
+      # list of the package's main. Without one the publication stops here, before the upload, and prints the command that starts it.
+      - if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
+        with:
+          repository: oss-invisible/playwright
+          ref: main
+          path: package-main
+      - name: a round of the package proved this core
+        if: steps.asked.outputs.asked == 'yes' && needs.already-published.outputs.present != 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_package_round.py publish --sha "${{ needs.already-published.outputs.sha }}" --package package-main
       - name: version gate
         # Exit codes: 0 pass, 1 refused, 2 gate broken, 4 no usable ledger. --verify-index checks the ledger's claim against
         # what the index serves.

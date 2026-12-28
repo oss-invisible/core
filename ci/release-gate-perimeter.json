@@ -549,6 +549,27 @@
       "twin": "ci-gate-user-install-is-green"
     },
     {
+      "id": "ci-gate-package-round-is-green",
+      "source": "ci.yml:gate",
+      "check": "package-round=success",
+      "kind": "positive",
+      "covers": "job package-round succeeded (positive): a pull request that raises the number has a round of the package behind it",
+      "proved_by": [
+        "test_the_ci_gate_passes_when_every_job_it_needs_is_green",
+        "test_the_ci_gate_is_red_for_each_job_that_is_not_green"
+      ]
+    },
+    {
+      "id": "publish-gate-package-round",
+      "source": "publish.yml:gate",
+      "check": "a round of the package proved this core",
+      "kind": "positive",
+      "covers": "a core that no round of the package proved on its very tree (positive: one did)",
+      "proved_by": [
+        "test_the_promotion_passes_with_a_round_of_the_package_on_the_commit_that_goes_out"
+      ]
+    },
+    {
       "id": "ci-gate-images-is-green",
       "source": "ci.yml:gate",
       "check": "images=success",
