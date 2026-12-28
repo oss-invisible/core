@@ -20,6 +20,7 @@ import types
 
 import pytest
 from _exit_support import an_exit
+from _module_time import own_time
 from _owner_process import kill, start
 
 from invisible_core import SessionGeo, generate_profile, record_session_seed, translate_profile_to_prefs
@@ -135,7 +136,7 @@ def test_the_seed_record_of_a_profile_in_use_is_not_written(tmp_path, monkeypatc
     """KNOWN-BAD: a client records the seed before it launches, so a refused launch left `invisible-seed.json` in the profile a browser ran on.
     The profile has no record yet: a browser this package did not start. The record does not wait for the browser, since a client may call
     it on its event loop: the launch that follows waits once and refuses."""
-    monkeypatch.setattr(launch_module.time, "sleep", lambda _: pytest.fail("the record waited for the browser"))
+    own_time(monkeypatch, launch_module, sleep=lambda _: pytest.fail("the record waited for the browser"))
     directory = tmp_path / "profile"
     directory.mkdir()
     browser = Running(directory)

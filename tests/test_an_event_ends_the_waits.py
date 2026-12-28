@@ -23,6 +23,7 @@ import pytest
 from invisible_core.juggler.connection import (
     Connection, EventListeners, Interrupted, ReplyTimeout)
 from invisible_core.juggler._behaviour import PageActs, Step
+from invisible_core.juggler import waiting
 from invisible_core.juggler._stroke import Stroke
 from invisible_core.juggler.actions import Actions
 from invisible_core.juggler.lifecycle import Lifecycle
@@ -173,8 +174,7 @@ def _say(fd, *messages):
 
 
 def _ends_by_itself(c, call):
-    """What `call` raises, run on a thread of its own: it must end by itself. A call that does not is returned as the
-    `TimeoutError` of this wait, for the caller to assert on."""
+    """What `call` raises, run on a thread of its own: it must end by itself."""
     ended = Future()
 
     def run():
@@ -187,12 +187,25 @@ def _ends_by_itself(c, call):
 
     threading.Thread(target=run, daemon=True).start()
     try:
-        return ended.result(timeout=5)
-    except TimeoutError as error:                   # the call waits for a reply nobody will send
-        return [error]
+        return ended.result(timeout=5)              # raises: the call waits for a reply nobody will send
     finally:
         if not ended.done():
             c.close()                               # wakes it, so that the run goes on
+
+
+def _no_reply_comes_from_now_on(monkeypatch, waited: list):
+    """The dialog has been read, so a reply that is not in yet never comes: where a thread is about to wait for one, the call fails
+    instead of waiting for ever. Each such wait is also written in `waited`: a gesture raises only its first failure, so the list
+    is what says that none was made."""
+    said = waiting.about_to_wait
+
+    def nothing_to_wait_for(for_a_reply):
+        if for_a_reply:
+            waited.append(for_a_reply)
+            raise AssertionError("the call waits for a reply that nobody sends while the dialog is up")
+        said(for_a_reply)
+
+    monkeypatch.setattr(waiting, "about_to_wait", nothing_to_wait_for)
 
 
 _AFTER = {"method": "Runtime.console", "sessionId": "S1", "params": {}}
@@ -210,7 +223,7 @@ def _reads_past(c):
     return lambda: seen.result(timeout=5)           # raises: the event never reached the connection
 
 
-def test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it():
+def test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it(monkeypatch):
     c, to_r, from_w = _pipes()
     c.end_waits_when("S1", _dialogs)
     stroke = Stroke(c, "S1")
@@ -219,10 +232,13 @@ def test_a_dialog_ends_the_wait_for_what_a_gesture_wrote_after_it():
     _say(from_w, _dialog("S1"), _AFTER)
     read()
     assert stroke._sent[0][0].done()                # the sweep has been
+    waited: list = []
+    _no_reply_comes_from_now_on(monkeypatch, waited)
     stroke.send("Page.dispatchMouseEvent", {}, 0.0)
 
     raised = _ends_by_itself(c, stroke.finish)
 
+    assert waited == [], "the gesture waits for the reply of what it wrote after the dialog"
     assert [type(failure) for failure in raised] == [Interrupted]
     assert raised[0].method == "Page.dialogOpened" and raised[0].params["message"] == "hi"
     # Both left as ever: what the browser and the page get does not change.
@@ -291,15 +307,22 @@ def _a_gesture_the_dialog_cuts():
     return c, actions, dialog, answer_the_first
 
 
-def test_a_dialog_in_the_pause_before_a_press_ends_the_click():
+def test_a_dialog_in_the_pause_before_a_press_ends_the_click(monkeypatch):
     """A click is the way there, the hand's pause and the press: the press is a stroke born after the dialog was read, and nobody
     answers it."""
     c, actions, dialog, answer_the_first = _a_gesture_the_dialog_cuts()
-    actions._settle_before_press = dialog
+    waited: list = []
+
+    def settle(*args, **kwargs):
+        dialog(*args, **kwargs)
+        _no_reply_comes_from_now_on(monkeypatch, waited)
+
+    actions._settle_before_press = settle
     threading.Thread(target=answer_the_first, daemon=True).start()
 
     raised = _ends_by_itself(c, lambda: actions.click_at(10, 10))
 
+    assert waited == [], "the click waits for the reply of the press, which the dialog was read before"
     assert [type(failure) for failure in raised] == [Interrupted]
 
 
