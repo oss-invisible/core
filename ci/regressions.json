@@ -2988,6 +2988,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "tests/test_the_short_check_runs_the_censuses.py::test_the_short_check_runs_every_census",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the tests that scan every test file, workflow or script ran only with the whole suite, and a change does not name them: a new test that counted seconds passed its own files and the short check, and ten jobs of the round were red on the census that refuses it (run 52277156658)",
+  "fix": "oss-invisible/core@73f00faf156b9458ba218f7855990ec3a11e814f",
+  "pr": "oss-invisible/core#556",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_probes_speak_to_a_proxy_as_the_browser_does.py::test_the_connect_of_the_probe_on_443_is_the_one_of_the_browser",
   "os": [
    "linux",
