@@ -4893,5 +4893,16 @@
   "fix": "oss-invisible/core@0d7f0dd6803f9482746cbb715aeb4f9c7d646ddd",
   "pr": "oss-invisible/core#529",
   "added": "2026-12-25"
+ },
+ {
+  "test": "tests/test_lab_key_in_workflows.py::test_only_the_steps_that_make_a_key_see_the_secret",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The job of the wrapper's e2e on this core gave the laboratory key to every step, the installs of third party packages included",
+  "fix": "oss-invisible/core@0489b4e2bf23030a4f92dad4a3f10b6a17ed996b",
+  "pr": "oss-invisible/core#0",
+  "added": "2026-12-28"
  }
 ]
