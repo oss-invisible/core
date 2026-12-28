@@ -4247,6 +4247,28 @@
   "added": "2026-12-25"
  },
  {
+  "test": "tests/test_ci_engine_candidate.py::test_a_download_too_slow_to_end_in_its_time_is_closed_and_is_a_dropped_connection",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a download of the engine that was slow but still growing was not closed before its 900 s: only a download with no new byte was, so a slow connection was never replaced by a new one",
+  "fix": "oss-invisible/core@5157da700bfaa443897e4573ad240778a32a04ee",
+  "pr": "oss-invisible/core#561",
+  "added": "2026-12-28"
+ },
+ {
+  "test": "tests/test_ci_engine_candidate.py::test_every_try_of_a_download_fits_in_half_of_the_narrowest_job_that_asks_for_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the three tries of a download of the engine, 900 s each, did not fit in the 20 minutes of the narrowest job that asks for it: GitHub ended the job during the second try",
+  "fix": "oss-invisible/core@5157da700bfaa443897e4573ad240778a32a04ee",
+  "pr": "oss-invisible/core#561",
+  "added": "2026-12-28"
+ },
+ {
   "test": "tests/test_the_install_job_loads_the_stack_watchdog_without_the_core.py::test_the_pytest_command_of_the_install_job_collects_on_the_runner",
   "os": [
    "linux",
